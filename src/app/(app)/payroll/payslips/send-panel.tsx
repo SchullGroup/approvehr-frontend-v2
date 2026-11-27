@@ -9,6 +9,7 @@ import {
   Field,
   Input,
   Modal,
+  RowActions,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { PayslipSendOutcome } from "@/lib/api/payroll";
@@ -86,6 +87,11 @@ export function SendPayslips({
   const [noAddress, setNoAddress] = useState<ReadonlySet<string>>(new Set());
   const reachable =
     notSent === undefined ? undefined : Math.max(0, notSent - noAddress.size);
+  /* Some payslips have gone. Only then is there anybody to resend to: before the
+     first send the button above already reaches everybody, and a second way to do
+     the same thing is noise (owner, 27 Nov 2026). Unknown until the counts are in. */
+  const anySent =
+    total !== undefined && notSent !== undefined && notSent < total;
 
   async function send(resend = false) {
     setConfirming(false);
@@ -136,19 +142,21 @@ export function SendPayslips({
           {!busy && <Send aria-hidden="true" className="size-4" />}
           {sendLabel(notSent, reachable)}
         </Button>
-        {/* The count is on the button, so this says the thing the count does
-            not: pressing it again is safe. */}
-        <span className="text-meta text-muted">
-          Anybody who already has theirs is left alone.
-        </span>
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={() => setResendStep(1)}
-        >
-          <RotateCw aria-hidden="true" className="size-4" />
-          Resend all payslips
-        </Button>
+        {/* Resending everybody is the rare act, so it lives in a menu beside the
+            send and only exists once something has been sent. */}
+        {anySent && (
+          <RowActions
+            label="More payslip actions"
+            disabled={busy}
+            items={[
+              {
+                label: "Resend all payslips",
+                icon: <RotateCw aria-hidden="true" className="size-4" />,
+                onSelect: () => setResendStep(1),
+              },
+            ]}
+          />
+        )}
       </div>
 
       <ConfirmDialog
