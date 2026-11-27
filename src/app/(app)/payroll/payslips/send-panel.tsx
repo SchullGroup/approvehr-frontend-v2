@@ -4,7 +4,6 @@ import { useState } from "react";
 import { RotateCw, Send } from "lucide-react";
 import {
   Button,
-  Callout,
   ConfirmDialog,
   Field,
   Input,
@@ -72,6 +71,10 @@ export function SendPayslips({
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<PayslipSendOutcome | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  /* The result is a small window, not a block on the page: it opens when a send
+     finishes and is closed with Done. The answer itself is kept so the window can
+     fade out without its words disappearing first. */
+  const [resultOpen, setResultOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   /* Resending everybody has two steps: a warning, then typing a word. The first
      is the same kind of question "Send them" asks; the second exists because the
@@ -100,6 +103,7 @@ export function SendPayslips({
     setBusy(true);
     setFailed(null);
     setOutcome(null);
+    setResultOpen(false);
     try {
       const result = resend
         ? await actions.sendPayslips(runId, { resend: true })
@@ -109,6 +113,7 @@ export function SendPayslips({
         (known) =>
           new Set([...known, ...result.noEmail.map((p) => p.employeeNo)]),
       );
+      setResultOpen(true);
       onSent();
     } catch (error) {
       setFailed(
@@ -116,6 +121,7 @@ export function SendPayslips({
           ? error.message
           : "Nothing was sent. Try again.",
       );
+      setResultOpen(true);
     } finally {
       setBusy(false);
     }
@@ -128,9 +134,12 @@ export function SendPayslips({
 
   return (
     <div className="flex flex-col gap-3">
-      {failed && <Callout tone="danger">{failed}</Callout>}
-
-      {outcome && <Outcome outcome={outcome} />}
+      <SendResult
+        open={resultOpen}
+        outcome={outcome}
+        failed={failed}
+        onClose={() => setResultOpen(false)}
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -273,153 +282,132 @@ function sendLabel(
 }
 
 /**
- * What happened, in the four states that need four different actions.
+ * What a send did, in a small window.
  *
- * Rendered as a report rather than a toast, because two of the four are lists
- * of names somebody has to work through and a toast is gone in six seconds.
+ * It used to be a bordered report that opened on top of the table and pushed the
+ * page down, with a list of names under every figure (owner, 27 Nov 2026). Now it
+ * is one line for the answer and, only for what needs doing, a line each: who has
+ * no address, and who it did not go to. Names that share one reason share one
+ * reason, said once, so thirty-seven people refused for the same cause read as one
+ * sentence and a list, not thirty-seven sentences.
  *
- * The figures come first, on one line, so the answer to "did it work" is
- * readable without scrolling. The people who need something done sit below in
- * columns, nine at a time: a forty-eight-row list down the left of a wide page
- * hid the table the person came here for.
+ * A window rather than a toast, because the names have to be read and worked
+ * through, and a toast is gone in six seconds.
  */
-function Outcome({ outcome }: { outcome: PayslipSendOutcome }) {
-  const nothingHappened =
-    outcome.sent === 0 &&
-    outcome.noEmail.length === 0 &&
-    outcome.failed.length === 0;
-
-  if (nothingHappened) {
-    return (
-      <p className="text-body-sm text-ink">
-        {outcome.alreadySent > 0
-          ? "Everybody on this payroll already had theirs. Nothing was sent."
-          : "There was nobody to send to."}
-      </p>
-    );
-  }
+function SendResult({
+  open,
+  outcome,
+  failed,
+  onClose,
+}: {
+  open: boolean;
+  outcome: PayslipSendOutcome | null;
+  /** The request itself was refused, so there is no outcome to report. */
+  failed: string | null;
+  onClose: () => void;
+}) {
+  const reasons = outcome ? groupReasons(outcome.failed) : [];
+  const title = failed
+    ? "Nothing was sent"
+    : outcome
+      ? resultTitle(outcome)
+      : "Payslips";
 
   return (
-    <section
-      aria-label="What the send did"
-      className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5"
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      size="sm"
+      footer={<Button onClick={onClose}>Done</Button>}
     >
-      <dl className="flex flex-wrap gap-x-8 gap-y-3">
-        <Figure label={outcome.sent === 1 ? "payslip sent" : "payslips sent"}>
-          {outcome.sent}
-        </Figure>
-        {outcome.alreadySent > 0 && (
-          <Figure label="already had theirs">{outcome.alreadySent}</Figure>
+      <div className="flex flex-col gap-4 text-body-sm text-body">
+        {failed && <p>{failed}</p>}
+
+        {outcome && outcome.sent > 0 && outcome.alreadySent > 0 && (
+          <p className="text-muted">
+            {outcome.alreadySent} already had theirs.
+          </p>
         )}
-        {outcome.noEmail.length > 0 && (
-          <Figure label="no email address">{outcome.noEmail.length}</Figure>
+
+        {outcome && outcome.noEmail.length > 0 && (
+          <Group
+            heading={`${String(outcome.noEmail.length)} ${outcome.noEmail.length === 1 ? "has" : "have"} no email address`}
+            note="Add one on their record, or print the PDF from the table."
+            names={outcome.noEmail.map((person) => person.name)}
+          />
         )}
-        {outcome.failed.length > 0 && (
-          <Figure label="did not go" danger>
-            {outcome.failed.length}
-          </Figure>
-        )}
-      </dl>
 
-      {outcome.noEmail.length > 0 && (
-        <PeopleList
-          title={`${String(outcome.noEmail.length)} ${outcome.noEmail.length === 1 ? "person has" : "people have"} no email address`}
-          hint="Nothing went wrong: there is nowhere to send theirs. Add an address on their record and send again, or open their payslip from the table and print the PDF."
-          people={outcome.noEmail.map((p) => ({
-            key: p.employeeNo,
-            name: p.name,
-            code: p.employeeNo,
-          }))}
-        />
-      )}
-
-      {outcome.failed.length > 0 && (
-        <PeopleList
-          title={`${String(outcome.failed.length)} did not go`}
-          hint="These were tried and refused. They are still marked as not sent, so pressing send again tries them and nobody else."
-          danger
-          people={outcome.failed.map((p) => ({
-            key: p.employeeNo,
-            name: p.name,
-            code: p.employeeNo,
-            note: p.reason,
-          }))}
-        />
-      )}
-    </section>
-  );
-}
-
-function Figure({
-  label,
-  danger = false,
-  children,
-}: {
-  label: string;
-  danger?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-baseline gap-2">
-      <dd
-        className={`text-h3 tabular ${danger ? "text-danger" : "text-ink"} order-first`}
-      >
-        {children}
-      </dd>
-      <dt className="text-body-sm text-muted">{label}</dt>
-    </div>
-  );
-}
-
-/** How many names show before "Show all": three rows of three on a wide page. */
-const PEOPLE_SHOWN = 9;
-
-function PeopleList({
-  title,
-  hint,
-  people,
-  danger = false,
-}: {
-  title: string;
-  hint: string;
-  people: { key: string; name: string; code: string; note?: string }[];
-  danger?: boolean;
-}) {
-  const [all, setAll] = useState(false);
-  const shown = all ? people : people.slice(0, PEOPLE_SHOWN);
-  const hidden = people.length - shown.length;
-
-  return (
-    <div className="flex flex-col gap-2 border-t border-line pt-4">
-      <h3 className={`text-h4 ${danger ? "text-danger" : "text-ink"}`}>
-        {title}
-      </h3>
-      <p className="max-w-3xl text-body-sm text-muted">{hint}</p>
-      <ul className="mt-1 grid gap-x-8 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
-        {shown.map((person) => (
-          <li key={person.key} className="min-w-0 text-body-sm">
-            <span className="font-medium text-ink">{person.name}</span>{" "}
-            <span className="text-meta text-muted">{person.code}</span>
-            {person.note && (
-              <span className="block text-meta text-muted">{person.note}</span>
-            )}
-          </li>
+        {reasons.map((group) => (
+          <Group
+            key={group.reason}
+            heading={`${String(group.people.length)} did not go`}
+            note={group.reason}
+            names={group.people.map((person) => person.name)}
+            danger
+          />
         ))}
-      </ul>
-      {people.length > PEOPLE_SHOWN && (
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setAll((open) => !open)}
-          >
-            {all ? "Show fewer" : `Show all ${String(people.length)}`}
-          </Button>
-          {!all && hidden > 0 && (
-            <span className="sr-only">{hidden} more people</span>
-          )}
-        </div>
-      )}
+
+        {reasons.length > 0 && (
+          <p className="text-meta text-muted">
+            {reasons.reduce(
+              (total, group) => total + group.people.length,
+              0,
+            ) === 1
+              ? "It is still marked not sent, so Send tries it again."
+              : "They are still marked not sent, so Send tries them again."}
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** One line for the answer: what went, or that nothing did. */
+function resultTitle(outcome: PayslipSendOutcome): string {
+  if (outcome.sent > 0) {
+    return `${String(outcome.sent)} ${outcome.sent === 1 ? "payslip" : "payslips"} sent`;
+  }
+  if (outcome.noEmail.length === 0 && outcome.failed.length === 0) {
+    return outcome.alreadySent > 0
+      ? "Everybody already had theirs"
+      : "Nobody to send to";
+  }
+  return "Nothing was sent";
+}
+
+/** The people who were refused, gathered under each reason they were refused for. */
+function groupReasons(
+  failed: PayslipSendOutcome["failed"],
+): { reason: string; people: PayslipSendOutcome["failed"] }[] {
+  const groups = new Map<string, PayslipSendOutcome["failed"]>();
+  for (const person of failed) {
+    groups.set(person.reason, [...(groups.get(person.reason) ?? []), person]);
+  }
+  return [...groups.entries()].map(([reason, people]) => ({ reason, people }));
+}
+
+/** A heading with its one sentence, and the names under it in a short scrolling run. */
+function Group({
+  heading,
+  note,
+  names,
+  danger = false,
+}: {
+  heading: string;
+  note: string;
+  names: string[];
+  danger?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className={`font-medium ${danger ? "text-danger" : "text-ink"}`}>
+        {heading}
+      </p>
+      <p className="text-muted">{note}</p>
+      <p className="max-h-24 overflow-y-auto text-meta text-muted">
+        {names.join(", ")}
+      </p>
     </div>
   );
 }
