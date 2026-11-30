@@ -354,6 +354,14 @@ export type ApiFeatures = {
    * behind sends it nowhere.
    */
   earnedWage?: boolean;
+  /**
+   * Whether ApproveHR lets this company offer lender loans. Read-only: only
+   * the admin console moves it, and `PATCH /setup/features` refuses it. Optional
+   * because an API one deploy behind does not send it, and absent is off.
+   */
+  lending?: boolean;
+  /** Whether the company has switched lender loans on. Read-only here: it is the lending policy's own switch. */
+  lendingOn?: boolean;
   /** Whether a second factor is asked for at all. Off by default. */
   twoFactor: boolean;
   /**

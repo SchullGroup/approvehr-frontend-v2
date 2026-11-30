@@ -136,6 +136,19 @@ const DEMO_COPY: Record<
     description: "Sign off a claim so it can be paid.",
     section: "money",
   },
+  MANAGE_LENDING: {
+    label: "Set up lender loans",
+    description:
+      "Accept a lender's agreement for the company and choose who may borrow and how much. Does not show anybody's loan.",
+    section: "money",
+    sensitive: true,
+  },
+  REVIEW_LOAN_APPLICATIONS: {
+    label: "Review loan applications",
+    description:
+      "During the pilot, look at the amount and eligibility facts before an application goes to the lender. Never shows the lender's reasons.",
+    section: "money",
+  },
   EDIT_RECORDS: {
     label: "Edit people",
     description: "Add staff and change job titles, pay and bank details.",
@@ -409,6 +422,7 @@ const DEMO_MODULE_TITLES: Record<PermissionModule, string> = {
   payroll: "Payroll",
   paySetup: "Pay setup",
   loans: "Staff loans",
+  lending: "Lender loans",
   expenses: "Expenses",
   settings: "Company settings",
   access: "Access and roles",

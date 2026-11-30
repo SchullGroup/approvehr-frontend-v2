@@ -238,6 +238,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       assistantWired,
       earlyPay: features.earlyPay,
       earlyPayHidden: features.earnedWage === false,
+      lending: features.lending,
+      lendingOn: features.lendingOn,
       rows: {
         "one-on-ones": isManager || inAOneOnOne,
         signatures: canSendForSignature || haveSignatures,
@@ -266,6 +268,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       assistantWired,
       features.earlyPay,
       features.earnedWage,
+      features.lending,
+      features.lendingOn,
       isManager,
       inAOneOnOne,
       canSendForSignature,

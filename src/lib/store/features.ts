@@ -144,6 +144,14 @@ type State = {
    * on a guess is worse than one that shows it a moment early.
    */
   earnedWage: boolean | null;
+  /**
+   * Whether ApproveHR lets this company offer lender loans. Like `earlyPay`, not a
+   * company setting: it follows a switch only we move, so it is not in `flags`.
+   * False until the server says; a row that appears late beats one that vanishes.
+   */
+  lending: boolean;
+  /** Whether the company has switched lender loans on. See `lending`. */
+  lendingOn: boolean;
   headcountBand: HeadcountBand;
   setupStep: number;
   totalSteps: number;
@@ -272,6 +280,8 @@ const LOADING: State = {
      one that vanishes under somebody's pointer. */
   earlyPay: false,
   earnedWage: null,
+  lending: false,
+  lendingOn: false,
   loading: true,
   error: null,
   source: "loading",
@@ -843,6 +853,9 @@ function fromApi(features: ApiFeatures): State {
     earlyPay: features.earlyPay ?? true,
     /* Only the read carries it; a save's answer must not erase what was known. */
     earnedWage: features.earnedWage ?? cache.earnedWage,
+    /* Only the read carries them, for the same reason. */
+    lending: features.lending ?? cache.lending,
+    lendingOn: features.lendingOn ?? cache.lendingOn,
     flags: {
       departments: features.departments,
       surveys: features.surveys,
@@ -919,6 +932,10 @@ function fromDemo(demo: DemoState): State {
     /* Nobody switches a demo company off. */
     earlyPay: true,
     earnedWage: null,
+    /* There is no lender in a demo, and a demo that offered one would be
+       offering somebody money that does not exist. */
+    lending: false,
+    lendingOn: false,
     headcountBand: demo.headcountBand,
     setupStep: demo.setupStep,
     totalSteps: DEMO_QUESTIONS.length,
@@ -1018,6 +1035,10 @@ export function useFeatures(): FeatureFlags & {
   setupCompletedAt: string | null;
   /** See `State.earnedWage`. */
   earnedWage: boolean | null;
+  /** See `State.lending`. */
+  lending: boolean;
+  /** See `State.lendingOn`. */
+  lendingOn: boolean;
   loading: boolean;
   /**
    * The failure itself, not its sentence.
@@ -1054,6 +1075,8 @@ export function useFeatures(): FeatureFlags & {
     totalSteps: state.totalSteps,
     setupCompletedAt: state.setupCompletedAt,
     earnedWage: state.earnedWage,
+    lending: state.lending,
+    lendingOn: state.lendingOn,
     loading: state.loading,
     error: state.error,
     source: state.source,

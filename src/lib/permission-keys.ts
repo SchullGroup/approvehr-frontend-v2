@@ -38,6 +38,10 @@ export const PERMISSION_KEYS = [
   "MANAGE_PAY_STRUCTURE",
   "APPROVE_LOANS",
   "APPROVE_EXPENSES",
+  /* Lender loans: the company's side of them, and the pilot reviewer. Neither
+     shows anybody's loan. */
+  "MANAGE_LENDING",
+  "REVIEW_LOAN_APPLICATIONS",
   /* People */
   "EDIT_RECORDS",
   "EDIT_RECORDS_DEPARTMENT",
@@ -117,6 +121,7 @@ export type PermissionModule =
   | "payroll"
   | "paySetup"
   | "loans"
+  | "lending"
   | "expenses"
   | "settings"
   | "access"
@@ -178,6 +183,8 @@ export const PERMISSION_SHAPE: Record<
   MANAGE_PAY_STRUCTURE: { module: "paySetup", action: "manage" },
   APPROVE_LOANS: { module: "loans", action: "approve" },
   APPROVE_EXPENSES: { module: "expenses", action: "approve" },
+  MANAGE_LENDING: { module: "lending", action: "manage" },
+  REVIEW_LOAN_APPLICATIONS: { module: "lending", action: "approve" },
   EDIT_RECORDS: { module: "people", action: "edit" },
   EDIT_RECORDS_DEPARTMENT: {
     module: "people",

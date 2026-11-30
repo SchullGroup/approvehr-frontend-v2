@@ -22,9 +22,11 @@ import {
   FolderKanban,
   FolderOpen,
   GraduationCap,
+  HandCoins,
   HeartPulse,
   History,
   Inbox,
+  Landmark,
   Laptop,
   MessageSquareText,
   LayoutDashboard,
@@ -122,6 +124,7 @@ export const DECIDING_PERMISSIONS: readonly PermissionKey[] = [
   "APPROVE_LEAVE_DEPARTMENT",
   "APPROVE_PAYROLL",
   "APPROVE_LOANS",
+  "REVIEW_LOAN_APPLICATIONS",
   "APPROVE_EXPENSES",
   "APPROVE_HIRING",
   "APPROVE_EMPLOYMENT_CHANGE",
@@ -157,6 +160,13 @@ export type NavFacts = {
    * as "show it".
    */
   earlyPayHidden?: boolean;
+  /**
+   * Whether ApproveHR lets this company offer lender loans, and whether the
+   * company has switched them on. Both absent reads as off: a row for a thing
+   * that is not there leads to a screen that can only say no.
+   */
+  lending?: boolean;
+  lendingOn?: boolean;
   /** One answer per row-level question. Total, so none can be forgotten. */
   rows: Record<NavRowFact, boolean>;
   /**
@@ -321,6 +331,14 @@ export type NavItem = {
    * not switched on leads to a screen that can only say no.
    */
   hideWhenEarlyPayOff?: true;
+
+  /**
+   * Lender loans. `"on"` is for staff and needs the company to have switched
+   * them on; `"allowed"` is for the company's own people (HR, payroll, the pilot
+   * reviewer) and needs only that we allow it, so they can set it up before it
+   * is on. Like `earlyPay`, neither is a question about the reader.
+   */
+  lending?: "on" | "allowed";
 
   /**
    * Hidden unless the **rows** say this is the reader's.
@@ -849,6 +867,35 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       hideWhenEarlyPayOff: true,
     },
     {
+      /* Borrowing from a licensed lender, repaid from the payslip. Like Pay
+         early it is the staff member's own and has no permission, and for the
+         same reason: a role would lock out the people it exists for. It is not
+         there at all until the company has switched it on (`lending: "on"`),
+         because a row for a thing that is off leads to a screen that can only
+         say no. */
+      href: "/payroll/borrow",
+      label: "Borrow",
+      icon: <HandCoins aria-hidden="true" />,
+      always: true,
+      lending: "on",
+    },
+    {
+      /* The company's side of the same thing: accepting a lender's terms,
+         choosing who may borrow, and what each payday owes each lender. For the
+         people who run it, and there from the moment ApproveHR allows it, so
+         it can be set up before it is on. It never shows anybody's loan. */
+      href: "/payroll/lending",
+      label: "Lender loans",
+      icon: <Landmark aria-hidden="true" />,
+      anyPermission: [
+        "MANAGE_LENDING",
+        "REVIEW_LOAN_APPLICATIONS",
+        "RUN_PAYROLL",
+        "APPROVE_PAYROLL",
+      ],
+      lending: "allowed",
+    },
+    {
       href: "/payroll/expenses",
       label: "Expenses",
       icon: <ReceiptText aria-hidden="true" />,
@@ -1360,6 +1407,12 @@ export function visibleNav(
         if (item.assistant && !facts.assistantWired) return [];
         if (item.earlyPay && !facts.earlyPay) return [];
         if (item.hideWhenEarlyPayOff && facts.earlyPayHidden) return [];
+        /* Both: switched on at the company means nothing if we have not
+           allowed it. The API sends them that way already; this does not
+           lean on it. */
+        if (item.lending === "on" && !(facts.lending && facts.lendingOn))
+          return [];
+        if (item.lending === "allowed" && !facts.lending) return [];
         /* Before the permission checks, and before `always`, because it is a
            different question from all of them: `always` opts out of asking
            about the *reader*, and this is not about the reader. */
