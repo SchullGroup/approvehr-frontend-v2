@@ -2024,6 +2024,138 @@ export type ApiScoringParts = {
   appraisals?: ApiAppraisalGroup[];
 };
 
+/* --------------------------------------------- the scoring structure (model 2) */
+
+/**
+ * Where an appraisal, a section or a subsection gets its figure from. `QUESTIONS` is the scored
+ * answers under it; `OVERALL_RATING` is one rating that decides, with what is under it still asked
+ * and not scored. A subsection's own recorded rating is its `OVERALL_RATING`, so that is what every
+ * subsection a company already had starts on.
+ */
+export type WorkedOutFrom = "QUESTIONS" | "OVERALL_RATING";
+
+/** One thing the server found in a set of weights, in its own sentence. */
+export type ApiStructureProblem = {
+  code: string;
+  /** A blocker refuses Save and Start. A warning is said and does not. */
+  severity: "BLOCKER" | "WARNING";
+  /** The server's sentence, shown as it came. */
+  message: string;
+  /** Which row it is about, where it is about one. All optional: a total names none. */
+  appraisal?: AppraisalKey;
+  sectionId?: string;
+  competencyId?: string;
+};
+
+/** What the one-off conversion did to a company's old weights, in the server's sentence. */
+export type ApiConversionNote = {
+  code: string;
+  appraisal?: AppraisalKey;
+  sectionIds?: string[];
+  message: string;
+};
+
+export type ApiStructureSubsection = {
+  competencyId: string;
+  name: string;
+  /** A `TEXT` subsection is read by people and never scored. */
+  answerKind: AnswerKind;
+  /** One value for the subsection, whichever appraisal it is listed under. */
+  workedOutFrom: WorkedOutFrom;
+  /**
+   * Its weight inside its section **under this appraisal**. Used only while subsections are
+   * weighted; with that off every subsection counts equally and this is 0.
+   */
+  weightBp: number;
+};
+
+export type ApiStructureSection = {
+  sectionId: string;
+  name: string;
+  order: number;
+  askedOf: SubsectionAudience[];
+  managersOnly: boolean;
+  /** The old "Counts towards", for display. The weights decide, not this. */
+  countsTowards: ScoreComponent | null;
+  /** Its weight under **this** appraisal. 0 is not counted here. */
+  weightBp: number;
+  /** Reserved for question scoring: always 0 for now, and a set that sends more is refused. */
+  otherQuestionsBp: number;
+  /** For now always `QUESTIONS`: a section is worked out from its subsections. */
+  workedOutFrom: WorkedOutFrom;
+  subsectionsTotalBp: number;
+  subsections: ApiStructureSubsection[];
+};
+
+export type ApiStructureAppraisal = {
+  appraisal: AppraisalKey;
+  /** The server's name: "Results", "Manager appraisal", "Self appraisal". */
+  label: string;
+  weightBp: number;
+  workedOutFrom: WorkedOutFrom;
+  /** What it may be worked out from. Results has `["QUESTIONS"]` only. */
+  workedOutFromOptions: WorkedOutFrom[];
+  /** Results only: the split inside it. `tasksAvailable` is false while Projects is off. */
+  results: {
+    objectivesBp: number;
+    tasksBp: number;
+    tasksAvailable: boolean;
+  } | null;
+  sectionsTotalBp: number;
+  /** Results has none. A section asked of both is listed under both, with a weight under each. */
+  sections: ApiStructureSection[];
+};
+
+/**
+ * The company's scoring structure: three appraisals, the sections under them and the subsections
+ * under those, with a weight at every level. **Reading it may write**: the first read converts a
+ * company that has used scoring (or gives a new one the default), once.
+ */
+export type ApiScoringStructure = {
+  model: number;
+  origin: "converted" | "default" | "edited";
+  editedAt: string | null;
+  /** The reader holds the permission to change it. */
+  editable: boolean;
+  useSubsections: boolean;
+  weightSubsections: boolean;
+  appraisals: ApiStructureAppraisal[];
+  appraisalsTotalBp: number;
+  /** Null once somebody has saved: the notes are shown only until the first save. */
+  conversion: { at: string; notes: ApiConversionNote[] } | null;
+  /** The check of what is saved, warnings included. */
+  problems: ApiStructureProblem[];
+};
+
+/** The whole set, as sent to the check and to Save. */
+export type ApiStructureBody = {
+  weightSubsections: boolean;
+  appraisals: {
+    RESULTS: { weightBp: number; objectivesBp: number; tasksBp: number };
+    MANAGER: { weightBp: number; workedOutFrom: WorkedOutFrom };
+    SELF: { weightBp: number; workedOutFrom: WorkedOutFrom };
+  };
+  sections: {
+    sectionId: string;
+    workedOutFrom: WorkedOutFrom;
+    /** A key for each appraisal the section is listed under; leaving one out is 0 there. */
+    weights: Partial<
+      Record<"MANAGER" | "SELF", { weightBp: number; otherQuestionsBp: number }>
+    >;
+    subsections: {
+      competencyId: string;
+      workedOutFrom: WorkedOutFrom;
+      weights: Partial<Record<"MANAGER" | "SELF", number>>;
+    }[];
+  }[];
+};
+
+export type ApiStructureCheck = {
+  /** No blocker. Warnings do not stop a save. */
+  ok: boolean;
+  problems: ApiStructureProblem[];
+};
+
 export type ScoringPartInput = {
   source: ScoreComponent;
   name: string;
@@ -3618,6 +3750,36 @@ export const performanceApi = {
         ...(labels === undefined ? {} : { labels }),
         ...(descriptions === undefined ? {} : { descriptions }),
       },
+    }),
+
+  /**
+   * The company's scoring structure. Open to everybody, like the weights. **The first read may
+   * write**: it converts a company's old weights once, so a first load is a write as well as a read.
+   * A 404 is a server that predates the structure, and the Parts of the score tab then lists the
+   * parts as it always did.
+   */
+  scoringStructure: (signal?: AbortSignal) =>
+    request<ApiScoringStructure>(
+      "/performance/scoring-structure",
+      signalOf(signal),
+    ),
+
+  /**
+   * A dry run of Save: the same body, nothing written. Always answers for a well-formed body; the
+   * answer is the problems the server would refuse the set for, each in its own sentence.
+   */
+  checkStructure: (body: ApiStructureBody, signal?: AbortSignal) =>
+    request<ApiStructureCheck>("/performance/scoring-structure/check", {
+      method: "POST",
+      body,
+      ...signalOf(signal),
+    }),
+
+  /** Replaces the **whole** set. A 422 names the first blocker, and every problem is in `details`. */
+  putStructure: (body: ApiStructureBody) =>
+    request<ApiScoringStructure>("/performance/scoring-structure", {
+      method: "PUT",
+      body,
     }),
 
   /** The company's scoring parts. Open to everybody, like the weights. */

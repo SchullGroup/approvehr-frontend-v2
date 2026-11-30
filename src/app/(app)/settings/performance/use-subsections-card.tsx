@@ -43,6 +43,7 @@ import {
 export function UseSubsectionsCard({
   connected,
   readOnlyNote = true,
+  onChanged,
 }: {
   /** False offline: there is no server holding a company's setting. */
   connected: boolean;
@@ -51,6 +52,8 @@ export function UseSubsectionsCard({
    * so for the whole page, so the card leaves it to that and the reason is not said twice.
    */
   readOnlyNote?: boolean;
+  /** Called after the switch is saved, so what depends on it is read again. */
+  onChanged?: () => void;
 }) {
   const features = useFeatureSettings();
   const toast = useToast();
@@ -62,6 +65,7 @@ export function UseSubsectionsCard({
   async function set(next: boolean) {
     try {
       await features.setUseSubsections(next);
+      onChanged?.();
       toast.push({
         tone: "success",
         title: subsectionsSavedTitle(next),

@@ -296,6 +296,42 @@ mean of those answers on a self-review they have sent. An answer to a subsection
 is not counted again here, because it is already their rating. Self-assessment counts only when a part is
 scored from it; the card under the list says what it does to a score and says **Not counted** until then.
 
+> **Where the server has the scoring structure, this tab is one editor and not a list of parts.** The three
+> appraisals each have a weight (**Results**, **Manager appraisal** and **Self appraisal**; a new company starts at
+> 40, 40 and 20), and the **Total** badge says what they come to as typed. Inside **Results**, **Objectives** and
+> **Tasks done** share Results' weight between them; Tasks done is not offered while Projects is switched off, and
+> the page says why. Inside **Manager appraisal** and **Self appraisal**, each section asked there has its own
+> weight, and the weights inside one appraisal add up to 100%. A section asked of both is listed under both, with a
+> weight under each; **Leadership**, asked of managers only, is under Manager appraisal alone and says **Managers
+> only**. **Worked out from** is a short picker on Manager appraisal, Self appraisal and each subsection: **Its
+> questions** or **Its overall rating** (Results has none, and a section has none yet: it is worked out from its
+> subsections). A subsection has one choice whichever appraisal it is listed under, so changing it under one
+> changes it under the other; one answered in words says **Answered in words, so it is never scored.** and has no
+> controls. Where a subsection is worked out from its questions, the page says **Questions do not count towards a
+> score until a later release.**
+>
+> While **Use subsections** is on (step 3b), each section has an **Inside _section_** reveal listing its
+> subsections, and, while **Weight subsections** is on, a weight for each (the reveal says _2 subsections · 100% as
+> typed_). With it off the page says **Subsections count equally inside their section**, and gives each no weight
+> box. An **Other questions** row sits in the reveal and cannot carry a weight yet: it reads _0%_ with the same
+> sentence beside it.
+>
+> **One Save for the whole set, and it stays shut until the server has said the set is valid.** The editor asks the
+> server once typing settles (a dry run of Save, which writes nothing) and Save opens only on an answer to the draft
+> as it now stands: typing again shuts it until that draft has its own answer, and **Checking the weights…** says it
+> is waiting. The server's sentences are shown as they came, in plain words under the row they are about, or beside
+> Save when they name none (_The three appraisals add up to 110%. They have to make 100% exactly, so a score can be
+> explained. Take off 10%._). A **warning** (an appraisal that counts for something and has nothing to be worked out
+> from) is said in amber and does not shut Save, and does not by itself stop a period from starting. A box that is not a number is
+> marked (**Enter a weight.**) and nothing is asked until it is fixed (**Fix the boxes marked above first.**).
+> **Discard changes** clears the draft. After **Save** the toast says **Scoring saved** and **Applies to the next
+> period you start.**
+>
+> A company whose weights were **converted** from the old parts sees a small ochre mark beside each row the
+> conversion changed, saying what it did in the server's own sentence, until the first Save. A reader who may not
+> change the weights sees the values as text and one line saying why. A server that predates the structure, and
+> the demo, show the list of parts described above.
+
 |                |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Where**      | `/settings/performance` → **Parts of the score**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -306,7 +342,7 @@ scored from it; the card under the list says what it does to a score and says **
 > 💡 **A change here does not move a period that has started.** When a period starts, its parts and
 > weights are copied onto it, so changing or deleting a part afterwards cannot move a score that has already
 > been awarded; one line under the cards says so, with a link to **Performance**. Deleting asks first
-> (**Delete part**) and says it goes from the next period you start. These are the company's starting parts; a single period can change its own weights (step 4).
+> (**Delete part**) and says it goes from the next period you start. These are the company's starting parts; a single period can change its own weights until the company has saved its structure (step 4).
 
 > 💡 **What Weekly tasks counts.** When it carries a weight, the part is how the manager graded the tasks
 > people logged against the period's objectives (step 18): **Completed** counts in full, **Partly
@@ -438,6 +474,11 @@ different from them.
   question is written, and the section headings in **Record a level**. **Turning it off deletes nothing**:
   every subsection, its ratings and the questions filed under it stay, and the toast says so (_Nothing was
   deleted._). A server that has not said is read as on, and no switch is offered for it.
+- **Weight subsections** sits under it, **off for every company**, and is offered only while Use subsections is on:
+  with Use subsections off it is greyed, with **Turn on Use subsections first.** beside it. On, each subsection has its
+  own weight inside its section (step 3); off, the subsections in a section count equally. **Turning it off keeps the
+  weights you typed**, and the toast says so (_The weights you typed are kept._). Turning **Use subsections** off turns
+  it off too, quietly. A server that has not said draws nothing for it, not a switch and not a line.
 - **Counts towards** says which part of the score a section's ratings feed, from the company's own parts
   (step 3); **Not scored** means its ratings are recorded and enter no part. Weights belong to those parts,
   not to sections: two sections on one part are averaged together, and a new section has no weight of its own.
@@ -531,6 +572,14 @@ line under the card saying that where no appraiser has sent an overall rating fo
 over the other parts. On the period's own page the API adds one sentence under the card, in its own words, about
 what weighting Manager appraisal does to this period's scores, and it reads **Saved now, not yet changed:** once
 you have typed over the saved weights.
+
+**Once the company has saved its own scoring structure** (Settings, **Appraisal scoring**, **Save**), a draft
+has no weights card of its own, and the assistant's first page has no weights section: from then on the server
+ignores a draft's own weights at Start, so the card would look saved and move no score. A period then starts on
+the company's structure. Until that first save (a company still on the structure converted from its old
+weights, or on a new company's own default) both are exactly as described above. A period that has started
+keeps showing the weights fixed onto it, whatever the company has done since, and where the server does not say
+where the structure came from the card stays.
 
 **Changing the name afterwards.** A name typed wrongly can be fixed at any stage, a running or published
 period as well as a draft.

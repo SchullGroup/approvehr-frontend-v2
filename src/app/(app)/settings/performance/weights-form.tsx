@@ -1,7 +1,7 @@
 "use client";
 
 import { sourceNote } from "@/lib/demo";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import {
   Badge,
@@ -48,7 +48,13 @@ import {
 import { useHeld } from "@/lib/use-held";
 import type { ManagerAppraisalPart } from "@/lib/performance/overall-mark-wording";
 import { useCan } from "@/lib/permissions";
-import { useScoringParts, useScoringWeights } from "@/lib/store/performance";
+import {
+  useScoringParts,
+  useScoringStructure,
+  useScoringWeights,
+} from "@/lib/store/performance";
+import { StructureEditor } from "@/components/performance/structure-editor";
+import { fromWire, type Structure } from "@/lib/performance/structure";
 import { OverallMarkCard } from "./overall-mark-card";
 import { SectionsPanel } from "./sections-panel";
 import { WorkAssistsCard } from "./work-assists-card";
@@ -160,6 +166,7 @@ export function ScoringWeightsForm({
 }) {
   const [tab, changeTab] = useUrlTab<ScoringTabId>(initialTab, SCORING_TABS);
   const scoring = useScoringParts();
+  const structure = useScoringStructure();
 
   /* What this side knows about the Manager appraisal source, for the overall-mark
      card: a server that lists it as a source has the part, whether or not the
@@ -198,14 +205,17 @@ export function ScoringWeightsForm({
       <PageBody className="flex flex-col gap-6">
         <Tabs items={TAB_ITEMS} value={tab} onChange={changeTab}>
           <div hidden={tab !== "weights"} className="flex flex-col gap-6">
-            <PartsPanel scoring={scoring} />
+            <PartsTab scoring={scoring} structure={structure} />
           </div>
           {/* Mounted only while its tab is the open one: the framework is not
               read for somebody who came for the weights, and the page's other
               tests, which stub the store in part, never reach it. */}
           {tab === "sections" && (
             <div className="flex flex-col gap-6">
-              <SectionsPanel connected={scoring.source === "api"} />
+              <SectionsPanel
+                connected={scoring.source === "api"}
+                onChanged={structure.reload}
+              />
             </div>
           )}
           <div hidden={tab !== "marks"} className="flex flex-col gap-6">
@@ -232,6 +242,83 @@ export function ScoringWeightsForm({
         </Tabs>
       </PageBody>
     </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The Parts of the score tab: the company's scoring structure where the server has one, and the
+ * list of parts as it always was where it does not.
+ *
+ * ## Three states, none of them "empty"
+ *
+ * A server that predates the structure answers its read with a 404 (`predates`), and so does no
+ * server at all (demo): both show the parts list, which says what it always said. While the read is
+ * on its way, and when it failed, the tab says so (`LoadState`) and draws no weight, because a
+ * weight that is not there is not 0.
+ *
+ * ## What is shown while a save is read back
+ *
+ * Saving asks for the structure again, and a read in flight has no answer, so the editor would be
+ * swapped for a loading screen under somebody who has just pressed Save. The save's own answer is
+ * the new structure, so it is shown until the fresh read arrives, and the last complete one before
+ * any answer has.
+ */
+function PartsTab({
+  scoring,
+  structure,
+}: {
+  scoring: ReturnType<typeof useScoringParts>;
+  structure: ReturnType<typeof useScoringStructure>;
+}) {
+  const canManage = useCan("MANAGE_SETTINGS");
+  const fresh = structure.structure;
+  const held = useHeld(fresh, fresh !== null);
+  /* What a save answered, and the read it was made over. It stands in only while no read has
+     arrived since: the moment a fresh one does, `held` is a different structure and this no longer
+     applies, so a later read (another tab's switch, another person's save) is never covered by an
+     older answer. */
+  const [saved, setSaved] = useState<{
+    over: Structure | null;
+    answer: Structure;
+  } | null>(null);
+  const shown =
+    fresh ?? (saved !== null && saved.over === held ? saved.answer : held);
+  const { save, reload } = structure;
+  const saveBody = useCallback(
+    async (body: Parameters<typeof save>[0]) => {
+      const answer = await save(body);
+      setSaved({ over: held, answer: fromWire(answer) });
+      /* The parts the overall-mark card reads follow the structure. */
+      scoring.reload();
+      return answer;
+    },
+    [save, scoring, held],
+  );
+
+  if (structure.predates || structure.source === "demo")
+    return <PartsPanel scoring={scoring} />;
+
+  return (
+    <LoadState
+      loading={structure.loading}
+      error={structure.error}
+      hasData={shown !== null}
+      subject="the scoring structure"
+      onRetry={reload}
+      skeleton="list"
+    >
+      {shown && (
+        <StructureEditor
+          structure={shown}
+          editable={canManage && shown.editable && structure.editable}
+          readOnlyReason={READ_ONLY_MANY}
+          checkBody={structure.check}
+          saveBody={saveBody}
+        />
+      )}
+    </LoadState>
   );
 }
 

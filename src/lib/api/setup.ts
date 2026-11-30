@@ -244,6 +244,13 @@ export type FeaturePatch = {
    * off deletes nothing: every subsection and every rating stays.
    */
   useSubsections?: boolean;
+  /**
+   * Whether each subsection has its own weight inside its section, instead of counting equally. A
+   * boolean that is deliberately not a member of `FEATURE_KEYS`, for the reason `useSubsections`
+   * is not. Only meaningful while `useSubsections` is on. The store carries it as
+   * `weightSubsections: boolean | null`.
+   */
+  weightSubsections?: boolean;
 } & {
   [K in FeatureKey]?: boolean;
 } & { headcountBand?: HeadcountBand };
@@ -334,6 +341,12 @@ export type ApiFeatures = {
    * be offered, which is a different thing from a company that chose no.
    */
   useSubsections?: boolean;
+  /**
+   * Whether each subsection has its own weight inside its section. Off for every company, and
+   * the server turns it off when Use subsections goes off. Optional because an API one deploy
+   * behind does not send it, and **absent is not off**, for the reason `useSubsections` gives.
+   */
+  weightSubsections?: boolean;
   /**
    * The weekly text message digest. Off by default.
    *

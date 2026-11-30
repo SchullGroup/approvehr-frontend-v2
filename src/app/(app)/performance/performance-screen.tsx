@@ -5,7 +5,11 @@ import { PageBody, PageHeader } from "@/components/portal/shell";
 import { YourAppraisal } from "@/components/performance/your-appraisal";
 import { LoadState } from "@/components/ui";
 import { useCan, useIsManager } from "@/lib/permissions";
-import { useAppraisals, useScoringWeights } from "@/lib/store/performance";
+import {
+  useAppraisals,
+  useScoringStructure,
+  useScoringWeights,
+} from "@/lib/store/performance";
 import { WhatNeedsYouTab } from "./now";
 import { PeriodsTab } from "./periods";
 import { SetupWizard } from "./setup/setup-wizard";
@@ -67,15 +71,25 @@ function AppraisalHome() {
   const router = useRouter();
   const appraisals = useAppraisals();
   const scoring = useScoringWeights();
+  const structure = useScoringStructure();
   const [setting, setSetting] = useState(false);
   const [starting, setStarting] = useState(false);
 
   const periods = appraisals.cycles;
-  const setUp = periods.length > 0 || scoring.weights?.source === "saved";
+  /* Where the server has a scoring structure, whether a company has set up is where the structure
+     came from: its own default means nobody has chosen anything, and anything else (converted from
+     the weights it had, or saved since) means somebody has. The old weights say nothing about it
+     there, so a company that has just finished the set-up would be offered it again. A server that
+     has none, and the demo, are decided by the weights as they always were. */
+  const setUp =
+    periods.length > 0 ||
+    (structure.structure !== null
+      ? structure.structure.origin !== "default"
+      : scoring.weights?.source === "saved");
 
   return (
     <LoadState
-      loading={appraisals.loading || scoring.loading}
+      loading={appraisals.loading || scoring.loading || structure.loading}
       error={appraisals.error}
       subject="the appraisals"
       onRetry={appraisals.reload}
@@ -111,6 +125,7 @@ function AppraisalHome() {
           onDone={(start) => {
             setSetting(false);
             scoring.reload();
+            structure.reload();
             appraisals.reload();
             if (start) setStarting(true);
           }}

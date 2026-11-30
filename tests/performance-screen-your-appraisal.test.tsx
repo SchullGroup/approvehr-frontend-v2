@@ -23,6 +23,11 @@ vi.mock("@/lib/store/performance", () => ({
     loading: false,
     reload: vi.fn(),
   }),
+  useScoringStructure: () => ({
+    structure: null,
+    loading: false,
+    reload: vi.fn(),
+  }),
 }));
 vi.mock("@/components/portal/shell", () => ({
   PageHeader: () => null,

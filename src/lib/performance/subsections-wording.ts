@@ -40,3 +40,48 @@ export function subsectionsSavedDetail(next: boolean): string {
 export function showsSubsections(useSubsections: boolean | null): boolean {
   return useSubsections !== false;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Weight subsections                                                          */
+/* -------------------------------------------------------------------------- */
+
+/** The second switch's name. The plan, the decision table and the API all say "Weight subsections". */
+export const WEIGHT_SUBSECTIONS_LABEL = "Weight subsections";
+
+/**
+ * Behind the info icon beside the switch: what on and off each mean, and what turning it off keeps.
+ * It says nothing about how a score is worked out beyond the two facts the switch itself decides:
+ * the server does the working, and the browser repeats none of it.
+ */
+export const WEIGHT_SUBSECTIONS_NOTE =
+  "On, each subsection has its own weight inside its section, and the weights add up to 100% there. " +
+  "Off, a section counts its subsections equally. " +
+  "Turning it off keeps the weights you typed, so turning it back on finds them where they were.";
+
+/** Beside the switch while it is greyed because Use subsections is off. */
+export const WEIGHT_NEEDS_SUBSECTIONS = "Turn on Use subsections first.";
+
+/** The title of the toast after the switch is pressed. */
+export function weightSavedTitle(next: boolean): string {
+  return next ? "Subsections are weighted" : "Subsections count equally";
+}
+
+/** The line under it. Off says the thing somebody turning it off most wants to hear. */
+export function weightSavedDetail(next: boolean): string {
+  return next
+    ? "Give each subsection its weight under Parts of the score."
+    : "The weights you typed are kept.";
+}
+
+/**
+ * Whether subsections carry their own weights. **Only a server that said yes, while subsections
+ * are in use.** `null` is "the server did not say" and is read as not weighted, never as weighted:
+ * showing a weight column for a setting that does not exist there would be a control that looks
+ * saved and changes nothing.
+ */
+export function weighsSubsections(
+  useSubsections: boolean | null,
+  weightSubsections: boolean | null,
+): boolean {
+  return showsSubsections(useSubsections) && weightSubsections === true;
+}
