@@ -138,6 +138,17 @@ type State = {
    */
   useSubsections: boolean | null;
   /**
+   * Whether the company gives each subsection its own weight inside its section. **Null when the
+   * server has not said**, for the reason `useSubsections` gives: an API one deploy behind (one
+   * that has no such setting), or demo mode. Null is not "off", because a switch is offered only
+   * for a setting the server actually has. It is only meaningful while `useSubsections` is on; the
+   * server turns it off with that switch and keeps the weights that were typed.
+   *
+   * Not in `flags`, for the reason `useSubsections` is not: it hides no screen, and its switch is in
+   * Appraisal scoring, under Sections.
+   */
+  weightSubsections: boolean | null;
+  /**
    * Whether the server said anything about the queries switch. **Absent is not off**: an API one
    * deploy behind, or demo mode, has no such setting, so `/settings/queries` offers no switch for
    * it. `flags.queries` is what the sidebar reads and is false in both cases.
@@ -279,6 +290,7 @@ const LOADING: State = {
   workInAnswers: null,
   workAssists: null,
   useSubsections: null,
+  weightSubsections: null,
   queriesSaid: false,
   /* Hidden until the server answers: a row that appears late is better than
      one that vanishes under somebody's pointer. */
@@ -854,6 +866,9 @@ function fromApi(features: ApiFeatures): State {
        `overallMark` is: that server has no such setting, so no switch is offered for it, and
        subsections are not hidden on the strength of a server that cannot say. */
     useSubsections: features.useSubsections ?? null,
+    /* Absent from an API one deploy behind, and kept as null rather than read as off, for the same
+       reason: that server has no such setting, so no switch is offered for it. */
+    weightSubsections: features.weightSubsections ?? null,
     /* An API one deploy behind does not send it, and that API has no switch
        to have turned anybody off. */
     earlyPay: features.earlyPay ?? true,
@@ -933,6 +948,8 @@ function fromDemo(demo: DemoState): State {
     /* The demo has no sections to set out or ask of anybody, for the reason the overall mark
        gives: a switch for it would describe no appraisal anywhere. */
     useSubsections: null,
+    /* Subsections are not weighted in a browser either: there are none to weight. */
+    weightSubsections: null,
     /* No letters are kept in a browser, so no switch is offered for them. */
     queriesSaid: false,
     /* Nobody switches a demo company off. */
@@ -1098,6 +1115,7 @@ export function useFeatureSettings() {
     | "workInAnswers"
     | "workAssists"
     | "useSubsections"
+    | "weightSubsections"
     | null
   >(null);
 
@@ -1113,7 +1131,8 @@ export function useFeatureSettings() {
         | "workEvidenceRetentionMonths"
         | "workInAnswers"
         | "workAssists"
-        | "useSubsections",
+        | "useSubsections"
+        | "weightSubsections",
     ): Promise<FeatureFlags & { headcountBand: HeadcountBand }> => {
       setSaving(field);
       try {
@@ -1259,6 +1278,18 @@ export function useFeatureSettings() {
      */
     setUseSubsections: useCallback(
       (useSubsections: boolean) => save({ useSubsections }, "useSubsections"),
+      [save],
+    ),
+    /** See `State.weightSubsections`. */
+    weightSubsections: state.weightSubsections,
+    /**
+     * Whether each subsection has its own weight inside its section. The server turns it off by
+     * itself when Use subsections goes off, and keeps what was typed, so a later switch back on
+     * finds the weights where they were.
+     */
+    setWeightSubsections: useCallback(
+      (weightSubsections: boolean) =>
+        save({ weightSubsections }, "weightSubsections"),
       [save],
     ),
     /** See `State.queriesSaid`. */

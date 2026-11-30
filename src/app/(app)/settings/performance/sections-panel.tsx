@@ -5,6 +5,7 @@ import { FrameworkEditor } from "@/app/(app)/performance/framework-editor";
 import { showsSubsections } from "@/lib/performance/subsections-wording";
 import { useFeatureSettings } from "@/lib/store/features";
 import { UseSubsectionsCard } from "./use-subsections-card";
+import { WeightSubsectionsCard } from "./weight-subsections-card";
 
 /**
  * The Sections tab: the company's appraisal framework on a page.
@@ -21,11 +22,28 @@ import { UseSubsectionsCard } from "./use-subsections-card";
  * The reason the page is read only, where it is, is said once by the editor, so the card leaves
  * that to it.
  */
-export function SectionsPanel({ connected }: { connected: boolean }) {
+export function SectionsPanel({
+  connected,
+  onChanged,
+}: {
+  connected: boolean;
+  /** Called after a switch here is saved: the structure on the other tab depends on both. */
+  onChanged?: () => void;
+}) {
   const features = useFeatureSettings();
   return (
     <Card className="divide-y divide-line">
-      <UseSubsectionsCard connected={connected} readOnlyNote={false} />
+      <UseSubsectionsCard
+        connected={connected}
+        readOnlyNote={false}
+        {...(onChanged ? { onChanged } : {})}
+      />
+      {/* Beside it, because it only means anything while that one is on. Drawn only where the
+          server has the setting, so an older server shows exactly what it showed. */}
+      <WeightSubsectionsCard
+        connected={connected}
+        {...(onChanged ? { onChanged } : {})}
+      />
       <div className="px-5 py-4">
         <FrameworkEditor
           showSubsections={showsSubsections(features.useSubsections)}

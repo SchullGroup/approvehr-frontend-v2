@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { Button, Input, LoadState } from "@/components/ui";
 import { BigChoice, WizardShell } from "@/components/performance/wizard-shell";
+import { Chip } from "./chip";
 import { WeightsPie, sliceColour } from "@/components/performance/weights-pie";
 import { kindOf, serverSentence } from "@/lib/api/failure";
 import {
@@ -16,9 +17,11 @@ import { useHeld } from "@/lib/use-held";
 import {
   useFramework,
   useFrameworkActions,
+  useScoringStructure,
   useScoringWeights,
   useSections,
 } from "@/lib/store/performance";
+import { StructureWizardInner } from "./structure-wizard";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { balanceWeights } from "@/lib/performance/setup-weights";
 import {
@@ -527,22 +530,6 @@ function SetupWizardInner({
   );
 }
 
-function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface py-1.5 pl-3 pr-1.5 text-body-sm text-ink">
-      {label}
-      <button
-        type="button"
-        aria-label={`Remove ${label}`}
-        onClick={onRemove}
-        className="inline-flex size-5 items-center justify-center rounded-full text-muted hover:text-ink"
-      >
-        <X aria-hidden="true" className="size-3" />
-      </button>
-    </span>
-  );
-}
-
 /**
  * Waits for what the company is scored on today, then starts from it.
  *
@@ -558,10 +545,54 @@ export function SetupWizard(props: {
   onDone: (startPeriod: boolean) => void;
 }) {
   const scoring = useScoringWeights();
+  const structure = useScoringStructure();
   /* Held, because saving asks the hook to read again and a read in flight has no
      answer: without this the questions would be swapped for the loading screen
      in the middle of the save, and take what was typed with them. */
   const scored = useHeld(scoring.weights, scoring.weights !== null);
+  const known = useHeld(structure.structure, structure.structure !== null);
+
+  /* Which questions to ask follows what the server has. One that has a scoring structure is asked
+     about the three appraisals. One that predates it, and the demo, are asked about the parts as
+     they always were: those write the old weights, which is all that server reads. A structure that
+     is still on its way, or failed, is **not** a reason to fall back: writing the old weights to a
+     server that scores on the structure would change nothing anybody is scored on. */
+  if (!structure.predates && structure.source === "api") {
+    if (known) {
+      return (
+        <StructureWizardInner
+          open={props.open}
+          onClose={props.onClose}
+          onDone={props.onDone}
+          structure={known}
+          save={structure.save}
+          reload={structure.reload}
+          editable={structure.editable && known.editable}
+          refusal={structure.refusal}
+        />
+      );
+    }
+    return (
+      <WizardShell
+        open={props.open}
+        onClose={props.onClose}
+        step={0}
+        total={3}
+        title="What counts towards someone's score?"
+        hideNext
+      >
+        <LoadState
+          loading={structure.loading}
+          error={structure.error}
+          subject="how scores are made up today"
+          onRetry={structure.reload}
+          skeleton="list"
+        >
+          {null}
+        </LoadState>
+      </WizardShell>
+    );
+  }
   if (!scored) {
     return (
       <WizardShell
