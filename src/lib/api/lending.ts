@@ -1,0 +1,256 @@
+"use client";
+
+import { request } from "@/lib/api/client";
+
+/**
+ * Staff lending: a loan from a third-party lender, repaid from payslips.
+ * Routes under `/api/v1/lending`, served by `approvehr-api`'s `modules/lending`.
+ *
+ * ## Money stays in kobo here
+ *
+ * Every amount is an integer number of kobo, as the API sends it. Only the
+ * screen turns it into naira, at the point it is shown (`formatMoney(kobo / 100)`).
+ *
+ * ## Null and absent are not zero
+ *
+ * `limit.limitKobo` is zero when the lender cannot lend, and that is a fact. A
+ * field the API leaves out is shown as "not set", never as a zero.
+ *
+ * ## The lender decides
+ *
+ * Eligibility and the limit here are what ApproveHR can check before asking.
+ * Credit is the lender's decision: an offer arrives later and is shown only after
+ * ApproveHR has recomputed its figures.
+ */
+
+export type ApiBindingRule = "none" | "lender_max" | "share_of_pay" | "cap";
+
+export type ApiLenderTerms = {
+  minAmountKobo: number;
+  maxAmountKobo: number;
+  minTermMonths: number;
+  maxTermMonths: number;
+  maxMonthlyRateBp: number;
+  maxLoanFeeBp: number;
+};
+
+export type ApiEligibility = {
+  eligible: boolean;
+  reasons: string[];
+  monthsOnPayroll: number;
+  netPayKobo: number;
+  existingMonthlyDeductionsKobo: number;
+  openLoans: number;
+  limit: {
+    limitKobo: number;
+    bindingRule: ApiBindingRule;
+    roomUnderCapKobo: number;
+  };
+};
+
+export type ApiLenderOption = {
+  lenderId: string;
+  name: string;
+  terms: ApiLenderTerms;
+  eligibility: ApiEligibility;
+};
+
+export type ApiOfferSlot = {
+  sequence: number;
+  amountKobo: number;
+  monthOffset: number;
+  interestKobo: number;
+  principalKobo: number;
+};
+
+export type ApiOffer = {
+  id: string;
+  principalKobo: number;
+  termMonths: number;
+  monthlyRateBp: number;
+  loanFeeKobo: number;
+  netPayoutKobo: number;
+  totalRepayableKobo: number;
+  /** A fraction: 0.5964 is 59.64%. */
+  apr: number;
+  schedule: ApiOfferSlot[];
+};
+
+export type ApiApplicationStatus =
+  | "SUBMITTED"
+  | "IN_REVIEW"
+  | "WITH_LENDER"
+  | "OFFERED"
+  | "ACCEPTED"
+  | "DECLINED"
+  | "WITHDRAWN"
+  | "EXPIRED"
+  | "FAILED";
+
+export type ApiApplication = {
+  id: string;
+  lender: string;
+  requestedAmountKobo: number;
+  termMonths: number;
+  status: ApiApplicationStatus;
+  declineReason: string | null;
+  offers: ApiOffer[];
+};
+
+export type ApiLoanStatus =
+  | "AWAITING_PAYOUT"
+  | "ACTIVE"
+  | "SETTLED"
+  | "IN_ARREARS"
+  | "OFF_PAYROLL"
+  | "WRITTEN_OFF"
+  | "CANCELLED";
+
+export type ApiInstalment = {
+  sequence: number;
+  dueDate: string;
+  amountKobo: number;
+  deductedKobo: number;
+  status:
+    "SCHEDULED" | "DEDUCTED" | "REMITTED" | "PARTIAL" | "MISSED" | "WAIVED";
+};
+
+export type ApiLoan = {
+  id: string;
+  lender: string;
+  status: ApiLoanStatus;
+  principalKobo: number;
+  netPayoutKobo: number;
+  totalRepayableKobo: number;
+  outstandingKobo: number;
+  paidOutAt: string | null;
+  instalments: ApiInstalment[];
+};
+
+export type ApiMyLending = {
+  available: boolean;
+  consented: boolean;
+  bvnLast4: string | null;
+  consentVersion: string;
+  lenders: ApiLenderOption[];
+  applications: ApiApplication[];
+  loans: ApiLoan[];
+};
+
+export type ApiLendingPolicy = {
+  enabled: boolean;
+  minMonthsOnPayroll: number;
+  maxPercentOfNetBp: number;
+  capBp: number;
+  maxOpenLoans: number;
+  pilotReview: boolean;
+};
+
+export type ApiEnrolment = {
+  enrolmentId: string;
+  lenderId: string;
+  name: string;
+  status: string;
+  lenderStatus: string;
+  agreementVersion: string;
+  acceptedAt: string;
+};
+
+export type ApiCompanyLending = {
+  available: boolean;
+  policy: ApiLendingPolicy | null;
+  lenders: ApiEnrolment[];
+  agreementVersion: string;
+};
+
+export type ApiLenderOpen = {
+  lenderId: string;
+  name: string;
+  lenderStatus: "SANDBOX" | "LIVE";
+  terms: ApiLenderTerms;
+  enrolled: boolean;
+};
+
+export type ApiLendersOpen = {
+  agreementVersion: string;
+  lenders: ApiLenderOpen[];
+};
+
+export type ApiAcceptedOffer = {
+  loanId: string;
+  status: ApiLoanStatus;
+  consentText: string;
+};
+
+export const APPLICATION_LABELS: Record<ApiApplicationStatus, string> = {
+  SUBMITTED: "Sent to the lender",
+  IN_REVIEW: "With the lender",
+  WITH_LENDER: "With the lender",
+  OFFERED: "Offer ready to read",
+  ACCEPTED: "Accepted",
+  DECLINED: "Not approved",
+  WITHDRAWN: "Withdrawn",
+  EXPIRED: "Offer expired",
+  FAILED: "Could not be sent",
+};
+
+export const LOAN_LABELS: Record<ApiLoanStatus, string> = {
+  AWAITING_PAYOUT: "Waiting for the lender to pay you",
+  ACTIVE: "Paid out, repaying from your payslip",
+  SETTLED: "Repaid",
+  IN_ARREARS: "Behind on repayments",
+  OFF_PAYROLL: "No longer repaid from payroll",
+  WRITTEN_OFF: "Written off",
+  CANCELLED: "Cancelled",
+};
+
+export const lendingApi = {
+  me: () => request<ApiMyLending>("/lending/me"),
+
+  consent: (bvn: string, consentVersion: string) =>
+    request<{
+      consented: boolean;
+      bvnLast4: string | null;
+      consentVersion: string;
+    }>("/lending/me/consent", {
+      method: "POST",
+      body: { bvn, consentVersion },
+    }),
+
+  apply: (body: {
+    lenderId: string;
+    amountKobo: number;
+    termMonths: number;
+    idempotencyKey: string;
+  }) =>
+    request<ApiApplication>("/lending/applications", { method: "POST", body }),
+
+  acceptOffer: (offerId: string) =>
+    request<ApiAcceptedOffer>(`/lending/offers/${offerId}/accept`, {
+      method: "POST",
+      body: {},
+    }),
+
+  lenders: () => request<ApiLendersOpen>("/lending/lenders"),
+
+  company: () => request<ApiCompanyLending>("/lending/policy"),
+
+  acceptAgreement: (lenderId: string, agreementVersion: string) =>
+    request<ApiCompanyLending>(`/lending/enrolments/${lenderId}/accept`, {
+      method: "POST",
+      body: { agreementVersion },
+    }),
+
+  savePolicy: (body: Partial<ApiLendingPolicy>) =>
+    request<ApiCompanyLending>("/lending/policy", { method: "PATCH", body }),
+};
+
+/** Kobo to the naira figure a screen shows. Kept here so the division happens once. */
+export function nairaOf(kobo: number): number {
+  return kobo / 100;
+}
+
+/** APR as a percentage with one decimal, from the API's fraction. */
+export function aprPercent(apr: number): string {
+  return `${(apr * 100).toFixed(1)}%`;
+}
