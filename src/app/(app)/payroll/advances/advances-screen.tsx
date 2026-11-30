@@ -28,6 +28,7 @@ import {
   Illustration,
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+import { formatMoney, moneyHiddenNow } from "@/components/ui/money-format";
 import { DecidedCard } from "@/components/payroll/decided-card";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
@@ -719,13 +720,15 @@ function AskDialog({
         <div className="flex flex-col gap-4">
           <Field
             label="How much"
-            help={`Between ${(minKobo / 100).toLocaleString("en-NG")} and ${(availableKobo / 100).toLocaleString("en-NG")} naira.`}
+            help={`Between ${formatMoney(minKobo / 100)} and ${formatMoney(availableKobo / 100)}.`}
           >
             <Input
               inputMode="decimal"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              placeholder={String(Math.floor(availableKobo / 100))}
+              placeholder={
+                moneyHiddenNow() ? "" : String(Math.floor(availableKobo / 100))
+              }
             />
           </Field>
 

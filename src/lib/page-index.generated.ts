@@ -424,7 +424,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/settings/appearance",
     "title": "Appearance",
-    "description": "Choose light or dark, or match your device."
+    "description": "Choose light or dark, and hide pay figures on screen."
   },
   {
     "href": "/settings/attendance",

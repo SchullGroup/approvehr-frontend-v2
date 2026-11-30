@@ -23,7 +23,60 @@ export const SYMBOLS: Record<Currency, string> = {
   NGN: "₦",
 };
 
+/*
+ * ## The hide-amounts preference
+ *
+ * "Hide amounts" (Settings, Appearance) is a screen-privacy switch for showing
+ * the platform to people who should not see pay: a demo to staff, a screen
+ * share. Almost every figure on screen is made by `formatMoney` (directly, or
+ * through `formatKobo` and the other money helpers), so it is masked here, once,
+ * rather than in the forty screens that print one.
+ *
+ * It reads the preference when it is called, straight from `localStorage`, so
+ * this file stays free of React and callable from a server component (where
+ * there is no preference and the figure is shown). The writer is
+ * `lib/store/money-privacy.ts`; the key and the `{ v, data }` envelope below
+ * must match it. `Money` reads the preference reactively through its own hook
+ * and calls `formatMoneyRaw`, so its `alwaysShow` exemption still works.
+ *
+ * It hides, it does not protect. What decides who may know a salary is
+ * `VIEW_SALARIES` on the server.
+ */
+const PRIVACY_KEY = "approvehr.money.privacy";
+const PRIVACY_VERSION = 1;
+
+/** Six dots for every amount, so the mask never leaks a figure's size. */
+export const MONEY_MASK = "\u2022".repeat(6);
+
+/** True when the person has chosen to hide amounts on this device. */
+export function moneyHiddenNow(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = window.localStorage.getItem(PRIVACY_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as {
+      v?: number;
+      data?: { hidden?: boolean };
+    };
+    return parsed.v === PRIVACY_VERSION && parsed.data?.hidden === true;
+  } catch {
+    return false;
+  }
+}
+
+/** A figure as text, masked when the person has hidden amounts. */
 export function formatMoney(
+  amount: number,
+  currency: Currency = "NGN",
+  options: { compact?: boolean; decimals?: boolean } = {},
+): string {
+  return moneyHiddenNow()
+    ? MONEY_MASK
+    : formatMoneyRaw(amount, currency, options);
+}
+
+/** A figure as text, ignoring the preference. `Money` decides for itself. */
+export function formatMoneyRaw(
   amount: number,
   currency: Currency = "NGN",
   options: { compact?: boolean; decimals?: boolean } = {},
