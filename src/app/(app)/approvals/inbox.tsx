@@ -82,6 +82,7 @@ export const APPROVE_PERMISSIONS = [
   "APPROVE_LEAVE_ALL",
   "APPROVE_PAYROLL",
   "APPROVE_LOANS",
+  "REVIEW_LOAN_APPLICATIONS",
   "APPROVE_EXPENSES",
 ] as const;
 
@@ -93,6 +94,7 @@ const ICON: Record<ApprovalKind, React.ReactNode> = {
   expense: <Receipt aria-hidden="true" />,
   record_change: <FileText aria-hidden="true" />,
   loan: <ClipboardList aria-hidden="true" />,
+  loan_application: <ClipboardList aria-hidden="true" />,
   confirmation: <CalendarClock aria-hidden="true" />,
   employment_change: <TrendingUp aria-hidden="true" />,
   holiday: <CalendarCheck aria-hidden="true" />,
@@ -108,6 +110,7 @@ const TONE: Record<ApprovalKind, BadgeTone> = {
   expense: "neutral",
   record_change: "neutral",
   loan: "neutral",
+  loan_application: "neutral",
   confirmation: "neutral",
   employment_change: "neutral",
   holiday: "neutral",

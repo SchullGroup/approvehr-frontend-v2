@@ -5,6 +5,7 @@ import {
   type Payslip,
   type RunException,
 } from "@/lib/api/payroll";
+import { isLoanLabel } from "@/lib/loans/labels";
 import type { OvertimeHourlyBasis } from "@/lib/overtime/derive";
 
 /**
@@ -128,8 +129,11 @@ export function deductionTotal(slip: Payslip): number {
   );
 }
 
-/** A loan instalment line. `loans/service.ts` writes every one as "Staff loan …". */
-const isLoanLine = (label: string) => label.startsWith("Staff loan");
+/**
+ * A loan instalment line: "Staff loan …" from `loans/service.ts`, or "Loan from
+ * <lender> …" from `lending/payroll-hooks.ts`. See `lib/loans/labels.ts`.
+ */
+const isLoanLine = isLoanLabel;
 
 /** What comes off for staff loans this month, on its own: not in `deductionTotal`. */
 export function loanTotal(slip: Payslip): number {

@@ -19,6 +19,9 @@ export type ApprovalKind =
   | "expense"
   | "record_change"
   | "loan"
+  /* A staff member's application for a loan from a lender, waiting on the
+     pilot reviewer. Not the company's own staff loan: that is `loan`. */
+  | "loan_application"
   /* A probation ending. The one kind nobody requested — it is raised by the
      sweep in the API's `employees/probation-scheduler.ts` because a date
      arrived, not because a person asked for something. */
@@ -72,6 +75,7 @@ export const APPROVAL_LABEL: Record<ApprovalKind, string> = {
   expense: "Expense",
   record_change: "Record change",
   loan: "Loan",
+  loan_application: "Loan application",
   holiday: "Public holiday",
 };
 

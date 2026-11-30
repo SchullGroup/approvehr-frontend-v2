@@ -88,6 +88,7 @@ type WireKind =
   | "EXPENSE"
   | "RECORD_CHANGE"
   | "LOAN"
+  | "LOAN_APPLICATION"
   | "CONFIRMATION"
   | "EMPLOYMENT_CHANGE"
   | "HOLIDAY";
@@ -228,6 +229,7 @@ const KIND: Record<WireKind, ApprovalKind> = {
   EXPENSE: "expense",
   RECORD_CHANGE: "record_change",
   LOAN: "loan",
+  LOAN_APPLICATION: "loan_application",
   CONFIRMATION: "confirmation",
   EMPLOYMENT_CHANGE: "employment_change",
   HOLIDAY: "holiday",
@@ -277,6 +279,7 @@ const LABEL: Record<ApprovalKind, string> = {
   expense: "Expense",
   record_change: "Record change",
   loan: "Loan",
+  loan_application: "Loan application",
   confirmation: "Confirmation",
   employment_change: "Promotion or transfer",
   holiday: "Public holiday",
@@ -529,6 +532,10 @@ export function isPastDeadline(iso: string | null): boolean {
 const REAL_SCREEN: Partial<Record<ApprovalKind, string>> = {
   payroll_run: "/payroll",
   loan: "/payroll/loans",
+  /* Decided on its own screen, which the API insists on: the reviewer sees the
+     amount and the facts there, and a decision made from the queue would skip
+     the check that they are not reviewing their own application. */
+  loan_application: "/payroll/lending?tab=review",
   expense: "/payroll/expenses",
   requisition: "/hiring",
   offer: "/hiring/offers",

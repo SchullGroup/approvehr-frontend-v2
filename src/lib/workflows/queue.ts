@@ -229,6 +229,7 @@ export function leaveFacts(leave: QueueLeave): {
 const MODULE_OF: Record<ApprovalKind, ApprovalModule> = {
   payroll_run: "payroll",
   loan: "payroll",
+  loan_application: "payroll",
   expense: "payroll",
   record_change: "payroll",
   leave: "leave",
@@ -261,6 +262,7 @@ const HREF: Record<ApprovalKind, string> = {
   confirmation: "/people/probation",
   employment_change: "/people/changes",
   loan: "/payroll/loans",
+  loan_application: "/payroll/lending?tab=review",
   holiday: "/settings/leave",
 };
 
