@@ -2,14 +2,14 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `29fb12be` (2026-11-30) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `c0ac8ae9` (2026-11-30) · regenerate with `npm run docs`, never by hand
 
-**174 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
+**176 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
 
 | Group         | Pages | What it is                                                                                                                                                                                                           |
 | ------------- | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `(app)`       |   153 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
+| `(app)`       |   155 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
 | `(marketing)` |    10 | **The public site.** Served from the same Next app, own chrome and footer. No authentication. Most of it is retired: `src/proxy.ts` sends those routes to the standalone landing site, and the rows below say which. |
 | `(careers)`   |     2 | **A company's careers pages.** Public, no sign-in. The employer's own frame: its brand header and a one-line footer, none of the product's sales chrome.                                                             |
 | `(auth)`      |     5 | **Sign-in and account recovery.** Reachable signed-out. The gate renders in place rather than redirecting, so a deep link survives sign-in.                                                                          |
@@ -140,13 +140,15 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 
 ### Payroll
 
-`/payroll` — 13 pages
+`/payroll` — 15 pages
 
 | Route                       | Title             | What it is                                                                                                                          | File                                              |
 | --------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `/payroll`                  | Payroll           | Runs, approvals and what each one owes in statutory filings.                                                                        | `src/app/(app)/payroll/page.tsx`                  |
 | `/payroll/advances`         | Pay early         | Draw pay you have already earned before payday, and decide the ones other people have asked for.                                    | `src/app/(app)/payroll/advances/page.tsx`         |
+| `/payroll/borrow`           | Borrow            | Borrow from a licensed lender and repay it from your payslip, one instalment a month.                                               | `src/app/(app)/payroll/borrow/page.tsx`           |
 | `/payroll/expenses`         | Expenses          | Claims, approvals, and what you still owe staff.                                                                                    | `src/app/(app)/payroll/expenses/page.tsx`         |
+| `/payroll/lending`          | Lender loans      | Set up lender loans for the company, review applications during the pilot, and see what each payroll owes each lender.              | `src/app/(app)/payroll/lending/page.tsx`          |
 | `/payroll/loans`            | Staff loans       | Who has borrowed what, how much is left, and what comes out of this month's payroll. Approve or decline from the row.               | `src/app/(app)/payroll/loans/page.tsx`            |
 | `/payroll/loans/[id]`       | Staff loan        | One loan, its repayment schedule, and what is left to recover from payroll.                                                         | `src/app/(app)/payroll/loans/[id]/page.tsx`       |
 | `/payroll/pay-setup`        | Pay setup         | Allowances, deductions, payroll settings and salary grades in one place, with what each one does to tax, pension and take-home pay. | `src/app/(app)/payroll/pay-setup/page.tsx`        |
