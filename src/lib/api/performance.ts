@@ -318,6 +318,51 @@ export type SectionBody = {
   description?: string | null;
   order?: number;
   component?: ScoreComponent | null;
+  /**
+   * Who is asked about it: the person, their manager, or both. Never empty and never a
+   * colleague (the API refuses both in a sentence). Absent leaves it as it is, or both on
+   * a new one.
+   */
+  askedOf?: SubsectionAudience[];
+  /**
+   * Only people who lead others are asked about it, and only they appear in it. Absent
+   * leaves it as it is, or off on a new one, except that a section pointed at Leadership
+   * starts on.
+   */
+  managersOnly?: boolean; /** The departments it is asked of; an empty list is every department. Absent leaves it as it is. */
+  departmentIds?: string[];
+};
+
+/**
+ * What a subsection can be made with. One definition for the call and for the store's wrapper
+ * of it, because a second inline copy is how the wrapper once refused a field the call took.
+ */
+export type CreateCompetencyBody = {
+  name: string;
+  sectionId?: string;
+  description?: string;
+  isCore?: boolean;
+  scaleMax: number;
+  answerKind?: AnswerKind;
+  /** Absent: asked of whoever its section is, or both. It can narrow its section and never widen it. */
+  askedOf?: SubsectionAudience[];
+  managersOnly?: boolean; /** The departments it is asked of; empty or absent is every department. It can only narrow its section's. */
+  departmentIds?: string[];
+};
+
+/** What a subsection can be told. `sectionId: null` takes it out of its section; absent leaves it. */
+export type UpdateCompetencyBody = {
+  name?: string;
+  sectionId?: string | null;
+  description?: string | null;
+  isCore?: boolean;
+  scaleMax?: number;
+  active?: boolean;
+  answerKind?: AnswerKind;
+  askedOf?: SubsectionAudience[];
+  managersOnly?: boolean;
+  /** The departments it is asked of; an empty list is every department. Absent leaves it as it is. */
+  departmentIds?: string[];
 };
 
 /** A section of an appraisal — "Core competency", a company's own values. */
@@ -349,6 +394,21 @@ export type ApiSection = {
    */
   component: ScoreComponent | null;
   weightBp: number | null;
+  /**
+   * Who is asked about it: the person, their manager, or both. **Optional, and absent is not
+   * "both"**: a server one deploy behind sends neither this nor `managersOnly`, and a screen
+   * then offers no control for them, because it would be changing something that server does
+   * not have. Read it through `whoIsAskedOf` in `lib/performance/who-is-asked.ts`.
+   */
+  askedOf?: SubsectionAudience[];
+  /** Only people who lead others are asked about it, and only they appear in it. */
+  managersOnly?: boolean;
+  /**
+   * The departments it is asked of. **Empty means every department, and absent is not "everyone"**:
+   * a server one deploy behind sends none, and a screen then offers no control and says nothing.
+   * It can narrow its parent's and never widen it (the API refuses that in a sentence).
+   */
+  departmentIds?: string[];
 };
 
 /**
@@ -434,6 +494,19 @@ export type ApiCompetency = {
    * rating keeps its old choices, and the API still lists them.
    */
   choiceOptions?: ApiChoiceOption[];
+  /**
+   * Who is asked about it: the person, their manager, or both. It can narrow its section's and
+   * never widen it. Optional, and absent is not "both", as on `ApiSection`.
+   */
+  askedOf?: SubsectionAudience[];
+  /** Only people who lead others are asked about it, and only they appear in it. Optional, as above. */
+  managersOnly?: boolean;
+  /**
+   * The departments it is asked of. **Empty means every department, and absent is not "everyone"**:
+   * a server one deploy behind sends none, and a screen then offers no control and says nothing.
+   * It can narrow its parent's and never widen it (the API refuses that in a sentence).
+   */
+  departmentIds?: string[];
 };
 
 /**
@@ -811,6 +884,31 @@ export type ApiQuestion = {
   answersSubsection?: boolean;
   /** The subsection's name. Sent with a subsection question only. */
   competencyName?: string;
+  /**
+   * The section the question is filed under, or **null for a general question**, which is asked
+   * and read and never scored. A question under a subsection sits in that subsection's section.
+   * Optional: a server one deploy behind sends none of these three, and a screen then files
+   * nothing under a section and says nothing about it.
+   */
+  sectionId?: string | null;
+  sectionName?: string | null;
+  /**
+   * Only people who lead others are asked it. Its own flag only: it is also so whenever its
+   * subsection or its section is, and the form says so (`ApiFormQuestion.managersOnly`).
+   */
+  managersOnly?: boolean;
+};
+
+/**
+ * Where a question sits on a form, for the form to draw its headings from.
+ *
+ * `section` is null for a general question and `subsection` is null for a question directly under
+ * its section. A subsection has no order of its own, so a form groups them as its questions
+ * appear. Read it through `groupBySection` in `lib/performance/form-groups.ts`.
+ */
+export type ApiPlacement = {
+  section: { id: string; name: string; order: number } | null;
+  subsection: { id: string; name: string } | null;
 };
 
 /**
@@ -1004,6 +1102,23 @@ export type ApiFormQuestion = {
   allowCustom: boolean;
   order: number;
   answer: ApiAnswer | null;
+  /**
+   * Where the question sits: its section, and the subsection under that. What a form draws its
+   * headings from. **Optional, and absent means no headings**: a server one deploy behind sends
+   * none, and the form is then one list as it always was.
+   */
+  placement?: ApiPlacement;
+  /**
+   * Only people who lead others are asked it: its own flag, its subsection's or its section's.
+   * Optional, as above. The form already leaves such a question off the form of somebody who
+   * leads nobody, so this is for a screen that wants to say why a question is there.
+   */
+  managersOnly?: boolean;
+  /**
+   * The departments it is asked of, whichever of its own, its subsection's and its section's is
+   * narrowest. Empty is every department. Optional, and absent is not "everyone".
+   */
+  departmentIds?: string[];
   /**
    * True when this question is a directly rated subsection's own answer, so its
    * `prompt` is the subsection's name and its answer is recorded as the person's
@@ -1380,6 +1495,37 @@ export type ScoreComponent =
   | "SELF_ASSESSMENT";
 
 /**
+ * The three appraisals a mark is read as: what was delivered (`RESULTS`), what the
+ * manager said (`MANAGER`) and what the person said of themselves (`SELF`).
+ *
+ * Which part belongs to which is the **server's**: it sends `appraisal` on each
+ * part and `appraisals` (the groups, with their sums) beside the weights. Nothing
+ * on this side keeps a map from a part to its appraisal, and a part the server
+ * did not place is never put in a group here.
+ */
+export type AppraisalKey = "RESULTS" | "MANAGER" | "SELF";
+
+/**
+ * One appraisal and the parts under it, with the sum of their weights.
+ *
+ * Always all three arrive, in the order Results, Manager appraisal, Self
+ * appraisal; one with no part in play has `components: []` and `subtotalBp: 0`.
+ * `subtotalBp` is the plain sum of those parts' weights, and `shareBp` is that sum
+ * over every part's, rounded one by one, so the three need not add to exactly
+ * 10000. **Absent from a server that predates the grouping**, and then the parts
+ * are listed flat, as they always were.
+ */
+export type ApiAppraisalGroup = {
+  appraisal: AppraisalKey;
+  /** The server's name for the appraisal: "Results", "Manager appraisal", "Self appraisal". */
+  label: string;
+  /** The parts in play in this group, in source order. */
+  components: ScoreComponent[];
+  subtotalBp: number;
+  shareBp: number;
+};
+
+/**
  * The components in the order they are listed everywhere, which is the order
  * the API sends them: Weekly tasks sits straight after objectives, because both
  * are measured delivery, and Manager appraisal sits before Self-assessment,
@@ -1465,6 +1611,12 @@ export type CycleWeights = {
    * screen lists these and no others. Absent from an older API.
    */
   parts?: ScoreComponent[];
+  /**
+   * The parts grouped under the three appraisals, each with the sum of its
+   * weights: this period's own (the parts that counted, once it has started).
+   * Absent from an older API, and then the parts are listed flat.
+   */
+  appraisals?: ApiAppraisalGroup[];
 };
 
 /** Why a component did not enter the arithmetic. Null means it did. */
@@ -1527,6 +1679,8 @@ export function weightedParts<T extends { weightBp: number }>(
 
 export type ApiComponentScore = {
   component: ScoreComponent;
+  /** The appraisal the part sits under, the server's. Absent from an older API. */
+  appraisal?: AppraisalKey;
   /** The API's wording. Do not keep a second copy of these five labels. */
   label: string;
   /** 0–10000, or **null** when nothing was recorded. Never 0 for an absence. */
@@ -1583,6 +1737,66 @@ export type ApiCalibration = {
   calibratedByName: string | null;
 };
 
+/**
+ * Why a section (or a subsection) has no figure on one side, as the server says it.
+ * `WRITTEN` is a subsection's alone: a written answer is read and never scored.
+ */
+export type SectionScoreReason =
+  | "NOT_ASKED_OF_THIS_SIDE"
+  | "MANAGERS_ONLY"
+  | "OTHER_DEPARTMENT"
+  | "NO_DATA"
+  | "WRITTEN";
+
+/**
+ * One subsection's figure on one side. `scoreBp` is null when it is not asked,
+ * when nothing was recorded and for a written answer; **null is never 0**, and
+ * `note` is the server's sentence for why (read it, never write one).
+ */
+export type ApiSubsectionScore = {
+  competencyId: string;
+  name: string;
+  answerKind: "RATING" | "BOOLEAN" | "CHOICE" | "TEXT";
+  scoreBp: number | null;
+  evidenceCount: number;
+  asked: boolean;
+  reason: SectionScoreReason | null;
+  note: string | null;
+};
+
+/**
+ * One section's figure on one side, in the order the company's settings give the
+ * sections. Every section is listed whether or not it is asked, so a line can say
+ * why it has no figure from `note` and a screen decides nothing about it.
+ */
+export type ApiSectionScore = {
+  sectionId: string;
+  name: string;
+  order: number;
+  /** What the section counts towards; null where it counts towards nothing. */
+  component: ScoreComponent | null;
+  asked: boolean;
+  /** 0 to 10000. Null when it is not asked and when nothing was recorded. Never 0 for an absence. */
+  scoreBp: number | null;
+  /** The answers averaged; when it is not asked, how many were recorded and are not counted. */
+  evidenceCount: number;
+  reason: Exclude<SectionScoreReason, "WRITTEN"> | null;
+  /** The server's sentence for `reason`. Null where there is a figure. */
+  note: string | null;
+  /** Null when the company has Use subsections off. */
+  subsections: ApiSubsectionScore[] | null;
+};
+
+/**
+ * A person's score by section: what the manager recorded about them, and what
+ * they said themselves, kept apart (never mixed). **Absent from a server that
+ * predates it**, and then nothing is said about sections.
+ */
+export type ApiSectionScores = {
+  manager: ApiSectionScore[];
+  self: ApiSectionScore[];
+};
+
 export type ApiScoreRow = {
   employeeId: string;
   employeeName: string;
@@ -1629,7 +1843,14 @@ export type ApiScoreRow = {
    * never for a falsy `calibratedBp`.
    */
   calibration: ApiCalibration | null;
+  /**
+   * The score by section, display only: it moves no part of the mark. Absent
+   * from an older API.
+   */
+  sections?: ApiSectionScores;
   components: ApiComponentScore[];
+  /** The three appraisals over what counted, each with the share it carried. Absent from an older API. */
+  appraisals?: ApiAppraisalGroup[];
   objectives: {
     agreed: number;
     awaitingApproval: number;
@@ -1679,7 +1900,13 @@ export type ApiScoreRegister = {
   started: boolean;
   /** `"snapshot"` frozen, `"period"` a draft's own, `"current"` the company's live set. */
   weightsFrom: WeightsFrom;
-  weights: { component: ScoreComponent; label: string; weightBp: number }[];
+  weights: {
+    component: ScoreComponent;
+    label: string;
+    weightBp: number;
+    /** The appraisal the part belongs to. Absent from an older API. */
+    appraisal?: AppraisalKey;
+  }[];
   /** Published rather than left to be added up. 10000 for anything saved here. */
   weightsTotalBp: number;
   rows: ApiScoreRow[];
@@ -1725,7 +1952,11 @@ export type ApiScoringWeights = {
      * an older API, where every row is a part.
      */
     isPart?: boolean;
+    /** The appraisal the part belongs to. Absent from an older API. */
+    appraisal?: AppraisalKey;
   }[];
+  /** The parts under the three appraisals, with their sums. Absent from an older API. */
+  appraisals?: ApiAppraisalGroup[];
   /** Weights are proportional, so this need not be 10000. */
   totalBp: number;
   /**
@@ -1770,6 +2001,8 @@ export type ApiScoringPart = {
   weightBp: number;
   /** Its share of a whole mark: weight over the total. */
   shareBp: number;
+  /** The appraisal the part is read under. Absent from an older API. */
+  appraisal?: AppraisalKey;
 };
 
 export type ApiScoringParts = {
@@ -1782,9 +2015,13 @@ export type ApiScoringParts = {
     label: string;
     description: string;
     usedBy: string | null;
+    /** The appraisal a part scored from this source is read under. Absent from an older API. */
+    appraisal?: AppraisalKey;
   }[];
   /** What self-assessment does to a mark, in the API's own words. */
   selfAssessmentNote: string;
+  /** The parts under the three appraisals, with their sums. Absent from an older API. */
+  appraisals?: ApiAppraisalGroup[];
 };
 
 export type ScoringPartInput = {
@@ -2130,6 +2367,8 @@ export type ApiHistoryPoint = {
    */
   changeBp: number | null;
   components: ApiComponentScore[];
+  /** The three appraisals over what counted, each with the share it carried. Absent from an older API. */
+  appraisals?: ApiAppraisalGroup[];
   objectives: ApiScoreRow["objectives"];
   appraiserMark: ApiScoreRow["appraiserMark"];
   signOff: ApiScoreRow["signOff"];
@@ -2529,6 +2768,16 @@ export type CreateQuestionBody = {
   allowCustom?: boolean;
   /** Files the question under this subsection. Absent: a cycle-wide question. */
   competencyId?: string;
+  /**
+   * Files the question under this section. Absent means wherever its subsection puts it, or none
+   * (a general question, which is asked and read and never scored). With a subsection it has to
+   * be that subsection's own section, which the API refuses otherwise.
+   */
+  sectionId?: string | null;
+  /** Only people who lead others are asked it. */
+  managersOnly?: boolean;
+  /** The departments it is asked of; empty or absent is every department. */
+  departmentIds?: string[];
 };
 
 /**
@@ -2545,6 +2794,11 @@ export type UpdateQuestionBody = {
   options?: string[];
   allowCustom?: boolean;
   competencyId?: string | null;
+  /** Moves the question to this section. `null` takes it out of every section. */
+  sectionId?: string | null;
+  managersOnly?: boolean;
+  /** An empty list sends it to every department. */
+  departmentIds?: string[];
 };
 
 export type AnswerBody = {
@@ -3691,14 +3945,7 @@ export const performanceApi = {
    * yes or no, a pick and a written answer: send 5. An absent `answerKind` is
    * `RATING`, which is what a body that never mentions it has always meant.
    */
-  createCompetency: (body: {
-    name: string;
-    sectionId?: string;
-    description?: string;
-    isCore?: boolean;
-    scaleMax: number;
-    answerKind?: AnswerKind;
-  }) =>
+  createCompetency: (body: CreateCompetencyBody) =>
     request<ApiCompetency>("/performance/competencies", {
       method: "POST",
       body,
@@ -3709,18 +3956,7 @@ export const performanceApi = {
    * targets a `RATING` subsection. Both refusals arrive as the API's own
    * sentence, naming the subsection, and are shown as they come.
    */
-  updateCompetency: (
-    id: string,
-    body: {
-      name?: string;
-      sectionId?: string | null;
-      description?: string | null;
-      isCore?: boolean;
-      scaleMax?: number;
-      active?: boolean;
-      answerKind?: AnswerKind;
-    },
-  ) =>
+  updateCompetency: (id: string, body: UpdateCompetencyBody) =>
     request<ApiCompetency>(`/performance/competencies/${id}`, {
       method: "PATCH",
       body,

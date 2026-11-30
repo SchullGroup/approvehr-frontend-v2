@@ -36,7 +36,7 @@ import {
 
 /** Who a question is put to. `REPORT` exists in the enum and nothing reaches it. */
 const AUDIENCES: { value: ReviewAudience; label: string }[] = [
-  { value: "SELF", label: "The person themselves" },
+  { value: "SELF", label: "The employee" },
   { value: "MANAGER", label: "Their manager" },
   { value: "PEER", label: "Their colleagues (anonymous)" },
 ];
@@ -799,7 +799,7 @@ function QuestionRowActions({
  * Which audiences a question is put to, when it is not put to everybody.
  *
  * Checkboxes rather than a second dropdown because the answer is a set: a
- * question can be asked of the person and their manager but not their
+ * question can be asked of the employee and their manager but not their
  * colleagues, and until this existed the form could only ever write one
  * audience or none. A question created through the API with two would open
  * here showing the first and save back having dropped the second.

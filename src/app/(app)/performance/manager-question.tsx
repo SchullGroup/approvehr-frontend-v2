@@ -23,7 +23,7 @@ const KINDS: { value: ReviewQuestionKind; label: string }[] = [
   { value: "TEXT", label: "In their own words" },
   { value: "BOOLEAN", label: "Yes or no" },
   /* Safe here where it needs a rule in HR's builder: this dialog offers only
-     the manager and the person themselves, so an evidence question can never
+     the manager and the employee, so an evidence question can never
      reach the anonymous peer audience the API refuses it for. Asking your own
      report for the report behind a number is the commonest version of this
      question there is. */
@@ -32,7 +32,7 @@ const KINDS: { value: ReviewQuestionKind; label: string }[] = [
 
 const AUDIENCES: { value: ReviewAudience; label: string }[] = [
   { value: "MANAGER", label: "Their manager (you)" },
-  { value: "SELF", label: "The person themselves" },
+  { value: "SELF", label: "The employee" },
 ];
 
 /**

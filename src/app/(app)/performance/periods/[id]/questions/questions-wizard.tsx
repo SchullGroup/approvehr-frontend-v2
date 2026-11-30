@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import {
@@ -14,24 +13,23 @@ import {
 } from "@/components/ui";
 
 import { LoadState } from "@/components/ui/load-state";
+import { DepartmentScope } from "@/components/performance/department-scope";
 import { WizardLink, WizardShell } from "@/components/performance/wizard-shell";
 import { actionMessage } from "@/lib/use-action";
-import type { ApiQuestion } from "@/lib/api/performance";
+import type {
+  ApiCompetency,
+  ApiQuestion,
+  ApiSection,
+  UpdateQuestionBody,
+} from "@/lib/api/performance";
 import {
   ANSWER_LABEL,
-  DEFAULT_WHO,
-  GROUP_TITLE,
   WHO_LABEL,
-  whoOptionsFor,
   answerOf,
   audienceOf,
   countWords,
-  createBody,
-  groupForComponent,
-  groupsOf,
   whoOf,
   type Answer,
-  type QuestionGroup,
   type Who,
 } from "@/lib/performance/question-groups";
 import {
@@ -39,6 +37,30 @@ import {
   questionCounter,
   questionWordingProblem,
 } from "@/lib/performance/question-limits";
+import {
+  GENERAL_PAGE,
+  createQuestionBody,
+  defaultWhoFor,
+  managersOnlyFromParents,
+  pageOfQuestion,
+  pagesOf,
+  whoChoicesFor,
+  whoWithin,
+  type QuestionPage,
+} from "@/lib/performance/section-pages";
+import {
+  MANAGERS_ONLY_MEANING,
+  askedOfDepartmentsWords,
+  audienceChoiceOf,
+  audienceWords,
+  departmentScopeOf,
+  limitedByDepartments,
+  offeredDepartments,
+  sameDepartments,
+  type DepartmentChoice,
+} from "@/lib/performance/section-audience";
+import { useDepartments } from "@/lib/store/departments";
+import { useShowsSubsections } from "@/lib/store/features";
 import {
   useAppraisals,
   useCycleMutations,
@@ -51,15 +73,23 @@ import {
 const BEFORE = 5;
 
 /**
- * Add questions: the step after a period is created (owner request, 24 Nov
- * 2026), on its own full page like the steps before it.
+ * Add questions: the step after a period is created, on its own full page like the steps before it.
  *
- * The usual questions are already in, so nothing has to be added: the first
- * time a draft period with none opens here, the standard self and manager
- * questions are put in. Each group is one screen, in the order the review flow
- * asks them; add, edit, reorder or remove on it; the last screen counts each
- * group and Finish lands on the period. A period that has started is read
- * only, and says so in one line.
+ * ## One page for each section
+ *
+ * The pages are the company's own sections, in their order, behind one for the questions that sit in no
+ * section ("General questions": asked and read, never scored). It used to be five fixed groups (self,
+ * manager, and one for each scored part), which a company that wrote its own sections could not see
+ * itself in. A question is filed under the section of its page, and under a subsection of it too while the
+ * company uses subsections; the form can also move it to another section (the page then follows it, so a
+ * question never vanishes from the page it was just added on).
+ *
+ * Each page offers **Who answers** only as far as its section (and subsection) allows, a **Managers only**
+ * checkbox that is ticked, and cannot be cleared, where the section is for managers only, and, where the
+ * server has department scope, the departments it is asked of, limited to its section's. None of these is
+ * a rule worked out here: the API holds them and refuses a wider question in its own sentence, shown as it
+ * comes. The last screen counts each page and Finish lands on the period. A period that has started is
+ * read only, and goes to its Questions tab.
  */
 export function QuestionsWizard({ cycleId }: { cycleId: string }) {
   const router = useRouter();
@@ -68,32 +98,32 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
   const editable = period !== null && period.stage === "DRAFT";
   const { questions, loading, error, reload } = useCycleQuestions(cycleId);
   const { competencies } = useFramework();
-  const { sections } = useSections();
+  const { sections, loading: sectionsLoading } = useSections();
+  const showSubsections = useShowsSubsections();
+  /* The company's live departments, `null` until they are in so a list is never named from nothing. */
+  const {
+    flat: departmentList,
+    loading: departmentsLoading,
+    error: departmentsError,
+  } = useDepartments();
+  const known: readonly DepartmentChoice[] | null =
+    departmentsLoading || departmentsError ? null : departmentList;
 
   const [step, setStep] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
 
-  const sectionGroup = new Map(
-    sections.map((section) => [
-      section.id,
-      groupForComponent(section.component),
-    ]),
+  const pages = pagesOf(sections);
+  const total = BEFORE + pages.length + 1;
+  const page = pages[step] ?? null;
+  const onPage = (which: QuestionPage) =>
+    questions.filter(
+      (q) => pageOfQuestion(q, competencies, sections) === which.key,
+    );
+  /* The server has department scope when any section says so. Without it the control is not drawn: it
+     would look saved and change nothing. */
+  const hasDepartments = sections.some(
+    (section) => departmentScopeOf(section.departmentIds) !== null,
   );
-  const groupOfCompetency = new Map(
-    competencies.map((one) => [
-      one.id,
-      one.sectionId ? (sectionGroup.get(one.sectionId) ?? null) : null,
-    ]),
-  );
-  /* Two pages: what people are asked about themselves, and what managers are
-     asked. The competencies are rated on their own, so there is nothing to
-     check group by group, and both pages start empty: they hold what was copied
-     or chosen, and whatever is added by hand. */
-  const groups: QuestionGroup[] = ["self", "manager"];
-  const total = BEFORE + groups.length + 1;
-  const group = groups[step] ?? null;
-  const inGroup = (which: QuestionGroup) =>
-    questions.filter((q) => groupsOf(q, groupOfCompetency).includes(which));
 
   const finish = () => router.push(`/performance/periods/${cycleId}`);
 
@@ -106,7 +136,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
     }
   }, [started, router, cycleId]);
   if (started) return null;
-  const last = step === groups.length;
+  const last = step >= pages.length;
 
   return (
     <WizardShell
@@ -114,7 +144,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
       onClose={finish}
       step={BEFORE + step}
       total={total}
-      title={group ? GROUP_TITLE[group] : "Review and finish"}
+      title={page ? page.title : "Review and finish"}
       onBack={step > 0 ? () => setStep(step - 1) : undefined}
       onNext={last ? finish : () => setStep(step + 1)}
       nextLabel={last ? "Finish" : "Continue"}
@@ -126,40 +156,46 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
       error={failed}
     >
       <LoadState
-        loading={loading || period === null}
+        loading={loading || sectionsLoading || period === null}
         error={error}
         subject="the questions"
         onRetry={reload}
         hasData={questions.length > 0}
         skeleton="list"
       >
-        {group ? (
-          <GroupStep
-            key={group}
-            group={group}
+        {page ? (
+          <PageStep
+            key={page.key}
+            page={page}
+            pages={pages}
             editable={editable}
-            questions={inGroup(group)}
+            questions={onPage(page)}
             all={questions}
             cycleId={cycleId}
+            sections={sections}
             competencies={competencies.filter(
-              (one) =>
-                !one.archived &&
-                one.active &&
-                groupOfCompetency.get(one.id) === group,
+              (one) => !one.archived && one.active,
             )}
+            showSubsections={showSubsections}
+            hasDepartments={hasDepartments}
+            known={known}
             reload={reload}
             onError={setFailed}
+            onMoved={(key) => {
+              const at = pages.findIndex((one) => one.key === key);
+              if (at >= 0) setStep(at);
+            }}
           />
         ) : (
           <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-            {groups.map((which) => (
+            {pages.map((which) => (
               <li
-                key={which}
+                key={which.key}
                 className="flex items-center justify-between gap-3 px-4 py-2.5 text-body-sm"
               >
-                <span className="text-ink">{GROUP_TITLE[which]}</span>
+                <span className="text-ink">{which.title}</span>
                 <span className="text-muted">
-                  {countWords(inGroup(which).length)}
+                  {countWords(onPage(which).length)}
                 </span>
               </li>
             ))}
@@ -170,30 +206,53 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
   );
 }
 
-function GroupStep({
-  group,
+/** One line about who a section asks, from what the server says of it. Nothing where it says nothing. */
+function pageLead(section: ApiSection | null): string | null {
+  if (section === null) return null;
+  const parts: string[] = [];
+  const choice = audienceChoiceOf(section.askedOf);
+  if (choice !== null && choice !== "both")
+    parts.push(`Asked of ${audienceWords(choice)} only.`);
+  if (section.managersOnly === true)
+    parts.push("Only people who lead others are asked.");
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
+function PageStep({
+  page,
+  pages,
   editable,
   questions,
   all,
   cycleId,
+  sections,
   competencies,
+  showSubsections,
+  hasDepartments,
+  known,
   reload,
   onError,
+  onMoved,
 }: {
-  group: QuestionGroup;
+  page: QuestionPage;
+  pages: QuestionPage[];
   editable: boolean;
   questions: ApiQuestion[];
   all: ApiQuestion[];
   cycleId: string;
-  competencies: { id: string; name: string }[];
+  sections: ApiSection[];
+  competencies: ApiCompetency[];
+  showSubsections: boolean;
+  hasDepartments: boolean;
+  known: readonly DepartmentChoice[] | null;
   reload: () => void;
   onError: (message: string | null) => void;
+  onMoved: (pageKey: string) => void;
 }) {
   const mutations = useCycleMutations();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ApiQuestion | null>(null);
-  const filed =
-    group === "core" || group === "behavioural" || group === "leadership";
+  const lead = pageLead(page.section);
 
   const run = async (act: () => Promise<unknown>, what: string) => {
     onError(null);
@@ -205,18 +264,37 @@ function GroupStep({
     }
   };
 
+  /* Every button in a row says `type="button"`: this page is inside the step's form, and a button with
+     no type submits it, which is Continue. Edit, Move and Remove each used to advance the page. */
+  /* A question moves past its neighbour on this page, not past whatever the whole period holds next to
+     it, which may be on another page and would change nothing the person can see. */
   const move = (question: ApiQuestion, by: -1 | 1) => {
+    const here = questions.map((q) => q.id);
+    const neighbour = here[here.indexOf(question.id) + by];
+    if (!neighbour) return;
     const order = all.map((q) => q.id);
     const from = order.indexOf(question.id);
-    const to = from + by;
-    if (from < 0 || to < 0 || to >= order.length) return;
+    const to = order.indexOf(neighbour);
+    if (from < 0 || to < 0) return;
     const next = [...order];
-    next.splice(to, 0, ...next.splice(from, 1));
+    next[from] = neighbour;
+    next[to] = question.id;
     void run(() => mutations.reorderQuestions(cycleId, next), "the order");
+  };
+
+  const formProps = {
+    page,
+    pages,
+    sections,
+    competencies,
+    showSubsections,
+    hasDepartments,
+    known,
   };
 
   return (
     <div className="flex flex-col gap-4">
+      {lead && <p className="text-body-sm text-muted">{lead}</p>}
       {questions.length === 0 ? (
         <p className="text-body-sm text-muted">No questions here yet.</p>
       ) : (
@@ -235,6 +313,8 @@ function GroupStep({
                     ANSWER_LABEL[answerOf(question.kind)],
                     WHO_LABEL[whoOf(question.askedOf)],
                     question.required ? "Must be answered" : "Optional",
+                    question.managersOnly === true ? "Managers only" : null,
+                    askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
                   ]
                     .filter(Boolean)
@@ -245,6 +325,7 @@ function GroupStep({
                 <div className="flex shrink-0 items-center gap-1">
                   <IconButton
                     label="Move up"
+                    type="button"
                     variant="ghost"
                     onClick={() => move(question, -1)}
                   >
@@ -252,12 +333,14 @@ function GroupStep({
                   </IconButton>
                   <IconButton
                     label="Move down"
+                    type="button"
                     variant="ghost"
                     onClick={() => move(question, 1)}
                   >
                     <ArrowDown aria-hidden="true" className="size-4" />
                   </IconButton>
                   <Button
+                    type="button"
                     size="sm"
                     variant="ghost"
                     onClick={() => {
@@ -268,6 +351,7 @@ function GroupStep({
                     Edit
                   </Button>
                   <IconButton
+                    type="button"
                     label={`Remove: ${question.prompt}`}
                     variant="ghost"
                     onClick={() =>
@@ -289,43 +373,63 @@ function GroupStep({
       {editable && editing && (
         <QuestionForm
           key={editing.id}
-          group={group}
-          filed={filed}
-          competencies={competencies}
+          {...formProps}
           initial={editing}
           submitLabel="Save question"
           onCancel={() => setEditing(null)}
           onSubmit={async (value) => {
-            await mutations.updateQuestion(editing.id, {
+            const original = page.key;
+            const body: UpdateQuestionBody = {
               prompt: value.prompt.trim(),
               required: value.required,
               askedOf: audienceOf(value.who),
-            });
+              /* Only what changed, so a server that does not know a field is never sent one. */
+              ...(value.sectionKey !== original
+                ? {
+                    sectionId:
+                      value.sectionKey === GENERAL_PAGE
+                        ? null
+                        : value.sectionKey,
+                  }
+                : {}),
+              ...(value.managersOnly !== (editing.managersOnly === true)
+                ? { managersOnly: value.managersOnly }
+                : {}),
+              ...(value.departmentIds !== null &&
+              !sameDepartments(value.departmentIds, editing.departmentIds)
+                ? { departmentIds: value.departmentIds }
+                : {}),
+            };
+            await mutations.updateQuestion(editing.id, body);
             setEditing(null);
             reload();
+            if (value.sectionKey !== original) onMoved(value.sectionKey);
           }}
         />
       )}
       {editable && adding && !editing && (
         <QuestionForm
-          group={group}
-          filed={filed}
-          competencies={competencies}
+          {...formProps}
           submitLabel="Add question"
           onCancel={() => setAdding(false)}
           onSubmit={async (value) => {
             await mutations.addQuestion(
               cycleId,
-              createBody({
+              createQuestionBody({
                 prompt: value.prompt,
                 answer: value.answer,
                 who: value.who,
                 required: value.required,
-                competencyId: value.competencyId,
+                sectionId:
+                  value.sectionKey === GENERAL_PAGE ? null : value.sectionKey,
+                competencyId: value.competencyId || null,
+                managersOnly: value.managersOnly,
+                departmentIds: value.departmentIds,
               }),
             );
             setAdding(false);
             reload();
+            if (value.sectionKey !== page.key) onMoved(value.sectionKey);
           }}
         />
       )}
@@ -348,21 +452,36 @@ type FormValue = {
   answer: Answer;
   who: Who;
   required: boolean;
+  /** The section it is filed under: a section's id, or `general`. */
+  sectionKey: string;
+  /** The subsection, or "" for directly under the section. */
   competencyId: string;
+  /** Its own flag. Ticked and fixed where its section or subsection is managers only. */
+  managersOnly: boolean;
+  /** Its departments, or `null` where the server has no department scope. */
+  departmentIds: string[] | null;
 };
 
 function QuestionForm({
-  group,
-  filed,
+  page,
+  pages,
+  sections,
   competencies,
+  showSubsections,
+  hasDepartments,
+  known,
   initial,
   submitLabel,
   onCancel,
   onSubmit,
 }: {
-  group: QuestionGroup;
-  filed: boolean;
-  competencies: { id: string; name: string }[];
+  page: QuestionPage;
+  pages: QuestionPage[];
+  sections: ApiSection[];
+  competencies: ApiCompetency[];
+  showSubsections: boolean;
+  hasDepartments: boolean;
+  known: readonly DepartmentChoice[] | null;
   initial?: ApiQuestion;
   submitLabel: string;
   onCancel: () => void;
@@ -371,23 +490,53 @@ function QuestionForm({
   const [value, setValue] = useState<FormValue>({
     prompt: initial?.prompt ?? "",
     answer: initial ? answerOf(initial.kind) : "TEXT",
-    who: initial ? whoOf(initial.askedOf) : DEFAULT_WHO[group],
+    who: initial
+      ? whoOf(initial.askedOf)
+      : defaultWhoFor(whoChoicesFor(page.section, null)),
     required: initial?.required ?? true,
-    competencyId: initial?.competencyId ?? competencies[0]?.id ?? "",
+    sectionKey: page.key,
+    competencyId: initial?.competencyId ?? "",
+    managersOnly: initial?.managersOnly === true,
+    departmentIds: hasDepartments ? (initial?.departmentIds ?? []) : null,
   });
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const counter = questionCounter(value.prompt);
 
+  /* What the chosen section and subsection allow, read on every render so changing either narrows the
+     rest at once: a value that is no longer open falls back to what is. */
+  const section = sections.find((one) => one.id === value.sectionKey) ?? null;
+  const subsectionsHere = showSubsections
+    ? competencies.filter(
+        (one) => section !== null && one.sectionId === section.id,
+      )
+    : [];
+  const subsection =
+    subsectionsHere.find((one) => one.id === value.competencyId) ?? null;
+  const whoChoices = whoChoicesFor(section, subsection);
+  const who = whoWithin(value.who, whoChoices);
+  const forced = managersOnlyFromParents(section, subsection);
+  const managersOnly = forced || value.managersOnly;
+  /* A question can be asked of the departments its subsection (else its section) is, and of fewer. */
+  const departmentParent = subsection ?? section;
+  const departmentScope = value.departmentIds;
+  const offered = offeredDepartments(
+    known ?? [],
+    departmentParent?.departmentIds,
+  );
+
   const submit = async () => {
     const wording = questionWordingProblem(value.prompt);
     if (wording) return setProblem(wording);
-    if (filed && !initial && value.competencyId === "")
-      return setProblem("Choose the subsection it belongs to.");
     setSaving(true);
     setProblem(null);
     try {
-      await onSubmit(value);
+      await onSubmit({
+        ...value,
+        who,
+        managersOnly,
+        competencyId: subsection ? subsection.id : "",
+      });
     } catch (caught) {
       setProblem(actionMessage(caught, "the question"));
     } finally {
@@ -397,6 +546,50 @@ function QuestionForm({
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+      {/* Section first, then the subsection that depends on it: what the question is filed under
+          decides who may answer it and which departments it can be asked of, so it is chosen before
+          the words. The cursor still starts in the Question box (autoFocus below), because the section is
+          already the one of the screen this form was opened from. */}
+      {pages.length > 1 && (
+        <Field label="Section">
+          <Select
+            value={value.sectionKey}
+            onChange={(event) =>
+              /* Another section has its own subsections, so the one chosen under the last is dropped. */
+              setValue({
+                ...value,
+                sectionKey: event.target.value,
+                competencyId: "",
+              })
+            }
+          >
+            {pages.map((one) => (
+              <option key={one.key} value={one.key}>
+                {one.key === GENERAL_PAGE
+                  ? "None, a general question"
+                  : one.title}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      {subsectionsHere.length > 0 && (
+        <Field label="Subsection">
+          <Select
+            value={subsection ? subsection.id : ""}
+            onChange={(event) =>
+              setValue({ ...value, competencyId: event.target.value })
+            }
+          >
+            <option value="">None, directly under the section</option>
+            {subsectionsHere.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <Field
         label="Question"
         {...(counter ? { help: counter } : {})}
@@ -435,47 +628,57 @@ function QuestionForm({
       )}
       <Field label="Who answers">
         <Select
-          value={value.who}
+          value={who}
           onChange={(event) =>
             setValue({ ...value, who: event.target.value as Who })
           }
         >
-          {whoOptionsFor(group).map((key) => (
+          {whoChoices.map((key) => (
             <option key={key} value={key}>
               {WHO_LABEL[key]}
             </option>
           ))}
         </Select>
       </Field>
-      {filed && !initial && (
-        <Field label="Subsection">
-          {competencies.length > 0 ? (
-            <Select
-              value={value.competencyId}
-              onChange={(event) =>
-                setValue({ ...value, competencyId: event.target.value })
-              }
-            >
-              {competencies.map((one) => (
-                <option key={one.id} value={one.id}>
-                  {one.name}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <p className="text-body-sm text-muted">
-              There is no subsection here yet.{" "}
-              <Link
-                href="/settings/performance"
-                className="text-accent-text underline-offset-2 hover:underline"
-              >
-                Add one first
-              </Link>
-              .
-            </p>
-          )}
-        </Field>
+      {departmentScope !== null && (
+        <div className="flex flex-col gap-1 text-body-sm text-ink">
+          <DepartmentScope
+            name="this question"
+            value={departmentScope}
+            offered={offered}
+            known={known}
+            disabled={known === null}
+            reason={
+              departmentParent
+                ? limitedByDepartments(
+                    departmentParent.name,
+                    departmentParent.departmentIds,
+                    known,
+                  )
+                : null
+            }
+            onSave={async (ids) => {
+              setValue({ ...value, departmentIds: ids });
+              return null;
+            }}
+          />
+        </div>
       )}
+      <div className="flex flex-col gap-1">
+        <Checkbox
+          label="Managers only"
+          checked={managersOnly}
+          disabled={forced}
+          onChange={(event) =>
+            setValue({ ...value, managersOnly: event.target.checked })
+          }
+        />
+        <p className="text-meta text-muted">
+          {forced
+            ? "Its section is for managers only, so this one is too."
+            : MANAGERS_ONLY_MEANING}
+        </p>
+      </div>
       <Checkbox
         label="Must be answered"
         checked={value.required}

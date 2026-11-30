@@ -32,7 +32,11 @@ import {
   useSections,
   useSkills,
 } from "@/lib/store/performance";
-import { splitScoredGroups } from "@/lib/performance/scored-groups";
+import {
+  flatCompetencies,
+  splitScoredGroups,
+} from "@/lib/performance/scored-groups";
+import { useShowsSubsections } from "@/lib/store/features";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
@@ -99,6 +103,10 @@ export function RecordLevelDialog({
   const canEditFramework = useCan("MANAGE_SETTINGS");
   const framework = useFramework();
   const { sections } = useSections();
+  /* The group split is the section headings over the list; while the company does not use
+     subsections the list is flat, with nothing deleted (a competency it holds can still be
+     recorded against). A server that has not said is read as on. */
+  const groupedBySection = useShowsSubsections();
   /* Only what can be recorded: a section that counts for nothing is not listed,
      and neither is a competency answered by picking from a list that has no
      choices yet. Absent, rather than offered and refused. */
@@ -147,6 +155,10 @@ export function RecordLevelDialog({
   const [saving, setSaving] = useState(false);
   /** The API's sentence while this person's self review is not in yet. */
   const [waiting, setWaiting] = useState<string | null>(null);
+  /* The server's own sentence when it refuses this person on this competency, such as a
+     managers-only one for somebody who leads nobody. Shown where the choice is made, as it
+     came, and dropped the moment the person or the competency changes: it was about that pair. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [nudged, setNudged] = useState(false);
 
   /**
@@ -288,8 +300,13 @@ export function RecordLevelDialog({
       if (reviewCycleId) body.reviewCycleId = reviewCycleId;
       if (note.trim()) body.note = note.trim();
       setWaiting(null);
+      setRefused(null);
       await onSave(competency, body);
     } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 422) {
+        setRefused(caught.message);
+        return;
+      }
       /* The API holds a rating in a period until the person's self review is
          sent: not an error, a wait, with a reminder to send. */
       if (caught instanceof ApiError && caught.status === 409) {
@@ -372,6 +389,7 @@ export function RecordLevelDialog({
             placeholder="Pick a person"
             onChange={(event) => {
               setPerson(event.target.value);
+              setRefused(null);
               setTypedChoice(null);
               setTypedWords(null);
             }}
@@ -407,6 +425,7 @@ export function RecordLevelDialog({
                  level typed against a five-point scale means nothing against a
                  yes or no, and a pick is one of *that* competency's choices. */
               setCompetency(event.target.value);
+              setRefused(null);
               setLevel("");
               setTarget("");
               setBoolValue("");
@@ -414,19 +433,30 @@ export function RecordLevelDialog({
               setTypedChoice(null);
             }}
           >
-            {scoredGroups.map((group) => (
-              <optgroup key={group.sectionName} label={group.sectionName}>
-                {group.competencies.map((one) => (
+            {groupedBySection
+              ? scoredGroups.map((group) => (
+                  <optgroup key={group.sectionName} label={group.sectionName}>
+                    {group.competencies.map((one) => (
+                      <option key={one.id} value={one.id}>
+                        {one.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))
+              : flatCompetencies(scoredGroups).map((one) => (
                   <option key={one.id} value={one.id}>
-                    {one.name}
+                    {one.label}
                   </option>
                 ))}
-              </optgroup>
-            ))}
           </Select>
         </Field>
         {/* Only an answered, empty list says there is nothing to rate: while it
             is still being read, or when it failed, the picker is just not ready. */}
+        {refused && (
+          <p role="alert" className="-mt-2 text-body-sm text-danger-text">
+            {refused}
+          </p>
+        )}
         {!framework.loading &&
           framework.error === null &&
           framework.competencies.length === 0 && (

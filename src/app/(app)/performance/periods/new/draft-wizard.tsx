@@ -590,6 +590,7 @@ export function DraftPeriodWizard() {
                       value={weightText}
                       onChange={setWeightEdit}
                       companyDefaults={companyWeights}
+                      appraisals={companyWeights?.appraisals}
                       onUseDefaults={() => setWeightEdit(null)}
                     />
                   )}

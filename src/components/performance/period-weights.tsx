@@ -3,18 +3,25 @@
 import { RotateCcw } from "lucide-react";
 import { Button, Field, Input } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+import { AppraisalHeading } from "./appraisal-heading";
 import { WeightsPie, sliceColour } from "./weights-pie";
 import {
   SCORE_COMPONENT_ORDER,
   isLaterComponent,
   weightLabel,
   weightSetFromRows,
+  type ApiAppraisalGroup,
   type ApiScoringWeights,
   type CycleWeights,
   type LaterComponent,
   type ScoreComponent,
   type WeightSet,
 } from "@/lib/api/performance";
+import {
+  groupByAppraisal,
+  groupFigure,
+  typedFigure,
+} from "@/lib/performance/appraisal-groups";
 
 /**
  * How the mark is made up, chosen for one appraisal period.
@@ -43,6 +50,16 @@ import {
  * scoring, by their names there, and no others (`companyPartsOf`). A source the
  * company has no part for is still in the text, at the 0 the server holds for
  * it, so the whole set is sent, but it is not drawn, added up or checked.
+ *
+ * ## Under the three appraisals, where the server groups them
+ *
+ * Given the server's groups (`appraisals`), the rows sit under Results, Manager
+ * appraisal and Self appraisal, in the server's order, each with the sum of its
+ * weights. A saved set shows the server's sum; while a weight is being typed the
+ * figure beside the name is the plain sum of what is typed in that group, and is
+ * said to be (`as typed`). Which part is under which appraisal is the server's, and
+ * a list with a part the server did not place is not grouped. Without the groups
+ * (an older server) it is the flat list it always was.
  *
  * ## A part the server has not heard of has no row
  *
@@ -169,6 +186,7 @@ export function PeriodWeights({
   disabled = false,
   basis,
   parts: givenParts,
+  appraisals,
   hint,
   hideReset = false,
 }: {
@@ -183,6 +201,11 @@ export function PeriodWeights({
    * the company's parts from Settings.
    */
   parts?: readonly ScoreComponent[] | undefined;
+  /**
+   * The server's three appraisals with their sums, for this period's set or the
+   * company's. Without it the parts are listed flat.
+   */
+  appraisals?: readonly ApiAppraisalGroup[] | undefined;
   /** Overrides the reset, for a caller that has to tell the server. */
   onUseDefaults?: () => void;
   disabled?: boolean;
@@ -231,6 +254,64 @@ export function PeriodWeights({
     onChange(weightsToText(weightSetFromRows(companyDefaults.rows)));
   };
 
+  /* The server's groups, or null where it sent none or placed no part: the flat
+     list. The order within a group is the order the parts are listed in. */
+  const sections = groupByAppraisal(parts, {
+    componentOf: (component) => component,
+    groups: appraisals,
+  });
+
+  const row = (component: ScoreComponent, index: number) => {
+    const text = value[component] ?? "";
+    const bad = !readOnly && !wholePercent(text);
+    return (
+      <div
+        key={component}
+        data-weight-row
+        className="grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-start"
+      >
+        {readOnly ? (
+          <>
+            <p className="flex items-center gap-2 text-body-sm text-ink">
+              {labelOf(component)}
+              <Spread id={`spread-${component}`} note={spreadNote(component)} />
+            </p>
+            <p className="tabular text-body-sm font-medium text-ink sm:text-right">
+              {weightLabel(Math.round(Number(text) * 100))}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="flex items-center gap-2 text-body-sm text-ink sm:pt-2">
+              <span aria-hidden="true" className="flex items-center gap-2">
+                <Dot index={index} />
+                {labelOf(component)}
+              </span>
+              <Spread id={`spread-${component}`} note={spreadNote(component)} />
+            </p>
+            <Field label={labelOf(component)} hideLabel>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                inputMode="numeric"
+                suffix="%"
+                value={text}
+                disabled={disabled}
+                aria-invalid={bad || undefined}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  onChange({ ...value, [component]: next });
+                }}
+              />
+            </Field>
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <section className="flex flex-col gap-3" aria-labelledby="weights-heading">
       <h3
@@ -266,67 +347,46 @@ export function PeriodWeights({
         </p>
       )}
 
-      <div className="flex flex-col gap-3">
-        {parts.map((component, index) => {
-          const text = value[component] ?? "";
-          const bad = !readOnly && !wholePercent(text);
-          return (
-            <div
-              key={component}
-              data-weight-row
-              className="grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-start"
-            >
-              {readOnly ? (
-                <>
-                  <p className="flex items-center gap-2 text-body-sm text-ink">
-                    {labelOf(component)}
-                    <Spread
-                      id={`spread-${component}`}
-                      note={spreadNote(component)}
-                    />
-                  </p>
-                  <p className="tabular text-body-sm font-medium text-ink sm:text-right">
-                    {weightLabel(Math.round(Number(text) * 100))}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="flex items-center gap-2 text-body-sm text-ink sm:pt-2">
-                    <span
-                      aria-hidden="true"
-                      className="flex items-center gap-2"
-                    >
-                      <Dot index={index} />
-                      {labelOf(component)}
-                    </span>
-                    <Spread
-                      id={`spread-${component}`}
-                      note={spreadNote(component)}
-                    />
-                  </p>
-                  <Field label={labelOf(component)} hideLabel>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={1}
-                      inputMode="numeric"
-                      suffix="%"
-                      value={text}
-                      disabled={disabled}
-                      aria-invalid={bad || undefined}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        onChange({ ...value, [component]: next });
-                      }}
-                    />
-                  </Field>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {sections ? (
+        <div className="flex flex-col gap-5">
+          {sections.map((section) => {
+            const headingId = `weights-appraisal-${section.appraisal.toLowerCase()}`;
+            /* Typed, while the weights can be changed; the server's sum once
+               they are saved or fixed. A half-typed row claims no figure. */
+            const figure = readOnly
+              ? groupFigure(section)
+              : typedFigure(
+                  section.items.map((component) =>
+                    wholePercent(value[component] ?? "")
+                      ? Math.round(Number(value[component]) * 100)
+                      : null,
+                  ),
+                );
+            return (
+              <div
+                key={section.appraisal}
+                role="group"
+                aria-labelledby={headingId}
+                className="flex flex-col gap-3"
+              >
+                <AppraisalHeading
+                  id={headingId}
+                  label={section.label}
+                  figure={figure}
+                  level={4}
+                />
+                {section.items.map((component) =>
+                  row(component, parts.indexOf(component)),
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {parts.map((component, index) => row(component, index))}
+        </div>
+      )}
 
       {!readOnly &&
         !hideReset &&

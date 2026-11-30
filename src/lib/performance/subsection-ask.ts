@@ -46,7 +46,7 @@ export function askedChoiceOf(
 /**
  * The body `PUT .../subsection-questions/:competencyId` takes for a choice, or
  * `null` for **Not asked**, which is a `DELETE` and never a request with nobody
- * in it. The person comes before their manager, the order the rest of the
+ * in it. The employee comes before their manager, the order the rest of the
  * questions list audiences in.
  */
 export function askedOfChoice(
