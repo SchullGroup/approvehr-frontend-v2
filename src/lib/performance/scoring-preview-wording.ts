@@ -25,7 +25,10 @@ export const PREVIEW_PART_LABEL = {
 /** A subsection or a whole appraisal worked out from one rating. */
 export const OVERALL_RATING_WORDS = "Worked out from its overall rating.";
 
-/** A section with a weight of 0 under an appraisal is not part of it. */
+/** An appraisal with a weight of 0 is not part of the score. */
+export const NOT_COUNTED = "Not counted";
+
+/** A section, or a part of Results, with a weight of 0 under an appraisal is not part of it. */
 export const NOT_COUNTED_HERE = "Not counted here";
 
 /** Said when there is no period whose questions the server could read. */

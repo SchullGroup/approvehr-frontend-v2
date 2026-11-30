@@ -343,3 +343,84 @@ describe("a read that has not given an answer", () => {
     expect(hook.state.reload).toHaveBeenCalled();
   });
 });
+
+describe("what has no weight is not listed as if it counted", () => {
+  const zeroed = (
+    over: (
+      a: ApiScoringPreview["appraisals"][number],
+    ) => ApiScoringPreview["appraisals"][number],
+  ) =>
+    preview({
+      appraisals: preview().appraisals.map((a) =>
+        a.appraisal === "MANAGER" ? over(a) : a,
+      ),
+    });
+
+  it("reads an appraisal with no weight as Not counted, and lists nothing under it", () => {
+    hook.state = {
+      ...hook.state,
+      preview: zeroed((a) => ({ ...a, weightBp: 0 })),
+    };
+    render(<Subject />);
+    const manager = screen.getByRole("region", { name: "Manager appraisal" });
+    expect(within(manager).getByText("Not counted")).toBeInTheDocument();
+    expect(within(manager).queryByText("40%")).toBeNull();
+    expect(within(manager).queryByText("Core competencies")).toBeNull();
+    expect(within(manager).queryByText("Teamwork")).toBeNull();
+  });
+
+  it("lists none of the questions under a section that is not counted here, whatever the server sends", () => {
+    hook.state = {
+      ...hook.state,
+      preview: zeroed((a) => ({
+        ...a,
+        sections: a.sections.map((s) =>
+          s.sectionId === "s-core" ? { ...s, weightBp: 0 } : s,
+        ),
+      })),
+    };
+    render(<Subject />);
+    const manager = screen.getByRole("region", { name: "Manager appraisal" });
+    expect(within(manager).getByText("Core competencies")).toBeInTheDocument();
+    expect(within(manager).queryByText("Teamwork")).toBeNull();
+    expect(
+      within(manager).queryByText("How well did they work with others?"),
+    ).toBeNull();
+  });
+
+  it("reads a part of Results with no weight as not counted here, and not as 0%", () => {
+    hook.state = {
+      ...hook.state,
+      preview: preview({
+        appraisals: preview().appraisals.map((a) =>
+          a.appraisal === "RESULTS"
+            ? {
+                ...a,
+                parts: [
+                  { kind: "OBJECTIVES" as const, weightBp: 10000 },
+                  { kind: "TASKS" as const, weightBp: 0 },
+                ],
+              }
+            : a,
+        ),
+      }),
+    };
+    render(<Subject />);
+    const results = screen.getByRole("region", { name: "Results" });
+    const tasks = within(results)
+      .getByText("Tasks done")
+      .closest("li") as HTMLElement;
+    expect(within(tasks).getByText("Not counted here")).toBeInTheDocument();
+    expect(within(tasks).queryByText("0%")).toBeNull();
+  });
+
+  it("puts a part's weight beside its name, as a section's is", () => {
+    render(<Subject />);
+    const results = screen.getByRole("region", { name: "Results" });
+    const objectives = within(results)
+      .getByText("Objectives")
+      .closest("li") as HTMLElement;
+    expect(objectives.className).not.toMatch(/justify-between/);
+    expect(within(objectives).getByText("70%")).toBeInTheDocument();
+  });
+});

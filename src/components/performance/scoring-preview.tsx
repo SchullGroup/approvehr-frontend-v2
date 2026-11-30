@@ -12,6 +12,7 @@ import type {
 import { weightLabel } from "@/lib/api/performance";
 import { ANSWER_LABEL } from "@/lib/performance/question-groups";
 import {
+  NOT_COUNTED,
   NOT_COUNTED_HERE,
   OVERALL_RATING_WORDS,
   PREVIEW_INTRO,
@@ -92,6 +93,7 @@ export function PreviewBody({ preview }: { preview: ApiScoringPreview }) {
 
 function AppraisalBlock({ appraisal }: { appraisal: ApiPreviewAppraisal }) {
   const headingId = `preview-${appraisal.appraisal.toLowerCase()}`;
+  const off = appraisal.weightBp === 0;
   return (
     <section
       aria-labelledby={headingId}
@@ -101,8 +103,10 @@ function AppraisalBlock({ appraisal }: { appraisal: ApiPreviewAppraisal }) {
         <h4 id={headingId} className="text-body-sm font-semibold text-ink">
           {appraisal.label}
         </h4>
+        {/* An appraisal with no weight is not part of the score, so what is under it is not listed:
+            a list of sections that are each "not counted" says the same thing a dozen times. */}
         <span className="tabular text-body-sm text-muted">
-          {weightLabel(appraisal.weightBp)}
+          {off ? NOT_COUNTED : weightLabel(appraisal.weightBp)}
         </span>
       </div>
       {/* The server's sentence, in plain red words beside the row it is about. */}
@@ -111,25 +115,27 @@ function AppraisalBlock({ appraisal }: { appraisal: ApiPreviewAppraisal }) {
           {appraisal.warning}
         </p>
       )}
-      {appraisal.parts.length > 0 && (
+      {!off && appraisal.parts.length > 0 && (
         <ul className="flex flex-col gap-1">
           {appraisal.parts.map((part) => (
             <li
               key={part.kind}
-              className="flex items-baseline justify-between gap-3 text-body-sm"
+              className="flex flex-wrap items-baseline gap-x-3 text-body-sm"
             >
               <span className="text-ink">{PREVIEW_PART_LABEL[part.kind]}</span>
               <span className="tabular text-muted">
-                {weightLabel(part.weightBp)}
+                {part.weightBp > 0
+                  ? weightLabel(part.weightBp)
+                  : NOT_COUNTED_HERE}
               </span>
             </li>
           ))}
         </ul>
       )}
-      {appraisal.overallRating && (
+      {!off && appraisal.overallRating && (
         <p className="text-body-sm text-muted">{OVERALL_RATING_WORDS}</p>
       )}
-      {appraisal.sections.length > 0 && (
+      {!off && appraisal.sections.length > 0 && (
         <ul className="flex flex-col gap-3">
           {appraisal.sections.map((section) => (
             <SectionBlock key={section.sectionId} section={section} />
@@ -155,7 +161,8 @@ function SectionBlock({ section }: { section: ApiPreviewSection }) {
             : NOT_COUNTED_HERE}
         </span>
       </div>
-      {section.items.length > 0 && (
+      {/* What is under a section that is not counted here is not listed: it would read as counting. */}
+      {section.weightBp > 0 && section.items.length > 0 && (
         <ul className="flex flex-col gap-2 pl-4">
           {section.items.map((item, index) => (
             <ItemBlock key={itemKey(item, index)} item={item} />
