@@ -116,7 +116,7 @@ export function QuestionChoices({
           return (
             <li key={row.key} className="flex flex-col gap-1">
               <div className="flex flex-wrap items-start gap-2">
-                <div className="min-w-0 flex-1 basis-48">
+                <div className="min-w-0 flex-1 basis-32">
                   <Input
                     aria-label={`Choice ${String(number)}`}
                     placeholder={`Choice ${String(number)}`}
@@ -130,7 +130,7 @@ export function QuestionChoices({
                   />
                 </div>
                 {scored && (
-                  <div className="w-28 shrink-0">
+                  <div className="w-24 shrink-0">
                     <Input
                       aria-label={`Score for choice ${String(number)}, as a percentage`}
                       placeholder="Score, %"
