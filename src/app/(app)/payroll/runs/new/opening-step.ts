@@ -18,8 +18,16 @@ export function opensOnApprove(input: {
   approved: boolean;
   canPrepare: boolean;
   canApprove: boolean;
+  /**
+   * The link named a month (`?period=`). Absent means the person opened the
+   * wizard to pick one ("Another month" on the payroll home), so a current
+   * month that is already approved must not take them off the month picker:
+   * with November approved, "Another month" opened on November's pay card and
+   * December could not be started from there. Defaults to true.
+   */
+  monthNamed?: boolean;
 }): boolean {
   if (input.stepRequested) return false;
-  if (input.approved) return true;
+  if (input.approved && (input.monthNamed ?? true)) return true;
   return input.canApprove && !input.canPrepare;
 }

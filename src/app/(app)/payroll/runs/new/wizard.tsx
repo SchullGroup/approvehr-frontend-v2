@@ -507,6 +507,7 @@ export function PayrollRunWizard() {
         approved: approvedAlready,
         canPrepare,
         canApprove,
+        monthNamed: periodParam !== null,
       })
     ) {
       stepper.goTo(1);
