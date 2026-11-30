@@ -14,7 +14,7 @@ import type { SheetSpec } from "@/lib/xlsx";
  * | 1 | `ToAccount`     | Account number, as **text** so a leading zero survives |
  * | 2 | `ToAccountName` | The name on the account                               |
  * | 3 | `ToBankCode`    | The bank's code, as **text** (`044`, `090405`)         |
- * | 4 | `ToBankName`    | The bank, as recorded on the employee                 |
+ * | 4 | `ToBankName`    | The bank, spelt as FCMB's "Destination bank" list does |
  * | 5 | `Amount`        | Naira, a real number shown as `#,##0.00`              |
  * | 6 | `Narration`     | `October Salary` — the month, spelt out               |
  *
@@ -48,6 +48,47 @@ export const BANK_PAYMENT_COLUMNS = [
   "Amount",
   "Narration",
 ] as const;
+
+/**
+ * Bank names as FCMB Business Online spells them in its "Destination bank" list.
+ *
+ * FCMB matches the **name**, not the code, and an upload whose name is not in
+ * its list comes back "Invalid bank selected" however right the code and the
+ * account are (26 Nov 2026: "Guaranty Trust Bank" and "Wema Bank" were refused,
+ * "Access Bank" and "First Bank of Nigeria" were not). The name recorded on an
+ * employee is whatever was typed ("FCMB", "UBA", "Opay"), so the sheet writes
+ * the bank's own spelling for the code it holds.
+ *
+ * ONLY spellings seen on FCMB's screen are here: the dropdown, the fix-recipient
+ * dialog and the rows its checker accepted. A bank not listed goes out as
+ * recorded, which is what the sheet did before, so adding a spelling can only
+ * make a row valid. To add one, copy the label exactly from FCMB's dropdown.
+ * Still needed (the labels were not on any screenshot): Guaranty Trust Bank
+ * (058), Zenith (057), Union (032), Ecobank (050), Opay (100004), Moniepoint
+ * (090405), Kuda (090267).
+ */
+const FCMB_BANK_NAME_BY_CODE: Readonly<Record<string, string>> = {
+  "011": "First Bank of Nigeria",
+  "033": "United Bank for Africa",
+  "035": "Wema/ALAT",
+  "044": "Access Bank",
+  "063": "ACCESS BANK PLC (DIAMOND)",
+  "070": "Fidelity Bank",
+  "082": "Keystone Bank",
+  "214": "First City Monument Bank",
+  "232": "Sterling Bank",
+  "301": "JAIZ Bank",
+};
+
+/** The bank's name for the sheet: FCMB's spelling for the code, else as recorded. */
+export function scheduleBankName(
+  bankCode: string | null | undefined,
+  recorded: string,
+): string {
+  return (
+    (bankCode ? FCMB_BANK_NAME_BY_CODE[bankCode.trim()] : undefined) ?? recorded
+  );
+}
 
 const MONTHS = [
   "January",
@@ -97,7 +138,7 @@ export function bankPaymentSheets(register: BankRegister): SheetSpec[] {
     e.bankAccountNumber,
     e.bankAccountName,
     e.bankCode ?? "",
-    e.bankName,
+    scheduleBankName(e.bankCode, e.bankName),
     e.net,
     narration,
   ]);
