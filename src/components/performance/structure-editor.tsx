@@ -43,7 +43,7 @@ import {
 } from "@/lib/performance/structure";
 import {
   OTHER_QUESTIONS_NAME,
-  QUESTIONS_LATER,
+  OTHER_QUESTIONS_NOTE,
   STRUCTURE_CHECKING,
   STRUCTURE_CHECK_FAILED,
   STRUCTURE_DISCARD_LABEL,
@@ -109,6 +109,7 @@ export function StructureEditor({
   readOnlyReason,
   checkBody,
   saveBody,
+  quietWhenSaved = false,
 }: {
   structure: Structure;
   /** The server's say (`MANAGE_SETTINGS`) and a live server. */
@@ -121,6 +122,13 @@ export function StructureEditor({
   ) => Promise<ApiStructureCheck>;
   /** Saves a whole set. Throws the server's refusal. */
   saveBody: (body: ApiStructureBody) => Promise<ApiScoringStructure>;
+  /**
+   * The saved structure's warnings are left to a card below that says them already (what counts
+   * towards the score), so the same sentence is not said twice on one page. A **draft's** warnings are
+   * still said here, because they speak about what has been typed and the card cannot, and a blocker is
+   * always said here, beside the row it shuts Save for.
+   */
+  quietWhenSaved?: boolean;
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -157,8 +165,13 @@ export function StructureEditor({
   /* What is said, and about which row: the check of the draft while there is one, otherwise the
      check of what is saved. */
   const said = useMemo<StructureProblem[]>(
-    () => (dirty ? (answer?.problems ?? []) : structure.problems),
-    [dirty, answer, structure.problems],
+    () =>
+      dirty
+        ? (answer?.problems ?? [])
+        : quietWhenSaved
+          ? structure.problems.filter((one) => one.severity === "BLOCKER")
+          : structure.problems,
+    [dirty, answer, structure.problems, quietWhenSaved],
   );
   const byRow = useMemo(() => {
     const map = new Map<string, StructureProblem[]>();
@@ -582,7 +595,18 @@ function SectionItem({
           bp: sub.weightBp,
         }))
     : [];
-  const insideSum = ctx.weighted ? typedSumOf(ctx.draft, insideRows) : null;
+  const otherRef: RowRef = {
+    kind: "other",
+    appraisal: appraisal.appraisal,
+    id: section.id,
+  };
+  /* The subsections and the other questions together are what adds up to 100% inside a section. */
+  const insideSum = ctx.weighted
+    ? typedSumOf(ctx.draft, [
+        ...insideRows,
+        { ref: otherRef, bp: section.otherBp },
+      ])
+    : null;
   /* Whole percents, the remainder to the first: what "Split evenly" puts in the boxes. An answer in
      words is never scored, so it takes no share. */
   const scoredSubs = section.subsections.filter((sub) => sub.kind !== "TEXT");
@@ -653,8 +677,8 @@ function SectionItem({
                   size="sm"
                   aria-label={`Split evenly, inside ${section.name} under ${appraisal.label}`}
                   onClick={() =>
-                    ctx.setMany(
-                      scoredSubs.map((sub) => ({
+                    ctx.setMany([
+                      ...scoredSubs.map((sub) => ({
                         ref: {
                           kind: "subsection",
                           appraisal: appraisal.appraisal,
@@ -664,7 +688,10 @@ function SectionItem({
                         savedBp: sub.weightBp,
                         text: String(shares[sub.id] ?? 0),
                       })),
-                    )
+                      /* The subsections share the whole of it, so the other questions take none:
+                         left at what was typed, the section would add up to more than 100%. */
+                      { ref: otherRef, savedBp: section.otherBp, text: "0" },
+                    ])
                   }
                 >
                   {SPLIT_EVENLY_LABEL}
@@ -685,13 +712,23 @@ function SectionItem({
                 {OTHER_QUESTIONS_NAME}
                 <InfoTooltip
                   label="About other questions"
-                  text={QUESTIONS_LATER}
+                  text={OTHER_QUESTIONS_NOTE}
                 />
               </p>
               <span />
-              <span className="tabular text-body-sm text-muted">
-                {weightLabel(section.otherBp)}
-              </span>
+              {/* A weight only while subsections are weighted. With that off the server ignores it
+                  and keeps it, so a figure here would claim something that is not so. */}
+              {ctx.weighted ? (
+                <WeightBox
+                  ctx={ctx}
+                  rowRef={otherRef}
+                  name={`${OTHER_QUESTIONS_NAME} in ${section.name}`}
+                  under={appraisal.label}
+                  savedBp={section.otherBp}
+                />
+              ) : (
+                <span />
+              )}
             </li>
           </ul>
         </Disclosure>
@@ -718,7 +755,6 @@ function SubsectionItem({
     parent: section.id,
   };
   const never = sub.kind === "TEXT";
-  const worked = workedFor(ctx.draft, ref, sub.workedOutFrom);
   return (
     <li className="flex flex-col gap-1">
       <div className={GRID}>
@@ -753,9 +789,6 @@ function SubsectionItem({
           </>
         )}
       </div>
-      {!never && worked === "QUESTIONS" && (
-        <p className="text-body-sm text-muted">{QUESTIONS_LATER}</p>
-      )}
       <RowSentences ctx={ctx} refs={[ref]} />
     </li>
   );

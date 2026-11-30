@@ -14,6 +14,10 @@ import {
 
 import { LoadState } from "@/components/ui/load-state";
 import { DepartmentScope } from "@/components/performance/department-scope";
+import {
+  CountsField,
+  QuestionChoices,
+} from "@/components/performance/question-scoring-fields";
 import { WizardLink, WizardShell } from "@/components/performance/wizard-shell";
 import { actionMessage } from "@/lib/use-action";
 import type {
@@ -37,6 +41,15 @@ import {
   questionCounter,
   questionWordingProblem,
 } from "@/lib/performance/question-limits";
+import type { ChoiceDraft } from "@/lib/performance/answer-kind";
+import {
+  COUNTS_LABEL,
+  blankChoiceRows,
+  choiceRowProblems,
+  choiceRowsOf,
+  countsOffer,
+  scoringPatch,
+} from "@/lib/performance/question-scoring";
 import {
   GENERAL_PAGE,
   createQuestionBody,
@@ -314,6 +327,7 @@ function PageStep({
                     WHO_LABEL[whoOf(question.askedOf)],
                     question.required ? "Must be answered" : "Optional",
                     question.managersOnly === true ? "Managers only" : null,
+                    question.countsTowardsScore === true ? COUNTS_LABEL : null,
                     askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
                   ]
@@ -399,6 +413,12 @@ function PageStep({
               !sameDepartments(value.departmentIds, editing.departmentIds)
                 ? { departmentIds: value.departmentIds }
                 : {}),
+              /* Only what moved about its scoring: the flag, and the choices of a pick question. */
+              ...scoringPatch({
+                initial: editing,
+                counts: value.counts,
+                rows: editing.kind === "CHOICE" ? value.choices : null,
+              }),
             };
             await mutations.updateQuestion(editing.id, body);
             setEditing(null);
@@ -425,6 +445,8 @@ function PageStep({
                 competencyId: value.competencyId || null,
                 managersOnly: value.managersOnly,
                 departmentIds: value.departmentIds,
+                counts: value.counts,
+                choices: value.choices,
               }),
             );
             setAdding(false);
@@ -460,6 +482,10 @@ type FormValue = {
   managersOnly: boolean;
   /** Its departments, or `null` where the server has no department scope. */
   departmentIds: string[] | null;
+  /** Its answer counts towards the score. Already false where it cannot: see `countsOffer`. */
+  counts: boolean;
+  /** The choices of a pick question, with a score beside each where it counts. */
+  choices: ChoiceDraft[];
 };
 
 function QuestionForm({
@@ -498,7 +524,10 @@ function QuestionForm({
     competencyId: initial?.competencyId ?? "",
     managersOnly: initial?.managersOnly === true,
     departmentIds: hasDepartments ? (initial?.departmentIds ?? []) : null,
+    counts: initial?.countsTowardsScore === true,
+    choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
   });
+  const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const counter = questionCounter(value.prompt);
@@ -525,9 +554,27 @@ function QuestionForm({
     departmentParent?.departmentIds,
   );
 
+  /* What the answer is, and so whether it may count. An existing question keeps its kind here; a new
+     one has the one chosen. A general question (no section) is never scored, so its box is not drawn. */
+  const kind = initial ? initial.kind : value.answer;
+  const isPick = kind === "CHOICE";
+  const offer = countsOffer({
+    kind,
+    filedUnderSection: value.sectionKey !== GENERAL_PAGE,
+    started: false,
+  });
+  const counting = offer.state === "offered" && value.counts;
+  const choiceProblems = isPick
+    ? choiceRowProblems(value.choices, counting)
+    : [];
+
   const submit = async () => {
     const wording = questionWordingProblem(value.prompt);
     if (wording) return setProblem(wording);
+    if (choiceProblems.length > 0) {
+      setTried(true);
+      return;
+    }
     setSaving(true);
     setProblem(null);
     try {
@@ -535,6 +582,7 @@ function QuestionForm({
         ...value,
         who,
         managersOnly,
+        counts: counting,
         competencyId: subsection ? subsection.id : "",
       });
     } catch (caught) {
@@ -625,6 +673,21 @@ function QuestionForm({
             ))}
           </Select>
         </Field>
+      )}
+      {offer.state !== "hidden" && (
+        <CountsField
+          offer={offer}
+          checked={counting}
+          onChange={(next) => setValue({ ...value, counts: next })}
+        />
+      )}
+      {isPick && (
+        <QuestionChoices
+          rows={value.choices}
+          onChange={(choices) => setValue({ ...value, choices })}
+          scored={counting}
+          problems={tried ? choiceProblems : []}
+        />
       )}
       <Field label="Who answers">
         <Select

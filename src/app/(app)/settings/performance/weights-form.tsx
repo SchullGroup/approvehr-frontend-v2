@@ -50,9 +50,11 @@ import type { ManagerAppraisalPart } from "@/lib/performance/overall-mark-wordin
 import { useCan } from "@/lib/permissions";
 import {
   useScoringParts,
+  useScoringPreview,
   useScoringStructure,
   useScoringWeights,
 } from "@/lib/store/performance";
+import { ScoringPreviewCard } from "@/components/performance/scoring-preview";
 import { StructureEditor } from "@/components/performance/structure-editor";
 import { fromWire, type Structure } from "@/lib/performance/structure";
 import { OverallMarkCard } from "./overall-mark-card";
@@ -273,6 +275,10 @@ function PartsTab({
   structure: ReturnType<typeof useScoringStructure>;
 }) {
   const canManage = useCan("MANAGE_SETTINGS");
+  /* What counts towards the score, read for somebody who may manage settings (the server's gate). The
+     card below the editor draws it, and the editor leaves a saved warning to the card while the card
+     is showing it, so the same sentence is not said twice. */
+  const preview = useScoringPreview(canManage);
   const fresh = structure.structure;
   const held = useHeld(fresh, fresh !== null);
   /* What a save answered, and the read it was made over. It stands in only while no read has
@@ -292,9 +298,11 @@ function PartsTab({
       setSaved({ over: held, answer: fromWire(answer) });
       /* The parts the overall-mark card reads follow the structure. */
       scoring.reload();
+      /* A save moves what counts, so the preview beside it is read again. */
+      preview.reload();
       return answer;
     },
-    [save, scoring, held],
+    [save, scoring, held, preview],
   );
 
   if (structure.predates || structure.source === "demo")
@@ -310,13 +318,18 @@ function PartsTab({
       skeleton="list"
     >
       {shown && (
-        <StructureEditor
-          structure={shown}
-          editable={canManage && shown.editable && structure.editable}
-          readOnlyReason={READ_ONLY_MANY}
-          checkBody={structure.check}
-          saveBody={saveBody}
-        />
+        <div className="flex flex-col gap-6">
+          <StructureEditor
+            structure={shown}
+            editable={canManage && shown.editable && structure.editable}
+            readOnlyReason={READ_ONLY_MANY}
+            checkBody={structure.check}
+            saveBody={saveBody}
+            quietWhenSaved={preview.preview !== null}
+          />
+          {/* Beside the weights, for whoever may change them: what counts under each appraisal. */}
+          <ScoringPreviewCard result={preview} />
+        </div>
       )}
     </LoadState>
   );

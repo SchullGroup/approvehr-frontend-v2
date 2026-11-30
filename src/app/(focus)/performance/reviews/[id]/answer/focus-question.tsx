@@ -7,6 +7,7 @@ import {
   AttachedEvidence,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
+import { isScoredPick } from "@/lib/performance/scored-pick";
 import {
   isSubsectionQuestion,
   questionKind,
@@ -114,6 +115,17 @@ export function pickOptions(
   }
   if (question.kind === "RATING") return ratingOptions(scale);
   if (question.kind === "BOOLEAN") return yesNo();
+  /* A pick question that counts towards the score: the choice's **id** is the value, so two
+     choices that share a label stay two options and what is sent is the id. One past what a
+     single key can name has no key (`""`, which the key handler never matches) and is still an
+     answer somebody gave. A person is never shown what a choice is worth. */
+  if (isScoredPick(question)) {
+    return question.choices.map((choice, index) => ({
+      value: choice.id,
+      label: choice.label,
+      key: index < 26 ? letter(index) : "",
+    }));
+  }
   if (question.kind === "CHOICE") {
     return question.options.slice(0, 26).map((option, index) => ({
       value: option,

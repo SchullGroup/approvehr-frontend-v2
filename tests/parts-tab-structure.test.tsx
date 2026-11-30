@@ -42,6 +42,12 @@ type Hook = {
 };
 
 const can = vi.hoisted(() => ({ manage: true }));
+/* What the scoring preview beside the editor was asked for, and what it answers. */
+const preview = vi.hoisted(() => ({
+  asked: [] as boolean[],
+  reload: vi.fn(),
+  data: null as unknown,
+}));
 vi.mock("@/lib/permissions", () => ({
   useCan: () => can.manage,
 }));
@@ -87,6 +93,16 @@ const parts: ApiScoringParts = {
 vi.mock("@/lib/store/performance", async (original) => ({
   ...(await original<typeof import("@/lib/store/performance")>()),
   useScoringStructure: () => useFakeHook(),
+  useScoringPreview: (enabled: boolean) => {
+    preview.asked.push(enabled);
+    return {
+      preview: enabled ? preview.data : null,
+      loading: false,
+      error: null,
+      predates: false,
+      reload: preview.reload,
+    };
+  },
   useScoringParts: () => ({
     parts,
     loading: false,
@@ -153,6 +169,26 @@ const loaded = (over: Partial<Hook> = {}): Hook => ({
 beforeEach(() => {
   vi.clearAllMocks();
   after = null;
+  preview.asked.length = 0;
+  preview.data = {
+    basis: null,
+    from: "saved",
+    problems: [],
+    appraisals: [
+      {
+        appraisal: "MANAGER",
+        label: "Manager appraisal",
+        weightBp: 4000,
+        workedOutFrom: "QUESTIONS",
+        counts: false,
+        warning:
+          "Manager appraisal is 40% of the score and nothing counts towards it.",
+        parts: [],
+        sections: [],
+        overallRating: false,
+      },
+    ],
+  };
   can.manage = true;
   window.history.replaceState(null, "", "/settings/performance");
   hook = loaded();
@@ -161,8 +197,9 @@ beforeEach(() => {
 describe("what the tab shows", () => {
   it("shows the structure editor where the server has one", () => {
     mount();
+    /* The editor's own heading: what counts, below it, names the appraisals too, one level down. */
     expect(
-      screen.getByRole("heading", { name: "Manager appraisal" }),
+      screen.getByRole("heading", { level: 3, name: "Manager appraisal" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
@@ -336,5 +373,126 @@ describe("after a save", () => {
     expect(
       screen.getByRole("spinbutton", { name: "Results, weight" }),
     ).toHaveValue(38);
+  });
+});
+
+describe("what counts, beside the weights", () => {
+  it("is drawn under the editor for somebody who may manage settings, with the server's warning", () => {
+    mount();
+    expect(preview.asked.at(-1)).toBe(true);
+    expect(
+      screen.getByText("What counts towards the score"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Manager appraisal is 40% of the score and nothing counts towards it.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("is not asked for, and not drawn, for somebody who may not", () => {
+    can.manage = false;
+    mount();
+    expect(preview.asked.every((asked) => asked === false)).toBe(true);
+    expect(screen.queryByText("What counts towards the score")).toBeNull();
+  });
+
+  it("is not drawn on a server that has no structure to preview", () => {
+    hook = loaded({ structure: null, predates: true });
+    mount();
+    expect(screen.queryByText("What counts towards the score")).toBeNull();
+  });
+
+  it("is read again after a save, because a save moves what counts", async () => {
+    const user = userEvent.setup();
+    hook = loaded();
+    hook.save.mockResolvedValue(
+      wireStructure({
+        origin: "edited",
+        weights: { RESULTS: 4000, MANAGER: 3000, SELF: 3000 },
+      }),
+    );
+    mount();
+    expect(preview.reload).not.toHaveBeenCalled();
+    const self = screen.getByRole("spinbutton", {
+      name: "Self appraisal, weight",
+    });
+    await user.clear(self);
+    await user.type(self, "30");
+    const manager = screen.getByRole("spinbutton", {
+      name: "Manager appraisal, weight",
+    });
+    await user.clear(manager);
+    await user.type(manager, "30");
+    await waitFor(
+      () => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
+      { timeout: 4000 },
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(preview.reload).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("the same sentence is not said twice", () => {
+  const SENTENCE =
+    "Manager appraisal is 40% of the score and nothing counts towards it.";
+
+  it("says a saved warning once, in the card below, while the card is showing it", () => {
+    hook = loaded({
+      structure: fromWire(
+        wireStructure({
+          problems: [
+            {
+              code: "NOTHING_COUNTS",
+              severity: "WARNING",
+              message: SENTENCE,
+              appraisal: "MANAGER",
+            },
+          ],
+        }),
+      ),
+    });
+    mount();
+    expect(screen.getAllByText(SENTENCE)).toHaveLength(1);
+  });
+
+  it("still says it under the row when the card cannot (no preview read)", () => {
+    preview.data = null;
+    hook = loaded({
+      structure: fromWire(
+        wireStructure({
+          problems: [
+            {
+              code: "NOTHING_COUNTS",
+              severity: "WARNING",
+              message: SENTENCE,
+              appraisal: "MANAGER",
+            },
+          ],
+        }),
+      ),
+    });
+    mount();
+    expect(screen.getAllByText(SENTENCE)).toHaveLength(1);
+  });
+
+  it("always says a blocker under its row, even with the card showing", () => {
+    const BLOCKER = "The three appraisals add up to 110%.";
+    hook = loaded({
+      structure: fromWire(
+        wireStructure({
+          problems: [
+            {
+              code: "TOTAL",
+              severity: "BLOCKER",
+              message: BLOCKER,
+              appraisal: "MANAGER",
+            },
+          ],
+        }),
+      ),
+    });
+    mount();
+    expect(screen.getByText(BLOCKER)).toBeInTheDocument();
   });
 });

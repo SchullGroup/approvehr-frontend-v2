@@ -45,6 +45,7 @@ import {
   type ApiScoreRegister,
   type ApiScoringParts,
   type ApiScoringPart,
+  type ApiScoringPreview,
   type ApiScoringStructure,
   type ApiStructureBody,
   type ApiStructureCheck,
@@ -4457,6 +4458,41 @@ export function useScoringStructure(): {
       [isConnected, reload],
     ),
     reload,
+  };
+}
+
+/**
+ * What counts towards the score, read from the saved structure and the scored questions of the
+ * period the server picks (`GET /performance/scoring-preview`).
+ *
+ * Asked for only by somebody who may manage settings (`enabled`), because the server refuses
+ * everybody else and a refusal logged on every visit is noise. **A server that predates question
+ * scoring answers 404 (`predates`) and no server answers nothing**: neither is "nothing counts", and
+ * the screen draws nothing for either. `reload` is for after a save or a change to a question,
+ * because both move what counts.
+ */
+export function useScoringPreview(enabled: boolean): {
+  preview: ApiScoringPreview | null;
+  loading: boolean;
+  error: ApiError | null;
+  predates: boolean;
+  reload: () => void;
+} {
+  const { isConnected } = useSession();
+  const on = enabled && isConnected;
+  const load = useCallback(
+    async (signal: AbortSignal) => performanceApi.scoringPreview(signal),
+    [],
+  );
+  const fetched = useFetched<ApiScoringPreview>("scoring-preview", on, load);
+  const predates =
+    fetched.error !== null && kindOf(fetched.error) === "missing";
+  return {
+    preview: on ? fetched.data : null,
+    loading: on ? fetched.loading : false,
+    error: on && !predates ? fetched.error : null,
+    predates: on && predates,
+    reload: fetched.reload,
   };
 }
 

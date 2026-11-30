@@ -37,6 +37,8 @@ type Opts = Parameters<typeof wireStructure>[0] & {
   allowed?: boolean;
   /** What the server sends for subsections the moment they are first weighted: every weight 0. */
   zeroSubsections?: boolean;
+  /** A card below says the saved warnings, so the editor leaves them to it. */
+  quiet?: boolean;
 };
 
 const mount = (opts: Opts = {}) => {
@@ -54,6 +56,7 @@ const mount = (opts: Opts = {}) => {
         readOnlyReason="Only people who manage settings can change these."
         checkBody={check}
         saveBody={save}
+        {...(opts.quiet ? { quietWhenSaved: true } : {})}
       />
     </ToastProvider>,
   );
@@ -243,46 +246,104 @@ describe("subsections", () => {
     expect(body.sections[0]!.subsections[0]!.workedOutFrom).toBe("QUESTIONS");
   });
 
-  it("says its questions do not count yet beside a subsection worked out from them, and only then", async () => {
+  it("says nothing about questions not counting yet: they count now", async () => {
     const user = userEvent.setup();
-    const sentence =
+    const later =
       "Questions do not count towards a score until a later release.";
     mount({ weightSubsections: true });
-    /* Said nowhere on the page until a subsection is worked out from its questions. */
-    expect(screen.queryAllByText(sentence)).toHaveLength(0);
     await user.selectOptions(
       screen.getAllByRole("combobox", {
         name: "Problem solving, worked out from",
       })[0]!,
       "QUESTIONS",
     );
-    /* Once under each appraisal the subsection is listed under: it is one choice. */
-    expect(screen.getAllByText(sentence)).toHaveLength(2);
+    expect(screen.queryAllByText(later)).toHaveLength(0);
   });
 
-  it("shows Other questions as a row that cannot be weighted yet, with the reason behind an icon", async () => {
-    const user = userEvent.setup();
+  it("gives Other questions a weight box inside every section with subsections, while they are weighted", () => {
     mount({ weightSubsections: true });
     expect(screen.getAllByText("Other questions").length).toBeGreaterThan(0);
     expect(
-      screen.queryByRole("spinbutton", { name: /Other questions/ }),
-    ).toBeNull();
-    /* The reason is not written out under every section: it is one icon away. */
+      screen.getAllByRole("spinbutton", {
+        name: /^Other questions in .*, weight under /,
+      }).length,
+    ).toBeGreaterThan(0);
     expect(
-      screen.queryAllByText(
-        "Questions do not count towards a score until a later release.",
-      ),
-    ).toHaveLength(0);
+      weight(
+        "Other questions in Core competencies, weight under Manager appraisal",
+      ).value,
+    ).toBe("0");
+  });
+
+  it("gives Other questions no figure while subsections are not weighted: the server ignores it then", () => {
+    mount({ weightSubsections: false });
+    expect(
+      screen.queryByRole("spinbutton", {
+        name: /Other questions/,
+        hidden: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("says what Other questions is behind an icon, and nothing about a later release", async () => {
+    const user = userEvent.setup();
+    mount({ weightSubsections: true });
     await user.click(
       screen.getAllByRole("button", { name: "About other questions" })[0]!,
     );
     expect(
       (
         await screen.findAllByText(
-          "Questions do not count towards a score until a later release.",
+          "The scored questions that sit in this section but in no subsection. They count as one more group beside the subsections.",
         )
       ).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("sends what is typed in Other questions as otherQuestionsBp for that section under that appraisal", async () => {
+    const user = userEvent.setup();
+    mount({ weightSubsections: true, zeroSubsections: true });
+    const box = weight(
+      "Other questions in Core competencies, weight under Manager appraisal",
+    );
+    await user.clear(box);
+    await user.type(box, "25");
+    await waitFor(() => expect(check).toHaveBeenCalled(), settle);
+    const body = check.mock.calls.at(-1)![0];
+    const section = body.sections.find(
+      (one) => one.sectionId === SECTION_IDS.core,
+    )!;
+    expect(section.weights.MANAGER?.otherQuestionsBp).toBe(2500);
+    /* The other appraisal it is listed under keeps its own. */
+    expect(section.weights.SELF?.otherQuestionsBp).toBe(0);
+  });
+
+  it("adds Other questions to the sum inside a section", async () => {
+    const user = userEvent.setup();
+    mount({ weightSubsections: true, zeroSubsections: true });
+    const box = weight(
+      "Other questions in Core competencies, weight under Manager appraisal",
+    );
+    await user.clear(box);
+    await user.type(box, "30");
+    expect(screen.getAllByText(/30% as typed/).length).toBeGreaterThan(0);
+  });
+
+  it("refuses a box that is not a number for Other questions too, and does not ask the server", async () => {
+    const user = userEvent.setup();
+    mount({ weightSubsections: true });
+    const box = weight(
+      "Other questions in Core competencies, weight under Manager appraisal",
+    );
+    await user.clear(box);
+    expect(saveButton()).toBeDisabled();
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it("shows Other questions as plain text for somebody who may not change it", () => {
+    mount({ weightSubsections: true, allowed: false });
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(screen.getAllByText("Other questions").length).toBeGreaterThan(0);
   });
 });
 
@@ -858,5 +919,75 @@ describe("names", () => {
       SECTION_IDS.leadership,
     ]);
     expect(SUB_IDS.problem).toBeTruthy();
+  });
+});
+
+describe("Split evenly and Other questions", () => {
+  it("shares the whole of a section over its subsections and takes Other questions down to nothing, as one change", async () => {
+    const user = userEvent.setup();
+    mount({ weightSubsections: true, zeroSubsections: true });
+    const other = weight(
+      "Other questions in Core competencies, weight under Manager appraisal",
+    );
+    await user.clear(other);
+    await user.type(other, "40");
+    await user.click(
+      screen.getByRole("button", {
+        name: "Split evenly, inside Core competencies under Manager appraisal",
+      }),
+    );
+    expect(other.value).toBe("0");
+    expect(
+      weight("Problem solving, weight under Manager appraisal").value,
+    ).toBe("50");
+  });
+});
+
+describe("leaving a saved warning to the card below", () => {
+  const WARNING =
+    "Manager appraisal is 40% of the score and nothing counts towards it.";
+  const BLOCKER = "The three appraisals add up to 110%. Take off 10%.";
+  const problems: ApiStructureProblem[] = [
+    {
+      code: "NOTHING_COUNTS",
+      severity: "WARNING",
+      message: WARNING,
+      appraisal: "MANAGER",
+    },
+    { code: "TOTAL", severity: "BLOCKER", message: BLOCKER },
+  ];
+
+  it("says a saved warning and a blocker where nothing is left to the card", () => {
+    mount({ problems });
+    expect(screen.getByText(WARNING)).toBeInTheDocument();
+    expect(screen.getByText(BLOCKER)).toBeInTheDocument();
+  });
+
+  it("leaves the saved warning to the card, and still says a blocker", () => {
+    mount({ problems, quiet: true });
+    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(screen.getByText(BLOCKER)).toBeInTheDocument();
+  });
+
+  it("still says a warning about what has been typed, because the card cannot", async () => {
+    const user = userEvent.setup();
+    check.mockResolvedValue({
+      ok: true,
+      problems: [
+        {
+          code: "NOTHING_COUNTS",
+          severity: "WARNING",
+          message: WARNING,
+          appraisal: "MANAGER",
+        },
+      ],
+    });
+    mount({ quiet: true });
+    const box = weight("Self appraisal, weight");
+    await user.clear(box);
+    await user.type(box, "21");
+    expect(
+      await screen.findByText(WARNING, undefined, settle),
+    ).toBeInTheDocument();
   });
 });

@@ -26,6 +26,7 @@ import {
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import { shortDate } from "@/lib/today";
+import { COUNTS_LABEL } from "@/lib/performance/question-scoring";
 import { FormHeadings } from "@/components/performance/form-headings";
 import { headingOf, withHeadings } from "@/lib/performance/form-groups";
 import {
@@ -173,6 +174,9 @@ export function IntroStep({
           <p>This is anonymous. Nobody is told who wrote it.</p>
         )}
         {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
+        {/* Whose answer counts, in the server's own sentence: one appraiser, several with their
+            shares, or the person's own. Nothing where the server sends none. */}
+        {review.scoredAnswers && <p>{review.scoredAnswers.line}</p>}
         {(hasNotes || onShowWork) && (
           <p className="flex flex-wrap gap-x-4 gap-y-1">
             {hasNotes && (
@@ -282,6 +286,13 @@ export function QuestionStep({
           {question.required && (
             <Badge size="sm" className="font-normal">
               Needed
+            </Badge>
+          )}
+          {/* Said plainly, never what a choice is worth: the form is shown what counts, and a
+              person answering decides which description fits, not which figure they want. */}
+          {question.countsTowardsScore === true && (
+            <Badge size="sm" className="font-normal">
+              {COUNTS_LABEL}
             </Badge>
           )}
         </>

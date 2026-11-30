@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/client";
 import type { ApiCycleParticipants } from "@/lib/api/performance";
 
 /**
@@ -37,6 +38,7 @@ const fx = vi.hoisted(
 );
 const replace = vi.hoisted(() => vi.fn());
 const advance = vi.hoisted(() => vi.fn());
+const activate = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace }),
@@ -78,7 +80,7 @@ vi.mock("@/lib/store/performance", () => ({
     reload: () => {},
   }),
   useFrameworkActions: () => ({ editable: false }),
-  useCycleMutations: () => ({ advance, updateCycle: vi.fn() }),
+  useCycleMutations: () => ({ advance, activate, updateCycle: vi.fn() }),
   useCycleRegister: () => ({
     cycle: {
       id: "cycle-1",
@@ -204,6 +206,13 @@ beforeEach(() => {
   fx.register = null;
   replace.mockClear();
   advance.mockReset().mockResolvedValue({});
+  activate.mockReset().mockResolvedValue({
+    reviewsCreated: 6,
+    notified: 6,
+    withoutAgreedObjectives: [],
+    withoutAppraiser: [],
+    viaFallback: [],
+  });
 });
 
 const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
@@ -521,5 +530,67 @@ describe("Settings", () => {
       screen.getByLabelText("Managers say how far each person could go"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Off for both by default/)).toBeNull();
+  });
+});
+
+describe("starting the period", () => {
+  const SENTENCE =
+    "Manager appraisal is 40% of the score and nothing counts towards it. Turn on Counts towards the score for a question that sits under one of its sections, or work a subsection out from its overall rating, then start the period.";
+
+  const openStart = async (user: ReturnType<typeof userEvent.setup>) => {
+    fx.stage = "DRAFT";
+    mount();
+    await user.click(screen.getByRole("button", { name: "Start period" }));
+    return screen.getByRole("dialog");
+  };
+
+  it("closes the question when the server starts it", async () => {
+    const user = userEvent.setup();
+    const dialog = await openStart(user);
+    await user.click(within(dialog).getByRole("button", { name: "Start it" }));
+    await waitFor(() => expect(activate).toHaveBeenCalledWith("cycle-1"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the question open with the server's refusal in its own words, in plain red, and nothing is started", async () => {
+    const user = userEvent.setup();
+    activate.mockRejectedValue(new ApiError(422, "unprocessable", SENTENCE));
+    const dialog = await openStart(user);
+    await user.click(within(dialog).getByRole("button", { name: "Start it" }));
+    const refusal = await screen.findByText(SENTENCE);
+    expect(refusal).toHaveAttribute("role", "alert");
+    expect(refusal.className).toMatch(/text-danger-text/);
+    /* Still there to read, and to try again from. */
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Start it",
+      }),
+    ).toBeEnabled();
+  });
+
+  it("drops the refusal when the question is closed and opened again", async () => {
+    const user = userEvent.setup();
+    activate.mockRejectedValue(new ApiError(422, "unprocessable", SENTENCE));
+    const dialog = await openStart(user);
+    await user.click(within(dialog).getByRole("button", { name: "Start it" }));
+    await screen.findByText(SENTENCE);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Start period" }));
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it("says a failure that is not a refusal as the toast it always was, and closes the question", async () => {
+    const user = userEvent.setup();
+    activate.mockRejectedValue(new Error("network"));
+    const dialog = await openStart(user);
+    await user.click(within(dialog).getByRole("button", { name: "Start it" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("That did not work")).toBeInTheDocument();
   });
 });
