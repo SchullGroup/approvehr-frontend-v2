@@ -307,14 +307,17 @@ scored from it; the card under the list says what it does to a score and says **
 > questions** or **Its overall rating** (Results has none, and a section has none yet: it is worked out from its
 > subsections). A subsection has one choice whichever appraisal it is listed under, so changing it under one
 > changes it under the other; one answered in words says **Answered in words, so it is never scored.** and has no
-> controls. Where a subsection is worked out from its questions, the page says **Questions do not count towards a
-> score until a later release.**
+> controls. Where a subsection is worked out from its questions, the scored questions filed under it decide
+> (step 11b says which questions count).
 >
 > While **Use subsections** is on (step 3b), each section has an **Inside _section_** reveal listing its
 > subsections, and, while **Weight subsections** is on, a weight for each (the reveal says _2 subsections · 100% as
 > typed_). With it off the page says **Subsections count equally inside their section**, and gives each no weight
-> box. An **Other questions** row sits in the reveal and cannot carry a weight yet: it reads _0%_ with the same
-> sentence beside it.
+> box. An **Other questions** row sits in the reveal: the scored questions of the section that are filed under no
+> subsection. While **Weight subsections** is on it has a weight box like a subsection, and the subsections'
+> weights and Other questions together add up to 100% inside the section (**Split evenly** shares the whole of it
+> over the subsections and takes Other questions down to 0). With it off the row carries no figure, because the
+> server ignores it then and counts those questions as one more group.
 >
 > **One Save for the whole set, and it stays shut until the server has said the set is valid.** The editor asks the
 > server once typing settles (a dry run of Save, which writes nothing) and Save opens only on an answer to the draft
@@ -326,6 +329,17 @@ scored from it; the card under the list says what it does to a score and says **
 > marked (**Enter a weight.**) and nothing is asked until it is fixed (**Fix the boxes marked above first.**).
 > **Discard changes** clears the draft. After **Save** the toast says **Scoring saved** and **Applies to the next
 > period you start.**
+>
+> **What counts towards the score** is a card under the editor, for people who manage settings. For each
+> appraisal it lists what is read: Results as **Objectives** and **Tasks done** with their weights; Manager
+> appraisal and Self appraisal as each section with its weight (**Not counted here** where it has none), its
+> subsections, and under each the scored questions with their kind (_A rating from 1 to 5_, _Yes or no_, _Pick from a
+> list_), or **Worked out from its overall rating.** where one rating decides. It starts with which period's
+> questions it read (**Questions are read from H2 2026 appraisal.**). An appraisal that has a weight and nothing to
+> work out from carries the server's sentence in plain red words beside it (_Manager appraisal is 40% of the
+> score and nothing counts towards it._), and a section with a weight and nothing scored under it carries a small
+> ochre mark with the server's sentence. It reads what is **saved**, not the draft being typed, and is read again
+> after each Save. Nothing in it is a figure for anybody.
 >
 > A company whose weights were **converted** from the old parts sees a small ochre mark beside each row the
 > conversion changed, saying what it did in the server's own sentence, until the first Save. A reader who may not
@@ -668,6 +682,14 @@ Writing them, in either view:
 - A question is read only until you press its **pencil**. The form then opens _in that row's place_, filled
   in, with the cursor in it, and **Save changes** or **Cancel** puts the row back. The form under the list
   steps aside until then.
+- **Counts towards the score** is in that form for a question filed under a section. Once the period has
+  started it is shut, showing what is saved, with the server's reason beside it (_This period has started, so
+  which questions count towards the score, and what each choice is worth, can no longer change._). A pick
+  question that counts shows each choice's score as saved and cannot be typed over; its list can neither gain nor
+  lose a choice, and a label can still be corrected (until anybody has answered it). A question that counts takes
+  no typed answer, and the box for one says why (_A question that counts cannot also take a typed answer,
+  because a typed answer has no score._). A pick question that does not count is edited as it always was. The
+  list says **Counts towards the score** under a question that does.
 - The **bin**, on a very light red, asks on the row first: it turns into a red **Remove** with the bin on it,
   in the same place. Press it and the question is removed. To leave the question alone, press anywhere else,
   tab away or press Escape; the first Escape only puts the bin back and leaves the dialog open. **Remove**
@@ -985,15 +1007,28 @@ yet._ Each lists what is in it, and a line under the title says what the section
 answer it: **Section** first (it starts on this screen's; choosing another files the question there and the
 wizard follows it, so it never vanishes from the screen it was added on, and it drops the subsection chosen
 under the last), then **Subsection** (only while the company uses subsections and the section has some, with
-_None, directly under the section_), then the wording, **Answer type** (a rating from 1 to 5, yes or no, or a
-written answer), **Who answers** (the employee, the manager or both, **limited to what the section and
+_None, directly under the section_), then the wording, **Answer type** (a rating from 1 to 5, yes or no, pick
+from a list, or a written answer), **Counts towards the score**, the choices of a pick question, **Who answers** (the employee, the manager or both, **limited to what the section and
 subsection allow**), **Departments** (where the server has them, limited to the section's), **Managers only**
 and **Must be answered**. The cursor starts in the wording box, so typing begins at once. Where the company has
 no sections there is no **Section** field and the form starts with the wording. **Managers only** is ticked
 and cannot be cleared where the section or subsection is managers only (_Its section is for managers only,
 so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
-typed. **Edit**, move up or down (past the neighbour on the same screen) and remove work on a row without
-moving the wizard on. **Use the defaults and finish** skips the rest; **Finish** lands on the period. The
+typed.
+
+**Counts towards the score** makes the answer a figure for its section. It is a box to tick for a rating, a yes or
+no, or a pick filed under a section, and it is **off for every question that exists**. It is not drawn for a
+general question (one filed under no section is never scored, which the **Section** already says). For a written
+answer it is shut with the server's reason beside it (_A written or file question cannot count towards the score.
+A score is never made up from words or a file._). A **pick from a list** has two choices to start with and **Add a
+choice** up to ten (_Ten is the most a question can have._); once it counts, each choice has a **Score** in
+percent beside it, 0 to 100 with up to two decimals, and the box says _People answering see the choices and never
+the scores._ A score that is not one is refused on its row (it is never made into 100 or into 0), a repeated
+name is refused with _Two choices have the same name. Give each choice its own name._, and fewer than two named
+choices with _A pick-one question that counts needs at least two choices, each with a score._ A pick question
+that does not count sends its choices as it always did, and a blank row is dropped. The list says **Counts
+towards the score** beside each question that does. **Edit**, move up or down (past the neighbour on the same
+screen) and remove work on a row without moving the wizard on. **Use the defaults and finish** skips the rest; **Finish** lands on the period. The
 progress bar carries on from the period's five questions. Once the period has started the screens are read
 only and say so in one line. The period page's Questions tab has the same wizard behind **Add questions**.
 
@@ -1106,6 +1141,13 @@ exited, tells them in the app, and the period can never be deleted again.
 > **"3 people have no agreed objective: …"** — these people have nothing agreed to be judged on, so the
 > objectives part of their score is empty and the rest is reweighted around it.
 
+> 🛑 **Start can be refused, and the refusal stays where you can read it.** A weighted appraisal worked out from
+> its questions with nothing counting under it stops the period from starting, in the server's own sentence
+> (_Manager appraisal is 40% of the score and nothing counts towards it. Turn on Counts towards the score for a
+> question that sits under one of its sections, or work a subsection out from its overall rating, then start the
+> period._). The **Start the period?** question stays open with it in red under the words, and **Start it** can be
+> pressed again; closing the question drops it. Any other failure is the toast it always was.
+
 > ⚠️ **Nothing here sends email.** People are told inside the app only. If your walkthrough audience
 > expects an email to arrive, say so before you press it.
 
@@ -1136,6 +1178,12 @@ the module, so it is worth walking properly.
   of them is on screen the top bar reads **Kept in this browser** in place of **Saved**. Coming back in the same
   browser reopens the page you left with them still there; on another device, or after clearing site data, they
   are not. Nobody else can see a form that has not been sent.
+- **A question that counts says so, and the introduction says whose answer counts.** A small _Counts towards
+  the score_ sits beside **Needed** on a question that does, and never what a choice is worth: a pick that
+  counts offers its choices by their labels (two with the same label are two choices) and sends the one picked
+  by its id. Under the title of the first page, the server's own sentence says whose answer it is (_The
+  questions marked as counting are scored from your own answers._, or, with several appraisers, how their
+  answers are combined and what yours counts for). Nothing is said where the server sends nothing.
 - **How far could they go?** is the last question on a manager's form in a period that asks it. Pick one of three
   answers or press **1** (_Ready for a bigger role_), **2** (_Could grow in this role_) or **3** (_Happy where they
   are_). The first needs a reason of at least 10 characters, the box takes the cursor, and the page says _"Say why in

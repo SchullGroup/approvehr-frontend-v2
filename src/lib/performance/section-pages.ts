@@ -1,3 +1,5 @@
+import type { ChoiceDraft } from "@/lib/performance/answer-kind";
+import { scoringOfNew } from "@/lib/performance/question-scoring";
 import type {
   ApiCompetency,
   ApiQuestion,
@@ -138,12 +140,17 @@ export function createQuestionBody(input: {
   competencyId: string | null;
   managersOnly: boolean;
   departmentIds: readonly string[] | null;
+  /** The answer counts towards the score. Only ever true for a kind that can, filed under a section. */
+  counts?: boolean;
+  /** The choices of a pick question, with the scores typed beside them where it counts. */
+  choices?: readonly ChoiceDraft[];
 }): CreateQuestionBody {
   return {
     prompt: input.prompt.trim(),
     kind: input.answer,
     askedOf: audienceOf(input.who),
     required: input.required,
+    ...scoringOfNew(input.answer, input.counts === true, input.choices ?? []),
     ...(input.competencyId ? { competencyId: input.competencyId } : {}),
     /* With a subsection the section is the subsection's own and the API files it there; sent alone
        it is the section a general-in-a-section question sits in. Never `null` on a create: a general

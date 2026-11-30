@@ -187,7 +187,9 @@ describe("the rules, as data", () => {
       competencyId: "k1",
     });
     expect(whoOf(audienceOf("MANAGER"))).toBe("MANAGER");
-    expect(answerOf("CHOICE")).toBe("TEXT");
+    /* A pick question is an answer type of its own in this step now (its choices can have scores). */
+    expect(answerOf("CHOICE")).toBe("CHOICE");
+    expect(answerOf("FILE")).toBe("TEXT");
   });
 });
 

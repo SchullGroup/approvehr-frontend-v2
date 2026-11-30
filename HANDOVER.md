@@ -14618,3 +14618,71 @@ is display, and the engine is Phase 4.
 - **Phase 4** (the engine, Advanced settings, the 40/40/20 default, department weights) is not built.
 - The `appraisal` on the register's `weights[]` rows is typed and unread.
 - Not walked in a browser (the film records it).
+
+---
+
+# Which questions count towards the score, what a choice is worth, and what counts is read, not worked out (4b, web)
+
+Phase 4b of the scoring plan, the web half of the backend's question scoring (`approvehr-backend`, branch
+`feat/performance-scoring-p4b-20261130`, its own note `docs/backend/question-scoring-handover.md`). A review question
+can now **count towards the score**; a pick question's choices each carry a score; the server reads what counts and
+says it. **Merge the backend first.** Against a server that predates it every new field is absent, no box is drawn for
+the flag, no preview is asked for and nothing reads as "nothing counts". Built on the 4a web branch.
+
+## What was built
+
+| Where                                                                                | What                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add questions (`questions-wizard.tsx`)                                               | **Counts towards the score** (a box, off for every question), **Pick from a list** as an answer type, and its choices with a **Score** in percent beside each once it counts. The list says which questions count.                                                                                                     |
+| The Questions dialog of a started period (`period-dialogs.tsx`)                      | The box shut, showing what is saved, with the API's reason; a counting pick's scores read as saved, its list can neither gain nor lose a choice, a label can still be corrected; a counting question takes no typed answer and says why.                                                                              |
+| `components/performance/question-scoring-fields.tsx`, `lib/performance/question-scoring.ts` | `CountsField` and `QuestionChoices`, shared by both; what is offered when, the rows, the bodies. Pure.                                                                                                                                                                                                                  |
+| The answer flow (`review-parts.tsx`, `focus-question.tsx`, `focus-steps.tsx`)        | A scored pick is offered by its labels, held, compared and sent as the choice's **id** (`choiceOptionId`), read back by its label; a quiet _Counts towards the score_ beside **Needed**; and the server's own sentence about whose answer counts, once, on the introduction. `lib/performance/scored-pick.ts`.          |
+| What counts (`components/performance/scoring-preview.tsx`, `useScoringPreview`)      | A card under the weights for people who manage settings: per appraisal, its sections, subsections and scored questions with their kinds, the server's warning in plain red words and its soft mark as a small ochre icon. Read from `GET /performance/scoring-preview`.                                                |
+| The structure editor                                                                 | **Other questions** is a weight box while subsections are weighted (read by the server only then); **Split evenly** takes it to 0; the line _Questions do not count towards a score until a later release_ is gone.                                                                                                  |
+| Start (`period-screen.tsx`)                                                          | A refusal stays in the **Start the period?** question, in the server's words and in plain red, and Start can be pressed again. It was a toast, gone in six seconds and cut to two lines.                                                                                                                              |
+
+## Decisions not to undo
+
+1. **A pick that counts is held, compared and sent by the choice's id.** Two choices can share a label and a score
+   belongs to the choice. `isScoredPick` needs the flag **and** the choices; a flag with no choices behind it falls back
+   to the plain pick it would have been, because a form cannot send an id it was never given. A pick that does not count
+   is answered by its text exactly as before. A form is never shown what a choice is worth.
+2. **A score is a percentage with up to two decimals, which is exactly a basis point, and a bad one is refused, never
+   clamped.** A blank is not 0%: a plain pick's rows open with blank scores, and `scoredBody` is `null` while any score is
+   not one. A repeated name is refused only where the choices have scores (the API's R7), and a blank row is dropped
+   quietly in a plain pick, as it always was.
+3. **The box is drawn only for a question filed under a section** (a general question is never scored, and the Section it
+   is filed under already says so), shut with the API's sentence for a written or file answer, and shut once the period
+   has started. What it shows when shut is what is saved. The sentences are the API's, word for word, in
+   `lib/performance/question-scoring.ts`.
+4. **"Pick from a list" is now an answer type of the Add questions step.** The step offered only a rating, yes or no and
+   words, so a scored pick could not have been written in the flow that creates questions. `answerOf("CHOICE")` is
+   `"CHOICE"` now (it was `"TEXT"`).
+5. **The web writes no sentence about a score.** The preview's warning, its soft mark, the Start refusal and the line about
+   whose answer counts are the server's and are drawn as they came; the web writes labels (a name, a weight, a kind of
+   answer). What has **no weight is not listed as if it counted**: an appraisal with none reads _Not counted_ with
+   nothing under it, a section or a part of Results with none reads _Not counted here_ and lists none of its questions,
+   and none of them reads 0%.
+6. **The screen owns the preview read, and the editor leaves a saved warning to it** while the card is showing it
+   (`quietWhenSaved`), so one sentence is not said twice on a page. A warning about what has been **typed** is still said
+   by the editor (the card reads what is saved), and a blocker is always said beside its row.
+7. **Absent is not nothing.** A reader who may not manage settings is not asked for the preview (no 403), a 404 is a
+   server that predates it, a failure says it could not be read and never reads as "nothing counts".
+8. **Decision 1 (several appraisers combine by share) is not the user's answer yet.** The backend built it as recommended;
+   the web has no rule about it and draws `scoredAnswers.line` as sent.
+
+## Found, and not changed
+
+- **`GET /setup/checklist` still answers 403 to an employee and a manager** on every page (seen again in the walk): the web
+  asks for it without the permission. Nothing on screen breaks.
+- **The preview lists every scored question of a section**, which will be long for a company with many. It is a plain list,
+  not a reveal.
+- **A label can be corrected on a started period only until somebody has answered the question** (the backend's existing
+  rule for every question), then it is a 409 in the server's own sentence.
+- **Other questions is shown only inside a section that has subsections**; a section with none uses all its scored
+  questions as its figure, whatever the weight says.
+
+## Verified, and what was not
+
+See the pull request. Not exercised: iOS Safari or any real device, a company with real data, demo mode in a browser (the
+screens need the API), the whole backend suite, the QA site.

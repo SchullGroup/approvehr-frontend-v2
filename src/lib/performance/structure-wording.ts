@@ -41,11 +41,11 @@ export const WORKED_OUT_NOTE =
   "What is under a figure that is worked out from an overall rating is still asked, and is not scored.";
 
 /**
- * Why a row that depends on questions has no figure to give yet. The server's own sentence for its
- * weight (`OTHER_QUESTIONS_LATER`) says the same thing; this is the short form beside a control.
+ * Behind the info icon on the Other questions row: what the group is. It is a label for a group
+ * and makes no claim about a figure.
  */
-export const QUESTIONS_LATER =
-  "Questions do not count towards a score until a later release.";
+export const OTHER_QUESTIONS_NOTE =
+  "The scored questions that sit in this section but in no subsection. They count as one more group beside the subsections.";
 
 /** A subsection answered in words is read by people and never scored: it has nothing to weigh. */
 export const TEXT_NEVER_SCORED = "Answered in words, so it is never scored.";

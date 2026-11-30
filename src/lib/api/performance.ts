@@ -893,10 +893,37 @@ export type ApiQuestion = {
   sectionId?: string | null;
   sectionName?: string | null;
   /**
+   * Whether the answer to this question counts towards the score. Off for every question that
+   * existed before it, and only a rating, a yes or no, or a pick whose choices have scores, filed
+   * under a section, may turn it on. **Optional, and absent means the server did not say**: not
+   * "does not count", so nothing about a score is claimed for it.
+   */
+  countsTowardsScore?: boolean;
+  /**
+   * The live choices of a **counting** pick question, each with what picking it is worth, in the
+   * order they are offered. `null` when it has none (a question that does not count keeps its
+   * `options` as plain text). Optional: a server one deploy behind sends neither this nor the flag.
+   */
+  scoredOptions?: ApiScoredOption[] | null;
+  /**
    * Only people who lead others are asked it. Its own flag only: it is also so whenever its
    * subsection or its section is, and the form says so (`ApiFormQuestion.managersOnly`).
    */
   managersOnly?: boolean;
+};
+
+/**
+ * One choice of a pick question that counts towards the score, and what picking it is worth.
+ *
+ * `scoreBp` is 0 to 10,000 and set by hand: nothing here works one out from the others. It is read
+ * by whoever writes the question and **is never sent to a person answering it** (`ApiFormQuestion.choices`
+ * carries labels and ids only), because a person decides which description fits, not which figure.
+ */
+export type ApiScoredOption = {
+  id: string;
+  label: string;
+  scoreBp: number;
+  order: number;
 };
 
 /**
@@ -960,6 +987,13 @@ export type ApiAnswer = {
    * such key.
    */
   choiceOptionId?: string | null;
+  /**
+   * A **scored** pick-one question's answer, as the response row carries it: the id of the choice
+   * (`ApiFormQuestion.choices`). Optional because a server that predates question scoring sends no
+   * such key; it is read together with `choiceOptionId` (`savedPickId`), and the label saved beside
+   * it (`choiceValue`) is only ever for display.
+   */
+  questionOptionId?: string | null;
   boolValue: boolean | null;
   /**
    * The evidence attached to this answer, or null.
@@ -1130,6 +1164,19 @@ export type ApiFormQuestion = {
   /** Sent with `answersSubsection: true`, and what the form is drawn from. */
   subsection?: ApiSubsectionOnForm;
   /**
+   * Whether the answer to this question counts towards the score. **Absent means the server did
+   * not say, and nothing is claimed**: never "does not count". An unscored question is answered
+   * exactly as it always was.
+   */
+  countsTowardsScore?: boolean;
+  /**
+   * The live choices of a **counting** pick-one question: ids and labels, **never their scores**.
+   * What is picked is sent as the choice's id (`AnswerBody.choiceOptionId`) and read back by the label
+   * saved with it. Absent on every other question, and a pick question with none is answered by its
+   * text as before. Read it through `isScoredPick` in `lib/performance/scored-pick.ts`.
+   */
+  choices?: { id: string; label: string }[];
+  /**
    * The finished work the person pinned to this answer, on a **self-review** only: their own
    * choice, with a note of their own, read by whoever may read the review. Absent on every other
    * form and from a server that predates pins, and absent means there is nothing to show, never
@@ -1220,6 +1267,13 @@ export type ApiReviewDetail = ApiReview & {
   guideUrl: string | null;
   /** The period asks a manager how far the person could go. Absent from an older API. */
   askPotential?: boolean;
+  /**
+   * What on this form counts towards the score, and whose answer: how many questions count and the
+   * server's own sentence about it (one appraiser, several with their shares, or the person's own).
+   * **Absent when nothing on the form counts and from a server that predates question scoring, and
+   * absent means there is nothing to say**, never "nothing counts". The line is drawn as it came.
+   */
+  scoredAnswers?: { count: number; line: string };
   questions: ApiFormQuestion[];
   /** Prompts, not ids: a refusal that names the questions is a refusal you can act on. */
   outstanding: string[];
@@ -2156,6 +2210,81 @@ export type ApiStructureCheck = {
   problems: ApiStructureProblem[];
 };
 
+/**
+ * What counts towards the score, as the server reads it from a saved structure and the scored
+ * questions of a period (`GET /performance/scoring-preview`, `MANAGE_SETTINGS`). **Every sentence in it
+ * is the server's**, the warning and the soft mark included, and is drawn as it came. The names of
+ * things (a section, a subsection, a question) are the company's own words.
+ *
+ * Nothing here is a figure for anybody: it says what is read, never what it comes to.
+ */
+export type ApiPreviewQuestion = {
+  questionId: string;
+  prompt: string;
+  kind: "RATING" | "BOOLEAN" | "CHOICE";
+};
+
+export type ApiPreviewItem =
+  | {
+      /** A subsection worked out from its own recorded rating. */
+      kind: "SUBSECTION_RATING";
+      competencyId: string;
+      name: string;
+      answerKind: AnswerKind;
+    }
+  | {
+      /** A subsection worked out from the scored questions filed under it. */
+      kind: "SUBSECTION_QUESTIONS";
+      competencyId: string;
+      name: string;
+      /** Its weight in its section, only while Weight subsections is on. Null otherwise. */
+      weightBp: number | null;
+      questions: ApiPreviewQuestion[];
+    }
+  | {
+      /** The scored questions that sit in the section but in no subsection. */
+      kind: "OTHER_QUESTIONS";
+      weightBp: number | null;
+      questions: ApiPreviewQuestion[];
+    };
+
+export type ApiPreviewSection = {
+  sectionId: string;
+  name: string;
+  /** Under this appraisal. 0 means it is not counted here. */
+  weightBp: number;
+  /** The soft mark: it has a weight and nothing scored under it. The server's sentence, or null. */
+  mark: string | null;
+  items: ApiPreviewItem[];
+};
+
+export type ApiPreviewAppraisal = {
+  appraisal: AppraisalKey;
+  /** The company's word for it. */
+  label: string;
+  weightBp: number;
+  workedOutFrom: WorkedOutFrom;
+  /** False means `warning` is set, for an appraisal that has a weight. */
+  counts: boolean;
+  /** "Manager appraisal is 40% of the score and nothing counts towards it." or `null`. */
+  warning: string | null;
+  /** Results only. */
+  parts: { kind: "OBJECTIVES" | "TASKS"; weightBp: number }[];
+  /** Manager appraisal and Self appraisal only. */
+  sections: ApiPreviewSection[];
+  /** The whole appraisal is worked out from its overall rating, so it has no sections here. */
+  overallRating: boolean;
+};
+
+export type ApiScoringPreview = {
+  /** Which period's scored questions were read. `null` when there is none. */
+  basis: { cycleId: string; cycleName: string; stage: ReviewCycleStage } | null;
+  from: "saved" | "snapshot" | "period";
+  appraisals: ApiPreviewAppraisal[];
+  /** Exactly the structure check's problems for this structure and these questions. */
+  problems: ApiStructureProblem[];
+};
+
 export type ScoringPartInput = {
   source: ScoreComponent;
   name: string;
@@ -2910,6 +3039,25 @@ export type CreateQuestionBody = {
   managersOnly?: boolean;
   /** The departments it is asked of; empty or absent is every department. */
   departmentIds?: string[];
+  /**
+   * The answer counts towards the score. Only a rating, a yes or no, or a pick whose choices have
+   * scores, filed under a section and asked of the person or their manager, in a period that has
+   * not started. The API refuses the rest in its own sentence, shown as it comes.
+   */
+  countsTowardsScore?: boolean;
+  /**
+   * The choices of a pick question that counts, each with a score: 2 to 10. It **replaces**
+   * `options` (the server sets those to the labels in order), so a counting pick question sends this
+   * and not `options`. An `id` keeps a choice's identity across saves.
+   */
+  scoredOptions?: ScoredOptionBody[];
+};
+
+/** One choice as it is sent: a score is a whole number of basis points, 0 to 10,000. */
+export type ScoredOptionBody = {
+  id?: string;
+  label: string;
+  scoreBp: number;
 };
 
 /**
@@ -2931,6 +3079,10 @@ export type UpdateQuestionBody = {
   managersOnly?: boolean;
   /** An empty list sends it to every department. */
   departmentIds?: string[];
+  /** See `CreateQuestionBody.countsTowardsScore`. Never sent once the period has started. */
+  countsTowardsScore?: boolean;
+  /** See `CreateQuestionBody.scoredOptions`. */
+  scoredOptions?: ScoredOptionBody[];
 };
 
 export type AnswerBody = {
@@ -2944,6 +3096,9 @@ export type AnswerBody = {
    * ordinary pick-from-a-list question sends `choiceValue`, the text of the
    * option. Never both, and never the label for a subsection's choice: two
    * choices can share one.
+   *
+   * It is also what a **scored** pick-one question takes (`ApiFormQuestion.choices`): the id of
+   * the choice, because what it is worth is the choice's own and a label is only for display.
    */
   choiceOptionId?: string;
   boolValue?: boolean;
@@ -3761,6 +3916,19 @@ export const performanceApi = {
   scoringStructure: (signal?: AbortSignal) =>
     request<ApiScoringStructure>(
       "/performance/scoring-structure",
+      signalOf(signal),
+    ),
+
+  /**
+   * What counts towards the score, per appraisal, from the saved structure and the scored questions
+   * of the basis period (the newest that is not published). `MANAGE_SETTINGS`; a 403 is a reader who
+   * may not see it, a 404 a server that predates question scoring, and neither is "nothing counts".
+   */
+  scoringPreview: (signal?: AbortSignal, cycleId?: string) =>
+    request<ApiScoringPreview>(
+      cycleId
+        ? `/performance/scoring-preview?cycleId=${encodeURIComponent(cycleId)}`
+        : "/performance/scoring-preview",
       signalOf(signal),
     ),
 

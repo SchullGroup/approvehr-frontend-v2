@@ -60,7 +60,11 @@ export type SectionRow = {
   countsTowards: ScoreComponent | null;
   /** Its weight under the appraisal it is listed under. */
   weightBp: number;
-  /** The weight of questions that sit in no subsection. Reserved: always 0, and not editable yet. */
+  /**
+   * The weight of the scored questions that sit in no subsection, inside this section under the
+   * appraisal it is listed under. Read by the server only while subsections are weighted; with that
+   * off it is ignored and kept, and the editor shows no figure for it.
+   */
   otherBp: number;
   /** A section's own *worked out from*, carried so it goes back unchanged. */
   workedOutFrom: WorkedOutFrom;
@@ -120,6 +124,8 @@ export type RowRef =
   | { kind: "appraisal"; appraisal: AppraisalKey }
   | { kind: "section"; appraisal: AppraisalKey; id: string }
   | { kind: "subsection"; appraisal: AppraisalKey; id: string; parent: string }
+  /** The scored questions of a section that sit in no subsection, with a weight beside the subsections. */
+  | { kind: "other"; appraisal: AppraisalKey; id: string }
   | { kind: "objectives" }
   | { kind: "tasks" };
 
@@ -132,6 +138,8 @@ export function rowKey(ref: RowRef): string {
       return `section:${ref.appraisal}:${ref.id}`;
     case "subsection":
       return `subsection:${ref.appraisal}:${ref.parent}:${ref.id}`;
+    case "other":
+      return `other:${ref.appraisal}:${ref.id}`;
     case "objectives":
       return "objectives";
     case "tasks":
@@ -348,7 +356,7 @@ export function weightRows(
         },
         bp: section.weightBp,
       });
-      if (structure.useSubsections && structure.weightSubsections)
+      if (structure.useSubsections && structure.weightSubsections) {
         for (const sub of section.subsections)
           if (sub.kind !== "TEXT")
             rows.push({
@@ -360,6 +368,18 @@ export function weightRows(
               },
               bp: sub.weightBp,
             });
+        /* Beside the subsections, only where there are some: a section with none has all its scored
+           questions as its figure, whatever this says. */
+        if (section.subsections.length > 0)
+          rows.push({
+            ref: {
+              kind: "other",
+              appraisal: appraisal.appraisal,
+              id: section.id,
+            },
+            bp: section.otherBp,
+          });
+      }
     }
   }
   return rows;
@@ -472,7 +492,11 @@ export function toBody(structure: Structure, draft: Draft): ApiStructureBody {
           { kind: "section", appraisal: appraisal.appraisal, id: section.id },
           section.weightBp,
         ),
-        otherQuestionsBp: section.otherBp,
+        otherQuestionsBp: bpFor(
+          draft,
+          { kind: "other", appraisal: appraisal.appraisal, id: section.id },
+          section.otherBp,
+        ),
       };
       for (const sub of section.subsections) {
         let subEntry = entry.subsections.find(
