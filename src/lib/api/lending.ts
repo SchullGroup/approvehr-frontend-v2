@@ -176,6 +176,18 @@ export type ApiLendersOpen = {
   lenders: ApiLenderOpen[];
 };
 
+export type ApiRemittance = {
+  id: string;
+  reference: string;
+  lender: string;
+  period: string;
+  dueDate: string;
+  expectedKobo: number;
+  receivedKobo: number;
+  status: "EXPECTED" | "PART_RECEIVED" | "RECEIVED" | "SETTLED" | "DISPUTED";
+  late: boolean;
+};
+
 export type ApiAcceptedOffer = {
   loanId: string;
   status: ApiLoanStatus;
@@ -232,6 +244,8 @@ export const lendingApi = {
     }),
 
   lenders: () => request<ApiLendersOpen>("/lending/lenders"),
+
+  remittances: () => request<ApiRemittance[]>("/lending/remittances"),
 
   company: () => request<ApiCompanyLending>("/lending/policy"),
 

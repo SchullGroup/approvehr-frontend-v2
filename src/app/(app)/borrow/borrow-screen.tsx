@@ -30,6 +30,7 @@ import {
   type ApiOffer,
 } from "@/lib/api/lending";
 import { CompanyLendingPanel } from "./company-lending-panel";
+import { RemittancesCard } from "./remittances-card";
 
 /**
  * Borrow: a loan from a lender, repaid from your payslip.
@@ -142,6 +143,7 @@ export function BorrowScreen() {
 
               {data.loans.length > 0 ? <LoansCard loans={data.loans} /> : null}
 
+              <RemittancesCard />
               <CompanyLendingPanel />
             </div>
           ) : null}
