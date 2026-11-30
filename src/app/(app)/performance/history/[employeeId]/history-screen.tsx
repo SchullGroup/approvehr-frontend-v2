@@ -116,6 +116,7 @@ export function ScoreHistoryScreen({ employeeId }: { employeeId: string }) {
         {open && (
           <ScoreParts
             components={open.components}
+            appraisals={open.appraisals}
             notes={[
               open.weightsFrom === "snapshot" &&
                 "This period was scored with the weights it started with. Changing the company's weights later does not change it.",

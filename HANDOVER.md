@@ -14500,3 +14500,121 @@ check what the hook returns while it is **inactive**, not only while it is loadi
 The QA site; iOS Safari or any real device; the Owner's own account (the register path was walked as the HR manager, who
 holds the same query permissions); a company with the `queries` switch off, in a browser (a test covers the redirect home); a
 manager who holds `DRAFT_QUERIES` and is also sent a letter, in a browser (a test covers it); demo mode (queries have none).
+
+---
+
+# Sections is a settings tab, a form's headings are the company's own, and a question can be asked of some departments
+
+Phase 1 of the performance settings plan, web half (branch `feat/performance-structure-p1-20261130`, stacked on the
+backend branch of the same name; **merge the backend first**). Every new field is optional on the wire and an absent
+one makes no claim, so against a server that predates it each screen below reads as it did.
+
+## What it does
+
+- **Settings, Appraisal scoring, Sections** is a second tab (between **Parts of the score** and **Rating names**),
+  mounted only while it is the open one. It is the one `FrameworkEditor`, the body of the old **Edit competencies**
+  dialog, so the dialog and the tab cannot offer different things. At the top, **Use subsections** (a card in the
+  style of the overall-mark card), **off for every company**, those with subsections included. Off, the places that
+  offer a subsection do not draw it, and **nothing is deleted**.
+- **Every row** has **Who is asked** (Employee, Manager, Both; a subsection can narrow its section and never widen it,
+  and the closed choices stay greyed with the reason), **Managers only**, and **Departments**. The four seeded
+  sections are not protected: they can be renamed, repointed, narrowed or removed. **Remove** now says what it does
+  to the score (_with no section they count towards no part of the score_): that was true and unsaid.
+- **Hidden while Use subsections is off**: the competency rows of a draft period's Questions tab (a competency the
+  period already asks stays listed as text), the Subsection field when a question is written, and the section
+  headings in Record a level (a flat list; a name under two sections is followed by its section).
+- **Headings on the forms.** `arrangeForm` (in `lib/performance/form-groups.ts`) orders a review's questions by
+  section and strips a subsection's name while subsections are off, once, in `ReviewFocus`, so `FocusForm` reads
+  neither setting. The question page, the **Preview** and the record's Answers read in that order with a heading
+  where it changes (`withHeadings`, `FormHeadings`). No placement on the wire, no headings, same list.
+- **Add questions is one page for each section** behind **General questions**, replacing the five fixed groups. The
+  form starts with Section and then Subsection (while used), because what the question is filed under decides who
+  may answer it, then the Question (the cursor still starts there), Answer type, Who answers (limited by the
+  section and subsection), Departments and **Managers only** (ticked and fixed where the section is). Pure rules are
+  in `lib/performance/section-pages.ts`.
+- **How appraisals work** opens with **Who is asked what**, built only from what the server holds
+  (`sectionSentences`), and its Leadership "Managers only" badge reads the section's flag and no longer its name.
+- **Record a level** shows the server's 422 (a managers-only competency for somebody who leads nobody) under the
+  Competency field, as it came, and drops it when the person or competency changes.
+- **Departments** (`components/performance/department-scope.tsx`, helpers in `section-audience.ts`): the button says
+  **All departments** or the names; the dialog offers a child only its parent's departments; a refusal stays in the
+  dialog in the server's sentence; an id the company's list does not hold reads _a department that is not listed_
+  and is never dropped; with the list not in, a count and never "all". The control is not drawn where the server
+  sends no `departmentIds`.
+
+## Defects found on the way
+
+- **Edit, Move and Remove on the Add questions step advanced the wizard.** `Button` and `IconButton` set no type and
+  the step is one `<form>` whose submit is Continue, so pressing Edit on a row moved to the next screen. They carry
+  `type="button"` now, and a test presses each.
+- A **Move up/down** moved a question past whatever the whole period held next to it, which could be on another
+  screen and change nothing visible. It now moves past its neighbour on the same screen.
+
+## Decisions
+
+- **`useShowsSubsections()`** reads the loaded state, not `useFeatureSettings`, because reading a flag asks nothing of
+  who is signed in. `null` is read as on, never off.
+- **Absent is not "everyone"** for departments, as for the audience: a missing `departmentIds` draws no control and
+  says nothing; `[]` is every department and is said as such.
+- Sending only what changed on a question edit, so a server that does not know a field is never sent one.
+
+## Not done / for the owner
+
+- The old walkthrough step 6 still describes a Questions dialog this branch no longer has (it is older than this
+  work); steps 3b, 11b, 17 and 22 were rewritten and every label checked against the source.
+- Department **weights** are Phase 4 and not built; this is department **scope** only.
+- `ApiQuestion.departmentIds` already existed for a manager's own question; the backend's contract reuses it for HR
+  questions too.
+
+---
+
+# A score per section, and the parts under Results, Manager appraisal and Self appraisal
+
+Phases 2 and 3 of the performance settings plan, web half (branch `feat/performance-structure-p1-20261130`, stacked on
+Phase 1 and on the backend branch of the same name; **merge the backend first**, its note is
+`docs/backend/performance-section-scores-handover.md`). Every new field is optional on the wire and an absent one
+makes no claim, so against a server that predates it each screen reads as it did. **Nothing here moves a mark**: it
+is display, and the engine is Phase 4.
+
+## What it does
+
+- **Score by section** (`components/performance/section-scores.tsx`, helpers in `lib/performance/section-scores.ts`),
+  on the review's record (`/performance/reviews/{id}`, under the parts of the score). Two lists, **Recorded by the
+  manager** and **Answered by the employee**, never mixed, each the company's sections in the server's order. A section
+  with a figure is a bar, the figure out of 5 and _N answers_. A section with none (not asked, managers only, another
+  department, nothing recorded) is **the server's own sentence and no number**, and a figure that was never produced
+  is never drawn as 0%. Subsection lines only where the server sends them (`subsections` is `null` while the company
+  does not use subsections); a written subsection reads the server's _read by people and never counts_ line. A server
+  that sends no `sections` draws nothing.
+- **The parts under three appraisals** (`lib/performance/appraisal-groups.ts`, `components/performance/appraisal-heading.tsx`):
+  the company's parts in Settings (**Parts of the score**), **Edit weights**, a period's own weights (so the assistant's
+  first page too) and the Overview's **How a score is made** list each part under **Results**, **Manager appraisal** or
+  **Self appraisal**, in the server's order, with the appraisal's figure beside its name. A saved set shows the server's
+  sum (and _60%, 54.55% of the score_ where the whole is not 100%); while a weight is being typed the figure is the plain
+  sum of what is typed, said to be typed (_40% as typed_), and a half-typed row claims none. An appraisal with no part
+  is not drawn.
+
+## Decisions
+
+- **Which appraisal a part is under is the server's, never decided here.** `groupByAppraisal` takes a part's own
+  `appraisal` when it has one and otherwise the group whose `components` names it; it keeps no table of its own, and a
+  list with a part the server placed nowhere (or in an appraisal it did not send) is **not grouped at all**: a part in
+  the wrong appraisal would be a wrong claim about the score. No groups sent, the flat list as before.
+- **The score panel's own parts stay flat.** A person's `components[]` carry no `appraisal` and the employee score has
+  no register `weights[]`, so grouping that list would mean a map on this side. The Overview's **How a score is made**
+  (the weights) is the "how a score is made" list that is grouped.
+- **The period register's row is untouched.** Its two-line row has no room for a section breakdown; the record page is
+  where it is read. The register carries `sections` on every row, and the types hold them, if a screen wants them later.
+- **The audience reads Employee, not Person** (owner, 30 Nov 2026): **Who is asked** is Employee, Manager or Both, the
+  questions list says _Employee and manager_, the period's **Ask it on the review form** says Employee, the old
+  question form says _The employee_ and the second list on the record is **Answered by the employee**. Only what a
+  reader sees changed; the values (`"person"`, `SELF`) are as they were. The server still writes some sentences with
+  "the person" (_"Reflection" is not asked of the person._) and they are shown as it sends them.
+- **A weight is typed, then saved, and the figure says which it is** (`typedFigure`), because the saved sums are the
+  server's and a typed set has none until it is saved.
+
+## Not done
+
+- **Phase 4** (the engine, Advanced settings, the 40/40/20 default, department weights) is not built.
+- The `appraisal` on the register's `weights[]` rows is typed and unread.
+- Not walked in a browser (the film records it).

@@ -1,7 +1,7 @@
 import type { ReviewAudience } from "@/lib/api/performance";
 
 const WORD: Record<ReviewAudience, string> = {
-  SELF: "Person",
+  SELF: "Employee",
   MANAGER: "Manager",
   PEER: "Colleagues",
   REPORT: "Reports",
@@ -11,7 +11,7 @@ const WORD: Record<ReviewAudience, string> = {
 const ORDER: ReviewAudience[] = ["SELF", "MANAGER", "PEER", "REPORT"];
 
 /**
- * Who a question is put to, as one short phrase: "Person and manager",
+ * Who a question is put to, as one short phrase: "Employee and manager",
  * "Manager", "Colleagues", or "Everyone" when it is not narrowed.
  *
  * One function for the questions on a period's tab and in its editing dialog, so

@@ -236,6 +236,14 @@ export type FeaturePatch = {
    * Appraisal scoring, under Records. The store carries it as `workAssists: boolean | null`.
    */
   workAssists?: boolean;
+  /**
+   * Whether the company uses subsections under its sections at all. A boolean that is deliberately
+   * not a member of `FEATURE_KEYS`: it hides no screen, it is a choice about how the appraisal is
+   * set out, and its switch is in Appraisal scoring, under Sections. The store carries it as
+   * `useSubsections: boolean | null` for the reason `ApiFeatures.useSubsections` gives. Turning it
+   * off deletes nothing: every subsection and every rating stays.
+   */
+  useSubsections?: boolean;
 } & {
   [K in FeatureKey]?: boolean;
 } & { headcountBand?: HeadcountBand };
@@ -316,6 +324,16 @@ export type ApiFeatures = {
    * be offered, which is a different thing from a company that chose no.
    */
   workAssists?: boolean;
+  /**
+   * Whether the company uses subsections under its sections. Off for a new company, on for one that
+   * already had a live subsection when this arrived, so that nothing disappears on a deploy. The
+   * switch lives in Appraisal scoring, under Sections.
+   *
+   * Optional because an API one deploy behind does not send it, and **absent is not off**, for the
+   * reason `workInAnswers` gives: a server with no such setting is one on which the switch cannot
+   * be offered, which is a different thing from a company that chose no.
+   */
+  useSubsections?: boolean;
   /**
    * The weekly text message digest. Off by default.
    *

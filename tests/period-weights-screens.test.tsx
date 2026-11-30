@@ -613,3 +613,62 @@ describe("with the Manager appraisal part", () => {
     expect(screen.queryByText(/Saved now, not yet changed/)).toBeNull();
   });
 });
+
+describe("the new-period wizard, under the three appraisals", () => {
+  const groups = [
+    ["RESULTS", "Results", ["OBJECTIVES", "TASKS"], 4000],
+    [
+      "MANAGER",
+      "Manager appraisal",
+      ["CORE_COMPETENCY", "BEHAVIOURAL_COMPETENCY", "LEADERSHIP"],
+      6000,
+    ],
+    ["SELF", "Self appraisal", ["SELF_ASSESSMENT"], 0],
+  ].map(([appraisal, label, components, subtotalBp]) => ({
+    appraisal,
+    label,
+    components,
+    subtotalBp,
+    shareBp: subtotalBp,
+  })) as NonNullable<ApiScoringWeights["appraisals"]>;
+
+  const toReview = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(
+      screen.getByPlaceholderText("H1 2027 appraisal"),
+      "H1 2027",
+    );
+    await user.type(
+      screen.getByPlaceholderText(/Half-year review/),
+      "Half-year review for the whole company, delivery first.",
+    );
+  };
+
+  it("lists the company's parts under the server's appraisals on the assistant's first page", async () => {
+    companySet = {
+      weights: { ...defaults, appraisals: groups },
+      error: null,
+    };
+    const user = userEvent.setup();
+    render(<DraftPeriodWizard />);
+    await toReview(user);
+    const results = screen.getByRole("group", { name: "Results" });
+    expect(within(results).getByLabelText("Weekly tasks")).toBeInTheDocument();
+    expect(within(results).getByText("40% as typed")).toBeInTheDocument();
+    const manager = screen.getByRole("group", { name: "Manager appraisal" });
+    expect(within(manager).getByLabelText("Leadership")).toBeInTheDocument();
+    expect(within(manager).getByText("60% as typed")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Self appraisal" })).getByText(
+        "0% as typed",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("is the flat list when the company's weights carry no groups", async () => {
+    const user = userEvent.setup();
+    render(<DraftPeriodWizard />);
+    await toReview(user);
+    expect(screen.queryByRole("group", { name: "Results" })).toBeNull();
+    expect(screen.getByLabelText("Weekly tasks")).toBeInTheDocument();
+  });
+});

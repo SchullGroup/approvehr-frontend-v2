@@ -56,6 +56,7 @@ export function PeriodWeightsSection({
             onChange={() => undefined}
             companyDefaults={companyDefaults}
             parts={weights.parts}
+            appraisals={weights.appraisals}
             hint={
               period.managerAppraisalNote ? (
                 <SavedWeightsNote moved={false} />
@@ -140,6 +141,7 @@ function DraftWeights({
         onChange={setValue}
         companyDefaults={companyDefaults}
         parts={weights.parts}
+        appraisals={weights.appraisals}
         hint={
           period.managerAppraisalNote ? (
             <SavedWeightsNote moved={dirty} />

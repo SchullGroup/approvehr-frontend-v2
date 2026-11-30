@@ -70,6 +70,8 @@ import {
   type SubmitReviewBody,
   type SectionBody,
   type SubsectionAudience,
+  type CreateCompetencyBody,
+  type UpdateCompetencyBody,
 } from "@/lib/api/performance";
 import { EMPLOYEES, employeeById } from "@/lib/mock/people";
 /* `lib/permissions` does not import this module, so this closes no cycle —
@@ -2732,14 +2734,7 @@ export function useFrameworkActions() {
     ),
 
     createCompetency: useCallback(
-      async (body: {
-        name: string;
-        sectionId?: string;
-        description?: string;
-        isCore?: boolean;
-        scaleMax: number;
-        answerKind?: AnswerKind;
-      }) => {
+      async (body: CreateCompetencyBody) => {
         guard(
           "Adding a competency needs the API: the demo framework is fixed, " +
             "but you can still rate anybody against it.",
@@ -2803,18 +2798,7 @@ export function useFrameworkActions() {
      * section.
      */
     updateCompetency: useCallback(
-      async (
-        id: string,
-        body: {
-          name?: string;
-          sectionId?: string | null;
-          description?: string | null;
-          isCore?: boolean;
-          scaleMax?: number;
-          active?: boolean;
-          answerKind?: AnswerKind;
-        },
-      ) => {
+      async (id: string, body: UpdateCompetencyBody) => {
         guard(
           "Editing a subsection needs the API: the demo framework is fixed, " +
             "but you can still rate anybody against it.",

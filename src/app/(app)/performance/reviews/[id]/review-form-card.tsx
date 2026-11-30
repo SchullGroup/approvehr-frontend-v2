@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Card, CardBody, Spinner } from "@/components/ui";
 import {
   dayOf,
@@ -9,6 +9,8 @@ import {
   type ApiReviewDetail,
 } from "@/lib/api/performance";
 import { pinsOf } from "@/lib/api/work-pins";
+import { FormHeadings } from "@/components/performance/form-headings";
+import { inGroupOrder, withHeadings } from "@/lib/performance/form-groups";
 import {
   MANAGER_REVIEW_LABEL,
   SELF_REVIEW_LABEL,
@@ -80,6 +82,13 @@ export function hasAnswers(
  * file as something to open (with the id of the review it belongs to, since the
  * evidence is that review's).
  *
+ * ## Under the headings the company set up
+ *
+ * Questions are read in the order the section headings put them, with a section's name where the
+ * section changes and a subsection's under it only while the company uses subsections
+ * (`subsections`, which a server that has not said leaves on). A form from a server that sends no
+ * placement reads exactly as it did: one list, no headings.
+ *
  * ## The closing note has one word
  *
  * "Recommendations" where a manager wrote it, "Note" otherwise (`closingNoteLabel`).
@@ -89,11 +98,14 @@ export function ReviewFormCard({
   selfReview,
   selfLoading,
   ratingWords,
+  subsections = true,
 }: {
   review: ApiReviewDetail;
   selfReview: ApiReviewDetail | null;
   selfLoading: boolean;
   ratingWords: (level: number | null | undefined) => string | null;
+  /** Whether the company uses subsections, so whether a subsection's name is a heading. */
+  subsections?: boolean;
 }) {
   const comparing = review.kind === "MANAGER" && selfReview !== null;
 
@@ -108,19 +120,28 @@ export function ReviewFormCard({
               Loading their self review
             </p>
           )}
-          {review.questions.map((question) => (
-            <ReadAnswer
-              key={question.id}
-              question={question}
-              held={draftFrom(question)}
-              reviewId={review.id}
-              {...(review.kind === "SELF"
-                ? {
-                    pins: pinsOf(question.pins),
-                    pinnedBy: review.mine ? "you" : review.subjectName,
-                  }
-                : {})}
-            />
+          {withHeadings(inGroupOrder(review.questions, { subsections }), {
+            subsections,
+          }).map(({ item: question, section, subsection }) => (
+            <Fragment key={question.id}>
+              <FormHeadings
+                section={section}
+                subsection={subsection}
+                sectionLevel={3}
+                subsectionLevel={4}
+              />
+              <ReadAnswer
+                question={question}
+                held={draftFrom(question)}
+                reviewId={review.id}
+                {...(review.kind === "SELF"
+                  ? {
+                      pins: pinsOf(question.pins),
+                      pinnedBy: review.mine ? "you" : review.subjectName,
+                    }
+                  : {})}
+              />
+            </Fragment>
           ))}
           {review.summary && (
             <div>
@@ -137,7 +158,12 @@ export function ReviewFormCard({
     );
   }
 
-  const rows = comparisonRows(review.questions, selfReview.questions);
+  const rows = withHeadings(
+    inGroupOrder(comparisonRows(review.questions, selfReview.questions), {
+      subsections,
+    }),
+    { subsections },
+  );
   const showMark = showsOverallMark(review) || showsOverallMark(selfReview);
   const showNote = Boolean(review.summary || selfReview.summary);
 
@@ -168,8 +194,14 @@ export function ReviewFormCard({
             there whether or not the period asked a question, so they do not
             wait on the list being non-empty. */}
         <ul className="flex flex-col divide-y divide-line">
-          {rows.map((row) => (
+          {rows.map(({ item: row, section, subsection }) => (
             <li key={row.id} className="flex flex-col gap-2 py-4 first:pt-0">
+              <FormHeadings
+                section={section}
+                subsection={subsection}
+                sectionLevel={3}
+                subsectionLevel={4}
+              />
               <p className="text-meta font-medium text-muted">{row.prompt}</p>
               <Pair
                 self={

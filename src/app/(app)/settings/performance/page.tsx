@@ -7,12 +7,15 @@ import { ScoringWeightsForm } from "./weights-form";
 export const metadata: Metadata = {
   title: "Appraisal scoring",
   description:
-    "How an appraisal score is made, what each rating is called, and what work is kept with a final rating.",
+    "How an appraisal score is made, which sections and subsections an appraisal asks about and of whom, what each rating is called, and what work is kept with a final rating.",
 };
 
 /**
- * Three settings, one screen. The first two are two halves of the same question, because the
- * weights decide how a mark is *assembled* and the scale decides what the result is *called*.
+ * Four tabs, one screen. Parts of the score and Rating names are two halves of the same question,
+ * because the weights decide how a mark is *assembled* and the scale decides what the result is
+ * *called*. Sections is the framework an appraisal asks about: its sections, and the subsections
+ * under them while the company uses them, with who is asked about each and whether only people who
+ * lead others are. The same editor opens in a dialog from Competency ratings.
  * Somebody arriving to change one almost always wants to see the other, and splitting them
  * across two pages would put "what is a 4" somewhere nobody looking at the appraisal settings
  * would find it — the same discoverability failure `Settings → Features` had.
@@ -21,14 +24,14 @@ export const metadata: Metadata = {
  * because the names are what that page offers. It is not frozen onto a period the way the weights
  * and the names are: it is read when a form opens.
  *
- * The third tab, Records, says how long the finished work behind a final rating is kept, and
+ * The last tab, Records, says how long the finished work behind a final rating is kept, and
  * whether people may use their own finished work in their review answers. Neither is about scoring
  * and nothing in either reaches a mark. They are here because they are a company's decisions about
  * the performance module, made once, and a tab on this page is where somebody looking at the
  * appraisal settings would look. See `work-record-card.tsx` and `work-in-answers-card.tsx`.
  *
  * `ScoringWeightsForm` owns the page header, because it owns the breadcrumb and the demo badge,
- * and the three are its tabs: it is handed the scale form to show on the second.
+ * and the four are its tabs: it is handed the scale form to show on the third.
  */
 export default async function PerformanceSettingsPage({
   searchParams,
