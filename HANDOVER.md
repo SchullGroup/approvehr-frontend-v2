@@ -14686,3 +14686,64 @@ the flag, no preview is asked for and nothing reads as "nothing counts". Built o
 
 See the pull request. Not exercised: iOS Safari or any real device, a company with real data, demo mode in a browser (the
 screens need the API), the whole backend suite, the QA site.
+
+---
+
+# A section can be rated as a whole, and the form, Record a level and the period page know it (4c, web)
+
+Phase 4c of the scoring plan, the web half of the backend's section ratings (`approvehr-backend`, branch
+`feat/performance-section-rating-20261201`, its own note `docs/backend/section-rating-handover.md`). A section can now be
+**worked out from one overall rating of its own**, as an appraisal and a subsection already could. That rating is a level on
+the company's five rating names. It is asked on the review form where a period asks it, or recorded under Record a level.
+**Merge the backend first.** Against a server that predates it every new field is absent: no section picker is drawn, no
+item is flagged, no section is offered anywhere, and every screen reads as it did. Built on the 4b web branch.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| Settings, **Parts of the score** (`components/performance/structure-editor.tsx`, `lib/performance/structure.ts`) | **Worked out from** on every section: **Its questions** or **Its overall rating**, one value for the section whichever appraisal it is listed under. Chosen **Its overall rating**, its subsections' pickers and weights, the **Other questions** weight and **Split evenly** are greyed, with one line beside the section saying why. An appraisal worked out from its overall rating greys the section's own picker instead. |
+| The answer flow (`lib/performance/section-answer.ts`, `focus-steps.tsx`, `review-parts.tsx`, `review-comparison.ts`) | A section's own question is a rating question on the company's five names, so it is drawn, held and sent as any rating (`ratingValue`). What is new: it is called **Overall rating** under its section's heading, a manager sees the person's own answer beside their control once the person has sent it, and the preview, the record and the side-by-side comparison read it back under that name. |
+| Record a level (`rating-dialog.tsx`, `lib/performance/recordable-items.ts`, `lib/store/item-ratings.ts`) | Sections worked out from their overall rating are listed, named in full (_Behavioural competency, overall rating_), and saved through their own call with a level and nothing else. What is offered follows what the server says for the period: an item worked out from its questions is not, one the period asks on the form is greyed with **Answered on the review form**. The dialog is a new form on every open. |
+| The period's Questions tab (`periods/[id]/section-choices.tsx`) | An **Overall ratings** card: each section worked out from its overall rating with **Off**, **Employee**, **Manager**, **Both**. Nothing asks a section by itself. |
+| Scoring preview, Your competencies | The preview lists one line under such a section instead of its questions. A section's recorded rating is listed on a person's own list as **Overall rating** under its section. |
+
+## Decisions worth not undoing
+
+1. **The web decides no rule.** What an item is worked out from, whether the period asks it on the form, and every refusal are the
+   server's and are drawn as they came. What the web decides is only which options are drawn, so nobody is offered one whose only
+   outcome is a refusal.
+2. **Absent is not "its questions" and absent is not "not asked on the form".** A server that sends no `workedOutFromOptions` on a
+   section draws no picker. A list read for a period that carries no `workedOutFrom` or `answeredOnForm` offers every item as
+   before. `answeredOnForm` is read as true only when it is true.
+3. **Decision 6 is one function on each side.** The backend holds it in `askedOnFormBlocksRecording`, and says it per item as
+   `answeredOnForm`; the web draws that flag and holds its own half in `blockedByReviewForm` (`recordable-items.ts`). To go back
+   to "last write wins" the server's flag reads false everywhere and nothing on the web changes. Decision 7 (Record a level waits
+   for the person's self review) is not built.
+4. **A 409 is a wait for the self review only where the server says so in those words.** The dialog treated every 409 as that
+   wait ("Waiting for their self review", with a Nudge). The server now also sends a 409 for an item the period asks on the form
+   and one for a closed period, and showing either as a wait is wrong. The test is the words (`not sent their self review`),
+   because the server gives the three 409s the same code, and narrow on purpose: a period named after the self review that
+   is closed must read as a refusal. If the server gives them distinct codes, read the code instead.
+5. **A section's own question is named in full in the list, short under its heading.** A closed select shows only the chosen
+   option, so _Overall rating_ alone would not say whose. In the answer flow the section's name is the heading above the
+   question, so it is called **Overall rating** there and the section's name is not said twice.
+6. **Nothing under a section on its overall rating is scored, and it is greyed, not hidden.** Its questions are still asked and
+   read. The reason line is the 4a note's own wording (_Its questions are still asked and read, and are not scored._); the
+   server sends no sentence for it.
+7. **The dialog reads its two lists only while it is open**, and for the period it is recording in. It stays mounted while it is
+   closed, so a screen that never opens it would otherwise read two lists for it on every visit.
+8. **A section is never asked on a new period by itself.** The period page's card is where it is asked, while the period is a
+   draft, and the section's own question has no pencil, no **Move**, no **Remove** (who is asked is changed from the card).
+
+## Found, and not changed
+
+- **The `sections` rows of a person's score carry no marker for "worked out from its overall rating" and no sentence for where the
+  figure came from.** Only `structure.appraisals[].parts[]` does, and the web does not read that block yet. The existing line already
+  draws the figure with its count (_1 answer_) and _Nothing recorded._ for a section with no rating, never as 0%.
+- **With Use subsections off the plan says the competencies are the sections that have their own rating.** Subsections are still
+  listed in the flat Record a level list (nothing is deleted, and the server does not refuse them); only sections with their own
+  rating are added to it.
+- **A subsection under a section that is worked out from its overall rating is still offered in Record a level**, because the
+  server's per-period `workedOutFrom` for it does not say its section overrides it.
+- **No demo version**, as for every setting that changes a score: every read is empty and every write refuses offline.
