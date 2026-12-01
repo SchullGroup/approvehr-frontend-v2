@@ -11,7 +11,7 @@ design system" both have an answer you can scan.
 | **Landing site**      | [`landing-frontend.md`](landing-frontend.md)   |    39 |         50 |     — |        17 |
 | **API**               | [`backend-api.md`](backend-api.md)             |   483 |          — |     — |      2115 |
 
-The API file also carries all **977 endpoints**, listed per module with their full mounted paths.
+The API file also carries all **1,121 endpoints**, listed per module with their full mounted paths.
 
 ## What the columns mean
 
