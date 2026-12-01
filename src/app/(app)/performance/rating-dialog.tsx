@@ -17,7 +17,13 @@ import {
   ratingWordsFrom,
   type RateBody,
 } from "@/lib/api/performance";
+import type { SectionRateBody } from "@/lib/api/section-rating";
 import { answerKindOf, choicesOf } from "@/lib/performance/answer-kind";
+import {
+  nothingToRecordWords,
+  recordablePicker,
+  sectionIdOf,
+} from "@/lib/performance/recordable-items";
 import { ANSWER_CAVEAT } from "@/lib/performance/review-language";
 import { nothingToRateWords } from "@/lib/performance/framework-empty";
 import {
@@ -32,15 +38,17 @@ import {
   useSections,
   useSkills,
 } from "@/lib/store/performance";
-import {
-  flatCompetencies,
-  splitScoredGroups,
-} from "@/lib/performance/scored-groups";
+import { splitScoredGroups } from "@/lib/performance/scored-groups";
 import { useShowsSubsections } from "@/lib/store/features";
+import { useRecordableItems } from "@/lib/store/item-ratings";
+import { useOpenSession } from "@/lib/use-open-session";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
 import { defaultPeriodId } from "./goal-facts";
+
+/** Whether a 409 is the server saying it is waiting on the person's self review. See `submit`. */
+const SELF_REVIEW_WAIT = /\bnot sent their self[- ]?(?:review|appraisal)\b/i;
 
 /**
  * Recording somebody's level on one competency.
@@ -88,15 +96,32 @@ import { defaultPeriodId } from "./goal-facts";
  *
  * The title stays "Record a level": it is what the button that opens this says.
  */
-export function RecordLevelDialog({
-  open,
-  onClose,
-  onSave,
-}: {
+type RecordLevelProps = {
   open: boolean;
   onClose: () => void;
   onSave: (competencyId: string, body: RateBody) => Promise<void>;
-}) {
+  /**
+   * Records a section's own overall rating. **Without it no section is offered**: a section is only
+   * listed when there is a way to save it.
+   */
+  onSaveSection?: (sectionId: string, body: SectionRateBody) => Promise<void>;
+};
+
+/**
+ * A new form every time it is opened. The screen keeps this dialog mounted so it can animate out, and
+ * what was typed for one person must never be the starting point for the next.
+ */
+export function RecordLevelDialog(props: RecordLevelProps) {
+  const session = useOpenSession(props.open);
+  return <RecordLevelForm key={session} {...props} />;
+}
+
+function RecordLevelForm({
+  open,
+  onClose,
+  onSave,
+  onSaveSection,
+}: RecordLevelProps) {
   const { people } = useEmployeeDirectory({ pageSize: 200 });
   const { employeeId } = useSession();
   const canRateAnyone = useCan("EDIT_RECORDS");
@@ -135,6 +160,28 @@ export function RecordLevelDialog({
      towards nobody's mark. */
   const [chosenPeriod, setReviewCycleId] = useState<string | null>(null);
   const reviewCycleId = chosenPeriod ?? defaultPeriodId(openPeriods);
+  /* What the server says about each item **for this period**: what it is worked out from, and whether
+     the period already asks it on the review form. Nothing is claimed while it has not said. */
+  const recordable = useRecordableItems(
+    reviewCycleId === "" ? null : reviewCycleId,
+    open,
+  );
+  const picker = useMemo(
+    () =>
+      recordablePicker({
+        groups: scoredGroups,
+        sections: onSaveSection ? recordable.sections : null,
+        competencies: recordable.competencies,
+        grouped: groupedBySection,
+      }),
+    [
+      scoredGroups,
+      onSaveSection,
+      recordable.sections,
+      recordable.competencies,
+      groupedBySection,
+    ],
+  );
   const [competency, setCompetency] = useState("");
   const [level, setLevel] = useState("");
   const [target, setTarget] = useState("");
@@ -158,7 +205,11 @@ export function RecordLevelDialog({
   /* The server's own sentence when it refuses this person on this competency, such as a
      managers-only one for somebody who leads nobody. Shown where the choice is made, as it
      came, and dropped the moment the person or the competency changes: it was about that pair. */
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{
+    text: string;
+    /** A refusal about this pair is an alert; a conflict (the review form, a closed period) is a status. */
+    alert: boolean;
+  } | null>(null);
   const [nudged, setNudged] = useState(false);
 
   /**
@@ -221,7 +272,12 @@ export function RecordLevelDialog({
   const askPeriod =
     openPeriods.length > 1 && defaultPeriodId(openPeriods) === "";
 
-  const chosen = framework.competencies.find((one) => one.id === competency);
+  /* A section's own overall rating is chosen by a prefixed value, so it can never be taken for a
+     subsection's id. It is always a level on the company's five rating names, and has no target. */
+  const chosenSectionId = sectionIdOf(competency);
+  const chosen = chosenSectionId
+    ? undefined
+    : framework.competencies.find((one) => one.id === competency);
   /* A level until a subsection says otherwise, which is what this form always
      asked for and what the API means by a subsection that does not say. */
   const kind = chosen ? answerKindOf(chosen) : "RATING";
@@ -257,7 +313,7 @@ export function RecordLevelDialog({
      the box: it goes the moment the box is fixed and changes if the fault does. */
   const wordsProblem =
     kind === "TEXT" && errors["answer"] ? writtenAnswerProblem(words) : null;
-  const scaleMax = chosen?.scaleMax ?? 5;
+  const scaleMax = chosenSectionId ? 5 : (chosen?.scaleMax ?? 5);
   const steps = Array.from({ length: scaleMax }, (_, index) => index + 1);
   const levelWords = ratingWordsFrom(useRatingScale().scale.levels);
   const personName = people.find((one) => one.id === person)?.fullName;
@@ -301,16 +357,29 @@ export function RecordLevelDialog({
       if (note.trim()) body.note = note.trim();
       setWaiting(null);
       setRefused(null);
-      await onSave(competency, body);
+      if (chosenSectionId) {
+        /* A section's rating is its level and nothing else: no target, and none of the other three. */
+        const sectionBody: SectionRateBody = {
+          employeeId: person,
+          level: Number(level),
+        };
+        if (reviewCycleId) sectionBody.reviewCycleId = reviewCycleId;
+        if (note.trim()) sectionBody.note = note.trim();
+        await onSaveSection?.(chosenSectionId, sectionBody);
+      } else {
+        await onSave(competency, body);
+      }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 422) {
-        setRefused(caught.message);
+        setRefused({ text: caught.message, alert: true });
         return;
       }
-      /* The API holds a rating in a period until the person's self review is
-         sent: not an error, a wait, with a reminder to send. */
+      /* A 409 is a wait for the person's self review only where the server says so in those words.
+         Any other 409 is a refusal in its own sentence, such as the item being asked on the review
+         form of this period (decision 6) or the period being closed, and is shown as one. */
       if (caught instanceof ApiError && caught.status === 409) {
-        setWaiting(caught.message);
+        if (SELF_REVIEW_WAIT.test(caught.message)) setWaiting(caught.message);
+        else setRefused({ text: caught.message, alert: false });
         return;
       }
       throw caught;
@@ -434,17 +503,25 @@ export function RecordLevelDialog({
             }}
           >
             {groupedBySection
-              ? scoredGroups.map((group) => (
-                  <optgroup key={group.sectionName} label={group.sectionName}>
-                    {group.competencies.map((one) => (
-                      <option key={one.id} value={one.id}>
-                        {one.name}
+              ? picker.groups.map((group) => (
+                  <optgroup key={group.key} label={group.label}>
+                    {group.options.map((one) => (
+                      <option
+                        key={one.value}
+                        value={one.value}
+                        disabled={one.disabled}
+                      >
+                        {one.label}
                       </option>
                     ))}
                   </optgroup>
                 ))
-              : flatCompetencies(scoredGroups).map((one) => (
-                  <option key={one.id} value={one.id}>
+              : picker.flat.map((one) => (
+                  <option
+                    key={one.value}
+                    value={one.value}
+                    disabled={one.disabled}
+                  >
                     {one.label}
                   </option>
                 ))}
@@ -453,8 +530,11 @@ export function RecordLevelDialog({
         {/* Only an answered, empty list says there is nothing to rate: while it
             is still being read, or when it failed, the picker is just not ready. */}
         {refused && (
-          <p role="alert" className="-mt-2 text-body-sm text-danger-text">
-            {refused}
+          <p
+            role={refused.alert ? "alert" : "status"}
+            className="-mt-2 text-body-sm text-danger-text"
+          >
+            {refused.text}
           </p>
         )}
         {!framework.loading &&
@@ -462,6 +542,19 @@ export function RecordLevelDialog({
           framework.competencies.length === 0 && (
             <p className="-mt-2 text-meta text-muted">
               {nothingToRateWords(canEditFramework)}
+            </p>
+          )}
+        {/* The framework has competencies and the server says every one is worked out from its
+            questions: said only once both have answered, so it is never said about a list that is
+            still on its way. */}
+        {!framework.loading &&
+          framework.error === null &&
+          scoredGroups.length > 0 &&
+          !recordable.loading &&
+          recordable.competencies !== null &&
+          picker.empty && (
+            <p className="-mt-2 text-meta text-muted">
+              {nothingToRecordWords(canEditFramework)}
             </p>
           )}
 
@@ -573,7 +666,7 @@ export function RecordLevelDialog({
 
         {more && (
           <>
-            {kind === "RATING" && (
+            {kind === "RATING" && !chosenSectionId && (
               <Field label="Target">
                 <Select
                   value={target}

@@ -101,13 +101,18 @@ describe("keys", () => {
     );
   });
 
-  it("gives an appraisal its own choice, and a section or a weight of Results none", () => {
+  it("gives an appraisal and a section a choice of their own, and a weight of Results none", () => {
     expect(workedKey({ kind: "appraisal", appraisal: "SELF" })).toBe(
       "appraisal:SELF",
     );
-    expect(
+    /* Phase 4c: a section can be worked out from its overall rating, so it has a choice too. It is one
+       value for the section, whichever appraisal it is listed under. */
+    expect(workedKey({ kind: "section", appraisal: "SELF", id: "s1" })).toBe(
+      "section:s1",
+    );
+    expect(workedKey({ kind: "section", appraisal: "MANAGER", id: "s1" })).toBe(
       workedKey({ kind: "section", appraisal: "SELF", id: "s1" }),
-    ).toBeNull();
+    );
     expect(workedKey({ kind: "objectives" })).toBeNull();
   });
 });
