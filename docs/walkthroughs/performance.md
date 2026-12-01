@@ -1121,8 +1121,8 @@ typed.
 **Counts towards the score** makes the answer a figure for its section. It is a box to tick for a rating, a yes or
 no, or a pick filed under a section, and it is **off for every question that exists**. It is not drawn for a
 general question (one filed under no section is never scored, which the **Section** already says). For a written
-answer it is shut with the server's reason beside it (_A written or file question cannot count towards the score.
-A score is never made up from words or a file._). A **pick from a list** has two choices to start with and **Add a
+answer it is shut with the server's reason beside it (_A question answered in words or with a file cannot count towards the score, because those
+answers have no score._). A **pick from a list** has two choices to start with and **Add a
 choice** up to ten (_Ten is the most a question can have._); once it counts, each choice has a **Score** in
 percent beside it, 0 to 100 with up to two decimals, and the box says _People answering see the choices and never
 the scores._ A score that is not one is refused on its row (it is never made into 100 or into 0), a repeated
