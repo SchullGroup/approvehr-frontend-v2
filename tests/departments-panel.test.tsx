@@ -693,7 +693,11 @@ describe("a department with weights of its own", () => {
 
   it("shows the server's refusal of a reset in its own words", async () => {
     reset.mockRejectedValueOnce(
-      new ApiError(404, "not_found", "That department is not in this company."),
+      new ApiError(
+        422,
+        "unprocessable",
+        "That department is not in this company.",
+      ),
     );
     mount(view());
     await open("Operations");
@@ -707,6 +711,25 @@ describe("a department with weights of its own", () => {
     );
     expect(
       await screen.findByText("That department is not in this company."),
+    ).toBeInTheDocument();
+  });
+
+  it("says the department is gone, in words of its own, when the server cannot find it", async () => {
+    reset.mockRejectedValueOnce(new ApiError(404, "not_found", "Not found"));
+    mount(view());
+    await open("Operations");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Use the company's weights" }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Use the company's weights",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "That department is not there any more, so nothing was changed.",
+      ),
     ).toBeInTheDocument();
   });
 

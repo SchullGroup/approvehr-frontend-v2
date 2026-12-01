@@ -342,7 +342,7 @@ function DepartmentDetail({
       fresh();
       toast.push({ tone: "success", title: resetDoneTitle(state.name) });
     } catch (error) {
-      setProblem(actionMessage(error, "that change"));
+      setProblem(actionMessage(error, "that department"));
       setAsking(false);
     } finally {
       setResetting(false);

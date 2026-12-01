@@ -153,6 +153,8 @@ describe("writing", () => {
     api.reset.mockResolvedValue(follows(DEPT_IDS.ops, "Operations"));
     const { result } = renderHook(() => useDepartmentWeights());
     await waitFor(() => expect(result.current.view).not.toBeNull());
+    /* What the server says when it is asked again, which is what a reset did. */
+    api.read.mockResolvedValue(viewOf([follows(DEPT_IDS.ops, "Operations")]));
     await act(async () => {
       await result.current.reset(DEPT_IDS.ops);
     });

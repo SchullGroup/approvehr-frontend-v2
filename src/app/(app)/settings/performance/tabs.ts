@@ -5,9 +5,9 @@
 export const SCORING_TABS = [
   "weights",
   "sections",
+  "departments",
   "marks",
   "records",
-  "departments",
 ] as const;
 
 export type ScoringTabId = (typeof SCORING_TABS)[number];

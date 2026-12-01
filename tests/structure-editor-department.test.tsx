@@ -80,7 +80,8 @@ describe("rows the department is never asked, while a set is written", () => {
 
   it("do this for a subsection too, and leave its section's own box alone", () => {
     mount({ unavailable: never });
-    expect(screen.getByText(CRAFT)).toBeInTheDocument();
+    /* Core is asked under both appraisals, so the subsection is listed, and greyed, under both. */
+    expect(screen.getAllByText(CRAFT)).toHaveLength(2);
     expect(
       screen.queryByRole("spinbutton", {
         name: "Technical craft, weight under Manager appraisal",

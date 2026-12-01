@@ -78,10 +78,11 @@ beforeEach(() => {
 });
 
 describe("the tab", () => {
-  it("sits between the parts and the rating names", () => {
+  it("sits between the parts and the rating names, with the departments after it", () => {
     expect([...SCORING_TABS]).toEqual([
       "weights",
       "sections",
+      "departments",
       "marks",
       "records",
     ]);
@@ -89,6 +90,7 @@ describe("the tab", () => {
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Parts of the score",
       "Sections",
+      "Departments",
       "Rating names",
       "Records",
     ]);

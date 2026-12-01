@@ -188,15 +188,18 @@ export function StructureEditor({
   const checking = askable && answer === null && checked.error === null;
 
   /* What is said, and about which row: the check of the draft while there is one, otherwise the
-     check of what is saved. */
+     check of what is saved. A set that may be saved as it stands (`allowUnchanged`) is a draft even
+     with nothing typed, so it says what the server's check said of it: Save is shut by that answer,
+     and a shut Save with nothing beside it is the one thing this screen must never show. */
+  const drafting = dirty || allowUnchanged;
   const said = useMemo<StructureProblem[]>(
     () =>
-      dirty
+      drafting
         ? (answer?.problems ?? [])
         : quietWhenSaved
           ? structure.problems.filter((one) => one.severity === "BLOCKER")
           : structure.problems,
-    [dirty, answer, structure.problems, quietWhenSaved],
+    [drafting, answer, structure.problems, quietWhenSaved],
   );
   const byRow = useMemo(() => {
     const map = new Map<string, StructureProblem[]>();
