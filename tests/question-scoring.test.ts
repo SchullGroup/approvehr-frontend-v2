@@ -37,7 +37,7 @@ const row = (label: string, score: string, id?: string): ChoiceDraft => ({
 describe("the API's sentences, word for word", () => {
   it("are the ones the backend refuses with", () => {
     expect(COUNTS_WRITTEN_OR_FILE).toBe(
-      "A written or file question cannot count towards the score. A score is never made up from words or a file.",
+      "A question answered in words or with a file cannot count towards the score, because those answers have no score.",
     );
     expect(COUNTS_NO_SECTION).toBe(
       "A question filed under no section cannot count towards the score. File it under a section first.",

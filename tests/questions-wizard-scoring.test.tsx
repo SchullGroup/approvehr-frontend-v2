@@ -93,7 +93,7 @@ const counts = () =>
   screen.queryByRole("checkbox", { name: /Counts towards the score/ });
 
 const WRITTEN =
-  "A written or file question cannot count towards the score. A score is never made up from words or a file.";
+  "A question answered in words or with a file cannot count towards the score, because those answers have no score.";
 
 beforeEach(() => {
   state.questions = [];
