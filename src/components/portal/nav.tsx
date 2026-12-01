@@ -1,6 +1,5 @@
 import {
   Banknote,
-  HandCoins,
   BookOpen,
   BriefcaseBusiness,
   Building2,
@@ -27,7 +26,6 @@ import {
   HeartPulse,
   History,
   Inbox,
-  Landmark,
   Laptop,
   MessageSquareText,
   LayoutDashboard,
