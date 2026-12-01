@@ -57,7 +57,11 @@ describe("CountsField", () => {
 
   it("draws nothing for a general question", () => {
     const { container } = render(
-      <CountsField offer={{ state: "hidden" }} checked={false} onChange={vi.fn()} />,
+      <CountsField
+        offer={{ state: "hidden" }}
+        checked={false}
+        onChange={vi.fn()}
+      />,
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -107,7 +111,9 @@ describe("QuestionChoices", () => {
 
   it("has a score beside each choice once it counts, and tells the writer people never see them", () => {
     render(<Harness scored />);
-    expect(screen.getAllByLabelText(/Score for choice \d, as a percentage/)).toHaveLength(3);
+    expect(
+      screen.getAllByLabelText(/Score for choice \d, as a percentage/),
+    ).toHaveLength(3);
     expect(
       screen.getByText(/People answering see the choices and never the scores/),
     ).toBeInTheDocument();
@@ -116,9 +122,11 @@ describe("QuestionChoices", () => {
   it("shows a score as saved and a score nobody set as blank, not 0", () => {
     render(<Harness scored />);
     const score = (n: number) =>
-      (screen.getByLabelText(
-        `Score for choice ${String(n)}, as a percentage`,
-      ) as HTMLInputElement).value;
+      (
+        screen.getByLabelText(
+          `Score for choice ${String(n)}, as a percentage`,
+        ) as HTMLInputElement
+      ).value;
     expect([score(1), score(2), score(3)]).toEqual(["100", "33.33", ""]);
   });
 
@@ -145,7 +153,9 @@ describe("QuestionChoices", () => {
   it("does not hold a list still when no scores are being held still", () => {
     render(<Harness scored={false} scoresLocked />);
     expect(screen.getByRole("button", { name: "Add a choice" })).toBeEnabled();
-    expect(screen.getAllByRole("button", { name: /Remove choice/ })).toHaveLength(3);
+    expect(
+      screen.getAllByRole("button", { name: /Remove choice/ }),
+    ).toHaveLength(3);
   });
 
   it("cannot take a choice away below two", () => {
@@ -163,11 +173,22 @@ describe("QuestionChoices", () => {
 
   it("adds a blank row and stops at ten", async () => {
     const user = userEvent.setup();
-    render(<Harness scored initial={Array.from({ length: 9 }, (_, i) => ({ key: `k${String(i)}`, label: `C${String(i)}`, score: "1" }))} />);
+    render(
+      <Harness
+        scored
+        initial={Array.from({ length: 9 }, (_, i) => ({
+          key: `k${String(i)}`,
+          label: `C${String(i)}`,
+          score: "1",
+        }))}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: "Add a choice" }));
     expect(screen.getByLabelText("Choice 10")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Add a choice" })).toBeDisabled();
-    expect(screen.getByText("Ten is the most a question can have.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ten is the most a question can have."),
+    ).toBeInTheDocument();
   });
 
   it("takes a choice away", async () => {
@@ -175,7 +196,9 @@ describe("QuestionChoices", () => {
     render(<Harness scored />);
     await user.click(screen.getByRole("button", { name: "Remove choice 2" }));
     expect(screen.queryByLabelText("Choice 3")).toBeNull();
-    expect((screen.getByLabelText("Choice 2") as HTMLInputElement).value).toBe("Never");
+    expect((screen.getByLabelText("Choice 2") as HTMLInputElement).value).toBe(
+      "Never",
+    );
   });
 
   it("says what is wrong, beside the row it is about and above the buttons for the list", () => {
@@ -193,22 +216,38 @@ describe("QuestionChoices", () => {
     expect(screen.getByText("Label problem.")).toBeInTheDocument();
     expect(screen.getByText("Score problem.")).toBeInTheDocument();
     expect(screen.getByLabelText("Choice 1")).toBeInvalid();
-    expect(screen.getByLabelText("Score for choice 2, as a percentage")).toBeInvalid();
+    expect(
+      screen.getByLabelText("Score for choice 2, as a percentage"),
+    ).toBeInvalid();
     expect(screen.getByLabelText("Choice 2")).toBeValid();
   });
 
   it("offers suggested phrasing as one-click adds, without a blank row left behind", async () => {
     const user = userEvent.setup();
     const onRows = vi.fn();
-    render(<Harness scored={false} suggestions={["Quite often"]} onRows={onRows} initial={[{ key: "a", label: "A", score: "" }, { key: "b", label: "", score: "" }]} />);
+    render(
+      <Harness
+        scored={false}
+        suggestions={["Quite often"]}
+        onRows={onRows}
+        initial={[
+          { key: "a", label: "A", score: "" },
+          { key: "b", label: "", score: "" },
+        ]}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: "Quite often" }));
-    expect(onRows.mock.calls.at(-1)![0].map((r: ChoiceDraft) => r.label)).toEqual(["A", "Quite often"]);
+    expect(
+      onRows.mock.calls.at(-1)![0].map((r: ChoiceDraft) => r.label),
+    ).toEqual(["A", "Quite often"]);
   });
 
   it("shuts everything while a save is under way", () => {
     render(<Harness scored disabled />);
     expect(screen.getByLabelText("Choice 1")).toBeDisabled();
-    expect(screen.getByLabelText("Score for choice 1, as a percentage")).toBeDisabled();
+    expect(
+      screen.getByLabelText("Score for choice 1, as a percentage"),
+    ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add a choice" })).toBeDisabled();
   });
 
