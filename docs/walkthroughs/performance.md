@@ -579,7 +579,7 @@ appraisal** (one box each, labelled **Results**, **Manager appraisal** and **Sel
 split between objectives and tasks done** (**Objectives** and **Tasks done**), **What Manager appraisal is worked
 out from** and **What Self appraisal is worked out from** (a picker: **Its questions** or **Its overall
 rating**), and **The weights of the sections under Manager appraisal** and **… under Self appraisal**. Each set
-shows **Total** and what is typed, as **100% as typed**. Under **Inside each section**, a closed group that opens
+ends with a line such as **Total 100% as typed**. Under **Inside each section**, a closed group that opens
 by itself when something in it is changed or the server has something to say about it: **What Core competency is
 worked out from** for each section (text for now: the server does not yet accept an overall rating for a section),
 **The weights inside Core competency under Manager appraisal** while subsections are weighted (with **Split
