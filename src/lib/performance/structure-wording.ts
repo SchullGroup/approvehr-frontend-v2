@@ -99,3 +99,19 @@ export function workedOutName(rowName: string): string {
 
 /** The button in a section's reveal that shares 100 evenly over its subsections. */
 export const SPLIT_EVENLY_LABEL = "Split evenly";
+
+/**
+ * Under a section that is worked out from its overall rating: what is under it is still asked and
+ * read, and it is not scored. The reason its subsections' controls are greyed, said once beside the
+ * section's own picker and not again on every row.
+ */
+export const UNDER_OVERALL_RATING =
+  "Its questions are still asked and read, and are not scored.";
+
+/**
+ * Beside a section's picker while its appraisal is worked out from its overall rating: the higher
+ * level decides, so the section's own choice is not used and cannot be changed here.
+ */
+export function appraisalDecides(appraisalLabel: string): string {
+  return `${appraisalLabel} is worked out from its overall rating, so what is under it is not scored.`;
+}

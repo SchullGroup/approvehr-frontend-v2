@@ -24,6 +24,7 @@ import {
 } from "@/lib/performance/subsection-ask";
 import { answerKindOf } from "@/lib/performance/answer-kind";
 import { whoIsAsked } from "@/lib/performance/who-is-asked";
+import { SectionAskedList, SectionChoices } from "./section-choices";
 import { useShowsSubsections } from "@/lib/store/features";
 import {
   useCycleMutations,
@@ -77,8 +78,13 @@ export function QuestionsPanel({
      words, like a period that has started. */
   const { editable: connected } = useFrameworkActions();
   const offersSubsections = useShowsSubsections();
-  const own = questions.filter((q) => !q.answersSubsection);
+  const own = questions.filter(
+    (q) => !q.answersSubsection && !q.answersSection,
+  );
   const asked = questions.filter((q) => q.answersSubsection);
+  /* A section's own overall rating is its own kind of row: not a question somebody wrote (its prompt
+     is the section's name and who is asked is changed from the section), and not a subsection. */
+  const askedSections = questions.filter((q) => q.answersSection);
   const wizard = `/performance/periods/${cycleId}/questions`;
 
   return (
@@ -159,6 +165,19 @@ export function QuestionsPanel({
               </CardBody>
             </Card>
           )
+        )}
+
+        {editable && draft && connected === true ? (
+          <SectionChoices
+            cycleId={cycleId}
+            questions={askedSections}
+            onChanged={() => {
+              reload();
+              onChanged?.();
+            }}
+          />
+        ) : (
+          <SectionAskedList questions={askedSections} />
         )}
       </div>
     </LoadState>

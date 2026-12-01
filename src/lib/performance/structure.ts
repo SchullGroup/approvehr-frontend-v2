@@ -66,8 +66,13 @@ export type SectionRow = {
    * off it is ignored and kept, and the editor shows no figure for it.
    */
   otherBp: number;
-  /** A section's own *worked out from*, carried so it goes back unchanged. */
+  /** A section's own *worked out from*: what it is saved on, and what the editor changes. */
   workedOutFrom: WorkedOutFrom;
+  /**
+   * What it may be worked out from (4c). Empty when the server sent none, and then **no picker is
+   * drawn**: absent is not "its questions", it is a server that cannot take the choice.
+   */
+  options: WorkedOutFrom[];
   subsections: SubsectionRow[];
 };
 
@@ -153,6 +158,9 @@ export function rowKey(ref: RowRef): string {
  */
 export function workedKey(ref: RowRef): string | null {
   if (ref.kind === "appraisal") return `appraisal:${ref.appraisal}`;
+  /* A section has one too, whichever appraisal it is listed under: it is one value for the section,
+     so changing it under Manager appraisal changes it under Self appraisal. */
+  if (ref.kind === "section") return `section:${ref.id}`;
   if (ref.kind === "subsection") return `subsection:${ref.id}`;
   return null;
 }
@@ -269,6 +277,7 @@ export function fromWire(api: ApiScoringStructure): Structure {
       weightBp: section.weightBp,
       otherBp: section.otherQuestionsBp,
       workedOutFrom: section.workedOutFrom,
+      options: section.workedOutFromOptions ?? [],
       subsections: section.subsections.map((sub) => ({
         id: sub.competencyId,
         name: sub.name,
@@ -480,7 +489,11 @@ export function toBody(structure: Structure, draft: Draft): ApiStructureBody {
       if (!entry) {
         entry = {
           sectionId: section.id,
-          workedOutFrom: section.workedOutFrom,
+          workedOutFrom: workedFor(
+            draft,
+            { kind: "section", appraisal: appraisal.appraisal, id: section.id },
+            section.workedOutFrom,
+          ),
           weights: {},
           subsections: [],
         };

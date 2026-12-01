@@ -14686,3 +14686,307 @@ the flag, no preview is asked for and nothing reads as "nothing counts". Built o
 
 See the pull request. Not exercised: iOS Safari or any real device, a company with real data, demo mode in a browser (the
 screens need the API), the whole backend suite, the QA site.
+
+---
+
+# A section can be rated as a whole, and the form, Record a level and the period page know it (4c, web)
+
+Phase 4c of the scoring plan, the web half of the backend's section ratings (`approvehr-backend`, branch
+`feat/performance-section-rating-20261201`, its own note `docs/backend/section-rating-handover.md`). A section can now be
+**worked out from one overall rating of its own**, as an appraisal and a subsection already could. That rating is a level on
+the company's five rating names. It is asked on the review form where a period asks it, or recorded under Record a level.
+**Merge the backend first.** Against a server that predates it every new field is absent: no section picker is drawn, no
+item is flagged, no section is offered anywhere, and every screen reads as it did. Built on the 4b web branch.
+
+# A period's Advanced settings, and the server explains how a score is made
+
+Phase 4d of the Performance scoring plan, web half (branch `feat/performance-advanced-settings-web-20261201`, from
+`dev`). The backend is `approvehr-backend`'s `feat/performance-advanced-settings-20261201`, whose own note is
+`docs/backend/advanced-settings-handover.md`; **merge it first**. Against a server that predates it every read
+answers 404, the **Advanced settings** button and the three-weights card are not drawn (absent is not off), the
+Get ready step is as it was, and the period page is exactly what it was.
+
+**4d changes no score.** It gives a draft period one place to see and change the scoring settings it can change for
+itself, and gives everybody a server-written account of how a score is made.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| Settings, **Parts of the score** (`components/performance/structure-editor.tsx`, `lib/performance/structure.ts`) | **Worked out from** on every section: **Its questions** or **Its overall rating**, one value for the section whichever appraisal it is listed under. Chosen **Its overall rating**, its subsections' pickers and weights, the **Other questions** weight and **Split evenly** are greyed, with one line beside the section saying why. An appraisal worked out from its overall rating greys the section's own picker instead. |
+| The answer flow (`lib/performance/section-answer.ts`, `focus-steps.tsx`, `review-parts.tsx`, `review-comparison.ts`) | A section's own question is a rating question on the company's five names, so it is drawn, held and sent as any rating (`ratingValue`). What is new: it is called **Overall rating** under its section's heading, a manager sees the person's own answer beside their control once the person has sent it, and the preview, the record and the side-by-side comparison read it back under that name. |
+| Record a level (`rating-dialog.tsx`, `lib/performance/recordable-items.ts`, `lib/store/item-ratings.ts`) | Sections worked out from their overall rating are listed, named in full (_Behavioural competency, overall rating_), and saved through their own call with a level and nothing else. What is offered follows what the server says for the period: an item worked out from its questions is not, one the period asks on the form is greyed with **Answered on the review form**. The dialog is a new form on every open. |
+| The period's Questions tab (`periods/[id]/section-choices.tsx`) | An **Overall ratings** card: each section worked out from its overall rating with **Off**, **Employee**, **Manager**, **Both**. Nothing asks a section by itself. |
+| Scoring preview, Your competencies | The preview lists one line under such a section instead of its questions. A section's recorded rating is listed on a person's own list as **Overall rating** under its section. |
+
+## Decisions worth not undoing
+
+1. **The web decides no rule.** What an item is worked out from, whether the period asks it on the form, and every refusal are the
+   server's and are drawn as they came. What the web decides is only which options are drawn, so nobody is offered one whose only
+   outcome is a refusal.
+2. **Absent is not "its questions" and absent is not "not asked on the form".** A server that sends no `workedOutFromOptions` on a
+   section draws no picker. A list read for a period that carries no `workedOutFrom` or `answeredOnForm` offers every item as
+   before. `answeredOnForm` is read as true only when it is true.
+3. **Decision 6 is one function on each side.** The backend holds it in `askedOnFormBlocksRecording`, and says it per item as
+   `answeredOnForm`; the web draws that flag and holds its own half in `blockedByReviewForm` (`recordable-items.ts`). To go back
+   to "last write wins" the server's flag reads false everywhere and nothing on the web changes. Decision 7 (Record a level waits
+   for the person's self review) is not built.
+4. **A 409 is a wait for the self review only where the server says so in those words.** The dialog treated every 409 as that
+   wait ("Waiting for their self review", with a Nudge). The server now also sends a 409 for an item the period asks on the form
+   and one for a closed period, and showing either as a wait is wrong. The test is the words (`not sent their self review`),
+   because the server gives the three 409s the same code, and narrow on purpose: a period named after the self review that
+   is closed must read as a refusal. If the server gives them distinct codes, read the code instead.
+5. **A section's own question is named in full in the list, short under its heading.** A closed select shows only the chosen
+   option, so _Overall rating_ alone would not say whose. In the answer flow the section's name is the heading above the
+   question, so it is called **Overall rating** there and the section's name is not said twice.
+6. **Nothing under a section on its overall rating is scored, and it is greyed, not hidden.** Its questions are still asked and
+   read. The reason line is the 4a note's own wording (_Its questions are still asked and read, and are not scored._); the
+   server sends no sentence for it.
+7. **The dialog reads its two lists only while it is open**, and for the period it is recording in. It stays mounted while it is
+   closed, so a screen that never opens it would otherwise read two lists for it on every visit.
+8. **A section is never asked on a new period by itself.** The period page's card is where it is asked, while the period is a
+   draft, and the section's own question has no pencil, no **Move**, no **Remove** (who is asked is changed from the card).
+
+## Found, and not changed
+
+- **The `sections` rows of a person's score carry no marker for "worked out from its overall rating" and no sentence for where the
+  figure came from.** Only `structure.appraisals[].parts[]` does, and the web does not read that block yet. The existing line already
+  draws the figure with its count (_1 answer_) and _Nothing recorded._ for a section with no rating, never as 0%.
+- **With Use subsections off the plan says the competencies are the sections that have their own rating.** Subsections are still
+  listed in the flat Record a level list (nothing is deleted, and the server does not refuse them); only sections with their own
+  rating are added to it.
+- **A subsection under a section that is worked out from its overall rating is still offered in Record a level**, because the
+  server's per-period `workedOutFrom` for it does not say its section overrides it.
+- **No demo version**, as for every setting that changes a score: every read is empty and every write refuses offline.
+
+## Verified, and what was not
+
+- **Tests**: 15 new files, about 160 tests, one per surface (the structure editor, the answer flow, Record a level, the period
+  page, the preview, the score by section, the wire calls, and a source scan that fails on KPI, goal, measure, skill, mark,
+  Person as an audience and Weekly tasks). Two existing tests changed, each for a reason this phase owns:
+  `structure-model.test.ts` asserted that a section has no worked-out key (4c reverses that), and the 409 case of
+  `record-level-subsections-off.test.tsx` is kept passing by showing a conflict as a status and a 422 as an alert.
+  `vitest related` over the 18 changed source files: 345 files, 4,710 tests, and the only failures are
+  `applications-queue*`, `completed-team` and `set-up-attendance`, which fail or time out on plain `dev` too.
+- **Deliberate breaks**: 42, each one exact replacement in one source file, restored and the tree checked clean after each. All 42
+  are caught. Two were missed or refused at first and are fixed: no test covered the Questions dialog leaving a section's question
+  out (`questions-dialog-section-rating.test.tsx` now does), and two break texts no longer matched after Prettier.
+- **Gates**: `npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch, so the cross-repo gates compared
+  (they print `comparing with`). `tsc`, ESLint with no warnings in a file this phase touches, Prettier.
+- **In a browser**, against the backend branch on a real Postgres and a production build (`NEXT_PUBLIC_DEMO=off`), signed in for
+  real as the administrator, the HR manager, a line manager, an employee who reports to her and a second employee at 375px with
+  touch: two sections set to Its overall rating and saved, a draft period asking one on its form, the period started, the
+  employee's and the manager's forms (Overall rating under its section's heading, the person's own answer beside the manager's
+  control), the record and the side-by-side Answers tab, Score by section (5.0 out of 5 from one rating), Record a level (the
+  section the period asks greyed with _Answered on the review form_, the other offered and saved), Your competencies, and no
+  sideways scroll, nothing under 14px and 16px fields at 375px on the editor, the answer page, the period page and the dialog.
+- **Anomalies seen, not changed**: the period's Questions list at 375px lets _Employee and manager_ run a few pixels past
+  its row for a long name (`QuestionList`, older than this phase); the draft period's Overall ratings card sits below the
+  Competencies card, so it is below the fold on a long list.
+- **Not exercised**: demo mode (nothing here has one), a published period, several appraisers, a managers-only section for
+  somebody who leads nobody, iOS Safari or any real device, the QA site, and the whole web suite in one run.
+- **Found in the backend, not changed here**: `npm run demo`'s last step (`scripts/demo-performance-cycle.ts`) stops with
+  decision 6's 409 ("Job knowledge" is asked on the review form of "H2 2026 appraisal"), because it records a rating for a
+  competency the period asks on the form. A database seeded by `npm run demo` is therefore missing its performance data.
+
+| --- | --- |
+| `periods/[id]/advanced-settings-dialog.tsx` | The popup, opened by **Advanced settings** at the top of the period page. Two tabs, **Settings** and **How it works**. One row for every key the server lists, drawn with the company editor's own weight boxes. |
+| `lib/api/advanced-settings.ts`, `lib/store/advanced-settings.ts` | The five calls, and two hooks: `useAdvancedSettings` (one read the page and the popup share) and `useHowItWorks`. |
+| `lib/performance/advanced-settings.ts`, `advanced-settings-wording.ts` | The model: what each key is, what the draft has touched, the whole value each changed key is sent as. The words. |
+| `components/performance/how-it-works-explanation.tsx` | The server's explanation, drawn verbatim. |
+| `periods/[id]/period-weights-section.tsx` | Shrinks to the three appraisal weights, whose they are, and the button, where the server has Advanced settings. |
+| `periods/[id]/period-screen.tsx` | The button; the Get ready step reads what Start would say. |
+| `how-it-works/screen.tsx` | The company's server-written account is the first block of **How appraisals work**. |
+| `components/performance/structure-editor.tsx` | Six pieces exported (`WeightBox`, `WorkedOutBox`, `Sentence`, `RowSentences`, `Ctx`, `GRID`) so the popup draws the same rows, and `WorkedOutBox` takes `showLabel`. |
+
+## Decisions worth not undoing
+
+1. **The rows are the server's keys, in its order, and the layout is by key and not by appraisal.** The company editor
+   nests everything under an appraisal; a period's setting is a *set* (the three appraisal weights, the sections under
+   one appraisal, a section's subsections), so one block per key, headed in the server's own words, is what "Company
+   setting" and "Changed for this period" can honestly be said about. Each block draws the company editor's own
+   `WeightBox` and `WorkedOutBox`, so a weight is the same row in both places. A key this version does not know is
+   listed by name and source with no control, and is never sent back a guess.
+2. **A set is held and sent whole.** One typed weight sends the whole set it belongs to (`changesFrom`), built from
+   the period's resolved structure with the draft laid over it; a key the draft did not touch is not sent, so it goes on
+   following the company. Integers in basis points only.
+3. **Save opens only on the server's answer to the draft as it now stands.** Same discipline as the company editor:
+   the answer is matched against the live draft, not the settled one, so last keystroke's answer never sits beside a
+   box that has moved. A warning does not shut Save, a blocker does, and the server says which is which.
+4. **After a Save or a reset the form keeps what was typed until the period is read again.** The draft is dropped by a
+   render-time check against the read the person saw when they pressed the button, so the old figures are never shown
+   for a moment, and every control is disabled (a `fieldset`, not turned into text) while the write is out.
+5. **Where a sentence goes.** A problem is under the row it names, in plain red words, never a banner. A problem about
+   no row drawn on the page, and what pressing Start would say, are beside Save. The Get ready step reads the same
+   `startRefusal` and **keeps Start shut while it stands**: a button whose only outcome is that refusal is a dead
+   control, and the sentence is read there and not for the first time in a refusal.
+6. **Absent is not off, and null is not company.** A server without the route draws no button, no three-weights card
+   and no Get ready change. A started period whose record does not say what it changed has `source: null` and the row
+   says neither word. A started period on the old maths (409) shows the server's sentence and no controls. A how-it-works
+   `changed: null` draws nothing (not "nothing was changed").
+7. **A section's own Worked out from reads as text, behind one switch-point.** The server refuses a section worked out
+   from an overall rating of its own for now ("A section is worked out from its subsections"), so a select here would be a
+   control whose only outcome is a refusal. `SECTION_OWN_RATING_OFFERED` in `lib/performance/advanced-settings.ts` is
+   `false`; turn it on when phase 4c lets a section have one. The draft, the select and the key are built and tested.
+8. **The Off / Employee / Manager / Both control in `period-questions.tsx` stays.** The brief said the popup's rows
+   replace it, but 4d has no key for it: it writes `PUT /cycles/:id/subsection-questions`, which is a question the
+   period asks on its review form, not one of the eight settings a period can change, and the backend's own note says who
+   is asked stays company-wide. Removing it would remove a working feature with nothing in its place.
+9. **The weights card on the period's Settings tab shrinks to three weights where the popup exists.** The seven-part card
+   (`PeriodWeights`) stays for a server without Advanced settings, a started period on the old maths and a failed read;
+   `useStructureOrigin` is no longer asked while the popup is there.
+10. **The server's explanation replaces the sections' own account on `/performance/how-it-works` only where it exists.**
+    No sentence of the web's own about which settings it describes (the server's rules already say it), and no heading
+    over "Changed for this period: ..." sentences that begin with it.
+11. **A footer sentence is said once.** What pressing Start would say is, in practice, a problem's sentence with a tail
+    ("... Fix that in Settings, under Appraisal scoring, then start the period."). Where the problem it comes from is
+    already drawn (beside its row or beside Save) it is not drawn again. **Total** reads "as typed" only once something in
+    that set has been typed over.
+12. **One word per idea**, held by `tests/advanced-settings-vocabulary.test.ts`: it scans the strings in the files this
+    change wrote and fails on KPI, goal, measure, skill, mark, Person as an audience and Weekly tasks. The server's
+    sentences are not in those files; its `how-it-works` explanation was changed on the backend to say Employee and Tasks done.
+
+## Found, and not changed
+
+- **`HowItWorksBody` still describes the older seven-part weights** (`/performance/how-it-works`, under the server's
+  explanation): its weights list reads `GET /scoring-weights` rows and its text says "The shares are locked in when the
+  period opens". Left because the brief said keep what works; it now sits beside an account that is true of the structure.
+- **The server's sentence for a subsection set that adds up to nothing ends "Fix that in Settings, under Appraisal
+  scoring, then start the period."** That is the company-level wording; in the popup the same set can be fixed on the
+  spot. Drawn verbatim, as the rule says. A backend wording for a period would help.
+- **A period's weights card on the assistant's first page** (`periods/new/draft-wizard.tsx`) still writes the older
+  planned weights, which the backend now shows as `PERIOD` keys until the first write or reset.
+- **Nobody who can open the period page but may not manage settings was walked in a browser**: the three seeded roles
+  that cannot manage settings (line manager, employees) are sent to `/performance` by the page, and the HR manager holds
+  the permission. The read-only reason and the missing controls are covered by component tests.
+
+## Verified
+
+Tests: seven new files (`advanced-settings-model`, `-api`, `-dialog`, `-weights-section`, `-vocabulary`,
+`period-advanced-settings-wiring`, `how-it-works-server-explained`) with their shared fixture; with the existing structure,
+period and how-it-works files around them, 27 files and 400 tests, all passing.
+
+**Deliberate breaks: 42, all caught**, each one exact replacement in one source file, the named tests run, the file
+restored with `git checkout` and checked clean (a driver that refuses a dirty tree). One was not caught the first time:
+matching the check's answer against the settled draft instead of the live one. The earlier test dropped the old answer
+itself (a check in flight is cancelled when the box moves on), so it could not tell; the case that matters is an old
+answer that has already arrived, and the test now types over a settled answer and asserts Save is shut before the next
+check is asked. Rewritten, and the break is caught.
+
+In a browser, against the backend branch's own code (a scratch API on a real Postgres made for the job) and a production
+build with `NEXT_PUBLIC_DEMO=off`: signed in as the administrator, the HR manager, a line manager, a person who leads
+nobody and an employee. Administrator at 1280px: the button, the three-weights card, the dialog and every row; Results
+typed to 60 (the server's "add up to 115%" sentence, Save shut, "Not saved yet"), Manager appraisal brought to 40 (Save
+opens), Save, **Changed for this period** and **Use the company setting**, the reset, the closed groups and the preview, **How
+it works**, closing with an unsaved edit asking first, reopening blank, turning the weighting switch on in the draft;
+then a period given a change and started, and reopened read only with the server's reason. At 375px with touch: number
+boxes 16px, nothing under 14px, no sideways scroll, the footer buttons 44px high and inside the screen. The HR manager
+holds `MANAGE_SETTINGS` and edits; the line manager and the two employees are sent to `/performance` by the page.
+
+The walk found six things, all fixed: the same sentence drawn twice in the footer, "Total 100% as typed" over an untouched
+set, the reset toast reading "label: use the company setting", row names above the centre of their boxes, a heading
+squeezed into two lines, and a long footer sentence taking half a phone's screen.
+
+Not exercised: a reader who can open the page but may not manage settings, in a browser; iOS Safari or any real device;
+demo mode (nothing here has a demo path); a started period on the old maths against a real server (its 409 is covered by
+tests and the backend's); a company with many sections (the walk's has four, with 18 subsections).
+
+# A department can have weights of its own, and the screens say only what the server says
+
+Phase 4e of the Performance scoring plan, the web half (branch `feat/performance-department-weights-web-20261201`, for
+`dev`; the backend half is `approvehr-backend`'s `feat/performance-department-weights-20261201`, whose own note is
+`docs/backend/department-weights-handover.md`). **Merge the backend first.** Against a server that predates it the new
+tab says "This server doesn't offer this setting yet.", the mover switch is not drawn, and every new field on a score row,
+a register and a report is absent, so nothing new is drawn. The owner's decision of 30 November: departments get both **who
+is asked** (Phase 1) and **weights**; a department's weights apply to **that department only**; a person who changes
+department keeps the weights they started with, unless the company switches that off.
+
+## What was built
+
+| Where                                                                                                                  | What                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings, **Appraisal scoring**, **Departments** (`settings/performance/departments-panel.tsx`)                        | A third tab (between Sections and Rating names), mounted only while open. A list of the departments the server sends, each with how many people are in it, **Follows the company** or **Own weights** (and **Differs from the company** only where the server says it does), and the server's sentence. **Open** shows one department on the same page, with **All departments** to go back.         |
+| One department (`DepartmentDetail`, the same `StructureEditor` as the company's)                                       | What it is scored on, with **worked out from** shown and not chosen. A department that follows the company shows the company's weights read only, with **Give X its own weights**. One with a set of its own is edited directly, with **Use the company's weights** (asks first). Save sends the **whole** set, shut until the server's check passes.                                              |
+| The mover switch (`keep-starting-department-card.tsx`)                                                                 | **Keep people on the weights of the department they started the period in**, on for every company, three-state in `lib/store/features.ts`. Turning it off asks first. The sentence under it is the server's `mover.sentence`.                                                                                                                                                                      |
+| A score row, the register and the period's report                                                                      | The server's `departmentWeights.sentence`, as it came: a plain line under the parts on the record of a rating, a plain line above the Scores table with a small mark beside each affected score, and a plain line at the top of the report's Scores and Parts of the score tabs.                                                                                                                  |
+| `lib/api/department-weights.ts`, `lib/performance/department-weights.ts`, `lib/store/department-weights.ts`           | The wire (four calls and the reader), the model and the words, and the hook.                                                                                                                                                                                                                                                                                                                     |
+| `components/performance/structure-editor.tsx`                                                                          | Four optional props, all off for the company's own editor: `unavailable`, `workedLocked`, `allowUnchanged`, `savedTitle`. Nothing else in the editor changed.                                                                                                                                                                                                                                       |
+
+## Decisions not to undo
+
+1. **A department is scored on `weights`, or on the company's while `weights` is `null`.** A department that follows the company has no set, so
+   the screen draws the company's own appraisals for it, read only. `null` is "follows the company" and never "none".
+2. **Starting a set is an explicit choice, and it may be saved as it stands.** `allowUnchanged` opens Save on the server's check with nothing
+   typed, because pressing **Give X its own weights** is the decision to stop following the company. The server stores a set equal to the
+   company's and says so (`sameAsCompany`); the sentence is drawn, not hidden. Without it a person who wanted exactly the company's
+   weights, but fixed for that department, could not say so.
+3. **What a department is never asked has no weight, and the editor sends it by leaving it out.** The server lists such sections and subsections
+   in `unavailable`, with its sentence, and refuses a weight on one. **Read only** they are drawn as they are, with the company's weight and
+   the sentence under them. **While a set is written** they have no box (_Not asked here_), their weight starts at nothing, and
+   `departmentBody` leaves them out of the body. The sections that are left must then make 100% on their own, and the server's check says so in
+   its own sentence if they do not.
+4. **Worked out from is the company's.** It is shown and not chosen, and it is not in the body (a department sets weights only). The editor's
+   `workedLocked` does this.
+5. **A dialog's rule, applied to a page: the editor is a new form each time.** The detail is mounted only while a department is open, and keyed by a
+   counter that goes up whenever a set is started, kept or taken back, so what was typed over one never turns up in the next.
+6. **The server writes every sentence, and the web writes none about a rule.** A department's sentence, the mover sentence, the comparability
+   sentence, the `unavailable` sentences and every problem's message are drawn as they came. The words the web writes are the names of
+   controls and what pressing one does (_Use the company's weights for Operations?_, _A period that has already started keeps the weights it
+   started with._).
+7. **Nothing compares or ranks departments.** The people count is a fact beside the name; the comparability sentence is the server's.
+8. **Absent is not "follows the company".** A department the server did not say a state for is not drawn; an absent `comparability` draws no
+   sentence; an absent `mover` draws none; an absent `unavailable` greys nothing; a server that sends no `keepStartingDepartmentWeights` gets no
+   switch (`null`, not off); an unreadable answer is a failed read and never "no departments".
+9. **A write never blanks the screen.** The reply to a save or a reset is the department's own new state; it is published into the view at
+   once and the whole view is read again (the comparability sentence and every other department may have moved).
+10. **Turning the mover switch off asks, on does not.** The owner decided it is on for every company, and off changes whose weights somebody is
+    scored on.
+
+## Where the web and the contract note differed
+
+- The first version of the contract note put a department's appraisals at the top of the department (`appraisals`,
+  `appraisalsTotalBp`). The backend's code sends them under `weights` (`null` while it follows the company), and the note was corrected to
+  match. The web reads `weights`.
+
+## Found, and not changed
+
+- **A real defect, found by a test and fixed.** The editor showed the server's check of what was **saved** whenever nothing had been typed. For
+  a set that may be saved as it stands (`allowUnchanged`) that is the wrong check: pressing **Give X its own weights** on a department that is never
+  asked a weighted section sends a set whose sections no longer make 100%, the server refuses it, and Save stayed shut **with nothing beside it**. The
+  editor now says the answer to the check it asked (`drafting = dirty || allowUnchanged`), which is the one thing a shut Save must never go without.
+- **One existing test changed**, `tests/sections-tab.test.tsx`: it listed the four tab ids and four tab names, and the page has five now (Departments
+  sits after Sections). Nothing else about it moved.
+- **Not drawn on purpose:** the register's and the report's `mover` sentence (the rule a period froze for a person who changed department). The brief
+  was the `sentence` only; the live rule is on the Departments tab. If a reader of a started period should see the frozen rule, it is one line under
+  the sentence, from `departmentWeights.mover`.
+- **The web restates one server rule in words of its own:** an archived department is read only, _"X is archived, so its weights cannot be changed.
+  You can still go back to the company's weights."_ The server refuses the save in its own sentence if it is ever sent, and **Use the company's
+  weights** stays offered because the server allows the reset.
+- **The people count says "Nobody in it"** for 0, never "0 people".
+
+## Verified, and what was not
+
+- **Tests:** nine new files and one changed (`tests/sections-tab.test.tsx`), 149 new cases: `department-weights-api` (20), `-model` (20),
+  `-store` (11), `-comparability` (15), `-words` (4), `departments-panel` (45), `keep-starting-department-card` (17),
+  `keep-starting-department-flag` (6), `structure-editor-department` (11). The batch of those and 26 neighbouring files (the editor, the Parts and Records
+  tabs, the weights forms, the review, period and report screens, the Settings search, the page index) passed except six, each looked at: two were
+  the defect above, three were mistakes in the tests (a mocked read that never changed, a 404 asserted as if it carried the server's sentence, a
+  subsection that is listed under both appraisals), and one was the tab list above. All 131 cases of the five files that held them pass after the fixes.
+- **Deliberate breaks: 56 distinct, all caught.** Each was one exact replacement in one source file, restored with `git checkout --`, the tree checked
+  clean before and after (`scratchpad/fe4e-breaks.py`): the reader (a state, a cut sentence, an absent `differs`, `editable`, `mover` or
+  `comparability` read as present, the verbs and the check's path), the model (nesting, `Differs`, the zeroing, what is never asked sent, worked out from
+  sent, the split dropped, a key clash, the people count), the hook (no publish, an unreadable answer as an empty company, asking with no server, a 404 as a
+  failure, a refresh that blanks), the panel (the server's say ignored, the give button for anybody, an archived set editable, reset without asking,
+  `allowUnchanged`, `unavailable`, `workedLocked`, the unconverted body, the comparability sentence missing or made up, the department sentence and the
+  stale problems missing, the fresh key, a server that predates it), the switch (off without asking, null drawn as a switch, the sentence, read only), the
+  features store (`?? false`), the editor's four props, and the three sentences (record, register, row mark, report, its fallback and its tab).
+  **Two were not caught the first time** and the tests were fixed: the reset after "Keep following the company" has a second `fresh()` in the give handler,
+  so the break that removed one proved nothing (the break is now the `key={session}` that makes both work), and an empty `<p>` stood in for a missing
+  sentence without a test noticing (`p:empty` is asserted now).
+- **Not exercised: the browser walk, at all.** `SCRATCH/ready/be4e` did not exist when this was written (the directory was empty), so the backend was not
+  confirmed finished, and the one attempt to read the local database password from the backend's `.env` was refused by the session's permission
+  classifier, so no scratch database or API was started. The walk folder (`out/fe4e-walk-2026-12-01/`, not committed) holds the harness copied from the
+  Manager appraisal walk (`lib.mjs`, `start-stack.sh`, adapted to `wip_fe4e_*`, ports 8883 and 3383, the web served from `.next-fe4e`), unrun. Nobody has seen
+  the tab, the department page, the switch or the three sentences rendered at 375px or at desktop width, so **every layout question is open**: how the
+  editor's three columns sit inside the page for a department, the greyed rows, the sub-department indent and the row's state words wrapping.
+- Not run: the QA site, Safari or a real device, demo mode (there is none for this), and the whole vitest suite.

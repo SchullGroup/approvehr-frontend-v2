@@ -57,6 +57,7 @@ import {
 import { ScoringPreviewCard } from "@/components/performance/scoring-preview";
 import { StructureEditor } from "@/components/performance/structure-editor";
 import { fromWire, type Structure } from "@/lib/performance/structure";
+import { DepartmentsPanel } from "./departments-panel";
 import { OverallMarkCard } from "./overall-mark-card";
 import { SectionsPanel } from "./sections-panel";
 import { WorkAssistsCard } from "./work-assists-card";
@@ -68,6 +69,7 @@ import { NEXT_PERIOD, READ_ONLY_MANY } from "./setting-copy";
 const TAB_ITEMS: TabItem[] = [
   { id: "weights", label: "Parts of the score" },
   { id: "sections", label: "Sections" },
+  { id: "departments", label: "Departments" },
   { id: "marks", label: "Rating names" },
   { id: "records", label: "Records" },
 ];
@@ -218,6 +220,13 @@ export function ScoringWeightsForm({
                 connected={scoring.source === "api"}
                 onChanged={structure.reload}
               />
+            </div>
+          )}
+          {/* Mounted only while open, like Sections: the departments are not read for somebody who
+              came for the weights, and a department's page is a new form each time one is opened. */}
+          {tab === "departments" && (
+            <div className="flex flex-col gap-6">
+              <DepartmentsPanel connected={scoring.source === "api"} />
             </div>
           )}
           <div hidden={tab !== "marks"} className="flex flex-col gap-6">

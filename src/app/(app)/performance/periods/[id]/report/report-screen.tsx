@@ -36,6 +36,7 @@ import {
   type ApiScoreRegister,
   type ScoreBand,
 } from "@/lib/api/performance";
+import { sentenceOf } from "@/lib/api/department-weights";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useCan } from "@/lib/permissions";
 import {
@@ -234,9 +235,19 @@ export function ReportTabs({
     ? tab
     : "marks";
 
+  /* Present only where some department's frozen weights differ from the company's. The report and the
+     register both carry it and say the same; either is the server's sentence, drawn as it came. It is on
+     the two tabs that show scores and the weights behind them, and says nothing of any department's
+     standing: this screen compares and ranks no department by it. */
+  const comparison = sentenceOf(
+    report.departmentWeights?.sentence ?? register?.departmentWeights?.sentence,
+  );
   return (
     <Tabs items={items} value={shown} onChange={onTab}>
       <div className="flex flex-col gap-6">
+        {comparison !== null && (shown === "marks" || shown === "parts") && (
+          <p className="text-body-sm text-muted">{comparison}</p>
+        )}
         {shown === "marks" && (
           <>
             <div className="grid gap-4 lg:grid-cols-2">
