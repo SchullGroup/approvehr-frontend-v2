@@ -26,7 +26,6 @@ import type { RowActionItem } from "@/components/ui";
 import type {
   ApiCompetency,
   ApiSection,
-  ScoreComponent,
   SectionBody,
 } from "@/lib/api/performance";
 import { answerKindOf } from "@/lib/performance/answer-kind";
@@ -44,19 +43,12 @@ import {
   type DepartmentChoice,
 } from "@/lib/performance/section-audience";
 import { AddSectionDialog } from "@/components/performance/add-section-dialog";
-import { CountsTowardsSelect } from "@/components/performance/counts-towards";
 import { DepartmentScope } from "@/components/performance/department-scope";
-import {
-  scoreShareWords,
-  sectionSourcesOf,
-  suggestedSections,
-  type SectionSource,
-} from "@/lib/performance/section-sources";
+import { scoreShareWords } from "@/lib/performance/section-share";
 import { useDepartments } from "@/lib/store/departments";
 import {
   useFramework,
   useFrameworkActions,
-  useScoringWeights,
   useSections,
 } from "@/lib/store/performance";
 import { actionMessage } from "@/lib/use-action";
@@ -81,10 +73,17 @@ import { KindTag } from "./subsection-title";
  * **There is no such thing as a section this refuses to edit.** The API never
  * protected the ones it seeds, and `modules/performance/framework.ts` says so
  * in as many words — the four are "a starting point, not a model". A rename is
- * safe because the engine stopped resolving a section by its name:
- * `AppraisalSection.component` names the scored component instead, precisely
- * so renaming "Leadership" could not silently stop every rating under it
- * counting towards the mark.
+ * safe because nothing finds a section by its name: its weight is set against
+ * the section itself, under Parts of the score.
+ *
+ * ## A section's place in the score is not set here
+ *
+ * A section used to carry **Counts towards**: which of the old parts of the score
+ * its ratings fed. It is gone from every screen. A section's weight is set under
+ * Parts of the score, against the section itself, so a second setting saying
+ * where it "counts" could only disagree with that one (set to "Not scored", a
+ * section went on counting for the weight it had). A section made here starts
+ * with no weight, and its card says so and where to give it one.
  *
  * ## A flat list, edited where it is read
  *
@@ -93,9 +92,9 @@ import { KindTag } from "./subsection-title";
  *
  * - **A pencil renames**, in place. Enter or leaving the field saves, Escape
  *   puts the old name back. There is no Save button to find, and nothing waits.
- * - **A menu holds the rare acts.** On a section: move up, move down, what it
- *   counts towards, remove. On a competency: move it to another section,
- *   archive it. An act that cannot be done (move up from the top) is not listed.
+ * - **A menu holds the rare acts.** On a section: move up, move down, remove.
+ *   On a competency: move it to another section, archive it. An act that cannot
+ *   be done (move up from the top) is not listed.
  * - **A small plus adds**: a competency to a section, a section at the foot.
  *
  * One noun each: **section** and **competency**, here and everywhere the
@@ -103,9 +102,9 @@ import { KindTag } from "./subsection-title";
  *
  * ## Three things it refuses to render as a number
  *
- * - A section outside `ScoreComponent` reads **"Not scored"**, never 0%. Its
- *   ratings are recorded and excluded from the mark, which is a different fact
- *   from a section somebody weighted at nothing.
+ * - A section with no weight reads **"Not in the score"**, never 0%. Its
+ *   ratings are recorded and left out of the score, and 0% would read as a
+ *   weight somebody chose.
  * - Archiving keeps every rating, and says how many in the API's own sentence.
  *   A competency is never deleted: a past rating is the evidence somebody
  *   improved.
@@ -188,8 +187,6 @@ export function FrameworkEditor({
   );
 
   const editable = actions.editable && canManage;
-  /* The parts of the score a section can feed, by the company's own names: what an empty page starts from. */
-  const { weights: partsSettings, loading: partsLoading } = useScoringWeights();
   const sectionOf = (competency: ApiCompetency) => {
     const section = sections.find((one) => one.id === competency.sectionId);
     return section ? { name: section.name, weightBp: section.weightBp } : null;
@@ -261,15 +258,6 @@ export function FrameworkEditor({
     }
     await run("the new name", () =>
       actions.updateSection(section.id, { name }),
-    );
-  };
-
-  const setComponent = async (
-    section: ApiSection,
-    component: ScoreComponent | "",
-  ) => {
-    await run("what it counts towards", () =>
-      actions.updateSection(section.id, { component: component || null }),
     );
   };
 
@@ -365,16 +353,6 @@ export function FrameworkEditor({
     } finally {
       setBusy(false);
     }
-  };
-
-  /* A starter has no field to show a refusal under, so the sentence goes where every other refusal on this
-     page goes. A button that is refused and says nothing is the one thing it must not be. */
-  const addStarter = async (one: SectionSource) => {
-    const refused = await addSection({
-      name: one.label,
-      component: one.component,
-    });
-    if (refused !== null) setError(refused);
   };
 
   const addSubsection = async (sectionId: string, typed: string) => {
@@ -632,10 +610,6 @@ export function FrameworkEditor({
     );
   };
 
-  const starters = suggestedSections(
-    sectionSourcesOf(partsSettings) ?? [],
-    sections,
-  );
   const empty = sections.length === 0 && unfiled.length === 0;
 
   return (
@@ -660,9 +634,7 @@ export function FrameworkEditor({
           </Callout>
         )}
 
-        {/* An empty page waits for the company's parts as well, so its starters are not added to it a moment
-            after the page has been drawn without them. */}
-        {loading || (empty && partsLoading) ? (
+        {loading ? (
           <span className="flex items-center gap-2 text-body-sm text-muted">
             <Spinner size="sm" />
             Loading the framework
@@ -670,35 +642,17 @@ export function FrameworkEditor({
         ) : empty ? (
           <EmptyState
             title="No sections yet"
-            description="A section groups questions on the review form and decides which part of the score their answers feed."
+            description="A section groups the questions on a review form. Add one, then give it a weight under Parts of the score."
             {...(editable
               ? {
                   action: (
-                    <div className="flex flex-col items-center gap-3">
-                      {starters.length > 0 && (
-                        <div className="flex flex-wrap justify-center gap-2">
-                          {starters.map((one) => (
-                            <Button
-                              key={one.component}
-                              variant="secondary"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => void addStarter(one)}
-                            >
-                              <Plus aria-hidden="true" className="size-3.5" />
-                              {one.label}
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                      <Button
-                        variant={starters.length > 0 ? "ghost" : "accent"}
-                        size="sm"
-                        onClick={() => setAddingSection(true)}
-                      >
-                        Add a section
-                      </Button>
-                    </div>
+                    <Button
+                      variant="accent"
+                      size="sm"
+                      onClick={() => setAddingSection(true)}
+                    >
+                      Add a section
+                    </Button>
                   ),
                 }
               : {})}
@@ -790,11 +744,6 @@ export function FrameworkEditor({
                       onManagersOnly={(on) =>
                         void setSectionManagersOnly(section, on)
                       }
-                      countsTowards={{
-                        value: section.component ?? "",
-                        label: `Counts towards, ${section.name}`,
-                        onChange: (value) => void setComponent(section, value),
-                      }}
                       band
                       departments={{
                         ids: section.departmentIds,
@@ -837,7 +786,6 @@ export function FrameworkEditor({
         open={addingSection}
         onClose={() => setAddingSection(false)}
         onAdd={addSection}
-        suggestions={starters}
       />
 
       <Modal
@@ -926,17 +874,11 @@ export function FrameworkEditor({
   );
 }
 
-/** Behind the info icon beside **Counts towards**: what the choice decides, and what "Not scored" means. */
-const COUNTS_TOWARDS_MEANING =
-  "The part of the score this section's ratings feed. Not scored means they are recorded and enter no part.";
-
 /**
  * What is asked of a section or a competency, as a small form of its own under the name.
  *
  * Each setting is a label and its control on one line, in the same order and the same place on every
  * section and competency, so the page reads down a column of labels and a row is checked at a glance.
- * A section also says what it **counts towards** here, in the open: it is the setting that decides
- * whether a section's ratings reach the score at all, and it used to sit in a menu.
  *
  * **Nothing is drawn for a server that sends none of the values**: an absent audience is not "both", and a
  * control over a value that server does not have would look saved and change nothing.
@@ -955,7 +897,6 @@ function AudienceRow({
   onAsked,
   onManagersOnly,
   departments,
-  countsTowards,
   band = false,
 }: {
   name: string;
@@ -975,23 +916,12 @@ function AudienceRow({
     parent?: { name: string; departmentIds: readonly string[] | undefined };
     onSave: (ids: string[]) => Promise<string | null>;
   };
-  /** A section's own: which part of the score its ratings feed. */
-  countsTowards?: {
-    value: ScoreComponent | "";
-    label: string;
-    onChange: (value: ScoreComponent | "") => void;
-  };
   /** On a tinted band across the foot of a section's header, with a line above it. */
   band?: boolean;
 }) {
   const asked = audienceChoiceOf(askedOf);
   const scope = departmentScopeOf(departments.ids);
-  if (
-    asked === null &&
-    managersOnly === undefined &&
-    scope === null &&
-    countsTowards === undefined
-  )
+  if (asked === null && managersOnly === undefined && scope === null)
     return null;
   const parentChoice = parent ? audienceChoiceOf(parent.askedOf) : null;
   const open = allowedUnder(parentChoice);
@@ -1017,22 +947,6 @@ function AudienceRow({
           : "grid gap-x-8 gap-y-2.5 @2xl:grid-cols-2"
       }
     >
-      {countsTowards && (
-        <SettingRow
-          label="Counts towards"
-          info={{
-            label: `About what ${name} counts towards`,
-            text: COUNTS_TOWARDS_MEANING,
-          }}
-        >
-          <CountsTowardsSelect
-            value={countsTowards.value}
-            disabled={disabled}
-            label={countsTowards.label}
-            onChange={countsTowards.onChange}
-          />
-        </SettingRow>
-      )}
       {asked !== null && (
         <SettingRow label="Who is asked">
           <SegmentedControl
@@ -1086,21 +1000,18 @@ function AudienceRow({
   );
 }
 
-/** One setting: its label (and, where it has one, an info icon), then its control, on one line that wraps. */
+/** One setting: its label, then its control, on one line that wraps. */
 function SettingRow({
   label,
-  info,
   children,
 }: {
   label: string;
-  info?: { label: string; text: string };
   children: React.ReactNode;
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
       <span className="flex w-32 shrink-0 items-center gap-1 whitespace-nowrap text-body-sm font-medium text-ink">
         {label}
-        {info && <InfoTooltip label={info.label} text={info.text} />}
       </span>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {children}
@@ -1167,7 +1078,3 @@ function NameInput({
     </span>
   );
 }
-
-/* Which part of the score a section's ratings feed: the choice itself now lives with the controls that use it,
-   and is re-exported here because the editor's dialog and its tests have always imported it from this file. */
-export { CountsTowards } from "@/components/performance/counts-towards";

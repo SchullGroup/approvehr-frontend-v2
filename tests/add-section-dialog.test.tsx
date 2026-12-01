@@ -5,28 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SectionBody } from "@/lib/api/performance";
 
 /**
- * Add a section: a name, and which part of the score its ratings feed.
+ * Add a section: a name, and nothing else.
  *
- * It asks for the one thing that matters while the name is being chosen, shows the server's refusal under
- * the name with what was typed, starts blank every time it opens, and treats a suggestion as a place to
- * start, never as a send.
+ * A section used to be asked what it "counts towards" here. That setting is gone: a section's weight is
+ * set under Parts of the score, and the dialog says so in one sentence. It shows the server's refusal
+ * under the name with what was typed, and starts blank every time it opens.
  */
-
-const rows = [
-  { component: "CORE_COMPETENCY", label: "Core", weightBp: 3000, isPart: true },
-  {
-    component: "BEHAVIOURAL_COMPETENCY",
-    label: "Values",
-    weightBp: 3000,
-    isPart: true,
-  },
-];
-vi.mock("@/lib/store/performance", () => ({
-  useScoringWeights: () => ({
-    weights: { source: "saved", rows, totalBp: 10000 },
-    loading: false,
-  }),
-}));
 
 const { AddSectionDialog } =
   await import("@/components/performance/add-section-dialog");
@@ -35,11 +19,6 @@ let onAdd: ReturnType<
   typeof vi.fn<(body: SectionBody & { name: string }) => Promise<string | null>>
 >;
 const onClose = vi.fn();
-
-const suggestions = [
-  { component: "CORE_COMPETENCY", label: "Core" },
-  { component: "BEHAVIOURAL_COMPETENCY", label: "Values" },
-] as const;
 
 /** A parent that opens and closes it, as the editor does. */
 function Harness() {
@@ -56,7 +35,6 @@ function Harness() {
           setOpen(false);
         }}
         onAdd={onAdd}
-        suggestions={suggestions}
       />
     </>
   );
@@ -70,47 +48,38 @@ beforeEach(() => {
 });
 
 describe("the form", () => {
-  it("asks for the name and what it counts towards", () => {
+  it("asks for the name, and for nothing else", () => {
     render(<Harness />);
     expect(within(dialog()).getByLabelText("Name")).toBeInTheDocument();
-    const select = within(dialog()).getByLabelText("Counts towards");
+    /* One text box, and no list to choose from: where a section sits in the score is not asked here. */
+    expect(within(dialog()).getAllByRole("textbox")).toHaveLength(1);
+    expect(within(dialog()).queryByRole("combobox")).not.toBeInTheDocument();
     expect(
-      within(select)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["Not scored", "Core", "Values"]);
+      within(dialog()).queryByText(/counts towards/i),
+    ).not.toBeInTheDocument();
+    expect(within(dialog()).queryByText("Not scored")).not.toBeInTheDocument();
   });
 
-  it("sends the trimmed name and the part, and closes when it went in", async () => {
+  it("says where the new section's weight is set, since it starts with none", () => {
+    render(<Harness />);
+    expect(
+      within(dialog()).getByText(
+        "It starts outside the score. Give it a weight under Parts of the score.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("sends the trimmed name and nothing else, and closes when it went in", async () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.type(within(dialog()).getByLabelText("Name"), "  Our values  ");
-    await user.selectOptions(
-      within(dialog()).getByLabelText("Counts towards"),
-      "BEHAVIOURAL_COMPETENCY",
-    );
     await user.click(
       within(dialog()).getByRole("button", { name: "Add section" }),
     );
-    await waitFor(() =>
-      expect(onAdd).toHaveBeenCalledWith({
-        name: "Our values",
-        component: "BEHAVIOURAL_COMPETENCY",
-      }),
-    );
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    /* The whole body, key for key: no `component`, no part of the score, nothing a server would file it under. */
+    expect(onAdd.mock.calls[0]?.[0]).toStrictEqual({ name: "Our values" });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  });
-
-  it("sends no component at all when it is left at Not scored", async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
-    await user.type(within(dialog()).getByLabelText("Name"), "Our values");
-    await user.click(
-      within(dialog()).getByRole("button", { name: "Add section" }),
-    );
-    await waitFor(() =>
-      expect(onAdd).toHaveBeenCalledWith({ name: "Our values" }),
-    );
   });
 
   it("submits on Enter in the name", async () => {
@@ -232,48 +201,16 @@ describe("while the request is out", () => {
   });
 });
 
-describe("the suggestions", () => {
-  it("fill the form and send nothing", async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
-    await user.click(within(dialog()).getByRole("button", { name: "Values" }));
-    expect(within(dialog()).getByLabelText("Name")).toHaveValue("Values");
-    expect(within(dialog()).getByLabelText("Counts towards")).toHaveValue(
-      "BEHAVIOURAL_COMPETENCY",
-    );
-    expect(onAdd).not.toHaveBeenCalled();
-  });
-
-  it("are not drawn when every part already has a section", () => {
-    render(
-      <AddSectionDialog
-        open
-        onClose={() => {}}
-        onAdd={onAdd}
-        suggestions={[]}
-      />,
-    );
-    expect(
-      screen.queryByText("Start from a part of the score"),
-    ).not.toBeInTheDocument();
-  });
-});
-
 describe("opening it again", () => {
   it("is a blank form: what was typed for the last opening is gone", async () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.type(within(dialog()).getByLabelText("Name"), "Half typed");
-    await user.selectOptions(
-      within(dialog()).getByLabelText("Counts towards"),
-      "CORE_COMPETENCY",
-    );
     await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     await user.click(screen.getByRole("button", { name: "Open it" }));
     expect(within(dialog()).getByLabelText("Name")).toHaveValue("");
-    expect(within(dialog()).getByLabelText("Counts towards")).toHaveValue("");
   });
 });
