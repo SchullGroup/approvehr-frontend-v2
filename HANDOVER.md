@@ -14990,3 +14990,52 @@ department keeps the weights they started with, unless the company switches that
   the tab, the department page, the switch or the three sentences rendered at 375px or at desktop width, so **every layout question is open**: how the
   editor's three columns sit inside the page for a department, the greyed rows, the sub-department indent and the row's state words wrapping.
 - Not run: the QA site, Safari or a real device, demo mode (there is none for this), and the whole vitest suite.
+
+---
+
+# A sub-department can follow the weights of the department above it, as a company setting
+
+Owner, 1 Dec 2026, on the 4e decision that a sub-department follows the company and not its parent: "can we put this in
+performance settings". It is a switch, **off for every company**, so the behaviour that was built stays the default.
+The backend half is `approvehr-backend`'s `feat/performance-subdept-inherit-20261201` (note
+`docs/backend/subdepartment-weights-handover.md`); **merge it first**. Against a server that predates it the switch is not
+drawn (`subDepartmentsFollowParent` is `null`, never off), a department's `state` is never `PARENT`, and the Departments
+tab reads as it did.
+
+## What it does
+
+- **Settings, Appraisal scoring, Departments** has a second switch under the mover one, **Sub-departments follow the
+  weights of the department above them** (`follow-parent-card.tsx`). Off: a sub-department with no weights of its own is
+  scored on the company's. On: on the nearest department above it that has weights, and the company's if none does; a
+  sub-department with weights of its own keeps them. Fixed for each period when the period starts.
+- **A sub-department that follows** is listed as **Follows Sales** (plus **Differs from the company** where the server
+  says so), opens to the weights it follows read only with a reason that names that department, can be given weights of its
+  own (starting from the ones it follows, saved even unchanged, as the company's are), and backs out with **Keep following
+  Sales**. A department the server did not say who it follows is not drawn: a department "following somebody" with no name
+  would be a claim about nobody.
+
+## Decisions worth not undoing
+
+1. **A new `state`, not a new meaning for `COMPANY`.** `PARENT` carries `follows: { departmentId, name }`, and the web
+   never works out who a department follows or walks the tree: the server says, and its sentence is drawn as it came.
+2. **Turning it on asks first, off is one press.** It is the other way round from the mover switch, for the same reason:
+   the setting that is not what every company had changes whose weights some people are scored on, so it asks.
+3. **Absent is not off.** `inheritance` and the flag are `null` from a server that sends none, and no switch (and no
+   sentence about one) is drawn for it. The card draws nothing at all without a switch, where the mover card still draws the
+   server's sentence, because a sentence about a switch there is not would be a claim about nothing.
+4. **The intro line above the list changed**, because "a department follows the company unless it has weights of its own"
+   stopped being true with the switch on. It now says a department follows the company or, with the setting on, the
+   department above it.
+
+## Found, and not changed
+
+- **A weight the sub-department is never asked refuses a Start.** A section's scope is by department id, so a section limited
+  to Sales is not asked of Sales West, and Sales West cannot follow a Sales set that weighs it. The server names it on the
+  sub-department's line and at Start; the way out is to give it weights of its own, which starts from the ones it follows with
+  what it is never asked left at nothing. Widening a scope to the departments below it is a Phase 1 rule this does not touch.
+- **`departmentRows` still indents by `parentId`**, which is where the department sits and says nothing about what it follows;
+  the words in its row do.
+
+## Verified
+
+See the pull request.
