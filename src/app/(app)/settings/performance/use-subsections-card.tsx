@@ -9,6 +9,7 @@ import {
   TURN_OFF_SUBSECTIONS_TITLE,
   USE_SUBSECTIONS_LABEL,
   USE_SUBSECTIONS_NOTE,
+  subsectionsInUseState,
   subsectionsSavedDetail,
   subsectionsSavedTitle,
 } from "@/lib/performance/subsections-wording";
@@ -107,6 +108,7 @@ export function UseSubsectionsCard({
                 />
               </span>
             }
+            description={subsectionsInUseState(on)}
             checked={on}
             disabled={
               !features.editable || features.saving === "useSubsections"

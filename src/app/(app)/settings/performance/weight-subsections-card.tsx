@@ -8,6 +8,7 @@ import {
   WEIGHT_SUBSECTIONS_NOTE,
   weightSavedDetail,
   weightSavedTitle,
+  weightSubsectionsState,
 } from "@/lib/performance/subsections-wording";
 import { useFeatureSettings } from "@/lib/store/features";
 
@@ -76,15 +77,16 @@ export function WeightSubsectionsCard({
             />
           </span>
         }
+        /* While it is greyed the line says why; otherwise it says what the switch means right now. */
+        description={
+          subsectionsOn ? weightSubsectionsState(on) : WEIGHT_NEEDS_SUBSECTIONS
+        }
         checked={on && subsectionsOn}
         disabled={
           readOnly || !subsectionsOn || features.saving === "weightSubsections"
         }
         onChange={(event) => void set(event.target.checked)}
       />
-      {!subsectionsOn && (
-        <p className="text-body-sm text-muted">{WEIGHT_NEEDS_SUBSECTIONS}</p>
-      )}
     </div>
   );
 }

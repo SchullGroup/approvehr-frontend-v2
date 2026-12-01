@@ -15110,3 +15110,82 @@ When this was pushed: a browser walk of this tree against the backend branch, an
 replacement in one source file, a test failing, the file restored). Both were started straight after the push, and this section is
 rewritten with what they showed. Also not exercised: demo mode in a browser (nothing here has a demo path: the card and the
 dialogs need the API), iOS Safari or any real device, and the QA site.
+
+---
+
+# The Sections page is a card for each section, and a page with none can start from the company's own parts
+
+The owner, on 1 December 2026, with a screenshot of **Settings, Appraisal scoring, Sections**: _"can we make a better UI/UX for
+this page please"_. The page was the editor of **Edit competencies** laid out as a strip of controls under each section name:
+**Who is asked**, **Managers only** and **Departments** side by side with nothing to say which was which, the share of the score
+as a bare percentage with no noun, the question that matters most (**Counts towards**, which part of the score a section feeds)
+in a menu and a dialog nobody opens until the score is already wrong, and the two company switches loose above it. Web only. **It changes no rule and no wire shape**: every control still writes what it wrote. This branch is
+stacked on `feat/competencies-off-web-20261201` (the Use subsections switch becoming real); merge that first.
+
+## What changed
+
+| Where | What |
+| ----- | ---- |
+| Settings, **Appraisal scoring**, **Sections** (`settings/performance/sections-panel.tsx`) | The two company switches, **Use subsections** and **Weight subsections**, sit in one card, each with one line under it saying what it means right now (`subsectionsInUseState`, `weightSubsectionsState`). The separate paragraph under Weight subsections is gone: while Use subsections is off its line says why it is greyed. Then the editor. |
+| The editor (`performance/framework-editor.tsx`, also the body of the **Edit competencies** dialog) | A card for each section. Its name (the pencil renames it), its share of the whole score in words (**30% of the score**) or **Not in the score** with the reason behind an info mark, and the menu (Move up, Move down, Remove). Under it, on a tinted band, its settings as a label and its control on one row: **Counts towards** (a select, where it was a menu item that opened a dialog), **Who is asked**, **Managers only**, **Departments**. Under that, its competencies, counted only when there are some, **None yet.** when there are none, and **Add a competency**, which opens a name field in the list so the next can follow it. Competencies filed under no section are a card of their own that says what that means. |
+| **Add a section** (`components/performance/add-section-dialog.tsx`) | A dialog and not a name typed into the list: the name, and what it counts towards, asked together. Chips under **Start from a part of the score** fill the form and send nothing. A refusal is the server's sentence under the name with what was typed; the dialog cannot be closed while the request is out. |
+| A page with no sections | **No sections yet**, what a section is for, and one button for each part of the score a section can feed that no section feeds yet, named as the company names it. A starter creates the section at once, filed under the part. **Add a section** stays beside them. |
+| `lib/performance/section-sources.ts`, `components/performance/counts-towards.tsx` | Which parts a section can feed, written once (`sectionSourcesOf`, `suggestedSections`, `scoreShareWords`) and read by the dialog, the starters and every card's select. |
+
+## Decisions not to undo
+
+1. **What a section counts towards is on the card.** A section made with only a name feeds no part and its ratings are recorded and
+   left out of the score without a word; it was found only in a menu. It is asked for in the dialog where the name is chosen, and it
+   is on the card where anybody who looks will see it.
+2. **The share is the section's share of the whole score, and never "0%".** `weightBp` from the API is the section's share of the
+   whole score (its appraisal's weight times its share of that appraisal) once the company has its own structure, and `null` or
+   nothing means it is not in the score. 0% would read as a weight somebody chose; **Not in the score** says what is true, and the
+   mark beside it says the ratings are recorded and excluded and where the weights are set.
+3. **A part is offered only if a section can feed it.** `sectionSourcesOf` lists the competency parts, Leadership and Self-assessment,
+   and leaves out Tasks done, Delivery and Manager appraisal, which are made from graded tasks, objectives and the appraisers' overall
+   mark, so a section filed under one could not reach it. It also leaves out a part the company has none of, and treats a part the server
+   does not say is a part as one. A starter is offered only for a part no section feeds yet. Nothing is offered that can only be refused.
+4. **One editor behind two doors.** The tab and the **Edit competencies** dialog are the same editor, so they cannot come to offer
+   different things. The card's two-column band (`@container`, `@2xl:grid-cols-2`) is a **container** query because the same card
+   is drawn in two places of different widths: the dialog is `max-w-2xl` and its padding leaves its cards narrower than the 42rem
+   threshold at every screen width, so it is one column there, and the page's cards are wider than that on a desktop. A viewport
+   breakpoint cannot tell them apart.
+5. **A new section is ordered last.** Every section created through the API otherwise shares the column default of 0, so the order
+   had no meaning until somebody moved one. `addSection` sends `order: sections.length`.
+6. **A refused starter says why.** A starter has no field to put a sentence under, so the editor's own place for a refusal ("That did
+   not go through") is used. The first version called the same function and threw its answer away, which a test found: a button that is
+   refused and says nothing is the one thing it must not be.
+7. **One word per idea, kept where it was.** Inside the editor the noun is still **competency** (the revamp's chosen word, and the one the
+   rest of the editor, the Competency ratings page and the review use); the switch is **Use subsections**, because that is its name in
+   Settings. Renaming either is a decision across the whole module and was not made here.
+8. **Nothing was taken away.** The sections' menu keeps its order and its Remove (it only lost **Counts towards**, which is on the card
+   now), and the dialog, renaming in place, the competencies and every write are as they were.
+9. **The state line's function is not called `use…`.** `subsectionsInUseState` is a plain function that returns a sentence, and the
+   lint rule reads any `use…` name as a hook and refuses a call inside a condition, which the card makes. The first version was
+   called `useSubsectionsState` and failed `npm run check` on that line alone.
+
+## Found, and not changed
+
+- **First focus in a dialog is on its Close button**, so the Add a section dialog's autofocus on the name does not take. Shared
+  (`use-focus-trap`), found earlier and not changed; one Tab reaches the field.
+- **On a phone a wide control wraps under its label and a narrow one stays beside it.** **Counts towards** and **Who is asked** sit
+  under their labels, **Managers only** and **Departments** beside theirs, in one card. It follows from a row that wraps when the control
+  does not fit; it reads as one design but is two layouts.
+
+## Verified
+
+The tests for this change, 7 files and 108 tests, pass. Thirty deliberate breaks (one exact replacement in one source file, a test
+failing, the file restored, the tree checked clean after each) were each caught by the test written for it. One of them, a section
+filed under a part the company has none of reading as that part, was caught only after a test for the loading state was added.
+`npm run check` exit 0 on this tree, run with `APPROVEHR_BACKEND_DIR` at the backend branch so the cross-repo gates compared
+against it and did not print `skip`.
+
+In a browser, a `next dev` of this branch against the backend branch's API, as the administrator: the Sections tab at desktop
+width with Use subsections on and with it off, the Add a section dialog, the **Edit competencies** dialog at desktop and phone
+width, and the tab at 375px with a touch pointer, with no sideways scroll and the dialog's cards in one column.
+
+## Not exercised
+
+The empty Sections page with its starters in a browser (a test covers it, and found that a refused starter said nothing); the two
+web branches together against the backend branch in a browser, which was started straight after the push and rewrites this
+section with what it showed; demo mode (nothing here has a demo path); iOS Safari or any real device; and the QA site.

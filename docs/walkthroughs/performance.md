@@ -475,11 +475,25 @@ be touched: the four sections a company starts with (**Core competency**, **Beha
 renamed, pointed at a different part of the score, narrowed, or removed, and a section you add is no
 different from them.
 
+The page is two groups. At the top, a card of its own holds the two company-wide switches, **Use subsections**
+and **Weight subsections**, each with one line under its name that says what it means right now (_Off. Each
+section is scored from the questions under it that count._). Below it is the list: how many sections there are,
+**Add a section**, and then **a card for each section**. A card has the section's name (the pencil renames
+it) and what it is worth in words, _30% of the score_ or _Not in the score_ with an info icon (_Its ratings
+are recorded and do not enter the score. Weights are set under Parts of the score._); the section's menu; its
+settings as a small form, one label and one control on a line (**Counts towards**, **Who is asked**,
+**Managers only**, **Departments**); and, while subsections are in use, its **Competencies** with **Add a
+competency** and the same controls, without **Counts towards**, under each. Competencies filed under no
+section are in a card of their own, **No section**, which says they count towards no part of the score. On a
+phone every setting stacks under its label. With no sections at all the page says _No sections yet_ and
+offers one button for each part of the score no section feeds (named as Settings names the part), which adds
+that section at once, and **Add a section**.
+
 |                |                                                                                                                                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Where**      | `/settings/performance` → **Sections**                                                                                                                |
 | **Who**        | HR / Owner (the permission to change company settings; everybody else can read it)                                                                    |
-| **Click**      | **Add a section**, the pencil to rename, the row's menu for **Counts towards**, **Move up**, **Move down** and **Remove**; then the row's own controls |
+| **Click**      | **Add a section**, the pencil to rename, the card's menu for **Move up**, **Move down** and **Remove**; then the card's own controls                  |
 | **You'll see** | The change on the list at once, and in the answer flow of the next period you start                                                                   |
 
 - **Use subsections** is the switch at the top, **off for a new company**. It is a real switch. Off, a section
@@ -498,9 +512,15 @@ different from them.
   own weight inside its section (step 3); off, the subsections in a section count equally. **Turning it off keeps the
   weights you typed**, and the toast says so (_The weights you typed are kept._). Turning **Use subsections** off turns
   it off too, quietly. A server that has not said draws nothing for it, not a switch and not a line.
-- **Counts towards** says which part of the score a section's ratings feed, from the company's own parts
-  (step 3); **Not scored** means its ratings are recorded and enter no part. Weights belong to those parts,
-  not to sections: two sections on one part are averaged together, and a new section has no weight of its own.
+- **Add a section** opens a small dialog, not a name typed into the list, because a section made with only a
+  name counts towards nothing until somebody finds the setting that says otherwise. It asks for the **Name**
+  and **Counts towards**, and offers one button for each part of the score no section feeds yet (_Start from a
+  part of the score_), which fills the form and sends nothing. A refusal (a name too short, or the server's own
+  sentence) stays under the name with what was typed, and the dialog is a new form each time it opens.
+- **Counts towards** is on every section's card, in the open: it says which part of the score a section's
+  ratings feed, from the company's own parts (step 3); **Not scored** means its ratings are recorded and enter
+  no part. Weights belong to those parts, not to sections: two sections on one part are averaged together, and
+  a new section has no weight of its own.
 - **Remove** asks first, and what it says matters: _Its competencies and their ratings stay, but with no
   section they count towards no part of the score until they are filed under one._ It is a delete, not an
   archive, so there is no restore: add the section again. Periods that have already started keep the

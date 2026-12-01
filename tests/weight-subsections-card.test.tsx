@@ -264,3 +264,31 @@ describe("the words and the rule", () => {
     expect(weighsSubsections(null, true)).toBe(true);
   });
 });
+
+describe("the line under the switch", () => {
+  it("says each subsection has its own weight while it is on", () => {
+    features.state.weightSubsections = true;
+    card();
+    expect(
+      screen.getByText(
+        "Each subsection has its own weight inside its section.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says a section counts its subsections equally while it is off", () => {
+    card();
+    expect(
+      screen.getByText("Off. A section counts its subsections equally."),
+    ).toBeInTheDocument();
+  });
+
+  it("says why it is greyed, and not what it would mean, while subsections are not in use", () => {
+    features.state.useSubsections = false;
+    card();
+    expect(screen.getByText(WEIGHT_NEEDS_SUBSECTIONS)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Each subsection has its own weight/),
+    ).not.toBeInTheDocument();
+  });
+});

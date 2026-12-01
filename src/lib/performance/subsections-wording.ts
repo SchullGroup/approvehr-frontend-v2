@@ -40,6 +40,20 @@ export const SUBSECTIONS_OFF_PAGE_LINK = "Switch it on";
 /** Where the switch is: Settings, Appraisal scoring, Sections. */
 export const SUBSECTIONS_OFF_PAGE_HREF = "/settings/performance?tab=sections";
 
+/**
+ * What the switch means right now, in one line under its name: the thing a person comes to the switch to
+ * find out, which a tooltip hides. It says what each section is scored from, and makes no claim about the
+ * score beyond that (the weights are the Parts of the score tab's to say).
+ *
+ * Not called `use…`: that prefix marks a hook to the lint rule, and this is a plain function the card
+ * calls inside a condition.
+ */
+export function subsectionsInUseState(on: boolean): string {
+  return on
+    ? "Sections can hold subsections, such as Communication under Behavioural competency."
+    : "Off. Each section is scored from the questions under it that count.";
+}
+
 /** The question that asks before the switch is turned off, because off changes what people are asked. */
 export const TURN_OFF_SUBSECTIONS_TITLE = "Turn off subsections?";
 
@@ -97,6 +111,13 @@ export const WEIGHT_SUBSECTIONS_NOTE =
 
 /** Beside the switch while it is greyed because Use subsections is off. */
 export const WEIGHT_NEEDS_SUBSECTIONS = "Turn on Use subsections first.";
+
+/** What the switch means right now, in one line under its name. */
+export function weightSubsectionsState(on: boolean): string {
+  return on
+    ? "Each subsection has its own weight inside its section."
+    : "Off. A section counts its subsections equally.";
+}
 
 /** The title of the toast after the switch is pressed. */
 export function weightSavedTitle(next: boolean): string {
