@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { Button, Card, CardBody, useToast } from "@/components/ui";
+import { Badge, Button, Card, CardBody, useToast } from "@/components/ui";
 import {
   PeriodWeights,
   companyPartsOf,
@@ -15,7 +15,15 @@ import {
 import { SavedWeightsNote } from "@/components/performance/saved-weights-note";
 import { ApiError } from "@/lib/api/client";
 import type { ApiCycle, CycleWeights } from "@/lib/api/performance";
+import { weightLabel } from "@/lib/api/performance";
+import {
+  ADVANCED_BUTTON,
+  SOURCE_COMPANY,
+  SOURCE_PERIOD,
+} from "@/lib/performance/advanced-settings-wording";
+import type { AdvancedRead } from "./advanced-settings-dialog";
 import { useCycleMutations, useScoringWeights } from "@/lib/store/performance";
+import { useStructureOrigin } from "@/lib/store/structure-origin";
 
 /**
  * How the mark is made up, on the period's own screen.
@@ -30,22 +38,44 @@ import { useCycleMutations, useScoringWeights } from "@/lib/store/performance";
  * weighting the appraisers' overall mark does for **this period's** weights
  * (`ApiCycle.managerAppraisalNote`). It is about the saved weights, so a draft
  * somebody has typed over says so. Nothing here writes it.
+ *
+ * ## Three weights, and the way to the rest
+ *
+ * Where the server has the period's Advanced settings, this is only the three
+ * appraisal weights as the period holds them, whose they are, and the button
+ * that opens the popup where they are changed (with everything else a period
+ * can change). The seven-part card below is the older model: it stays for a
+ * server that does not have Advanced settings, for a started period scored on
+ * the old maths (the popup has nothing to show for it, and these are the
+ * weights it was locked with) and for a read that failed.
  */
 export function PeriodWeightsSection({
   period,
   onChanged,
+  advanced,
+  onOpenAdvanced,
 }: {
   period: ApiCycle;
   onChanged: () => void;
+  advanced?: AdvancedRead | undefined;
+  onOpenAdvanced?: (() => void) | undefined;
 }) {
   const { weights: companyDefaults } = useScoringWeights();
+  /* Read only for a draft: a period that has started shows the weights fixed onto it, whatever
+     the company has done since. */
+  const draft = period.stage === "DRAFT";
+  const read = advanced?.read ?? null;
+  const origin = useStructureOrigin(draft && read === null);
+
+  if (read !== null && onOpenAdvanced)
+    return <ThreeWeights read={read} onOpen={onOpenAdvanced} />;
 
   /* An API older than per-period weights sends none. There is nothing true to
      show, so the section is not there at all rather than crashing the page. */
   const weights = period.weights;
   if (!weights) return null;
 
-  if (period.stage !== "DRAFT") {
+  if (!draft) {
     return (
       <Card>
         <CardBody className="flex flex-col gap-3">
@@ -56,6 +86,7 @@ export function PeriodWeightsSection({
             onChange={() => undefined}
             companyDefaults={companyDefaults}
             parts={weights.parts}
+            appraisals={weights.appraisals}
             hint={
               period.managerAppraisalNote ? (
                 <SavedWeightsNote moved={false} />
@@ -66,6 +97,11 @@ export function PeriodWeightsSection({
       </Card>
     );
   }
+
+  /* Once the company has saved its own structure the server ignores a draft's own weights at
+     Start, so the card would look saved and move no score. Only a clear "edited" hides it: still
+     reading, a server that does not say and every other origin keep it as it was. */
+  if (origin === "edited") return null;
 
   return (
     <Card>
@@ -140,6 +176,7 @@ function DraftWeights({
         onChange={setValue}
         companyDefaults={companyDefaults}
         parts={weights.parts}
+        appraisals={weights.appraisals}
         hint={
           period.managerAppraisalNote ? (
             <SavedWeightsNote moved={dirty} />
@@ -189,5 +226,59 @@ function DraftWeights({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The three appraisal weights as the period holds them, and the button to change them. What it says
+ * about whose they are is the server's (`source`): absent says nothing.
+ */
+function ThreeWeights({
+  read,
+  onOpen,
+}: {
+  read: NonNullable<AdvancedRead["read"]>;
+  onOpen: () => void;
+}) {
+  const source = read.keys.find(
+    (one) => one.key === "appraisalWeights",
+  )?.source;
+  return (
+    <Card>
+      <CardBody className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="min-w-0 flex-1 basis-48 text-body-sm font-semibold text-ink">
+            How the score is made up
+          </h3>
+          {source === "PERIOD" ? (
+            <Badge tone="accent" size="sm">
+              {SOURCE_PERIOD}
+            </Badge>
+          ) : source === "COMPANY" ? (
+            <Badge tone="neutral" size="sm">
+              {SOURCE_COMPANY}
+            </Badge>
+          ) : null}
+        </div>
+        <ul className="flex flex-col gap-1 text-body-sm text-ink">
+          {read.structure.appraisals.map((appraisal) => (
+            <li
+              key={appraisal.appraisal}
+              className="flex items-baseline justify-between gap-3"
+            >
+              <span>{appraisal.label}</span>
+              <span className="tabular font-medium">
+                {weightLabel(appraisal.weightBp)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div>
+          <Button variant="secondary" size="sm" onClick={onOpen}>
+            {ADVANCED_BUTTON}
+          </Button>
+        </div>
+      </CardBody>
+    </Card>
   );
 }

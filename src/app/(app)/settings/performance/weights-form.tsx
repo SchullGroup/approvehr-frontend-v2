@@ -1,7 +1,7 @@
 "use client";
 
 import { sourceNote } from "@/lib/demo";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import {
   Badge,
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import type { TabItem } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+import { AppraisalHeading } from "@/components/performance/appraisal-heading";
 import { SavedWeightsNote } from "@/components/performance/saved-weights-note";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { PageBody, PageHeader } from "@/components/portal/shell";
@@ -39,11 +40,26 @@ import {
   type ScoreComponent,
   type WeightSet,
 } from "@/lib/api/performance";
+import {
+  groupByAppraisal,
+  groupFigure,
+  typedFigure,
+} from "@/lib/performance/appraisal-groups";
 import { useHeld } from "@/lib/use-held";
 import type { ManagerAppraisalPart } from "@/lib/performance/overall-mark-wording";
 import { useCan } from "@/lib/permissions";
-import { useScoringParts, useScoringWeights } from "@/lib/store/performance";
+import {
+  useScoringParts,
+  useScoringPreview,
+  useScoringStructure,
+  useScoringWeights,
+} from "@/lib/store/performance";
+import { ScoringPreviewCard } from "@/components/performance/scoring-preview";
+import { StructureEditor } from "@/components/performance/structure-editor";
+import { fromWire, type Structure } from "@/lib/performance/structure";
+import { DepartmentsPanel } from "./departments-panel";
 import { OverallMarkCard } from "./overall-mark-card";
+import { SectionsPanel } from "./sections-panel";
 import { WorkAssistsCard } from "./work-assists-card";
 import { WorkInAnswersCard } from "./work-in-answers-card";
 import { SCORING_TABS, type ScoringTabId } from "./tabs";
@@ -52,6 +68,8 @@ import { NEXT_PERIOD, READ_ONLY_MANY } from "./setting-copy";
 
 const TAB_ITEMS: TabItem[] = [
   { id: "weights", label: "Parts of the score" },
+  { id: "sections", label: "Sections" },
+  { id: "departments", label: "Departments" },
   { id: "marks", label: "Rating names" },
   { id: "records", label: "Records" },
 ];
@@ -152,6 +170,7 @@ export function ScoringWeightsForm({
 }) {
   const [tab, changeTab] = useUrlTab<ScoringTabId>(initialTab, SCORING_TABS);
   const scoring = useScoringParts();
+  const structure = useScoringStructure();
 
   /* What this side knows about the Manager appraisal source, for the overall-mark
      card: a server that lists it as a source has the part, whether or not the
@@ -190,8 +209,26 @@ export function ScoringWeightsForm({
       <PageBody className="flex flex-col gap-6">
         <Tabs items={TAB_ITEMS} value={tab} onChange={changeTab}>
           <div hidden={tab !== "weights"} className="flex flex-col gap-6">
-            <PartsPanel scoring={scoring} />
+            <PartsTab scoring={scoring} structure={structure} />
           </div>
+          {/* Mounted only while its tab is the open one: the framework is not
+              read for somebody who came for the weights, and the page's other
+              tests, which stub the store in part, never reach it. */}
+          {tab === "sections" && (
+            <div className="flex flex-col gap-6">
+              <SectionsPanel
+                connected={scoring.source === "api"}
+                onChanged={structure.reload}
+              />
+            </div>
+          )}
+          {/* Mounted only while open, like Sections: the departments are not read for somebody who
+              came for the weights, and a department's page is a new form each time one is opened. */}
+          {tab === "departments" && (
+            <div className="flex flex-col gap-6">
+              <DepartmentsPanel connected={scoring.source === "api"} />
+            </div>
+          )}
           <div hidden={tab !== "marks"} className="flex flex-col gap-6">
             {/* One card: the switch first, because it decides whether the names
                 below are ever offered on a form, and then the names. */}
@@ -216,6 +253,94 @@ export function ScoringWeightsForm({
         </Tabs>
       </PageBody>
     </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The Parts of the score tab: the company's scoring structure where the server has one, and the
+ * list of parts as it always was where it does not.
+ *
+ * ## Three states, none of them "empty"
+ *
+ * A server that predates the structure answers its read with a 404 (`predates`), and so does no
+ * server at all (demo): both show the parts list, which says what it always said. While the read is
+ * on its way, and when it failed, the tab says so (`LoadState`) and draws no weight, because a
+ * weight that is not there is not 0.
+ *
+ * ## What is shown while a save is read back
+ *
+ * Saving asks for the structure again, and a read in flight has no answer, so the editor would be
+ * swapped for a loading screen under somebody who has just pressed Save. The save's own answer is
+ * the new structure, so it is shown until the fresh read arrives, and the last complete one before
+ * any answer has.
+ */
+function PartsTab({
+  scoring,
+  structure,
+}: {
+  scoring: ReturnType<typeof useScoringParts>;
+  structure: ReturnType<typeof useScoringStructure>;
+}) {
+  const canManage = useCan("MANAGE_SETTINGS");
+  /* What counts towards the score, read for somebody who may manage settings (the server's gate). The
+     card below the editor draws it, and the editor leaves a saved warning to the card while the card
+     is showing it, so the same sentence is not said twice. */
+  const preview = useScoringPreview(canManage);
+  const fresh = structure.structure;
+  const held = useHeld(fresh, fresh !== null);
+  /* What a save answered, and the read it was made over. It stands in only while no read has
+     arrived since: the moment a fresh one does, `held` is a different structure and this no longer
+     applies, so a later read (another tab's switch, another person's save) is never covered by an
+     older answer. */
+  const [saved, setSaved] = useState<{
+    over: Structure | null;
+    answer: Structure;
+  } | null>(null);
+  const shown =
+    fresh ?? (saved !== null && saved.over === held ? saved.answer : held);
+  const { save, reload } = structure;
+  const saveBody = useCallback(
+    async (body: Parameters<typeof save>[0]) => {
+      const answer = await save(body);
+      setSaved({ over: held, answer: fromWire(answer) });
+      /* The parts the overall-mark card reads follow the structure. */
+      scoring.reload();
+      /* A save moves what counts, so the preview beside it is read again. */
+      preview.reload();
+      return answer;
+    },
+    [save, scoring, held, preview],
+  );
+
+  if (structure.predates || structure.source === "demo")
+    return <PartsPanel scoring={scoring} />;
+
+  return (
+    <LoadState
+      loading={structure.loading}
+      error={structure.error}
+      hasData={shown !== null}
+      subject="the scoring structure"
+      onRetry={reload}
+      skeleton="list"
+    >
+      {shown && (
+        <div className="flex flex-col gap-6">
+          <StructureEditor
+            structure={shown}
+            editable={canManage && shown.editable && structure.editable}
+            readOnlyReason={READ_ONLY_MANY}
+            checkBody={structure.check}
+            saveBody={saveBody}
+            quietWhenSaved={preview.preview !== null}
+          />
+          {/* Beside the weights, for whoever may change them: what counts under each appraisal. */}
+          <ScoringPreviewCard result={preview} />
+        </div>
+      )}
+    </LoadState>
   );
 }
 
@@ -267,6 +392,15 @@ function PartsPanel({
      empty list: both are `LoadState`'s to say, below, so a count, "No parts yet"
      and the Add button are never drawn under a failure or before an answer. */
   const free = view?.sources.filter((source) => source.usedBy === null) ?? [];
+  /* Under the three appraisals where the server groups them, flat where it does
+     not (or has placed no part): which part is under which is the server's. */
+  const sections = view
+    ? groupByAppraisal(view.parts, {
+        componentOf: (part) => part.source,
+        appraisalOf: (part) => part.appraisal,
+        groups: view.appraisals,
+      })
+    : null;
 
   const onSave = async () => {
     if (!draft || draft.source === "") return;
@@ -378,6 +512,72 @@ function PartsPanel({
     }
   };
 
+  /* One part's row, the same in the flat list and under an appraisal. */
+  const partRow = (part: ApiScoringPart) => (
+    <li
+      key={part.id}
+      data-part={part.source}
+      className="flex flex-wrap items-start gap-x-4 gap-y-2 px-5 py-4"
+    >
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="flex items-center gap-2 text-body-sm font-medium text-ink">
+          {part.name}
+          {/* What a part is read from, and what weighting it
+                                costs, behind an icon on the part it is about:
+                                the weight beside it says the state. */}
+          {part.source === MANAGER_SOURCE && weights?.managerAppraisalNote && (
+            <SavedWeightsNote moved={false} />
+          )}
+          {part.source === "SELF_ASSESSMENT" && (
+            <InfoTooltip
+              label="About self-assessment"
+              text={`${view?.selfAssessmentNote ?? ""} Either way, a person's own answers are shown beside the manager's.`}
+            />
+          )}
+        </p>
+        <p className="text-meta text-muted">Scored from {part.sourceLabel}</p>
+        {part.description && (
+          <p className="mt-1 text-body-sm text-body">{part.description}</p>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <div className="text-right">
+          <p className="tabular text-body-sm font-medium text-ink">
+            {weightLabel(part.weightBp)}
+          </p>
+          {/* The share only where it differs from the
+                                weight: "45%" over "45% of a mark" said one
+                                thing twice (L14 / PERF-39). */}
+          {part.weightBp > 0 && part.shareBp !== part.weightBp && (
+            <p className="tabular text-meta text-muted">
+              {`${weightLabel(part.shareBp)} of the score`}
+            </p>
+          )}
+        </div>
+        {manage && (
+          <span className="flex gap-1">
+            <IconButton
+              label={`Edit ${part.name}`}
+              size="sm"
+              className="size-11 sm:size-8"
+              onClick={() => setDraft(draftOf(part))}
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </IconButton>
+            <IconButton
+              label={`Delete ${part.name}`}
+              size="sm"
+              className="size-11 sm:size-8"
+              onClick={() => setDeleting(part)}
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+            </IconButton>
+          </span>
+        )}
+      </div>
+    </li>
+  );
+
   const newPart = () =>
     setDraft({
       id: null,
@@ -468,78 +668,32 @@ function PartsPanel({
                         : {})}
                     />
                   </div>
+                ) : sections ? (
+                  <div className="divide-y divide-line">
+                    {sections.map((section) => {
+                      const headingId = `parts-appraisal-${section.appraisal.toLowerCase()}`;
+                      return (
+                        <section
+                          key={section.appraisal}
+                          aria-labelledby={headingId}
+                        >
+                          <AppraisalHeading
+                            id={headingId}
+                            label={section.label}
+                            figure={groupFigure(section)}
+                            level={3}
+                            className="border-b border-line bg-sunken px-5 py-2.5"
+                          />
+                          <ul className="divide-y divide-line">
+                            {section.items.map(partRow)}
+                          </ul>
+                        </section>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <ul className="divide-y divide-line">
-                    {view.parts.map((part) => (
-                      <li
-                        key={part.id}
-                        data-part={part.source}
-                        className="flex flex-wrap items-start gap-x-4 gap-y-2 px-5 py-4"
-                      >
-                        <div className="min-w-0 flex-1 basis-64">
-                          <p className="flex items-center gap-2 text-body-sm font-medium text-ink">
-                            {part.name}
-                            {/* What a part is read from, and what weighting it
-                                costs, behind an icon on the part it is about:
-                                the weight beside it says the state. */}
-                            {part.source === MANAGER_SOURCE &&
-                              weights?.managerAppraisalNote && (
-                                <SavedWeightsNote moved={false} />
-                              )}
-                            {part.source === "SELF_ASSESSMENT" && (
-                              <InfoTooltip
-                                label="About self-assessment"
-                                text={`${view.selfAssessmentNote} Either way, a person's own answers are shown beside the manager's.`}
-                              />
-                            )}
-                          </p>
-                          <p className="text-meta text-muted">
-                            Scored from {part.sourceLabel}
-                          </p>
-                          {part.description && (
-                            <p className="mt-1 text-body-sm text-body">
-                              {part.description}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <p className="tabular text-body-sm font-medium text-ink">
-                              {weightLabel(part.weightBp)}
-                            </p>
-                            {/* The share only where it differs from the
-                                weight: "45%" over "45% of a mark" said one
-                                thing twice (L14 / PERF-39). */}
-                            {part.weightBp > 0 &&
-                              part.shareBp !== part.weightBp && (
-                                <p className="tabular text-meta text-muted">
-                                  {`${weightLabel(part.shareBp)} of the score`}
-                                </p>
-                              )}
-                          </div>
-                          {manage && (
-                            <span className="flex gap-1">
-                              <IconButton
-                                label={`Edit ${part.name}`}
-                                size="sm"
-                                className="size-11 sm:size-8"
-                                onClick={() => setDraft(draftOf(part))}
-                              >
-                                <Pencil aria-hidden="true" className="size-4" />
-                              </IconButton>
-                              <IconButton
-                                label={`Delete ${part.name}`}
-                                size="sm"
-                                className="size-11 sm:size-8"
-                                onClick={() => setDeleting(part)}
-                              >
-                                <Trash2 aria-hidden="true" className="size-4" />
-                              </IconButton>
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    ))}
+                    {view.parts.map(partRow)}
                   </ul>
                 )}
               </CardBody>
@@ -741,6 +895,33 @@ function WeightsModal({
   const problem =
     totalBp === null ? null : totalProblem([{ weightBp: totalBp }]);
   const ready = totalBp === FULL_WEIGHT_BP;
+  const sections = groupByAppraisal(view.parts, {
+    componentOf: (part) => part.source,
+    appraisalOf: (part) => part.appraisal,
+    groups: view.appraisals,
+  });
+  const field = (part: ApiScoringPart) => {
+    const problem = rowProblems[view.parts.indexOf(part)];
+    return (
+      <Field
+        key={part.id}
+        label={part.name}
+        {...(problem ? { error: problem } : {})}
+      >
+        <Input
+          type="number"
+          min={0}
+          max={100}
+          step={STEP}
+          suffix="%"
+          value={textFor(part)}
+          onChange={(event) =>
+            onChange({ ...typed, [part.id]: event.target.value })
+          }
+        />
+      </Field>
+    );
+  };
 
   return (
     <Modal
@@ -765,25 +946,37 @@ function WeightsModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {view.parts.map((part, index) => (
-          <Field
-            key={part.id}
-            label={part.name}
-            {...(rowProblems[index] ? { error: rowProblems[index] } : {})}
-          >
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              step={STEP}
-              suffix="%"
-              value={textFor(part)}
-              onChange={(event) =>
-                onChange({ ...typed, [part.id]: event.target.value })
-              }
-            />
-          </Field>
-        ))}
+        {sections
+          ? sections.map((section) => {
+              const headingId = `weights-modal-${section.appraisal.toLowerCase()}`;
+              return (
+                <div
+                  key={section.appraisal}
+                  role="group"
+                  aria-labelledby={headingId}
+                  className="flex flex-col gap-4"
+                >
+                  {/* The plain sum of what is typed under this appraisal, said
+                      to be that: the saved sums are the server's and these
+                      weights are not saved yet. */}
+                  <AppraisalHeading
+                    id={headingId}
+                    label={section.label}
+                    figure={typedFigure(
+                      section.items.map((part) => {
+                        const text = textFor(part);
+                        return weightTextProblem(text) === null
+                          ? toBp(text)
+                          : null;
+                      }),
+                    )}
+                    level={3}
+                  />
+                  {section.items.map(field)}
+                </div>
+              );
+            })
+          : view.parts.map(field)}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           <Total totalBp={totalBp ?? 0} />
           {problem && (

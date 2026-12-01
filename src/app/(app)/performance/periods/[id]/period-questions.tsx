@@ -24,6 +24,8 @@ import {
 } from "@/lib/performance/subsection-ask";
 import { answerKindOf } from "@/lib/performance/answer-kind";
 import { whoIsAsked } from "@/lib/performance/who-is-asked";
+import { SectionAskedList, SectionChoices } from "./section-choices";
+import { useShowsSubsections } from "@/lib/store/features";
 import {
   useCycleMutations,
   useCycleQuestions,
@@ -42,10 +44,17 @@ import {
  * ## A draft chooses its competencies on the row
  *
  * Every competency in the company's framework is listed with one control, **Off,
- * Person, Manager or Both**, and a Save that appears only once a choice has been
+ * Employee, Manager or Both**, and a Save that appears only once a choice has been
  * made. The company's framework itself (what a competency is called, how it is
  * answered) is edited under Edit competencies and nowhere in a period. Once the
  * period has started the API refuses the change, so what it asks is plain text.
+ *
+ * ## While the company does not use subsections
+ *
+ * The rows that offer a competency are not drawn (they are the one place this page offers a
+ * subsection), and nothing is deleted by that: a competency this period already asks stays on its form
+ * and is listed under Competencies as plain text, because a list of what the form asks is not an offer.
+ * A server that has not said is read as on (`useShowsSubsections`).
  */
 export function QuestionsPanel({
   cycleId,
@@ -68,8 +77,14 @@ export function QuestionsPanel({
   /* The demo framework is fixed, so a draft there reads its competencies as
      words, like a period that has started. */
   const { editable: connected } = useFrameworkActions();
-  const own = questions.filter((q) => !q.answersSubsection);
+  const offersSubsections = useShowsSubsections();
+  const own = questions.filter(
+    (q) => !q.answersSubsection && !q.answersSection,
+  );
   const asked = questions.filter((q) => q.answersSubsection);
+  /* A section's own overall rating is its own kind of row: not a question somebody wrote (its prompt
+     is the section's name and who is asked is changed from the section), and not a subsection. */
+  const askedSections = questions.filter((q) => q.answersSection);
   const wizard = `/performance/periods/${cycleId}/questions`;
 
   return (
@@ -132,7 +147,7 @@ export function QuestionsPanel({
           )
         )}
 
-        {editable && draft && connected === true ? (
+        {editable && draft && connected === true && offersSubsections ? (
           <CompetencyChoices
             cycleId={cycleId}
             questions={asked}
@@ -150,6 +165,19 @@ export function QuestionsPanel({
               </CardBody>
             </Card>
           )
+        )}
+
+        {editable && draft && connected === true ? (
+          <SectionChoices
+            cycleId={cycleId}
+            questions={askedSections}
+            onChanged={() => {
+              reload();
+              onChanged?.();
+            }}
+          />
+        ) : (
+          <SectionAskedList questions={askedSections} />
         )}
       </div>
     </LoadState>
@@ -180,7 +208,7 @@ function QuestionList({ questions }: { questions: ApiQuestion[] }) {
 /** The words on the one control. Off is not an audience: it is no question. */
 const CHOICE_WORD: Record<AskedChoice, string> = {
   none: "Off",
-  employee: "Person",
+  employee: "Employee",
   manager: "Manager",
   both: "Both",
 };

@@ -57,7 +57,7 @@ export function groupsOf(
 }
 
 export type Who = "EMPLOYEE" | "MANAGER" | "BOTH";
-export type Answer = "RATING" | "BOOLEAN" | "TEXT";
+export type Answer = "RATING" | "BOOLEAN" | "CHOICE" | "TEXT";
 
 export const WHO_LABEL: Record<Who, string> = {
   EMPLOYEE: "The employee",
@@ -67,6 +67,7 @@ export const WHO_LABEL: Record<Who, string> = {
 export const ANSWER_LABEL: Record<Answer, string> = {
   RATING: "A rating from 1 to 5",
   BOOLEAN: "Yes or no",
+  CHOICE: "Pick from a list",
   TEXT: "Written answer",
 };
 
@@ -108,7 +109,9 @@ export const DEFAULT_WHO: Record<QuestionGroup, Who> = {
 };
 
 export function answerOf(kind: ReviewQuestionKind): Answer {
-  return kind === "RATING" || kind === "BOOLEAN" ? kind : "TEXT";
+  return kind === "RATING" || kind === "BOOLEAN" || kind === "CHOICE"
+    ? kind
+    : "TEXT";
 }
 
 export function createBody(input: {

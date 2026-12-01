@@ -1,18 +1,21 @@
-import type { ScoreComponent } from "@/lib/api/performance";
-
 /**
+ * Generic over what is being shared (the parts of the old score, or the three appraisals), because
+ * the arithmetic is the same and a second copy of it is how two wizards come to round differently.
+ *
  * 100 shared as evenly as whole numbers allow, the remainder going to the first
  * parts, so the total is always exactly 100.
  */
-export function splitEvenly(
-  sources: readonly ScoreComponent[],
-): Partial<Record<ScoreComponent, number>> {
+export function splitEvenly<K extends string>(
+  sources: readonly K[],
+): Partial<Record<K, number>> {
   if (sources.length === 0) return {};
   const base = Math.floor(100 / sources.length);
   const extra = 100 - base * sources.length;
-  return Object.fromEntries(
-    sources.map((source, index) => [source, base + (index < extra ? 1 : 0)]),
-  );
+  const shares: Partial<Record<K, number>> = {};
+  sources.forEach((source, index) => {
+    shares[source] = base + (index < extra ? 1 : 0);
+  });
+  return shares;
 }
 
 /**
@@ -25,11 +28,11 @@ export function splitEvenly(
  * parts never add up to more than 100, never to less, and the screen has no
  * state in which Continue is refused.
  */
-export function balanceWeights(
-  sources: readonly ScoreComponent[],
-  typed: Partial<Record<ScoreComponent, string>>,
-): Partial<Record<ScoreComponent, number>> {
-  const shares: Partial<Record<ScoreComponent, number>> = {};
+export function balanceWeights<K extends string>(
+  sources: readonly K[],
+  typed: Partial<Record<K, string>>,
+): Partial<Record<K, number>> {
+  const shares: Partial<Record<K, number>> = {};
   let used = 0;
   sources.forEach((source, index) => {
     if (index === sources.length - 1) {
