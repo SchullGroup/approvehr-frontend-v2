@@ -8,6 +8,7 @@ import { PAGE_ICONS } from "@/components/portal/nav-icons";
 
 const FairnessIcon = PAGE_ICONS["/performance/fairness"]!;
 import {
+  AttentionMark,
   Button,
   IconButton,
   Card,
@@ -31,6 +32,7 @@ import {
   LoadState,
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+import { sentenceOf } from "@/lib/api/department-weights";
 import {
   NextStep,
   ReadyChip,
@@ -1243,7 +1245,7 @@ function PeriodToggle({
  * The sign-off column is one muted word, and a link when there is a review to
  * open. No heading: the tab is called Scores.
  */
-function Register({
+export function Register({
   register,
   cycleId,
   canAskPeers,
@@ -1293,6 +1295,13 @@ function Register({
   return (
     <Card>
       <CardBody className="p-0">
+        {/* Present only where some department's frozen weights differ from the company's: the server's
+            sentence, as it came, in plain words. Nothing here compares or ranks departments. */}
+        {sentenceOf(register.departmentWeights?.sentence) !== null && (
+          <p className="border-b border-line px-5 py-3 text-body-sm text-muted">
+            {register.departmentWeights?.sentence}
+          </p>
+        )}
         {/* Up to seven columns, one of them (Score) already two lines and a
             breakdown, is unreadable under 375px. Below `sm` this becomes a
             card per person — `RegisterCard` is `RegisterRow`'s sibling, same
@@ -1407,6 +1416,12 @@ export function RegisterRow({
                   label={`How ${row.employeeName}’s score is made up`}
                 />
               )}
+              {/* Only where this row was worked out on a department's own weights: the server's
+                  sentence, behind a small mark beside the score it is about. */}
+              <AttentionMark
+                tone="info"
+                text={sentenceOf(row.departmentWeights?.sentence)}
+              />
             </span>
             {/* A moved mark never stands on its own. The computed figure is
                 what the answers produced and it survives beside the decision,
@@ -1593,6 +1608,10 @@ function RegisterCard({
               {scoreWords(row)}
             </span>
           )}
+          <AttentionMark
+            tone="info"
+            text={sentenceOf(row.departmentWeights?.sentence)}
+          />
           {(canAskPeers || canCalibrate || canRequestRevision) && (
             <MarkActions
               row={row}
