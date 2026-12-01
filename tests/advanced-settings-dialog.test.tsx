@@ -396,7 +396,9 @@ describe("a set is held and sent whole, with one Save", () => {
       }),
     ).toBeNull();
     await user.click(
-      screen.getByRole("switch", { name: "Weight subsections" }),
+      screen.getByRole("switch", {
+        name: "Each subsection has its own weight",
+      }),
     );
     await waitFor(() => expect(check).toHaveBeenCalled(), settle);
     expect(
@@ -498,6 +500,30 @@ describe("a set is held and sent whole, with one Save", () => {
     );
     await waitFor(() => expect(box(RESULTS_BOX).value).toBe("30"));
     expect(screen.getByText("Nothing has changed yet.")).toBeInTheDocument();
+  });
+
+  it("disables every control while a write is out, and keeps what was typed on screen", async () => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    save.mockImplementation(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    mount(wireRead());
+    await user.clear(box(RESULTS_BOX));
+    await user.type(box(RESULTS_BOX), "30");
+    await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
+    await user.click(saveButton());
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(box(RESULTS_BOX)).toBeDisabled();
+    expect(box(RESULTS_BOX).value).toBe("30");
+    expect(
+      screen.getByRole("combobox", {
+        name: "Manager appraisal, worked out from",
+      }),
+    ).toBeDisabled();
+    await act(async () => {
+      finish();
+    });
   });
 
   it("shows the server's refusal of a save as it came, and keeps what was typed", async () => {
@@ -746,6 +772,31 @@ describe("after Start, and for a reader who may not change it", () => {
         "Until this period starts, a change to the company setting reaches every row that has not been changed here.",
       ),
     ).toBeNull();
+  });
+
+  it("says what the Weight subsections setting comes to as a sentence, not a greyed switch", () => {
+    const on = mount(wireRead({ stage: "SELF" }));
+    expect(
+      screen.getByText("Each subsection has its own weight."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).toBeNull();
+    on.unmount();
+    mount(wireRead({ stage: "SELF", weightSubsections: false }));
+    expect(screen.getByText("Subsections count equally.")).toBeInTheDocument();
+  });
+
+  it("says there is nothing to weight where the company does not use subsections, and offers no switch to turn it on", () => {
+    mount(wireRead({ useSubsections: false, weightSubsections: false }));
+    expect(
+      screen.getAllByText(
+        "Use subsections is off for the company, so there is nothing to weight.",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("switch", {
+        name: "Each subsection has its own weight",
+      }),
+    ).toBeDisabled();
   });
 
   it("says Changed for this period for a key the snapshot recorded, with no way back", () => {

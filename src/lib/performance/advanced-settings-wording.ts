@@ -33,6 +33,17 @@ export const NOT_ALLOWED =
 /** Over the settings the period follows and cannot change. */
 export const COMPANY_ONLY_HEADING = "Set for the whole company";
 
+/**
+ * The Weight subsections switch, said as what On means (the key's own heading says the setting's name, so
+ * repeating it would say it twice), and what each state reads as to somebody who may not change it.
+ */
+export const WEIGHTED_SWITCH_LABEL = "Each subsection has its own weight";
+export const WEIGHTED_ON_TEXT = "Each subsection has its own weight.";
+export const WEIGHTED_OFF_TEXT = "Subsections count equally.";
+/** Where Use subsections is off for the company, so there is nothing to weight. */
+export const WEIGHTED_NOT_IN_USE =
+  "Use subsections is off for the company, so there is nothing to weight.";
+
 /** The one Save, and its toast. */
 export const SAVED_TITLE = "Saved for this period";
 

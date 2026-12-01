@@ -68,6 +68,10 @@ import {
   SAVED_TITLE,
   SOURCE_COMPANY,
   SOURCE_PERIOD,
+  WEIGHTED_NOT_IN_USE,
+  WEIGHTED_OFF_TEXT,
+  WEIGHTED_ON_TEXT,
+  WEIGHTED_SWITCH_LABEL,
 } from "@/lib/performance/advanced-settings-wording";
 import {
   PREVIEW_INTRO,
@@ -97,11 +101,7 @@ import {
   asTyped,
   workedOutName,
 } from "@/lib/performance/structure-wording";
-import {
-  WEIGHT_NEEDS_SUBSECTIONS,
-  WEIGHT_SUBSECTIONS_LABEL,
-  WEIGHT_SUBSECTIONS_NOTE,
-} from "@/lib/performance/subsections-wording";
+import { WEIGHT_SUBSECTIONS_NOTE } from "@/lib/performance/subsections-wording";
 import { whoIsAsked } from "@/lib/performance/who-is-asked";
 import { bpToText } from "@/lib/performance/weight-text";
 import type { useAdvancedSettings } from "@/lib/store/advanced-settings";
@@ -836,17 +836,19 @@ function KeyBody({
         return (
           <p className="text-body-sm text-ink">
             {unavailable
-              ? WEIGHT_NEEDS_SUBSECTIONS
-              : `${WEIGHT_SUBSECTIONS_LABEL}: ${on ? "on" : "off"}`}
+              ? WEIGHTED_NOT_IN_USE
+              : on
+                ? WEIGHTED_ON_TEXT
+                : WEIGHTED_OFF_TEXT}
           </p>
         );
       return (
         <div className="flex flex-col gap-2">
           <Switch
-            aria-label={WEIGHT_SUBSECTIONS_LABEL}
+            aria-label={WEIGHTED_SWITCH_LABEL}
             label={
               <span className="inline-flex items-center gap-1.5">
-                {WEIGHT_SUBSECTIONS_LABEL}
+                {WEIGHTED_SWITCH_LABEL}
                 <InfoTooltip
                   label="About weighting subsections"
                   text={WEIGHT_SUBSECTIONS_NOTE}
@@ -860,9 +862,7 @@ function KeyBody({
             }
           />
           {unavailable && (
-            <p className="text-body-sm text-muted">
-              {WEIGHT_NEEDS_SUBSECTIONS}
-            </p>
+            <p className="text-body-sm text-muted">{WEIGHTED_NOT_IN_USE}</p>
           )}
         </div>
       );
