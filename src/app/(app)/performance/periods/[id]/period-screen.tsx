@@ -342,6 +342,8 @@ export function PeriodScreen({
         nobody: result.withoutAppraiser.length,
       });
       detail.reload();
+      /* The settings are fixed from now on: what the popup reads is no longer a draft's. */
+      advanced.reload();
     } catch (error) {
       /* A refusal about this period (a blocker the server found) stays in the
          dialog in the server's words; anything else is the toast it always was. */

@@ -125,7 +125,7 @@ More screens exist but have no sidebar item, because you reach them from somethi
 | `/performance/periods/{id}/nine-box` | The calibration grid                                                                |
 | `/performance/periods/{id}/fairness` | How the scores compare across groups of people and across managers (step 25)        |
 | `/performance/history/{employeeId}`  | One person across every period                                                      |
-| `/performance/how-it-works`          | The product explaining itself, in its own words, starting with who is asked what    |
+| `/performance/how-it-works`          | The product explaining itself, in its own words, starting with how this company's score is made |
 
 ---
 
