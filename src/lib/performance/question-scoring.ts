@@ -39,7 +39,7 @@ import { MAX_CHOICES } from "@/lib/performance/question-limits";
 export const COUNTS_LABEL = "Counts towards the score";
 
 export const COUNTS_WRITTEN_OR_FILE =
-  "A written or file question cannot count towards the score. A score is never made up from words or a file.";
+  "A question answered in words or with a file cannot count towards the score, because those answers have no score.";
 
 export const COUNTS_NO_SECTION =
   "A question filed under no section cannot count towards the score. File it under a section first.";
