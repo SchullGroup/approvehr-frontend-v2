@@ -887,7 +887,7 @@ export function WorkedOutBox({
   name,
   saved,
   options,
-  labelled = true,
+  showLabel = true,
 }: {
   ctx: Ctx;
   rowRef: RowRef;
@@ -895,7 +895,7 @@ export function WorkedOutBox({
   saved: WorkedOutFrom;
   options: readonly WorkedOutFrom[];
   /** A phone has no column heading, so the picker says what it is. False where a heading already does. */
-  labelled?: boolean;
+  showLabel?: boolean;
 }) {
   const value = workedFor(ctx.draft, rowRef, saved);
   const labelled = WORKED_OUT_OPTIONS.filter((option) =>
@@ -910,7 +910,7 @@ export function WorkedOutBox({
   }
   return (
     <div className="flex flex-col gap-1">
-      {labelled && (
+      {showLabel && (
         <span aria-hidden="true" className="text-meta text-muted sm:hidden">
           {WORKED_OUT_LABEL}
         </span>

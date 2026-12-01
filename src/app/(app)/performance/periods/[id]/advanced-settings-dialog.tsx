@@ -909,7 +909,7 @@ function KeyBody({
             name={row.label}
             saved={row.workedOutFrom}
             options={row.options}
-            labelled={false}
+            showLabel={false}
           />
         </div>
       );
@@ -976,7 +976,7 @@ function KeyBody({
             name={sub.name}
             saved={sub.workedOutFrom}
             options={WORKED_OUT_OPTIONS.map((option) => option.value)}
-            labelled={false}
+            showLabel={false}
           />
         </div>
       );
