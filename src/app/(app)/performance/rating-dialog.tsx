@@ -205,7 +205,11 @@ function RecordLevelForm({
   /* The server's own sentence when it refuses this person on this competency, such as a
      managers-only one for somebody who leads nobody. Shown where the choice is made, as it
      came, and dropped the moment the person or the competency changes: it was about that pair. */
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{
+    text: string;
+    /** A refusal about this pair is an alert; a conflict (the review form, a closed period) is a status. */
+    alert: boolean;
+  } | null>(null);
   const [nudged, setNudged] = useState(false);
 
   /**
@@ -367,7 +371,7 @@ function RecordLevelForm({
       }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 422) {
-        setRefused(caught.message);
+        setRefused({ text: caught.message, alert: true });
         return;
       }
       /* A 409 is a wait for the person's self review only where the server says so in those words.
@@ -375,7 +379,7 @@ function RecordLevelForm({
          form of this period (decision 6) or the period being closed, and is shown as one. */
       if (caught instanceof ApiError && caught.status === 409) {
         if (SELF_REVIEW_WAIT.test(caught.message)) setWaiting(caught.message);
-        else setRefused(caught.message);
+        else setRefused({ text: caught.message, alert: false });
         return;
       }
       throw caught;
@@ -526,8 +530,11 @@ function RecordLevelForm({
         {/* Only an answered, empty list says there is nothing to rate: while it
             is still being read, or when it failed, the picker is just not ready. */}
         {refused && (
-          <p role="alert" className="-mt-2 text-body-sm text-danger-text">
-            {refused}
+          <p
+            role={refused.alert ? "alert" : "status"}
+            className="-mt-2 text-body-sm text-danger-text"
+          >
+            {refused.text}
           </p>
         )}
         {!framework.loading &&

@@ -383,6 +383,9 @@ describe("what the server refuses", () => {
     await userEvent.click(screen.getByRole("radio", { name: /^Rating 4,/ }));
     await save();
     expect(await screen.findByText(words)).toBeVisible();
+    /* A conflict, not a refusal about this pair: a status, never the alert a 422 is. */
+    expect(screen.getByText(words)).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/Waiting for their self review/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Nudge" })).toBeNull();
     expect(screen.getByRole("radio", { name: /^Rating 4,/ })).toBeChecked();
