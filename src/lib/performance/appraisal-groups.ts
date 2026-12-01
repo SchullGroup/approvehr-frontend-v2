@@ -45,12 +45,14 @@ export type AppraisalSection<T> = {
  * - an item the server did not place under any appraisal (so nothing is guessed).
  *
  * An item's own `appraisal`, when it carries one, decides; otherwise the group
- * that names its part in `components` does.
+ * that names its part in `components` does. An item that is not one of the old
+ * parts (a section listed by its own name) has no part to be named by, so only
+ * its own `appraisal` can place it.
  */
 export function groupByAppraisal<T>(
   items: readonly T[],
   options: {
-    componentOf: (item: T) => ScoreComponent;
+    componentOf: (item: T) => ScoreComponent | undefined;
     appraisalOf?: (item: T) => AppraisalKey | undefined;
     groups: readonly ApiAppraisalGroup[] | undefined | null;
   },
@@ -61,9 +63,12 @@ export function groupByAppraisal<T>(
   const placed: { item: T; appraisal: AppraisalKey }[] = [];
   for (const item of items) {
     const own = options.appraisalOf?.(item);
-    const named = groups.find((group) =>
-      group.components.includes(options.componentOf(item)),
-    )?.appraisal;
+    const component = options.componentOf(item);
+    const named =
+      component === undefined
+        ? undefined
+        : groups.find((group) => group.components.includes(component))
+            ?.appraisal;
     const appraisal = own ?? named;
     if (appraisal === undefined) return null;
     if (!groups.some((group) => group.appraisal === appraisal)) return null;

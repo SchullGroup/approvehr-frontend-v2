@@ -11,6 +11,7 @@ import {
   weightLabel,
   type ApiAppraisalGroup,
   type ApiComponentScore,
+  type ApiSectionPartScore,
   type AppraisalKey,
   type ScoreComponent,
 } from "@/lib/api/performance";
@@ -43,6 +44,15 @@ import { cn } from "@/lib/cn";
  *
  * A score with no part that has anything recorded draws nothing at all.
  *
+ * ## A section listed by its own name
+ *
+ * The parts are the old seven. A section filed under none of them (every section a
+ * company makes, now that nothing files a section under a part) has no part to be
+ * listed as, so the API lists it by its own name (`sectionParts`) and it is a row
+ * here like any other, under the appraisal the API says it sits under. Without it
+ * the rows under Manager appraisal added up to less than its heading said, or to
+ * nothing. An API that sends none draws none: absent is not "no such sections".
+ *
  * ## Where the figures come from
  *
  * Every figure is the API's. This changes a part's score from basis points to
@@ -53,7 +63,10 @@ import { cn } from "@/lib/cn";
  */
 
 export type ScorePartRow = {
-  component: ScoreComponent;
+  /** What tells one row from another: the part, or the section for one listed by its own name. */
+  key: string;
+  /** The old part it is. Absent for a section listed by its own name. */
+  component?: ScoreComponent;
   /** The appraisal the server placed the part under. Absent from an older API. */
   appraisal?: AppraisalKey;
   label: string;
@@ -71,7 +84,12 @@ export type ScorePartRow = {
  */
 export function scorePartsOf(
   components: readonly ApiComponentScore[],
-  options: { projects: boolean; notes?: readonly (string | null | false)[] },
+  options: {
+    projects: boolean;
+    notes?: readonly (string | null | false)[];
+    /** The sections that read as none of the old parts, from the same score. */
+    sectionParts?: readonly ApiSectionPartScore[] | undefined;
+  },
 ): { rows: ScorePartRow[]; lines: string[] } {
   const visible = visibleComponents([...components], {
     projects: options.projects,
@@ -83,6 +101,7 @@ export function scorePartsOf(
   for (const part of visible) {
     if (part.included && part.scoreBp !== null) {
       rows.push({
+        key: part.component,
         component: part.component,
         ...(part.appraisal ? { appraisal: part.appraisal } : {}),
         label: part.label,
@@ -98,8 +117,27 @@ export function scorePartsOf(
     }
   }
 
+  /* After the old parts, in the API's order, and held to the same two rules: a row only for one that
+     counted and has a figure, and the API's reason for one that held a weight and did not count. */
+  const sectionParts = options.sectionParts ?? [];
+  for (const part of sectionParts) {
+    if (part.included && part.scoreBp !== null) {
+      rows.push({
+        key: `section:${part.sectionId}`,
+        appraisal: part.appraisal,
+        label: part.label,
+        scoreBp: part.scoreBp,
+        effectiveWeightBp: part.effectiveWeightBp,
+      });
+      const note = setAtNote(part);
+      if (note) setAt.push(`${part.label}: ${note}`);
+    } else if (part.weightBp > 0 && part.excludedNote) {
+      reasons.push(`${part.label}: ${part.excludedNote}`);
+    }
+  }
+
   const lines = [
-    leftOutNote(leftOutLabels(components)),
+    leftOutNote(leftOutLabels([...components, ...sectionParts])),
     ...reasons,
     ...setAt,
     ...(options.notes ?? []),
@@ -114,12 +152,15 @@ export const partScoreWords = (scoreBp: number): string =>
 
 export function ScoreParts({
   components,
+  sectionParts,
   appraisals,
   notes,
   total,
   className,
 }: {
   components: readonly ApiComponentScore[];
+  /** The sections that read as none of the old parts, from the same score. Absent draws none. */
+  sectionParts?: readonly ApiSectionPartScore[] | undefined;
   /**
    * The three appraisals the server read the score as, with the share of the
    * score each carried. With them the parts are listed under Results, Manager
@@ -142,11 +183,12 @@ export function ScoreParts({
   const { rows, lines } = scorePartsOf(components, {
     projects: projects.enabled,
     ...(notes ? { notes } : {}),
+    sectionParts,
   });
   if (rows.length === 0) return null;
 
   const row = (part: ScorePartRow) => (
-    <li key={part.component}>
+    <li key={part.key}>
       <ProgressMeter
         size="sm"
         label={part.label}

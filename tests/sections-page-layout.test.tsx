@@ -6,38 +6,20 @@ import type { ApiCompetency, ApiSection } from "@/lib/api/performance";
 
 /**
  * The Sections page as a person reads it: a card for each section, what it is worth in words, its settings in
- * the open and its competencies under them, and a page with nothing on it that starts them off.
+ * the open and its competencies under them, and a page with nothing on it that says how to begin. A section's
+ * place in the score is not on its card: the Counts towards setting is gone, and its weight is set under Parts
+ * of the score.
  */
 
 let sections: ApiSection[];
 let competencies: ApiCompetency[];
 let editable = true;
 let canManage = true;
-/* True while the company's parts are still on their way. */
-let partsLoading = false;
 let createSection: Mock<(...args: unknown[]) => Promise<unknown>>;
 let createCompetency: Mock<(...args: unknown[]) => Promise<unknown>>;
-
-const part = (component: string, label: string, isPart = true) => ({
-  component,
-  label,
-  weightBp: isPart ? 3000 : 0,
-  isPart,
-});
-let parts = [
-  part("OBJECTIVES", "Delivery", false),
-  part("CORE_COMPETENCY", "Core competencies"),
-  part("BEHAVIOURAL_COMPETENCY", "Behavioural competencies"),
-  part("LEADERSHIP", "Leadership"),
-];
+let updateSection: Mock<(...args: unknown[]) => Promise<unknown>>;
 
 vi.mock("@/lib/store/performance", () => ({
-  useScoringWeights: () => ({
-    weights: partsLoading
-      ? null
-      : { source: "saved", rows: parts, totalBp: 10000 },
-    loading: partsLoading,
-  }),
   useSections: () => ({ sections, loading: false, reload: vi.fn() }),
   useFramework: () => ({
     competencies,
@@ -51,7 +33,7 @@ vi.mock("@/lib/store/performance", () => ({
     editable,
     createSection: (...args: unknown[]) => createSection(...args),
     createCompetency: (...args: unknown[]) => createCompetency(...args),
-    updateSection: vi.fn().mockResolvedValue({}),
+    updateSection: (...args: unknown[]) => updateSection(...args),
     deleteSection: vi.fn(),
     updateCompetency: vi.fn().mockResolvedValue({}),
     archiveCompetency: vi.fn(),
@@ -101,13 +83,6 @@ const cardOf = (name: string) =>
 beforeEach(() => {
   editable = true;
   canManage = true;
-  partsLoading = false;
-  parts = [
-    part("OBJECTIVES", "Delivery", false),
-    part("CORE_COMPETENCY", "Core competencies"),
-    part("BEHAVIOURAL_COMPETENCY", "Behavioural competencies"),
-    part("LEADERSHIP", "Leadership"),
-  ];
   sections = [
     section({}),
     section({
@@ -121,6 +96,7 @@ beforeEach(() => {
   competencies = [competency({})];
   createSection = vi.fn().mockResolvedValue({});
   createCompetency = vi.fn().mockResolvedValue({});
+  updateSection = vi.fn().mockResolvedValue({});
 });
 
 describe("a card for each section", () => {
@@ -152,6 +128,17 @@ describe("a card for each section", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("draws the rename pencil at the size the other small icon buttons use, not the icon's own 24px", () => {
+    /* An icon with no size class is drawn at the library's default, 24px, which filled the 32px button
+       and stood taller than the section's name beside it. */
+    show();
+    for (const name of ["Rename Core competency", "Rename Punctuality"]) {
+      const icon = screen.getByRole("button", { name }).querySelector("svg");
+      expect(icon, name).not.toBeNull();
+      expect(Array.from(icon!.classList), name).toContain("size-4");
+    }
+  });
+
   it("counts them above the list", () => {
     show();
     expect(screen.getByText("2 sections")).toBeInTheDocument();
@@ -163,13 +150,10 @@ describe("a card for each section", () => {
     expect(screen.getByText("1 section")).toBeInTheDocument();
   });
 
-  it("has its settings in the card: what it counts towards, who is asked, and the rest", () => {
+  it("has its settings in the card: who is asked, managers only, and the rest", () => {
     sections = [section({ askedOf: ["SELF", "MANAGER"], managersOnly: false })];
     show();
     const core = within(cardOf("Core competency"));
-    expect(core.getByLabelText("Counts towards, Core competency")).toHaveValue(
-      "CORE_COMPETENCY",
-    );
     expect(
       core.getByRole("radiogroup", {
         name: "Who is asked about Core competency",
@@ -180,11 +164,75 @@ describe("a card for each section", () => {
     ).toBeInTheDocument();
   });
 
+  it("has no Counts towards: a section's place in the score is not set on its card", () => {
+    /* Filed under an old part or under none, the card is the same: nothing to choose, and no "Not scored". */
+    sections = [
+      section({ askedOf: ["SELF", "MANAGER"], managersOnly: false }),
+      section({
+        id: "s-own",
+        name: "Our values",
+        order: 1,
+        component: null,
+        weightBp: 2000,
+        askedOf: ["SELF", "MANAGER"],
+        managersOnly: false,
+      }),
+    ];
+    show();
+    for (const name of ["Core competency", "Our values"]) {
+      const card = within(cardOf(name));
+      expect(card.queryByText(/counts towards/i)).not.toBeInTheDocument();
+      expect(card.queryByRole("combobox")).not.toBeInTheDocument();
+      expect(card.queryByText("Not scored")).not.toBeInTheDocument();
+    }
+  });
+
+  it("reads a section's share from its weight alone, whatever old part it was or was not filed under", () => {
+    sections = [
+      section({
+        id: "s-own",
+        name: "Our values",
+        component: null,
+        weightBp: 2000,
+      }),
+      section({
+        id: "s-old",
+        name: "Old part, no weight",
+        order: 1,
+        component: "LEADERSHIP",
+        weightBp: null,
+      }),
+    ];
+    show();
+    expect(
+      within(cardOf("Our values")).getByText("20% of the score"),
+    ).toBeInTheDocument();
+    expect(
+      within(cardOf("Old part, no weight")).getByText("Not in the score"),
+    ).toBeInTheDocument();
+  });
+
+  it("sends only what was changed, and never a part of the score with it", async () => {
+    const user = userEvent.setup();
+    sections = [section({ askedOf: ["SELF", "MANAGER"], managersOnly: false })];
+    show();
+    await user.click(
+      within(cardOf("Core competency")).getByRole("switch", {
+        name: "Managers only, Core competency",
+      }),
+    );
+    await waitFor(() => expect(updateSection).toHaveBeenCalledTimes(1));
+    expect(updateSection.mock.calls[0]).toStrictEqual([
+      "s-core",
+      { managersOnly: true },
+    ]);
+  });
+
   it("labels each setting in words beside its control", () => {
     sections = [section({ askedOf: ["SELF", "MANAGER"], managersOnly: false })];
     show();
     const core = within(cardOf("Core competency"));
-    for (const label of ["Counts towards", "Who is asked", "Managers only"]) {
+    for (const label of ["Who is asked", "Managers only"]) {
       expect(core.getAllByText(label).length).toBeGreaterThan(0);
     }
   });
@@ -193,11 +241,8 @@ describe("a card for each section", () => {
     sections = [section({ askedOf: ["SELF", "MANAGER"], managersOnly: false })];
     show();
     const core = within(cardOf("Core competency"));
-    /* Label in name (WCAG 2.5.3): somebody who says what they read ("Counts towards") reaches the control, and
+    /* Label in name (WCAG 2.5.3): somebody who says what they read ("Managers only") reaches the control, and
        there is one of each on every card, so the name goes on to say which card. */
-    expect(
-      core.getByRole("combobox", { name: /^Counts towards, Core competency$/ }),
-    ).toBeInTheDocument();
     expect(
       core.getByRole("radiogroup", {
         name: /^Who is asked about Core competency$/,
@@ -275,45 +320,24 @@ describe("a page with no sections", () => {
     competencies = [];
   });
 
-  it("says so, and what a section is for", () => {
+  it("says so, what a section is for, and where its weight is set", () => {
     show();
     expect(screen.getByText("No sections yet")).toBeInTheDocument();
     expect(
-      screen.getByText(/groups questions on the review form/),
+      screen.getByText(
+        "A section groups the questions on a review form. Add one, then give it a weight under Parts of the score.",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("offers one button for each part of the score a section can feed, named as the company names it", () => {
+  it("offers one button, Add a section, and no part of the score to start from", () => {
     show();
-    for (const label of [
-      "Core competencies",
-      "Behavioural competencies",
-      "Leadership",
-    ]) {
-      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
-    }
-    /* Delivery is scored from objectives, so no section can feed it. */
-    expect(
-      screen.queryByRole("button", { name: "Delivery" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("adds that section at once, filed under the part, when a button is pressed", async () => {
-    const user = userEvent.setup();
-    show();
-    await user.click(
-      screen.getByRole("button", { name: "Behavioural competencies" }),
-    );
-    await waitFor(() =>
-      expect(createSection).toHaveBeenCalledWith({
-        name: "Behavioural competencies",
-        component: "BEHAVIOURAL_COMPETENCY",
-        order: 0,
-      }),
+    expect(screen.getAllByRole("button").map((one) => one.textContent)).toEqual(
+      ["Add a section"],
     );
   });
 
-  it("still lets somebody add one of their own", async () => {
+  it("opens the dialog from it", async () => {
     const user = userEvent.setup();
     show();
     await user.click(screen.getByRole("button", { name: "Add a section" }));
@@ -322,58 +346,26 @@ describe("a page with no sections", () => {
     ).toBeInTheDocument();
   });
 
+  it("adds the first section with a name and its place, and nothing that files it under a part", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Add a section" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a section" });
+    await user.type(within(dialog).getByLabelText("Name"), "Core values");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add section" }),
+    );
+    await waitFor(() => expect(createSection).toHaveBeenCalledTimes(1));
+    expect(createSection.mock.calls[0]).toStrictEqual([
+      { name: "Core values", order: 0 },
+    ]);
+  });
+
   it("offers no button to somebody who may not change it", () => {
     canManage = false;
     show();
     expect(screen.getByText("No sections yet")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Add a section" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Core competencies" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("waits for the company's parts before it is drawn, so its starters are not added a moment later", () => {
-    partsLoading = true;
-    show();
-    expect(screen.getByText("Loading the framework")).toBeInTheDocument();
-    expect(screen.queryByText("No sections yet")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Add a section" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not wait for the parts when there are sections to draw: a card does not need them", () => {
-    partsLoading = true;
-    sections = [section({})];
-    show();
-    expect(screen.queryByText("Loading the framework")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Core competency" }),
-    ).toBeInTheDocument();
-  });
-
-  it("offers only Add a section when the company has no part a section can feed", () => {
-    parts = [part("OBJECTIVES", "Delivery", false)];
-    show();
-    expect(
-      screen.getByRole("button", { name: "Add a section" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Leadership" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows the server's sentence when an added section is refused, and offers the buttons again", async () => {
-    const user = userEvent.setup();
-    createSection = vi.fn().mockRejectedValue(new Error("No."));
-    show();
-    await user.click(screen.getByRole("button", { name: "Leadership" }));
-    expect(
-      await screen.findByText("That did not go through"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Leadership" })).toBeEnabled();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
 
@@ -402,11 +394,10 @@ describe("the list's header", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Add section" }),
     );
-    await waitFor(() =>
-      expect(createSection).toHaveBeenCalledWith({
-        name: "Our values",
-        order: 2,
-      }),
-    );
+    await waitFor(() => expect(createSection).toHaveBeenCalledTimes(1));
+    /* The whole body, key for key: a name and a place, and no part of the score. */
+    expect(createSection.mock.calls[0]).toStrictEqual([
+      { name: "Our values", order: 2 },
+    ]);
   });
 });
