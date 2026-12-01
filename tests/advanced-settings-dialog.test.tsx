@@ -717,6 +717,37 @@ describe("what the server says about the period as it stands", () => {
     expect(screen.getByText(WARNING)).toBeInTheDocument();
   });
 
+  it("does not say what Start would say a second time where the problem it comes from is already drawn", () => {
+    const SAID =
+      "Manager appraisal is 40% of the score and nothing counts towards it.";
+    const TAIL = " Add a question that counts, or set its weight to 0%.";
+    mount(
+      wireRead({
+        problems: [
+          {
+            code: "NOTHING_COUNTS",
+            severity: "WARNING",
+            message: SAID,
+            appraisal: "MANAGER",
+          },
+        ],
+        startRefusal: SAID + TAIL,
+      }),
+    );
+    expect(screen.getAllByText(SAID)).toHaveLength(1);
+    expect(screen.queryByText(SAID + TAIL)).toBeNull();
+  });
+
+  it("reads Total without 'as typed' until something in the set has been typed over", async () => {
+    const user = userEvent.setup();
+    mount(wireRead());
+    const row = heading(MANAGER_KEY).closest("li") as HTMLElement;
+    expect(within(row).getByText("Total 100%")).toBeInTheDocument();
+    await user.clear(box(RESULTS_BOX));
+    await user.type(box(RESULTS_BOX), "30");
+    expect(within(row).getByText("Total 90% as typed")).toBeInTheDocument();
+  });
+
   it("draws no preview where the server sent none", () => {
     mount(wireRead({ preview: null }));
     expect(

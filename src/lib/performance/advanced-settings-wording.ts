@@ -19,6 +19,9 @@ export const SOURCE_PERIOD = "Changed for this period";
 /** The reset: one setting goes back to following the company. */
 export const RESET_LABEL = "Use the company setting";
 
+/** The toast title after a reset; its detail is the setting's own name, as the server gives it. */
+export const RESET_DONE = "Using the company setting";
+
 /** A key whose value is being typed over, until it is saved. */
 export const NOT_SAVED_YET = "Not saved yet";
 

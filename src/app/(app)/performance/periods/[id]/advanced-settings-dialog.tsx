@@ -64,6 +64,7 @@ import {
   NOT_ALLOWED,
   NOT_SAVED_YET,
   OLD_MATHS_TITLE,
+  RESET_DONE,
   RESET_LABEL,
   SAVED_TITLE,
   SOURCE_COMPANY,
@@ -263,9 +264,16 @@ function AdvancedSettingsForm({
       }).problems;
     return dirty ? [] : structure.problems;
   }, [structure, dirty, answer]);
-  const startRefusal = dirty
+  const sayStart = dirty
     ? (answer?.startRefusal ?? null)
     : (read?.startRefusal ?? null);
+  /* What Start would say is usually a problem's sentence with a tail. Where that problem is already
+     drawn (beside its row or beside Save) it is not said a second time. */
+  const startRefusal =
+    sayStart !== null &&
+    said.some((problem) => sayStart.includes(problem.sentence))
+      ? null
+      : sayStart;
 
   const byRow = useMemo(() => {
     const map = new Map<string, StructureProblem[]>();
@@ -372,7 +380,8 @@ function AdvancedSettingsForm({
       });
       toast.push({
         tone: "success",
-        title: `${info.label}: ${RESET_LABEL.toLowerCase()}`,
+        title: RESET_DONE,
+        detail: info.label,
       });
     } catch (caught) {
       setSaveError(actionMessage(caught, "the change"));
@@ -755,7 +764,7 @@ function KeyBlock({
   return (
     <li className="flex flex-col gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h4 className="min-w-0 flex-1 basis-56 text-body-sm font-semibold text-ink">
+        <h4 className="min-w-0 flex-1 basis-80 text-body-sm font-semibold text-ink">
           {info.label}
         </h4>
         {source && (
@@ -800,7 +809,7 @@ function KeyBlock({
 }
 
 const ROW_GRID =
-  "grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_8.5rem] sm:items-start";
+  "grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_8.5rem] sm:items-center";
 /* A worked out from choice has no name of its own: the key's heading above it is the name. */
 const CHOICE_WIDTH = "w-full sm:w-48";
 
@@ -998,6 +1007,8 @@ function WeightSet({
   sectionName: string | null;
 }) {
   const sum = typedSumOf(ctx.draft, rows);
+  /* "As typed" only once something in the set has been typed over. */
+  const typed = rows.some((row) => rowKey(row.ref) in ctx.draft.text);
   /* Whole percents, the remainder to the first: what "Split evenly" puts in the boxes. */
   const splittable =
     kind.kind === "subsections" && ctx.editable
@@ -1033,7 +1044,9 @@ function WeightSet({
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="tabular text-meta text-muted">
-          {sum === null ? null : `Total ${asTyped(sum) ?? weightLabel(sum)}`}
+          {sum === null
+            ? null
+            : `Total ${typed ? (asTyped(sum) ?? weightLabel(sum)) : weightLabel(sum)}`}
         </p>
         {splittable.length > 0 && (
           <Button
