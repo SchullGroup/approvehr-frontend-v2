@@ -12,6 +12,8 @@ import type { ApiQuestion } from "@/lib/api/performance";
  */
 
 const state = vi.hoisted(() => ({
+  nothingCounts: new Map<string, string[]>(),
+  canManage: true,
   push: vi.fn(),
   replace: vi.fn(),
   questions: [] as unknown[],
@@ -23,6 +25,9 @@ const state = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: state.push, replace: state.replace }),
+}));
+vi.mock("@/lib/permissions", () => ({
+  useCan: () => state.canManage,
 }));
 vi.mock("@/lib/store/features", () => ({
   useShowsSubsections: () => false,
@@ -39,6 +44,11 @@ vi.mock("@/lib/store/performance", () => ({
     reload: state.reload,
   }),
   useFramework: () => ({ competencies: [] }),
+  useNothingCounts: (
+    _cycleId: string,
+    enabled: boolean,
+  ): ReadonlyMap<string, readonly string[]> =>
+    enabled ? state.nothingCounts : new Map(),
   useSections: () => ({
     loading: false,
     sections: [
@@ -90,12 +100,14 @@ const write = (user: User, text: string) =>
 const chooseAnswer = (user: User, value: string) =>
   user.selectOptions(screen.getByLabelText("Answer type"), value);
 const counts = () =>
-  screen.queryByRole("checkbox", { name: /Counts towards the score/ });
+  screen.queryByRole("switch", { name: /Counts towards the score/ });
 
 const WRITTEN =
   "A question answered in words or with a file cannot count towards the score, because those answers have no score.";
 
 beforeEach(() => {
+  state.nothingCounts = new Map();
+  state.canManage = true;
   state.questions = [];
   state.addQuestion = vi.fn().mockResolvedValue({});
   state.updateQuestion = vi.fn().mockResolvedValue({});
@@ -114,14 +126,14 @@ describe("where the box is offered", () => {
     expect(counts()).toBeNull();
   });
 
-  it("is a box to tick for a rating filed under a section", async () => {
+  it("is a switch that starts on for a rating filed under a section", async () => {
     const user = userEvent.setup();
     render(<QuestionsWizard cycleId="c1" />);
     await toCorePage(user);
     await openForm(user);
     await chooseAnswer(user, "RATING");
     expect(counts()).toBeEnabled();
-    expect(counts()).not.toBeChecked();
+    expect(counts()).toBeChecked();
   });
 
   it("is shut for a written answer, with the API's reason beside it", async () => {
@@ -163,7 +175,6 @@ describe("a rating or a yes or no that counts", () => {
     await openForm(user);
     await write(user, "How was the quality of the work?");
     await chooseAnswer(user, "RATING");
-    await user.click(counts()!);
     await user.click(screen.getByRole("button", { name: "Add question" }));
     expect(state.addQuestion).toHaveBeenCalledWith(
       "c1",
@@ -178,19 +189,7 @@ describe("a rating or a yes or no that counts", () => {
     expect(body).not.toHaveProperty("options");
   });
 
-  it("sends no flag at all when the box is not ticked", async () => {
-    const user = userEvent.setup();
-    render(<QuestionsWizard cycleId="c1" />);
-    await toCorePage(user);
-    await openForm(user);
-    await write(user, "How was the quality of the work?");
-    await chooseAnswer(user, "RATING");
-    await user.click(screen.getByRole("button", { name: "Add question" }));
-    const body = state.addQuestion.mock.calls[0]![1] as Record<string, unknown>;
-    expect(body).not.toHaveProperty("countsTowardsScore");
-  });
-
-  it("forgets the tick when the answer becomes words, and sends nothing for it", async () => {
+  it("sends no flag at all when the switch is turned off", async () => {
     const user = userEvent.setup();
     render(<QuestionsWizard cycleId="c1" />);
     await toCorePage(user);
@@ -198,6 +197,19 @@ describe("a rating or a yes or no that counts", () => {
     await write(user, "How was the quality of the work?");
     await chooseAnswer(user, "RATING");
     await user.click(counts()!);
+    expect(counts()).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    const body = state.addQuestion.mock.calls[0]![1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty("countsTowardsScore");
+  });
+
+  it("forgets the default when the answer becomes words, and sends nothing for it", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await toCorePage(user);
+    await openForm(user);
+    await write(user, "How was the quality of the work?");
+    await chooseAnswer(user, "RATING");
     await chooseAnswer(user, "TEXT");
     expect(counts()).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Add question" }));
@@ -256,7 +268,6 @@ describe("a pick question", () => {
     await toCorePage(user);
     await openForm(user);
     await chooseAnswer(user, "CHOICE");
-    await user.click(counts()!);
     expect(
       screen.getByLabelText("Score for choice 1, as a percentage"),
     ).toBeInTheDocument();
@@ -272,7 +283,6 @@ describe("a pick question", () => {
     await openForm(user);
     await write(user, "How often did they ask for help?");
     await chooseAnswer(user, "CHOICE");
-    await user.click(counts()!);
     await fill(user, ["Rarely", "Often"], ["100", "33.33"]);
     await user.click(screen.getByRole("button", { name: "Add question" }));
     const body = state.addQuestion.mock.calls[0]![1] as Record<string, unknown>;
@@ -291,7 +301,6 @@ describe("a pick question", () => {
     await openForm(user);
     await write(user, "How often did they ask for help?");
     await chooseAnswer(user, "CHOICE");
-    await user.click(counts()!);
     await fill(user, ["Rarely", "Often"], ["150", ""]);
     await user.click(screen.getByRole("button", { name: "Add question" }));
     expect(state.addQuestion).not.toHaveBeenCalled();
@@ -309,7 +318,6 @@ describe("a pick question", () => {
     await openForm(user);
     await write(user, "How often did they ask for help?");
     await chooseAnswer(user, "CHOICE");
-    await user.click(counts()!);
     await fill(user, ["Often", "often"], ["50", "60"]);
     await user.click(screen.getByRole("button", { name: "Add question" }));
     expect(state.addQuestion).not.toHaveBeenCalled();
@@ -327,7 +335,6 @@ describe("a pick question", () => {
     await openForm(user);
     await write(user, "How often did they ask for help?");
     await chooseAnswer(user, "CHOICE");
-    await user.click(counts()!);
     await user.click(screen.getByRole("button", { name: "Add question" }));
     expect(state.addQuestion).not.toHaveBeenCalled();
     expect(
@@ -484,5 +491,76 @@ describe("changing a question that is already there", () => {
     >;
     expect(body["countsTowardsScore"]).toBe(false);
     expect(body["sectionId"]).toBeNull();
+  });
+});
+
+describe("a section with a weight and nothing counting towards it", () => {
+  const SERVER =
+    "Core competencies has a weight under Manager appraisal and nothing counts towards it, so it is left out of the score and the other sections share its weight.";
+  const WAY_OUT =
+    "Switch on Counts towards the score for one of its questions to bring it back.";
+
+  const written = () =>
+    q({
+      id: "How did the work go?",
+      sectionId: "s-core",
+      kind: "TEXT",
+      askedOf: ["SELF", "MANAGER"],
+    });
+
+  it("is said on the section's own page, in the server's words, with the way out", async () => {
+    const user = userEvent.setup();
+    state.questions = [written()];
+    state.nothingCounts = new Map([["s-core", [SERVER]]]);
+    render(<QuestionsWizard cycleId="c1" />);
+    await toCorePage(user);
+    expect(screen.getByText(new RegExp(SERVER))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(WAY_OUT))).toBeInTheDocument();
+  });
+
+  it("is said once for each appraisal that lists the section, each on its own line, then the way out", async () => {
+    const user = userEvent.setup();
+    const self = SERVER.replace("Manager appraisal", "Self appraisal");
+    state.questions = [written()];
+    state.nothingCounts = new Map([["s-core", [SERVER, self]]]);
+    render(<QuestionsWizard cycleId="c1" />);
+    await toCorePage(user);
+    const spans = [
+      screen.getByText(SERVER),
+      screen.getByText(self),
+      screen.getByText(WAY_OUT),
+    ];
+    expect(spans.map((one) => one.tagName)).toEqual(["SPAN", "SPAN", "SPAN"]);
+    expect(new Set(spans.map((one) => one.parentElement)).size).toBe(1);
+  });
+
+  it("says nothing for a section with no question yet: somebody about to write one", async () => {
+    const user = userEvent.setup();
+    state.nothingCounts = new Map([["s-core", [SERVER]]]);
+    render(<QuestionsWizard cycleId="c1" />);
+    await toCorePage(user);
+    expect(screen.queryByText(new RegExp(WAY_OUT))).toBeNull();
+  });
+
+  it("says nothing on the general page, which is never scored", async () => {
+    state.nothingCounts = new Map([["s-core", [SERVER]]]);
+    render(<QuestionsWizard cycleId="c1" />);
+    expect(screen.queryByText(new RegExp(WAY_OUT))).toBeNull();
+  });
+
+  it("says nothing where the server has nothing to say", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await toCorePage(user);
+    expect(screen.queryByText(new RegExp(WAY_OUT))).toBeNull();
+  });
+
+  it("says nothing to somebody who may not read the preview", async () => {
+    const user = userEvent.setup();
+    state.canManage = false;
+    state.nothingCounts = new Map([["s-core", [SERVER]]]);
+    render(<QuestionsWizard cycleId="c1" />);
+    await toCorePage(user);
+    expect(screen.queryByText(new RegExp(WAY_OUT))).toBeNull();
   });
 });

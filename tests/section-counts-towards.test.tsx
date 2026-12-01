@@ -11,6 +11,10 @@ import type { ApiSection } from "@/lib/api/performance";
  * nothing in the product could set a section's component, so every section
  * invented in this dialog stayed outside the mark with a note saying it would
  * count "once weighted", and no control to weight it.
+ *
+ * The choice is on each section's card now, in the open, and asked when a section is created: it used
+ * to sit in the section's menu, where a section made with only a name counted towards nothing until
+ * somebody went looking for it.
  */
 
 const section = (over: Partial<ApiSection>): ApiSection => ({
@@ -40,6 +44,8 @@ const SETTINGS = [
   scoringRow("SELF_ASSESSMENT", "How I did", true),
 ];
 let scoringRows = SETTINGS;
+/* False while the company's parts are still on their way. */
+let weightsLoaded = true;
 
 let sections: ApiSection[];
 let createSection: Mock<(...args: unknown[]) => Promise<unknown>>;
@@ -47,8 +53,10 @@ let updateSection: Mock<(...args: unknown[]) => Promise<unknown>>;
 
 vi.mock("@/lib/store/performance", () => ({
   useScoringWeights: () => ({
-    weights: { source: "saved", rows: scoringRows, totalBp: 10000 },
-    loading: false,
+    weights: weightsLoaded
+      ? { source: "saved", rows: scoringRows, totalBp: 10000 }
+      : null,
+    loading: !weightsLoaded,
   }),
   useSections: () => ({ sections, loading: false, reload: vi.fn() }),
   useFramework: () => ({ competencies: [], loading: false, reload: vi.fn() }),
@@ -74,19 +82,13 @@ const show = () =>
     </ToastProvider>,
   );
 
-/** The select in the small dialog a section's menu opens: Counts towards. */
-const openCounts = async (name = "Company values") => {
-  await userEvent.click(
-    screen.getByRole("button", { name: `More actions for ${name}` }),
-  );
-  await userEvent.click(
-    screen.getByRole("menuitem", { name: "Counts towards" }),
-  );
-  return screen.getByLabelText(`What ${name} counts towards`);
-};
+/** The select on the section's own card: Counts towards. */
+const openCounts = async (name = "Company values") =>
+  screen.getByLabelText(`Counts towards, ${name}`);
 
 beforeEach(() => {
   scoringRows = SETTINGS;
+  weightsLoaded = true;
   sections = [section({})];
   createSection = vi.fn().mockResolvedValue({});
   updateSection = vi.fn().mockResolvedValue({});
@@ -114,14 +116,48 @@ describe("what a section counts towards", () => {
     );
   });
 
-  it("is not asked when a section is created: it starts unscored, and its row says so", async () => {
+  it("is not in the section's menu any more: it is on the card", async () => {
+    show();
+    await userEvent.click(
+      screen.getByRole("button", { name: "More actions for Company values" }),
+    );
+    expect(
+      screen.queryByRole("menuitem", { name: "Counts towards" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is asked when a section is created, and sent with the name", async () => {
     show();
     await userEvent.click(
       screen.getByRole("button", { name: "Add a section" }),
     );
-    await userEvent.type(
-      screen.getByLabelText("New section"),
-      "Our values{Enter}",
+    const dialog = screen.getByRole("dialog", { name: "Add a section" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Our values");
+    await userEvent.selectOptions(
+      within(dialog).getByLabelText("Counts towards"),
+      "BEHAVIOURAL_COMPETENCY",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Add section" }),
+    );
+    await waitFor(() =>
+      expect(createSection).toHaveBeenCalledWith({
+        name: "Our values",
+        component: "BEHAVIOURAL_COMPETENCY",
+        order: 1,
+      }),
+    );
+  });
+
+  it("sends no component when it is left at Not scored: the section starts unscored", async () => {
+    show();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add a section" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Add a section" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Our values");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Add section" }),
     );
     await waitFor(() =>
       expect(createSection).toHaveBeenCalledWith({
@@ -129,7 +165,6 @@ describe("what a section counts towards", () => {
         order: 1,
       }),
     );
-    expect(screen.queryByLabelText(/counts towards/i)).not.toBeInTheDocument();
   });
 
   it("lists the company's parts that ratings can feed, by their names in Settings, and not the ones they cannot", async () => {
@@ -149,12 +184,23 @@ describe("what a section counts towards", () => {
   it("reads Not scored for a section that feeds a source the company has no part for", async () => {
     sections = [section({ component: "LEADERSHIP", weightBp: null })];
     show();
-    expect(screen.getByText("Not scored")).toBeInTheDocument();
     const select = await openCounts();
+    /* What is selected, not only what is offered: a section filed under a part the company does not have
+       must show the one option it can have, never an empty box or the part it was filed under. */
+    expect(select).toHaveDisplayValue("Not scored");
     expect(select).toHaveValue("");
     expect(
       within(select).queryByText(/not one of your scoring parts/i),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows what it is filed under as Loading… while the parts are on their way, not as Not scored for a moment it is not", async () => {
+    weightsLoaded = false;
+    sections = [section({ component: "CORE_COMPETENCY", weightBp: 3000 })];
+    show();
+    const select = await openCounts();
+    expect(select).toHaveValue("CORE_COMPETENCY");
+    expect(select).toHaveDisplayValue("Loading…");
   });
 
   it("offers only Not scored when Settings has no part ratings can feed", async () => {

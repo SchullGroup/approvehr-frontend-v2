@@ -33,6 +33,7 @@ const state = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: state.push, replace: state.replace }),
 }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/store/features", () => ({
   useShowsSubsections: () => state.subsections,
 }));
@@ -56,6 +57,7 @@ vi.mock("@/lib/store/performance", () => ({
     error: null,
     reload: state.reload,
   }),
+  useNothingCounts: () => new Map(),
   useFramework: () => ({
     competencies: [
       {
