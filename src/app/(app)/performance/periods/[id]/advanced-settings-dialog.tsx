@@ -427,7 +427,8 @@ function AdvancedSettingsForm({
 
   const footer = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div className="mr-auto flex min-w-0 flex-col gap-1">
+      {/* Capped, so a long server sentence cannot take a phone's whole screen from the rows above it. */}
+      <div className="mr-auto flex max-h-[30dvh] min-w-0 flex-col gap-1 overflow-y-auto">
         {tab === "settings" && status && (
           <p role="status" className="text-body-sm text-muted">
             {status}
