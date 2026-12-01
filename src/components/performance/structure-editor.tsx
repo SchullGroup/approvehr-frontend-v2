@@ -56,10 +56,12 @@ import {
   SUBSECTIONS_EQUAL,
   TASKS_NOT_COUNTED,
   TEXT_NEVER_SCORED,
+  UNDER_OVERALL_RATING,
   WEIGHT_LABEL,
   WORKED_OUT_LABEL,
   WORKED_OUT_NOTE,
   WORKED_OUT_OPTIONS,
+  appraisalDecides,
   asTyped,
   weightName,
   workedOutName,
@@ -582,6 +584,19 @@ function SectionItem({
     id: section.id,
   };
   const inside = ctx.subsectionsShown && section.subsections.length > 0;
+  /* One source per level. A section worked out from its own overall rating scores nothing under it:
+     what is under it is still asked and read, and its controls are greyed with the reason. An
+     appraisal worked out from its overall rating does the same to the section's own choice. */
+  const worked = workedFor(ctx.draft, ref, section.workedOutFrom);
+  const choice = section.options.length > 1;
+  const heldByAppraisal =
+    workedFor(
+      ctx.draft,
+      { kind: "appraisal", appraisal: appraisal.appraisal },
+      appraisal.workedOutFrom,
+    ) === "OVERALL_RATING";
+  const ownRating = worked === "OVERALL_RATING";
+  const locked = ownRating;
   const insideRows = ctx.weighted
     ? section.subsections
         .filter((sub) => sub.kind !== "TEXT")
@@ -641,7 +656,18 @@ function SectionItem({
           <Marks ctx={ctx} refs={[ref]} />
         </p>
         <div>
-          {inside && <p className="text-body-sm text-muted">Its subsections</p>}
+          {choice ? (
+            <WorkedOutBox
+              ctx={ctx}
+              rowRef={ref}
+              name={section.name}
+              saved={section.workedOutFrom}
+              options={section.options}
+              disabled={heldByAppraisal}
+            />
+          ) : (
+            inside && <p className="text-body-sm text-muted">Its subsections</p>
+          )}
         </div>
         <WeightBox
           ctx={ctx}
@@ -651,6 +677,15 @@ function SectionItem({
           savedBp={section.weightBp}
         />
       </div>
+      {/* Why a control is greyed, in words beside it: the higher level first, since it decides. */}
+      {choice && heldByAppraisal && (
+        <p className="text-meta text-muted">
+          {appraisalDecides(appraisal.label)}
+        </p>
+      )}
+      {ownRating && !(choice && heldByAppraisal) && (
+        <p className="text-meta text-muted">{UNDER_OVERALL_RATING}</p>
+      )}
       <RowSentences ctx={ctx} refs={inside ? [ref] : [ref, ...subRefs]} />
       {inside && (
         <Disclosure
@@ -670,34 +705,37 @@ function SectionItem({
           }
         >
           <ul className="flex flex-col gap-3 pt-3">
-            {ctx.weighted && ctx.editable && scoredSubs.length > 0 && (
-              <li className="flex justify-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Split evenly, inside ${section.name} under ${appraisal.label}`}
-                  onClick={() =>
-                    ctx.setMany([
-                      ...scoredSubs.map((sub) => ({
-                        ref: {
-                          kind: "subsection",
-                          appraisal: appraisal.appraisal,
-                          id: sub.id,
-                          parent: section.id,
-                        } as RowRef,
-                        savedBp: sub.weightBp,
-                        text: String(shares[sub.id] ?? 0),
-                      })),
-                      /* The subsections share the whole of it, so the other questions take none:
+            {ctx.weighted &&
+              ctx.editable &&
+              !locked &&
+              scoredSubs.length > 0 && (
+                <li className="flex justify-end">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Split evenly, inside ${section.name} under ${appraisal.label}`}
+                    onClick={() =>
+                      ctx.setMany([
+                        ...scoredSubs.map((sub) => ({
+                          ref: {
+                            kind: "subsection",
+                            appraisal: appraisal.appraisal,
+                            id: sub.id,
+                            parent: section.id,
+                          } as RowRef,
+                          savedBp: sub.weightBp,
+                          text: String(shares[sub.id] ?? 0),
+                        })),
+                        /* The subsections share the whole of it, so the other questions take none:
                          left at what was typed, the section would add up to more than 100%. */
-                      { ref: otherRef, savedBp: section.otherBp, text: "0" },
-                    ])
-                  }
-                >
-                  {SPLIT_EVENLY_LABEL}
-                </Button>
-              </li>
-            )}
+                        { ref: otherRef, savedBp: section.otherBp, text: "0" },
+                      ])
+                    }
+                  >
+                    {SPLIT_EVENLY_LABEL}
+                  </Button>
+                </li>
+              )}
             {section.subsections.map((sub) => (
               <SubsectionItem
                 key={sub.id}
@@ -705,6 +743,7 @@ function SectionItem({
                 section={section}
                 sub={sub}
                 ctx={ctx}
+                locked={locked}
               />
             ))}
             <li className={GRID}>
@@ -725,6 +764,7 @@ function SectionItem({
                   name={`${OTHER_QUESTIONS_NAME} in ${section.name}`}
                   under={appraisal.label}
                   savedBp={section.otherBp}
+                  disabled={locked}
                 />
               ) : (
                 <span />
@@ -742,11 +782,14 @@ function SubsectionItem({
   section,
   sub,
   ctx,
+  locked = false,
 }: {
   appraisal: AppraisalRow;
   section: SectionRow;
   sub: SubsectionRow;
   ctx: Ctx;
+  /** The section is worked out from its overall rating, so nothing under it is scored. */
+  locked?: boolean;
 }) {
   const ref: RowRef = {
     kind: "subsection",
@@ -774,6 +817,7 @@ function SubsectionItem({
               name={sub.name}
               saved={sub.workedOutFrom}
               options={WORKED_OUT_OPTIONS.map((option) => option.value)}
+              disabled={locked}
             />
             {ctx.weighted ? (
               <WeightBox
@@ -782,6 +826,7 @@ function SubsectionItem({
                 name={sub.name}
                 under={appraisal.label}
                 savedBp={sub.weightBp}
+                disabled={locked}
               />
             ) : (
               <span />
@@ -833,12 +878,15 @@ function WeightBox({
   name,
   under,
   savedBp,
+  disabled = false,
 }: {
   ctx: Ctx;
   rowRef: RowRef;
   name: string;
   under: string | null;
   savedBp: number;
+  /** Greyed, with the reason beside the row it belongs to: kept as it is and not changed here. */
+  disabled?: boolean;
 }) {
   const key = rowKey(rowRef);
   const text = textFor(ctx.draft, rowRef, savedBp);
@@ -866,6 +914,7 @@ function WeightBox({
         suffix="%"
         aria-label={weightName(name, under)}
         aria-invalid={invalid ? true : undefined}
+        disabled={disabled}
         value={text}
         onChange={(event) =>
           ctx.typeWeight(rowRef, savedBp, event.target.value)
@@ -887,12 +936,15 @@ function WorkedOutBox({
   name,
   saved,
   options,
+  disabled = false,
 }: {
   ctx: Ctx;
   rowRef: RowRef;
   name: string;
   saved: WorkedOutFrom;
   options: readonly WorkedOutFrom[];
+  /** Greyed, with the reason beside the row it belongs to. */
+  disabled?: boolean;
 }) {
   const value = workedFor(ctx.draft, rowRef, saved);
   const labelled = WORKED_OUT_OPTIONS.filter((option) =>
@@ -913,6 +965,7 @@ function WorkedOutBox({
       <Select
         aria-label={workedOutName(name)}
         value={value}
+        disabled={disabled}
         onChange={(event) =>
           ctx.chooseWorked(rowRef, saved, event.target.value as WorkedOutFrom)
         }
