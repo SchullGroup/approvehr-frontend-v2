@@ -15097,70 +15097,77 @@ reason for the order.
   a sentence about something nobody can change.
 - **Existing unticked questions stay unticked.** The default is for questions written from now on; a draft period that already holds
   questions is not rewritten.
-
+- **The warning says the server's sentence once for each appraisal**, so a section asked of both reads it twice, which is eleven
+  lines on a phone. The sentences are the server's.
 
 ## Verified
 
-The tests for this change, 12 files and 171 tests, pass. `npm run check` exit 0 on this tree, run with `APPROVEHR_BACKEND_DIR` at
-the backend branch (`feat/competencies-off-20261201`) so the cross-repo gates compared against it and did not print `skip`.
+When this was pushed: the tests for this change, 12 files and 171 tests, passed, and `npm run check` was exit 0 on the tree, run
+with `APPROVEHR_BACKEND_DIR` at the backend branch (`feat/competencies-off-20261201`) so the cross-repo gates compared against it
+and did not print `skip`.
+
+**Deliberate breaks, after the push.** Thirty-five on the pushed tree (one exact replacement in one source file, the named tests
+run, the file restored, the tree checked clean after each). They found three conditions no test pinned, and the code was right in
+all three: a read that fails after a good one drops the answer it held (`useNothingCounts`), and the scoring preview is asked for
+only by somebody who may manage settings and only while the period is a draft. A fourth, the Use subsections card telling its
+screen that it changed, was pinned only through another file's test. One existing test had passed for the wrong reason: its page
+had no question, so nothing was drawn for anybody, whoever was looking. The follow-up adds a test for each, and one for the
+preview not being asked for while the questions are still on their way: the 12 files are now 186 tests, and ten more breaks on the
+follow-up were each caught by the test written for it.
+
+**In a browser, after the merge:** a production build of the merged tree against the merged backend on a real Postgres, as the
+administrator and an employee. Five steps and 45 checks, none failed: the switch asks before it is turned off and says what off
+means; the note on Competency ratings; **Counts towards the score** starting on for a new question; the warning on a section's
+own Add questions page, which appears once the section has a question and goes when one counts; and a phone at 375px. No
+console error, page error or 4xx/5xx, only cancelled route prefetches.
+
+The walk found two layout defects, fixed in the follow-up and seen fixed in a browser: on a phone a question's row on
+**Add questions** squeezed its words into a column about 90px wide beside four controls (the controls sit under the words below
+`sm` now), and the rename pencil drew at the icon's own 24px (it is 16px, as the other small icon buttons are).
 
 ## Not exercised
 
-When this was pushed: a browser walk of this tree against the backend branch, and deliberate breaks of its tests (one exact
-replacement in one source file, a test failing, the file restored). Both were started straight after the push, and this section is
-rewritten with what they showed. Also not exercised: demo mode in a browser (nothing here has a demo path: the card and the
-dialogs need the API), iOS Safari or any real device, and the QA site.
+Demo mode in a browser (nothing here has a demo path: the card and the dialogs need the API), iOS Safari or any real device, and
+the QA site.
 
 ---
 
-# The Sections page is a card for each section, and a page with none can start from the company's own parts
+# The Sections page is a card for each section
 
 The owner, on 1 December 2026, with a screenshot of **Settings, Appraisal scoring, Sections**: _"can we make a better UI/UX for
 this page please"_. The page was the editor of **Edit competencies** laid out as a strip of controls under each section name:
 **Who is asked**, **Managers only** and **Departments** side by side with nothing to say which was which, the share of the score
-as a bare percentage with no noun, the question that matters most (**Counts towards**, which part of the score a section feeds)
-in a menu and a dialog nobody opens until the score is already wrong, and the two company switches loose above it. Web only. **It changes no rule and no wire shape**: every control still writes what it wrote. This branch is
-stacked on `feat/competencies-off-web-20261201` (the Use subsections switch becoming real); merge that first.
+as a bare percentage with no noun, and the two company switches loose above it. Web only, and it changed no rule and no wire
+shape. Later the same day the **Counts towards** setting this page had put on every card was dropped altogether; the next entry
+says why and what replaced it, and this one describes the page as it is now.
 
-## What changed
+## What it is
 
 | Where | What |
 | ----- | ---- |
-| Settings, **Appraisal scoring**, **Sections** (`settings/performance/sections-panel.tsx`) | The two company switches, **Use subsections** and **Weight subsections**, sit in one card, each with one line under it saying what it means right now (`subsectionsInUseState`, `weightSubsectionsState`). The separate paragraph under Weight subsections is gone: while Use subsections is off its line says why it is greyed. Then the editor. |
-| The editor (`performance/framework-editor.tsx`, also the body of the **Edit competencies** dialog) | A card for each section. Its name (the pencil renames it), its share of the whole score in words (**30% of the score**) or **Not in the score** with the reason behind an info mark, and the menu (Move up, Move down, Remove). Under it, on a tinted band, its settings as a label and its control on one row: **Counts towards** (a select, where it was a menu item that opened a dialog), **Who is asked**, **Managers only**, **Departments**. Under that, its competencies, counted only when there are some, **None yet.** when there are none, and **Add a competency**, which opens a name field in the list so the next can follow it. Competencies filed under no section are a card of their own that says what that means. |
-| **Add a section** (`components/performance/add-section-dialog.tsx`) | A dialog and not a name typed into the list: the name, and what it counts towards, asked together. Chips under **Start from a part of the score** fill the form and send nothing. A refusal is the server's sentence under the name with what was typed; the dialog cannot be closed while the request is out. |
-| A page with no sections | **No sections yet**, what a section is for, and one button for each part of the score a section can feed that no section feeds yet, named as the company names it. A starter creates the section at once, filed under the part. **Add a section** stays beside them. |
-| `lib/performance/section-sources.ts`, `components/performance/counts-towards.tsx` | Which parts a section can feed, written once (`sectionSourcesOf`, `suggestedSections`, `scoreShareWords`) and read by the dialog, the starters and every card's select. |
+| Settings, **Appraisal scoring**, **Sections** (`settings/performance/sections-panel.tsx`) | The two company switches, **Use subsections** and **Weight subsections**, sit in one card, each with one line under it saying what it means right now (`subsectionsInUseState`, `weightSubsectionsState`). While Use subsections is off the line under Weight subsections says why it is greyed. Then the editor. |
+| The editor (`performance/framework-editor.tsx`, also the body of the **Edit competencies** dialog) | A card for each section. Its name (the pencil renames it), its share of the whole score in words (**30% of the score**) or **Not in the score** with the reason behind an info mark, and the menu (Move up, Move down, Remove). Under it, on a tinted band, its settings as a label and its control on one row: **Who is asked**, **Managers only**, **Departments**. Under that, its competencies, counted only when there are some, **None yet.** when there are none, and **Add a competency**, which opens a name field in the list so the next can follow it. Competencies filed under no section are a card of their own that says what that means. |
+| **Add a section** (`components/performance/add-section-dialog.tsx`) | A dialog that asks for the name and nothing else, and says in one sentence that the section starts outside the score and where its weight is set. A refusal is the server's sentence under the name with what was typed; the dialog cannot be closed while the request is out, and it is a new form each time it opens. |
+| A page with no sections | **No sections yet**, what a section is and where its weight is set, and **Add a section**. |
+| `lib/performance/section-share.ts` | `scoreShareWords`: a section's share of the score in words. |
 
 ## Decisions not to undo
 
-1. **What a section counts towards is on the card.** A section made with only a name feeds no part and its ratings are recorded and
-   left out of the score without a word; it was found only in a menu. It is asked for in the dialog where the name is chosen, and it
-   is on the card where anybody who looks will see it.
-2. **The share is the section's share of the whole score, and never "0%".** `weightBp` from the API is the section's share of the
+1. **The share is the section's share of the whole score, and never "0%".** `weightBp` from the API is the section's share of the
    whole score (its appraisal's weight times its share of that appraisal) once the company has its own structure, and `null` or
    nothing means it is not in the score. 0% would read as a weight somebody chose; **Not in the score** says what is true, and the
    mark beside it says the ratings are recorded and excluded and where the weights are set.
-3. **A part is offered only if a section can feed it.** `sectionSourcesOf` lists the competency parts, Leadership and Self-assessment,
-   and leaves out Tasks done, Delivery and Manager appraisal, which are made from graded tasks, objectives and the appraisers' overall
-   mark, so a section filed under one could not reach it. It also leaves out a part the company has none of, and treats a part the server
-   does not say is a part as one. A starter is offered only for a part no section feeds yet. Nothing is offered that can only be refused.
-4. **One editor behind two doors.** The tab and the **Edit competencies** dialog are the same editor, so they cannot come to offer
+2. **One editor behind two doors.** The tab and the **Edit competencies** dialog are the same editor, so they cannot come to offer
    different things. The card's two-column band (`@container`, `@2xl:grid-cols-2`) is a **container** query because the same card
    is drawn in two places of different widths: the dialog is `max-w-2xl` and its padding leaves its cards narrower than the 42rem
    threshold at every screen width, so it is one column there, and the page's cards are wider than that on a desktop. A viewport
    breakpoint cannot tell them apart.
-5. **A new section is ordered last.** Every section created through the API otherwise shares the column default of 0, so the order
+3. **A new section is ordered last.** Every section created through the API otherwise shares the column default of 0, so the order
    had no meaning until somebody moved one. `addSection` sends `order: sections.length`.
-6. **A refused starter says why.** A starter has no field to put a sentence under, so the editor's own place for a refusal ("That did
-   not go through") is used. The first version called the same function and threw its answer away, which a test found: a button that is
-   refused and says nothing is the one thing it must not be.
-7. **One word per idea, kept where it was.** Inside the editor the noun is still **competency** (the revamp's chosen word, and the one the
+4. **One word per idea, kept where it was.** Inside the editor the noun is still **competency** (the revamp's chosen word, and the one the
    rest of the editor, the Competency ratings page and the review use); the switch is **Use subsections**, because that is its name in
    Settings. Renaming either is a decision across the whole module and was not made here.
-8. **Nothing was taken away.** The sections' menu keeps its order and its Remove (it only lost **Counts towards**, which is on the card
-   now), and the dialog, renaming in place, the competencies and every write are as they were.
-9. **The state line's function is not called `use…`.** `subsectionsInUseState` is a plain function that returns a sentence, and the
+5. **The state line's function is not called `use…`.** `subsectionsInUseState` is a plain function that returns a sentence, and the
    lint rule reads any `use…` name as a hook and refuses a call inside a condition, which the card makes. The first version was
    called `useSubsectionsState` and failed `npm run check` on that line alone.
 
@@ -15168,24 +15175,164 @@ stacked on `feat/competencies-off-web-20261201` (the Use subsections switch beco
 
 - **First focus in a dialog is on its Close button**, so the Add a section dialog's autofocus on the name does not take. Shared
   (`use-focus-trap`), found earlier and not changed; one Tab reaches the field.
-- **On a phone a wide control wraps under its label and a narrow one stays beside it.** **Counts towards** and **Who is asked** sit
-  under their labels, **Managers only** and **Departments** beside theirs, in one card. It follows from a row that wraps when the control
-  does not fit; it reads as one design but is two layouts.
+- **On a phone a wide control wraps under its label and a narrow one stays beside it.** **Who is asked** sits under its label,
+  **Managers only** and **Departments** beside theirs, in one card. It follows from a row that wraps when the control does not
+  fit; it reads as one design but is two layouts.
 
 ## Verified
 
-The tests for this change, 7 files and 108 tests, pass. Thirty deliberate breaks (one exact replacement in one source file, a test
-failing, the file restored, the tree checked clean after each) were each caught by the test written for it. One of them, a section
-filed under a part the company has none of reading as that part, was caught only after a test for the loading state was added.
-`npm run check` exit 0 on this tree, run with `APPROVEHR_BACKEND_DIR` at the backend branch so the cross-repo gates compared
-against it and did not print `skip`.
+When the redesign was pushed: 7 test files and 108 tests, thirty deliberate breaks each caught by the test written for it, and
+`npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch. The tests for the Counts towards select, the starters
+and the parts a section could feed went with the code they pinned; what the page does now is pinned by `sections-page-layout`,
+`add-section-dialog`, `sections-dialog-flat-list`, `section-share` and the tests named in the next entry.
 
-In a browser, a `next dev` of this branch against the backend branch's API, as the administrator: the Sections tab at desktop
-width with Use subsections on and with it off, the Add a section dialog, the **Edit competencies** dialog at desktop and phone
-width, and the tab at 375px with a touch pointer, with no sideways scroll and the dialog's cards in one column.
+In a browser before the merge, a `next dev` of the branch against the backend branch's API, as the administrator: the tab at
+desktop width with Use subsections on and with it off, the Add a section dialog, the **Edit competencies** dialog at desktop and
+phone width, and the tab at 375px with a touch pointer, with no sideways scroll and the dialog's cards in one column. After the
+merge, on a production build of the merged tree, the tab was opened again in the walk of the Use subsections switch (desktop,
+and 375px with no sideways scroll). The page as it is now (no Counts towards, a name-only dialog, the empty page) was walked for
+the next entry.
 
 ## Not exercised
 
-The empty Sections page with its starters in a browser (a test covers it, and found that a refused starter said nothing); the two
-web branches together against the backend branch in a browser, which was started straight after the push and rewrites this
-section with what it showed; demo mode (nothing here has a demo path); iOS Safari or any real device; and the QA site.
+Demo mode (nothing here has a demo path); iOS Safari or any real device; and the QA site.
+
+---
+
+# Counts towards is gone, and a section the company made is listed by its own name
+
+The owner, looking at the redesigned Sections tab on 1 December 2026: _"what is the use of 'Count towards' field since we already
+restructured?"_, and then: _"can you just drop the field, we can drop it from the code if it's not easy to drop from the DB"_.
+It is dropped from every screen. The backend half is `approvehr-backend` branch `fix/drop-counts-towards-20261201` (note:
+`docs/backend/sections-without-a-part-handover.md`). **Merge the backend first.** Against a server without it everything here
+works, with two gaps until that server is deployed: a section made from now on is missing from the breakdown of a score, and a
+company that has given no section a weight is told the wrong way out when it tries to start a period (decision 1).
+
+## What Counts towards was, and why it could go
+
+A section carried the old part of the score it was filed under (Core, Behavioural, Leadership, Self-assessment). Since the scoring
+structure, a section's weight is set against the section itself, on **Parts of the score**. So for a company that had saved its
+own structure the setting changed no weight, and it was false there, measured on a scratch company: set to **Not scored**, a
+section went on counting for the 30% it had; set to **Leadership**, the server quietly turned **Managers only** on.
+
+**The stored value stays, and the server still reads it for sections that have one.** That is what "drop it from the code if it
+is not easy to drop from the database" came to. Four things read it, and removing any of them would move a score that was
+awarded: a company that has never saved its own structure has its weights derived from it; the order of ties in the score's one
+rounding uses it; a period that started before the structure existed is scored live from it; and the old-parts list of a score is
+built from it. Nothing sets it any more, so it can only be what it already was.
+
+## What changed
+
+| Where | What |
+| ----- | ---- |
+| A section's card, the **Add a section** dialog, the empty Sections page (`framework-editor.tsx`, `add-section-dialog.tsx`) | No **Counts towards**. The dialog asks for a name and says _It starts outside the score. Give it a weight under Parts of the score._ The empty page offers **Add a section** and no part of the score to start from. `components/performance/counts-towards.tsx` is deleted, and `section-sources.ts` is `section-share.ts` with `scoreShareWords` alone. |
+| What is sent (`SectionBody` in `lib/api/performance.ts`) | No `component`. A new section is a name and its place in the order; a change sends only what changed. `ApiSection.component` is still on the type, read only, for the older set-up wizard, which is reached only against a server with no scoring structure and in the demo. |
+| **Record a level** (`lib/performance/scored-groups.ts`) | A section is left out only for having no weight. It used to be left out for being filed under no old part as well, which would have hidden every section made from now on. |
+| The breakdown of a score (`components/performance/score-parts.tsx`: the record of a rating, the history drawer) | A section the API lists by its own name (`sectionParts`) is a row like any part, under the appraisal the API says it sits under: its name, its figure out of 5 and the weight it carried. One that held a weight and did not count is named in the tooltip with the API's reason. |
+| The period page's Scores tab (`period-screen.tsx`: the account behind the info mark beside a score in the table, and the line under a score on a phone) | The same sections are in the account of a score, after the parts. |
+| The period's report, **Parts of the score** (`report-screen.tsx`) | A row for each such section (`report.sectionParts`). Where the API says which appraisal every row is under, the rows are in the order of the appraisals, so a section sits with the manager's parts and not after Self-assessment. |
+
+## Decisions not to undo
+
+1. **A new section starts outside the score, and the page says so twice.** In the dialog before it is made, and on its card
+   afterwards (_Not in the score_, with where weights are set behind the info mark). Its weight is given on Parts of the score,
+   which lists it under each appraisal it is asked in, at nothing, whether or not the company has saved a structure of its own.
+   A new company has no sections at all, so every one of its sections goes this way: it sets its weights once, on Parts of the
+   score, before its first period (that save is what makes the structure its own). If it goes straight to a period, the
+   period page's **Get ready** list says what is missing before Start is pressed, and Start says it too, in the server's
+   sentence: _Manager appraisal is 40% of the score and nothing counts towards it. No section under it has a weight yet. Give
+   one a weight in Settings, under Appraisal scoring, then start the period._ That sentence is part of the backend half. Before
+   it, the same company was told to switch on **Counts towards the score** for a question, which it had already done and which
+   changes nothing under a section with no weight (measured on a company that had just signed up).
+   **The order matters for one more reason.** While a company uses subsections, a new period puts on its form the competencies
+   of the sections that have a weight at that moment, once, when it is made (`askCompanyCompetencies` on the server; a company
+   still on its converted old parts goes by the old part, as before). A period made before the weights asks none of them until
+   each is switched on for it, under **Competencies** on the period's Questions tab; their ratings can still be recorded under
+   Record a level.
+2. **The starters went with the setting.** A starter made a section filed under a part, which is the thing that no longer exists.
+   A button that made a section with a part's name and no weight would look like the old starter and do less.
+3. **A section with no old part is a row of its own, never folded into a part.** Under Core it would carry a label the company
+   never chose; under the Manager appraisal part it would make a manager's form ask for an overall rating that counts for nothing.
+   The backend lists it beside the parts and this draws it.
+4. **Absent draws nothing.** A server that sends no `sectionParts` gets the list it always got. Absent is never read as "no such
+   sections", and a section with no figure never gets a row at nought.
+5. **Only the weight decides whether a section is in the score**, on the card, in Record a level and in every sentence
+   (`directCounts`). Outside the older set-up wizard, nothing on the web reads the old part.
+
+## Found, and not changed
+
+- **The period-level lists are still the old parts only**: the Overview's **How a score is made** and the old weights list on
+  **How appraisals work**. For a company whose sections have no old part they show Results and Self-assessment and no part of
+  Manager appraisal (unless it is worked out from its overall rating, which is a part). The structure itself (Parts of the
+  score, a period's Advanced settings, the server's own account at the top of How appraisals work) is complete. Listing those by
+  section is the change that would let the stored value go for good.
+- **The fairness check, the nine-box and calibration read the old parts**, so a section with none is not in their breakdowns
+  (read in the code, not walked).
+- **The API still accepts `component` on a section.** Nothing sends it. It is left so a web one deploy behind keeps working.
+- **`question-groups.ts` still has `groupForComponent`**, which nothing calls. Not removed here.
+- **On Parts of the score the totals inside an appraisal say _as typed_ on a form nobody has typed in** (_Sections · 0% as
+  typed_ under **Nothing has changed yet.**). Seen in this walk's picture. A period's Advanced settings says it only once
+  something in that set has been typed over; the company's editor does not make that distinction.
+
+## Verified
+
+**Tests.** Web: the eight test files of this change, 84 tests (`add-section-dialog`, `sections-page-layout`, `section-share`,
+`sections-dialog-flat-list`, `record-level-scored-groups`, `mark-breakdown-tasks`, `score-parts-section-rows`,
+`report-parts-section-rows`), and every test that imports a changed source file (`vitest related`): 362 files and 5,021 tests, of
+which 357 files and 5,013 tests passed. The five files that did not are not this change's. On their own, `applications-queue`,
+`applications-queue-bulk` and `completed-team` pass (they time out when the machine is loaded), and two fail as they do on `dev`:
+`set-up-attendance`, which looks for an **Add office** link, and `sidebar-drilldown`, which expects nine doors under Payroll
+where there have been ten since **Borrow** was added (`b75d61dd`). Vitest is not in CI, so nothing had reported either. A
+third stale case was found the same way and is fixed in the follow-up commit: `manager-appraisal-stale-claims` looked for a
+walkthrough sentence that went when that step was rewritten for a period's Advanced settings (`b368bf46`).
+Backend: `tests/performance-section-parts.test.ts`, 21 tests, and with every file that reads a score, a report, a section or the
+nothing-counts problem, 18 files and 601 tests, all passing. One existing expectation moved with the refusal: `performance-advanced-settings`
+has a Self appraisal that no section is weighted under, and expects the way out that names a weight.
+
+**Deliberate breaks.** Thirty, all caught on the first run: 13 on the web, 11 on the backend's lists and 6 on the refusal at
+Start. Each is one exact replacement in one source file, refused unless the old text matches exactly once; the tests written for
+it are run, and it counts as caught only if a failing test's name contains the words the break was written against; the file is
+restored with `git checkout`, and the tree is checked clean before and after.
+
+**Gates.** Web: `npm run check` exit 0 (typecheck, lint with no error and no warning in a file this change touches, format and
+every `verify-*`), run with `APPROVEHR_BACKEND_DIR` at the backend branch so the cross-repo gates compared against it; both
+generated inventories current (`npm run docs -- --check --only frontend-pages,frontend-components`); and a production build with
+the demo off, with `verify-demo` against it (3,333 built files, none carries demo copy). All of it ran on the tree before this
+entry, one paragraph of the walkthrough and that stale test case were changed. No gate reads the first two; for the test file, the
+typecheck, ESLint, Prettier and the test itself were run again.
+Backend: typecheck, lint, `format:check` and the seven `verify-*` gates exit 0 on the final tree.
+
+**In a browser.** A `next dev` of this branch against the backend branch's API on a real Postgres, as the administrator and a
+line manager. The main walk is 6 steps and 30 checks, none failed: the Sections tab with no Counts towards and no select on any
+card; **Add a section** asking only a name, the request carrying a name and a place and nothing else, and the new card reading
+_Not in the score_; the weight given on Parts of the score and the card then reading _16% of the score_; a period scored with it,
+where the history drawer, the report's **Parts of the score** and the Scores tab's account each list the section by its own name,
+and the report has it with the manager's parts, before Self-assessment; **Record a level** offering its competency; the tab and
+the dialog at 375px with touch (no sideways scroll, a 16px name box, the dialog inside the screen); and the empty page. A second
+walk, 3 steps and 11 checks, is the refusal at Start: with every Manager appraisal section at no weight, Parts of the score says
+the warning, the period's **Get ready** list says the new sentence once and **Start period** is shut, on a phone the list and the
+sentence are inside the screen at 14px with no sideways scroll, and the company's weights were put back afterwards. Browser
+events across both: cancelled reads, a 401 while a saved session's token was refreshed, and the 403 on `GET /setup/checklist`
+that an account without Manage settings gets on `dev`; no page error and no 5xx.
+
+**Over the API, on a company that had just signed up.** Its sections are filed under no old part and have no weight; Parts of
+the score lists each under Manager appraisal and Self appraisal; saving weights there makes the structure the company's own and
+gives each section its share. Before any weight, and with a question that counts already under its section, the period page's
+sentence was the old one, about a question: that measurement is what the change to the refusal came from. Against the changed
+server it is the sentence about a weight, and nothing about how the score is made up stands in the way once the weights are
+saved.
+
+**What the pictures found.** Two things, both fixed. The report listed a company's own section after Self-assessment, although it
+is one of the manager's parts; its rows are in the order of the appraisals now, where the API says which each is under. And the
+walk's own picture of the Scores tab was of the People tab (the page honours `?tab=` for `questions` only), so the change to that
+tab had not been seen at all; the walk presses the tab now, and the account names the section.
+
+## Not exercised
+
+A production build in a browser (the walks were on `next dev`; a production build was made for `verify-demo` and not opened);
+the Scores tab's line under a score on a phone (a test covers it; the walk read the table's tooltip); a company whose Manager
+appraisal is made only of its own sections, in a browser (the backend tests cover it; the walked company keeps its two seeded
+sections); a real new company in a browser (it was measured over the API, and the refusal was walked on the seeded company with
+its Manager sections set to no weight); a department's own weights with such a section; the fairness check, the nine-box and
+calibration (read in the code, not walked); demo mode (the older set-up wizard is the only screen left that reads the old part,
+and it was not opened); iOS Safari or any real device; the QA site; and the whole web and backend suites in one run.

@@ -638,6 +638,7 @@ function RatingParts({
     <>
       <ScoreParts
         components={score.components}
+        sectionParts={score.sectionParts}
         appraisals={score.appraisals}
         {...(showTotal && score.scoreBp !== null
           ? {
