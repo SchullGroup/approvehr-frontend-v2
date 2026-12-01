@@ -152,6 +152,13 @@ describe("turning it on", () => {
     await userEvent.click(screen.getByRole("button", { name: "Switch it on" }));
     expect(setFollow).toHaveBeenCalledWith(true);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    /* The toast says what is now so, and that it applies to the next period. */
+    expect(
+      await screen.findByText("Sub-departments follow the department above"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Applies to the next period you start."),
+    ).toBeInTheDocument();
   });
 
   it("changes nothing when it is not confirmed", async () => {
@@ -186,6 +193,9 @@ describe("turning it off", () => {
     expect(setFollow).toHaveBeenCalledWith(false);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      await screen.findByText("Sub-departments follow the company"),
+    ).toBeInTheDocument();
   });
 });
 
