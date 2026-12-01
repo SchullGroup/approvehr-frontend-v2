@@ -88,6 +88,12 @@ import { createPersistedState } from "./persisted";
 import { useSession } from "./session";
 import { notSwitchedOn } from "@/lib/performance/notify-objectives";
 import { useFetched } from "@/lib/use-fetched";
+import { useHeld } from "@/lib/use-held";
+import {
+  countingStamp,
+  nothingCountsBySection,
+  sameNothingCounts,
+} from "@/lib/performance/nothing-counts";
 
 /**
  * Performance, in both modes: KPIs, appraisals and skills.
@@ -4494,6 +4500,45 @@ export function useScoringPreview(enabled: boolean): {
     predates: on && predates,
     reload: fetched.reload,
   };
+}
+
+const NO_MARKS: ReadonlyMap<string, readonly string[]> = new Map();
+
+/**
+ * The sections of one period that have a weight and nothing counting towards it, as the server's
+ * preview says them, so the Add questions step can warn beside the section while somebody can still
+ * switch a question on.
+ *
+ * Read again whenever a question is added, removed or has its Counts towards the score switch moved
+ * (`countingStamp`), and held while the next answer is on its way so the warning does not blink out
+ * and back after every save. A failed read, no server and a reader who may not read the preview all
+ * give nothing to draw, never a claim.
+ */
+export function useNothingCounts(
+  cycleId: string,
+  enabled: boolean,
+  questions: readonly ApiQuestion[],
+): ReadonlyMap<string, readonly string[]> {
+  const { isConnected } = useSession();
+  const on = enabled && isConnected;
+  const stamp = countingStamp(questions);
+  const load = useCallback(
+    async (signal: AbortSignal) =>
+      performanceApi.scoringPreview(signal, cycleId),
+    [cycleId],
+  );
+  const fetched = useFetched<ApiScoringPreview>(
+    `scoring-preview:${cycleId}:${stamp}`,
+    on,
+    load,
+  );
+  const live = useMemo(
+    () => nothingCountsBySection(fetched.data),
+    [fetched.data],
+  );
+  const ready = on && !fetched.loading && fetched.error === null;
+  const held = useHeld(live, ready, sameNothingCounts);
+  return on && fetched.error === null ? held : NO_MARKS;
 }
 
 /* ==========================================================================

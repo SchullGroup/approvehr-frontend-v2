@@ -204,7 +204,11 @@ describe("telling the screen it changed", () => {
         <SectionsPanel connected onChanged={onChanged} />
       </ToastProvider>,
     );
+    /* Turning Use subsections off asks first, so the change is forwarded once it is confirmed. */
     await user.click(screen.getByRole("switch", { name: "Use subsections" }));
+    expect(onChanged).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Turn off" }));
+    await screen.findByText("Subsections are off");
     expect(onChanged).toHaveBeenCalledTimes(1);
     await user.click(
       screen.getByRole("switch", { name: "Weight subsections" }),
@@ -258,5 +262,33 @@ describe("the words and the rule", () => {
     expect(weighsSubsections(false, true)).toBe(false);
     /* Use subsections unknown reads as on, so only the weight setting decides. */
     expect(weighsSubsections(null, true)).toBe(true);
+  });
+});
+
+describe("the line under the switch", () => {
+  it("says each subsection has its own weight while it is on", () => {
+    features.state.weightSubsections = true;
+    card();
+    expect(
+      screen.getByText(
+        "Each subsection has its own weight inside its section.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says a section counts its subsections equally while it is off", () => {
+    card();
+    expect(
+      screen.getByText("Off. A section counts its subsections equally."),
+    ).toBeInTheDocument();
+  });
+
+  it("says why it is greyed, and not what it would mean, while subsections are not in use", () => {
+    features.state.useSubsections = false;
+    card();
+    expect(screen.getByText(WEIGHT_NEEDS_SUBSECTIONS)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Each subsection has its own weight/),
+    ).not.toBeInTheDocument();
   });
 });
