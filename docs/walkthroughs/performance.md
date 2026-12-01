@@ -503,6 +503,17 @@ different from them.
 - **Who is asked** is **Employee**, **Manager** or **Both**, and a subsection can narrow its section's choice
   and never widen it: the choices it cannot take stay on screen, greyed, with the reason beside them (_Core
   competency is asked of the employee only._).
+- **Worked out from** is a two-way picker on every section, **Its questions** or **Its overall rating**, and it
+  is one value for the section whichever appraisal it is listed under: changing it under **Manager appraisal**
+  changes it under **Self appraisal** too. **Its overall rating** means the section's figure is one rating of
+  its own, on the company's five rating names, and nothing under it is scored: its subsections' pickers and
+  weights and the **Other questions** weight are greyed, and one line beside the section says why (_Its
+  questions are still asked and read, and are not scored._). Where the section's appraisal is itself worked out
+  from its overall rating, the section's own picker is greyed instead, with **Manager appraisal is worked out
+  from its overall rating, so what is under it is not scored.** beside it, because the higher level decides. A
+  section's own rating is given on the review form when a period asks it (step 6, _A section's overall rating
+  on the form_) or recorded under **Record a level** (step 22). A server that sends no choice for a section
+  draws no picker.
 - **Managers only** is a switch on a section, a subsection or a single question. It means only people who lead
   others are asked, and only they see it. It is separate from who is asked, and it is the flag, never the
   name: a section called Leadership is managers only because it was made so, and a section that has been
@@ -811,6 +822,18 @@ controls, and not in demo mode, where the framework is fixed.
 
 Beside **Write the questions** there is also **Sections and subsections**, where a subsection is renamed,
 moved or archived. You never have to open either to run a period.
+
+**A section's overall rating on the form.** A section that is worked out from its overall rating (step 3b) is
+asked by the period, never by itself. On a draft period's **Questions** tab, below **Competencies**, an
+**Overall ratings** card lists each such section with the same four choices, **Off**, **Employee**, **Manager**
+and **Both**, and a **Save** that appears once one is chosen. A choice the section cannot take (a section for
+managers only is not asked of the employee) is not offered, and a section already asked stays on the list
+whatever it is worked out from now, so it can be taken off. The API's refusals (the period has started,
+somebody has answered it) come as a message in the server's own words and the control goes back to what is
+held. Once the period has started, or without the permission, the card lists the sections and who is asked as
+plain words. On the **Add questions** step the same row sits on its section's page with **Overall rating of
+the section** in its details and with no **Edit**, **Move up**, **Move down** or **Remove**: there is nothing
+on it to edit, and who is asked is changed from the card.
 
 #### 7. _Optional_ — let managers add their own questions
 
@@ -1184,6 +1207,13 @@ the module, so it is worth walking properly.
   by its id. Under the title of the first page, the server's own sentence says whose answer it is (_The
   questions marked as counting are scored from your own answers._, or, with several appraisers, how their
   answers are combined and what yours counts for). Nothing is said where the server sends nothing.
+- **A section's overall rating is a question called Overall rating.** Where the period asks one it is a rating
+  question on the company's five rating names under its section's heading, marked **Needed**, picked and sent
+  as a level like any other rating, and read back on the **Preview** and on the record as **Overall rating**
+  under the section's heading (where nothing above it names the section it reads _Behavioural competency,
+  overall rating_). It shows no figure for what it is worth. On a manager's form, once the person has sent
+  theirs, a muted line beside the control says _Their own answer: Exceeds Expectations_, and nothing is drawn
+  until then. It is never picked for the manager.
 - **How far could they go?** is the last question on a manager's form in a period that asks it. Pick one of three
   answers or press **1** (_Ready for a bigger role_), **2** (_Could grow in this role_) or **3** (_Happy where they
   are_). The first needs a reason of at least 10 characters, the box takes the cursor, and the page says _"Say why in
@@ -1397,6 +1427,20 @@ followed by its section (_Delegation, Leadership_). Where the server refuses thi
 such as a managers-only one for somebody who leads nobody (_"Delegation" is only for people who lead others,
 and Bola leads nobody._), the sentence appears under the **Competency** field, in the server's own words, and
 what was chosen stays; it goes the moment the person or the competency is changed.
+
+**A section worked out from its overall rating can be recorded here too.** It is listed under its own section's
+heading, named in full so that a closed list says whose it is (_Behavioural competency, overall rating_), and
+at the end of the flat list a company without subsections sees. It asks for a level on the five rating names and nothing else: there is no target
+for it, and **Appraisal period** and **Note** work as for any other. What is listed follows what the server says
+for the period you are recording in. An item worked out from its **questions** is not offered, because a
+rating recorded for it would count towards nothing; if none is left the dialog says so. An item the period
+already asks on its review form is listed, greyed, with _Answered on the review form_ after its name
+(_Behavioural competency, overall rating, Answered on the review form_), because that is the one place it is
+rated. A server that says nothing leaves the list as it was. The server's refusals
+(a managers-only section for somebody who leads nobody, the period closed, the review form asking it) appear
+under **Competency** in its own words and what was chosen stays: a conflict that is not a wait for the self
+review is shown as a refusal, never as a wait. The dialog is a new form each time it is opened. On **Your
+competencies** a section's recorded rating is listed under its section's name as **Overall rating**.
 
 A skill answered in words asks for nothing but the words. **Answer** is a box for up to 4,000 characters, and
 it is already filled with what is on record for that person, so recording again corrects the words instead of
