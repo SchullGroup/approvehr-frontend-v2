@@ -559,41 +559,63 @@ The five collapsed sections, in the order you meet them:
 > ⚠️ **Careful.** The button reads "Start an appraisal period" but it only _creates_ one. Nothing is
 > sent and nobody is told. Starting it is a separate press, at step 16.
 
-**The weights for this one period.** A period follows the company's weights from step 3 until you change
-them on its own page.
+**Advanced settings for this one period.** A period follows the company's scoring settings (step 3, in
+Settings, **Appraisal scoring**) until you change something for it, and until it starts a change to the
+company's settings reaches every row you have not changed on the period. The popup says so once, above the
+rows: _Until this period starts, a change to the company setting reaches every row that has not been changed
+here._
 
-|                |                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Where**      | `/performance/periods/{id}`, on a draft: the card **How the score is made up**                                                                                                                                                                                                                                                                                                                                                                                               |
-| **Who**        | HR / Owner                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| **Click**      | Type a whole number from 0 to 100 into each part, then **Save the weights**. **Use the company defaults** puts the company's back                                                                                                                                                                                                                                                                                                                                            |
-| **You'll see** | **Using the company defaults.** becomes **Set for this period.** While the **Total** badge is red the card says **Give at least one part a weight above 0%.** **Save the weights** stays dead until something has changed, and while a weight is not a whole number from 0 to 100 or every part is at 0%. Under the pie it says **Take 10% off somewhere** or **10% still to give out** until the weights add up to 100%, and **Save the weights** stays dead until they do. |
+|                |                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`, the **Advanced settings** button at the top, beside **Start period**                                                                                                                                                                                                                                                                                                                       |
+| **Who**        | Anybody who can open the page can open it. It is read only unless you manage settings and the period is a draft                                                                                                                                                                                                                                                                                                         |
+| **Click**      | **Advanced settings**, then the **Settings** tab. Type over a weight or choose from a picker, then **Save**. **Discard changes** puts everything back. **Use the company setting** puts one setting back at once                                                                                                                                                                                                          |
+| **You'll see** | One row for every setting the server says a period can change, each headed in the server's words. A row reads **Company setting** until it is changed and **Changed for this period** after. While you have typed over it, it also reads **Not saved yet**. **Save** stays shut while nothing has changed, while a box is not a weight, and until the server's check of what is typed says it can be saved |
 
-The parts in that card sit under **Results**, **Manager appraisal** and **Self appraisal**, as in Settings.
-While the period is a draft the figure beside each heading is what is typed (_40% as typed_); once it has
-started it is the server's sum for the parts the period was fixed with, and an appraisal none of those
-parts is under is not drawn.
+What the rows are, in the order they come: **Weight subsections** (a switch), the **three appraisal weights**
+(Results, Manager appraisal and Self appraisal), **how Results is split** between objectives and tasks done,
+**what Manager appraisal and Self appraisal are worked out from**, and **the weights of the sections** under each
+appraisal. Under **Inside each section**, closed unless something in it is changed or the server has something to
+say about it: what each section and subsection is worked out from, and **the weights inside each section** while
+subsections are weighted (with **Split evenly** beside them). A section's own **Worked out from** reads as text for
+now, because the server does not yet accept an overall rating for a section.
 
-Two things about it. Whole numbers only: the company defaults in Settings take two decimal places, but here
-a weight is a whole number from 0 to 100, and the weights add up to 100% here too. And an untouched
-card does nothing: the period keeps following the company's weights, and when it starts whatever the company
-holds at that moment is fixed onto it. From the moment it starts the card is read-only and reads **Fixed
-when this period started.** (a period from before this existed reads **This period follows the company's
-weights as they are today.**). The assistant's draft (step 5) shows the same card on its first page, under
-the description, and **Draft it** stays off while a weight you typed is not a whole number from 0 to 100 or
-every part is at 0%. **Manager appraisal** has a row of its own between Leadership and Self-assessment, with a
-line under the card saying that where no appraiser has sent an overall rating for somebody, its share is spread
-over the other parts. On the period's own page the API adds one sentence under the card, in its own words, about
-what weighting Manager appraisal does to this period's scores, and it reads **Saved now, not yet changed:** once
-you have typed over the saved weights.
+Weights that have to add up are one setting, so they are changed and saved as a whole set: changing one of the
+three appraisal weights sends all three, and the row reads **Changed for this period** as one. A row you have not
+touched is not sent, so it goes on following the company. The check runs when you stop typing, and **Save**
+opens only on its answer to what is on screen now. Every sentence about a rule is the server's, drawn as it came:
+a problem is beside the row it is about, in plain red words and never a banner; one about no row, and what
+pressing **Start** would say, are beside **Save**. A warning (an appraisal with a weight and nothing counting
+towards it) does not shut **Save**. After a **Save** the form keeps what you typed until the period has been read
+again, so the old figures are never shown for a moment.
 
-**Once the company has saved its own scoring structure** (Settings, **Appraisal scoring**, **Save**), a draft
-has no weights card of its own, and the assistant's first page has no weights section: from then on the server
-ignores a draft's own weights at Start, so the card would look saved and move no score. A period then starts on
-the company's structure. Until that first save (a company still on the structure converted from its old
-weights, or on a new company's own default) both are exactly as described above. A period that has started
-keeps showing the weights fixed onto it, whatever the company has done since, and where the server does not say
-where the structure came from the card stays.
+Closed, below the rows: **Set for the whole company** (who is asked, managers only and use subsections are
+company-wide, with the server's one sentence and each section's audience as text, never a control) and **What
+counts towards the score**, the server's account of the period's settings with its own warnings. **Close** asks
+first if you have changes you have not saved.
+
+The period's **Settings** tab no longer carries the seven-part weights card where the server has Advanced
+settings: it shows only the three appraisal weights as the period holds them, whose they are (**Company setting**
+or **Changed for this period**, only where the server says), and the same button. **Get ready** has a **How the
+score is made up** step that reads what the server would say at Start in its own words, and **Start period** stays
+shut while that sentence stands. The older card stays for a server that has no Advanced settings, for a started
+period on the old maths, and for a read that failed. The assistant's draft (step 5) still shows its own weights
+card on its first page.
+
+**Once the period has started** the popup opens read only with the server's reason (_"H1 2027" has started, so
+the settings it scores on are fixed. They were copied onto the period when it started._ and the rest of its
+sentence), the structure as it was frozen, and no **Save**. A row says **Changed for this period** if the record of
+the start says it was changed and says nothing about company or period where the record does not know. A period
+that started before the new structure existed has nothing to show and the popup says so in the server's
+sentence. Somebody who may not manage settings sees the same, with _Only people who manage settings can change a
+period's settings._ beside the rows.
+
+**The How it works tab** is the server's account of how the score is made for this period (a draft's own settings,
+or the structure frozen at Start), drawn word for word: a summary, each appraisal with what it is worked out from,
+each section and subsection with who is asked and what counts, what holds everywhere, and, for a period, what it
+changed from the company. A started period on the old maths shows the parts it was scored on, each with its share.
+The same account of the company's saved settings is the first block of **How appraisals work**
+(`/performance/how-it-works`), where it replaces the older **Who is asked what** block once the server has it.
 
 **Changing the name afterwards.** A name typed wrongly can be fixed at any stage, a running or published
 period as well as a draft.

@@ -52,7 +52,8 @@ export function wireRead(opts: Opts = {}): ApiAdvancedSettings {
   ): ApiAdvancedKey => ({
     key: name,
     label,
-    source: opts.sources && name in opts.sources ? opts.sources[name]! : "COMPANY",
+    source:
+      opts.sources && name in opts.sources ? opts.sources[name]! : "COMPANY",
     value,
   });
 
@@ -101,12 +102,18 @@ export function wireRead(opts: Opts = {}): ApiAdvancedSettings {
     key(
       "sections.MANAGER",
       "The weights of the sections under Manager appraisal",
-      manager.sections.map((s) => ({ sectionId: s.sectionId, weightBp: s.weightBp })),
+      manager.sections.map((s) => ({
+        sectionId: s.sectionId,
+        weightBp: s.weightBp,
+      })),
     ),
     key(
       "sections.SELF",
       "The weights of the sections under Self appraisal",
-      self.sections.map((s) => ({ sectionId: s.sectionId, weightBp: s.weightBp })),
+      self.sections.map((s) => ({
+        sectionId: s.sectionId,
+        weightBp: s.weightBp,
+      })),
     ),
     ...manager.sections.map((s) =>
       key(
@@ -118,7 +125,11 @@ export function wireRead(opts: Opts = {}): ApiAdvancedSettings {
     ...setsOf(manager, "MANAGER"),
     ...setsOf(self, "SELF"),
     ...[SUB_IDS.problem, SUB_IDS.craft, SUB_IDS.collab].map((id) =>
-      key(`subsection.${id}.workedOutFrom`, `What ${id} is worked out from`, "OVERALL_RATING"),
+      key(
+        `subsection.${id}.workedOutFrom`,
+        `What ${id} is worked out from`,
+        "OVERALL_RATING",
+      ),
     ),
     ...(opts.extraKeys ?? []),
   ].filter((one) => !(opts.dropKeys ?? []).includes(one.key));
@@ -187,19 +198,26 @@ export const wireHow = (over: Partial<ApiHowItWorks> = {}): ApiHowItWorks => ({
           sectionId: SECTION_IDS.core,
           name: "Core competencies",
           weightBp: 5000,
-          sentences: ["Core competencies counts for half of Manager appraisal."],
+          sentences: [
+            "Core competencies counts for half of Manager appraisal.",
+          ],
           subsections: [
             {
               competencyId: SUB_IDS.problem,
               name: "Problem solving",
-              sentences: ["Problem solving is worked out from its overall rating."],
+              sentences: [
+                "Problem solving is worked out from its overall rating.",
+              ],
             },
           ],
         },
       ],
     },
   ],
-  rules: ["Weights make 100% exactly.", "Nothing recorded is never counted as zero."],
-  changed: ["The weights of the three appraisals are changed for this period."],
+  rules: [
+    "Weights make 100% exactly.",
+    "Nothing recorded is never counted as zero.",
+  ],
+  changed: ["Changed for this period: the weights of the three appraisals."],
   ...over,
 });

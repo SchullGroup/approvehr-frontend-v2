@@ -44,15 +44,37 @@ vi.mock("@/lib/store/advanced-settings", () => ({
     save: vi.fn(),
     reset: vi.fn(),
   }),
-  useHowItWorks: () => ({ data: null, loading: false, error: null, absent: true, reload: vi.fn() }),
+  useHowItWorks: () => ({
+    data: null,
+    loading: false,
+    error: null,
+    absent: true,
+    reload: vi.fn(),
+  }),
 }));
 vi.mock("@/lib/store/performance", async (original) => ({
   ...(await original<typeof import("@/lib/store/performance")>()),
-  useKpis: () => ({ goals: [], cascade: [], loading: false, error: null, reload: () => {} }),
+  useKpis: () => ({
+    goals: [],
+    cascade: [],
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
   outstandingIn: () => [],
-  useCycleQuestions: () => ({ questions: [], loading: false, error: null, reload: vi.fn() }),
+  useCycleQuestions: () => ({
+    questions: [],
+    loading: false,
+    error: null,
+    reload: vi.fn(),
+  }),
   useRatingScale: () => ({ scale: { levels: [], max: 5, source: "default" } }),
-  useReviewFlags: () => ({ flags: null, loading: false, error: null, reload: vi.fn() }),
+  useReviewFlags: () => ({
+    flags: null,
+    loading: false,
+    error: null,
+    reload: vi.fn(),
+  }),
   useCycleRegister: () => ({
     cycle: {
       id: "cycle-1",
@@ -81,17 +103,33 @@ vi.mock("@/lib/store/performance", async (original) => ({
   }),
   useCycleMutations: () => ({ updateCycle: vi.fn() }),
 }));
-vi.mock("@/app/(app)/performance/period-dialogs", () => ({ QuestionsDialog: () => null }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({ AskPeersButton: () => null }));
-vi.mock("@/app/(app)/performance/periods/[id]/fairness/calibration-audit", () => ({ CalibrationAudit: () => null }));
-vi.mock("@/app/(app)/performance/periods/[id]/period-weights-section", () => ({ PeriodWeightsSection: () => null }));
-vi.mock("@/components/performance/calibrate-dialog", () => ({ CalibrateDialog: () => null }));
-vi.mock("@/app/(app)/performance/periods/[id]/advanced-settings-dialog", () => ({
-  AdvancedSettingsDialog: (props: { open: boolean }) => {
-    dialog(props);
-    return props.open ? <div role="dialog" aria-label="Advanced settings dialog" /> : null;
-  },
+vi.mock("@/app/(app)/performance/period-dialogs", () => ({
+  QuestionsDialog: () => null,
 }));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
+  AskPeersButton: () => null,
+}));
+vi.mock(
+  "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
+  () => ({ CalibrationAudit: () => null }),
+);
+vi.mock("@/app/(app)/performance/periods/[id]/period-weights-section", () => ({
+  PeriodWeightsSection: () => null,
+}));
+vi.mock("@/components/performance/calibrate-dialog", () => ({
+  CalibrateDialog: () => null,
+}));
+vi.mock(
+  "@/app/(app)/performance/periods/[id]/advanced-settings-dialog",
+  () => ({
+    AdvancedSettingsDialog: (props: { open: boolean }) => {
+      dialog(props);
+      return props.open ? (
+        <div role="dialog" aria-label="Advanced settings dialog" />
+      ) : null;
+    },
+  }),
+);
 
 const { PeriodScreen } =
   await import("@/app/(app)/performance/periods/[id]/period-screen");
@@ -116,41 +154,56 @@ describe("the Advanced settings button", () => {
     state.current.read = wireRead();
     show();
     expect(screen.queryByRole("dialog")).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Advanced settings" }));
-    expect(screen.getByRole("dialog", { name: "Advanced settings dialog" })).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Advanced settings" }));
+    expect(
+      screen.getByRole("dialog", { name: "Advanced settings dialog" }),
+    ).toBeInTheDocument();
   });
 
   it("is drawn for a reader who may not manage settings, who gets the popup read only", () => {
     canManage = false;
     state.current.read = wireRead({ editable: false });
     show();
-    expect(screen.getByRole("button", { name: "Advanced settings" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toBeInTheDocument();
   });
 
   it("is drawn after Start, because the popup then says why nothing can change", () => {
     stage = "SELF";
     state.current.read = wireRead({ stage: "SELF" });
     show();
-    expect(screen.getByRole("button", { name: "Advanced settings" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toBeInTheDocument();
   });
 
   it("is drawn for a started period on the old maths, whose popup carries the server's sentence", () => {
     stage = "SELF";
-    state.current.oldMaths = "This period was scored before the new structure existed.";
+    state.current.oldMaths =
+      "This period was scored before the new structure existed.";
     show();
-    expect(screen.getByRole("button", { name: "Advanced settings" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toBeInTheDocument();
   });
 
   it("is drawn when the read failed, so the popup can say so and offer a retry", () => {
     state.current.error = new Error("Boom");
     show();
-    expect(screen.getByRole("button", { name: "Advanced settings" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toBeInTheDocument();
   });
 
   it("is not drawn by a server that has no settings: absent is not off", () => {
     state.current.predates = true;
     show();
-    expect(screen.queryByRole("button", { name: "Advanced settings" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Advanced settings" }),
+    ).toBeNull();
   });
 });
 
@@ -162,7 +215,9 @@ describe("what Start would say", () => {
     const user = userEvent.setup();
     show();
     await user.click(screen.getByRole("button", { name: /Get ready: .*/ }));
-    return within(screen.getByText("How the score is made up").closest("li") as HTMLElement);
+    return within(
+      screen.getByText("How the score is made up").closest("li") as HTMLElement,
+    );
   };
 
   it("is read in the Get ready step in the server's words, and keeps Start shut", async () => {
@@ -175,7 +230,9 @@ describe("what Start would say", () => {
   it("says the period follows the company when nothing is changed, and leaves Start open", async () => {
     state.current.read = wireRead();
     const row = await step();
-    expect(row.getByText("Follows the company's settings.")).toBeInTheDocument();
+    expect(
+      row.getByText("Follows the company's settings."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Start period/ })).toBeEnabled();
   });
 
@@ -184,20 +241,26 @@ describe("what Start would say", () => {
       changed: { appraisalWeights: {}, resultsSplit: {} },
     });
     const row = await step();
-    expect(row.getByText("2 settings are changed for this period.")).toBeInTheDocument();
+    expect(
+      row.getByText("2 settings are changed for this period."),
+    ).toBeInTheDocument();
   });
 
   it("says one setting in the singular", async () => {
     state.current.read = wireRead({ changed: { appraisalWeights: {} } });
     const row = await step();
-    expect(row.getByText("1 setting is changed for this period.")).toBeInTheDocument();
+    expect(
+      row.getByText("1 setting is changed for this period."),
+    ).toBeInTheDocument();
   });
 
-  it("opens the popup from Review", async () => {
-    state.current.read = wireRead();
+  it("opens the popup from Review while the step is not done", async () => {
+    state.current.read = wireRead({ startRefusal: SAID });
     const user = userEvent.setup();
     const row = await step();
     await user.click(row.getByRole("button", { name: "Review" }));
-    expect(screen.getByRole("dialog", { name: "Advanced settings dialog" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Advanced settings dialog" }),
+    ).toBeInTheDocument();
   });
 });

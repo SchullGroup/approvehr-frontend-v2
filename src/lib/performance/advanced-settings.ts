@@ -1,4 +1,8 @@
-import type { AdvancedChange, ApiAdvancedKey, ApiAdvancedSettings } from "@/lib/api/advanced-settings";
+import type {
+  AdvancedChange,
+  ApiAdvancedKey,
+  ApiAdvancedSettings,
+} from "@/lib/api/advanced-settings";
 import type { AppraisalKey, WorkedOutFrom } from "@/lib/api/performance";
 import {
   bpFor,
@@ -197,7 +201,10 @@ const appraisalOf = (structure: Structure, appraisal: AppraisalKey) =>
   structure.appraisals.find((one) => one.appraisal === appraisal);
 
 /** Where a subsection sits, for its worked out from: whichever appraisal lists it first. */
-function subsectionRef(structure: Structure, competencyId: string): RowRef | null {
+function subsectionRef(
+  structure: Structure,
+  competencyId: string,
+): RowRef | null {
   for (const appraisal of structure.appraisals)
     for (const section of appraisal.sections)
       if (section.subsections.some((sub) => sub.id === competencyId))
@@ -350,7 +357,8 @@ export function withoutKey(adv: AdvancedDraft, kind: KeyKind): AdvancedDraft {
   const sectionWorked = { ...adv.sectionWorked };
   let weightSubsections = adv.weightSubsections;
   const dropText = (prefix: string) => {
-    for (const key of Object.keys(text)) if (key.startsWith(prefix)) delete text[key];
+    for (const key of Object.keys(text))
+      if (key.startsWith(prefix)) delete text[key];
   };
   switch (kind.kind) {
     case "weightSubsections":
@@ -387,7 +395,6 @@ export function withoutKey(adv: AdvancedDraft, kind: KeyKind): AdvancedDraft {
 export function changesKey(changes: readonly AdvancedChange[]): string {
   return JSON.stringify(changes);
 }
-
 
 /* -------------------------------------------------------------------------- */
 /* The rows a key holds                                                        */
@@ -460,7 +467,9 @@ export function weightRowsOf(kind: KeyKind, structure: Structure): RowSpec[] {
       if (!(structure.useSubsections && structure.weightSubsections)) return [];
       const row = appraisalOf(structure, kind.appraisal);
       const section = row?.sections.find((one) => one.id === kind.sectionId);
-      if (!row || !section) return [];
+      /* A section with no subsections has all its scored questions as its figure, whatever the other
+         questions' weight says, so there is nothing to weigh inside it. */
+      if (!row || !section || section.subsections.length === 0) return [];
       return [
         ...section.subsections
           .filter((sub) => sub.kind !== "TEXT")
@@ -492,8 +501,20 @@ export function weightRowsOf(kind: KeyKind, structure: Structure): RowSpec[] {
   }
 }
 
+/**
+ * Whether a section's own worked out from is offered as a choice. **One switch-point.** Today the server
+ * refuses a section worked out from an overall rating of its own ("A section is worked out from its
+ * subsections"), so a choice here would be a control whose only outcome is a refusal, and the row reads as
+ * text. When a section may be worked out from its own overall rating (phase 4c), turn this on: the rest
+ * (the draft, the select, the key) is built and tested.
+ */
+export const SECTION_OWN_RATING_OFFERED = false;
+
 /** A section's name, wherever it is listed. */
-export function sectionNameOf(structure: Structure, sectionId: string): string | null {
+export function sectionNameOf(
+  structure: Structure,
+  sectionId: string,
+): string | null {
   for (const appraisal of structure.appraisals) {
     const section = appraisal.sections.find((one) => one.id === sectionId);
     if (section) return section.name;
@@ -510,7 +531,11 @@ export function subsectionOf(
     for (const section of appraisal.sections) {
       const sub = section.subsections.find((one) => one.id === competencyId);
       if (sub)
-        return { name: sub.name, kind: sub.kind, workedOutFrom: sub.workedOutFrom };
+        return {
+          name: sub.name,
+          kind: sub.kind,
+          workedOutFrom: sub.workedOutFrom,
+        };
     }
   return null;
 }

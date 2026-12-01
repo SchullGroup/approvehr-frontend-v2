@@ -240,7 +240,9 @@ function ThreeWeights({
   read: NonNullable<AdvancedRead["read"]>;
   onOpen: () => void;
 }) {
-  const source = read.keys.find((one) => one.key === "appraisalWeights")?.source;
+  const source = read.keys.find(
+    (one) => one.key === "appraisalWeights",
+  )?.source;
   return (
     <Card>
       <CardBody className="flex flex-col gap-3">

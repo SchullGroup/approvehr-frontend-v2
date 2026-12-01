@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_ADVANCED_DRAFT,
+  SECTION_OWN_RATING_OFFERED,
   changesFrom,
   effectiveStructure,
   isAdvancedDirty,
@@ -33,7 +34,9 @@ const typed = (...entries: [string, string][]): AdvancedDraft => ({
 
 describe("which setting a key names", () => {
   it("reads all eight kinds", () => {
-    expect(parseKey("weightSubsections")).toEqual({ kind: "weightSubsections" });
+    expect(parseKey("weightSubsections")).toEqual({
+      kind: "weightSubsections",
+    });
     expect(parseKey("appraisalWeights")).toEqual({ kind: "appraisalWeights" });
     expect(parseKey("resultsSplit")).toEqual({ kind: "resultsSplit" });
     expect(parseKey("appraisal.MANAGER.workedOutFrom")).toEqual({
@@ -83,7 +86,10 @@ describe("what is sent", () => {
   });
 
   it("sends the whole set when one weight of it is typed, and no other key", () => {
-    const adv = typed([rowKey({ kind: "appraisal", appraisal: "RESULTS" }), "50"]);
+    const adv = typed([
+      rowKey({ kind: "appraisal", appraisal: "RESULTS" }),
+      "50",
+    ]);
     const changes = changesFrom(read.keys, structure, adv);
     expect(changes).toEqual([
       {
@@ -98,7 +104,9 @@ describe("what is sent", () => {
       rowKey({ kind: "section", appraisal: "MANAGER", id: ids.core }),
       "60",
     ]);
-    expect(changeOf(changesFrom(read.keys, structure, adv), "sections.MANAGER")).toEqual({
+    expect(
+      changeOf(changesFrom(read.keys, structure, adv), "sections.MANAGER"),
+    ).toEqual({
       key: "sections.MANAGER",
       value: [
         { sectionId: ids.core, weightBp: 6000 },
@@ -107,12 +115,16 @@ describe("what is sent", () => {
       ],
     });
     /* The other appraisal's sections are a different key and are not touched. */
-    expect(changeOf(changesFrom(read.keys, structure, adv), "sections.SELF")).toBeUndefined();
+    expect(
+      changeOf(changesFrom(read.keys, structure, adv), "sections.SELF"),
+    ).toBeUndefined();
   });
 
   it("sends the split inside Results whole", () => {
     const adv = typed([rowKey({ kind: "objectives" }), "60"]);
-    expect(changeOf(changesFrom(read.keys, structure, adv), "resultsSplit")?.value).toEqual({
+    expect(
+      changeOf(changesFrom(read.keys, structure, adv), "resultsSplit")?.value,
+    ).toEqual({
       objectivesBp: 6000,
       tasksBp: 3000,
     });
@@ -122,7 +134,10 @@ describe("what is sent", () => {
     const off = structureOf(wireRead({ tasksAvailable: false }));
     const adv = typed([rowKey({ kind: "objectives" }), "100"]);
     expect(
-      changeOf(changesFrom(wireRead({ tasksAvailable: false }).keys, off, adv), "resultsSplit")?.value,
+      changeOf(
+        changesFrom(wireRead({ tasksAvailable: false }).keys, off, adv),
+        "resultsSplit",
+      )?.value,
     ).toEqual({ objectivesBp: 10000, tasksBp: 0 });
   });
 
@@ -137,7 +152,10 @@ describe("what is sent", () => {
       "60",
     ]);
     expect(
-      changeOf(changesFrom(read.keys, structure, adv), `subsections.${ids.core}.MANAGER`)?.value,
+      changeOf(
+        changesFrom(read.keys, structure, adv),
+        `subsections.${ids.core}.MANAGER`,
+      )?.value,
     ).toEqual({
       otherQuestionsBp: 0,
       subsections: [
@@ -158,8 +176,10 @@ describe("what is sent", () => {
       "90",
     ]);
     expect(
-      changeOf(changesFrom(read.keys, structure, adv), `subsections.${ids.behavioural}.MANAGER`)
-        ?.value,
+      changeOf(
+        changesFrom(read.keys, structure, adv),
+        `subsections.${ids.behavioural}.MANAGER`,
+      )?.value,
     ).toEqual({
       otherQuestionsBp: 0,
       subsections: [
@@ -201,23 +221,37 @@ describe("what is sent", () => {
 
   it("sends the Weight subsections switch only when it differs from what the period holds", () => {
     expect(
-      changesFrom(read.keys, structure, { ...EMPTY_ADVANCED_DRAFT, weightSubsections: true }),
+      changesFrom(read.keys, structure, {
+        ...EMPTY_ADVANCED_DRAFT,
+        weightSubsections: true,
+      }),
     ).toEqual([]);
     expect(
-      changesFrom(read.keys, structure, { ...EMPTY_ADVANCED_DRAFT, weightSubsections: false }),
+      changesFrom(read.keys, structure, {
+        ...EMPTY_ADVANCED_DRAFT,
+        weightSubsections: false,
+      }),
     ).toEqual([{ key: "weightSubsections", value: false }]);
   });
 
   it("never sends a key the server did not list", () => {
-    const adv = typed([rowKey({ kind: "appraisal", appraisal: "RESULTS" }), "50"]);
+    const adv = typed([
+      rowKey({ kind: "appraisal", appraisal: "RESULTS" }),
+      "50",
+    ]);
     const keys = read.keys.filter((one) => one.key !== "appraisalWeights");
     expect(changesFrom(keys, structure, adv)).toEqual([]);
   });
 
   it("sends integers in basis points, never a float", () => {
-    const adv = typed([rowKey({ kind: "appraisal", appraisal: "RESULTS" }), "33.33"]);
-    const value = changeOf(changesFrom(read.keys, structure, adv), "appraisalWeights")
-      ?.value as Record<string, number>;
+    const adv = typed([
+      rowKey({ kind: "appraisal", appraisal: "RESULTS" }),
+      "33.33",
+    ]);
+    const value = changeOf(
+      changesFrom(read.keys, structure, adv),
+      "appraisalWeights",
+    )?.value as Record<string, number>;
     expect(value["RESULTS"]).toBe(3333);
     expect(Number.isInteger(value["RESULTS"])).toBe(true);
   });
@@ -236,13 +270,17 @@ describe("what a key holds", () => {
 
   it("leaves Tasks done out of the split while Projects is off", () => {
     const off = structureOf(wireRead({ tasksAvailable: false }));
-    expect(weightRowsOf({ kind: "resultsSplit" }, off).map((row) => row.name)).toEqual([
-      "Objectives",
-    ]);
+    expect(
+      weightRowsOf({ kind: "resultsSplit" }, off).map((row) => row.name),
+    ).toEqual(["Objectives"]);
   });
 
   it("draws the weights of subsections only while subsections are weighted", () => {
-    const kind = { kind: "subsections", sectionId: ids.core, appraisal: "MANAGER" } as const;
+    const kind = {
+      kind: "subsections",
+      sectionId: ids.core,
+      appraisal: "MANAGER",
+    } as const;
     expect(weightRowsOf(kind, structure).length).toBe(3);
     const unweighted = structureOf(wireRead({ weightSubsections: false }));
     expect(weightRowsOf(kind, unweighted)).toEqual([]);
@@ -254,22 +292,52 @@ describe("what a key holds", () => {
     expect(weightRowsOf(kind, turnedOn).length).toBe(3);
   });
 
+  it("holds nothing inside a section that has no subsections", () => {
+    const kind = {
+      kind: "subsections",
+      sectionId: ids.leadership,
+      appraisal: "MANAGER",
+    } as const;
+    expect(weightRowsOf(kind, structure)).toEqual([]);
+  });
+
+  it("offers a section's own worked out from nowhere until the server allows it", () => {
+    expect(SECTION_OWN_RATING_OFFERED).toBe(false);
+  });
+
   it("builds a key's value without a draft as it was read", () => {
-    expect(valueOf({ kind: "appraisalWeights" }, structure, EMPTY_ADVANCED_DRAFT)).toEqual({
+    expect(
+      valueOf({ kind: "appraisalWeights" }, structure, EMPTY_ADVANCED_DRAFT),
+    ).toEqual({
       RESULTS: 4000,
       MANAGER: 4000,
       SELF: 2000,
     });
-    expect(valueOf({ kind: "sectionWorked", sectionId: "nope" }, structure, EMPTY_ADVANCED_DRAFT)).toBeNull();
+    expect(
+      valueOf(
+        { kind: "sectionWorked", sectionId: "nope" },
+        structure,
+        EMPTY_ADVANCED_DRAFT,
+      ),
+    ).toBeNull();
   });
 });
 
 describe("what the draft has touched", () => {
   it("knows a key by the boxes in it", () => {
-    const adv = typed([rowKey({ kind: "section", appraisal: "SELF", id: ids.core }), "10"]);
-    expect(keyTouched({ kind: "sections", appraisal: "SELF" }, adv, structure)).toBe(true);
-    expect(keyTouched({ kind: "sections", appraisal: "MANAGER" }, adv, structure)).toBe(false);
-    expect(keyTouched({ kind: "appraisalWeights" }, adv, structure)).toBe(false);
+    const adv = typed([
+      rowKey({ kind: "section", appraisal: "SELF", id: ids.core }),
+      "10",
+    ]);
+    expect(
+      keyTouched({ kind: "sections", appraisal: "SELF" }, adv, structure),
+    ).toBe(true);
+    expect(
+      keyTouched({ kind: "sections", appraisal: "MANAGER" }, adv, structure),
+    ).toBe(false);
+    expect(keyTouched({ kind: "appraisalWeights" }, adv, structure)).toBe(
+      false,
+    );
   });
 
   it("drops what was typed for one key and nothing else, as a reset does", () => {
@@ -288,8 +356,12 @@ describe("what the draft has touched", () => {
     expect(Object.keys(cleared.draft.text)).toEqual([
       rowKey({ kind: "section", appraisal: "SELF", id: ids.core }),
     ]);
-    expect(cleared.draft.worked).toEqual({ "appraisal:MANAGER": "OVERALL_RATING" });
+    expect(cleared.draft.worked).toEqual({
+      "appraisal:MANAGER": "OVERALL_RATING",
+    });
     expect(cleared.weightSubsections).toBe(false);
-    expect(withoutKey(adv, { kind: "weightSubsections" }).weightSubsections).toBeNull();
+    expect(
+      withoutKey(adv, { kind: "weightSubsections" }).weightSubsections,
+    ).toBeNull();
   });
 });

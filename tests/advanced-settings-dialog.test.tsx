@@ -32,7 +32,12 @@ type Advanced = Parameters<
 >[0]["advanced"];
 
 const check =
-  vi.fn<(changes: AdvancedChange[], signal: AbortSignal) => Promise<ApiAdvancedCheck>>();
+  vi.fn<
+    (
+      changes: AdvancedChange[],
+      signal: AbortSignal,
+    ) => Promise<ApiAdvancedCheck>
+  >();
 const save = vi.fn<(changes: AdvancedChange[]) => Promise<void>>();
 const reset = vi.fn<(key: string) => Promise<void>>();
 const reload = vi.fn();
@@ -94,7 +99,8 @@ const saveButton = () => screen.getByRole("button", { name: "Save" });
 const heading = (name: string) => screen.getByRole("heading", { name });
 
 const RESULTS_BOX = "Results, weight";
-const MANAGER_KEY = "The weights of Results, Manager appraisal and Self appraisal";
+const MANAGER_KEY =
+  "The weights of Results, Manager appraisal and Self appraisal";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -117,26 +123,48 @@ describe("one row for every setting the server lists", () => {
     expect(heading("Weight subsections")).toBeInTheDocument();
     expect(heading(MANAGER_KEY)).toBeInTheDocument();
     expect(heading("The split inside Results")).toBeInTheDocument();
-    expect(heading("What Manager appraisal is worked out from")).toBeInTheDocument();
-    expect(heading("What Self appraisal is worked out from")).toBeInTheDocument();
-    expect(heading("The weights of the sections under Manager appraisal")).toBeInTheDocument();
-    expect(heading("The weights of the sections under Self appraisal")).toBeInTheDocument();
+    expect(
+      heading("What Manager appraisal is worked out from"),
+    ).toBeInTheDocument();
+    expect(
+      heading("What Self appraisal is worked out from"),
+    ).toBeInTheDocument();
+    expect(
+      heading("The weights of the sections under Manager appraisal"),
+    ).toBeInTheDocument();
+    expect(
+      heading("The weights of the sections under Self appraisal"),
+    ).toBeInTheDocument();
   });
 
   it("keeps the keys inside a section in one closed group, opened by the person", async () => {
     mount(wireRead());
-    expect(screen.queryByRole("heading", { name: "What Core competencies is worked out from" })).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: /Inside each section/ }));
-    expect(heading("What Core competencies is worked out from")).toBeInTheDocument();
     expect(
-      heading("Core competencies under Manager appraisal: weights of its subsections"),
+      screen.queryByRole("heading", {
+        name: "What Core competencies is worked out from",
+      }),
+    ).toBeNull();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /Inside each section/ }));
+    expect(
+      heading("What Core competencies is worked out from"),
+    ).toBeInTheDocument();
+    expect(
+      heading(
+        "Core competencies under Manager appraisal: weights of its subsections",
+      ),
     ).toBeInTheDocument();
   });
 
   it("draws no row for a key the server did not list", () => {
     mount(wireRead({ dropKeys: ["resultsSplit", "weightSubsections"] }));
-    expect(screen.queryByRole("heading", { name: "The split inside Results" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Weight subsections" })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "The split inside Results" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Weight subsections" }),
+    ).toBeNull();
     expect(heading(MANAGER_KEY)).toBeInTheDocument();
   });
 
@@ -144,12 +172,21 @@ describe("one row for every setting the server lists", () => {
     mount(
       wireRead({
         extraKeys: [
-          { key: "somethingNew", label: "A setting from a newer server", source: "PERIOD", value: 7 },
+          {
+            key: "somethingNew",
+            label: "A setting from a newer server",
+            source: "PERIOD",
+            value: 7,
+          },
         ],
       }),
     );
-    const row = heading("A setting from a newer server").closest("li") as HTMLElement;
-    expect(within(row).getByText("Changed for this period")).toBeInTheDocument();
+    const row = heading("A setting from a newer server").closest(
+      "li",
+    ) as HTMLElement;
+    expect(
+      within(row).getByText("Changed for this period"),
+    ).toBeInTheDocument();
     expect(within(row).queryByRole("spinbutton")).toBeNull();
     expect(within(row).queryByRole("combobox")).toBeNull();
     expect(within(row).queryByRole("switch")).toBeNull();
@@ -160,16 +197,28 @@ describe("one row for every setting the server lists", () => {
     expect(box("Results, weight").value).toBe("40");
     expect(box("Manager appraisal, weight").value).toBe("40");
     expect(box("Self appraisal, weight").value).toBe("20");
-    expect(box("Core competencies, weight under Manager appraisal").value).toBe("50");
-    expect(box("Core competencies, weight under Self appraisal").value).toBe("60");
+    expect(box("Core competencies, weight under Manager appraisal").value).toBe(
+      "50",
+    );
+    expect(box("Core competencies, weight under Self appraisal").value).toBe(
+      "60",
+    );
     expect(box("Objectives, weight under Results").value).toBe("70");
     expect(box("Tasks done, weight under Results").value).toBe("30");
   });
 
   it("leaves Tasks done out while Projects is off, and says so", () => {
     mount(wireRead({ tasksAvailable: false }));
-    expect(screen.queryByRole("spinbutton", { name: "Tasks done, weight under Results" })).toBeNull();
-    expect(screen.getByText(/Tasks done is not counted while Projects is switched off/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("spinbutton", {
+        name: "Tasks done, weight under Results",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        /Tasks done is not counted while Projects is switched off/,
+      ),
+    ).toBeInTheDocument();
   });
 });
 
@@ -177,19 +226,31 @@ describe("where each setting's value comes from", () => {
   it("reads Company setting until it is changed, and then Changed for this period with the way back", () => {
     mount(
       wireRead({
-        changed: { appraisalWeights: { RESULTS: 4000, MANAGER: 4000, SELF: 2000 } },
+        changed: {
+          appraisalWeights: { RESULTS: 4000, MANAGER: 4000, SELF: 2000 },
+        },
       }),
     );
     const changed = heading(MANAGER_KEY).closest("li") as HTMLElement;
-    expect(within(changed).getByText("Changed for this period")).toBeInTheDocument();
+    expect(
+      within(changed).getByText("Changed for this period"),
+    ).toBeInTheDocument();
     expect(within(changed).queryByText("Company setting")).toBeNull();
     expect(
-      within(changed).getByRole("button", { name: `Use the company setting, ${MANAGER_KEY}` }),
+      within(changed).getByRole("button", {
+        name: `Use the company setting, ${MANAGER_KEY}`,
+      }),
     ).toBeInTheDocument();
 
-    const following = heading("The split inside Results").closest("li") as HTMLElement;
+    const following = heading("The split inside Results").closest(
+      "li",
+    ) as HTMLElement;
     expect(within(following).getByText("Company setting")).toBeInTheDocument();
-    expect(within(following).queryByRole("button", { name: /Use the company setting/ })).toBeNull();
+    expect(
+      within(following).queryByRole("button", {
+        name: /Use the company setting/,
+      }),
+    ).toBeNull();
   });
 
   it("says neither where the server does not know (a source of null)", () => {
@@ -197,24 +258,44 @@ describe("where each setting's value comes from", () => {
     const row = heading(MANAGER_KEY).closest("li") as HTMLElement;
     expect(within(row).queryByText("Company setting")).toBeNull();
     expect(within(row).queryByText("Changed for this period")).toBeNull();
-    expect(within(row).queryByRole("button", { name: /Use the company setting/ })).toBeNull();
+    expect(
+      within(row).queryByRole("button", { name: /Use the company setting/ }),
+    ).toBeNull();
   });
 
   it("puts a changed setting back by asking the server to reset exactly that key", async () => {
-    mount(wireRead({ changed: { resultsSplit: { objectivesBp: 7000, tasksBp: 3000 } } }));
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "Use the company setting, The split inside Results" }));
+    mount(
+      wireRead({
+        changed: { resultsSplit: { objectivesBp: 7000, tasksBp: 3000 } },
+      }),
+    );
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "Use the company setting, The split inside Results",
+      }),
+    );
     expect(reset).toHaveBeenCalledTimes(1);
     expect(reset).toHaveBeenCalledWith("resultsSplit");
   });
 
   it("shows the refusal of a reset in the server's own words, and keeps the row", async () => {
-    reset.mockRejectedValue(new ApiError(409, "conflict", "H1 2027 has started, so the settings are fixed."));
-    mount(wireRead({ changed: { resultsSplit: { objectivesBp: 7000, tasksBp: 3000 } } }));
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "Use the company setting, The split inside Results" }));
+    reset.mockRejectedValue(
+      new ApiError(
+        409,
+        "conflict",
+        "H1 2027 has started, so the settings are fixed.",
+      ),
+    );
+    mount(
+      wireRead({
+        changed: { resultsSplit: { objectivesBp: 7000, tasksBp: 3000 } },
+      }),
+    );
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "Use the company setting, The split inside Results",
+      }),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "H1 2027 has started, so the settings are fixed.",
     );
@@ -222,16 +303,24 @@ describe("where each setting's value comes from", () => {
 
   it("drops what was typed over a key when it is reset, once the period is read again", async () => {
     const user = userEvent.setup();
-    const read = wireRead({ changed: { resultsSplit: { objectivesBp: 7000, tasksBp: 3000 } } });
+    const read = wireRead({
+      changed: { resultsSplit: { objectivesBp: 7000, tasksBp: 3000 } },
+    });
     const view = mount(read);
     await user.clear(box("Objectives, weight under Results"));
     await user.type(box("Objectives, weight under Results"), "55");
-    await user.click(screen.getByRole("button", { name: "Use the company setting, The split inside Results" }));
+    await user.click(
+      screen.getByRole("button", {
+        name: "Use the company setting, The split inside Results",
+      }),
+    );
     await waitFor(() => expect(reset).toHaveBeenCalled());
     /* Until the period is read again, what was typed is still on screen. */
     expect(box("Objectives, weight under Results").value).toBe("55");
     view.again(true, wireRead());
-    await waitFor(() => expect(box("Objectives, weight under Results").value).toBe("70"));
+    await waitFor(() =>
+      expect(box("Objectives, weight under Results").value).toBe("70"),
+    );
   });
 
   it("says once, above the rows, that the company's setting reaches every row not changed here", () => {
@@ -253,13 +342,18 @@ describe("a set is held and sent whole, with one Save", () => {
     await waitFor(() => expect(check).toHaveBeenCalled(), settle);
     const sent = check.mock.calls.at(-1)![0];
     expect(sent).toEqual([
-      { key: "appraisalWeights", value: { RESULTS: 3000, MANAGER: 4000, SELF: 2000 } },
+      {
+        key: "appraisalWeights",
+        value: { RESULTS: 3000, MANAGER: 4000, SELF: 2000 },
+      },
     ]);
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     await user.click(saveButton());
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]![0]).toEqual(sent);
-    expect(changeOf(save.mock.calls[0]![0], "sections.MANAGER")).toBeUndefined();
+    expect(
+      changeOf(save.mock.calls[0]![0], "sections.MANAGER"),
+    ).toBeUndefined();
   });
 
   it("marks the key it changed as not saved yet", async () => {
@@ -269,7 +363,9 @@ describe("a set is held and sent whole, with one Save", () => {
     await user.type(box(RESULTS_BOX), "30");
     const row = heading(MANAGER_KEY).closest("li") as HTMLElement;
     expect(within(row).getByText("Not saved yet")).toBeInTheDocument();
-    const other = heading("The split inside Results").closest("li") as HTMLElement;
+    const other = heading("The split inside Results").closest(
+      "li",
+    ) as HTMLElement;
     expect(within(other).queryByText("Not saved yet")).toBeNull();
   });
 
@@ -277,7 +373,9 @@ describe("a set is held and sent whole, with one Save", () => {
     const user = userEvent.setup();
     mount(wireRead());
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Manager appraisal, worked out from" }),
+      screen.getByRole("combobox", {
+        name: "Manager appraisal, worked out from",
+      }),
       "OVERALL_RATING",
     );
     await waitFor(() => expect(check).toHaveBeenCalled(), settle);
@@ -289,46 +387,80 @@ describe("a set is held and sent whole, with one Save", () => {
   it("sends the Weight subsections switch as a boolean, and shows the boxes it makes meaningful", async () => {
     const user = userEvent.setup();
     mount(wireRead({ weightSubsections: false }));
-    await user.click(screen.getByRole("button", { name: /Inside each section/ }));
+    await user.click(
+      screen.getByRole("button", { name: /Inside each section/ }),
+    );
     expect(
-      screen.queryByRole("spinbutton", { name: "Problem solving, weight under Manager appraisal" }),
+      screen.queryByRole("spinbutton", {
+        name: "Problem solving, weight under Manager appraisal",
+      }),
     ).toBeNull();
-    await user.click(screen.getByRole("switch", { name: "Weight subsections" }));
+    await user.click(
+      screen.getByRole("switch", { name: "Weight subsections" }),
+    );
     await waitFor(() => expect(check).toHaveBeenCalled(), settle);
-    expect(changeOf(check.mock.calls.at(-1)![0], "weightSubsections")?.value).toBe(true);
     expect(
-      screen.getByRole("spinbutton", { name: "Problem solving, weight under Manager appraisal" }),
+      changeOf(check.mock.calls.at(-1)![0], "weightSubsections")?.value,
+    ).toBe(true);
+    expect(
+      screen.getByRole("spinbutton", {
+        name: "Problem solving, weight under Manager appraisal",
+      }),
     ).toBeInTheDocument();
   });
 
-  it("sends a worked out from choice for a subsection and for a section", async () => {
+  it("sends a worked out from choice for a subsection", async () => {
     const user = userEvent.setup();
     mount(wireRead());
-    await user.click(screen.getByRole("button", { name: /Inside each section/ }));
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Core competencies, worked out from" }),
-      "OVERALL_RATING",
+    await user.click(
+      screen.getByRole("button", { name: /Inside each section/ }),
     );
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Problem solving, worked out from" }),
+      screen.getByRole("combobox", {
+        name: "Problem solving, worked out from",
+      }),
       "QUESTIONS",
     );
-    await waitFor(() => expect(check.mock.calls.at(-1)![0].length).toBe(2), settle);
-    const sent = check.mock.calls.at(-1)![0];
-    expect(changeOf(sent, `section.${ids.core}.workedOutFrom`)?.value).toBe("OVERALL_RATING");
-    expect(changeOf(sent, `subsection.${ids.problem}.workedOutFrom`)?.value).toBe("QUESTIONS");
+    await waitFor(() => expect(check).toHaveBeenCalled(), settle);
+    expect(check.mock.calls.at(-1)![0]).toEqual([
+      { key: `subsection.${ids.problem}.workedOutFrom`, value: "QUESTIONS" },
+    ]);
+  });
+
+  it("shows a section's own worked out from as text, because the server refuses the other choice for now", async () => {
+    mount(wireRead());
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /Inside each section/ }));
+    const row = heading("What Core competencies is worked out from").closest(
+      "li",
+    ) as HTMLElement;
+    expect(within(row).queryByRole("combobox")).toBeNull();
+    expect(within(row).getByText("Its questions")).toBeInTheDocument();
   });
 
   it("splits a section's subsections evenly, with the other questions taking none", async () => {
     const user = userEvent.setup();
     mount(wireRead());
-    await user.click(screen.getByRole("button", { name: /Inside each section/ }));
     await user.click(
-      screen.getAllByRole("button", { name: "Split evenly, inside Core competencies" })[0]!,
+      screen.getByRole("button", { name: /Inside each section/ }),
     );
-    expect(box("Problem solving, weight under Manager appraisal").value).toBe("50");
-    expect(box("Technical craft, weight under Manager appraisal").value).toBe("50");
-    expect(box("Other questions in Core competencies, weight under Manager appraisal").value).toBe("0");
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "Split evenly, inside Core competencies",
+      })[0]!,
+    );
+    expect(box("Problem solving, weight under Manager appraisal").value).toBe(
+      "50",
+    );
+    expect(box("Technical craft, weight under Manager appraisal").value).toBe(
+      "50",
+    );
+    expect(
+      box(
+        "Other questions in Core competencies, weight under Manager appraisal",
+      ).value,
+    ).toBe("0");
   });
 
   it("does not offer Save while a box holds something that is not a weight, and asks nothing", async () => {
@@ -336,7 +468,9 @@ describe("a set is held and sent whole, with one Save", () => {
     mount(wireRead());
     await user.clear(box(RESULTS_BOX));
     expect(saveButton()).toBeDisabled();
-    expect(screen.getByText("Fix the boxes marked above first.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Fix the boxes marked above first."),
+    ).toBeInTheDocument();
     expect(check).not.toHaveBeenCalled();
   });
 
@@ -358,7 +492,10 @@ describe("a set is held and sent whole, with one Save", () => {
     /* The old values are not shown for a moment under the person who just saved. */
     expect(box(RESULTS_BOX).value).toBe("30");
     expect(saveButton()).toBeDisabled();
-    view.again(true, wireRead({ weights: { RESULTS: 3000, MANAGER: 5000, SELF: 2000 } }));
+    view.again(
+      true,
+      wireRead({ weights: { RESULTS: 3000, MANAGER: 5000, SELF: 2000 } }),
+    );
     await waitFor(() => expect(box(RESULTS_BOX).value).toBe("30"));
     expect(screen.getByText("Nothing has changed yet.")).toBeInTheDocument();
   });
@@ -390,8 +527,11 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     await user.type(box(RESULTS_BOX), "30");
     await waitFor(() => expect(check).toHaveBeenCalledTimes(1), settle);
     /* The box moves on before the first answer lands. */
-    check.mockImplementation(() => new Promise<ApiAdvancedCheck>(() => undefined));
-    await user.type(box(RESULTS_BOX), "5");
+    check.mockImplementation(
+      () => new Promise<ApiAdvancedCheck>(() => undefined),
+    );
+    await user.clear(box(RESULTS_BOX));
+    await user.type(box(RESULTS_BOX), "35");
     await act(async () => {
       release(ok);
     });
@@ -406,11 +546,13 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
         {
           code: "NOTHING_COUNTS",
           severity: "WARNING",
-          message: "Manager appraisal is 40% of the score and nothing counts towards it.",
+          message:
+            "Manager appraisal is 40% of the score and nothing counts towards it.",
           appraisal: "MANAGER",
         },
       ],
-      startRefusal: "Manager appraisal is 40% of the score and nothing counts towards it.",
+      startRefusal:
+        "Manager appraisal is 40% of the score and nothing counts towards it.",
     });
     const user = userEvent.setup();
     mount(wireRead());
@@ -418,7 +560,9 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     await user.type(box(RESULTS_BOX), "30");
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     expect(
-      screen.getAllByText("Manager appraisal is 40% of the score and nothing counts towards it.").length,
+      screen.getAllByText(
+        "Manager appraisal is 40% of the score and nothing counts towards it.",
+      ).length,
     ).toBeGreaterThan(0);
   });
 
@@ -428,20 +572,36 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     check.mockResolvedValue({
       ok: false,
       problems: [
-        { code: "SECTIONS_SUM", severity: "BLOCKER", message: SAID, appraisal: "MANAGER", sectionId: ids.core },
+        {
+          code: "SECTIONS_SUM",
+          severity: "BLOCKER",
+          message: SAID,
+          appraisal: "MANAGER",
+          sectionId: ids.core,
+        },
       ],
       startRefusal: null,
     });
     const user = userEvent.setup();
     mount(wireRead());
     await user.clear(box("Core competencies, weight under Manager appraisal"));
-    await user.type(box("Core competencies, weight under Manager appraisal"), "60");
-    await waitFor(() => expect(screen.getByText(SAID)).toBeInTheDocument(), settle);
+    await user.type(
+      box("Core competencies, weight under Manager appraisal"),
+      "60",
+    );
+    await waitFor(
+      () => expect(screen.getByText(SAID)).toBeInTheDocument(),
+      settle,
+    );
     expect(saveButton()).toBeDisabled();
     const row = screen.getByText(SAID).closest("li") as HTMLElement;
     expect(within(row).getByText("Core competencies")).toBeInTheDocument();
     expect(screen.getByText(SAID).className).toMatch(/danger/);
-    expect(screen.getByText(SAID).closest('[role="alert"], [class*="border"][class*="bg-"]')).toBeNull();
+    expect(
+      screen
+        .getByText(SAID)
+        .closest('[role="alert"], [class*="border"][class*="bg-"]'),
+    ).toBeNull();
   });
 
   it("says a sentence about no row beside Save, once", async () => {
@@ -455,7 +615,10 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     mount(wireRead());
     await user.clear(box(RESULTS_BOX));
     await user.type(box(RESULTS_BOX), "50");
-    await waitFor(() => expect(screen.getAllByText(SAID)).toHaveLength(1), settle);
+    await waitFor(
+      () => expect(screen.getAllByText(SAID)).toHaveLength(1),
+      settle,
+    );
     expect(saveButton()).toBeDisabled();
   });
 
@@ -478,10 +641,18 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
 
 describe("what the server says about the period as it stands", () => {
   it("draws the problems of what the period holds beside their rows", () => {
-    const SAID = "Manager appraisal is 40% of the score and nothing counts towards it.";
+    const SAID =
+      "Manager appraisal is 40% of the score and nothing counts towards it.";
     mount(
       wireRead({
-        problems: [{ code: "NOTHING_COUNTS", severity: "WARNING", message: SAID, appraisal: "MANAGER" }],
+        problems: [
+          {
+            code: "NOTHING_COUNTS",
+            severity: "WARNING",
+            message: SAID,
+            appraisal: "MANAGER",
+          },
+        ],
       }),
     );
     const row = screen.getByText(SAID).closest("li") as HTMLElement;
@@ -496,7 +667,8 @@ describe("what the server says about the period as it stands", () => {
   });
 
   it("draws the preview the server sent, with its own warning, closed until opened", async () => {
-    const WARNING = "Manager appraisal is 40% of the score and nothing counts towards it.";
+    const WARNING =
+      "Manager appraisal is 40% of the score and nothing counts towards it.";
     const preview: ApiScoringPreview = {
       basis: { cycleId: "cycle-1", cycleName: "H1 2027", stage: "DRAFT" },
       from: "period",
@@ -517,13 +689,19 @@ describe("what the server says about the period as it stands", () => {
     };
     mount(wireRead({ preview }));
     expect(screen.queryByText(WARNING)).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: /What counts towards the score/ }));
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", { name: /What counts towards the score/ }),
+      );
     expect(screen.getByText(WARNING)).toBeInTheDocument();
   });
 
   it("draws no preview where the server sent none", () => {
     mount(wireRead({ preview: null }));
-    expect(screen.queryByRole("button", { name: /What counts towards the score/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /What counts towards the score/ }),
+    ).toBeNull();
   });
 });
 
@@ -534,11 +712,17 @@ describe("what a period follows and cannot change", () => {
       .setup()
       .click(screen.getByRole("button", { name: /Set for the whole company/ }));
     expect(screen.getByText(COMPANY_ONLY)).toBeInTheDocument();
-    const list = screen.getByText("Core competencies", { selector: "span" }).closest("li") as HTMLElement;
+    const list = screen
+      .getByText("Core competencies", { selector: "span" })
+      .closest("li") as HTMLElement;
     expect(within(list).getByText(/Employee and manager/)).toBeInTheDocument();
-    const leadership = screen.getByText("Leadership", { selector: "span" }).closest("li") as HTMLElement;
+    const leadership = screen
+      .getByText("Leadership", { selector: "span" })
+      .closest("li") as HTMLElement;
     expect(within(leadership).getByText(/managers only/)).toBeInTheDocument();
-    expect(screen.queryByRole("switch", { name: /managers only|who is asked/i })).toBeNull();
+    expect(
+      screen.queryByRole("switch", { name: /managers only|who is asked/i }),
+    ).toBeNull();
   });
 });
 
@@ -552,7 +736,9 @@ describe("after Start, and for a reader who may not change it", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.queryByRole("button", { name: STRUCTURE_DISCARD })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: STRUCTURE_DISCARD }),
+    ).toBeNull();
     /* The frozen weights are still there, as text. */
     expect(screen.getAllByText("40%").length).toBeGreaterThan(0);
     expect(
@@ -565,8 +751,12 @@ describe("after Start, and for a reader who may not change it", () => {
   it("says Changed for this period for a key the snapshot recorded, with no way back", () => {
     mount(wireRead({ stage: "SELF", changed: { appraisalWeights: {} } }));
     const row = heading(MANAGER_KEY).closest("li") as HTMLElement;
-    expect(within(row).getByText("Changed for this period")).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: /Use the company setting/ })).toBeNull();
+    expect(
+      within(row).getByText("Changed for this period"),
+    ).toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: /Use the company setting/ }),
+    ).toBeNull();
   });
 
   it("says nothing about company or period for a period that began before it was recorded", () => {
@@ -580,11 +770,15 @@ describe("after Start, and for a reader who may not change it", () => {
   it("shows the reason beside the rows for a reader who may not manage settings", () => {
     mount(wireRead({ editable: false }));
     expect(
-      screen.getByText("Only people who manage settings can change a period's settings."),
+      screen.getByText(
+        "Only people who manage settings can change a period's settings.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Use the company setting/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Use the company setting/ }),
+    ).toBeNull();
   });
 
   it("shows a started period on the old maths as the server's sentence, with no controls", () => {
@@ -592,7 +786,9 @@ describe("after Start, and for a reader who may not change it", () => {
       "This period was scored before the new structure existed, so there is nothing to show for it.";
     mount(null, { oldMaths: OLD });
     expect(screen.getByText(OLD)).toBeInTheDocument();
-    expect(screen.getByText("Nothing to show for this period")).toBeInTheDocument();
+    expect(
+      screen.getByText("Nothing to show for this period"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
@@ -603,9 +799,13 @@ const STRUCTURE_DISCARD = "Discard changes";
 describe("a read that has not answered", () => {
   it("says that it did not load, with a retry, and draws no rows", async () => {
     mount(null, { error: new ApiError(500, "server_error", "Boom") });
-    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /try again/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: /try again/i }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /try again/i }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
@@ -639,7 +839,9 @@ describe("a new form on every open", () => {
     await user.clear(box(RESULTS_BOX));
     await user.type(box(RESULTS_BOX), "30");
     await user.click(screen.getByRole("button", { name: "Close" }));
-    expect(await screen.findByText("Close without saving?")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Close without saving?"),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(box(RESULTS_BOX).value).toBe("30");
     view.unmount();
@@ -668,33 +870,92 @@ describe("a new form on every open", () => {
 describe("the How it works tab", () => {
   it("draws the server's explanation verbatim", async () => {
     const data = wireHow();
-    how.state = { data, loading: false, error: null, absent: false, reload: vi.fn() };
-    mount(wireRead());
-    await userEvent.setup().click(screen.getByRole("tab", { name: "How it works" }));
-    expect(screen.getByText(data.summary)).toBeInTheDocument();
-    expect(screen.getByText(data.appraisals[0]!.sentences[0]!)).toBeInTheDocument();
-    expect(screen.getByText(data.appraisals[1]!.sections[0]!.sentences[0]!)).toBeInTheDocument();
-    expect(
-      screen.getByText(data.appraisals[1]!.sections[0]!.subsections[0]!.sentences[0]!),
-    ).toBeInTheDocument();
-    for (const rule of data.rules) expect(screen.getByText(rule)).toBeInTheDocument();
-    for (const said of data.changed) expect(screen.getByText(said)).toBeInTheDocument();
-    /* The rows and Save are the Settings tab's. */
-    expect(screen.queryByRole("spinbutton")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-  });
-
-  it("says which settings it is about", async () => {
     how.state = {
-      data: wireHow({ basis: "snapshot" }),
+      data,
       loading: false,
       error: null,
       absent: false,
       reload: vi.fn(),
     };
     mount(wireRead());
-    await userEvent.setup().click(screen.getByRole("tab", { name: "How it works" }));
-    expect(screen.getByText("From the settings fixed on this period when it started.")).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "How it works" }));
+    expect(screen.getByText(data.summary)).toBeInTheDocument();
+    expect(
+      screen.getByText(data.appraisals[0]!.sentences[0]!),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(data.appraisals[1]!.sections[0]!.sentences[0]!),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        data.appraisals[1]!.sections[0]!.subsections[0]!.sentences[0]!,
+      ),
+    ).toBeInTheDocument();
+    for (const rule of data.rules)
+      expect(screen.getByText(rule)).toBeInTheDocument();
+    for (const said of data.changed)
+      expect(screen.getByText(said)).toBeInTheDocument();
+    /* The rows and Save are the Settings tab's. */
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("draws the parts a period on the old maths was scored on, each with its share", async () => {
+    how.state = {
+      data: wireHow({
+        basis: "oldMaths",
+        appraisals: [],
+        parts: [
+          { label: "Delivery against objectives", weightBp: 6000 },
+          { label: "Core competencies", weightBp: 4000 },
+        ],
+        changed: null,
+      }),
+      loading: false,
+      error: null,
+      absent: false,
+      reload: vi.fn(),
+    };
+    mount(wireRead());
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "How it works" }));
+    expect(screen.getByText("Delivery against objectives")).toBeInTheDocument();
+    expect(screen.getByText("60%")).toBeInTheDocument();
+    expect(screen.getByText("40%")).toBeInTheDocument();
+  });
+
+  it("draws nothing for what a period changed where the server does not say, which is not none", async () => {
+    how.state = {
+      data: wireHow({ changed: null }),
+      loading: false,
+      error: null,
+      absent: false,
+      reload: vi.fn(),
+    };
+    mount(wireRead());
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "How it works" }));
+    expect(screen.getByText(wireHow().summary)).toBeInTheDocument();
+    expect(screen.queryByText(/Changed for this period/)).toBeNull();
+  });
+
+  it("writes no sentence of its own about which settings it is about: the server's rules say it", async () => {
+    how.state = {
+      data: wireHow(),
+      loading: false,
+      error: null,
+      absent: false,
+      reload: vi.fn(),
+    };
+    mount(wireRead());
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "How it works" }));
+    expect(screen.queryByText(/^From the /)).toBeNull();
   });
 
   it("says so, with a retry, when the explanation did not load", async () => {
@@ -707,14 +968,22 @@ describe("the How it works tab", () => {
       reload: retry,
     };
     mount(wireRead());
-    await userEvent.setup().click(screen.getByRole("tab", { name: "How it works" }));
-    await userEvent.setup().click(screen.getByRole("button", { name: /try again/i }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "How it works" }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /try again/i }));
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("says that this server has none, rather than leaving the tab blank", async () => {
     mount(wireRead());
-    await userEvent.setup().click(screen.getByRole("tab", { name: "How it works" }));
-    expect(screen.getByText("This server has no explanation to show yet.")).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "How it works" }));
+    expect(
+      screen.getByText("This server has no explanation to show yet."),
+    ).toBeInTheDocument();
   });
 });

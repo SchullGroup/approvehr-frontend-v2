@@ -49,7 +49,10 @@ describe("the calls", () => {
 
   it("saves the changes, whole values, as a PUT with a `changes` list", async () => {
     const changes = [
-      { key: "appraisalWeights", value: { RESULTS: 5000, MANAGER: 3000, SELF: 2000 } },
+      {
+        key: "appraisalWeights",
+        value: { RESULTS: 5000, MANAGER: 3000, SELF: 2000 },
+      },
     ];
     await advancedSettingsApi.save("c1", changes);
     expect(request.mock.calls[0]).toEqual([
@@ -79,7 +82,9 @@ describe("the calls", () => {
   it("asks how it works for a period, or for the company with none", async () => {
     await advancedSettingsApi.howItWorks("c 1");
     await advancedSettingsApi.howItWorks();
-    expect(request.mock.calls[0]![0]).toBe("/performance/how-it-works?cycleId=c%201");
+    expect(request.mock.calls[0]![0]).toBe(
+      "/performance/how-it-works?cycleId=c%201",
+    );
     expect(request.mock.calls[1]![0]).toBe("/performance/how-it-works");
   });
 });
@@ -151,18 +156,24 @@ describe("the read", () => {
     const { result } = renderHook(() => useAdvancedSettings("cycle-1"));
     await waitFor(() => expect(result.current.read).not.toBeNull());
     const before = request.mock.calls.length;
-    request.mockRejectedValueOnce(new ApiError(409, "conflict", "It has started."));
+    request.mockRejectedValueOnce(
+      new ApiError(409, "conflict", "It has started."),
+    );
     await expect(
       result.current.save([{ key: "weightSubsections", value: false }]),
     ).rejects.toThrow("It has started.");
-    await waitFor(() => expect(request.mock.calls.length).toBeGreaterThan(before + 1));
+    await waitFor(() =>
+      expect(request.mock.calls.length).toBeGreaterThan(before + 1),
+    );
     expect(request.mock.calls.at(-1)![0]).toBe(
       "/performance/cycles/cycle-1/advanced-settings",
     );
   });
 
   it("drops a held answer the moment a read fails", async () => {
-    const { result, rerender } = renderHook(() => useAdvancedSettings("cycle-1"));
+    const { result, rerender } = renderHook(() =>
+      useAdvancedSettings("cycle-1"),
+    );
     await waitFor(() => expect(result.current.read).not.toBeNull());
     request.mockRejectedValue(new ApiError(500, "server_error", "Boom"));
     act(() => result.current.reload());
@@ -187,7 +198,9 @@ describe("how it works", () => {
     expect(missing.result.current.error).toBeNull();
 
     connected = false;
-    expect(renderHook(() => useHowItWorks(null)).result.current.absent).toBe(true);
+    expect(renderHook(() => useHowItWorks(null)).result.current.absent).toBe(
+      true,
+    );
 
     connected = true;
     request.mockResolvedValue({ nothing: "useful" });

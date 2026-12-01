@@ -98,10 +98,7 @@ export function useAdvancedSettings(cycleId: string): {
       : null;
   /* Held only for the length of a read, and for this period. */
   const shown =
-    isConnected &&
-    error === null &&
-    held !== null &&
-    held.cycle.id === cycleId
+    isConnected && error === null && held !== null && held.cycle.id === cycleId
       ? held
       : null;
   const unreadable = shown !== null && !readable(shown);
@@ -139,8 +136,7 @@ export function useAdvancedSettings(cycleId: string): {
     loading: isConnected ? fetched.loading && shown === null : false,
     predates: isConnected && (missing || unreadable),
     oldMaths: isConnected ? oldMaths : null,
-    error:
-      isConnected && !missing && oldMaths === null ? error : null,
+    error: isConnected && !missing && oldMaths === null ? error : null,
     reload,
     check,
     save,
@@ -184,8 +180,7 @@ export function useHowItWorks(cycleId: string | null): {
     data: isConnected && usable ? fetched.data : null,
     loading: isConnected ? fetched.loading : false,
     error: isConnected && !missing ? fetched.error : null,
-    absent:
-      !isConnected || missing || (fetched.data !== null && !usable),
+    absent: !isConnected || missing || (fetched.data !== null && !usable),
     reload: fetched.reload,
   };
 }

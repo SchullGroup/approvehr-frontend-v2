@@ -34,6 +34,7 @@ import type { WorkedOutFrom } from "@/lib/api/performance";
 import { weightLabel } from "@/lib/api/performance";
 import {
   EMPTY_ADVANCED_DRAFT,
+  SECTION_OWN_RATING_OFFERED,
   changesFrom,
   changesKey,
   effectiveStructure,
@@ -92,7 +93,6 @@ import {
   SPLIT_EVENLY_LABEL,
   TASKS_NOT_COUNTED,
   TEXT_NEVER_SCORED,
-  WORKED_OUT_LABEL,
   WORKED_OUT_OPTIONS,
   asTyped,
   workedOutName,
@@ -229,7 +229,9 @@ function AdvancedSettingsForm({
   );
   const badBoxes = useMemo(
     () =>
-      effective ? typedProblems(effective, adv.draft) : new Map<string, string>(),
+      effective
+        ? typedProblems(effective, adv.draft)
+        : new Map<string, string>(),
     [effective, adv.draft],
   );
   const live = changesKey(changes);
@@ -282,7 +284,8 @@ function AdvancedSettingsForm({
     for (const one of keys) {
       const kind = parseKey(one.key);
       if (kind === null) continue;
-      for (const row of weightRowsOf(kind, effective)) rows.add(rowKey(row.ref));
+      for (const row of weightRowsOf(kind, effective))
+        rows.add(rowKey(row.ref));
     }
     return rows;
   }, [effective, keys]);
@@ -367,7 +370,10 @@ function AdvancedSettingsForm({
         read,
         apply: (draft) => (kind ? withoutKey(draft, kind) : draft),
       });
-      toast.push({ tone: "success", title: `${info.label}: ${RESET_LABEL.toLowerCase()}` });
+      toast.push({
+        tone: "success",
+        title: `${info.label}: ${RESET_LABEL.toLowerCase()}`,
+      });
     } catch (caught) {
       setSaveError(actionMessage(caught, "the change"));
     } finally {
@@ -398,7 +404,7 @@ function AdvancedSettingsForm({
     effective && structure
       ? {
           draft: adv.draft,
-          editable: editable && !busy,
+          editable,
           weighted: effective.useSubsections && effective.weightSubsections,
           subsectionsShown: effective.useSubsections,
           byRow,
@@ -496,19 +502,24 @@ function AdvancedSettingsForm({
                   <p className="text-body-sm text-muted">{advanced.oldMaths}</p>
                 </div>
               ) : read && structure && effective && ctx ? (
-                <SettingsBody
-                  read={read}
-                  structure={effective}
-                  adv={adv}
-                  ctx={ctx}
-                  editable={editable}
-                  busy={busy}
-                  resetting={resetting}
-                  onReset={(info, kind) => void onReset(info, kind)}
-                  chooseWeighted={chooseWeighted}
-                  chooseSectionWorked={chooseSectionWorked}
-                  baseWeighted={structure.weightSubsections}
-                />
+                /* Every control is disabled, not turned into text, while a write is out: what was typed
+                   stays where it is, so the old values are not shown for a moment under the person who
+                   just pressed Save, and nothing is typed that the finished write would then drop. */
+                <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+                  <SettingsBody
+                    read={read}
+                    structure={effective}
+                    adv={adv}
+                    ctx={ctx}
+                    editable={editable}
+                    busy={busy}
+                    resetting={resetting}
+                    onReset={(info, kind) => void onReset(info, kind)}
+                    chooseWeighted={chooseWeighted}
+                    chooseSectionWorked={chooseSectionWorked}
+                    baseWeighted={structure.weightSubsections}
+                  />
+                </fieldset>
               ) : null}
             </LoadState>
           )}
@@ -729,7 +740,9 @@ function KeyBlock({
   /* A subsection set is drawn only while subsections are weighted, unless the period holds a change
      for it: then it is drawn so it can be seen and put back. */
   const hidden =
-    kind?.kind === "subsections" && rows.length === 0 && info.source !== "PERIOD";
+    kind?.kind === "subsections" &&
+    rows.length === 0 &&
+    info.source !== "PERIOD";
   if (hidden) return null;
 
   const source =
@@ -746,11 +759,16 @@ function KeyBlock({
           {info.label}
         </h4>
         {source && (
-          <Badge tone={info.source === "PERIOD" ? "accent" : "neutral"} size="sm">
+          <Badge
+            tone={info.source === "PERIOD" ? "accent" : "neutral"}
+            size="sm"
+          >
             {source}
           </Badge>
         )}
-        {edited && <span className="text-meta text-muted">{NOT_SAVED_YET}</span>}
+        {edited && (
+          <span className="text-meta text-muted">{NOT_SAVED_YET}</span>
+        )}
         {editable && info.source === "PERIOD" && (
           <Button
             variant="ghost"
@@ -783,8 +801,8 @@ function KeyBlock({
 
 const ROW_GRID =
   "grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_8.5rem] sm:items-start";
-const CHOICE_GRID =
-  "grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-start";
+/* A worked out from choice has no name of its own: the key's heading above it is the name. */
+const CHOICE_WIDTH = "w-full sm:w-48";
 
 function KeyBody({
   kind,
@@ -813,6 +831,15 @@ function KeyBody({
     case "weightSubsections": {
       const on = adv.weightSubsections ?? baseWeighted;
       const unavailable = !structure.useSubsections;
+      /* A reader who may not change it sees the value as text, not a greyed switch. */
+      if (!ctx.editable)
+        return (
+          <p className="text-body-sm text-ink">
+            {unavailable
+              ? WEIGHT_NEEDS_SUBSECTIONS
+              : `${WEIGHT_SUBSECTIONS_LABEL}: ${on ? "on" : "off"}`}
+          </p>
+        );
       return (
         <div className="flex flex-col gap-2">
           <Switch
@@ -827,7 +854,7 @@ function KeyBody({
               </span>
             }
             checked={on && !unavailable}
-            disabled={!ctx.editable || unavailable}
+            disabled={unavailable}
             onChange={(event) =>
               chooseWeighted(baseWeighted, event.target.checked)
             }
@@ -875,14 +902,14 @@ function KeyBody({
       if (!row) return null;
       const ref: RowRef = { kind: "appraisal", appraisal: kind.appraisal };
       return (
-        <div className={CHOICE_GRID}>
-          <p className="text-body-sm text-ink">{row.label}</p>
+        <div className={CHOICE_WIDTH}>
           <WorkedOutBox
             ctx={ctx}
             rowRef={ref}
             name={row.label}
             saved={row.workedOutFrom}
             options={row.options}
+            labelled={false}
           />
         </div>
       );
@@ -893,34 +920,25 @@ function KeyBody({
       if (name === null || saved === null) return null;
       const value = adv.sectionWorked[kind.sectionId] ?? saved;
       return (
-        <div className={CHOICE_GRID}>
-          <p className="text-body-sm text-ink">{name}</p>
-          {ctx.editable ? (
-            <div className="flex flex-col gap-1">
-              <span
-                aria-hidden="true"
-                className="text-meta text-muted sm:hidden"
-              >
-                {WORKED_OUT_LABEL}
-              </span>
-              <Select
-                aria-label={workedOutName(name)}
-                value={value}
-                onChange={(event) =>
-                  chooseSectionWorked(
-                    kind.sectionId,
-                    saved,
-                    event.target.value as WorkedOutFrom,
-                  )
-                }
-              >
-                {WORKED_OUT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
+        <div className={CHOICE_WIDTH}>
+          {ctx.editable && SECTION_OWN_RATING_OFFERED ? (
+            <Select
+              aria-label={workedOutName(name)}
+              value={value}
+              onChange={(event) =>
+                chooseSectionWorked(
+                  kind.sectionId,
+                  saved,
+                  event.target.value as WorkedOutFrom,
+                )
+              }
+            >
+              {WORKED_OUT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
           ) : (
             <span className="text-body-sm text-muted">
               {WORKED_OUT_OPTIONS.find((option) => option.value === value)
@@ -940,27 +958,25 @@ function KeyBody({
           appraisal.sections.flatMap((section) =>
             section.subsections
               .filter((one) => one.id === kind.competencyId)
-              .map(
-                (): RowRef => ({
-                  kind: "subsection",
-                  appraisal: appraisal.appraisal,
-                  id: kind.competencyId,
-                  parent: section.id,
-                }),
-              ),
+              .map((): RowRef => ({
+                kind: "subsection",
+                appraisal: appraisal.appraisal,
+                id: kind.competencyId,
+                parent: section.id,
+              })),
           ),
         )
         .at(0);
       if (!ref) return null;
       return (
-        <div className={CHOICE_GRID}>
-          <p className="text-body-sm text-ink">{sub.name}</p>
+        <div className={CHOICE_WIDTH}>
           <WorkedOutBox
             ctx={ctx}
             rowRef={ref}
             name={sub.name}
             saved={sub.workedOutFrom}
             options={WORKED_OUT_OPTIONS.map((option) => option.value)}
+            labelled={false}
           />
         </div>
       );

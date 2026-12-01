@@ -125,10 +125,15 @@ export type ApiHowItWorks = {
   basis: "saved" | "period" | "snapshot" | "oldMaths";
   summary: string;
   appraisals: ApiHowAppraisal[];
+  /** A period scored on the old maths: the parts it was scored on, each with the share it had. Absent otherwise. */
+  parts?: { label: string; weightBp: number }[];
   /** What holds everywhere. */
   rules: string[];
-  /** What a period changes from the company, in words. Empty for the company. */
-  changed: string[];
+  /**
+   * What a period changed from the company, one sentence for each ("Changed for this period: ..."). Empty
+   * for the company. **Null when a started period's record does not say**, which is not "nothing changed".
+   */
+  changed: string[] | null;
 };
 
 const signalOf = (signal?: AbortSignal) => (signal ? { signal } : {});
@@ -149,11 +154,7 @@ export const advancedSettingsApi = {
     ),
 
   /** A dry run of Save: the same body, nothing written. */
-  check: (
-    cycleId: string,
-    changes: AdvancedChange[],
-    signal?: AbortSignal,
-  ) =>
+  check: (cycleId: string, changes: AdvancedChange[], signal?: AbortSignal) =>
     request<ApiAdvancedCheck>(
       `/performance/cycles/${encodeURIComponent(cycleId)}/advanced-settings/check`,
       { method: "POST", body: { changes }, ...signalOf(signal) },

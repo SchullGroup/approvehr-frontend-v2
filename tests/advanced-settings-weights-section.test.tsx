@@ -12,7 +12,12 @@ import { wireRead } from "./advanced-settings-fixtures";
 
 vi.mock("@/lib/store/performance", () => ({
   useScoringWeights: () => ({
-    weights: { source: "saved", rows: [], totalBp: 10000, selfAssessmentNote: "" },
+    weights: {
+      source: "saved",
+      rows: [],
+      totalBp: 10000,
+      selfAssessmentNote: "",
+    },
     loading: false,
     error: null,
     source: "api",
@@ -64,10 +69,16 @@ describe("the weights card with Advanced settings", () => {
     expect(screen.getByText("Results")).toBeInTheDocument();
     expect(screen.getByText("Manager appraisal")).toBeInTheDocument();
     expect(screen.getByText("Self appraisal")).toBeInTheDocument();
-    expect(screen.getByText("40%", { selector: "span.tabular" })).toBeInTheDocument();
+    /* Results and Manager appraisal are both 40%, Self appraisal 20%. */
+    expect(screen.getAllByText("40%")).toHaveLength(2);
+    expect(screen.getByText("20%")).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save the weights" })).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Advanced settings" }));
+    expect(
+      screen.queryByRole("button", { name: "Save the weights" }),
+    ).toBeNull();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Advanced settings" }));
     expect(open).toHaveBeenCalledTimes(1);
   });
 
@@ -106,7 +117,9 @@ describe("the weights card with Advanced settings", () => {
         onOpenAdvanced={vi.fn()}
       />,
     );
-    expect(screen.getByRole("button", { name: "Advanced settings" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Fixed when this period started.")).toBeNull();
   });
 
@@ -132,12 +145,16 @@ describe("the weights card with Advanced settings", () => {
         onOpenAdvanced={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Advanced settings" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Advanced settings" }),
+    ).toBeNull();
     expect(screen.getAllByRole("spinbutton").length).toBeGreaterThan(0);
   });
 
   it("keeps it when no advanced read was handed over at all", () => {
-    render(<PeriodWeightsSection period={period("DRAFT")} onChanged={vi.fn()} />);
+    render(
+      <PeriodWeightsSection period={period("DRAFT")} onChanged={vi.fn()} />,
+    );
     expect(screen.getAllByRole("spinbutton").length).toBeGreaterThan(0);
   });
 });

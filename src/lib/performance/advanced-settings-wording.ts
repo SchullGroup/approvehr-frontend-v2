@@ -49,22 +49,4 @@ export const HOW_SUBJECT = "how it works";
 /** Where the server has no explanation to draw, so the tab is never left blank. */
 export const HOW_ABSENT = "This server has no explanation to show yet.";
 
-
-/** What the explanation is about, as a sentence under its heading. */
-export function howBasisWords(
-  basis: "saved" | "period" | "snapshot" | "oldMaths",
-): string {
-  switch (basis) {
-    case "saved":
-      return "From the settings saved for the company.";
-    case "period":
-      return "From the company's settings with this period's changes on top.";
-    case "snapshot":
-      return "From the settings fixed on this period when it started.";
-    case "oldMaths":
-      return "From the weights this period was locked with.";
-  }
-}
-
 export const HOW_RULES_HEADING = "What holds everywhere";
-export const HOW_CHANGED_HEADING = "Changed for this period";

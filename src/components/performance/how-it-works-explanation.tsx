@@ -8,10 +8,8 @@ import type {
 } from "@/lib/api/advanced-settings";
 import { weightLabel } from "@/lib/api/performance";
 import {
-  HOW_CHANGED_HEADING,
   HOW_RULES_HEADING,
   HOW_SUBJECT,
-  howBasisWords,
 } from "@/lib/performance/advanced-settings-wording";
 import { useHowItWorks } from "@/lib/store/advanced-settings";
 
@@ -33,31 +31,39 @@ import { useHowItWorks } from "@/lib/store/advanced-settings";
  * A server that does not have the explanation draws nothing (the caller says what it had before), a
  * read that failed says so with a retry, and an appraisal with no sentences is still listed by name.
  */
-export function HowItWorksExplanation({
-  data,
-}: {
-  data: ApiHowItWorks;
-}) {
+export function HowItWorksExplanation({ data }: { data: ApiHowItWorks }) {
   return (
     <div className="flex max-w-2xl flex-col gap-5 text-body-sm text-body">
-      <div className="flex flex-col gap-1">
-        <p className="text-ink">{data.summary}</p>
-        <p className="text-meta text-muted">{howBasisWords(data.basis)}</p>
-      </div>
+      <p className="text-ink">{data.summary}</p>
 
-      {data.changed.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <h3 className="text-body-sm font-semibold text-ink">
-            {HOW_CHANGED_HEADING}
-          </h3>
-          <ul className="flex flex-col gap-1 pl-4">
-            {data.changed.map((sentence, index) => (
-              <li key={`${String(index)}-${sentence}`} className="list-disc">
-                {sentence}
-              </li>
-            ))}
-          </ul>
-        </div>
+      {/* Each sentence already begins "Changed for this period", so there is no heading over them. A
+          started period whose record does not say sends null, which is drawn as nothing: it is not
+          "nothing was changed". */}
+      {data.changed !== null && data.changed.length > 0 && (
+        <ul className="flex flex-col gap-1 pl-4">
+          {data.changed.map((sentence, index) => (
+            <li key={`${String(index)}-${sentence}`} className="list-disc">
+              {sentence}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* A period scored before the three appraisals existed: the parts it was scored on. */}
+      {data.parts !== undefined && data.parts.length > 0 && (
+        <ul className="flex max-w-sm flex-col gap-1 text-ink">
+          {data.parts.map((part) => (
+            <li
+              key={part.label}
+              className="flex items-baseline justify-between gap-3"
+            >
+              <span>{part.label}</span>
+              <span className="tabular font-medium">
+                {weightLabel(part.weightBp)}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       <ul className="flex flex-col gap-5">
