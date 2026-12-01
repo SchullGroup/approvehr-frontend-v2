@@ -1144,7 +1144,7 @@ export function NewEmployeeForm() {
                     help={
                       draft.email.trim()
                         ? "They will be emailed an invitation to set a password and sign in. Clear this to add them without one."
-                        : "Optional. Fill it in and they are emailed an invitation to their own portal when you save."
+                        : "Optional. Fill it in and they are emailed an invitation to their own portal when you save. Leave it empty and nobody is emailed."
                     }
                   >
                     <Input

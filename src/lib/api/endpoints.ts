@@ -685,7 +685,10 @@ export const employees = {
     }),
 
   update: (id: string, body: Record<string, unknown>) =>
-    request<ApiEmployee>(`/employees/${id}`, { method: "PATCH", body }),
+    request<ApiEmployee & { invited?: ApiCreateInviteOutcome }>(
+      `/employees/${id}`,
+      { method: "PATCH", body },
+    ),
 
   /**
    * The caller's own record, changed by them.

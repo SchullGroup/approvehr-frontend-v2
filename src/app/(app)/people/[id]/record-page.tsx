@@ -33,6 +33,8 @@ import { useCan } from "@/lib/permissions";
 import { isUuid } from "@/lib/api/audit";
 import { useSession } from "@/lib/store/session";
 import { fullName } from "@/lib/types";
+import type { ApiCreateInviteOutcome } from "@/lib/api/endpoints";
+import { inviteWarningFrom } from "../new/form";
 import { EmployeeRecord } from "./record";
 import { SendMessageDialog } from "./send-message";
 
@@ -281,8 +283,20 @@ function EmployeeRecordReader({ id }: { id: string }) {
      messages on the inputs they belong to, and swallowing here would leave
      somebody looking at a form that says nothing and saved nothing. */
   const save = async (patch: EmployeePatch) => {
-    await mutations.update(employee.id, patch);
+    const saved = (await mutations.update(employee.id, patch)) as
+      | { invited?: ApiCreateInviteOutcome }
+      | undefined;
     record.reload();
+    const note = inviteWarningFrom(saved?.invited);
+    if (saved?.invited && saved.invited.sent > 0) {
+      toast.push({
+        title: `Invitation sent to ${patch.email ?? "their email"}`,
+        tone: "success",
+        detail: "They can set a password from the link in the email.",
+      });
+    } else if (note && saved?.invited?.noEmail === 0) {
+      toast.push({ title: "Saved, but not invited", tone: "info", detail: note });
+    }
   };
 
   const archive = async () => {
