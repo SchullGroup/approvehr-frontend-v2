@@ -5,6 +5,10 @@ import { request, requestPaged, type Paged } from "@/lib/api/client";
 import { downloadBlob, fetchBinary } from "@/lib/api/download";
 import type { ApiSuggestOutcome } from "@/lib/api/ai";
 import type { ApiPin } from "@/lib/api/work-pins";
+import type {
+  ApiRegisterDepartmentWeights,
+  ApiRowDepartmentWeights,
+} from "@/lib/api/department-weights";
 
 /**
  * KPIs, appraisals and skills — `/api/v1/performance`.
@@ -1945,6 +1949,11 @@ export type ApiScoreRow = {
   /** Ratings filed under a category no component reads. Counted, never dropped. */
   unmappedRatings: number;
   exceptions: ApiScoreException[];
+  /**
+   * Present **only** where this row was worked out on a department's weights that differ from the
+   * company's: the server's sentence about it. Absent is "nothing to say", never "the company's".
+   */
+  departmentWeights?: ApiRowDepartmentWeights;
 };
 
 export type ApiScoreRegister = {
@@ -1974,6 +1983,12 @@ export type ApiScoreRegister = {
     blockers: number;
     warnings: number;
   };
+  /**
+   * Present **only** where some department's frozen weights differ from the company's: the server's
+   * sentence that scores are less comparable across the departments it names. Absent is "nothing to
+   * say". Never a ranking, and nothing here compares departments.
+   */
+  departmentWeights?: ApiRegisterDepartmentWeights;
 };
 
 /** One person's score. The register's head fields, plus their one row. */
@@ -2602,6 +2617,8 @@ export type ApiCycleReport = {
     reviewId: string | null;
     employeeComment: string | null;
   })[];
+  /** As on the register: present only where some department's frozen weights differ from the company's. */
+  departmentWeights?: ApiRegisterDepartmentWeights;
 };
 
 /* --------------------------------------------------------------- the trend */

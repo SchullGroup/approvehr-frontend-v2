@@ -13,7 +13,6 @@ import {
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
 import type {
-  ApiScoringStructure,
   ApiStructureBody,
   ApiStructureCheck,
 } from "@/lib/api/performance";
@@ -64,6 +63,11 @@ import {
   weightName,
   workedOutName,
 } from "@/lib/performance/structure-wording";
+import {
+  NOT_ASKED_HERE,
+  sectionKey,
+  subsectionKey,
+} from "@/lib/performance/department-weights";
 import { WEIGHT_STEP, bpToText } from "@/lib/performance/weight-text";
 import { splitEvenly } from "@/lib/performance/setup-weights";
 import { NEXT_PERIOD } from "@/app/(app)/settings/performance/setting-copy";
@@ -110,6 +114,10 @@ export function StructureEditor({
   checkBody,
   saveBody,
   quietWhenSaved = false,
+  unavailable = NOTHING_UNAVAILABLE,
+  workedLocked = false,
+  allowUnchanged = false,
+  savedTitle = STRUCTURE_SAVED_TITLE,
 }: {
   structure: Structure;
   /** The server's say (`MANAGE_SETTINGS`) and a live server. */
@@ -120,8 +128,8 @@ export function StructureEditor({
     body: ApiStructureBody,
     signal: AbortSignal,
   ) => Promise<ApiStructureCheck>;
-  /** Saves a whole set. Throws the server's refusal. */
-  saveBody: (body: ApiStructureBody) => Promise<ApiScoringStructure>;
+  /** Saves a whole set. Throws the server's refusal. What it answers is not read. */
+  saveBody: (body: ApiStructureBody) => Promise<unknown>;
   /**
    * The saved structure's warnings are left to a card below that says them already (what counts
    * towards the score), so the same sentence is not said twice on one page. A **draft's** warnings are
@@ -129,6 +137,23 @@ export function StructureEditor({
    * always said here, beside the row it shuts Save for.
    */
   quietWhenSaved?: boolean;
+  /**
+   * **A department's weights only.** The rows the department is never asked, by `sectionKey` and
+   * `subsectionKey`, each with the server's sentence. While editing such a row has no weight box (it
+   * cannot carry one, and the set sent leaves it out); read only it is drawn as it is, greyed, with the
+   * sentence under it.
+   */
+  unavailable?: ReadonlyMap<string, string>;
+  /** **A department's weights only.** What a row is worked out from is the company's: shown, not chosen. */
+  workedLocked?: boolean;
+  /**
+   * **A department's weights only.** The set may be checked and saved as it stands, with nothing
+   * typed: starting a department's own set from what it is scored on is an explicit choice, even when
+   * the set equals the company's.
+   */
+  allowUnchanged?: boolean;
+  /** The title of the toast after the set is saved. */
+  savedTitle?: string;
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -143,7 +168,7 @@ export function StructureEditor({
   const body = useMemo(() => toBody(structure, draft), [structure, draft]);
   const live = JSON.stringify(body);
   const settled = useDebounced(live, SETTLE_MS);
-  const askable = editable && dirty && badBoxes.size === 0;
+  const askable = editable && (dirty || allowUnchanged) && badBoxes.size === 0;
 
   const load = useCallback(
     async (signal: AbortSignal): Promise<StructureCheck> =>
@@ -239,7 +264,7 @@ export function StructureEditor({
       await saveBody(body);
       toast.push({
         tone: "success",
-        title: STRUCTURE_SAVED_TITLE,
+        title: savedTitle,
         detail: NEXT_PERIOD,
       });
       setDraft(EMPTY_DRAFT);
@@ -258,7 +283,7 @@ export function StructureEditor({
   /* What sits beside Save, in the order a person needs it. */
   const status = !editable
     ? null
-    : !dirty
+    : !dirty && !allowUnchanged
       ? STRUCTURE_NOTHING_CHANGED
       : badBoxes.size > 0
         ? STRUCTURE_FIX_BOXES
@@ -285,6 +310,8 @@ export function StructureEditor({
     typeWeight,
     setMany,
     chooseWorked,
+    unavailable,
+    workedLocked,
   };
 
   return (
@@ -392,7 +419,14 @@ type Ctx = {
     saved: WorkedOutFrom,
     value: WorkedOutFrom,
   ) => void;
+  /** A department's: the rows it is never asked, with the server's sentence. Empty for the company. */
+  unavailable: ReadonlyMap<string, string>;
+  /** A department's: what a row is worked out from is the company's, so it is text and not a picker. */
+  workedLocked: boolean;
 };
+
+/** The company's own editor has no row it is never asked. */
+const NOTHING_UNAVAILABLE: ReadonlyMap<string, string> = new Map();
 
 /** One server sentence, in plain words: red for a blocker, amber for a warning. Never a box. */
 function Sentence({ problem }: { problem: StructureProblem }) {
@@ -581,7 +615,11 @@ function SectionItem({
     appraisal: appraisal.appraisal,
     id: section.id,
   };
-  const inside = ctx.subsectionsShown && section.subsections.length > 0;
+  /* A department that is never asked this section: its sentence is the server's. While a set is being
+     written there is no box for it, because it cannot carry a weight there. */
+  const never = ctx.unavailable.get(sectionKey(section.id)) ?? null;
+  const out = never !== null && ctx.editable;
+  const inside = ctx.subsectionsShown && section.subsections.length > 0 && !out;
   const insideRows = ctx.weighted
     ? section.subsections
         .filter((sub) => sub.kind !== "TEXT")
@@ -631,7 +669,12 @@ function SectionItem({
   return (
     <li className="flex flex-col gap-2 px-5 py-3">
       <div className={GRID}>
-        <p className="flex min-w-0 flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
+        <p
+          className={
+            "flex min-w-0 flex-wrap items-center gap-2 text-body-sm font-medium " +
+            (never !== null ? "text-muted" : "text-ink")
+          }
+        >
           {section.name}
           {section.managersOnly && (
             <Badge tone="neutral" size="sm">
@@ -643,14 +686,19 @@ function SectionItem({
         <div>
           {inside && <p className="text-body-sm text-muted">Its subsections</p>}
         </div>
-        <WeightBox
-          ctx={ctx}
-          rowRef={ref}
-          name={section.name}
-          under={appraisal.label}
-          savedBp={section.weightBp}
-        />
+        {out ? (
+          <p className="text-body-sm text-muted">{NOT_ASKED_HERE}</p>
+        ) : (
+          <WeightBox
+            ctx={ctx}
+            rowRef={ref}
+            name={section.name}
+            under={appraisal.label}
+            savedBp={section.weightBp}
+          />
+        )}
       </div>
+      {never !== null && <p className="text-body-sm text-muted">{never}</p>}
       <RowSentences ctx={ctx} refs={inside ? [ref] : [ref, ...subRefs]} />
       {inside && (
         <Disclosure
@@ -755,14 +803,27 @@ function SubsectionItem({
     parent: section.id,
   };
   const never = sub.kind === "TEXT";
+  /* A department that is never asked this subsection: the server's sentence, and while a set is being
+     written no box, because it cannot carry a weight there. */
+  const sentence = ctx.unavailable.get(subsectionKey(sub.id)) ?? null;
+  const out = sentence !== null && ctx.editable;
   return (
     <li className="flex flex-col gap-1">
       <div className={GRID}>
-        <p className="flex min-w-0 flex-wrap items-center gap-2 text-body-sm text-ink">
+        <p
+          className={
+            "flex min-w-0 flex-wrap items-center gap-2 text-body-sm " +
+            (sentence !== null ? "text-muted" : "text-ink")
+          }
+        >
           {sub.name}
           <Marks ctx={ctx} refs={[ref]} />
         </p>
-        {never ? (
+        {out ? (
+          <p className="text-body-sm text-muted sm:col-span-2">
+            {NOT_ASKED_HERE}
+          </p>
+        ) : never ? (
           <p className="text-body-sm text-muted sm:col-span-2">
             {TEXT_NEVER_SCORED}
           </p>
@@ -789,6 +850,9 @@ function SubsectionItem({
           </>
         )}
       </div>
+      {sentence !== null && (
+        <p className="text-body-sm text-muted">{sentence}</p>
+      )}
       <RowSentences ctx={ctx} refs={[ref]} />
     </li>
   );
@@ -898,7 +962,7 @@ function WorkedOutBox({
   const labelled = WORKED_OUT_OPTIONS.filter((option) =>
     options.includes(option.value),
   );
-  if (!ctx.editable) {
+  if (!ctx.editable || ctx.workedLocked) {
     return (
       <span className="text-body-sm text-muted">
         {labelled.find((option) => option.value === value)?.label ?? null}
