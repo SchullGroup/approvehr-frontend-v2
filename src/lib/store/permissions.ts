@@ -131,6 +131,13 @@ const DEMO_COPY: Record<
     section: "money",
     sensitive: true,
   },
+  MANAGE_LENDING: {
+    label: "Manage lender loans",
+    description:
+      "Choose the lenders staff can borrow from, accept their agreements and set who may borrow.",
+    section: "money",
+    sensitive: true,
+  },
   APPROVE_EXPENSES: {
     label: "Approve expenses",
     description: "Sign off a claim so it can be paid.",
@@ -409,6 +416,7 @@ const DEMO_MODULE_TITLES: Record<PermissionModule, string> = {
   payroll: "Payroll",
   paySetup: "Pay setup",
   loans: "Staff loans",
+  lending: "Lender loans",
   expenses: "Expenses",
   settings: "Company settings",
   access: "Access and roles",

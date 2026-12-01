@@ -1,5 +1,6 @@
 import {
   Banknote,
+  HandCoins,
   BookOpen,
   BriefcaseBusiness,
   Building2,
@@ -847,6 +848,15 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       always: true,
       earlyPay: true,
       hideWhenEarlyPayOff: true,
+    },
+    {
+      /* Lender loans: a loan from a third-party lender, repaid from payslips. Separate from
+         the company's own "Loans" above, which keep their name. Visible to everyone, and the
+         screen says when the company has not switched it on. */
+      href: "/borrow",
+      label: "Borrow",
+      icon: <HandCoins aria-hidden="true" />,
+      always: true,
     },
     {
       href: "/payroll/expenses",
