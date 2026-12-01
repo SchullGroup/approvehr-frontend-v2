@@ -77,7 +77,7 @@ import { actionMessage } from "@/lib/use-action";
 const SETTLE_MS = 450;
 
 /** The columns: a name, where it is worked out from, and its weight. A phone stacks them. */
-const GRID =
+export const GRID =
   "grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_12rem_8.5rem] sm:items-start";
 
 /**
@@ -378,7 +378,7 @@ export function StructureEditor({
 
 /* -------------------------------------------------------------------------- */
 
-type Ctx = {
+export type Ctx = {
   draft: Draft;
   editable: boolean;
   weighted: boolean;
@@ -397,7 +397,7 @@ type Ctx = {
 };
 
 /** One server sentence, in plain words: red for a blocker, amber for a warning. Never a box. */
-function Sentence({ problem }: { problem: StructureProblem }) {
+export function Sentence({ problem }: { problem: StructureProblem }) {
   return (
     <p
       role="status"
@@ -426,7 +426,7 @@ function Marks({ ctx, refs }: { ctx: Ctx; refs: RowRef[] }) {
 }
 
 /** What the server said about this row, under it. */
-function RowSentences({ ctx, refs }: { ctx: Ctx; refs: RowRef[] }) {
+export function RowSentences({ ctx, refs }: { ctx: Ctx; refs: RowRef[] }) {
   const seen = new Set<string>();
   const problems = refs
     .flatMap((ref) => ctx.byRow.get(rowKey(ref)) ?? [])
@@ -872,7 +872,7 @@ function SplitRow({
  * it, in plain red words, why the text is not a weight (ours: it cannot be sent). The server's
  * sentences about the row are under the row, not in this narrow column.
  */
-function WeightBox({
+export function WeightBox({
   ctx,
   rowRef,
   name,
@@ -930,13 +930,14 @@ function WeightBox({
  * words for somebody who may not. One option means there is nothing to choose, and the caller draws
  * nothing.
  */
-function WorkedOutBox({
+export function WorkedOutBox({
   ctx,
   rowRef,
   name,
   saved,
   options,
   disabled = false,
+  showLabel = true,
 }: {
   ctx: Ctx;
   rowRef: RowRef;
@@ -945,6 +946,8 @@ function WorkedOutBox({
   options: readonly WorkedOutFrom[];
   /** Greyed, with the reason beside the row it belongs to. */
   disabled?: boolean;
+  /** A phone has no column heading, so the picker says what it is. False where a heading already does. */
+  showLabel?: boolean;
 }) {
   const value = workedFor(ctx.draft, rowRef, saved);
   const labelled = WORKED_OUT_OPTIONS.filter((option) =>
@@ -959,9 +962,11 @@ function WorkedOutBox({
   }
   return (
     <div className="flex flex-col gap-1">
-      <span aria-hidden="true" className="text-meta text-muted sm:hidden">
-        {WORKED_OUT_LABEL}
-      </span>
+      {showLabel && (
+        <span aria-hidden="true" className="text-meta text-muted sm:hidden">
+          {WORKED_OUT_LABEL}
+        </span>
+      )}
       <Select
         aria-label={workedOutName(name)}
         value={value}
