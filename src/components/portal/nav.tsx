@@ -1,5 +1,6 @@
 import {
   Banknote,
+  HandCoins,
   BookOpen,
   BriefcaseBusiness,
   Building2,
@@ -867,33 +868,13 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       hideWhenEarlyPayOff: true,
     },
     {
-      /* Borrowing from a licensed lender, repaid from the payslip. Like Pay
-         early it is the staff member's own and has no permission, and for the
-         same reason: a role would lock out the people it exists for. It is not
-         there at all until the company has switched it on (`lending: "on"`),
-         because a row for a thing that is off leads to a screen that can only
-         say no. */
-      href: "/payroll/borrow",
+      /* Lender loans: a loan from a third-party lender, repaid from payslips. Separate from
+         the company's own "Loans" above, which keep their name. Visible to everyone, and the
+         screen says when the company has not switched it on. */
+      href: "/borrow",
       label: "Borrow",
       icon: <HandCoins aria-hidden="true" />,
       always: true,
-      lending: "on",
-    },
-    {
-      /* The company's side of the same thing: accepting a lender's terms,
-         choosing who may borrow, and what each payday owes each lender. For the
-         people who run it, and there from the moment ApproveHR allows it, so
-         it can be set up before it is on. It never shows anybody's loan. */
-      href: "/payroll/lending",
-      label: "Lender loans",
-      icon: <Landmark aria-hidden="true" />,
-      anyPermission: [
-        "MANAGE_LENDING",
-        "REVIEW_LOAN_APPLICATIONS",
-        "RUN_PAYROLL",
-        "APPROVE_PAYROLL",
-      ],
-      lending: "allowed",
     },
     {
       href: "/payroll/expenses",

@@ -535,7 +535,7 @@ const REAL_SCREEN: Partial<Record<ApprovalKind, string>> = {
   /* Decided on its own screen, which the API insists on: the reviewer sees the
      amount and the facts there, and a decision made from the queue would skip
      the check that they are not reviewing their own application. */
-  loan_application: "/payroll/lending?tab=review",
+  loan_application: "/borrow",
   expense: "/payroll/expenses",
   requisition: "/hiring",
   offer: "/hiring/offers",

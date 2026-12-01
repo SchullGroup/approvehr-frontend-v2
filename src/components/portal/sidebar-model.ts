@@ -118,6 +118,7 @@ const SECTION_OF: Record<string, string> = {
   "payroll/Payslips": "Pay and claims",
   "payroll/Loans": "Pay and claims",
   "payroll/Pay early": "Pay and claims",
+  "payroll/Borrow": "Pay and claims",
   "payroll/Expenses": "Pay and claims",
   "payroll/Wallet": "Money",
   "payroll/Payment history": "Money",

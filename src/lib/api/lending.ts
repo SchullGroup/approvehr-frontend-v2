@@ -1,63 +1,67 @@
 "use client";
 
 import { request } from "@/lib/api/client";
-import { fetchFile, type FileDownload } from "@/lib/api/download";
 
 /**
- * Lender loans — `/api/v1/lending`.
+ * Staff lending: a loan from a third-party lender, repaid from payslips.
+ * Routes under `/api/v1/lending`, served by `approvehr-api`'s `modules/lending`.
  *
- * Staff borrow from a licensed lender and repay from the payslip. ApproveHR is
- * the platform and the collector; it never lends.
+ * ## Money stays in kobo here
  *
- * ## Money is whole kobo, and the lender's offer is ours
+ * Every amount is an integer number of kobo, as the API sends it. Only the
+ * screen turns it into naira, at the point it is shown (`formatMoney(kobo / 100)`).
  *
- * Every amount here is an integer in kobo. An offer's figures are rebuilt and
- * compared by the API before it is stored, so what a screen shows is what the
- * API computed, and the yearly rate (`apr`) is the API's, not the lender's.
+ * ## Null and absent are not zero
  *
- * ## The words somebody agrees to
+ * `limit.limitKobo` is zero when the lender cannot lend, and that is a fact. A
+ * field the API leaves out is shown as "not set", never as a zero.
  *
- * `OfferView.consentText` is the exact sentence the API hashes on acceptance.
- * Show it as it is. Rewording it on the screen would make the record on file
- * say something the person did not read.
+ * ## The lender decides
  *
- * ## What a screen must never show
- *
- * HR and payroll see a deduction and a lender's name. They never see an
- * application, an offer, or a lender's reason for a decision. Those come back
- * only from the person's own `me()`; there is no endpoint that lists them for
- * anybody else, and the web must not grow one.
+ * Eligibility and the limit here are what ApproveHR can check before asking.
+ * Credit is the lender's decision: an offer arrives later and is shown only after
+ * ApproveHR has recomputed its figures.
  */
 
-export type ApiRateCard = {
-  minAmountKobo?: number;
-  maxAmountKobo?: number;
-  minTermMonths?: number;
-  maxTermMonths?: number;
-  minMonthlyRateBp?: number;
-  maxMonthlyRateBp?: number;
-  maxLoanFeeBp?: number;
-};
+export type ApiBindingRule = "none" | "lender_max" | "share_of_pay" | "cap";
 
-export type ApiLimit = {
-  /** Whole kobo; 0 when they cannot borrow. */
-  limitKobo: number;
-  bindingRule: "share_of_pay" | "deduction_cap" | "lender_max" | "none";
-  roomUnderCapKobo: number;
+export type ApiLenderTerms = {
+  minAmountKobo: number;
+  maxAmountKobo: number;
+  minTermMonths: number;
+  maxTermMonths: number;
+  maxMonthlyRateBp: number;
+  maxLoanFeeBp: number;
 };
 
 export type ApiEligibility = {
   eligible: boolean;
-  /** Plain sentences a person can act on. Empty when eligible. */
   reasons: string[];
   monthsOnPayroll: number;
   netPayKobo: number;
   existingMonthlyDeductionsKobo: number;
   openLoans: number;
-  limit: ApiLimit;
+  limit: {
+    limitKobo: number;
+    bindingRule: ApiBindingRule;
+    roomUnderCapKobo: number;
+  };
 };
 
-export type ApiScheduleLine = { sequence: number; amountKobo: number };
+export type ApiLenderOption = {
+  lenderId: string;
+  name: string;
+  terms: ApiLenderTerms;
+  eligibility: ApiEligibility;
+};
+
+export type ApiOfferSlot = {
+  sequence: number;
+  amountKobo: number;
+  monthOffset: number;
+  interestKobo: number;
+  principalKobo: number;
+};
 
 export type ApiOffer = {
   id: string;
@@ -67,12 +71,9 @@ export type ApiOffer = {
   loanFeeKobo: number;
   netPayoutKobo: number;
   totalRepayableKobo: number;
-  /** A fraction: 0.597 is 59.7% a year. */
+  /** A fraction: 0.5964 is 59.64%. */
   apr: number;
-  schedule: ApiScheduleLine[];
-  expiresAt: string;
-  /** What they agree to by accepting. Shown as it is. */
-  consentText: string;
+  schedule: ApiOfferSlot[];
 };
 
 export type ApiApplicationStatus =
@@ -92,23 +93,27 @@ export type ApiApplication = {
   requestedAmountKobo: number;
   termMonths: number;
   status: ApiApplicationStatus;
-  /** A sentence for the borrower. Only ever returned to the borrower. */
   declineReason: string | null;
-  submittedAt?: string | null;
   offers: ApiOffer[];
 };
 
 export type ApiLoanStatus =
   | "AWAITING_PAYOUT"
   | "ACTIVE"
+  | "SETTLED"
   | "IN_ARREARS"
   | "OFF_PAYROLL"
-  | "SETTLED"
   | "WRITTEN_OFF"
   | "CANCELLED";
 
-export type ApiInstalmentStatus =
-  "SCHEDULED" | "DEDUCTED" | "REMITTED" | "PARTIAL" | "MISSED" | "WAIVED";
+export type ApiInstalment = {
+  sequence: number;
+  dueDate: string;
+  amountKobo: number;
+  deductedKobo: number;
+  status:
+    "SCHEDULED" | "DEDUCTED" | "REMITTED" | "PARTIAL" | "MISSED" | "WAIVED";
+};
 
 export type ApiLoan = {
   id: string;
@@ -119,39 +124,23 @@ export type ApiLoan = {
   totalRepayableKobo: number;
   outstandingKobo: number;
   paidOutAt: string | null;
-  instalments: {
-    sequence: number;
-    /** `YYYY-MM-DD`. */
-    dueDate: string;
-    amountKobo: number;
-    deductedKobo: number;
-    status: ApiInstalmentStatus;
-  }[];
+  instalments: ApiInstalment[];
 };
 
 export type ApiMyLending = {
-  /** The company has lending on, and a policy that is switched on. */
   available: boolean;
   consented: boolean;
   bvnLast4: string | null;
-  lenders: {
-    lenderId: string;
-    name: string;
-    eligibility: ApiEligibility;
-    terms: ApiRateCard;
-  }[];
+  consentVersion: string;
+  lenders: ApiLenderOption[];
   applications: ApiApplication[];
   loans: ApiLoan[];
-  /** The notice version to send back with the consent. */
-  consentVersion: string;
 };
 
 export type ApiLendingPolicy = {
   enabled: boolean;
   minMonthsOnPayroll: number;
-  /** Basis points: 5000 is half of net pay. */
   maxPercentOfNetBp: number;
-  /** Basis points: 3333 is one third of net pay, all deductions together. */
   capBp: number;
   maxOpenLoans: number;
   pilotReview: boolean;
@@ -161,142 +150,130 @@ export type ApiEnrolment = {
   enrolmentId: string;
   lenderId: string;
   name: string;
-  status: "PENDING" | "ACTIVE" | "SUSPENDED" | "ENDED";
-  lenderStatus: "DRAFT" | "SANDBOX" | "LIVE" | "SUSPENDED";
-  agreementVersion: string | null;
-  acceptedAt: string | null;
-  employerGuarantee: boolean;
-  terms: ApiRateCard;
+  status: string;
+  lenderStatus: string;
+  agreementVersion: string;
+  acceptedAt: string;
 };
 
 export type ApiCompanyLending = {
-  /** ApproveHR allows lender loans for this company. */
   available: boolean;
-  /** Null until the company has saved anything. */
   policy: ApiLendingPolicy | null;
   lenders: ApiEnrolment[];
-  /** The version of the employer agreement a lender is accepted against. */
   agreementVersion: string;
 };
 
-export type ApiReviewItem = {
-  id: string;
-  employee: string;
-  employeeNo: string;
-  amountKobo: number;
-  termMonths: number;
-  netPayKobo: number | null;
-  existingMonthlyDeductionsKobo: number | null;
-  limitKobo: number | null;
-  monthsOnPayroll: number | null;
-  submittedAt: string | null;
+export type ApiLenderOpen = {
+  lenderId: string;
+  name: string;
+  lenderStatus: "SANDBOX" | "LIVE";
+  terms: ApiLenderTerms;
+  /** The company has accepted this lender's agreement. */
+  enrolled: boolean;
+  /** Switched on for staff to apply to. Only meaningful once `enrolled`. */
+  available: boolean;
 };
 
-export type ApiRemittanceStatus =
-  "EXPECTED" | "PART_RECEIVED" | "RECEIVED" | "SETTLED" | "DISPUTED";
+export type ApiLendersOpen = {
+  agreementVersion: string;
+  lenders: ApiLenderOpen[];
+};
 
 export type ApiRemittance = {
   id: string;
   reference: string;
   lender: string;
-  /** `YYYY-MM-DD`. */
   period: string;
   dueDate: string;
   expectedKobo: number;
   receivedKobo: number;
-  status: ApiRemittanceStatus;
-  /** Past its due date and not in full. */
+  status: "EXPECTED" | "PART_RECEIVED" | "RECEIVED" | "SETTLED" | "DISPUTED";
   late: boolean;
 };
 
-export type ApiRemittanceDetail = Omit<ApiRemittance, "late"> & {
-  payTo: {
-    bank: string | null;
-    accountName: string | null;
-    accountNumber: string | null;
-  };
-  note: string | null;
-  lines: {
-    employee: string;
-    employeeNo: string;
-    lenderLoanRef: string;
-    /** `1 of 3`. */
-    instalment: string;
-    expectedKobo: number;
-    receivedKobo: number;
-  }[];
+export type ApiAcceptedOffer = {
+  loanId: string;
+  status: ApiLoanStatus;
+  consentText: string;
 };
 
-const signalOf = (signal?: AbortSignal) => (signal ? { signal } : {});
+export const APPLICATION_LABELS: Record<ApiApplicationStatus, string> = {
+  SUBMITTED: "Sent to the lender",
+  IN_REVIEW: "With the lender",
+  WITH_LENDER: "With the lender",
+  OFFERED: "Offer ready to read",
+  ACCEPTED: "Accepted",
+  DECLINED: "Not approved",
+  WITHDRAWN: "Withdrawn",
+  EXPIRED: "Offer expired",
+  FAILED: "Could not be sent",
+};
+
+export const LOAN_LABELS: Record<ApiLoanStatus, string> = {
+  AWAITING_PAYOUT: "Waiting for the lender to pay you",
+  ACTIVE: "Paid out, repaying from your payslip",
+  SETTLED: "Repaid",
+  IN_ARREARS: "Behind on repayments",
+  OFF_PAYROLL: "No longer repaid from payroll",
+  WRITTEN_OFF: "Written off",
+  CANCELLED: "Cancelled",
+};
 
 export const lendingApi = {
-  // --- staff ---------------------------------------------------------------
-  me: (signal?: AbortSignal) =>
-    request<ApiMyLending>("/lending/me", signalOf(signal)),
+  me: () => request<ApiMyLending>("/lending/me"),
 
-  consent: (body: { bvn: string; consentVersion: string }) =>
-    request<{ consented: true; bvnLast4: string; consentVersion: string }>(
-      "/lending/me/consent",
-      { method: "POST", body },
-    ),
+  consent: (bvn: string, consentVersion: string) =>
+    request<{
+      consented: boolean;
+      bvnLast4: string | null;
+      consentVersion: string;
+    }>("/lending/me/consent", {
+      method: "POST",
+      body: { bvn, consentVersion },
+    }),
 
   apply: (body: {
-    lenderId?: string;
+    lenderId: string;
     amountKobo: number;
     termMonths: number;
     idempotencyKey: string;
   }) =>
-    request<Omit<ApiApplication, "submittedAt">>("/lending/applications", {
-      method: "POST",
-      body,
-    }),
+    request<ApiApplication>("/lending/applications", { method: "POST", body }),
 
   acceptOffer: (offerId: string) =>
-    request<{ loanId: string; status: ApiLoanStatus; consentText: string }>(
-      `/lending/offers/${offerId}/accept`,
-      { method: "POST" },
-    ),
-
-  // --- the company ---------------------------------------------------------
-  company: (signal?: AbortSignal) =>
-    request<ApiCompanyLending>("/lending/policy", signalOf(signal)),
-
-  setPolicy: (body: Partial<ApiLendingPolicy>) =>
-    request<ApiCompanyLending>("/lending/policy", { method: "PATCH", body }),
-
-  acceptAgreement: (
-    lenderId: string,
-    body: { agreementVersion: string; employerGuarantee?: boolean },
-  ) =>
-    request<ApiCompanyLending>(`/lending/enrolments/${lenderId}/accept`, {
+    request<ApiAcceptedOffer>(`/lending/offers/${offerId}/accept`, {
       method: "POST",
-      body,
+      body: {},
     }),
 
-  // --- the pilot reviewer --------------------------------------------------
-  reviewQueue: (signal?: AbortSignal) =>
-    request<ApiReviewItem[]>("/lending/review", signalOf(signal)),
+  lenders: () => request<ApiLendersOpen>("/lending/lenders"),
 
-  review: (
-    id: string,
-    body: { decision: "approve" | "decline"; note?: string },
-  ) => request<unknown>(`/lending/review/${id}`, { method: "POST", body }),
+  remittances: () => request<ApiRemittance[]>("/lending/remittances"),
 
-  // --- payroll -------------------------------------------------------------
-  remittances: (signal?: AbortSignal) =>
-    request<ApiRemittance[]>("/lending/remittances", signalOf(signal)),
-
-  remittance: (id: string, signal?: AbortSignal) =>
-    request<ApiRemittanceDetail>(
-      `/lending/remittances/${id}`,
-      signalOf(signal),
+  setAvailability: (lenderId: string, available: boolean) =>
+    request<{ lenderId: string; available: boolean }>(
+      `/lending/enrolments/${lenderId}/availability`,
+      { method: "PATCH", body: { available } },
     ),
 
-  adviceCsv: (id: string): Promise<FileDownload> =>
-    fetchFile(
-      `/lending/remittances/${id}/advice.csv`,
-      "remittance-advice",
-      undefined,
-      "The advice could not be made.",
-    ),
+  company: () => request<ApiCompanyLending>("/lending/policy"),
+
+  acceptAgreement: (lenderId: string, agreementVersion: string) =>
+    request<ApiCompanyLending>(`/lending/enrolments/${lenderId}/accept`, {
+      method: "POST",
+      body: { agreementVersion },
+    }),
+
+  savePolicy: (body: Partial<ApiLendingPolicy>) =>
+    request<ApiCompanyLending>("/lending/policy", { method: "PATCH", body }),
 };
+
+/** Kobo to the naira figure a screen shows. Kept here so the division happens once. */
+export function nairaOf(kobo: number): number {
+  return kobo / 100;
+}
+
+/** APR as a percentage with one decimal, from the API's fraction. */
+export function aprPercent(apr: number): string {
+  return `${(apr * 100).toFixed(1)}%`;
+}

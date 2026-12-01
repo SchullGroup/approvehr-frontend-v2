@@ -262,7 +262,7 @@ const HREF: Record<ApprovalKind, string> = {
   confirmation: "/people/probation",
   employment_change: "/people/changes",
   loan: "/payroll/loans",
-  loan_application: "/payroll/lending?tab=review",
+  loan_application: "/borrow",
   holiday: "/settings/leave",
 };
 
