@@ -5,6 +5,7 @@ import { request, requestPaged, type Paged } from "@/lib/api/client";
 import { downloadBlob, fetchBinary } from "@/lib/api/download";
 import type { ApiSuggestOutcome } from "@/lib/api/ai";
 import type { ApiPin } from "@/lib/api/work-pins";
+import type { ApiSectionRow } from "@/lib/api/section-rating";
 
 /**
  * KPIs, appraisals and skills — `/api/v1/performance`.
@@ -409,6 +410,17 @@ export type ApiSection = {
    * It can narrow its parent's and never widen it (the API refuses that in a sentence).
    */
   departmentIds?: string[];
+  /**
+   * What its figure is worked out from: its questions, or one overall rating of its own (Phase 4c).
+   * The company's saved setting, and with `?cycleId=` the period's own. **Optional, and absent means
+   * the server did not say**, never "worked out from its questions".
+   */
+  workedOutFrom?: WorkedOutFrom;
+  /**
+   * The period asks its overall rating on the review form, so Record a level takes none for it. Sent
+   * only on a list read for a period, and absent means the server did not say.
+   */
+  answeredOnForm?: boolean;
 };
 
 /**
@@ -507,6 +519,10 @@ export type ApiCompetency = {
    * It can narrow its parent's and never widen it (the API refuses that in a sentence).
    */
   departmentIds?: string[];
+  /** What its figure is worked out from (4c). Optional, as on `ApiSection`: absent is not "its questions". */
+  workedOutFrom?: WorkedOutFrom;
+  /** The period asks it on the review form (4c). Sent only for a period; absent is not "no". */
+  answeredOnForm?: boolean;
 };
 
 /**
@@ -551,6 +567,10 @@ export type ApiCompetencyRow = {
   gap: number | null;
   note: string | null;
   ratedAt: string | null;
+  /** What it is worked out from (4c). Optional: absent is not "its questions". */
+  workedOutFrom?: WorkedOutFrom;
+  /** The period asks it on the review form (4c). Sent only for a period; absent is not "no". */
+  answeredOnForm?: boolean;
 };
 
 export type ApiEmployeeCompetencies = {
@@ -558,6 +578,11 @@ export type ApiEmployeeCompetencies = {
   employeeName: string;
   rows: ApiCompetencyRow[];
   summary: { total: number; rated: number; gaps: number };
+  /**
+   * The sections worked out from their own overall rating, each with the latest rating recorded for
+   * it (4c). Absent from a server that predates it, and absent is not "there are none".
+   */
+  sectionRows?: ApiSectionRow[];
 };
 
 /** A gap is arithmetic: `target - level`, latest rating only. */
@@ -885,6 +910,12 @@ export type ApiQuestion = {
   /** The subsection's name. Sent with a subsection question only. */
   competencyName?: string;
   /**
+   * True when this question **is** a section's own overall rating, put on the form by this period
+   * (`PUT .../section-questions/:sectionId`, 4c). Its `prompt` is the section's name and its answer is
+   * a level on the company's five rating names. Optional, and absent means an ordinary question.
+   */
+  answersSection?: boolean;
+  /**
    * The section the question is filed under, or **null for a general question**, which is asked
    * and read and never scored. A question under a subsection sits in that subsection's section.
    * Optional: a server one deploy behind sends none of these three, and a screen then files
@@ -1163,6 +1194,15 @@ export type ApiFormQuestion = {
   answersSubsection?: boolean;
   /** Sent with `answersSubsection: true`, and what the form is drawn from. */
   subsection?: ApiSubsectionOnForm;
+  /**
+   * True when this question is a section's own overall rating (4c): its `prompt` is the section's
+   * name, its `kind` is `RATING` on the company's five rating names, and it is answered like any
+   * rating question. **Absent means an ordinary question.** Read it through `isSectionQuestion` in
+   * `lib/performance/section-answer.ts`.
+   */
+  answersSection?: boolean;
+  /** Sent with `answersSection: true`: which section it is the overall rating of. */
+  section?: { id: string; name: string; scaleMax: number };
   /**
    * Whether the answer to this question counts towards the score. **Absent means the server did
    * not say, and nothing is claimed**: never "does not count". An unscored question is answered
@@ -2135,8 +2175,13 @@ export type ApiStructureSection = {
   weightBp: number;
   /** Reserved for question scoring: always 0 for now, and a set that sends more is refused. */
   otherQuestionsBp: number;
-  /** For now always `QUESTIONS`: a section is worked out from its subsections. */
+  /** What its figure is worked out from: its questions, or one overall rating of its own (4c). */
   workedOutFrom: WorkedOutFrom;
+  /**
+   * What it may be worked out from (4c). **Optional, and absent means no choice is offered**: a
+   * server that predates it keeps the section's setting as it is, and the editor draws no picker.
+   */
+  workedOutFromOptions?: WorkedOutFrom[];
   subsectionsTotalBp: number;
   subsections: ApiStructureSubsection[];
 };
@@ -2246,6 +2291,12 @@ export type ApiPreviewItem =
       kind: "OTHER_QUESTIONS";
       weightBp: number | null;
       questions: ApiPreviewQuestion[];
+    }
+  | {
+      /** The whole section worked out from one overall rating of its own (4c). */
+      kind: "SECTION_OVERALL_RATING";
+      sectionId: string;
+      name: string;
     };
 
 export type ApiPreviewSection = {
