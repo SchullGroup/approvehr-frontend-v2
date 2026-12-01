@@ -174,12 +174,19 @@ function SectionBlock({ section }: { section: ApiPreviewSection }) {
 }
 
 function itemKey(item: ApiPreviewItem, index: number): string {
-  return item.kind === "OTHER_QUESTIONS"
-    ? `other-${String(index)}`
-    : `${item.kind}-${item.competencyId}`;
+  if (item.kind === "OTHER_QUESTIONS") return `other-${String(index)}`;
+  if (item.kind === "SECTION_OVERALL_RATING")
+    return `section-${item.sectionId}`;
+  return `${item.kind}-${item.competencyId}`;
 }
 
 function ItemBlock({ item }: { item: ApiPreviewItem }) {
+  /* The whole section is worked out from one rating of its own. Its name is the heading above, so
+     only what it is worked out from is said, and its questions are not listed: they are asked and
+     read and not scored. */
+  if (item.kind === "SECTION_OVERALL_RATING") {
+    return <li className="text-body-sm text-muted">{OVERALL_RATING_WORDS}</li>;
+  }
   if (item.kind === "SUBSECTION_RATING") {
     return (
       <li className="flex flex-wrap items-baseline gap-x-3 text-body-sm">

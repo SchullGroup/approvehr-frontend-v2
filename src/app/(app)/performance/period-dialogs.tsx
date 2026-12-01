@@ -158,7 +158,12 @@ export function QuestionsDialog({
   /* Only the period's own questions. The competencies it asks are rated on
      their own and are changed from the Questions tab. */
   const own = useMemo(
-    () => questions.filter((question) => question.answersSubsection !== true),
+    () =>
+      questions.filter(
+        (question) =>
+          question.answersSubsection !== true &&
+          question.answersSection !== true,
+      ),
     [questions],
   );
 
