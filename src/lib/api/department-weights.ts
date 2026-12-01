@@ -18,8 +18,10 @@ import type {
  * the three appraisal weights and the split inside Results, each section's weight under each appraisal
  * that asks it, and each subsection's weight inside its section. It holds **no** "worked out from",
  * **no** who is asked and **no** questions: those stay the company's, and the screen draws them read
- * only. It applies to that department **only**: a sub-department follows the company unless it has a
- * set of its own, and the server's sentence says so in those words.
+ * only. It applies to that department and to nothing below it unless the company has switched on
+ * `subDepartmentsFollowParent`: then a sub-department with no set of its own is scored on the nearest
+ * department above it that has one, and the server says so (`state: "PARENT"`, `follows`, and its
+ * sentence). Off, a sub-department follows the company unless it has a set of its own.
  *
  * ## Every sentence is the server's
  *
@@ -31,9 +33,12 @@ import type {
  *
  * Everything this reads is optional on the wire and a missing field claims nothing:
  *
- * - `state` is `COMPANY` or `OWN`, and anything else is not a department this side can draw.
+ * - `state` is `COMPANY`, `OWN` or `PARENT`, and anything else is not a department this side can draw.
+ *   A `PARENT` the server did not say who it follows is not drawn either: a department "following
+ *   somebody" with no name would be a claim about nobody.
  * - A missing `sentence` draws no sentence, never one of our own.
- * - A missing `comparability` draws no comparison; a missing `mover` draws no switch's sentence.
+ * - A missing `comparability` draws no comparison; a missing `mover` or `inheritance` draws no
+ *   switch's sentence, and an absent `inheritance` is not "the switch is off".
  * - A missing `unavailable` is "the server did not say", which is not "every section is asked"; it
  *   draws as no greyed row because there is nothing to name.
  *
@@ -54,13 +59,18 @@ export type ApiDepartmentUnavailable = {
 export type ApiDepartmentWeightsState = {
   departmentId: string;
   name: string;
-  /** The department this one sits under. It does **not** inherit the parent's set. */
+  /**
+   * The department this one sits under. It inherits the parent's set only where `state` is `PARENT`,
+   * which the server says and this side never works out.
+   */
   parentId: string | null;
   /** An archived department is listed only while it still holds a set. */
   archived: boolean;
   /** People in it today. */
   people: number;
-  state: "COMPANY" | "OWN";
+  state: "COMPANY" | "OWN" | "PARENT";
+  /** Only for `PARENT`: the department whose weights it is scored on. `null` for the others. */
+  follows: { departmentId: string; name: string } | null;
   /** `null` while it follows the company. `true` is "a set of its own that equals the company's today". */
   sameAsCompany: boolean | null;
   /** A set of its own that differs from the company's. */
@@ -93,6 +103,11 @@ export type ApiDepartmentWeights = {
   departments: ApiDepartmentWeightsState[];
   /** The rule for a person who changes department, as a sentence. Absent: no sentence is drawn. */
   mover: { keepStartingDepartment: boolean; sentence: string | null } | null;
+  /**
+   * The rule for a sub-department with no weights of its own, as a sentence. `null` is "the server did
+   * not say" and is never read as "off": an API one deploy behind has no such setting.
+   */
+  inheritance: { followParent: boolean; sentence: string | null } | null;
   /** Where departments' sets differ from the company's: the server's sentence. Absent: none differ. */
   comparability: {
     differing: { departmentId: string; name: string }[];
@@ -228,7 +243,12 @@ export function toDepartmentState(
   const name = str(row["name"]);
   const state = row["state"];
   if (departmentId === null || name === null) return null;
-  if (state !== "COMPANY" && state !== "OWN") return null;
+  if (state !== "COMPANY" && state !== "OWN" && state !== "PARENT") return null;
+  const follows = obj(row["follows"]);
+  const followsId = str(follows["departmentId"]);
+  const followsName = str(follows["name"]);
+  if (state === "PARENT" && (followsId === null || followsName === null))
+    return null;
   return {
     departmentId,
     name,
@@ -236,6 +256,10 @@ export function toDepartmentState(
     archived: row["archived"] === true,
     people: typeof row["people"] === "number" ? row["people"] : 0,
     state,
+    follows:
+      state === "PARENT" && followsId !== null && followsName !== null
+        ? { departmentId: followsId, name: followsName }
+        : null,
     sameAsCompany:
       typeof row["sameAsCompany"] === "boolean" ? row["sameAsCompany"] : null,
     differs: row["differs"] === true,
@@ -257,6 +281,7 @@ export function toDepartmentWeights(raw: unknown): ApiDepartmentWeights | null {
   if (!Array.isArray(appraisals) || !Array.isArray(row["departments"]))
     return null;
   const mover = obj(row["mover"]);
+  const inheritance = obj(row["inheritance"]);
   const comparability = obj(row["comparability"]);
   return {
     editable: row["editable"] === true,
@@ -275,6 +300,13 @@ export function toDepartmentWeights(raw: unknown): ApiDepartmentWeights | null {
         ? {
             keepStartingDepartment: mover["keepStartingDepartment"],
             sentence: sentenceOf(mover["sentence"]),
+          }
+        : null,
+    inheritance:
+      typeof inheritance["followParent"] === "boolean"
+        ? {
+            followParent: inheritance["followParent"],
+            sentence: sentenceOf(inheritance["sentence"]),
           }
         : null,
     comparability:

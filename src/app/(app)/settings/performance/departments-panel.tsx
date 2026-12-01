@@ -28,8 +28,10 @@ import {
   departmentBody,
   departmentRows,
   departmentStructure,
+  followsParentReason,
   followsReason,
   giveOwnLabel,
+  keepFollowingLabel,
   peopleLabel,
   resetDoneTitle,
   resetTitle,
@@ -43,6 +45,7 @@ import { useCan } from "@/lib/permissions";
 import { useDepartmentWeights } from "@/lib/store/department-weights";
 import { useFeatureSettings } from "@/lib/store/features";
 import { actionMessage } from "@/lib/use-action";
+import { FollowParentCard } from "./follow-parent-card";
 import { KeepStartingDepartmentCard } from "./keep-starting-department-card";
 import { NOT_ON_SERVER, NO_SERVER, READ_ONLY_MANY } from "./setting-copy";
 
@@ -54,9 +57,9 @@ import { NOT_ON_SERVER, NO_SERVER, READ_ONLY_MANY } from "./setting-copy";
  *
  * A list of the departments the server sends, each with how many people are in it, **Follows the
  * company** or **Own weights** (and **Differs from the company** only where the server says it does),
- * and the server's own sentence about it. A sub-department sits under its parent and is **never drawn as
- * inheriting**: the server's sentence says each follows the company unless it has weights of its own.
- * Nothing here compares or ranks departments. The sentence about scores being less comparable is the
+ * and the server's own sentence about it. A sub-department sits under its parent, and is drawn as
+ * following it (**Follows Sales**) only where the server says so (`state: "PARENT"`, with the company's
+ * switch on); nothing here walks the tree. Nothing here compares or ranks departments. The sentence about scores being less comparable is the
  * server's, drawn as it came.
  *
  * ## One department at a time, on the same page
@@ -153,10 +156,15 @@ function DepartmentList({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card>
+      <Card className="divide-y divide-line">
         <KeepStartingDepartmentCard
           connected={connected}
           sentence={view.mover?.sentence ?? null}
+          onChanged={onMoverChanged}
+        />
+        <FollowParentCard
+          connected={connected}
+          sentence={view.inheritance?.sentence ?? null}
           onChanged={onMoverChanged}
         />
       </Card>
@@ -354,7 +362,9 @@ function DepartmentDetail({
     : state.archived
       ? archivedReason(state.name)
       : !own && !starting
-        ? followsReason(state.name)
+        ? state.follows !== null
+          ? followsParentReason(state.name, state.follows.name)
+          : followsReason(state.name)
         : READ_ONLY_MANY;
 
   return (
@@ -414,7 +424,7 @@ function DepartmentDetail({
                     setStarting(false);
                   }}
                 >
-                  Keep following the company
+                  {keepFollowingLabel(state)}
                 </Button>
               )}
               {own && (

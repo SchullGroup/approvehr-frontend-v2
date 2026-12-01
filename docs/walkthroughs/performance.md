@@ -551,8 +551,9 @@ about weights. **Who is asked**, and what each section is **worked out from**, s
 
 - **The list** shows each department with how many people are in it, **Follows the company** or **Own weights**
   (and **Differs from the company** only where the server says its set does), and the server's own sentence
-  about it, as it came. A sub-department is listed under its parent and is **never drawn as inheriting**: the
-  sentence says each one follows the company unless it has weights of its own. An archived department is listed
+  about it, as it came. A sub-department is listed under its parent. It is drawn as following that department
+  (**Follows Sales**) **only where the server says so**, which it does when the switch below is on; otherwise
+  the sentence says each one follows the company unless it has weights of its own. An archived department is listed
   only while it still holds a set, and says **Archived**. A set a later change to the company has made stale
   says so on its line, in the server's words.
 - **Open** shows what the department is scored on, in the same editor as **Parts of the score**: the three
@@ -575,6 +576,17 @@ about weights. **Who is asked**, and what each section is **worked out from**, s
   first (_Score people on the department they are in now?_); turning it on is one press. The sentence under it is
   the server's, and says which rule is in force. It is fixed for each period **when the period starts**, so
   turning it over moves no score in one that has started. On a server that has not said, no switch is drawn.
+- **Sub-departments.** Under it, a second switch, **Sub-departments follow the weights of the department above
+  them**. It is **off for every company**. Off, a sub-department with no weights of its own is scored on the
+  company's, whether or not the department it belongs to has some. On, it is scored on the nearest department
+  above it that has weights, and on the company's if none does; a sub-department with weights of its own keeps
+  them. Turning it **on** asks first (_Let sub-departments follow the department above?_), because the scores in
+  the two can then differ; turning it off is one press. The sentence under it is the server's. It is fixed for
+  each period when the period starts. A sub-department that follows opens to the weights it follows, read only,
+  with the reason naming that department; **Give {sub-department} its own weights** starts a set from them and
+  **Keep following {department}** goes back. Where those weights count something the sub-department is never
+  asked (a section limited to Sales is not asked of Sales West), the server says so on its line and refuses the
+  Start by name until it is given weights of its own.
 - **Where scores are less comparable.** Above the list, in plain words, is the server's sentence that scores will
   be less comparable across departments, naming the ones whose weights differ. It is there only where some do.
   Nothing on this tab compares or ranks departments.
