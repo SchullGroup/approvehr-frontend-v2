@@ -14747,3 +14747,33 @@ item is flagged, no section is offered anywhere, and every screen reads as it di
 - **A subsection under a section that is worked out from its overall rating is still offered in Record a level**, because the
   server's per-period `workedOutFrom` for it does not say its section overrides it.
 - **No demo version**, as for every setting that changes a score: every read is empty and every write refuses offline.
+
+## Verified, and what was not
+
+- **Tests**: 15 new files, about 160 tests, one per surface (the structure editor, the answer flow, Record a level, the period
+  page, the preview, the score by section, the wire calls, and a source scan that fails on KPI, goal, measure, skill, mark,
+  Person as an audience and Weekly tasks). Two existing tests changed, each for a reason this phase owns:
+  `structure-model.test.ts` asserted that a section has no worked-out key (4c reverses that), and the 409 case of
+  `record-level-subsections-off.test.tsx` is kept passing by showing a conflict as a status and a 422 as an alert.
+  `vitest related` over the 18 changed source files: 345 files, 4,710 tests, and the only failures are
+  `applications-queue*`, `completed-team` and `set-up-attendance`, which fail or time out on plain `dev` too.
+- **Deliberate breaks**: 42, each one exact replacement in one source file, restored and the tree checked clean after each. All 42
+  are caught. Two were missed or refused at first and are fixed: no test covered the Questions dialog leaving a section's question
+  out (`questions-dialog-section-rating.test.tsx` now does), and two break texts no longer matched after Prettier.
+- **Gates**: `npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch, so the cross-repo gates compared
+  (they print `comparing with`). `tsc`, ESLint with no warnings in a file this phase touches, Prettier.
+- **In a browser**, against the backend branch on a real Postgres and a production build (`NEXT_PUBLIC_DEMO=off`), signed in for
+  real as the administrator, the HR manager, a line manager, an employee who reports to her and a second employee at 375px with
+  touch: two sections set to Its overall rating and saved, a draft period asking one on its form, the period started, the
+  employee's and the manager's forms (Overall rating under its section's heading, the person's own answer beside the manager's
+  control), the record and the side-by-side Answers tab, Score by section (5.0 out of 5 from one rating), Record a level (the
+  section the period asks greyed with _Answered on the review form_, the other offered and saved), Your competencies, and no
+  sideways scroll, nothing under 14px and 16px fields at 375px on the editor, the answer page, the period page and the dialog.
+- **Anomalies seen, not changed**: the period's Questions list at 375px lets _Employee and manager_ run a few pixels past
+  its row for a long name (`QuestionList`, older than this phase); the draft period's Overall ratings card sits below the
+  Competencies card, so it is below the fold on a long list.
+- **Not exercised**: demo mode (nothing here has one), a published period, several appraisers, a managers-only section for
+  somebody who leads nobody, iOS Safari or any real device, the QA site, and the whole web suite in one run.
+- **Found in the backend, not changed here**: `npm run demo`'s last step (`scripts/demo-performance-cycle.ts`) stops with
+  decision 6's 409 ("Job knowledge" is asked on the review form of "H2 2026 appraisal"), because it records a rating for a
+  competency the period asks on the form. A database seeded by `npm run demo` is therefore missing its performance data.
