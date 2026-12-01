@@ -33,6 +33,8 @@ import { useDepartments } from "@/lib/store/departments";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useSession } from "@/lib/store/session";
 import { useUrlTab } from "@/hooks/use-url-tab";
+import { sectionRowAsRow } from "@/lib/performance/recordable-items";
+import { useSectionRating } from "@/lib/store/item-ratings";
 import { RecordLevelDialog } from "./rating-dialog";
 import { SKILLS_TABS, type SkillsTabId } from "./skills/tabs";
 
@@ -81,6 +83,7 @@ export function SkillsTab({
   const mine = useSkills(me);
   const gaps = useGaps(canSeeCompany || isManager);
   const rating = useRating();
+  const sectionRating = useSectionRating();
   const toast = useToast();
 
   const [own, setOwn] = useState(false);
@@ -90,9 +93,11 @@ export function SkillsTab({
 
   const grouped = useMemo(() => {
     /* Only what has been recorded: `ratedAt` is null only when nothing has. */
-    const rows = (mine.skills?.rows ?? []).filter(
-      (row) => row.ratedAt !== null,
-    );
+    const rows = [
+      ...(mine.skills?.rows ?? []),
+      /* A section worked out from its own overall rating is listed under its name, once recorded. */
+      ...(mine.skills?.sectionRows ?? []).map(sectionRowAsRow),
+    ].filter((row) => row.ratedAt !== null);
     const bucket = new Map<string, ApiCompetencyRow[]>();
     for (const row of rows) {
       const section = row.sectionName ?? "Other";
@@ -138,7 +143,10 @@ export function SkillsTab({
           error={mine.error}
           subject="your competency framework"
           onRetry={mine.reload}
-          hasData={(mine.skills?.rows.length ?? 0) > 0}
+          hasData={
+            (mine.skills?.rows.length ?? 0) > 0 ||
+            (mine.skills?.sectionRows?.length ?? 0) > 0
+          }
           skeleton="list"
         >
           {grouped.length > 0 ? (
@@ -196,6 +204,33 @@ export function SkillsTab({
       <RecordLevelDialog
         open={recording}
         onClose={() => setRecording(false)}
+        onSaveSection={async (sectionId, body) => {
+          try {
+            await sectionRating.rate(sectionId, body);
+            toast.push({ title: "Level recorded", tone: "success" });
+            mine.reload();
+            gaps.reload();
+            setRecording(false);
+          } catch (error) {
+            /* A refusal about this person on this section, or a section the period asks on its
+               review form, is the dialog's to show beside the choice it is about, in the server's
+               own sentence. */
+            if (
+              error instanceof ApiError &&
+              (error.status === 422 || error.status === 409)
+            ) {
+              throw error;
+            }
+            toast.push({
+              title: "That did not work",
+              tone: "danger",
+              detail:
+                error instanceof ApiError
+                  ? error.message
+                  : "Something went wrong. Try again.",
+            });
+          }
+        }}
         onSave={async (competencyId, body) => {
           try {
             await rating.rate(competencyId, body);
@@ -223,6 +258,12 @@ export function SkillsTab({
               error.status === 409 &&
               body.reviewCycleId
             ) {
+              throw error;
+            }
+            /* A refusal about this person on this competency (a managers-only one for
+               somebody who leads nobody, say) is the dialog's to show, beside the choice
+               it is about, in the server's own sentence. */
+            if (error instanceof ApiError && error.status === 422) {
               throw error;
             }
             toast.push({

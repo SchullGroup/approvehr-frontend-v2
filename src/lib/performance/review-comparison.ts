@@ -1,4 +1,9 @@
-import type { ApiFormQuestion, ReviewKind } from "@/lib/api/performance";
+import type {
+  ApiFormQuestion,
+  ApiPlacement,
+  ReviewKind,
+} from "@/lib/api/performance";
+import { questionLabel } from "@/lib/performance/section-answer";
 
 /**
  * The self review and the manager review of one person, lined up question by
@@ -39,6 +44,8 @@ export type ComparisonRow = {
   prompt: string;
   self: ApiFormQuestion | null;
   manager: ApiFormQuestion | null;
+  /** Where the question sits, the manager's when both have it. Absent from a server that sends none. */
+  placement?: ApiPlacement | undefined;
 };
 
 export function comparisonRows(
@@ -49,20 +56,25 @@ export function comparisonRows(
   for (const question of manager) {
     rows.set(question.id, {
       id: question.id,
-      prompt: question.prompt,
+      prompt: questionLabel(question),
       manager: question,
       self: null,
+      ...(question.placement ? { placement: question.placement } : {}),
     });
   }
   for (const question of self) {
     const row = rows.get(question.id);
-    if (row) row.self = question;
-    else {
+    if (row) {
+      row.self = question;
+      if (!row.placement && question.placement)
+        row.placement = question.placement;
+    } else {
       rows.set(question.id, {
         id: question.id,
-        prompt: question.prompt,
+        prompt: questionLabel(question),
         manager: null,
         self: question,
+        ...(question.placement ? { placement: question.placement } : {}),
       });
     }
   }

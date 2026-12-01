@@ -96,7 +96,7 @@ describe("choosing more than one audience", () => {
     const { onUpdate } = await editEveryone();
 
     await narrow();
-    await userEvent.click(screen.getByLabelText("The person themselves"));
+    await userEvent.click(screen.getByLabelText("The employee"));
     await userEvent.click(screen.getByLabelText("Their manager"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -113,7 +113,7 @@ describe("choosing more than one audience", () => {
     /* Manager first. The list row joins these with commas, so click order
        leaking through would render one fact under two different labels. */
     await userEvent.click(screen.getByLabelText("Their manager"));
-    await userEvent.click(screen.getByLabelText("The person themselves"));
+    await userEvent.click(screen.getByLabelText("The employee"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(onUpdate).toHaveBeenCalled());
@@ -153,13 +153,13 @@ describe("choosing more than one audience", () => {
   it("says who is asked on the row as words", () => {
     listed.push(question(["SELF", "MANAGER"]));
     mount();
-    expect(screen.getByText("Person and manager")).toBeInTheDocument();
+    expect(screen.getByText("Employee and manager")).toBeInTheDocument();
   });
 });
 
 describe("editing a question that is already asked of two people", () => {
   /* The defect, exactly: the form read `askedOf[0]`, so opening this question
-     showed "The person themselves" alone and saving wrote `["SELF"]` — MANAGER
+     showed "The employee" alone and saving wrote `["SELF"]` — MANAGER
      gone, with nothing on screen having said it was there. */
   const openTheEditor = async () => {
     listed.push(question(["SELF", "MANAGER"]));
@@ -171,7 +171,7 @@ describe("editing a question that is already asked of two people", () => {
   it("ticks both boxes", async () => {
     await openTheEditor();
 
-    expect(screen.getByLabelText("The person themselves")).toBeChecked();
+    expect(screen.getByLabelText("The employee")).toBeChecked();
     expect(screen.getByLabelText("Their manager")).toBeChecked();
     expect(
       screen.getByLabelText("Their colleagues (anonymous)"),

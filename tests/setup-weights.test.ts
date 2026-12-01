@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ScoreComponent } from "@/lib/api/performance";
 import { balanceWeights, splitEvenly } from "@/lib/performance/setup-weights";
 
 describe("splitEvenly", () => {
@@ -12,7 +13,7 @@ describe("splitEvenly", () => {
         "LEADERSHIP",
         "MANAGER_APPRAISAL",
         "SELF_ASSESSMENT",
-      ].slice(0, n) as never[];
+      ].slice(0, n) as ScoreComponent[];
       const total = Object.values(splitEvenly(sources)).reduce(
         (a, b) => a + (b ?? 0),
         0,
@@ -35,7 +36,7 @@ describe("balanceWeights", () => {
     "CORE_COMPETENCY",
     "BEHAVIOURAL_COMPETENCY",
     "LEADERSHIP",
-  ] as never[];
+  ] as ScoreComponent[];
   const total = (shares: Record<string, number | undefined>) =>
     Object.values(shares).reduce<number>((sum, one) => sum + (one ?? 0), 0);
 

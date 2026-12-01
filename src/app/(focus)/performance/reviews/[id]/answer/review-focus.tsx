@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ButtonLink, Spinner } from "@/components/ui";
 import { useReview } from "@/lib/store/performance";
 import { asOwnForm } from "@/lib/performance/own-words";
+import { arrangeForm } from "@/lib/performance/form-groups";
+import { useShowsSubsections } from "@/lib/store/features";
 import { FocusForm, type SentInfo } from "./focus-form";
 import { SentScreen } from "./focus-sent";
 
@@ -61,7 +63,13 @@ export function ReviewFocus({ reviewId }: { reviewId: string }) {
   const review = latest ?? held;
   /* The person's own form asks "you", not "they" (L9). Held, so the form's
      effects that depend on the questions do not run on every render. */
-  const own = useMemo(() => (review ? asOwnForm(review) : null), [review]);
+  const subsections = useShowsSubsections();
+  /* In the order the section headings put the questions, with a subsection's name left off while
+     the company does not use subsections (`arrangeForm`): the form itself reads neither setting. */
+  const own = useMemo(
+    () => (review ? arrangeForm(asOwnForm(review), { subsections }) : null),
+    [review, subsections],
+  );
   const ready = useStoresReady();
 
   /* What was sent, once it has been. Held here rather than in the form so that

@@ -75,7 +75,7 @@ describe("the questions of a period that has started", () => {
   it("is a list of the period's own questions, with who is asked as words", () => {
     draw();
     expect(screen.getByText("What went well?")).toBeInTheDocument();
-    expect(screen.getByText("Person")).toBeInTheDocument();
+    expect(screen.getByText("Employee")).toBeInTheDocument();
     /* A competency the form asks is rated on its own and is changed on the tab. */
     expect(screen.queryByText("Integrity")).toBeNull();
   });

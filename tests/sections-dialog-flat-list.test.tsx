@@ -295,7 +295,7 @@ describe("a section's menu", () => {
     const confirm = screen.getByRole("dialog", { name: "Remove Leadership?" });
     expect(
       within(confirm).getByText(
-        "Its competencies and their ratings stay, with no section.",
+        "Its competencies and their ratings stay, but with no section they count towards no part of the score until they are filed under one.",
       ),
     ).toBeInTheDocument();
     await userEvent.click(

@@ -426,8 +426,13 @@ export function StartPeriodDialog({
             selected={questionsFrom === "write"}
             onClick={() => setSource("write")}
           >
-            Write them next
+            Write our own questions
           </BigChoice>
+          {questionsFrom === "write" && (
+            <p className="text-center text-body-sm text-muted">
+              You write them from the period&apos;s page, once it is created.
+            </p>
+          )}
         </div>
       )}
     </WizardShell>

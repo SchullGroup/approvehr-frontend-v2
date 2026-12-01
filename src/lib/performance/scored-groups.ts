@@ -29,6 +29,32 @@ export function splitScoredGroups(
   return { offered, hidden };
 }
 
+/**
+ * One option of a flat list of competencies: its id and the words it reads as.
+ *
+ * Used while the company does not use subsections, when a picker lists what can be recorded without
+ * the section headings. Two competencies of one name (under different sections) would then read as the
+ * same choice, so such a name is followed by its section's, and only such a name: a name that is
+ * unique stays bare.
+ */
+export type FlatCompetency = { id: string; label: string };
+
+export function flatCompetencies(groups: FrameworkGroup[]): FlatCompetency[] {
+  const counts = new Map<string, number>();
+  for (const group of groups)
+    for (const one of group.competencies)
+      counts.set(one.name, (counts.get(one.name) ?? 0) + 1);
+  return groups.flatMap((group) =>
+    group.competencies.map((one) => ({
+      id: one.id,
+      label:
+        (counts.get(one.name) ?? 0) > 1 && group.sectionName
+          ? `${one.name}, ${group.sectionName}`
+          : one.name,
+    })),
+  );
+}
+
 /** "A", "A and B", "A, B and C". */
 export function namesInWords(names: string[]): string {
   if (names.length <= 1) return names.join("");

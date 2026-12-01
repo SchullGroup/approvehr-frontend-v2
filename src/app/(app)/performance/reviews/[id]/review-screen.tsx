@@ -1,5 +1,6 @@
 "use client";
 
+import { sentenceOf } from "@/lib/api/department-weights";
 import { useState } from "react";
 import { FileQuestion, LineChart } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import {
 import { appraiserStripLine } from "@/lib/performance/score-wording";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
+import { useShowsSubsections } from "@/lib/store/features";
 import {
   useEmployeeScore,
   useRatingScale,
@@ -46,6 +48,7 @@ import {
   ScoreParts,
   partScoreWords,
 } from "@/components/performance/score-parts";
+import { SectionScores } from "@/components/performance/section-scores";
 import { FinaliseDialog } from "./finalise-dialog";
 import { ReviewFormCard, hasAnswers } from "./review-form-card";
 import { SignOffDialog } from "./sign-off-dialog";
@@ -124,6 +127,8 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
      when they are being told what they were marked. */
   const { scale } = useRatingScale();
   const ratingWords = ratingWordsFrom(scale.levels);
+  /* Whether a subsection's name is a heading on the answers: the company's Use subsections switch. */
+  const subsections = useShowsSubsections();
   const { actingId } = useSession();
   const canSeeCompany = useCan("EDIT_RECORDS");
   const canSeeFairness = useCan("VIEW_FAIRNESS");
@@ -307,6 +312,7 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
         selfReview={selfReview}
         selfLoading={selfLoading}
         ratingWords={ratingWords}
+        subsections={subsections}
       />
     ) : active === "work" ? (
       <WorkTab review={review} own={isSubject} />
@@ -629,34 +635,47 @@ function RatingParts({
   }
 
   return (
-    <ScoreParts
-      components={score.components}
-      {...(showTotal && score.scoreBp !== null
-        ? {
-            total: {
-              scoreBp: score.scoreBp,
-              /* The headline's own words: the band and the figure where the API
-                 sent a band, the figure out of 5 where it did not. */
-              words: score.bandLabel
-                ? (scoreWords(score) ?? "")
-                : partScoreWords(score.scoreBp),
-            },
-          }
-        : {})}
-      notes={[
-        score.weightsFrom === "period"
-          ? weightsFromNote("period")
-          : score.weightsFrom === "current"
-            ? "Scored on the company's weights as they are today. This period never locked in its own set, so changing the company's weights would change this score, even though it has already been given."
-            : null,
-        score.unmappedRatings === 1
-          ? "1 rating belongs to a category that no part of the score uses, so it is not in the score."
-          : score.unmappedRatings > 1
-            ? `${String(score.unmappedRatings)} ratings belong to categories that no part of the score uses, so they are not in the score.`
-            : null,
-        ...score.exceptions.map((issue) => issue.message),
-      ]}
-    />
+    <>
+      <ScoreParts
+        components={score.components}
+        appraisals={score.appraisals}
+        {...(showTotal && score.scoreBp !== null
+          ? {
+              total: {
+                scoreBp: score.scoreBp,
+                /* The headline's own words: the band and the figure where the API
+                   sent a band, the figure out of 5 where it did not. */
+                words: score.bandLabel
+                  ? (scoreWords(score) ?? "")
+                  : partScoreWords(score.scoreBp),
+              },
+            }
+          : {})}
+        notes={[
+          score.weightsFrom === "period"
+            ? weightsFromNote("period")
+            : score.weightsFrom === "current"
+              ? "Scored on the company's weights as they are today. This period never locked in its own set, so changing the company's weights would change this score, even though it has already been given."
+              : null,
+          score.unmappedRatings === 1
+            ? "1 rating belongs to a category that no part of the score uses, so it is not in the score."
+            : score.unmappedRatings > 1
+              ? `${String(score.unmappedRatings)} ratings belong to categories that no part of the score uses, so they are not in the score.`
+              : null,
+          ...score.exceptions.map((issue) => issue.message),
+        ]}
+      />
+      {/* Present only where this score was worked out on a department's weights that differ from the
+          company's: the server's sentence, as it came, in plain words. Never a comparison of ours. */}
+      {sentenceOf(score.departmentWeights?.sentence) !== null && (
+        <p className="text-body-sm text-muted">
+          {score.departmentWeights?.sentence}
+        </p>
+      )}
+      {/* A closer look at the parts above, display only: absent from a server
+          that does not send sections, and it moves no part of the mark. */}
+      <SectionScores sections={score.sections} />
+    </>
   );
 }
 

@@ -26,6 +26,14 @@ import {
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import { shortDate } from "@/lib/today";
+import { COUNTS_LABEL } from "@/lib/performance/question-scoring";
+import { FormHeadings } from "@/components/performance/form-headings";
+import { headingOf, withHeadings } from "@/lib/performance/form-groups";
+import {
+  isSectionQuestion,
+  questionLabel,
+  sectionSelfAnswerWords,
+} from "@/lib/performance/section-answer";
 import {
   isSubsectionQuestion,
   questionKind,
@@ -49,6 +57,7 @@ import { KEPT_HERE, closingNoteWords, markPageWords } from "./focus-logic";
 
 /** The heading every page opens with. Focus lands on it unless there is a box to type in. */
 function Frame({
+  kicker,
   eyebrow,
   title,
   headingId,
@@ -56,6 +65,8 @@ function Frame({
   lead,
   children,
 }: {
+  /** The section and subsection a question sits under, above the page's own eyebrow. */
+  kicker?: ReactNode;
   eyebrow?: ReactNode;
   title: string;
   headingId: string;
@@ -71,6 +82,7 @@ function Frame({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col">
+      {kicker && <p className="mb-1 text-body-sm text-muted">{kicker}</p>}
       {eyebrow && (
         <p className="mb-3 flex items-center gap-1.5 text-body-sm font-medium text-accent-text">
           {eyebrow}
@@ -167,6 +179,9 @@ export function IntroStep({
           <p>This is anonymous. Nobody is told who wrote it.</p>
         )}
         {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
+        {/* Whose answer counts, in the server's own sentence: one appraiser, several with their
+            shares, or the person's own. Nothing where the server sends none. */}
+        {review.scoredAnswers && <p>{review.scoredAnswers.line}</p>}
         {(hasNotes || onShowWork) && (
           <p className="flex flex-wrap gap-x-4 gap-y-1">
             {hasNotes && (
@@ -253,12 +268,24 @@ export function QuestionStep({
      sent it. Nothing at all otherwise: not "No answer", and never a zero. */
   const own = isSubsectionQuestion(question)
     ? selfAnswerWords(question, scale)
-    : null;
+    : isSectionQuestion(question)
+      ? sectionSelfAnswerWords(question, scale)
+      : null;
+
+  /* Its section's name, and its subsection's after it where the company uses them: said above the
+     question so a person knows what part of the form they are in. Nothing for a question that sits
+     in no section. */
+  const where = headingOf(question.placement, { subsections: true });
+  const kicker =
+    where.section === null && where.subsection === null
+      ? null
+      : [where.section, where.subsection].filter(Boolean).join(" · ");
 
   return (
     <Frame
       headingId={HEADING}
       focusHeading={!isWriting}
+      kicker={kicker}
       eyebrow={
         <>
           {String(position)}
@@ -268,9 +295,16 @@ export function QuestionStep({
               Needed
             </Badge>
           )}
+          {/* Said plainly, never what a choice is worth: the form is shown what counts, and a
+              person answering decides which description fits, not which figure they want. */}
+          {question.countsTowardsScore === true && (
+            <Badge size="sm" className="font-normal">
+              {COUNTS_LABEL}
+            </Badge>
+          )}
         </>
       }
-      title={question.prompt}
+      title={questionLabel(question)}
     >
       <div className="flex flex-col gap-3">
         <SelfAnswerLine words={own} />
@@ -502,43 +536,51 @@ export function CheckStep({
       {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
 
       <ul className="flex flex-col gap-2">
-        {review.questions.map((question) => {
-          const missing = outstanding.includes(question);
-          return (
-            <li key={question.id}>
-              <button
-                type="button"
-                onClick={() => onEdit(question)}
-                className="block w-full cursor-pointer rounded-lg border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-              >
-                {/* No `reviewId`: with one, an attached file brings its own
+        {withHeadings(review.questions, { subsections: true }).map(
+          ({ item: question, section, subsection }) => {
+            const missing = outstanding.includes(question);
+            return (
+              <li key={question.id} className="flex flex-col gap-2">
+                {/* A heading only where the section changes, in the order the form was walked. */}
+                {(section !== null || subsection !== null) && (
+                  <div className="mt-2 first:mt-0">
+                    <FormHeadings section={section} subsection={subsection} />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onEdit(question)}
+                  className="block w-full cursor-pointer rounded-lg border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+                >
+                  {/* No `reviewId`: with one, an attached file brings its own
                     "Open" button, and a button inside the row's button is
                     invalid and jumps the page back to the question when it is
                     pressed. A file picked in this visit is not on the record
                     yet, so its name is shown from the draft. */}
-                {question.kind === "FILE" && onRecord(question).file ? (
-                  <div>
-                    <p className="text-meta font-medium text-muted">
-                      {question.prompt}
-                    </p>
-                    <p className="mt-1 text-body-sm leading-relaxed text-ink">
-                      {onRecord(question).file?.filename}
-                    </p>
-                  </div>
-                ) : (
-                  <ReadAnswer question={question} held={onRecord(question)} />
-                )}
-                {/* Plain text, no links: this row is itself a button. */}
-                {pinsFor && <PinsRead pins={pinsFor(question.id)} linkless />}
-                {missing && (
-                  <span className="mt-1.5 block">
-                    <Badge size="sm">Needed</Badge>
-                  </span>
-                )}
-              </button>
-            </li>
-          );
-        })}
+                  {question.kind === "FILE" && onRecord(question).file ? (
+                    <div>
+                      <p className="text-meta font-medium text-muted">
+                        {question.prompt}
+                      </p>
+                      <p className="mt-1 text-body-sm leading-relaxed text-ink">
+                        {onRecord(question).file?.filename}
+                      </p>
+                    </div>
+                  ) : (
+                    <ReadAnswer question={question} held={onRecord(question)} />
+                  )}
+                  {/* Plain text, no links: this row is itself a button. */}
+                  {pinsFor && <PinsRead pins={pinsFor(question.id)} linkless />}
+                  {missing && (
+                    <span className="mt-1.5 block">
+                      <Badge size="sm">Needed</Badge>
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          },
+        )}
         {withMark && (
           <li>
             <button
