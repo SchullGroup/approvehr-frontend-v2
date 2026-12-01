@@ -17,6 +17,7 @@ import {
 } from "@/lib/api/setup";
 import { EMPLOYEES } from "@/lib/mock/people";
 import { PROJECTS_FEATURE_LINE } from "@/lib/projects/terms";
+import { showsSubsections } from "@/lib/performance/subsections-wording";
 import { useSession } from "./session";
 import { useRevalidation } from "@/lib/revalidate";
 
@@ -126,6 +127,27 @@ type State = {
    * Not in `flags`: it hides no screen, and its switch is in Appraisal scoring, under Records.
    */
   workAssists: boolean | null;
+  /**
+   * Whether the company uses subsections under its sections. **Null when the server has not said**,
+   * for the reason `workInAnswers` gives: an API one deploy behind, or demo mode, which has no company
+   * setting to carry. Null is not "off", because a switch is offered only for a setting the server
+   * actually has, and a screen must not hide subsections on the strength of a server that cannot say.
+   *
+   * Not in `flags`: it hides no screen, it is a choice about how the appraisal is set out, and its
+   * switch is in Appraisal scoring, under Sections.
+   */
+  useSubsections: boolean | null;
+  /**
+   * Whether the company gives each subsection its own weight inside its section. **Null when the
+   * server has not said**, for the reason `useSubsections` gives: an API one deploy behind (one
+   * that has no such setting), or demo mode. Null is not "off", because a switch is offered only
+   * for a setting the server actually has. It is only meaningful while `useSubsections` is on; the
+   * server turns it off with that switch and keeps the weights that were typed.
+   *
+   * Not in `flags`, for the reason `useSubsections` is not: it hides no screen, and its switch is in
+   * Appraisal scoring, under Sections.
+   */
+  weightSubsections: boolean | null;
   /**
    * Whether the server said anything about the queries switch. **Absent is not off**: an API one
    * deploy behind, or demo mode, has no such setting, so `/settings/queries` offers no switch for
@@ -267,6 +289,8 @@ const LOADING: State = {
   workEvidenceMonths: undefined,
   workInAnswers: null,
   workAssists: null,
+  useSubsections: null,
+  weightSubsections: null,
   queriesSaid: false,
   /* Hidden until the server answers: a row that appears late is better than
      one that vanishes under somebody's pointer. */
@@ -838,6 +862,13 @@ function fromApi(features: ApiFeatures): State {
     /* Absent from an API one deploy behind, and kept as null rather than read as off, for the same
        reason: that server has no such setting, so no switch is offered for it. */
     workAssists: features.workAssists ?? null,
+    /* Absent from an API one deploy behind, and kept as null rather than read as off, as
+       `overallMark` is: that server has no such setting, so no switch is offered for it, and
+       subsections are not hidden on the strength of a server that cannot say. */
+    useSubsections: features.useSubsections ?? null,
+    /* Absent from an API one deploy behind, and kept as null rather than read as off, for the same
+       reason: that server has no such setting, so no switch is offered for it. */
+    weightSubsections: features.weightSubsections ?? null,
     /* An API one deploy behind does not send it, and that API has no switch
        to have turned anybody off. */
     earlyPay: features.earlyPay ?? true,
@@ -914,6 +945,11 @@ function fromDemo(demo: DemoState): State {
     /* Nothing is closed as won't do, accepted, hinted or pre-filled in a browser: those need the
        server, and a switch for them would describe no record anywhere. */
     workAssists: null,
+    /* The demo has no sections to set out or ask of anybody, for the reason the overall mark
+       gives: a switch for it would describe no appraisal anywhere. */
+    useSubsections: null,
+    /* Subsections are not weighted in a browser either: there are none to weight. */
+    weightSubsections: null,
     /* No letters are kept in a browser, so no switch is offered for them. */
     queriesSaid: false,
     /* Nobody switches a demo company off. */
@@ -1078,6 +1114,8 @@ export function useFeatureSettings() {
     | "workEvidenceRetentionMonths"
     | "workInAnswers"
     | "workAssists"
+    | "useSubsections"
+    | "weightSubsections"
     | null
   >(null);
 
@@ -1092,7 +1130,9 @@ export function useFeatureSettings() {
         | "overallMark"
         | "workEvidenceRetentionMonths"
         | "workInAnswers"
-        | "workAssists",
+        | "workAssists"
+        | "useSubsections"
+        | "weightSubsections",
     ): Promise<FeatureFlags & { headcountBand: HeadcountBand }> => {
       setSaving(field);
       try {
@@ -1227,6 +1267,29 @@ export function useFeatureSettings() {
      */
     setWorkAssists: useCallback(
       (workAssists: boolean) => save({ workAssists }, "workAssists"),
+      [save],
+    ),
+    /** See `State.useSubsections`. */
+    useSubsections: state.useSubsections,
+    /**
+     * Whether the company uses subsections under its sections. Turning it off deletes nothing:
+     * every subsection and every rating stays, and the screens that file or group by subsection
+     * stop offering it. It takes effect for the next thing anybody does.
+     */
+    setUseSubsections: useCallback(
+      (useSubsections: boolean) => save({ useSubsections }, "useSubsections"),
+      [save],
+    ),
+    /** See `State.weightSubsections`. */
+    weightSubsections: state.weightSubsections,
+    /**
+     * Whether each subsection has its own weight inside its section. The server turns it off by
+     * itself when Use subsections goes off, and keeps what was typed, so a later switch back on
+     * finds the weights where they were.
+     */
+    setWeightSubsections: useCallback(
+      (weightSubsections: boolean) =>
+        save({ weightSubsections }, "weightSubsections"),
       [save],
     ),
     /** See `State.queriesSaid`. */
@@ -1415,4 +1478,16 @@ export function useWizard() {
     complete,
     reload,
   };
+}
+
+/**
+ * Whether a screen may offer or list subsections: the company's **Use subsections** switch, read the
+ * way every screen reads it. `null` (the server has not said, or there is no server) is read as
+ * **on**, never off, because hiding what a server that cannot say has would change what somebody is
+ * shown for nothing; see `showsSubsections`. Turning the switch off deletes nothing.
+ */
+export function useShowsSubsections(): boolean {
+  /* The loaded state alone, not `useFeatureSettings`: reading a flag asks nothing of who is signed in,
+     and the settings hook does (it works out whether the reader may change it). */
+  return showsSubsections(useLoadedState().useSubsections);
 }

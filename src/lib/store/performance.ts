@@ -45,6 +45,10 @@ import {
   type ApiScoreRegister,
   type ApiScoringParts,
   type ApiScoringPart,
+  type ApiScoringPreview,
+  type ApiScoringStructure,
+  type ApiStructureBody,
+  type ApiStructureCheck,
   type ApiScoringWeights,
   type ScoringPartInput,
   type ApiScoringWeightsSaved,
@@ -70,8 +74,12 @@ import {
   type SubmitReviewBody,
   type SectionBody,
   type SubsectionAudience,
+  type CreateCompetencyBody,
+  type UpdateCompetencyBody,
 } from "@/lib/api/performance";
 import { EMPLOYEES, employeeById } from "@/lib/mock/people";
+import { kindOf } from "@/lib/api/failure";
+import { fromWire, type Structure } from "@/lib/performance/structure";
 /* `lib/permissions` does not import this module, so this closes no cycle —
    unlike `lib/store/permissions`, which is why that one is reached through the
    `permission-keys` leaf instead. */
@@ -2732,14 +2740,7 @@ export function useFrameworkActions() {
     ),
 
     createCompetency: useCallback(
-      async (body: {
-        name: string;
-        sectionId?: string;
-        description?: string;
-        isCore?: boolean;
-        scaleMax: number;
-        answerKind?: AnswerKind;
-      }) => {
+      async (body: CreateCompetencyBody) => {
         guard(
           "Adding a competency needs the API: the demo framework is fixed, " +
             "but you can still rate anybody against it.",
@@ -2803,18 +2804,7 @@ export function useFrameworkActions() {
      * section.
      */
     updateCompetency: useCallback(
-      async (
-        id: string,
-        body: {
-          name?: string;
-          sectionId?: string | null;
-          description?: string | null;
-          isCore?: boolean;
-          scaleMax?: number;
-          active?: boolean;
-          answerKind?: AnswerKind;
-        },
-      ) => {
+      async (id: string, body: UpdateCompetencyBody) => {
         guard(
           "Editing a subsection needs the API: the demo framework is fixed, " +
             "but you can still rate anybody against it.",
@@ -4379,6 +4369,130 @@ export function useScoringParts(): {
       [isConnected, reload],
     ),
     reload,
+  };
+}
+
+const STRUCTURE_SAVE_OFFLINE =
+  "Changing the scoring structure needs the API. It decides how everybody's score is put " +
+  "together, and weights kept in this browser would change no score.";
+
+/**
+ * The company's scoring structure: three appraisals, the sections asked under them and the
+ * subsections under those, with a weight at every level, and the two ways to write it.
+ *
+ * ## Three states that are not "empty"
+ *
+ * `structure` is null while the read is on its way, when it failed, **and on a server that predates
+ * it** (the read is a 404). Only the last is `predates`: the Parts of the score tab then lists the
+ * parts as it always did, and says nothing about a structure that does not exist there. A failure is
+ * not that, and says so (`LoadState`).
+ *
+ * ## Reading may write
+ *
+ * The server converts a company's old weights the first time the structure is read, so the first
+ * load is a write as well as a read. Nothing here treats it differently, and the answer is cached
+ * for the life of the screen like any other read.
+ *
+ * ## Check and Save take the same body
+ *
+ * `check` is the server's dry run and `save` replaces the whole set; both take the body
+ * `toBody` builds. A save reads the structure again, because every sum under a weight moves with it.
+ */
+export function useScoringStructure(): {
+  structure: Structure | null;
+  loading: boolean;
+  error: ApiError | null;
+  /** A server that has no scoring structure: its 404. */
+  predates: boolean;
+  source: Source;
+  /** False offline. The screen renders read-only and says why. */
+  editable: boolean;
+  refusal: string;
+  check: (
+    body: ApiStructureBody,
+    signal?: AbortSignal,
+  ) => Promise<ApiStructureCheck>;
+  save: (body: ApiStructureBody) => Promise<ApiScoringStructure>;
+  reload: () => void;
+} {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    async (signal: AbortSignal) => performanceApi.scoringStructure(signal),
+    [],
+  );
+  const fetched = useFetched<ApiScoringStructure>(
+    "scoring-structure",
+    isConnected,
+    load,
+  );
+  const { reload } = fetched;
+  const structure = useMemo(
+    () => (fetched.data ? fromWire(fetched.data) : null),
+    [fetched.data],
+  );
+  const predates =
+    fetched.error !== null && kindOf(fetched.error) === "missing";
+
+  return {
+    structure: isConnected ? structure : null,
+    loading: isConnected ? fetched.loading : false,
+    error: isConnected && !predates ? fetched.error : null,
+    predates: isConnected && predates,
+    source: isConnected ? "api" : "demo",
+    editable: isConnected,
+    refusal: STRUCTURE_SAVE_OFFLINE,
+    check: useCallback(
+      (body: ApiStructureBody, signal?: AbortSignal) => {
+        if (!isConnected) offline(STRUCTURE_SAVE_OFFLINE);
+        return performanceApi.checkStructure(body, signal);
+      },
+      [isConnected],
+    ),
+    save: useCallback(
+      async (body: ApiStructureBody) => {
+        if (!isConnected) offline(STRUCTURE_SAVE_OFFLINE);
+        const saved = await performanceApi.putStructure(body);
+        reload();
+        return saved;
+      },
+      [isConnected, reload],
+    ),
+    reload,
+  };
+}
+
+/**
+ * What counts towards the score, read from the saved structure and the scored questions of the
+ * period the server picks (`GET /performance/scoring-preview`).
+ *
+ * Asked for only by somebody who may manage settings (`enabled`), because the server refuses
+ * everybody else and a refusal logged on every visit is noise. **A server that predates question
+ * scoring answers 404 (`predates`) and no server answers nothing**: neither is "nothing counts", and
+ * the screen draws nothing for either. `reload` is for after a save or a change to a question,
+ * because both move what counts.
+ */
+export function useScoringPreview(enabled: boolean): {
+  preview: ApiScoringPreview | null;
+  loading: boolean;
+  error: ApiError | null;
+  predates: boolean;
+  reload: () => void;
+} {
+  const { isConnected } = useSession();
+  const on = enabled && isConnected;
+  const load = useCallback(
+    async (signal: AbortSignal) => performanceApi.scoringPreview(signal),
+    [],
+  );
+  const fetched = useFetched<ApiScoringPreview>("scoring-preview", on, load);
+  const predates =
+    fetched.error !== null && kindOf(fetched.error) === "missing";
+  return {
+    preview: on ? fetched.data : null,
+    loading: on ? fetched.loading : false,
+    error: on && !predates ? fetched.error : null,
+    predates: on && predates,
+    reload: fetched.reload,
   };
 }
 

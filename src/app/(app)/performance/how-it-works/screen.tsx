@@ -3,6 +3,7 @@
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { Card, CardBody } from "@/components/ui";
 import { FrameworkDisclosure, HowItWorksBody } from "../how-it-works";
+import { SectionsAsked } from "./sections-asked";
 
 /**
  * The whole explanation, on a page somebody chooses to open.
@@ -32,6 +33,9 @@ export function HowAppraisalsWorkScreen() {
         breadcrumb={[{ href: "/performance", label: "Performance" }]}
       />
       <PageBody className="flex flex-col gap-6">
+        {/* First, because it is the part that is about this company and not about appraisals in
+            general: who is asked what, from the settings it has saved. */}
+        <SectionsAsked />
         <Card>
           <CardBody>
             <HowItWorksBody />

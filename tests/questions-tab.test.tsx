@@ -107,7 +107,7 @@ describe("the Questions tab of a draft", () => {
     draw();
     expect(screen.queryByRole("heading", { name: "Questions" })).toBeNull();
     expect(screen.getByText("What went well?")).toBeInTheDocument();
-    expect(screen.getAllByText("Person").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Employee").length).toBeGreaterThan(0);
     expect(
       screen.getByRole("link", { name: "Edit the questions" }),
     ).toHaveAttribute("href", "/performance/periods/c1/questions");
@@ -141,7 +141,7 @@ describe("the Questions tab of a draft", () => {
       within(teamwork)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["Off", "Person", "Manager", "Both"]);
+    ).toEqual(["Off", "Employee", "Manager", "Both"]);
     expect(teamwork).toHaveValue("none");
     expect(
       screen.getByRole("combobox", { name: "Who is asked about Integrity" }),
@@ -183,7 +183,7 @@ describe("the Questions tab of a draft", () => {
       screen.getByRole("heading", { name: "Competencies" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Integrity")).toBeInTheDocument();
-    expect(screen.getByText("Person and manager")).toBeInTheDocument();
+    expect(screen.getByText("Employee and manager")).toBeInTheDocument();
   });
 });
 
@@ -199,7 +199,7 @@ describe("the Questions tab of a period that has started", () => {
       screen.getByRole("heading", { name: "Competencies" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Integrity")).toBeInTheDocument();
-    expect(screen.getByText("Person and manager")).toBeInTheDocument();
+    expect(screen.getByText("Employee and manager")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("link", { name: "Add questions" })).toBeNull();
   });

@@ -225,6 +225,12 @@ export function SkillsTab({
             ) {
               throw error;
             }
+            /* A refusal about this person on this competency (a managers-only one for
+               somebody who leads nobody, say) is the dialog's to show, beside the choice
+               it is about, in the server's own sentence. */
+            if (error instanceof ApiError && error.status === 422) {
+              throw error;
+            }
             toast.push({
               title: "That did not work",
               tone: "danger",

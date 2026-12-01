@@ -125,7 +125,7 @@ More screens exist but have no sidebar item, because you reach them from somethi
 | `/performance/periods/{id}/nine-box` | The calibration grid                                                                |
 | `/performance/periods/{id}/fairness` | How the scores compare across groups of people and across managers (step 25)        |
 | `/performance/history/{employeeId}`  | One person across every period                                                      |
-| `/performance/how-it-works`          | The product explaining itself, in its own words                                     |
+| `/performance/how-it-works`          | The product explaining itself, in its own words, starting with who is asked what    |
 
 ---
 
@@ -279,11 +279,72 @@ Saved parts are plain rows, not open boxes: the name, **Scored from** and the so
 weight (with the share of the score it comes to, where that differs), and the description. Nothing is a text
 box until you choose to add or edit. The card's info icon says how the score is put together.
 
+**The parts sit under three appraisals**: **Results** (delivery against objectives and weekly tasks),
+**Manager appraisal** (core and behavioural competencies, leadership, and the manager appraisal part) and
+**Self appraisal** (what somebody said about themselves). Each has a heading over its parts with the sum
+of their weights (_40%_), and, only where the weights do not add up to 100% (an older set), what that sum
+counts for (_60%, 54.55% of the score_). Which part is under which appraisal, and the sums, are the
+server's; an appraisal with no part in it is not drawn. **Edit weights** groups its boxes the same way, and
+the figure beside each heading is the plain sum of what is typed (_40% as typed_) until the weights are
+saved; while a box is half typed it claims no figure. The Overview's **How a score is made** tab and a
+period's own weights (step 4) list the parts under the same three headings. A server that does not group
+the parts shows the one list.
+
 The self-assessment source is the overall rating somebody gave themselves when there is one (step 2), and
 otherwise **how they answered, about themselves, the rated subsections their manager answers too**: the
-mean of those answers on a self-review they have sent. An answer to a subsection asked of the person alone
+mean of those answers on a self-review they have sent. An answer to a subsection asked of the employee alone
 is not counted again here, because it is already their rating. Self-assessment counts only when a part is
 scored from it; the card under the list says what it does to a score and says **Not counted** until then.
+
+> **Where the server has the scoring structure, this tab is one editor and not a list of parts.** The three
+> appraisals each have a weight (**Results**, **Manager appraisal** and **Self appraisal**; a new company starts at
+> 40, 40 and 20), and the **Total** badge says what they come to as typed. Inside **Results**, **Objectives** and
+> **Tasks done** share Results' weight between them; Tasks done is not offered while Projects is switched off, and
+> the page says why. Inside **Manager appraisal** and **Self appraisal**, each section asked there has its own
+> weight, and the weights inside one appraisal add up to 100%. A section asked of both is listed under both, with a
+> weight under each; **Leadership**, asked of managers only, is under Manager appraisal alone and says **Managers
+> only**. **Worked out from** is a short picker on Manager appraisal, Self appraisal and each subsection: **Its
+> questions** or **Its overall rating** (Results has none, and a section has none yet: it is worked out from its
+> subsections). A subsection has one choice whichever appraisal it is listed under, so changing it under one
+> changes it under the other; one answered in words says **Answered in words, so it is never scored.** and has no
+> controls. Where a subsection is worked out from its questions, the scored questions filed under it decide
+> (step 11b says which questions count).
+>
+> While **Use subsections** is on (step 3b), each section has an **Inside _section_** reveal listing its
+> subsections, and, while **Weight subsections** is on, a weight for each (the reveal says _2 subsections · 100% as
+> typed_). With it off the page says **Subsections count equally inside their section**, and gives each no weight
+> box. An **Other questions** row sits in the reveal: the scored questions of the section that are filed under no
+> subsection. While **Weight subsections** is on it has a weight box like a subsection, and the subsections'
+> weights and Other questions together add up to 100% inside the section (**Split evenly** shares the whole of it
+> over the subsections and takes Other questions down to 0). With it off the row carries no figure, because the
+> server ignores it then and counts those questions as one more group.
+>
+> **One Save for the whole set, and it stays shut until the server has said the set is valid.** The editor asks the
+> server once typing settles (a dry run of Save, which writes nothing) and Save opens only on an answer to the draft
+> as it now stands: typing again shuts it until that draft has its own answer, and **Checking the weights…** says it
+> is waiting. The server's sentences are shown as they came, in plain words under the row they are about, or beside
+> Save when they name none (_The three appraisals add up to 110%. They have to make 100% exactly, so a score can be
+> explained. Take off 10%._). A **warning** (an appraisal that counts for something and has nothing to be worked out
+> from) is said in amber and does not shut Save, and does not by itself stop a period from starting. A box that is not a number is
+> marked (**Enter a weight.**) and nothing is asked until it is fixed (**Fix the boxes marked above first.**).
+> **Discard changes** clears the draft. After **Save** the toast says **Scoring saved** and **Applies to the next
+> period you start.**
+>
+> **What counts towards the score** is a card under the editor, for people who manage settings. For each
+> appraisal it lists what is read: Results as **Objectives** and **Tasks done** with their weights; Manager
+> appraisal and Self appraisal as each section with its weight (**Not counted here** where it has none), its
+> subsections, and under each the scored questions with their kind (_A rating from 1 to 5_, _Yes or no_, _Pick from a
+> list_), or **Worked out from its overall rating.** where one rating decides. It starts with which period's
+> questions it read (**Questions are read from H2 2026 appraisal.**). An appraisal that has a weight and nothing to
+> work out from carries the server's sentence in plain red words beside it (_Manager appraisal is 40% of the
+> score and nothing counts towards it._), and a section with a weight and nothing scored under it carries a small
+> ochre mark with the server's sentence. It reads what is **saved**, not the draft being typed, and is read again
+> after each Save. Nothing in it is a figure for anybody.
+>
+> A company whose weights were **converted** from the old parts sees a small ochre mark beside each row the
+> conversion changed, saying what it did in the server's own sentence, until the first Save. A reader who may not
+> change the weights sees the values as text and one line saying why. A server that predates the structure, and
+> the demo, show the list of parts described above.
 
 |                |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -295,7 +356,7 @@ scored from it; the card under the list says what it does to a score and says **
 > 💡 **A change here does not move a period that has started.** When a period starts, its parts and
 > weights are copied onto it, so changing or deleting a part afterwards cannot move a score that has already
 > been awarded; one line under the cards says so, with a link to **Performance**. Deleting asks first
-> (**Delete part**) and says it goes from the next period you start. These are the company's starting parts; a single period can change its own weights (step 4).
+> (**Delete part**) and says it goes from the next period you start. These are the company's starting parts; a single period can change its own weights until the company has saved its structure (step 4).
 
 > 💡 **What Weekly tasks counts.** When it carries a weight, the part is how the manager graded the tasks
 > people logged against the period's objectives (step 18): **Completed** counts in full, **Partly
@@ -321,7 +382,7 @@ scored from it; the card under the list says what it does to a score and says **
 > weights and reads the same whether or not forms ask for an overall rating. Its info icon holds the API's
 > own sentence about what the part is read from.
 
-The third tab on that page, **Records**, is not about scoring and moves no score. It says how long **the
+The fourth tab on that page, **Records**, is not about scoring and moves no score. It says how long **the
 finished work behind a final rating** is kept. The review shows what a person finished in the cycle
 beside the rating, and that list is read as it stands, so a task reopened or deleted later changes what
 an old review shows. For a company that sets a period here, the list as it stood on the day a rating was
@@ -404,6 +465,65 @@ switched on.
 > Where Projects is off the card says _Needs Projects. Turn it on in **Features**._, and the switch is still there. On a server that has not been updated the
 > card says so and offers no switch.
 
+#### 3b. _Optional_ — decide what each section asks, and of whom
+
+The second tab on that page, **Sections**, is the company's appraisal framework on a page: its sections,
+and the subsections under them while the company uses subsections. It is the same editor as **Edit
+competencies** on Competency ratings, so the two cannot come to offer different things. Nothing here has to
+be touched: the four sections a company starts with (**Core competency**, **Behavioural competency**,
+**Key result area** and **Leadership**) are a starting point and are **not protected**. Any of them can be
+renamed, pointed at a different part of the score, narrowed, or removed, and a section you add is no
+different from them.
+
+|                |                                                                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/settings/performance` → **Sections**                                                                                                                |
+| **Who**        | HR / Owner (the permission to change company settings; everybody else can read it)                                                                    |
+| **Click**      | **Add a section**, the pencil to rename, the row's menu for **Counts towards**, **Move up**, **Move down** and **Remove**; then the row's own controls |
+| **You'll see** | The change on the list at once, and in the answer flow of the next period you start                                                                   |
+
+- **Use subsections** is the switch at the top, **off for every company**, those that already have
+  subsections included. Off, a section holds its questions directly, and the places that offer a subsection
+  do not draw it: the competency rows on a draft period's **Questions** tab, the **Subsection** field when a
+  question is written, and the section headings in **Record a level**. **Turning it off deletes nothing**:
+  every subsection, its ratings and the questions filed under it stay, and the toast says so (_Nothing was
+  deleted._). A server that has not said is read as on, and no switch is offered for it.
+- **Weight subsections** sits under it, **off for every company**, and is offered only while Use subsections is on:
+  with Use subsections off it is greyed, with **Turn on Use subsections first.** beside it. On, each subsection has its
+  own weight inside its section (step 3); off, the subsections in a section count equally. **Turning it off keeps the
+  weights you typed**, and the toast says so (_The weights you typed are kept._). Turning **Use subsections** off turns
+  it off too, quietly. A server that has not said draws nothing for it, not a switch and not a line.
+- **Counts towards** says which part of the score a section's ratings feed, from the company's own parts
+  (step 3); **Not scored** means its ratings are recorded and enter no part. Weights belong to those parts,
+  not to sections: two sections on one part are averaged together, and a new section has no weight of its own.
+- **Remove** asks first, and what it says matters: _Its competencies and their ratings stay, but with no
+  section they count towards no part of the score until they are filed under one._ It is a delete, not an
+  archive, so there is no restore: add the section again. Periods that have already started keep the
+  structure they started with.
+- **Who is asked** is **Employee**, **Manager** or **Both**, and a subsection can narrow its section's choice
+  and never widen it: the choices it cannot take stay on screen, greyed, with the reason beside them (_Core
+  competency is asked of the employee only._).
+- **Managers only** is a switch on a section, a subsection or a single question. It means only people who lead
+  others are asked, and only they see it. It is separate from who is asked, and it is the flag, never the
+  name: a section called Leadership is managers only because it was made so, and a section that has been
+  renamed keeps it. A section pointed at Leadership starts with it on.
+- **Departments** shows **All departments**, or the names of the ones a section or subsection is asked of
+  (_Sales and Support_). The button opens **Departments for Core competency** with **All departments** and the
+  company's own departments to tick, and **Save** stays shut until the choice differs. A subsection is only
+  offered its section's departments, with the reason beside the button (_Core competency is asked of Sales and
+  Support only._). A department that is on the list but no longer in the company's own list is shown as _a
+  department that is not listed_ and is never dropped. Where the server has no department scope the control is
+  not drawn at all.
+- **A refusal is the server's own sentence.** A subsection wider than its section, a section narrowed while a
+  subsection under it is wider, or a department the section does not allow: each comes back in the API's words,
+  naming what is in the way, shown beside the control that caused it, and what was chosen stays.
+
+> 💡 **Who is asked what** is also the first block of **How appraisals work** (`/performance/how-it-works`),
+> built from these same settings: each section in its own order with who answers it, whether it is managers
+> only, and which departments it is asked of. It says nothing for a setting the server did not send. A
+> subsection is listed there only while subsections are used, and only where it says something its section
+> does not.
+
 ### Phase B — once per period: build it, and leave it as a draft
 
 A draft period is invisible to everybody except the person building it. Nobody has a form and nobody
@@ -449,6 +569,11 @@ them on its own page.
 | **Click**      | Type a whole number from 0 to 100 into each part, then **Save the weights**. **Use the company defaults** puts the company's back                                                                                                                                                                                                                                                                                                                                            |
 | **You'll see** | **Using the company defaults.** becomes **Set for this period.** While the **Total** badge is red the card says **Give at least one part a weight above 0%.** **Save the weights** stays dead until something has changed, and while a weight is not a whole number from 0 to 100 or every part is at 0%. Under the pie it says **Take 10% off somewhere** or **10% still to give out** until the weights add up to 100%, and **Save the weights** stays dead until they do. |
 
+The parts in that card sit under **Results**, **Manager appraisal** and **Self appraisal**, as in Settings.
+While the period is a draft the figure beside each heading is what is typed (_40% as typed_); once it has
+started it is the server's sum for the parts the period was fixed with, and an appraisal none of those
+parts is under is not drawn.
+
 Two things about it. Whole numbers only: the company defaults in Settings take two decimal places, but here
 a weight is a whole number from 0 to 100, and the weights add up to 100% here too. And an untouched
 card does nothing: the period keeps following the company's weights, and when it starts whatever the company
@@ -461,6 +586,14 @@ line under the card saying that where no appraiser has sent an overall rating fo
 over the other parts. On the period's own page the API adds one sentence under the card, in its own words, about
 what weighting Manager appraisal does to this period's scores, and it reads **Saved now, not yet changed:** once
 you have typed over the saved weights.
+
+**Once the company has saved its own scoring structure** (Settings, **Appraisal scoring**, **Save**), a draft
+has no weights card of its own, and the assistant's first page has no weights section: from then on the server
+ignores a draft's own weights at Start, so the card would look saved and move no score. A period then starts on
+the company's structure. Until that first save (a company still on the structure converted from its old
+weights, or on a new company's own default) both are exactly as described above. A period that has started
+keeps showing the weights fixed onto it, whatever the company has done since, and where the server does not say
+where the structure came from the card stays.
 
 **Changing the name afterwards.** A name typed wrongly can be fixed at any stage, a running or published
 period as well as a draft.
@@ -512,7 +645,7 @@ A period cannot start with no questions. This is the one thing that actually blo
 The three settings on a question:
 
 - **How they answer** — in their own words, on the rating scale, or pick from a list you write.
-- **Who is asked** — the person themselves, their manager, or their colleagues anonymously. A
+- **Who is asked** — the employee, their manager, or their colleagues anonymously. A
   question can go to more than one.
 - **Filed under** — which competency subsection it sits under in the list. That only groups the
   question. **An answer to a question never counts towards the score, however it is filed.** The
@@ -549,6 +682,14 @@ Writing them, in either view:
 - A question is read only until you press its **pencil**. The form then opens _in that row's place_, filled
   in, with the cursor in it, and **Save changes** or **Cancel** puts the row back. The form under the list
   steps aside until then.
+- **Counts towards the score** is in that form for a question filed under a section. Once the period has
+  started it is shut, showing what is saved, with the server's reason beside it (_This period has started, so
+  which questions count towards the score, and what each choice is worth, can no longer change._). A pick
+  question that counts shows each choice's score as saved and cannot be typed over; its list can neither gain nor
+  lose a choice, and a label can still be corrected (until anybody has answered it). A question that counts takes
+  no typed answer, and the box for one says why (_A question that counts cannot also take a typed answer,
+  because a typed answer has no score._). A pick question that does not count is edited as it always was. The
+  list says **Counts towards the score** under a question that does.
 - The **bin**, on a very light red, asks on the row first: it turns into a red **Remove** with the bin on it,
   in the same place. Press it and the question is removed. To leave the question alone, press anywhere else,
   tab away or press Escape; the first Escape only puts the bin back and leaves the dialog open. **Remove**
@@ -855,16 +996,41 @@ confirm, and nothing is asked for in those cases or while the setting is off.
 
 #### 11b. Add questions — the step after Create period
 
-After **Create period** the same wizard goes on to `/performance/periods/{id}/questions`. The usual self and
-manager questions are already in (put in once, for a draft with none), so nothing has to be added. One screen
-per group, in the order the review flow asks: **Self review questions**, **Manager review questions**, **Core**,
-**Behavioural** and, when the company has a Leadership section, **Leadership**. Each lists what is in and has
-**Add a question** (text, answer type: a rating from 1 to 5, yes or no, or a written answer; who answers: the
-employee, the manager or both; must it be answered), **Edit**, move up or down, and remove. A competency group
-files the question under a subsection. **Use the defaults and finish** skips the rest, and the last screen counts
-each group; **Finish** lands on the period. The progress bar carries on from the period's five questions. Once
-the period has started the screens are read only and say so in one line. The period page's Questions tab has
-the same wizard behind **Add questions**.
+After **Create period** the same wizard goes on to `/performance/periods/{id}/questions`. It has **one screen for
+each of the company's sections**, in their own order, behind a first one, **General questions**, for questions
+that sit in no section (asked and read, never scored). The last screen, **Review and finish**, counts each.
+The usual questions are already in, so nothing has to be added; a screen with none says _No questions here
+yet._ Each lists what is in it, and a line under the title says what the section asks where the server says
+(_Asked of the manager only. Only people who lead others are asked._).
+
+**Add a question** opens a form that starts with where the question is filed, because that decides who can
+answer it: **Section** first (it starts on this screen's; choosing another files the question there and the
+wizard follows it, so it never vanishes from the screen it was added on, and it drops the subsection chosen
+under the last), then **Subsection** (only while the company uses subsections and the section has some, with
+_None, directly under the section_), then the wording, **Answer type** (a rating from 1 to 5, yes or no, pick
+from a list, or a written answer), **Counts towards the score**, the choices of a pick question, **Who answers** (the employee, the manager or both, **limited to what the section and
+subsection allow**), **Departments** (where the server has them, limited to the section's), **Managers only**
+and **Must be answered**. The cursor starts in the wording box, so typing begins at once. Where the company has
+no sections there is no **Section** field and the form starts with the wording. **Managers only** is ticked
+and cannot be cleared where the section or subsection is managers only (_Its section is for managers only,
+so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
+typed.
+
+**Counts towards the score** makes the answer a figure for its section. It is a box to tick for a rating, a yes or
+no, or a pick filed under a section, and it is **off for every question that exists**. It is not drawn for a
+general question (one filed under no section is never scored, which the **Section** already says). For a written
+answer it is shut with the server's reason beside it (_A written or file question cannot count towards the score.
+A score is never made up from words or a file._). A **pick from a list** has two choices to start with and **Add a
+choice** up to ten (_Ten is the most a question can have._); once it counts, each choice has a **Score** in
+percent beside it, 0 to 100 with up to two decimals, and the box says _People answering see the choices and never
+the scores._ A score that is not one is refused on its row (it is never made into 100 or into 0), a repeated
+name is refused with _Two choices have the same name. Give each choice its own name._, and fewer than two named
+choices with _A pick-one question that counts needs at least two choices, each with a score._ A pick question
+that does not count sends its choices as it always did, and a blank row is dropped. The list says **Counts
+towards the score** beside each question that does. **Edit**, move up or down (past the neighbour on the same
+screen) and remove work on a row without moving the wizard on. **Use the defaults and finish** skips the rest; **Finish** lands on the period. The
+progress bar carries on from the period's five questions. Once the period has started the screens are read
+only and say so in one line. The period page's Questions tab has the same wizard behind **Add questions**.
 
 #### 12. _Optional_ — add several objectives in one go
 
@@ -975,6 +1141,13 @@ exited, tells them in the app, and the period can never be deleted again.
 > **"3 people have no agreed objective: …"** — these people have nothing agreed to be judged on, so the
 > objectives part of their score is empty and the rest is reweighted around it.
 
+> 🛑 **Start can be refused, and the refusal stays where you can read it.** A weighted appraisal worked out from
+> its questions with nothing counting under it stops the period from starting, in the server's own sentence
+> (_Manager appraisal is 40% of the score and nothing counts towards it. Turn on Counts towards the score for a
+> question that sits under one of its sections, or work a subsection out from its overall rating, then start the
+> period._). The **Start the period?** question stays open with it in red under the words, and **Start it** can be
+> pressed again; closing the question drops it. Any other failure is the toast it always was.
+
 > ⚠️ **Nothing here sends email.** People are told inside the app only. If your walkthrough audience
 > expects an email to arrive, say so before you press it.
 
@@ -990,6 +1163,12 @@ the module, so it is worth walking properly.
 | **Click**      | **Fill it in** on the row, answer the questions, read the **Preview**, then **Send it** |
 | **You'll see** | The row leaves _Waiting on you_, and a _Sent_ badge appears on the form                 |
 
+- **Headings.** Questions are asked in the order the company's sections put them: general questions first,
+  then each section in its own order, and above each question the name of its section, and its subsection's
+  after it while the company uses subsections (_Core competencies · Teamwork_). You only ever see the sections
+  you are asked: one that is for managers only is not on the form of somebody who leads nobody, and a section
+  with no questions left has no heading. The **Preview** and a sent review on its record read in the same
+  order with the same headings, drawn only where they change.
 - **What is saved, and what is not.** The answers to the questions are saved to the server as you go, and
   **Saved** shows in the top bar after each one. Three things are **not**: the overall rating (where one is
   asked), **How far could they go?** (on a manager's form) and the closing note (**Your recommendations** on a
@@ -999,6 +1178,12 @@ the module, so it is worth walking properly.
   of them is on screen the top bar reads **Kept in this browser** in place of **Saved**. Coming back in the same
   browser reopens the page you left with them still there; on another device, or after clearing site data, they
   are not. Nobody else can see a form that has not been sent.
+- **A question that counts says so, and the introduction says whose answer counts.** A small _Counts towards
+  the score_ sits beside **Needed** on a question that does, and never what a choice is worth: a pick that
+  counts offers its choices by their labels (two with the same label are two choices) and sends the one picked
+  by its id. Under the title of the first page, the server's own sentence says whose answer it is (_The
+  questions marked as counting are scored from your own answers._, or, with several appraisers, how their
+  answers are combined and what yours counts for). Nothing is said where the server sends nothing.
 - **How far could they go?** is the last question on a manager's form in a period that asks it. Pick one of three
   answers or press **1** (_Ready for a bigger role_), **2** (_Could grow in this role_) or **3** (_Happy where they
   are_). The first needs a reason of at least 10 characters, the box takes the cursor, and the page says _"Say why in
@@ -1206,6 +1391,13 @@ choices yet says so and cannot be saved. On the **Your skills** list a yes, a no
 label with no scale, and _Not assessed yet_ means nobody has answered it. Saving says _Level recorded_ for a
 level and _Answer recorded_ for any other answer.
 
+While the company does not use subsections (step 3b) the **Competency** list is one flat list instead of
+grouped under the section headings, with nothing removed from it; a name that appears under two sections is
+followed by its section (_Delegation, Leadership_). Where the server refuses this person on this competency,
+such as a managers-only one for somebody who leads nobody (_"Delegation" is only for people who lead others,
+and Bola leads nobody._), the sentence appears under the **Competency** field, in the server's own words, and
+what was chosen stays; it goes the moment the person or the competency is changed.
+
 A skill answered in words asks for nothing but the words. **Answer** is a box for up to 4,000 characters, and
 it is already filled with what is on record for that person, so recording again corrects the words instead of
 starting from nothing (choose somebody else and it shows theirs). A box that is blank or only spaces is
@@ -1398,6 +1590,19 @@ appraisal** is listed only where it carries a weight, and _Based on 2 overall ma
 Beside the score, **Appraisers' overall rating** says whether it is in the score: _"It is what Manager
 appraisal is scored from."_ where the part carries a weight, and _"For reference. It does not count towards the
 score."_ where it does not.
+
+Under the parts, **Score by section** shows the company's sections as a closer look at the same score,
+display only (it moves no part of it): a list headed **Recorded by the manager** (the levels, answers and
+picks recorded about the person under Competency ratings) and one headed **Answered by the employee** (their
+own sent answers to the same subsections), kept apart and never mixed. Every section is listed in the order
+Settings gives, with a bar and the figure out of 5 and _4 answers_ where there is one. A section with no
+figure says why in the server's own sentence and shows no number: _Nothing recorded._, _"Reflection" is not
+asked of the manager._, _"Leadership" is only for people who lead others, and Ada Tester leads nobody._ (with
+_1 recorded answer is not counted._ added where answers were recorded before that rule), or _"Sales targets"
+is only asked of Sales, and Eve Tester is not in one of them._ A nothing-recorded section is never drawn as
+0%. Under each section, only where the company uses subsections, its subsections are listed the same way, and
+a written subsection reads _A written answer is read by people and never counts towards the score._ A server
+that sends no sections shows no list.
 
 ### Phase F — the person answers: sign-off
 
@@ -1760,7 +1965,9 @@ surprise again on 12 November 2026, for the Manager appraisal part, and steps 3,
 same day, for when Save is dead, the score page with several appraisers and a review sent back, and steps 3, 17 and 23,
 the notes in step 33 and the reading of the two reviews on 12 November 2026, for work in review answers, and steps 3, 11,
 18 and 33 on 12 November 2026, for the linked tasks beside Confirm, the weekly-line suggestions and tasks closed as
-won't do). Every button label, field name and
+won't do, and step 3b and steps 11b, 17 and 22 on 30 November 2026, for the Sections tab, who is asked, managers
+only and departments, and the questions and headings that follow them; and steps 3, 4 and the review page on
+30 November 2026, for the parts under three appraisals and the score by section). Every button label, field name and
 message quoted here is the wording actually on screen — where the product says something in its own
 words, this document quotes it rather than paraphrasing, so the two cannot drift apart. If a label
 here does not match what you are looking at, trust the screen and flag the difference._

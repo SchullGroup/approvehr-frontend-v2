@@ -57,6 +57,18 @@ beforeEach(() => {
 });
 
 describe("adding", () => {
+  it("names who answers it Their manager and The employee, and the value it sends is SELF", async () => {
+    mount();
+    await openIt();
+    const who = screen.getByLabelText(/Who answers it/);
+    expect(
+      [...who.querySelectorAll("option")].map((option) => option.textContent),
+    ).toEqual(["Their manager (you)", "The employee"]);
+    expect(who.querySelector('option[value="SELF"]')?.textContent).toBe(
+      "The employee",
+    );
+  });
+
   it("sends the wording, the kind and who answers it, as a question that must be answered", async () => {
     const { onAdded } = mount();
     await openIt();

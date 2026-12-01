@@ -32,6 +32,7 @@ vi.mock("@/lib/store/project-session", async (original) => ({
 }));
 
 const api = vi.hoisted(() => ({
+  scoringStructure: vi.fn(),
   scoringWeights: vi.fn(),
   scoringParts: vi.fn(),
   setScoringWeights: vi.fn(),
@@ -201,6 +202,11 @@ beforeEach(() => {
   gate.loading = false;
   framework.sections = [];
   framework.competencies = [];
+  /* A server that predates the scoring structure answers its read with a 404, and the wizard then
+     asks about the parts as it always did. The appraisal-based path has its own test file. */
+  api.scoringStructure.mockRejectedValue(
+    new ApiError(404, "not_found", "No such route."),
+  );
   api.scoringWeights.mockResolvedValue(weights(rows(SAVED_SIX)));
   api.scoringParts.mockResolvedValue(parts(...SIX_PARTS));
   api.setScoringWeights.mockResolvedValue({ saved: true });

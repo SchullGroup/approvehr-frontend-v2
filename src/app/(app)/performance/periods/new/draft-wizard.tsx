@@ -35,6 +35,7 @@ import {
   useKpiMutations,
   useScoringWeights,
 } from "@/lib/store/performance";
+import { useStructureOrigin } from "@/lib/store/structure-origin";
 import {
   PeriodWeights,
   companyPartsOf,
@@ -264,6 +265,10 @@ export function DraftPeriodWizard() {
   const kpis = useKpiMutations();
   const { weights: companyWeights, loading: companyWeightsLoading } =
     useScoringWeights();
+  /* Once the company has saved its own structure the server ignores a period's own weights at
+     Start, so the editor is not drawn and what was typed in it is not sent. Only a clear "edited"
+     does this: still reading, or a server that does not say, leaves it as it was. */
+  const weightsApply = useStructureOrigin() !== "edited";
 
   const [step, setStep] = useState<StepId>("describe");
   const [name, setName] = useState("");
@@ -283,10 +288,11 @@ export function DraftPeriodWizard() {
   /* Only a set somebody typed here is held to the whole-percent rule. Left
      alone, the period follows the weights in Settings, which there can carry
      two decimals — 33.33 there is not a mistake to block a draft on. */
+  const sentWeights = weightsApply ? weightEdit : null;
   const weightsProblem =
-    weightEdit === null
+    sentWeights === null
       ? null
-      : periodWeightsProblem(weightEdit, companyPartsOf(companyWeights));
+      : periodWeightsProblem(sentWeights, companyPartsOf(companyWeights));
   const weightsMissing = companyWeights === null && !companyWeightsLoading;
 
   /* The edits, over the draft. Nothing seeds these — see `GoalEdit`. */
@@ -465,7 +471,7 @@ export function DraftPeriodWizard() {
         /* Sent only when they were edited here. Untouched, the period has
            none of its own and follows the weights in Settings until it starts,
            when whatever the company holds then is fixed onto it. */
-        weightEdit === null ? {} : { weights: weightsFromText(weightEdit) },
+        sentWeights === null ? {} : { weights: weightsFromText(sentWeights) },
       );
       cycleId = cycle.id;
 
@@ -585,15 +591,16 @@ export function DraftPeriodWizard() {
                     />
                   </Field>
 
-                  {weightText !== null && (
+                  {weightsApply && weightText !== null && (
                     <PeriodWeights
                       value={weightText}
                       onChange={setWeightEdit}
                       companyDefaults={companyWeights}
+                      appraisals={companyWeights?.appraisals}
                       onUseDefaults={() => setWeightEdit(null)}
                     />
                   )}
-                  {weightText === null && weightsMissing && (
+                  {weightsApply && weightText === null && weightsMissing && (
                     <p role="status" className="text-body-sm text-muted">
                       The weights have not loaded.
                     </p>
