@@ -104,7 +104,7 @@ opens is empty, and says so in a sentence.
 | **Overview**                       | `/performance`                | Your landing. What is open, what is waiting on you, what is waiting on somebody else. Start here every time.                                                                                                                         | Everyone                                 |
 | **KPIs**                           | `/performance/kpis`           | The objective tree. Create, give out, add targets, record progress, confirm a done-or-not-done target, send for agreement.                                                                                                           | Everyone                                 |
 | **Weekly tasks**                   | `/performance/review-tasks`   | Staff log what they did each week against an objective; managers grade it. This is the evidence a delivery score is built from.                                                                                                      | Everyone                                 |
-| **Competency ratings**             | `/performance/skills`         | Record a level against a skill for one person. Also shows who is below target.                                                                                                                            | Everyone                                 |
+| **Competency ratings**             | `/performance/skills`         | Record a level against a competency for one person. Also shows who is below target. With **Use subsections** off a line at the top says competencies are not asked on review forms and do not count towards the score, and that ratings already recorded are kept, with **Switch it on** for somebody who may change settings.                                                                                                                            | Everyone                                 |
 | **Appraisal periods**              | `/performance/periods`        | The list of periods. Open one to set it up, start it, move it along, and read the register of everybody in it.                                                                                                                       | HR / Owner                               |
 | **To agree** (a tab of Objectives) | `/performance/kpis?tab=agree` | The queue. Somebody sent you a target; you agree it or decline it with feedback. The tab shows how many wait on you.                                                                                                                 | People who lead somebody, and HR / Owner |
 | **Who appraises whom**             | `/performance/appraisers`     | Only appears if the company has switched multiple appraisers on. Opens on **All appraisal periods**: everybody's line manager by default. Choose a period to set the exceptions and how much each appraiser's overall rating weighs. | HR / Owner                               |
@@ -482,12 +482,17 @@ different from them.
 | **Click**      | **Add a section**, the pencil to rename, the row's menu for **Counts towards**, **Move up**, **Move down** and **Remove**; then the row's own controls |
 | **You'll see** | The change on the list at once, and in the answer flow of the next period you start                                                                   |
 
-- **Use subsections** is the switch at the top, **off for every company**, those that already have
-  subsections included. Off, a section holds its questions directly, and the places that offer a subsection
-  do not draw it: the competency rows on a draft period's **Questions** tab, the **Subsection** field when a
-  question is written, and the section headings in **Record a level**. **Turning it off deletes nothing**:
-  every subsection, its ratings and the questions filed under it stay, and the toast says so (_Nothing was
-  deleted._). A server that has not said is read as on, and no switch is offered for it.
+- **Use subsections** is the switch at the top, **off for a new company**. It is a real switch. Off, a section
+  holds its questions directly and is scored from the questions under it that count (its **Counts towards the
+  score** switch is on), no competency is asked on a form or added to a new period, and none counts. The places
+  that offer a subsection do not draw it either: the competency rows on a draft period's **Questions** tab, the
+  **Subsection** field when a question is written, and the section headings in **Record a level**. **Turning it
+  off asks first** (_Turn off subsections?_, with **Turn off**), and takes the competencies off the draft
+  periods that hold them; a period that has already started keeps what it started with. **Turning it off
+  deletes nothing:** every subsection, its ratings and the questions filed under it stay, and the toast says so
+  (_Nothing was deleted. Draft periods stop asking competencies._). A draft does not get its competencies back
+  when it is turned on again: ask them there with **Ask it on the review form**. Turning it on asks nothing. A
+  server that has not said is read as on, and no switch is offered for it.
 - **Weight subsections** sits under it, **off for every company**, and is offered only while Use subsections is on:
   with Use subsections off it is greyed, with **Turn on Use subsections first.** beside it. On, each subsection has its
   own weight inside its section (step 3); off, the subsections in a section count equally. **Turning it off keeps the
@@ -784,7 +789,7 @@ Writing them, in either view:
 - A question is read only until you press its **pencil**. The form then opens _in that row's place_, filled
   in, with the cursor in it, and **Save changes** or **Cancel** puts the row back. The form under the list
   steps aside until then.
-- **Counts towards the score** is in that form for a question filed under a section. Once the period has
+- **Counts towards the score** is a switch in that form for a question filed under a section. Once the period has
   started it is shut, showing what is saved, with the server's reason beside it (_This period has started, so
   which questions count towards the score, and what each choice is worth, can no longer change._). A pick
   question that counts shows each choice's score as saved and cannot be typed over; its list can neither gain nor
@@ -1130,8 +1135,10 @@ and cannot be cleared where the section or subsection is managers only (_Its sec
 so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
 typed.
 
-**Counts towards the score** makes the answer a figure for its section. It is a box to tick for a rating, a yes or
-no, or a pick filed under a section, and it is **off for every question that exists**. It is not drawn for a
+**Counts towards the score** makes the answer a figure for its section. It is a switch for a rating, a yes or
+no, or a pick filed under a section, and it **starts on for a new question** (a saved question keeps what it has, and
+the questions that existed before it are off). A pick question that starts on needs a score for each choice, so
+switch it off if the choices are only to be read. It is not drawn for a
 general question (one filed under no section is never scored, which the **Section** already says). For a written
 answer it is shut with the server's reason beside it (_A question answered in words or with a file cannot count towards the score, because those
 answers have no score._). A **pick from a list** has two choices to start with and **Add a
@@ -1141,7 +1148,12 @@ the scores._ A score that is not one is refused on its row (it is never made int
 name is refused with _Two choices have the same name. Give each choice its own name._, and fewer than two named
 choices with _A pick-one question that counts needs at least two choices, each with a score._ A pick question
 that does not count sends its choices as it always did, and a blank row is dropped. The list says **Counts
-towards the score** beside each question that does. **Edit**, move up or down (past the neighbour on the same
+towards the score** beside each question that does. A section that has a weight and **nothing counting towards it**
+(every question in it switched off, or none written yet) says so on its own page, above its questions, in the server's
+sentence (_… has a weight under Manager appraisal and nothing counts towards it, so it is left out of the score and the
+other sections share its weight._) followed by _Switch on Counts towards the score for one of its questions to bring it
+back._ It is read again after each question is added, removed or switched, it is drawn only for somebody who may change
+settings, and it never stops anything. **Edit**, move up or down (past the neighbour on the same
 screen) and remove work on a row without moving the wizard on. **Use the defaults and finish** skips the rest; **Finish** lands on the period. The
 progress bar carries on from the period's five questions. Once the period has started the screens are read
 only and say so in one line. The period page's Questions tab has the same wizard behind **Add questions**.

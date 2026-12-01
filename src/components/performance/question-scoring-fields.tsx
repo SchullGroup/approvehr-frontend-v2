@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, X } from "lucide-react";
-import { Button, Checkbox, IconButton, Input } from "@/components/ui";
+import { Button, IconButton, Input, Switch } from "@/components/ui";
 import {
   MAX_CHOICE_LENGTH,
   MAX_CHOICES,
@@ -24,9 +24,10 @@ import {
  */
 
 /**
- * "Counts towards the score". Nothing when the question is general (it sits in no section, which the
- * Section it is filed under already says). Shut, with the reason beside it, when it cannot change:
- * the period has started, or the answer is words or a file. It shows what is saved when it is shut.
+ * "Counts towards the score", a switch that starts on for a new question. Nothing when the question
+ * is general (it sits in no section, which the Section it is filed under already says). Shut, with
+ * the reason beside it, when it cannot change: the period has started, or the answer is words or a
+ * file. It shows what is saved when it is shut.
  */
 export function CountsField({
   offer,
@@ -43,7 +44,7 @@ export function CountsField({
   if (offer.state === "hidden") return null;
   const locked = offer.state === "locked";
   return (
-    <Checkbox
+    <Switch
       label={COUNTS_LABEL}
       checked={checked}
       disabled={locked || disabled}

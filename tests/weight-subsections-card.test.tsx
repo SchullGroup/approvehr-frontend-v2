@@ -204,7 +204,11 @@ describe("telling the screen it changed", () => {
         <SectionsPanel connected onChanged={onChanged} />
       </ToastProvider>,
     );
+    /* Turning Use subsections off asks first, so the change is forwarded once it is confirmed. */
     await user.click(screen.getByRole("switch", { name: "Use subsections" }));
+    expect(onChanged).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Turn off" }));
+    await screen.findByText("Subsections are off");
     expect(onChanged).toHaveBeenCalledTimes(1);
     await user.click(
       screen.getByRole("switch", { name: "Weight subsections" }),

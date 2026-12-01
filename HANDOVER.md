@@ -15039,3 +15039,74 @@ tab reads as it did.
 ## Verified
 
 See the pull request.
+
+---
+
+# Use subsections is a real switch: competencies can be turned off, and the screens say so
+
+The owner's words, 1 December 2026: _"we wanna be able to turn off competencies"_. **Use subsections** existed, off for every
+company, and **only hid screens**: a company with it off still had every competency put on every new period's form by the step
+that runs when a period is created, and counted in every score, with nothing on screen to say so. It now decides what the
+server asks and counts. This is the web half; the API half is `approvehr-backend`'s `feat/competencies-off-20261201` (its note
+is `docs/backend/competencies-off-handover.md`). **Merge the backend first.** Against a server that predates it the switch's
+new words are still true of what the screens hide, and the new card text claims what only the new server does, which is the
+reason for the order.
+
+## What changed
+
+| Where | What |
+| ----- | ---- |
+| Settings, **Appraisal scoring**, **Sections**, **Use subsections** (`use-subsections-card.tsx`, `lib/performance/subsections-wording.ts`) | The words say it is real: off, a section holds its questions directly and is scored from the ones that count; no competency is asked on a form or added to a new period; none counts; nothing is deleted; a period that has started keeps what it started with. **Turning it off asks first** (_Turn off subsections?_, **Turn off**, in `TURN_OFF_SUBSECTIONS_*`) and the toast says _Nothing was deleted. Draft periods stop asking competencies._ Turning it on goes straight through and asks nothing. |
+| **Competency ratings** (`performance/skills.tsx`, `SkillsTab`) | While the switch is off, one muted line at the top: _Use subsections is off, so competencies are not asked on review forms and do not count towards the score. Ratings already recorded are kept._ with **Switch it on** (to `/settings/performance?tab=sections`) for somebody who holds `MANAGE_SETTINGS`. The page itself, its list and **Record a level** stay: nothing is deleted. |
+| **Add questions** (`questions-wizard.tsx`, `question-scoring-fields.tsx`) | **Counts towards the score** is a **switch**, not a box, and **starts on for a new question**. A saved question keeps what it has, and the questions that existed before are off. It takes effect only where the switch is offered: a general question and an answer in words or a file never count, whatever it starts as. |
+| **Add questions**, a section's own page (`lib/performance/nothing-counts.ts`, `useNothingCounts`) | Once a section has at least one question, and while the server says it has a weight and nothing counts towards it, the page says so above its questions in the server's own sentence (one line for each appraisal it is weighted under, not one sentence twice), then says where the way out is: _Switch on Counts towards the score for one of its questions to bring it back._ A section with no question yet says nothing. |
+
+## Decisions not to undo
+
+1. **The web decides nothing about what counts.** Off is the server's rule (`rowsToSpec` leaves subsections out of a period's
+   structure and a period freezes what it started with). The web draws what the server sends, hides the places that offer a
+   subsection (as before), and says why nothing new arrives. `useShowsSubsections()` reads a server that has not said as **on**,
+   so no note is drawn on a server that cannot say.
+2. **Turning off asks, turning on does not.** Off changes what people are asked on the next period and takes competencies off
+   drafts; on asks nothing and puts nothing back. The confirmation says a draft does not get its competencies back by itself.
+3. **A note, not a banner, and not a hidden page.** The owner's rule is no banners: it is one muted line with the link as its
+   verb (`NoticeLine`, `NOTICE_LINK`). The page is not hidden, because ratings recorded stay readable and a manager may still
+   record a level without a period. Hiding the page is a separate decision for the owner.
+4. **The warning is the server's sentence, read for the period, and not worked out here.** A section that is scored from its
+   subsections' ratings has no counting questions by design, so "no question in this section is ticked" is not a fact the browser
+   can state. `GET /performance/scoring-preview?cycleId=` already marks a section that has a weight and nothing scored under it
+   (`mark`); its sentence now says what follows (_so it is left out of the score and the other sections share its weight_,
+   which is what `scoring.v2.ts` does with a level that has nothing recorded). The web adds only the way out.
+5. **The preview is read again exactly when the questions change.** `countingStamp` is a short hash of each question's id,
+   section and switch, used in the fetch's key, and `useHeld` keeps the last complete answer while the next one is on its way,
+   so the line does not blink out and back after each save. A failed read, no server and a reader without `MANAGE_SETTINGS`
+   draw **nothing**, never a claim. It is read only while the period is a draft: a period that has started cannot change which
+   questions count, so there is nothing left to switch on.
+6. **The default is on in the form and not in the API.** `countsTowardsScore` still defaults to false on the server, so a client
+   that does not send it creates a question that does not count. A new **pick-one** question therefore starts counting and needs a
+   score for every choice, and says so under each empty one; switch it off if the choices are only to be read.
+
+## Found, and not changed
+
+- **A competency question is still `required`**, and the step that asks one on a new period does not look at how the
+  subsection is worked out. Whether the employee's answer feeds Self appraisal in that case has to be confirmed first; the
+  backend note says so under Open.
+- **The Competency ratings page and its sidebar row still exist while the switch is off.** The owner asked for a note, not for the
+  page to go.
+- **The Questions dialog of a started period does not draw the warning.** Which questions count is frozen there, so it would be
+  a sentence about something nobody can change.
+- **Existing unticked questions stay unticked.** The default is for questions written from now on; a draft period that already holds
+  questions is not rewritten.
+
+
+## Verified
+
+The tests for this change, 12 files and 171 tests, pass. `npm run check` exit 0 on this tree, run with `APPROVEHR_BACKEND_DIR` at
+the backend branch (`feat/competencies-off-20261201`) so the cross-repo gates compared against it and did not print `skip`.
+
+## Not exercised
+
+When this was pushed: a browser walk of this tree against the backend branch, and deliberate breaks of its tests (one exact
+replacement in one source file, a test failing, the file restored). Both were started straight after the push, and this section is
+rewritten with what they showed. Also not exercised: demo mode in a browser (nothing here has a demo path: the card and the
+dialogs need the API), iOS Safari or any real device, and the QA site.
