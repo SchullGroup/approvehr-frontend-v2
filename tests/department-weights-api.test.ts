@@ -51,10 +51,91 @@ const wireView = (over: Record<string, unknown> = {}) => ({
   company: companyOf(),
   departments: [wireState()],
   mover: { keepStartingDepartment: true, sentence: "The mover sentence." },
+  inheritance: { followParent: false, sentence: "The inheritance sentence." },
   ...over,
 });
 
 beforeEach(() => vi.resetAllMocks());
+
+describe("a sub-department that follows the department above it", () => {
+  const parent = { departmentId: DEPT_IDS.sales, name: "Sales" };
+
+  it("is read as following that department, by its id and name", () => {
+    const state = toDepartmentState(
+      wireState({
+        state: "PARENT",
+        follows: parent,
+        parentId: DEPT_IDS.sales,
+        differs: true,
+        weights: {
+          appraisals: companyOf().appraisals,
+          appraisalsTotalBp: 10000,
+        },
+      }),
+    );
+    expect(state?.state).toBe("PARENT");
+    expect(state?.follows).toEqual(parent);
+    /* What it is scored on is what it follows, so the weights are read like any other set. */
+    expect(state?.appraisals).toHaveLength(3);
+    expect(state?.differs).toBe(true);
+  });
+
+  it("is not a department this side can draw when the server did not say who it follows", () => {
+    expect(toDepartmentState(wireState({ state: "PARENT" }))).toBeNull();
+    expect(
+      toDepartmentState(
+        wireState({ state: "PARENT", follows: { name: "Sales" } }),
+      ),
+    ).toBeNull();
+    expect(
+      toDepartmentState(
+        wireState({
+          state: "PARENT",
+          follows: { departmentId: DEPT_IDS.sales },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("reads `follows` for no other state, whatever else the server sends", () => {
+    expect(toDepartmentState(wireState())?.follows).toBeNull();
+    expect(
+      toDepartmentState(wireState({ state: "OWN", follows: parent }))?.follows,
+    ).toBeNull();
+  });
+});
+
+describe("the sub-department rule", () => {
+  it("is read with the server's sentence exactly as it came", () => {
+    expect(toDepartmentWeights(wireView())?.inheritance).toEqual({
+      followParent: false,
+      sentence: "The inheritance sentence.",
+    });
+    expect(
+      toDepartmentWeights(
+        wireView({ inheritance: { followParent: true, sentence: "  On.  " } }),
+      )?.inheritance?.followParent,
+    ).toBe(true);
+  });
+
+  it("is null, never off, where the server sent none: an API one deploy behind has no such setting", () => {
+    expect(
+      toDepartmentWeights(wireView({ inheritance: undefined }))?.inheritance,
+    ).toBeNull();
+    expect(
+      toDepartmentWeights(wireView({ inheritance: { sentence: "No flag." } }))
+        ?.inheritance,
+    ).toBeNull();
+  });
+
+  it("claims no sentence of its own where the server sent a blank one", () => {
+    expect(
+      toDepartmentWeights(
+        wireView({ inheritance: { followParent: true, sentence: "   " } }),
+      )?.inheritance,
+    ).toEqual({ followParent: true, sentence: null });
+  });
+});
 
 describe("a department", () => {
   it("keeps the server's sentence exactly as it came", () => {

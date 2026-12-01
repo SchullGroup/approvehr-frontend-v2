@@ -18,9 +18,12 @@ import { fromWire, type Structure } from "@/lib/performance/structure";
  * server's, and its sentence is drawn as it came. The only words written here are the names of the
  * controls and what pressing one does.
  *
- * ## Four states that are not each other
+ * ## Five states that are not each other
  *
  * - **Follows the company** (`COMPANY`): no set of its own. What it is scored on is the company's.
+ * - **Follows a department** (`PARENT`): no set of its own, and the company has switched on
+ *   "sub-departments follow the department above them", so it is scored on that department's weights.
+ *   The server says which department; nothing here walks the tree.
  * - **Own weights** (`OWN`), the same as the company's today: an explicit choice to stop following.
  * - **Own weights that differ** (`OWN` and `differs`): the one the comparability sentence is about.
  * - **Archived** with a set: listed because it still holds one, and read only.
@@ -42,7 +45,8 @@ export const STATE_ARCHIVED = "Archived";
 
 /** The one line above the list: what the tab is, never how a score is worked out. */
 export const DEPARTMENTS_INTRO =
-  "A department follows the company's weights unless it has weights of its own. " +
+  "A department is scored on weights of its own if it has them. Without them it follows the company, " +
+  "or, with the setting above switched on, the department above it. " +
   "Who is asked, and what each section is worked out from, stay the company's.";
 
 /** The back button of a department's page. */
@@ -55,6 +59,16 @@ export const giveOwnLabel = (name: string): string =>
   `Give ${name} its own weights`;
 
 export const RESET_LABEL = "Use the company's weights";
+
+/** Why a department that follows another's weights cannot have them typed over, said once above them. */
+export const followsParentReason = (name: string, parent: string): string =>
+  `These are ${parent}'s weights, which ${name} follows. Give ${name} its own weights to change them for ${name} only.`;
+
+/** Backing out of starting a set, said for what the department follows. */
+export const keepFollowingLabel = (state: ApiDepartmentWeightsState): string =>
+  state.state === "PARENT" && state.follows !== null
+    ? `Keep following ${state.follows.name}`
+    : "Keep following the company";
 
 /** Behind the reset: what pressing it does, and that it takes nothing from a period that has started. */
 export const resetTitle = (name: string): string =>
@@ -117,6 +131,35 @@ export function moverSavedTitle(next: boolean): string {
 
 export const MOVER_SAVED_DETAIL = "Applies to the next period you start.";
 
+/** The sub-department switch's name. It is off for every company until it chooses. */
+export const FOLLOW_LABEL =
+  "Sub-departments follow the weights of the department above them";
+
+/** Behind the icon beside the switch: what on and off each decide, and what neither touches. */
+export const FOLLOW_NOTE =
+  "On, a sub-department that has no weights of its own is scored on the weights of the nearest " +
+  "department above it that has some, and on the company's if none does. Off, it is scored on the " +
+  "company's. A sub-department with weights of its own keeps them either way. It is fixed for each " +
+  "period when the period starts, and it decides nothing for a company with no department weights.";
+
+export const FOLLOW_ON_TITLE =
+  "Let sub-departments follow the department above?";
+
+export const FOLLOW_ON_BODY =
+  "From the next period you start, a sub-department with no weights of its own is scored on the " +
+  "weights of the department above it, where that department has some, instead of the company's. " +
+  "Scores in the two can then differ. A period that has already started keeps the rule it started with.";
+
+export const FOLLOW_ON_CONFIRM = "Switch it on";
+
+export function followSavedTitle(next: boolean): string {
+  return next
+    ? "Sub-departments follow the department above"
+    : "Sub-departments follow the company";
+}
+
+export const FOLLOW_SAVED_DETAIL = "Applies to the next period you start.";
+
 /* -------------------------------------------------------------------------- */
 /* The list                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -165,6 +208,11 @@ export function departmentRows(
 /** The words that say where a department stands, in order. Plain text, never a ranking. */
 export function stateWords(state: ApiDepartmentWeightsState): string[] {
   if (state.state === "COMPANY") return [STATE_FOLLOWS];
+  if (state.state === "PARENT")
+    return [
+      state.follows !== null ? `Follows ${state.follows.name}` : STATE_FOLLOWS,
+      ...(state.differs ? [STATE_DIFFERS] : []),
+    ];
   return [STATE_OWN, ...(state.differs ? [STATE_DIFFERS] : [])];
 }
 

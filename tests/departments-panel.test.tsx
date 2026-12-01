@@ -13,6 +13,7 @@ import {
   companyOf,
   DEPT_IDS,
   follows,
+  followsParent,
   NOT_ASKED,
   owns,
   SECTION_IDS,
@@ -54,6 +55,7 @@ const state = vi.hoisted(() => ({
     useSubsections: true as boolean | null,
     weightSubsections: false as boolean | null,
     keepStartingDepartmentWeights: true as boolean | null,
+    subDepartmentsFollowParent: false as boolean | null,
     editable: true,
     loading: false,
     saving: null as string | null,
@@ -68,6 +70,7 @@ vi.mock("@/lib/store/features", async (original) => ({
   useFeatureSettings: () => ({
     ...state.features,
     setKeepStartingDepartmentWeights: vi.fn(),
+    setSubDepartmentsFollowParent: vi.fn(),
   }),
 }));
 vi.mock("@/lib/permissions", async (original) => ({
@@ -119,6 +122,7 @@ beforeEach(() => {
     useSubsections: true,
     weightSubsections: false,
     keepStartingDepartmentWeights: true,
+    subDepartmentsFollowParent: false,
     editable: true,
     loading: false,
     saving: null,
@@ -274,9 +278,13 @@ describe("the list", () => {
   it("puts the mover switch's sentence, the server's, above the departments", () => {
     mount(viewOf([follows(DEPT_IDS.ops, "Operations")]));
     expect(
-      screen.getByText(/It is fixed for each period when the period starts\.$/),
+      screen.getByText(/^A person who changes department during a period/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("switch")).toBeChecked();
+    expect(
+      screen.getByRole("switch", {
+        name: "Keep people on the weights of the department they started the period in",
+      }),
+    ).toBeChecked();
   });
 });
 
@@ -809,8 +817,129 @@ describe("an archived department", () => {
 describe("the mover switch beside the list", () => {
   it("is offered only where the server says it, and says nothing else where it does not", () => {
     state.features.keepStartingDepartmentWeights = null;
-    mount(viewOf([follows(DEPT_IDS.ops, "Operations")], { mover: null }));
+    state.features.subDepartmentsFollowParent = null;
+    mount(
+      viewOf([follows(DEPT_IDS.ops, "Operations")], {
+        mover: null,
+        inheritance: null,
+      }),
+    );
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByText(/changes department/)).toBeNull();
+  });
+});
+
+describe("the sub-department switch beside the list", () => {
+  it("sits under the mover switch with the server's sentence, off until the company chooses", () => {
+    mount(viewOf([follows(DEPT_IDS.ops, "Operations")]));
+    const names = screen
+      .getAllByRole("switch")
+      .map((one) => one.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Keep people on the weights of the department they started the period in",
+      "Sub-departments follow the weights of the department above them",
+    ]);
+    expect(
+      screen.getByRole("switch", {
+        name: "Sub-departments follow the weights of the department above them",
+      }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByText(
+        /A sub-department that has no weights of its own is scored on the company's weights/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("is offered only where the server says it, and says nothing else where it does not", () => {
+    state.features.subDepartmentsFollowParent = null;
+    mount(viewOf([follows(DEPT_IDS.ops, "Operations")], { inheritance: null }));
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(
+      screen.queryByText(/A sub-department that has no weights/),
+    ).toBeNull();
+  });
+});
+
+describe("a sub-department that follows the department above it", () => {
+  const sales = { id: DEPT_IDS.sales, name: "Sales" };
+  const view = () =>
+    viewOf([
+      owns(DEPT_IDS.sales, "Sales"),
+      followsParent(DEPT_IDS.support, "Support", sales),
+    ]);
+
+  it("is listed as following that department, with the server's sentence, and not as following the company", () => {
+    mount(view());
+    const row = screen.getByText("Support").closest("li")!;
+    expect(
+      within(row).getByText("Follows Sales · Differs from the company"),
+    ).toBeInTheDocument();
+    expect(within(row).queryByText("Follows the company")).toBeNull();
+    expect(
+      within(row).getByText(
+        "Support has no weights of its own, so it follows Sales's: if Sales's weights change, so do Support's. Give Support weights of its own to stop that.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("opens to the weights it follows, read only, with a reason that names the department", async () => {
+    mount(view());
+    await open("Support");
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(
+      screen.getByText(
+        "These are Sales's weights, which Support follows. Give Support its own weights to change them for Support only.",
+      ),
+    ).toBeInTheDocument();
+    /* The weights it follows: Results 50. Never the company's 40. */
+    expect(screen.getAllByText("50%").length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("button", { name: "Use the company's weights" }),
+    ).toBeNull();
+  });
+
+  it("starts a set from the weights it follows, and backs out to the department it followed", async () => {
+    mount(view());
+    await open("Support");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Give Support its own weights" }),
+    );
+    expect(weight("Results, weight").value).toBe("50");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Keep following Sales" }),
+    );
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+  });
+
+  it("shows what the server found wrong with the weights it follows, under its row, in the server's words", () => {
+    mount(
+      viewOf([
+        owns(DEPT_IDS.sales, "Sales"),
+        followsParent(DEPT_IDS.support, "Support", sales, {
+          problems: [
+            {
+              code: "SECTION_NOT_IN_DEPARTMENT",
+              severity: "BLOCKER",
+              message: NOT_ASKED("Core", "Sales", "Support"),
+              sectionId: SECTION_IDS.core,
+            },
+          ],
+        }),
+      ]),
+    );
+    expect(
+      screen.getByText(NOT_ASKED("Core", "Sales", "Support")),
+    ).toBeInTheDocument();
+  });
+
+  it("is read only for a reader who may not change it, with no way to give it weights", async () => {
+    state.can = false;
+    mount(view());
+    await open("Support");
+    expect(
+      screen.queryByRole("button", { name: "Give Support its own weights" }),
+    ).toBeNull();
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
   });
 });
