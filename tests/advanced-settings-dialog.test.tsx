@@ -946,7 +946,7 @@ describe("the How it works tab", () => {
     ).toBeInTheDocument();
     for (const rule of data.rules)
       expect(screen.getByText(rule)).toBeInTheDocument();
-    for (const said of data.changed)
+    for (const said of data.changed ?? [])
       expect(screen.getByText(said)).toBeInTheDocument();
     /* The rows and Save are the Settings tab's. */
     expect(screen.queryByRole("spinbutton")).toBeNull();
