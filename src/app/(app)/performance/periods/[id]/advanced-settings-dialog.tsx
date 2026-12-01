@@ -422,6 +422,10 @@ function AdvancedSettingsForm({
           typeWeight,
           setMany,
           chooseWorked,
+          // A period's set has the company's shape: no row it is never asked, nothing locked. Those two
+          // belong to a department's weights (the editor's own defaults say the same).
+          unavailable: new Map(),
+          workedLocked: false,
         }
       : null;
 
