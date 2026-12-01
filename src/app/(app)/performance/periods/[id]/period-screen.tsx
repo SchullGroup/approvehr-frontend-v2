@@ -50,6 +50,7 @@ import type { ApiNotifyObjectives } from "@/lib/api/performance";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
+import { serverSentence } from "@/lib/api/failure";
 import {
   dayLabel,
   outOf5FromBp,
@@ -197,6 +198,10 @@ export function PeriodScreen({
   const [confirmingNudge, setConfirmingNudge] = useState(false);
   const [starting, setStarting] = useState(false);
   const [confirmingStart, setConfirmingStart] = useState(false);
+  /* The server's own sentence when it refused to start the period, shown in the
+     question that asked for it and kept there: a refusal read in a toast is gone in
+     six seconds and clamped to two lines, and it says what to fix before trying again. */
+  const [startRefusal, setStartRefusal] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
@@ -305,6 +310,8 @@ export function PeriodScreen({
   const start = async () => {
     if (!period) return;
     setStarting(true);
+    setStartRefusal(null);
+    let refused = false;
     try {
       const result = await periods.activate(cycleId);
       toast.push({
@@ -321,10 +328,18 @@ export function PeriodScreen({
       });
       detail.reload();
     } catch (error) {
-      failed(error);
+      /* A refusal about this period (a blocker the server found) stays in the
+         dialog in the server's words; anything else is the toast it always was. */
+      const said = serverSentence(error);
+      if (said !== null) {
+        refused = true;
+        setStartRefusal(said);
+      } else {
+        failed(error);
+      }
     } finally {
       setStarting(false);
-      setConfirmingStart(false);
+      if (!refused) setConfirmingStart(false);
     }
   };
 
@@ -880,13 +895,28 @@ export function PeriodScreen({
           {confirmingStart && period && (
             <ConfirmDialog
               open
-              onClose={() => setConfirmingStart(false)}
+              onClose={() => {
+                setConfirmingStart(false);
+                setStartRefusal(null);
+              }}
               onConfirm={() => void start()}
               loading={starting}
               title="Start the period?"
               confirmLabel="Start it"
               tone="primary"
-              body="Everyone gets their form today, and the questions cannot be changed once it starts, so add any more first."
+              body={
+                <div className="flex flex-col gap-3">
+                  <p>
+                    Everyone gets their form today, and the questions cannot be
+                    changed once it starts, so add any more first.
+                  </p>
+                  {startRefusal !== null && (
+                    <p role="alert" className="text-danger-text">
+                      {startRefusal}
+                    </p>
+                  )}
+                </div>
+              }
             />
           )}
 

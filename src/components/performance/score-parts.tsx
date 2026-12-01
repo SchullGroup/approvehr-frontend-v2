@@ -1,14 +1,20 @@
 "use client";
 
 import { AttentionMark } from "@/components/ui";
+import { Disclosure } from "@/components/ui/disclosure";
 import { ProgressMeter } from "@/components/ui/progress";
+import { AppraisalHeading } from "@/components/performance/appraisal-heading";
 import {
   outOf5FromBp,
   outOf5Label,
   visibleComponents,
   weightLabel,
+  type ApiAppraisalGroup,
   type ApiComponentScore,
+  type AppraisalKey,
+  type ScoreComponent,
 } from "@/lib/api/performance";
+import { groupByAppraisal } from "@/lib/performance/appraisal-groups";
 import {
   leftOutLabels,
   leftOutNote,
@@ -47,7 +53,9 @@ import { cn } from "@/lib/cn";
  */
 
 export type ScorePartRow = {
-  component: string;
+  component: ScoreComponent;
+  /** The appraisal the server placed the part under. Absent from an older API. */
+  appraisal?: AppraisalKey;
   label: string;
   /** 0 to 10000. Never null: a part with nothing recorded has no row. */
   scoreBp: number;
@@ -76,6 +84,7 @@ export function scorePartsOf(
     if (part.included && part.scoreBp !== null) {
       rows.push({
         component: part.component,
+        ...(part.appraisal ? { appraisal: part.appraisal } : {}),
         label: part.label,
         scoreBp: part.scoreBp,
         effectiveWeightBp: part.effectiveWeightBp,
@@ -105,11 +114,19 @@ export const partScoreWords = (scoreBp: number): string =>
 
 export function ScoreParts({
   components,
+  appraisals,
   notes,
   total,
   className,
 }: {
   components: readonly ApiComponentScore[];
+  /**
+   * The three appraisals the server read the score as, with the share of the
+   * score each carried. With them the parts are listed under Results, Manager
+   * appraisal and Self appraisal, in the server's order; without them, or when
+   * any part is not placed under one, the list is flat as it always was.
+   */
+  appraisals?: readonly ApiAppraisalGroup[] | undefined;
   /** Other sentences about this score (frozen weights, what was not counted), for the one tooltip. */
   notes?: readonly (string | null | false)[];
   /**
@@ -128,6 +145,38 @@ export function ScoreParts({
   });
   if (rows.length === 0) return null;
 
+  const row = (part: ScorePartRow) => (
+    <li key={part.component}>
+      <ProgressMeter
+        size="sm"
+        label={part.label}
+        /* The bar is the score's place on the 1.0 to 5.0 scale: 0 basis
+           points is 1.0 and 10000 is 5.0, which is this fraction. */
+        value={part.scoreBp}
+        max={10000}
+        valueLabel={
+          <>
+            <span className="text-ink">{partScoreWords(part.scoreBp)}</span>
+            <span className="ml-2 text-meta text-faint">
+              {weightLabel(part.effectiveWeightBp)} weight
+            </span>
+          </>
+        }
+      />
+    </li>
+  );
+  /* Under the three appraisals only where the server placed every part, so
+     nothing is guessed. An appraisal nothing counted for is still named, and
+     says so, rather than disappearing as if it had never been one. */
+  const sections = groupByAppraisal(rows, {
+    componentOf: (part) => part.component,
+    appraisalOf: (part) => part.appraisal,
+    groups: appraisals ?? null,
+  });
+  const byAppraisal = new Map(
+    (sections ?? []).map((section) => [section.appraisal, section]),
+  );
+
   return (
     <div className={cn("flex items-start gap-3", className)}>
       <ul className="flex min-w-0 flex-1 flex-col gap-4">
@@ -144,28 +193,48 @@ export function ScoreParts({
             />
           </li>
         )}
-        {rows.map((row) => (
-          <li key={row.component}>
-            <ProgressMeter
-              size="sm"
-              label={row.label}
-              /* The bar is the score's place on the 1.0 to 5.0 scale: 0 basis
-                 points is 1.0 and 10000 is 5.0, which is this fraction. */
-              value={row.scoreBp}
-              max={10000}
-              valueLabel={
-                <>
-                  <span className="text-ink">
-                    {partScoreWords(row.scoreBp)}
-                  </span>
-                  <span className="ml-2 text-meta text-faint">
-                    {weightLabel(row.effectiveWeightBp)} weight
-                  </span>
-                </>
+        {sections && appraisals
+          ? appraisals.map((group) => {
+              const section = byAppraisal.get(group.appraisal);
+              const id = `score-appraisal-${group.appraisal.toLowerCase()}`;
+              const figure = section
+                ? `${weightLabel(group.subtotalBp)} of the score`
+                : "Not counted";
+              /* An appraisal nothing counted for has nothing inside it to fold,
+                 so it is a plain heading and says so. */
+              if (!section) {
+                return (
+                  <li key={group.appraisal} aria-labelledby={id}>
+                    <AppraisalHeading
+                      id={id}
+                      label={group.label}
+                      figure={figure}
+                    />
+                  </li>
+                );
               }
-            />
-          </li>
-        ))}
+              /* Open to begin with, as the list always was: folding one is the
+                 reader's choice and is not kept. */
+              return (
+                <li key={group.appraisal}>
+                  <Disclosure
+                    dense
+                    defaultOpen
+                    title={group.label}
+                    meta={
+                      <span className="tabular text-body-sm font-normal text-muted">
+                        {figure}
+                      </span>
+                    }
+                  >
+                    <ul className="flex flex-col gap-4">
+                      {section.items.map(row)}
+                    </ul>
+                  </Disclosure>
+                </li>
+              );
+            })
+          : rows.map(row)}
       </ul>
       <AttentionMark tone="info" text={lines} label="About this score" />
     </div>

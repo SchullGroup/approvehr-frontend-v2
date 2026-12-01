@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { Check, Plus, X } from "lucide-react";
-import { Button, Input } from "@/components/ui";
+import { Button, Input, LoadState } from "@/components/ui";
 import { BigChoice, WizardShell } from "@/components/performance/wizard-shell";
+import { Chip } from "./chip";
 import { WeightsPie, sliceColour } from "@/components/performance/weights-pie";
 import { performanceApi, type ScoreComponent } from "@/lib/api/performance";
 import { actionMessage } from "@/lib/use-action";
@@ -11,10 +12,13 @@ import {
   useFramework,
   useFrameworkActions,
   useScoringParts,
+  useScoringStructure,
   useScoringWeights,
   useSections,
 } from "@/lib/store/performance";
 import { useFeatures } from "@/lib/store/features";
+import { useHeld } from "@/lib/use-held";
+import { StructureWizardInner } from "./structure-wizard";
 import { balanceWeights, splitEvenly } from "@/lib/performance/setup-weights";
 
 /**
@@ -448,22 +452,6 @@ function SetupWizardInner({
   );
 }
 
-function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface py-1.5 pl-3 pr-1.5 text-body-sm text-ink">
-      {label}
-      <button
-        type="button"
-        aria-label={`Remove ${label}`}
-        onClick={onRemove}
-        className="inline-flex size-5 items-center justify-center rounded-full text-muted hover:text-ink"
-      >
-        <X aria-hidden="true" className="size-3" />
-      </button>
-    </span>
-  );
-}
-
 /**
  * Waits for what the company already has, so a company coming back to change
  * its marks sees its own parts and weights rather than the defaults.
@@ -475,6 +463,53 @@ export function SetupWizard(props: {
 }) {
   const parts = useScoringParts();
   const scoring = useScoringWeights();
+  const structure = useScoringStructure();
+  /* Held, because saving asks the hook to read again and a read in flight has no
+     answer: without this the questions would be swapped for the loading screen
+     in the middle of the save, and take what was typed with them. */
+  const known = useHeld(structure.structure, structure.structure !== null);
+
+  /* Which questions to ask follows what the server has. One that has a scoring structure is asked
+     about the three appraisals. One that predates it, and the demo, are asked about the parts as
+     they always were: those write the old weights, which is all that server reads. A structure that
+     is still on its way, or failed, is **not** a reason to fall back: writing the old weights to a
+     server that scores on the structure would change nothing anybody is scored on. */
+  if (!structure.predates && structure.source === "api") {
+    if (known) {
+      return (
+        <StructureWizardInner
+          open={props.open}
+          onClose={props.onClose}
+          onDone={props.onDone}
+          structure={known}
+          save={structure.save}
+          reload={structure.reload}
+          editable={structure.editable && known.editable}
+          refusal={structure.refusal}
+        />
+      );
+    }
+    return (
+      <WizardShell
+        open={props.open}
+        onClose={props.onClose}
+        step={0}
+        total={3}
+        title="What counts towards someone's score?"
+        hideNext
+      >
+        <LoadState
+          loading={structure.loading}
+          error={structure.error}
+          subject="how scores are made up today"
+          onRetry={structure.reload}
+          skeleton="list"
+        >
+          {null}
+        </LoadState>
+      </WizardShell>
+    );
+  }
   /* Keyed on whether the weights have arrived, so the first screen is built from
      them even if they land a moment after it opens. */
   return (

@@ -14,7 +14,11 @@ import {
   NO_FRAMEWORK_TITLE,
 } from "@/lib/performance/framework-empty";
 import { WEIGHTS_RULE } from "@/lib/performance/score-wording";
-import { useFramework, useScoringWeights } from "@/lib/store/performance";
+import {
+  useFramework,
+  useScoringWeights,
+  useSections,
+} from "@/lib/store/performance";
 
 /**
  * The one place the product explains itself, closed by default.
@@ -269,6 +273,9 @@ export function FrameworkDisclosure() {
 
 function FrameworkBody() {
   const framework = useFramework();
+  /* "Managers only" is the section's own flag, never its name: a company that renamed Leadership still
+     has the flag, and one that points another section at managers should see it here too. */
+  const { sections } = useSections();
 
   if (framework.loading) {
     return (
@@ -296,7 +303,8 @@ function FrameworkBody() {
         <div key={group.sectionName}>
           <p className="flex flex-wrap items-center gap-2 text-body-sm font-semibold text-ink">
             {group.sectionName}
-            {group.sectionName === "Leadership" && (
+            {sections.find((one) => one.id === group.sectionId)
+              ?.managersOnly === true && (
               <Badge tone="neutral" size="sm">
                 Managers only
               </Badge>

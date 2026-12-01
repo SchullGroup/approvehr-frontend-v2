@@ -21,6 +21,12 @@ import {
   isSubsectionQuestion,
   questionKind,
 } from "@/lib/performance/subsection-answer";
+import {
+  isLiveScoredPick,
+  isScoredPick,
+  savedPickId,
+  scoredPickLabel,
+} from "@/lib/performance/scored-pick";
 import { appraiserStripLine } from "@/lib/performance/score-wording";
 import { shortDate } from "@/lib/today";
 import { useRatingScale } from "@/lib/store/performance";
@@ -47,10 +53,12 @@ export type Draft = {
   rating?: string;
   /**
    * The pick. **The text of the option for an ordinary pick-from-a-list
-   * question, and the id of the choice for a subsection question.** A subsection's
-   * choices can share a label and can be archived after somebody picked one, so
-   * what is held, compared and sent for them is the id, and the label is only ever
-   * read for display (`lib/performance/subsection-answer.ts`).
+   * question, and the id of the choice for a subsection question and for a pick
+   * question that counts towards the score.** Choices can share a label and can be
+   * archived after somebody picked one, and a scored choice is worth what it is
+   * worth, so what is held, compared and sent for them is the id, and the label is
+   * only ever read for display (`lib/performance/subsection-answer.ts`,
+   * `lib/performance/scored-pick.ts`).
    */
   choice?: string;
   bool?: string;
@@ -78,11 +86,14 @@ export function draftFrom(question: ApiFormQuestion): Draft {
     text: answer.textValue ?? undefined,
     rating:
       answer.ratingValue === null ? undefined : String(answer.ratingValue),
-    /* A subsection's pick is its choice's id, never the label saved beside it. */
+    /* A subsection's pick, and a scored question's, is its choice's id, never the
+       label saved beside it. */
     choice:
       (isSubsectionQuestion(question)
         ? answer.choiceOptionId
-        : answer.choiceValue) ?? undefined,
+        : isScoredPick(question)
+          ? savedPickId(answer)
+          : answer.choiceValue) ?? undefined,
     bool:
       answer.boolValue === null ? undefined : answer.boolValue ? "yes" : "no",
     /* No `file`, and it is not an omission. The saved answer carries the
@@ -103,7 +114,9 @@ export function filled(question: ApiFormQuestion, held: Draft): boolean {
          it answered would say a required question is done when it cannot go. */
       return isSubsectionQuestion(question)
         ? isLivePick(question, held.choice)
-        : Boolean(held.choice);
+        : isScoredPick(question)
+          ? isLiveScoredPick(question, held.choice)
+          : Boolean(held.choice);
     case "BOOLEAN":
       return Boolean(held.bool);
     case "FILE":
@@ -132,9 +145,11 @@ export function answerBodyFor(
   if (kind === "RATING" && held.rating) {
     body.ratingValue = Number(held.rating);
   } else if (kind === "CHOICE" && held.choice) {
-    /* The id for a subsection's choice and the text for an ordinary one, and
-       never the other way round: the API matches each on its own. */
-    if (isSubsectionQuestion(question)) body.choiceOptionId = held.choice;
+    /* The id for a subsection's choice and for a scored one, the text for an
+       ordinary one, and never the other way round: the API matches each on its own
+       and refuses a label for a question whose choices have scores. */
+    if (isSubsectionQuestion(question) || isScoredPick(question))
+      body.choiceOptionId = held.choice;
     else body.choiceValue = held.choice;
   } else if (kind === "BOOLEAN" && held.bool) {
     body.boolValue = held.bool === "yes";
@@ -532,7 +547,18 @@ export function ReadAnswerBody({
             : "No"
           : null
         : question.kind === "CHOICE"
-          ? (held.choice ?? null)
+          ? isScoredPick(question)
+            ? /* The label the API saved with the pick for the very choice it was
+                 saved with, else the choice's own label by its id: a held id is
+                 never what is read out. */
+              scoredPickLabel(
+                question,
+                held.choice,
+                savedPickId(question.answer) === held.choice
+                  ? question.answer?.choiceValue
+                  : null,
+              )
+            : (held.choice ?? null)
           : question.kind === "FILE"
             ? /* Rendered below rather than as a sentence: a filename is
                  something you open, not something you read. */

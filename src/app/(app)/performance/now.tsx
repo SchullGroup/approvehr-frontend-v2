@@ -38,6 +38,8 @@ import {
   type ApiReview,
   periodInPlay,
 } from "@/lib/api/performance";
+import { groupByAppraisal } from "@/lib/performance/appraisal-groups";
+import { AppraisalHeading } from "@/components/performance/appraisal-heading";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { useCan } from "@/lib/permissions";
 import { useHeadedDepartmentIds } from "@/lib/store/departments";
@@ -960,6 +962,16 @@ export function ScoringSettingsBody({
      company's current set over it described a mark nobody was given (F44). */
   const shown = partsShown(weights, period?.weights);
   const basis = periodWeightsLine(period?.weights?.basis);
+  /* Under the server's three appraisals where it sends them, in its order and
+     with its figure; flat where it does not. The groups are the period's when
+     the parts are, the company's otherwise. */
+  const sections = groupByAppraisal(shown.parts, {
+    componentOf: (part) => part.component,
+    groups:
+      shown.from === "period"
+        ? period?.weights?.appraisals
+        : weights?.appraisals,
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -970,13 +982,41 @@ export function ScoringSettingsBody({
         </span>
       ) : (
         <>
-          <DescriptionList
-            layout="rows"
-            items={shown.parts.map((part) => ({
-              term: part.label,
-              value: weightLabel(part.shareBp),
-            }))}
-          />
+          {sections ? (
+            sections.map((section) => {
+              const headingId = `score-appraisal-${section.appraisal.toLowerCase()}`;
+              return (
+                <div
+                  key={section.appraisal}
+                  role="group"
+                  aria-labelledby={headingId}
+                  className="flex flex-col gap-2"
+                >
+                  <AppraisalHeading
+                    id={headingId}
+                    label={section.label}
+                    figure={weightLabel(section.shareBp)}
+                    level={4}
+                  />
+                  <DescriptionList
+                    layout="rows"
+                    items={section.items.map((part) => ({
+                      term: part.label,
+                      value: weightLabel(part.shareBp),
+                    }))}
+                  />
+                </div>
+              );
+            })
+          ) : (
+            <DescriptionList
+              layout="rows"
+              items={shown.parts.map((part) => ({
+                term: part.label,
+                value: weightLabel(part.shareBp),
+              }))}
+            />
+          )}
           <p className="text-meta text-muted">
             {shown.from === "period" && period
               ? `${period.name}${basis ? `. ${basis}` : "."}`

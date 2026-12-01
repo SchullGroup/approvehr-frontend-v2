@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import {
   Button,
   Callout,
@@ -17,6 +17,23 @@ import {
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { actionMessage } from "@/lib/use-action";
+import {
+  CountsField,
+  QuestionChoices,
+} from "@/components/performance/question-scoring-fields";
+import type { ChoiceDraft, ChoiceProblem } from "@/lib/performance/answer-kind";
+import {
+  COUNTS_LABEL,
+  COUNTS_TYPED_ANSWER,
+  blankChoiceRows,
+  choiceLabels,
+  choiceRowProblems,
+  choiceRowsOf,
+  countsAudienceRefusal,
+  countsOffer,
+  sameRows,
+  scoringPatch,
+} from "@/lib/performance/question-scoring";
 import type {
   ApiQuestion,
   ReviewAudience,
@@ -28,15 +45,13 @@ import { NoticeLine } from "@/components/portal/notice-line";
 import { QUESTION_BANK } from "@/lib/performance/question-bank";
 import { whoIsAsked } from "@/lib/performance/who-is-asked";
 import {
-  MAX_CHOICES,
-  MAX_CHOICE_LENGTH,
   questionCounter,
   questionWordingProblem,
 } from "@/lib/performance/question-limits";
 
 /** Who a question is put to. `REPORT` exists in the enum and nothing reaches it. */
 const AUDIENCES: { value: ReviewAudience; label: string }[] = [
-  { value: "SELF", label: "The person themselves" },
+  { value: "SELF", label: "The employee" },
   { value: "MANAGER", label: "Their manager" },
   { value: "PEER", label: "Their colleagues (anonymous)" },
 ];
@@ -120,6 +135,7 @@ export function QuestionsDialog({
   onUpdate,
   onRemove,
   onReorder,
+  started = true,
 }: {
   open: boolean;
   cycleId: string;
@@ -131,6 +147,12 @@ export function QuestionsDialog({
    * refuses it: its form is a record by then.
    */
   onReorder?: (ids: string[]) => Promise<void>;
+  /**
+   * The period has started. It is every period this dialog is opened for, and is a prop so the
+   * rule that follows from it (which questions count, and what each choice is worth, can no longer
+   * change) is stated where it is applied.
+   */
+  started?: boolean;
 }) {
   const { questions, loading, reload } = useCycleQuestions(cycleId);
   /* Only the period's own questions. The competencies it asks are rated on
@@ -208,8 +230,12 @@ export function QuestionsDialog({
   const [narrowed, setNarrowed] = useState(false);
   const [audiences, setAudiences] = useState<ReviewAudience[]>([]);
   const [required, setRequired] = useState(true);
-  const [options, setOptions] = useState<string[]>(["", ""]);
+  /* The choices of a pick question, with a score beside each where it counts. */
+  const [rows, setRows] = useState<ChoiceDraft[]>(blankChoiceRows);
   const [allowCustom, setAllowCustom] = useState(false);
+  /* The answer counts towards the score, as the box says; what is sent follows `counting`. */
+  const [counts, setCounts] = useState(false);
+  const [tried, setTried] = useState(false);
   /**
    * Field errors and form errors, kept apart: a refusal about the audience is
    * shown under the audience, not on the question.
@@ -245,8 +271,10 @@ export function QuestionsDialog({
     setNarrowed(question.askedOf.length > 0);
     setAudiences(inAudienceOrder(question.askedOf));
     setRequired(question.required);
-    setOptions(question.options.length > 0 ? question.options : ["", ""]);
+    setRows(choiceRowsOf(question));
     setAllowCustom(question.allowCustom);
+    setCounts(question.countsTowardsScore === true);
+    setTried(false);
     clearErrors();
   };
 
@@ -257,10 +285,33 @@ export function QuestionsDialog({
     setNarrowed(false);
     setAudiences([]);
     setRequired(true);
-    setOptions(["", ""]);
+    setRows(blankChoiceRows());
     setAllowCustom(false);
+    setCounts(false);
+    setTried(false);
     clearErrors();
   };
+
+  /* Whether the answer may count, from what is on the form now. A question that sits in no section
+     (or whose section the server did not say) is general: its box is not drawn. */
+  const offer = editing
+    ? countsOffer({
+        kind,
+        filedUnderSection: typeof editing.sectionId === "string",
+        started,
+      })
+    : ({ state: "hidden" } as const);
+  /* Shut, the box shows what is saved and nothing on this form can move it. */
+  const counting =
+    offer.state === "locked"
+      ? editing?.countsTowardsScore === true
+      : offer.state === "offered" && counts;
+  const choiceProblems: ChoiceProblem[] =
+    kind === "CHOICE" ? choiceRowProblems(rows, counting) : [];
+  /* A question that counts is asked of the person or their manager, never only of colleagues. */
+  const audienceProblem = counting
+    ? countsAudienceRefusal(narrowed ? audiences : [])
+    : null;
 
   /**
    * Save the question being changed.
@@ -280,14 +331,8 @@ export function QuestionsDialog({
       fail("prompt", wording);
       return false;
     }
-    const cleanOptions = options
-      .map((o) => o.trim())
-      .filter((o) => o.length > 0);
-    if (kind === "CHOICE" && cleanOptions.length < 2) {
-      fail(
-        "options",
-        "A pick-from-a-list question needs at least two choices.",
-      );
+    if (choiceProblems.length > 0) {
+      setTried(true);
       return false;
     }
     if (narrowed && audiences.length === 0) {
@@ -297,16 +342,34 @@ export function QuestionsDialog({
     /* Refuses the save and says nothing new: the same sentence is already on
        screen under the audience picker, from the same function. */
     if (evidenceAudienceRefusal(kind, narrowed, audiences)) return false;
+    if (audienceProblem) return false;
     clearErrors();
     setSaving(true);
     try {
+      /* Only what moved about its scoring: the flag, and the choices of a pick question that
+         counts. A question that counts takes no typed answer, and is told so. */
+      const patch = scoringPatch({
+        initial: editing,
+        counts: counting,
+        rows: kind === "CHOICE" ? rows : null,
+      });
       await onUpdate(editing.id, {
         prompt: prompt.trim(),
         kind,
         askedOf: narrowed ? inAudienceOrder(audiences) : [],
         required,
+        ...(patch.countsTowardsScore !== undefined
+          ? { countsTowardsScore: patch.countsTowardsScore }
+          : {}),
         ...(kind === "CHOICE"
-          ? { options: cleanOptions, allowCustom }
+          ? counting
+            ? {
+                ...(patch.scoredOptions
+                  ? { scoredOptions: patch.scoredOptions }
+                  : {}),
+                allowCustom: false,
+              }
+            : { options: choiceLabels(rows), allowCustom }
           : { options: [], allowCustom: false }),
       });
       cancelEdit();
@@ -419,21 +482,30 @@ export function QuestionsDialog({
           </NoticeLine>
         )}
 
+        {offer.state !== "hidden" && (
+          <CountsField
+            offer={offer}
+            checked={counting}
+            disabled={saving}
+            onChange={setCounts}
+          />
+        )}
+        {audienceProblem && (
+          <p className="text-body-sm text-danger-text">{audienceProblem}</p>
+        )}
+
         {kind === "CHOICE" && (
-          <>
-            <ChoiceEditor
-              options={options}
-              onChange={setOptions}
-              allowCustom={allowCustom}
-              onAllowCustomChange={setAllowCustom}
-              competencyId={editing.competencyId ?? ""}
-            />
-            {errors["options"] && (
-              <p className="text-body-sm text-danger-text">
-                {errors["options"]}
-              </p>
-            )}
-          </>
+          <DialogChoices
+            competencyId={editing.competencyId ?? ""}
+            rows={rows}
+            onChange={setRows}
+            counting={counting}
+            locked={offer.state === "locked"}
+            problems={tried ? choiceProblems : []}
+            allowCustom={allowCustom}
+            onAllowCustomChange={setAllowCustom}
+            disabled={saving}
+          />
         )}
 
         <Checkbox
@@ -484,7 +556,6 @@ export function QuestionsDialog({
     if (!editing) return false;
     const sameList = (a: readonly string[], b: readonly string[]) =>
       a.length === b.length && a.every((one, at) => one === b[at]);
-    const written = options.map((o) => o.trim()).filter((o) => o.length > 0);
     return (
       prompt.trim() !== editing.prompt.trim() ||
       kind !== editing.kind ||
@@ -493,9 +564,16 @@ export function QuestionsDialog({
         narrowed ? inAudienceOrder(audiences) : [],
         inAudienceOrder(editing.askedOf),
       ) ||
+      counting !== (editing.countsTowardsScore === true) ||
       (kind === "CHOICE" &&
-        (allowCustom !== editing.allowCustom ||
-          !sameList(written, editing.options)))
+        ((!counting && allowCustom !== editing.allowCustom) ||
+          !sameRows(
+            counting ? rows : rows.filter((row) => row.label.trim() !== ""),
+            counting
+              ? choiceRowsOf(editing)
+              : choiceRowsOf(editing).filter((row) => row.label.trim() !== ""),
+            counting,
+          )))
     );
   })();
 
@@ -618,6 +696,7 @@ function QuestionSummary({ question }: { question: ApiQuestion }) {
       </span>
       <span className="mt-0.5 block text-meta text-muted">
         {whoIsAsked(question.askedOf)}
+        {question.countsTowardsScore === true ? ` · ${COUNTS_LABEL}` : ""}
       </span>
     </span>
   );
@@ -799,7 +878,7 @@ function QuestionRowActions({
  * Which audiences a question is put to, when it is not put to everybody.
  *
  * Checkboxes rather than a second dropdown because the answer is a set: a
- * question can be asked of the person and their manager but not their
+ * question can be asked of the employee and their manager but not their
  * colleagues, and until this existed the form could only ever write one
  * audience or none. A question created through the API with two would open
  * here showing the first and save back having dropped the second.
@@ -839,24 +918,34 @@ function AudiencePicker({
 }
 
 /**
- * The choices for a CHOICE question, and whether a typed answer is also
- * accepted.
+ * The choices for a CHOICE question, and whether a typed answer is also accepted.
  *
- * Suggested phrasings from `QUESTION_BANK` are offered as one-click adds, a
- * starting point: every one is editable and removable like a hand-typed choice.
+ * Suggested phrasings from `QUESTION_BANK` are offered as one-click adds, a starting point: every
+ * one is editable and removable like a hand-typed choice. Where the question counts towards the
+ * score each choice has a score beside it, and the question takes no typed answer: a typed answer
+ * has no score, and the box says why it is shut. After the period has started the scores and the
+ * number of choices read as they are and a label can still be corrected.
  */
-function ChoiceEditor({
-  options,
+function DialogChoices({
+  competencyId,
+  rows,
   onChange,
+  counting,
+  locked,
+  problems,
   allowCustom,
   onAllowCustomChange,
-  competencyId,
+  disabled,
 }: {
-  options: string[];
-  onChange: (options: string[]) => void;
+  competencyId: string;
+  rows: ChoiceDraft[];
+  onChange: (rows: ChoiceDraft[]) => void;
+  counting: boolean;
+  locked: boolean;
+  problems: readonly ChoiceProblem[];
   allowCustom: boolean;
   onAllowCustomChange: (value: boolean) => void;
-  competencyId: string;
+  disabled: boolean;
 }) {
   const framework = useFramework();
   const competencyName = framework.competencies.find(
@@ -866,87 +955,26 @@ function ChoiceEditor({
     competencyName
       ? (QUESTION_BANK[competencyName] ?? [])
       : Object.values(QUESTION_BANK).flat()
-  ).filter((phrase) => !options.includes(phrase));
-
-  const setOption = (index: number, value: string) => {
-    const next = [...options];
-    next[index] = value;
-    onChange(next);
-  };
-
-  const removeOption = (index: number) => {
-    onChange(options.filter((_, i) => i !== index));
-  };
-
-  /* The server takes ten. Past that the form would only be able to say so after
-     the request, as a refusal naming a limit nobody was shown. */
-  const full = options.length >= MAX_CHOICES;
+  ).filter((phrase) => !rows.some((row) => row.label === phrase));
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-canvas p-3">
-      <span className="text-body-sm font-medium text-ink">Choices</span>
-      {options.map((option, index) => (
-        <div key={index} className="flex items-center gap-2">
-          <Input
-            value={option}
-            maxLength={MAX_CHOICE_LENGTH}
-            onChange={(event) => setOption(index, event.target.value)}
-            placeholder={`Choice ${index + 1}`}
-          />
-          {options.length > 2 && (
-            <IconButton
-              label={`Remove choice ${index + 1}`}
-              onClick={() => removeOption(index)}
-            >
-              <X aria-hidden="true" />
-            </IconButton>
-          )}
-        </div>
-      ))}
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={full}
-          onClick={() => onChange([...options, ""])}
-        >
-          <Plus aria-hidden="true" className="size-3.5" />
-          Add a choice
-        </Button>
-        {full && (
-          <span className="text-meta text-muted">
-            Ten is the most a question can have.
-          </span>
-        )}
-      </span>
-
-      {suggestions.length > 0 && !full && (
-        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
-          <span className="text-meta text-muted">
-            Suggested phrasing (click to add)
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {suggestions.slice(0, 8).map((phrase) => (
-              <button
-                key={phrase}
-                type="button"
-                onClick={() =>
-                  onChange([...options.filter((o) => o.trim()), phrase])
-                }
-                className="rounded-full border border-line px-2.5 py-1 text-meta text-body hover:bg-canvas-soft"
-              >
-                {phrase}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <Checkbox
-        label="Also let them type their own answer, not just pick from the list"
-        checked={allowCustom}
-        onChange={(event) => onAllowCustomChange(event.target.checked)}
-      />
-    </div>
+    <QuestionChoices
+      rows={rows}
+      onChange={onChange}
+      scored={counting}
+      scoresLocked={locked}
+      problems={problems}
+      suggestions={suggestions}
+      disabled={disabled}
+      footer={
+        <Checkbox
+          label="Also let them type their own answer, not just pick from the list"
+          checked={counting ? false : allowCustom}
+          disabled={counting || disabled}
+          {...(counting ? { description: COUNTS_TYPED_ANSWER } : {})}
+          onChange={(event) => onAllowCustomChange(event.target.checked)}
+        />
+      }
+    />
   );
 }

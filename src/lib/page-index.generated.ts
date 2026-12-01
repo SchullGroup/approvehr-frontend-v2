@@ -504,7 +504,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/settings/performance",
     "title": "Appraisal scoring",
-    "description": "How an appraisal score is made, what each rating is called, and what work is kept with a final rating."
+    "description": "How an appraisal score is made, which sections and subsections an appraisal asks about and of whom, what each rating is called, and what work is kept with a final rating."
   },
   {
     "href": "/settings/policies",

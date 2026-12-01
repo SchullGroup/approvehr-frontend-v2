@@ -28,6 +28,19 @@ vi.mock("@/lib/store/features", () => ({
   useFeatures: () => ({ projects, loading: false }),
 }));
 vi.mock("@/lib/store/performance", () => ({
+  /* A server that predates the scoring structure: the wizard then asks about the
+     parts as it always did. The appraisal-based path has its own test file. */
+  useScoringStructure: () => ({
+    loading: false,
+    error: null,
+    structure: null,
+    predates: true,
+    source: "api",
+    editable: false,
+    refusal: null,
+    reload: vi.fn(),
+    save: vi.fn(),
+  }),
   useScoringParts: () => ({ loading: false, parts: { parts: [] }, ...parts }),
   useScoringWeights: () => ({
     loading: false,

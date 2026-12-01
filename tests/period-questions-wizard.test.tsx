@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/client";
 import type { ApiQuestion } from "@/lib/api/performance";
 import {
   answerOf,
@@ -11,9 +12,8 @@ import {
 } from "@/lib/performance/question-groups";
 
 /**
- * Add questions: the step after a period is created (owner, 24 Nov 2026). The
- * usual questions are already in, one screen per group, a final count, and a
- * started period is read only.
+ * Add questions: the step after a period is created. One page for each of the company's sections behind
+ * a general one, a final count, and a started period is read only.
  */
 
 const state = vi.hoisted(() => ({
@@ -21,13 +21,30 @@ const state = vi.hoisted(() => ({
   replace: vi.fn(),
   stage: "DRAFT" as string,
   questions: [] as unknown[],
+  subsections: true,
+  withDepartments: true,
+  noSections: false,
   addQuestion: vi.fn(),
-  addStandard: vi.fn(),
+  updateQuestion: vi.fn(),
+  reorderQuestions: vi.fn(),
   reload: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: state.push, replace: state.replace }),
+}));
+vi.mock("@/lib/store/features", () => ({
+  useShowsSubsections: () => state.subsections,
+}));
+vi.mock("@/lib/store/departments", () => ({
+  useDepartments: () => ({
+    flat: [
+      { id: "d-sales", name: "Sales" },
+      { id: "d-eng", name: "Engineering" },
+    ],
+    loading: false,
+    error: null,
+  }),
 }));
 vi.mock("@/lib/store/performance", () => ({
   useAppraisals: () => ({
@@ -47,21 +64,51 @@ vi.mock("@/lib/store/performance", () => ({
         sectionId: "s-core",
         active: true,
         archived: false,
+        askedOf: ["SELF", "MANAGER"],
+        managersOnly: false,
+        ...(state.withDepartments ? { departmentIds: [] } : {}),
       },
     ],
   }),
   useSections: () => ({
-    sections: [
-      { id: "s-core", component: "CORE_COMPETENCY" },
-      { id: "s-b", component: "BEHAVIOURAL_COMPETENCY" },
-    ],
+    loading: false,
+    sections: state.noSections
+      ? []
+      : [
+          {
+            id: "s-sales",
+            name: "Sales targets",
+            order: 2,
+            component: null,
+            askedOf: ["SELF", "MANAGER"],
+            managersOnly: false,
+            ...(state.withDepartments ? { departmentIds: ["d-sales"] } : {}),
+          },
+          {
+            id: "s-core",
+            name: "Core competencies",
+            order: 0,
+            component: "CORE_COMPETENCY",
+            askedOf: ["SELF", "MANAGER"],
+            managersOnly: false,
+            ...(state.withDepartments ? { departmentIds: [] } : {}),
+          },
+          {
+            id: "s-lead",
+            name: "Leadership",
+            order: 1,
+            component: "LEADERSHIP",
+            askedOf: ["MANAGER"],
+            managersOnly: true,
+            ...(state.withDepartments ? { departmentIds: [] } : {}),
+          },
+        ],
   }),
   useCycleMutations: () => ({
     addQuestion: state.addQuestion,
-    addStandardQuestions: state.addStandard,
-    updateQuestion: vi.fn(),
+    updateQuestion: state.updateQuestion,
     removeQuestion: vi.fn(),
-    reorderQuestions: vi.fn(),
+    reorderQuestions: state.reorderQuestions,
   }),
 }));
 
@@ -69,6 +116,7 @@ const q = (over: Partial<ApiQuestion> & { id: string }): ApiQuestion =>
   ({
     reviewCycleId: "c1",
     competencyId: null,
+    sectionId: null,
     prompt: over.id,
     kind: "TEXT",
     askedOf: ["SELF"],
@@ -84,34 +132,42 @@ const q = (over: Partial<ApiQuestion> & { id: string }): ApiQuestion =>
 const { QuestionsWizard } =
   await import("@/app/(app)/performance/periods/[id]/questions/questions-wizard");
 
+const heading = (name: string) => screen.getByRole("heading", { name });
+const continueTo = async (user: ReturnType<typeof userEvent.setup>, n = 1) => {
+  for (let i = 0; i < n; i += 1)
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+};
+const openForm = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "Add a question" }));
+const write = async (user: ReturnType<typeof userEvent.setup>, text: string) =>
+  user.type(screen.getByLabelText("Question"), text);
+
 beforeEach(() => {
   state.stage = "DRAFT";
+  state.subsections = true;
+  state.withDepartments = true;
+  state.noSections = false;
   state.questions = [
     q({ id: "What went well?" }),
-    q({ id: "What should they improve?", askedOf: ["MANAGER"] }),
+    q({ id: "Who did you lead?", sectionId: "s-lead", askedOf: ["MANAGER"] }),
+    q({ id: "How was the teamwork?", competencyId: "k1" }),
   ];
   state.addQuestion = vi.fn().mockResolvedValue({});
-  state.addStandard = vi.fn().mockResolvedValue([]);
+  state.updateQuestion = vi.fn().mockResolvedValue({});
+  state.reorderQuestions = vi.fn().mockResolvedValue({});
   state.push = vi.fn();
   state.replace = vi.fn();
   state.reload = vi.fn();
 });
 
 describe("the rules, as data", () => {
-  it("files by subsection's section, else by who is asked", () => {
+  it("keeps the old groups readable: by subsection's section, else by who is asked", () => {
     const map = new Map([["k1", "core" as const]]);
     expect(groupsOf({ competencyId: "k1", askedOf: ["SELF"] }, map)).toEqual([
       "core",
     ]);
     expect(groupsOf({ competencyId: null, askedOf: ["SELF"] }, map)).toEqual([
       "self",
-    ]);
-    expect(
-      groupsOf({ competencyId: null, askedOf: ["SELF", "MANAGER"] }, map),
-    ).toEqual(["self", "manager"]);
-    expect(groupsOf({ competencyId: null, askedOf: [] }, map)).toEqual([
-      "self",
-      "manager",
     ]);
   });
   it("sends the type, who and required, trimmed", () => {
@@ -131,90 +187,71 @@ describe("the rules, as data", () => {
       competencyId: "k1",
     });
     expect(whoOf(audienceOf("MANAGER"))).toBe("MANAGER");
-    expect(answerOf("CHOICE")).toBe("TEXT");
+    /* A pick question is an answer type of its own in this step now (its choices can have scores). */
+    expect(answerOf("CHOICE")).toBe("CHOICE");
+    expect(answerOf("FILE")).toBe("TEXT");
   });
 });
 
-describe("the screens", () => {
-  it("opens on the self review group with what is already in, and continues the progress bar", () => {
+describe("one page for each section", () => {
+  it("opens on the general questions, with what is in no section, and continues the progress bar", () => {
     render(<QuestionsWizard cycleId="c1" />);
-    expect(
-      screen.getByRole("heading", { name: "Self review questions" }),
-    ).toBeInTheDocument();
+    expect(heading("General questions")).toBeInTheDocument();
     expect(screen.getByText("What went well?")).toBeInTheDocument();
-    expect(screen.queryByText("What should they improve?")).toBeNull();
+    expect(screen.queryByText("Who did you lead?")).toBeNull();
     expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
       expect.any(String),
     );
   });
 
-  it("starts empty when a draft has no questions: nothing is put in for them", () => {
-    state.questions = [];
-    render(<QuestionsWizard cycleId="c1" />);
-    expect(state.addStandard).not.toHaveBeenCalled();
-  });
-
-  it("adds a question to the group with its type, who answers and required", async () => {
+  it("walks the sections in their own order, a question on the page of its section or its subsection's, and Finish lands on the period", async () => {
     const user = userEvent.setup();
     render(<QuestionsWizard cycleId="c1" />);
-    await user.click(screen.getByRole("button", { name: "Add a question" }));
-    await user.type(screen.getByLabelText("Question"), "What did you learn?");
-    await user.click(screen.getByRole("button", { name: "Add question" }));
-    expect(state.addQuestion).toHaveBeenCalledWith("c1", {
-      prompt: "What did you learn?",
-      kind: "TEXT",
-      askedOf: ["SELF"],
-      required: true,
-    });
-  });
-
-  it("refuses a too-short question without asking the server", async () => {
-    const user = userEvent.setup();
-    render(<QuestionsWizard cycleId="c1" />);
-    await user.click(screen.getByRole("button", { name: "Add a question" }));
-    await user.type(screen.getByLabelText("Question"), "Hi");
-    await user.click(screen.getByRole("button", { name: "Add question" }));
-    expect(state.addQuestion).not.toHaveBeenCalled();
-    expect(screen.getByText("Write the question out.")).toBeInTheDocument();
-  });
-
-  it("walks the groups, counts each on the last screen, and Finish lands on the period", async () => {
-    const user = userEvent.setup();
-    render(<QuestionsWizard cycleId="c1" />);
-    for (const title of ["Manager review questions", "Review and finish"]) {
-      await user.click(screen.getByRole("button", { name: "Continue" }));
-      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
-    }
+    await continueTo(user);
+    expect(heading("Core competencies")).toBeInTheDocument();
+    /* Filed under a subsection of Core, so it is on Core's page. */
+    expect(screen.getByText("How was the teamwork?")).toBeInTheDocument();
+    await continueTo(user);
+    expect(heading("Leadership")).toBeInTheDocument();
+    expect(screen.getByText("Who did you lead?")).toBeInTheDocument();
+    await continueTo(user);
+    expect(heading("Sales targets")).toBeInTheDocument();
+    await continueTo(user);
+    const review = heading("Review and finish");
+    expect(review).toBeInTheDocument();
     const list = screen.getByRole("list");
-    expect(within(list).getByText("Self review questions")).toBeVisible();
-    expect(within(list).queryByText("Core competency questions")).toBeNull();
-    expect(within(list).getAllByText(/question/).length).toBeGreaterThanOrEqual(
-      2,
-    );
+    expect(within(list).getByText("General questions")).toBeVisible();
+    expect(within(list).getByText("Sales targets")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(state.push).toHaveBeenCalledWith("/performance/periods/c1");
   });
 
-  it("keeps two buttons on a step and Use the defaults and finish as a link under them", () => {
+  it("says what a section asks at the top of its page, from what the server says", async () => {
+    const user = userEvent.setup();
     render(<QuestionsWizard cycleId="c1" />);
-    const form = screen
-      .getByRole("heading", { name: "Self review questions" })
-      .closest("form") as HTMLElement;
-    const skip = within(form).getByRole("button", {
+    await continueTo(user, 2);
+    expect(
+      screen.getByText(
+        "Asked of the manager only. Only people who lead others are asked.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("starts empty when a draft has no questions: nothing is put in for them", () => {
+    state.questions = [];
+    render(<QuestionsWizard cycleId="c1" />);
+    expect(state.addQuestion).not.toHaveBeenCalled();
+    expect(screen.getByText("No questions here yet.")).toBeInTheDocument();
+  });
+
+  it("keeps Use the defaults and finish as a link under the buttons", () => {
+    render(<QuestionsWizard cycleId="c1" />);
+    const skip = screen.getByRole("button", {
       name: "Use the defaults and finish",
     });
     expect(skip.className).toMatch(/underline/);
     expect(skip.className).not.toMatch(/bg-accent/);
-  });
-
-  it("offers Use the defaults and finish before the last screen", async () => {
-    const user = userEvent.setup();
-    render(<QuestionsWizard cycleId="c1" />);
-    await user.click(
-      screen.getByRole("button", { name: "Use the defaults and finish" }),
-    );
-    expect(state.push).toHaveBeenCalledWith("/performance/periods/c1");
   });
 
   it("sends a started period to its Questions tab instead of a dead end", () => {
@@ -224,7 +261,345 @@ describe("the screens", () => {
       "/performance/periods/c1?tab=questions",
     );
     expect(container).toBeEmptyDOMElement();
-    expect(state.addStandard).not.toHaveBeenCalled();
-    expect(screen.queryByText(/can no longer change/)).toBeNull();
+  });
+
+  it("does not advance the page when a row's Edit, Move or Remove is pressed", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    const row = screen
+      .getByText("What went well?")
+      .closest("li") as HTMLElement;
+    for (const name of ["Move down", "Edit", "Move up"]) {
+      await user.click(within(row).getByRole("button", { name }));
+      expect(heading("General questions")).toBeInTheDocument();
+    }
+  });
+
+  it("moves a question past its neighbour on the page, not past one on another page", async () => {
+    const user = userEvent.setup();
+    state.questions = [
+      q({ id: "General one", order: 0 }),
+      q({ id: "Core one", sectionId: "s-core", order: 1 }),
+      q({ id: "General two", order: 2 }),
+    ];
+    render(<QuestionsWizard cycleId="c1" />);
+    const row = screen.getByText("General one").closest("li") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Move down" }));
+    expect(state.reorderQuestions).toHaveBeenCalledWith("c1", [
+      "General two",
+      "Core one",
+      "General one",
+    ]);
+  });
+});
+
+describe("adding a question", () => {
+  it("adds a general question with its type, who answers and required, and files it under nothing", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    await write(user, "What did you learn?");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    expect(state.addQuestion).toHaveBeenCalledWith("c1", {
+      prompt: "What did you learn?",
+      kind: "TEXT",
+      askedOf: ["SELF", "MANAGER"],
+      required: true,
+    });
+  });
+
+  it("refuses a too-short question without asking the server", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    await write(user, "Hi");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    expect(state.addQuestion).not.toHaveBeenCalled();
+    expect(screen.getByText("Write the question out.")).toBeInTheDocument();
+  });
+
+  it("files it under the page's section, and offers a managers-only section only its own audience, ticked and fixed", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user, 2);
+    await openForm(user);
+    const who = screen.getByLabelText("Who answers");
+    expect(
+      within(who)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["The manager"]);
+    const only = screen.getByRole("checkbox", { name: "Managers only" });
+    expect(only).toBeChecked();
+    expect(only).toBeDisabled();
+    expect(
+      screen.getByText("Its section is for managers only, so this one is too."),
+    ).toBeInTheDocument();
+    await write(user, "How do you coach?");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    expect(state.addQuestion).toHaveBeenCalledWith("c1", {
+      prompt: "How do you coach?",
+      kind: "TEXT",
+      askedOf: ["MANAGER"],
+      required: true,
+      sectionId: "s-lead",
+      managersOnly: true,
+    });
+  });
+
+  it("files it under a subsection too while the company uses subsections, and says so", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    await openForm(user);
+    await user.selectOptions(screen.getByLabelText("Subsection"), "k1");
+    await write(user, "How do you share work?");
+    await user.click(screen.getByRole("checkbox", { name: "Managers only" }));
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    expect(state.addQuestion).toHaveBeenCalledWith("c1", {
+      prompt: "How do you share work?",
+      kind: "TEXT",
+      askedOf: ["SELF", "MANAGER"],
+      required: true,
+      competencyId: "k1",
+      sectionId: "s-core",
+      managersOnly: true,
+    });
+  });
+
+  it("offers no subsection while the company does not use them", async () => {
+    state.subsections = false;
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    await openForm(user);
+    expect(screen.queryByLabelText("Subsection")).toBeNull();
+  });
+
+  it("can file it under another section, and the page follows it", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    await user.selectOptions(screen.getByLabelText("Section"), "s-core");
+    await write(user, "What did you build?");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    await waitFor(() =>
+      expect(state.addQuestion).toHaveBeenCalledWith(
+        "c1",
+        expect.objectContaining({ sectionId: "s-core" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(heading("Core competencies")).toBeInTheDocument(),
+    );
+  });
+
+  it("shows the server's own sentence when it refuses, and keeps the form open with what was typed", async () => {
+    const user = userEvent.setup();
+    state.addQuestion = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(
+          422,
+          "unprocessable",
+          '"Leadership" is only for people who lead others.',
+        ),
+      );
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user, 2);
+    await openForm(user);
+    await write(user, "How do you coach?");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    expect(
+      await screen.findByText(/is only for people who lead others/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Question")).toHaveValue("How do you coach?");
+  });
+
+  it("sends only what changed when a question is edited, and follows it to its new section", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    const row = screen
+      .getByText("What went well?")
+      .closest("li") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    await user.selectOptions(screen.getByLabelText("Section"), "s-core");
+    await user.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() =>
+      expect(state.updateQuestion).toHaveBeenCalledWith("What went well?", {
+        prompt: "What went well?",
+        required: true,
+        askedOf: ["SELF"],
+        sectionId: "s-core",
+      }),
+    );
+    await waitFor(() =>
+      expect(heading("Core competencies")).toBeInTheDocument(),
+    );
+  });
+});
+
+describe("departments", () => {
+  it("draws no department control where the server sends none", async () => {
+    state.withDepartments = false;
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    expect(screen.queryByText("Departments")).toBeNull();
+  });
+
+  it("offers only the section's departments under a narrowed section, and sends the choice", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user, 3);
+    expect(heading("Sales targets")).toBeInTheDocument();
+    await openForm(user);
+    expect(
+      screen.getByText("Sales targets is asked of Sales only."),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", {
+        name: "All departments, departments for this question",
+      }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Departments for this question",
+    });
+    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(dialog).getByLabelText("All departments")).toBeChecked();
+    expect(within(dialog).getByLabelText("Sales")).not.toBeChecked();
+    expect(within(dialog).queryByLabelText("Engineering")).toBeNull();
+    await user.click(within(dialog).getByLabelText("Sales"));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await write(user, "How did you sell?");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    expect(state.addQuestion).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({
+        sectionId: "s-sales",
+        departmentIds: ["d-sales"],
+      }),
+    );
+  });
+
+  it("says which departments a question is asked of on its row, from the company's own list", async () => {
+    state.questions = [
+      q({
+        id: "Sales only?",
+        sectionId: "s-sales",
+        departmentIds: ["d-sales"],
+      }),
+    ];
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user, 3);
+    expect(screen.getByText(/Asked of Sales/)).toBeInTheDocument();
+    expect(user).toBeDefined();
+  });
+});
+
+describe("the question form's order", () => {
+  /** Whether `later` comes after `earlier` in the page, which is the order a person reads and tabs in. */
+  const follows = (earlier: HTMLElement, later: HTMLElement) =>
+    Boolean(
+      earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+  it("puts Section first, then Subsection, then the question and everything that depends on them", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    await openForm(user);
+    const inOrder = [
+      screen.getByLabelText("Section"),
+      screen.getByLabelText("Subsection"),
+      screen.getByLabelText("Question"),
+      screen.getByLabelText("Answer type"),
+      screen.getByLabelText("Who answers"),
+      screen.getByRole("button", { name: /departments for this question/ }),
+      screen.getByRole("checkbox", { name: "Managers only" }),
+      screen.getByRole("checkbox", { name: "Must be answered" }),
+    ];
+    for (let i = 1; i < inOrder.length; i += 1)
+      expect(follows(inOrder[i - 1]!, inOrder[i]!)).toBe(true);
+  });
+
+  it("still starts the cursor in the Question box, so typing begins at once", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    await openForm(user);
+    expect(screen.getByLabelText("Question")).toHaveFocus();
+    await user.keyboard("What did you build?");
+    expect(screen.getByLabelText("Question")).toHaveValue(
+      "What did you build?",
+    );
+  });
+
+  it("starts the Section on the screen the form was opened from", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    await openForm(user);
+    expect(screen.getByLabelText("Section")).toHaveValue("s-core");
+  });
+
+  it("opens on the general screen with Section first, on none, and no subsection to choose", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    const section = screen.getByLabelText("Section");
+    expect(section).toHaveDisplayValue("None, a general question");
+    expect(screen.queryByLabelText("Subsection")).toBeNull();
+    expect(follows(section, screen.getByLabelText("Question"))).toBe(true);
+    expect(screen.getByLabelText("Question")).toHaveFocus();
+  });
+
+  it("is the form it was where the company has no sections: no Section field, the question first", async () => {
+    state.noSections = true;
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    expect(screen.queryByLabelText("Section")).toBeNull();
+    expect(screen.queryByLabelText("Subsection")).toBeNull();
+    const question = screen.getByLabelText("Question");
+    expect(question).toHaveFocus();
+    expect(follows(question, screen.getByLabelText("Answer type"))).toBe(true);
+    expect(follows(question, screen.getByLabelText("Who answers"))).toBe(true);
+  });
+
+  it("drops the subsection when another section is chosen, and Who answers follows the section", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    await openForm(user);
+    await user.selectOptions(screen.getByLabelText("Subsection"), "k1");
+    await user.selectOptions(screen.getByLabelText("Section"), "s-lead");
+    // Leadership has no subsection, and is asked of managers only.
+    expect(screen.queryByLabelText("Subsection")).toBeNull();
+    expect(
+      within(screen.getByLabelText("Who answers"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["The manager"]);
+    // Back on Core, the subsection is not the one chosen before.
+    await user.selectOptions(screen.getByLabelText("Section"), "s-core");
+    expect(screen.getByLabelText("Subsection")).toHaveDisplayValue(
+      "None, directly under the section",
+    );
+  });
+
+  it("is the same order when a question is edited, with the cursor in the Question box", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    const row = screen
+      .getByText("What went well?")
+      .closest("li") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    const section = screen.getByLabelText("Section");
+    const question = screen.getByLabelText("Question");
+    expect(follows(section, question)).toBe(true);
+    expect(question).toHaveFocus();
+    expect(screen.queryByLabelText("Answer type")).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import { SavedWeightsNote } from "@/components/performance/saved-weights-note";
 import { ApiError } from "@/lib/api/client";
 import type { ApiCycle, CycleWeights } from "@/lib/api/performance";
 import { useCycleMutations, useScoringWeights } from "@/lib/store/performance";
+import { useStructureOrigin } from "@/lib/store/structure-origin";
 
 /**
  * How the mark is made up, on the period's own screen.
@@ -39,13 +40,17 @@ export function PeriodWeightsSection({
   onChanged: () => void;
 }) {
   const { weights: companyDefaults } = useScoringWeights();
+  /* Read only for a draft: a period that has started shows the weights fixed onto it, whatever
+     the company has done since. */
+  const draft = period.stage === "DRAFT";
+  const origin = useStructureOrigin(draft);
 
   /* An API older than per-period weights sends none. There is nothing true to
      show, so the section is not there at all rather than crashing the page. */
   const weights = period.weights;
   if (!weights) return null;
 
-  if (period.stage !== "DRAFT") {
+  if (!draft) {
     return (
       <Card>
         <CardBody className="flex flex-col gap-3">
@@ -56,6 +61,7 @@ export function PeriodWeightsSection({
             onChange={() => undefined}
             companyDefaults={companyDefaults}
             parts={weights.parts}
+            appraisals={weights.appraisals}
             hint={
               period.managerAppraisalNote ? (
                 <SavedWeightsNote moved={false} />
@@ -66,6 +72,11 @@ export function PeriodWeightsSection({
       </Card>
     );
   }
+
+  /* Once the company has saved its own structure the server ignores a draft's own weights at
+     Start, so the card would look saved and move no score. Only a clear "edited" hides it: still
+     reading, a server that does not say and every other origin keep it as it was. */
+  if (origin === "edited") return null;
 
   return (
     <Card>
@@ -140,6 +151,7 @@ function DraftWeights({
         onChange={setValue}
         companyDefaults={companyDefaults}
         parts={weights.parts}
+        appraisals={weights.appraisals}
         hint={
           period.managerAppraisalNote ? (
             <SavedWeightsNote moved={dirty} />
