@@ -572,13 +572,18 @@ here._
 | **Click**      | **Advanced settings**, then the **Settings** tab. Type over a weight or choose from a picker, then **Save**. **Discard changes** puts everything back. **Use the company setting** puts one setting back at once                                                                                                                                                                                                          |
 | **You'll see** | One row for every setting the server says a period can change, each headed in the server's words. A row reads **Company setting** until it is changed and **Changed for this period** after. While you have typed over it, it also reads **Not saved yet**. **Save** stays shut while nothing has changed, while a box is not a weight, and until the server's check of what is typed says it can be saved |
 
-What the rows are, in the order they come: **Weight subsections** (a switch), the **three appraisal weights**
-(Results, Manager appraisal and Self appraisal), **how Results is split** between objectives and tasks done,
-**what Manager appraisal and Self appraisal are worked out from**, and **the weights of the sections** under each
-appraisal. Under **Inside each section**, closed unless something in it is changed or the server has something to
-say about it: what each section and subsection is worked out from, and **the weights inside each section** while
-subsections are weighted (with **Split evenly** beside them). A section's own **Worked out from** reads as text for
-now, because the server does not yet accept an overall rating for a section.
+What the rows are, in the order they come, each headed in the server's own words: **Weight subsections** (a
+switch that reads **Each subsection has its own weight**, with an info icon; to somebody who may not change it,
+it reads that sentence or **Subsections count equally.**), **The weights of Results, Manager appraisal and Self
+appraisal** (one box each, labelled **Results**, **Manager appraisal** and **Self appraisal**), **How Results is
+split between objectives and tasks done** (**Objectives** and **Tasks done**), **What Manager appraisal is worked
+out from** and **What Self appraisal is worked out from** (a picker: **Its questions** or **Its overall
+rating**), and **The weights of the sections under Manager appraisal** and **… under Self appraisal**. Each set
+shows **Total** and what is typed, as **100% as typed**. Under **Inside each section**, a closed group that opens
+by itself when something in it is changed or the server has something to say about it: **What Core competency is
+worked out from** for each section (text for now: the server does not yet accept an overall rating for a section),
+**The weights inside Core competency under Manager appraisal** while subsections are weighted (with **Split
+evenly**, and an **Other questions** row), and **What Dependability is worked out from** for each subsection.
 
 Weights that have to add up are one setting, so they are changed and saved as a whole set: changing one of the
 three appraisal weights sends all three, and the row reads **Changed for this period** as one. A row you have not
