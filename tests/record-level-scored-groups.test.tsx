@@ -142,4 +142,26 @@ describe("splitScoredGroups", () => {
     expect(offered.map((group) => group.sectionName)).toEqual(["Other"]);
     expect(hidden).toEqual(["Key result area"]);
   });
+
+  it("offers a section that has a weight and is filed under no old part: only the weight is read", () => {
+    /* Every section made since Counts towards was dropped is this one. Left out for having no old part, a
+       company's own sections could never be rated here. */
+    const { offered, hidden } = splitScoredGroups(
+      [GROUPS[1]!],
+      [section({ id: "s-kra", component: null, weightBp: 3000 })],
+    );
+    expect(offered.map((group) => group.sectionName)).toEqual([
+      "Key result area",
+    ]);
+    expect(hidden).toEqual([]);
+  });
+
+  it("leaves out a section with no weight even where it was filed under an old part", () => {
+    const { offered, hidden } = splitScoredGroups(
+      [GROUPS[0]!],
+      [section({ id: "s-core", component: "CORE_COMPETENCY", weightBp: null })],
+    );
+    expect(offered).toEqual([]);
+    expect(hidden).toEqual(["Core competency"]);
+  });
 });

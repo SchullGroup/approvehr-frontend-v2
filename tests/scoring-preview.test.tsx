@@ -25,7 +25,7 @@ const Subject = () => <ScoringPreviewCard result={hook.state} />;
 const WARNING =
   "Manager appraisal is 40% of the score and nothing counts towards it.";
 const MARK =
-  "Behavioural competency has a weight under Manager appraisal and nothing counts towards it.";
+  "Behavioural competency has a weight under Manager appraisal and nothing counts towards it, so it is left out of the score and the other sections share its weight.";
 
 const preview = (over: Partial<ApiScoringPreview> = {}): ApiScoringPreview => ({
   basis: { cycleId: "c1", cycleName: "H2 2026 appraisal", stage: "DRAFT" },

@@ -84,13 +84,9 @@ describe("claims in the walkthrough", () => {
     expect(walkthrough).not.toMatch(/stays dead only if every part is 0%/);
   });
 
-  it("says when each weights Save is dead, as the two screens do: nothing changed, a box that is not a number, or every part at 0%", () => {
-    /* Only a period's card has a Save for the whole set now: the company's
-       parts are saved one at a time, so there is no second sentence for it. The
-       card disables its button on `!dirty`, an invalid box, and a total of nothing. */
-    expect(
-      walkthrough.match(/stays dead until something has changed/g),
-    ).toHaveLength(1);
-    expect(walkthrough).toContain("or every part is at 0%");
-  });
+  /* There was a second case here, which looked for the sentence that said when a period's own
+     "Save the weights" is dead. That step of the walkthrough was rewritten for a period's Advanced
+     settings: the seven-part card it described is now only what an older server, a period on the old
+     maths or a failed read shows, and the walkthrough no longer walks it. With no sentence left to
+     pin, the case failed on every run. The false sentence above still must not come back. */
 });

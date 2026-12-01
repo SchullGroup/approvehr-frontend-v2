@@ -3,10 +3,13 @@
 import { useRef, useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import {
+  AttentionMark,
   Badge,
   Button,
   Callout,
+  Card,
   ConfirmDialog,
+  EmptyState,
   Field,
   IconButton,
   Input,
@@ -20,11 +23,10 @@ import {
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
 import type { RowActionItem } from "@/components/ui";
-import { weightLabel } from "@/lib/api/performance";
 import type {
   ApiCompetency,
   ApiSection,
-  ScoreComponent,
+  SectionBody,
 } from "@/lib/api/performance";
 import { answerKindOf } from "@/lib/performance/answer-kind";
 import {
@@ -40,12 +42,13 @@ import {
   type AudienceChoice,
   type DepartmentChoice,
 } from "@/lib/performance/section-audience";
+import { AddSectionDialog } from "@/components/performance/add-section-dialog";
 import { DepartmentScope } from "@/components/performance/department-scope";
+import { scoreShareWords } from "@/lib/performance/section-share";
 import { useDepartments } from "@/lib/store/departments";
 import {
   useFramework,
   useFrameworkActions,
-  useScoringWeights,
   useSections,
 } from "@/lib/store/performance";
 import { actionMessage } from "@/lib/use-action";
@@ -70,10 +73,17 @@ import { KindTag } from "./subsection-title";
  * **There is no such thing as a section this refuses to edit.** The API never
  * protected the ones it seeds, and `modules/performance/framework.ts` says so
  * in as many words — the four are "a starting point, not a model". A rename is
- * safe because the engine stopped resolving a section by its name:
- * `AppraisalSection.component` names the scored component instead, precisely
- * so renaming "Leadership" could not silently stop every rating under it
- * counting towards the mark.
+ * safe because nothing finds a section by its name: its weight is set against
+ * the section itself, under Parts of the score.
+ *
+ * ## A section's place in the score is not set here
+ *
+ * A section used to carry **Counts towards**: which of the old parts of the score
+ * its ratings fed. It is gone from every screen. A section's weight is set under
+ * Parts of the score, against the section itself, so a second setting saying
+ * where it "counts" could only disagree with that one (set to "Not scored", a
+ * section went on counting for the weight it had). A section made here starts
+ * with no weight, and its card says so and where to give it one.
  *
  * ## A flat list, edited where it is read
  *
@@ -82,9 +92,9 @@ import { KindTag } from "./subsection-title";
  *
  * - **A pencil renames**, in place. Enter or leaving the field saves, Escape
  *   puts the old name back. There is no Save button to find, and nothing waits.
- * - **A menu holds the rare acts.** On a section: move up, move down, what it
- *   counts towards, remove. On a competency: move it to another section,
- *   archive it. An act that cannot be done (move up from the top) is not listed.
+ * - **A menu holds the rare acts.** On a section: move up, move down, remove.
+ *   On a competency: move it to another section, archive it. An act that cannot
+ *   be done (move up from the top) is not listed.
  * - **A small plus adds**: a competency to a section, a section at the foot.
  *
  * One noun each: **section** and **competency**, here and everywhere the
@@ -92,9 +102,9 @@ import { KindTag } from "./subsection-title";
  *
  * ## Three things it refuses to render as a number
  *
- * - A section outside `ScoreComponent` reads **"Not scored"**, never 0%. Its
- *   ratings are recorded and excluded from the mark, which is a different fact
- *   from a section somebody weighted at nothing.
+ * - A section with no weight reads **"Not in the score"**, never 0%. Its
+ *   ratings are recorded and left out of the score, and 0% would read as a
+ *   weight somebody chose.
  * - Archiving keeps every rating, and says how many in the API's own sentence.
  *   A competency is never deleted: a past rating is the evidence somebody
  *   improved.
@@ -163,7 +173,6 @@ export function FrameworkEditor({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [countingFor, setCountingFor] = useState<ApiSection | null>(null);
   const [movingSub, setMovingSub] = useState<ApiCompetency | null>(null);
   /* How a competency is answered, and starting a new version of one: the doors
      the period's By-section view used to hold, now that the framework has one
@@ -252,16 +261,6 @@ export function FrameworkEditor({
     );
   };
 
-  const setComponent = async (
-    section: ApiSection,
-    component: ScoreComponent | "",
-  ) => {
-    setCountingFor(null);
-    await run("what it counts towards", () =>
-      actions.updateSection(section.id, { component: component || null }),
-    );
-  };
-
   /* Who is asked, and managers only. Each is one write that says only what changed, so a change
      to one never rewrites the other, and the API's refusal (a competency wider than its section,
      a section narrowed under a wider competency) comes back in its own sentence. */
@@ -337,25 +336,23 @@ export function FrameworkEditor({
       actions.updateCompetency(competency.id, { departmentIds }),
     );
 
-  const addSection = async (typed: string) => {
-    const name = typed.trim();
-    if (name === "") {
-      setAddingSection(false);
-      return;
+  /* From the dialog: the server's own sentence comes back for the dialog to show under the name, and a section
+     made here is ordered last rather than left at the column default of 0, which every section created
+     through this API otherwise shares (see `move`). */
+  const addSection = async (
+    body: SectionBody & { name: string },
+  ): Promise<string | null> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await actions.createSection({ ...body, order: sections.length });
+      refresh();
+      return null;
+    } catch (caught) {
+      return actionMessage(caught, "the section");
+    } finally {
+      setBusy(false);
     }
-    if (name.length < 2) {
-      setError("Give the section a name.");
-      setAddingSection(false);
-      return;
-    }
-    /* Ordered last rather than left at the column default of 0, which every
-       section created through this API otherwise shares — see `move`. It counts
-       towards nothing until somebody chooses a part for it, which its row says. */
-    const ok = await run("the section", () =>
-      actions.createSection({ name, order: sections.length }),
-    );
-    if (ok) setAddingSection(false);
-    return ok;
   };
 
   const addSubsection = async (sectionId: string, typed: string) => {
@@ -440,7 +437,6 @@ export function FrameworkEditor({
       onSelect: () => void move(index, 1),
       available: index < sections.length - 1,
     },
-    { label: "Counts towards", onSelect: () => setCountingFor(section) },
     "separator",
     {
       label: "Remove",
@@ -469,12 +465,12 @@ export function FrameworkEditor({
     },
   ];
 
-  const competencyRows = (items: ApiCompetency[], sectionId: string | null) => (
-    <ul className="mt-1 flex flex-col divide-y divide-line">
+  const competencyRows = (items: ApiCompetency[]) => (
+    <ul className="mt-2 flex flex-col divide-y divide-line rounded-md border border-line">
       {items.map((competency) => {
         const parent = sections.find((one) => one.id === competency.sectionId);
         return (
-          <li key={competency.id} className="py-2">
+          <li key={competency.id} className="flex flex-col gap-2.5 px-3 py-2.5">
             <div className="flex items-center gap-2">
               {renamingSub === competency.id ? (
                 <NameInput
@@ -515,7 +511,7 @@ export function FrameworkEditor({
                         disabled={busy}
                         onClick={() => setRenamingSub(competency.id)}
                       >
-                        <Pencil aria-hidden="true" />
+                        <Pencil aria-hidden="true" className="size-4" />
                       </IconButton>
                       <RowActions
                         label={`More actions for ${competency.name}`}
@@ -554,23 +550,71 @@ export function FrameworkEditor({
           </li>
         );
       })}
-      {sectionId !== null && addingSubTo === sectionId && (
-        <li key={`add-${String(addRound)}`} className="py-2">
-          <NameInput
-            value=""
-            label="New competency"
-            placeholder="Communication"
-            onSave={(name) => addSubsection(sectionId, name)}
-            onCancel={() => setAddingSubTo(null)}
-          />
-        </li>
-      )}
     </ul>
   );
 
+  /* The competencies under one section, or the unfiled ones: a heading with a count and, where they can be
+     added, the button that adds one, then the rows. A new one is typed into a field in the list, so the next
+     can follow it at once. */
+  const competencyBlock = (
+    items: ApiCompetency[],
+    sectionId: string | null,
+  ) => {
+    const adding = sectionId !== null && addingSubTo === sectionId;
+    return (
+      <div className="border-t border-line px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-body-sm font-medium text-ink">
+            Competencies
+            {/* A count only when there is something to count: "0" beside "None yet." says it twice. */}
+            {items.length > 0 && (
+              <span className="tabular ml-1.5 font-normal text-muted">
+                {items.length}
+              </span>
+            )}
+          </p>
+          {editable && sectionId !== null && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Add a competency to ${
+                sections.find((one) => one.id === sectionId)?.name ?? "section"
+              }`}
+              disabled={busy}
+              onClick={() => {
+                setAddingSubTo(sectionId);
+                setAddRound((round) => round + 1);
+              }}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              Add a competency
+            </Button>
+          )}
+        </div>
+        {items.length === 0 && !adding && (
+          <p className="mt-1 text-body-sm text-muted">None yet.</p>
+        )}
+        {items.length > 0 && competencyRows(items)}
+        {adding && (
+          <div key={`add-${String(addRound)}`} className="mt-2">
+            <NameInput
+              value=""
+              label="New competency"
+              placeholder="Communication"
+              onSave={(name) => addSubsection(sectionId, name)}
+              onCancel={() => setAddingSubTo(null)}
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const empty = sections.length === 0 && unfiled.length === 0;
+
   return (
     <>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {!actions.editable && (
           <NoticeLine tone="muted">
             <span>Editing needs a connection to the server.</span>
@@ -595,87 +639,121 @@ export function FrameworkEditor({
             <Spinner size="sm" />
             Loading the framework
           </span>
+        ) : empty ? (
+          <EmptyState
+            title="No sections yet"
+            description="A section groups the questions on a review form. Add one, then give it a weight under Parts of the score."
+            {...(editable
+              ? {
+                  action: (
+                    <Button
+                      variant="accent"
+                      size="sm"
+                      onClick={() => setAddingSection(true)}
+                    >
+                      Add a section
+                    </Button>
+                  ),
+                }
+              : {})}
+          />
         ) : (
           <>
-            <ul className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-body-sm text-muted">
+                {sections.length === 1
+                  ? "1 section"
+                  : `${String(sections.length)} sections`}
+              </p>
+              {editable && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setAddingSection(true)}
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  Add a section
+                </Button>
+              )}
+            </div>
+            <ul className="flex flex-col gap-4">
               {sections.map((section, index) => (
                 <li key={section.id}>
-                  <div className="flex items-center gap-1.5">
-                    {renamingSection === section.id ? (
-                      <NameInput
-                        value={section.name}
-                        label={`Rename ${section.name}`}
-                        onSave={(name) => void renameSection(section, name)}
-                        onCancel={() => setRenamingSection(null)}
-                      />
-                    ) : (
-                      <>
-                        <h3 className="min-w-0 text-body-md font-semibold text-ink">
-                          {section.name}
-                        </h3>
-                        {editable && (
-                          <IconButton
+                  <Card className="@container overflow-hidden">
+                    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3.5">
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        {renamingSection === section.id ? (
+                          <NameInput
+                            value={section.name}
                             label={`Rename ${section.name}`}
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => setRenamingSection(section.id)}
-                          >
-                            <Pencil aria-hidden="true" />
-                          </IconButton>
+                            onSave={(name) => void renameSection(section, name)}
+                            onCancel={() => setRenamingSection(null)}
+                          />
+                        ) : (
+                          <>
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <h3 className="min-w-0 break-words text-body-md font-semibold text-ink">
+                                {section.name}
+                              </h3>
+                              {editable && (
+                                <IconButton
+                                  label={`Rename ${section.name}`}
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => setRenamingSection(section.id)}
+                                >
+                                  <Pencil
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                </IconButton>
+                              )}
+                            </div>
+                            {/* What it is worth: its share of the whole score, or that it is not in it. Null
+                                is "not in the score", never 0%: its ratings are recorded and excluded, and 0%
+                                would read as a weight somebody chose. */}
+                            <p className="tabular flex items-center gap-1.5 text-meta text-muted">
+                              {scoreShareWords(section.weightBp)}
+                              {(section.weightBp === null ||
+                                section.weightBp <= 0) && (
+                                <AttentionMark
+                                  tone="info"
+                                  text="Its ratings are recorded and do not enter the score. Weights are set under Parts of the score."
+                                />
+                              )}
+                            </p>
+                          </>
                         )}
-                        {/* Null is "not scored", never 0%. A section outside
-                            ScoreComponent has its ratings recorded and
-                            excluded; 0% would read as a weight somebody
-                            chose. */}
-                        <span className="tabular text-meta text-muted">
-                          {section.weightBp === null
-                            ? "Not scored"
-                            : weightLabel(section.weightBp)}
-                        </span>
-                        {editable && (
-                          <span className="ml-auto flex items-center gap-0.5">
-                            {showSubsections && (
-                              <IconButton
-                                label={`Add a competency to ${section.name}`}
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => {
-                                  setAddingSubTo(section.id);
-                                  setAddRound((round) => round + 1);
-                                }}
-                              >
-                                <Plus aria-hidden="true" />
-                              </IconButton>
-                            )}
-                            <RowActions
-                              label={`More actions for ${section.name}`}
-                              items={sectionMenu(section, index)}
-                              disabled={busy}
-                            />
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </div>
-                  <AudienceRow
-                    name={section.name}
-                    askedOf={section.askedOf}
-                    managersOnly={section.managersOnly}
-                    disabled={busy || !editable}
-                    onAsked={(choice) =>
-                      void setSectionAudience(section, choice)
-                    }
-                    onManagersOnly={(on) =>
-                      void setSectionManagersOnly(section, on)
-                    }
-                    departments={{
-                      ids: section.departmentIds,
-                      known,
-                      onSave: (ids) => setSectionDepartments(section, ids),
-                    }}
-                  />
-                  {showSubsections &&
-                    competencyRows(subsectionsOf(section.id), section.id)}
+                      </div>
+                      {editable && renamingSection !== section.id && (
+                        <RowActions
+                          label={`More actions for ${section.name}`}
+                          items={sectionMenu(section, index)}
+                          disabled={busy}
+                        />
+                      )}
+                    </div>
+                    <AudienceRow
+                      name={section.name}
+                      askedOf={section.askedOf}
+                      managersOnly={section.managersOnly}
+                      disabled={busy || !editable}
+                      onAsked={(choice) =>
+                        void setSectionAudience(section, choice)
+                      }
+                      onManagersOnly={(on) =>
+                        void setSectionManagersOnly(section, on)
+                      }
+                      band
+                      departments={{
+                        ids: section.departmentIds,
+                        known,
+                        onSave: (ids) => setSectionDepartments(section, ids),
+                      }}
+                    />
+                    {showSubsections &&
+                      competencyBlock(subsectionsOf(section.id), section.id)}
+                  </Card>
                 </li>
               ))}
 
@@ -685,54 +763,30 @@ export function FrameworkEditor({
                   nothing, which is a state rather than a place. */}
               {showSubsections && unfiled.length > 0 && (
                 <li>
-                  <h3 className="text-body-md font-semibold text-ink">
-                    No section
-                  </h3>
-                  {competencyRows(unfiled, null)}
+                  <Card className="@container overflow-hidden">
+                    <div className="px-4 py-3.5">
+                      <h3 className="text-body-md font-semibold text-ink">
+                        No section
+                      </h3>
+                      <p className="text-meta text-muted">
+                        Filed under no section, so they count towards no part of
+                        the score.
+                      </p>
+                    </div>
+                    {competencyBlock(unfiled, null)}
+                  </Card>
                 </li>
               )}
             </ul>
-
-            {editable &&
-              (addingSection ? (
-                <NameInput
-                  value=""
-                  label="New section"
-                  placeholder="Behavioural competency"
-                  onSave={(name) => addSection(name)}
-                  onCancel={() => setAddingSection(false)}
-                />
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="self-start"
-                  onClick={() => setAddingSection(true)}
-                >
-                  <Plus aria-hidden="true" className="size-3.5" />
-                  Add a section
-                </Button>
-              ))}
           </>
         )}
       </div>
 
-      <Modal
-        open={countingFor !== null}
-        onClose={() => setCountingFor(null)}
-        title={countingFor?.name ?? "Section"}
-        size="sm"
-        footer={<Button onClick={() => setCountingFor(null)}>Done</Button>}
-      >
-        {countingFor && (
-          <CountsTowards
-            value={countingFor.component ?? ""}
-            disabled={busy}
-            label={`What ${countingFor.name} counts towards`}
-            onChange={(value) => void setComponent(countingFor, value)}
-          />
-        )}
-      </Modal>
+      <AddSectionDialog
+        open={addingSection}
+        onClose={() => setAddingSection(false)}
+        onAdd={addSection}
+      />
 
       <Modal
         open={movingSub !== null}
@@ -821,17 +875,18 @@ export function FrameworkEditor({
 }
 
 /**
- * Who is asked, and managers only, for one section or competency.
+ * What is asked of a section or a competency, as a small form of its own under the name.
  *
- * A small second line under the name, so a row stays one thing to read and the two settings are
- * there to be changed without opening anything. **Nothing is drawn for a server that sends neither
- * value**: an absent audience is not "both", and a control over a value that server does not have
- * would look saved and change nothing.
+ * Each setting is a label and its control on one line, in the same order and the same place on every
+ * section and competency, so the page reads down a column of labels and a row is checked at a glance.
  *
- * For a competency, `parent` is its section, which it can narrow and never widen. The choices the
- * section does not allow stay visible and greyed, with the reason beside them, so nobody is offered
- * a button whose one outcome is a refusal and nobody has to guess why a choice is missing. The API
- * still decides, and what it refuses comes back in its own sentence.
+ * **Nothing is drawn for a server that sends none of the values**: an absent audience is not "both", and a
+ * control over a value that server does not have would look saved and change nothing.
+ *
+ * For a competency, `parent` is its section, which it can narrow and never widen. The choices the section
+ * does not allow stay visible and greyed, with the reason beside them, so nobody is offered a button whose
+ * one outcome is a refusal and nobody has to guess why a choice is missing. The API still decides, and what
+ * it refuses comes back in its own sentence.
  */
 function AudienceRow({
   name,
@@ -842,6 +897,7 @@ function AudienceRow({
   onAsked,
   onManagersOnly,
   departments,
+  band = false,
 }: {
   name: string;
   askedOf: ApiSection["askedOf"];
@@ -860,6 +916,8 @@ function AudienceRow({
     parent?: { name: string; departmentIds: readonly string[] | undefined };
     onSave: (ids: string[]) => Promise<string | null>;
   };
+  /** On a tinted band across the foot of a section's header, with a line above it. */
+  band?: boolean;
 }) {
   const asked = audienceChoiceOf(askedOf);
   const scope = departmentScopeOf(departments.ids);
@@ -879,11 +937,18 @@ function AudienceRow({
         departments.known,
       )
     : null;
+  /* Two columns only where the card is wide enough for them (a container query on the card, not the screen):
+     the same editor is a page and a dialog, and a dialog on a wide screen is still a narrow place. */
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted">
+    <div
+      className={
+        band
+          ? "grid gap-x-8 gap-y-3 border-t border-line bg-canvas px-4 py-3 @2xl:grid-cols-2"
+          : "grid gap-x-8 gap-y-2.5 @2xl:grid-cols-2"
+      }
+    >
       {asked !== null && (
-        <span className="flex flex-wrap items-center gap-2">
-          <span>Who is asked</span>
+        <SettingRow label="Who is asked">
           <SegmentedControl
             label={`Who is asked about ${name}`}
             value={asked}
@@ -893,40 +958,64 @@ function AudienceRow({
             }))}
             onChange={onAsked}
           />
-          {reason && <span>{reason}</span>}
-        </span>
+          {reason && <span className="text-meta text-muted">{reason}</span>}
+        </SettingRow>
       )}
       {managersOnly !== undefined && (
-        <span className="flex items-center gap-2">
-          {/* The name begins with the words drawn beside the switch (label in name), then says whose
-              it is, because there is one of these on every row. */}
+        <SettingRow label="Managers only">
+          {/* The label is drawn by the row, so the switch carries none of its own and is named for what it
+              changes: it begins with the words drawn beside it (label in name), then says whose it is,
+              because there is one of these on every row. */}
           <Switch
-            label="Managers only"
+            label=""
             aria-label={`Managers only, ${name}`}
             checked={managersOnly}
             disabled={disabled}
             onChange={(event) => onManagersOnly(event.target.checked)}
-            className="gap-3"
+            className="gap-0"
           />
           <InfoTooltip
             label={`About managers only for ${name}`}
             text={MANAGERS_ONLY_MEANING}
           />
-        </span>
+        </SettingRow>
       )}
       {scope !== null && (
-        <DepartmentScope
-          name={name}
-          value={scope}
-          offered={offered}
-          known={departments.known}
-          /* Not offered while the company's list is not in: a picker on no departments would say
-             there is nothing to choose. */
-          disabled={disabled || departments.known === null}
-          reason={departmentReason}
-          onSave={departments.onSave}
-        />
+        <SettingRow label="Departments">
+          <DepartmentScope
+            name={name}
+            value={scope}
+            offered={offered}
+            known={departments.known}
+            showLabel={false}
+            /* Not offered while the company's list is not in: a picker on no departments would say
+               there is nothing to choose. */
+            disabled={disabled || departments.known === null}
+            reason={departmentReason}
+            onSave={departments.onSave}
+          />
+        </SettingRow>
       )}
+    </div>
+  );
+}
+
+/** One setting: its label, then its control, on one line that wraps. */
+function SettingRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="flex w-32 shrink-0 items-center gap-1 whitespace-nowrap text-body-sm font-medium text-ink">
+        {label}
+      </span>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {children}
+      </div>
     </div>
   );
 }
@@ -987,73 +1076,5 @@ function NameInput({
         }}
       />
     </span>
-  );
-}
-
-/**
- * Which part of the mark a section's ratings feed.
- *
- * Every one of the company's own parts that ratings can feed is listed, from
- * Settings under Appraisal scoring, by the names it gave them, so the list
- * matches Settings. The competency and leadership parts are made of the
- * manager's ratings on the sections filed under them. A Self-assessment part is
- * made of the person's own answers to the sections filed under it, which is how
- * a company writes its self-appraisal questions.
- *
- * The others are **not listed**: Tasks done comes from graded tasks, Delivery
- * against objectives from the objectives themselves and Manager appraisal from
- * the appraisers' overall mark, so a rating filed under a section could not
- * reach any of them, and an option that can only be refused is absent rather
- * than greyed. A source the company has no part for is not listed either: a
- * section filed under it would count for nothing. A section that feeds the same
- * part as another is averaged in with it.
- */
-const SECTION_SOURCES: readonly ScoreComponent[] = [
-  "CORE_COMPETENCY",
-  "BEHAVIOURAL_COMPETENCY",
-  "LEADERSHIP",
-  "SELF_ASSESSMENT",
-];
-
-export function CountsTowards({
-  value,
-  disabled,
-  label,
-  onChange,
-}: {
-  value: ScoreComponent | "";
-  disabled: boolean;
-  label: string;
-  onChange: (value: ScoreComponent | "") => void;
-}) {
-  const { weights: settings } = useScoringWeights();
-  const offered = (settings?.rows ?? []).filter(
-    (row) => row.isPart !== false && SECTION_SOURCES.includes(row.component),
-  );
-  const known = offered.some((part) => part.component === value);
-  /* A section filed under something that is not one of the company's parts
-     counts for nothing, which is what "Not scored" says, so it reads that. Only
-     while the parts are still on their way is its own value kept, so it is not
-     shown as unscored for a moment it is not. */
-  const reading = value !== "" && !known && settings === null;
-  return (
-    <Field label="Counts towards">
-      <Select
-        value={known || reading ? value : ""}
-        disabled={disabled}
-        aria-label={label}
-        onChange={(event) =>
-          onChange(event.target.value as ScoreComponent | "")
-        }
-      >
-        <option value="">Not scored</option>
-        {offered.map((part) => (
-          <option key={part.component} value={part.component}>
-            {part.label}
-          </option>
-        ))}
-        {reading && <option value={value}>Loading…</option>}
-      </Select>
-    </Field>
   );
 }

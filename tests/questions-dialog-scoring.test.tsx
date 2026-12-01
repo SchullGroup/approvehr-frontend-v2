@@ -87,7 +87,7 @@ const draw = (questions: ApiQuestion[]) => {
 const edit = (name: RegExp) =>
   userEvent.click(screen.getByRole("button", { name }));
 const box = () =>
-  screen.getByRole("checkbox", { name: /Counts towards the score/ });
+  screen.getByRole("switch", { name: /Counts towards the score/ });
 
 beforeEach(() => {
   listed.length = 0;
@@ -127,7 +127,7 @@ describe("the box for a question that is filed under a section", () => {
     draw([question("q-1", "What went well?", { sectionId: null })]);
     await edit(/^Edit "/);
     expect(
-      screen.queryByRole("checkbox", { name: /Counts towards the score/ }),
+      screen.queryByRole("switch", { name: /Counts towards the score/ }),
     ).toBeNull();
   });
 
@@ -137,7 +137,7 @@ describe("the box for a question that is filed under a section", () => {
     draw([bare]);
     await edit(/^Edit "/);
     expect(
-      screen.queryByRole("checkbox", { name: /Counts towards the score/ }),
+      screen.queryByRole("switch", { name: /Counts towards the score/ }),
     ).toBeNull();
   });
 });

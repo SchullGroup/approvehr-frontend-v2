@@ -74,13 +74,49 @@ describe("the switch", () => {
     ).not.toBeChecked();
   });
 
-  it("writes only that, and tells the person nothing was deleted when it is turned off", async () => {
+  it("asks before it is turned off, and writes nothing until the person says yes", async () => {
     const user = userEvent.setup();
     card();
     await user.click(screen.getByRole("switch", { name: "Use subsections" }));
+    expect(
+      await screen.findByText("Turn off subsections?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Competencies stop being asked and stop counting/),
+    ).toBeInTheDocument();
+    expect(features.setUseSubsections).not.toHaveBeenCalled();
+    /* The switch still shows what the server holds until it is confirmed. */
+    expect(
+      screen.getByRole("switch", { name: "Use subsections" }),
+    ).toBeChecked();
+  });
+
+  it("writes nothing when the person goes back", async () => {
+    const user = userEvent.setup();
+    card();
+    await user.click(screen.getByRole("switch", { name: "Use subsections" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(features.setUseSubsections).not.toHaveBeenCalled();
+  });
+
+  it("writes only that when confirmed, and tells the person nothing was deleted", async () => {
+    const user = userEvent.setup();
+    card();
+    await user.click(screen.getByRole("switch", { name: "Use subsections" }));
+    await user.click(await screen.findByRole("button", { name: "Turn off" }));
     expect(features.setUseSubsections).toHaveBeenCalledWith(false);
     expect(await screen.findByText("Subsections are off")).toBeInTheDocument();
-    expect(screen.getByText("Nothing was deleted.")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing was deleted\./)).toBeInTheDocument();
+  });
+
+  it("turns it on straight away, with no question, because on adds nothing anybody has to answer", async () => {
+    const user = userEvent.setup();
+    features.state.useSubsections = false;
+    card();
+    await user.click(screen.getByRole("switch", { name: "Use subsections" }));
+    expect(features.setUseSubsections).toHaveBeenCalledWith(true);
+    expect(screen.queryByText("Turn off subsections?")).toBeNull();
+    expect(await screen.findByText("Subsections are on")).toBeInTheDocument();
   });
 
   it("says the server's refusal in the toast and does not claim it was saved", async () => {
@@ -88,6 +124,7 @@ describe("the switch", () => {
     features.setUseSubsections.mockRejectedValue(new Error("Not allowed."));
     card();
     await user.click(screen.getByRole("switch", { name: "Use subsections" }));
+    await user.click(await screen.findByRole("button", { name: "Turn off" }));
     expect(await screen.findByText("That was refused")).toBeInTheDocument();
     expect(screen.getByText("Not allowed.")).toBeInTheDocument();
     expect(screen.queryByText("Subsections are off")).toBeNull();
@@ -131,6 +168,61 @@ describe("the switch", () => {
   });
 });
 
+describe("telling the screen it changed", () => {
+  /* The structure on the other tab depends on this switch, so the page reads it again after a save.
+     Only after a save: a question that was not answered, and a refusal, changed nothing. */
+  const listening = (onChanged: () => void) =>
+    render(
+      <ToastProvider>
+        <UseSubsectionsCard connected onChanged={onChanged} />
+      </ToastProvider>,
+    );
+  const theSwitch = () =>
+    screen.getByRole("switch", { name: "Use subsections" });
+
+  it("says so once it is turned on", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    features.state.useSubsections = false;
+    listening(onChanged);
+    await user.click(theSwitch());
+    expect(await screen.findByText("Subsections are on")).toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so once turning it off is confirmed, and not while it is only being asked", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    listening(onChanged);
+    await user.click(theSwitch());
+    await screen.findByText("Turn off subsections?");
+    expect(onChanged).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText("Subsections are off")).toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not say so when the person goes back", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    listening(onChanged);
+    await user.click(theSwitch());
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("does not say so when the server refused it", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    features.setUseSubsections.mockRejectedValue(new Error("Not allowed."));
+    listening(onChanged);
+    await user.click(theSwitch());
+    await user.click(await screen.findByRole("button", { name: "Turn off" }));
+    await screen.findByText("That was refused");
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
 describe("the Sections tab's panel", () => {
   const panel = () =>
     render(
@@ -158,5 +250,27 @@ describe("the Sections tab's panel", () => {
     panel();
     const order = screen.getAllByText(/Use subsections|THE EDITOR/);
     expect(order[0]!.textContent).toMatch(/Use subsections/);
+  });
+});
+
+describe("the line under the switch", () => {
+  it("says what the switch means right now: sections can hold subsections while it is on", () => {
+    card();
+    expect(
+      screen.getByText(
+        "Sections can hold subsections, such as Communication under Behavioural competency.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says each section is scored from its questions while it is off, and no longer says it can hold subsections", () => {
+    features.state.useSubsections = false;
+    card();
+    expect(
+      screen.getByText(
+        "Off. Each section is scored from the questions under it that count.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/such as Communication/)).not.toBeInTheDocument();
   });
 });

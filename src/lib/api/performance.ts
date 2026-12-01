@@ -314,15 +314,14 @@ export type ApiKeyResultWritten = ApiKeyResult & {
 };
 
 /**
- * What a section can be told. `component` is the part of the mark its ratings
- * count towards; `null` clears it, and leaving it out leaves it as it is.
+ * What a section can be told. Leaving a key out leaves it as it is. Where a section sits in the
+ * score is not one of them: its weight is set under Parts of the score.
  */
 export type SectionBody = {
   name?: string;
   /** Blank or null clears it. */
   description?: string | null;
   order?: number;
-  component?: ScoreComponent | null;
   /**
    * Who is asked about it: the person, their manager, or both. Never empty and never a
    * colleague (the API refuses both in a sentence). Absent leaves it as it is, or both on
@@ -331,8 +330,7 @@ export type SectionBody = {
   askedOf?: SubsectionAudience[];
   /**
    * Only people who lead others are asked about it, and only they appear in it. Absent
-   * leaves it as it is, or off on a new one, except that a section pointed at Leadership
-   * starts on.
+   * leaves it as it is, or off on a new one.
    */
   managersOnly?: boolean; /** The departments it is asked of; an empty list is every department. Absent leaves it as it is. */
   departmentIds?: string[];
@@ -382,22 +380,18 @@ export type ApiSection = {
   order: number;
   competencyCount: number;
   /**
-   * The scored component this section counts towards, and what that component
-   * is worth right now.
-   *
-   * Both **null** when the section is not weighted — a fifth section a company
-   * invented, which `ScoreComponent` has no member for. Null is not zero: its
-   * ratings are recorded and simply do not enter the mark, and a screen saying
-   * "0%" would read as a weight somebody chose rather than a section outside
-   * the model.
-   *
-   * The engine used to resolve this by exact string equality on `name`, so
-   * renaming a section in Settings silently stopped it counting. Carried here
-   * so a person writing questions can see what the section they are filing
-   * them under is actually worth — which is the feedback's complaint that the
-   * configured sections do not reach appraisal creation.
+   * The old part of the score this section was filed under, or null for none. **No screen sets it
+   * any more** (the "Counts towards" setting is gone): the server keeps what was stored, so nothing
+   * already scored moves, and the first setup wizard, shown only against a server with no scoring
+   * structure, still reads it to find the section a part's competencies sit under. Nothing else
+   * reads it: what a section is worth is `weightBp`.
    */
   component: ScoreComponent | null;
+  /**
+   * The section's share of the whole score right now, set under Parts of the score. **Null when it
+   * is not in the score**, and null is not zero: its ratings are recorded and simply do not enter
+   * the score, and a screen saying "0%" would read as a weight somebody chose.
+   */
   weightBp: number | null;
   /**
    * Who is asked about it: the person, their manager, or both. **Optional, and absent is not
@@ -1801,6 +1795,21 @@ export type ApiComponentScore = {
   done?: number;
 };
 
+/**
+ * A section of a score that reads as none of the old parts, listed by its own name, in the terms a part
+ * is listed in. A score's `components` are the old parts, and a section filed under none of them (every
+ * section a company makes, now that nothing files a section under a part) has no part to be listed as. The
+ * server lists each one that holds a weight here, so `components` and these together are the whole score.
+ */
+export type ApiSectionPartScore = Omit<
+  ApiComponentScore,
+  "component" | "appraisal" | "done"
+> & {
+  sectionId: string;
+  /** The appraisal it sits under: the server's, never worked out here. */
+  appraisal: AppraisalKey;
+};
+
 /** Exceptions, in the same shape and severities the payroll run uses. */
 export type ApiScoreException = {
   severity: "BLOCKER" | "WARNING";
@@ -1871,7 +1880,7 @@ export type ApiSectionScore = {
   sectionId: string;
   name: string;
   order: number;
-  /** What the section counts towards; null where it counts towards nothing. */
+  /** The old part it was filed under, or null. Kept by the server for periods scored the old way; no screen reads it. */
   component: ScoreComponent | null;
   asked: boolean;
   /** 0 to 10000. Null when it is not asked and when nothing was recorded. Never 0 for an absence. */
@@ -1947,6 +1956,12 @@ export type ApiScoreRow = {
    */
   sections?: ApiSectionScores;
   components: ApiComponentScore[];
+  /**
+   * The sections that read as none of the old parts, each by its own name (`ApiSectionPartScore`). Empty
+   * when every section reads as a part. **Absent from an older API and for a period scored the old way**,
+   * and absent draws nothing: it is never read as "no such sections".
+   */
+  sectionParts?: ApiSectionPartScore[];
   /** The three appraisals over what counted, each with the share it carried. Absent from an older API. */
   appraisals?: ApiAppraisalGroup[];
   objectives: {
@@ -2184,8 +2199,6 @@ export type ApiStructureSection = {
   order: number;
   askedOf: SubsectionAudience[];
   managersOnly: boolean;
-  /** The old "Counts towards", for display. The weights decide, not this. */
-  countsTowards: ScoreComponent | null;
   /** Its weight under **this** appraisal. 0 is not counted here. */
   weightBp: number;
   /** Reserved for question scoring: always 0 for now, and a set that sends more is refused. */
@@ -2432,6 +2445,12 @@ export type ApiReportComponent = {
   }[];
 };
 
+/** How one section that reads as none of the old parts came out across a whole cycle: as `ApiReportComponent`. */
+export type ApiReportSectionPart = Omit<ApiReportComponent, "component"> & {
+  sectionId: string;
+  appraisal: AppraisalKey;
+};
+
 /**
  * The outcome of one cycle.
  *
@@ -2621,7 +2640,13 @@ export type ApiCycleReport = {
   participantsFrozen?: boolean;
   /** `"snapshot"` frozen, `"period"` a draft's own, `"current"` the company's live set. */
   weightsFrom: WeightsFrom;
-  weights: { component: ScoreComponent; label: string; weightBp: number }[];
+  weights: {
+    component: ScoreComponent;
+    /** The appraisal the part sits under, the server's. Absent from an older API. */
+    appraisal?: AppraisalKey;
+    label: string;
+    weightBp: number;
+  }[];
   weightsTotalBp: number;
   distribution: ApiScoreDistribution;
   forms: {
@@ -2658,6 +2683,11 @@ export type ApiCycleReport = {
     acknowledged: ApiProgressCount;
   };
   components: ApiReportComponent[];
+  /**
+   * Beside `components`, in the same terms: the sections that read as none of the old parts, so the parts
+   * listed are the whole score. Absent from an older API and for a period scored the old way.
+   */
+  sectionParts?: ApiReportSectionPart[];
   /** Who finishes with no mark, by name. */
   unscored: ApiNamedOnList[];
   /** Written but not finalised, by name. They have not been told their rating. */
@@ -2696,6 +2726,8 @@ export type ApiHistoryPoint = {
    */
   changeBp: number | null;
   components: ApiComponentScore[];
+  /** As on a score row: the sections that read as none of the old parts. Absent from an older API. */
+  sectionParts?: ApiSectionPartScore[];
   /** The three appraisals over what counted, each with the share it carried. Absent from an older API. */
   appraisals?: ApiAppraisalGroup[];
   objectives: ApiScoreRow["objectives"];

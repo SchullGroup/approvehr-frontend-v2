@@ -1,10 +1,15 @@
 "use client";
 
-import { Switch, useToast } from "@/components/ui";
+import { useState } from "react";
+import { ConfirmDialog, Switch, useToast } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
 import {
+  TURN_OFF_SUBSECTIONS_BODY,
+  TURN_OFF_SUBSECTIONS_CONFIRM,
+  TURN_OFF_SUBSECTIONS_TITLE,
   USE_SUBSECTIONS_LABEL,
   USE_SUBSECTIONS_NOTE,
+  subsectionsInUseState,
   subsectionsSavedDetail,
   subsectionsSavedTitle,
 } from "@/lib/performance/subsections-wording";
@@ -20,15 +25,17 @@ import {
 /**
  * Whether sections can hold subsections.
  *
- * ## What the switch decides, and what it does not
+ * ## What the switch decides
  *
- * It decides what is **offered**. On, a section can hold subsections, and every place that offers
- * one does (the editor under it, the picker a question is filed through, the rows a period asks).
- * Off, a section holds its questions directly and those places are not drawn. **Nothing is
- * deleted by turning it off**: the subsections a company has, the ratings recorded against them
- * and the questions filed under them keep working. It decides nothing the server computes.
+ * It is a real switch. On, a section can hold subsections, and every place that offers one does
+ * (the editor under it, the picker a question is filed through, the rows a period asks). Off, a
+ * section holds its questions directly: no competency is asked on a form or added to a new
+ * period, none counts, and a section is scored from the questions under it. **Nothing is deleted
+ * by turning it off**: the subsections, their ratings and the questions filed under them wait for
+ * it to come back, and a period that has started keeps what it started with.
  *
- * It starts off for every company, those that already have subsections included.
+ * Because off changes what people are asked, turning it off **asks first** and says so. Turning it
+ * on does not: it adds nothing anybody has to answer until a period asks for it.
  *
  * ## Three states that are not "off"
  *
@@ -57,12 +64,14 @@ export function UseSubsectionsCard({
 }) {
   const features = useFeatureSettings();
   const toast = useToast();
+  const [asking, setAsking] = useState(false);
   const on = features.useSubsections;
   const reading = features.loading && on === null;
   const failed = !features.loading && features.error != null;
   const switchable = connected && on !== null;
 
   async function set(next: boolean) {
+    setAsking(false);
     try {
       await features.setUseSubsections(next);
       onChanged?.();
@@ -99,11 +108,26 @@ export function UseSubsectionsCard({
                 />
               </span>
             }
+            description={subsectionsInUseState(on)}
             checked={on}
             disabled={
               !features.editable || features.saving === "useSubsections"
             }
-            onChange={(event) => void set(event.target.checked)}
+            onChange={(event) => {
+              /* Off asks first, on goes straight through. */
+              if (event.target.checked) void set(true);
+              else setAsking(true);
+            }}
+          />
+          <ConfirmDialog
+            open={asking}
+            onClose={() => setAsking(false)}
+            onConfirm={() => void set(false)}
+            title={TURN_OFF_SUBSECTIONS_TITLE}
+            body={TURN_OFF_SUBSECTIONS_BODY}
+            confirmLabel={TURN_OFF_SUBSECTIONS_CONFIRM}
+            tone="primary"
+            loading={features.saving === "useSubsections"}
           />
           {readOnlyNote && !features.editable && (
             <p className="text-body-sm text-muted">{READ_ONLY}</p>

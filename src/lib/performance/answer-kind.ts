@@ -325,11 +325,11 @@ export function repeatedLabels(drafts: readonly ChoiceDraft[]): string[] {
 /**
  * Whether an answer recorded on a subsection reaches the mark, and where.
  *
- * Every kind counts towards the component its section is mapped to, and a
- * subsection in no component is recorded and not scored. That second half is
- * the trap this exists for: a company can create a section, add a yes-or-no
- * subsection to it, have managers answer it for a year, and move no mark,
- * because nobody chose what the section counts towards. Said at the point of
+ * Every kind counts for the weight its section has, and a subsection under a
+ * section with none is recorded and not scored. That second half is the trap
+ * this exists for: a company can create a section, add a yes-or-no subsection
+ * to it, have managers answer it for a year, and move no mark, because nobody
+ * gave the section a weight under Parts of the score. Said at the point of
  * configuring it rather than discovered when a mark comes out lower than
  * anybody expected.
  *

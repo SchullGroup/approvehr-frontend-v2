@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
@@ -29,6 +30,14 @@ import {
   useSkills,
 } from "@/lib/store/performance";
 import { DepartmentCard } from "@/components/ui/department-card";
+import { NOTICE_LINK, NoticeLine } from "@/components/portal/notice-line";
+import { useCan } from "@/lib/permissions";
+import { useShowsSubsections } from "@/lib/store/features";
+import {
+  SUBSECTIONS_OFF_PAGE_HREF,
+  SUBSECTIONS_OFF_PAGE_LINK,
+  SUBSECTIONS_OFF_PAGE_NOTE,
+} from "@/lib/performance/subsections-wording";
 import { useDepartments } from "@/lib/store/departments";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useSession } from "@/lib/store/session";
@@ -79,6 +88,10 @@ export function SkillsTab({
 }) {
   const { isConnected, employeeId, actingId } = useSession();
   const me = isConnected ? employeeId : actingId;
+  /* Off, this page still lists what was recorded (nothing is deleted) and says why nothing new arrives.
+     A server that has not said reads as on, so nothing is claimed for it. */
+  const subsectionsOn = useShowsSubsections();
+  const mayChangeSettings = useCan("MANAGE_SETTINGS");
 
   const mine = useSkills(me);
   const gaps = useGaps(canSeeCompany || isManager);
@@ -185,6 +198,16 @@ export function SkillsTab({
 
   return (
     <div className="flex flex-col gap-6">
+      {!subsectionsOn && (
+        <NoticeLine tone="muted">
+          {SUBSECTIONS_OFF_PAGE_NOTE}
+          {mayChangeSettings && (
+            <Link href={SUBSECTIONS_OFF_PAGE_HREF} className={NOTICE_LINK}>
+              {SUBSECTIONS_OFF_PAGE_LINK}
+            </Link>
+          )}
+        </NoticeLine>
+      )}
       {DEMO_ENABLED && mine.source === "demo" && (
         <div>
           <Badge tone="warning" size="sm">

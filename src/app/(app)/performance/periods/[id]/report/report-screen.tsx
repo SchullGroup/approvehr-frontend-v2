@@ -36,6 +36,7 @@ import {
   type ApiScoreRegister,
   type ScoreBand,
 } from "@/lib/api/performance";
+import { APPRAISAL_ORDER } from "@/lib/performance/setup-structure";
 import { sentenceOf } from "@/lib/api/department-weights";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useCan } from "@/lib/permissions";
@@ -609,9 +610,40 @@ function BandRow({ band, of }: { band: ApiBandCount; of: number }) {
  * A part the period weights at 0% is not here: the company is not appraising on
  * it, so a row saying it is "shown but not counted" is a row about nothing. The
  * weights are on the period page, and the link above changes them.
+ *
+ * A section that reads as none of the old parts is a row too, by its own name,
+ * after them (`report.sectionParts`, the API's): it carries a share of the score
+ * like any part, and without its row the weights listed added up to less than
+ * the whole.
  */
 export function Parts({ report }: { report: ApiCycleReport }) {
-  const parts = weightedParts(report.components);
+  const listed = [
+    ...weightedParts(report.components).map((part) => ({
+      ...part,
+      key: part.component as string,
+    })),
+    ...weightedParts(report.sectionParts ?? []).map((part) => ({
+      ...part,
+      key: `section:${part.sectionId}`,
+    })),
+  ];
+  /* Under the appraisal each sits in, in the order the appraisals are always listed, where the API says which
+     one for every row: a section of the company's own then sits with the manager's parts and not after
+     Self-assessment. Which appraisal is the API's (`weights` for a part, the row itself for a section); where
+     it does not say for every row, the order is the API's own. */
+  const appraisalOfPart = new Map(
+    (report.weights ?? []).map((one) => [
+      one.component as string,
+      one.appraisal,
+    ]),
+  );
+  const appraisalOf = (part: (typeof listed)[number]) =>
+    "sectionId" in part ? part.appraisal : appraisalOfPart.get(part.key);
+  const parts = listed.every((part) => appraisalOf(part) !== undefined)
+    ? APPRAISAL_ORDER.flatMap((appraisal) =>
+        listed.filter((part) => appraisalOf(part) === appraisal),
+      )
+    : listed;
   return (
     <Card>
       <CardBody className="p-0">
@@ -626,7 +658,7 @@ export function Parts({ report }: { report: ApiCycleReport }) {
             </THead>
             <TBody>
               {parts.map((part) => (
-                <TR key={part.component}>
+                <TR key={part.key}>
                   <TD>
                     <span className="font-medium text-ink">{part.label}</span>
                   </TD>
@@ -680,7 +712,7 @@ export function Parts({ report }: { report: ApiCycleReport }) {
 
         <ul className="divide-y divide-line sm:hidden">
           {parts.map((part) => (
-            <li key={part.component} className="flex flex-col gap-2 p-4">
+            <li key={part.key} className="flex flex-col gap-2 p-4">
               <div className="flex items-start justify-between gap-3">
                 <p className="font-medium text-ink">{part.label}</p>
                 <span className="tabular shrink-0 text-body-sm text-muted">

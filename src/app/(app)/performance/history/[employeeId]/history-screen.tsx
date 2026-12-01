@@ -93,6 +93,7 @@ export function ScoreHistoryScreen({ employeeId }: { employeeId: string }) {
                         point={point}
                         {...(scorePartsOf(point.components, {
                           projects: projects.enabled,
+                          sectionParts: point.sectionParts,
                         }).rows.length > 0
                           ? { onOpen: () => setOpen(point) }
                           : {})}
@@ -116,6 +117,7 @@ export function ScoreHistoryScreen({ employeeId }: { employeeId: string }) {
         {open && (
           <ScoreParts
             components={open.components}
+            sectionParts={open.sectionParts}
             appraisals={open.appraisals}
             notes={[
               open.weightsFrom === "snapshot" &&

@@ -1,6 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ApiComponentScore } from "@/lib/api/performance";
+import type {
+  ApiComponentScore,
+  ApiSectionPartScore,
+} from "@/lib/api/performance";
 
 const weights = {
   source: "company",
@@ -128,5 +131,50 @@ describe("How it works", () => {
     expect(screen.getByText(/Tasks done is part of the score/i)).toBeTruthy();
     expect(screen.getByText(/linked to the period/i)).toBeTruthy();
     expect(screen.queryByText(/Partly completed counts half/i)).toBeNull();
+  });
+});
+
+describe("a section listed by its own name beside the parts", () => {
+  const ownPart = (
+    over: Partial<ApiSectionPartScore> = {},
+  ): ApiSectionPartScore => ({
+    sectionId: "s-craft",
+    appraisal: "MANAGER",
+    label: "Craft",
+    scoreBp: 10000,
+    weightBp: 3000,
+    effectiveWeightBp: 3000,
+    included: true,
+    excludedBecause: null,
+    excludedNote: null,
+    evidenceCount: 1,
+    ...over,
+  });
+
+  it("is in the account of a score, after the parts", () => {
+    expect(breakdownSentence([], [ownPart()])).toBe("Craft 100%.");
+  });
+
+  it("is named as left out, in the API's sentence, when it did not count", () => {
+    expect(
+      breakdownSentence(
+        [],
+        [
+          ownPart({
+            scoreBp: null,
+            included: false,
+            excludedBecause: "NO_DATA",
+            excludedNote: "Nothing was recorded against it.",
+          }),
+        ],
+      ),
+    ).toBe(
+      "Nothing counted yet. Left out: Craft: Nothing was recorded against it.",
+    );
+  });
+
+  it("changes nothing where the API sends none", () => {
+    expect(breakdownSentence([])).toBe("Nothing counted yet.");
+    expect(breakdownSentence([], [])).toBe("Nothing counted yet.");
   });
 });

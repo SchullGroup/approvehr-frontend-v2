@@ -66,10 +66,10 @@ describe("CountsField", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("is a box to tick when it is offered, and says what it decides", async () => {
+  it("is a switch when it is offered, and says what it decides", async () => {
     const user = userEvent.setup();
     const onChange = draw({ state: "offered" });
-    const box = screen.getByRole("checkbox", {
+    const box = screen.getByRole("switch", {
       name: "Counts towards the score",
     });
     expect(box).toBeEnabled();
@@ -79,7 +79,7 @@ describe("CountsField", () => {
 
   it("is shut when it is locked, shows what is saved and says why beside it", () => {
     draw({ state: "locked", reason: "Because." }, true);
-    const box = screen.getByRole("checkbox", {
+    const box = screen.getByRole("switch", {
       name: /Counts towards the score/,
     });
     expect(box).toBeDisabled();
@@ -97,7 +97,12 @@ describe("CountsField", () => {
         disabled
       />,
     );
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getByRole("switch")).toBeDisabled();
+  });
+
+  it("is not a checkbox any more", () => {
+    draw({ state: "offered" });
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
 
