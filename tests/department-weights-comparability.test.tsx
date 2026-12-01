@@ -207,6 +207,8 @@ describe("a score row on the record of a rating", () => {
     render(<ReviewScreen reviewId="r-1" />);
     expect(screen.queryByText(/Scored on the weights/)).toBeNull();
     expect(screen.queryByText(/differ from the company/)).toBeNull();
+    /* Not an empty line standing in for one, either. */
+    expect(document.querySelectorAll("p:empty")).toHaveLength(0);
   });
 
   it("draws none for a blank sentence", () => {
@@ -215,6 +217,7 @@ describe("a score row on the record of a rating", () => {
     });
     render(<ReviewScreen reviewId="r-1" />);
     expect(screen.queryByText(/Scored on the weights/)).toBeNull();
+    expect(document.querySelectorAll("p:empty")).toHaveLength(0);
   });
 
   it("is not drawn while the score is not in", () => {
