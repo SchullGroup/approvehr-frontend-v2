@@ -1175,7 +1175,7 @@ function PeriodToggle({
  * The sign-off column is one muted word, and a link when there is a review to
  * open. No heading: the tab is called Scores.
  */
-function Register({
+export function Register({
   register,
   cycleId,
   canAskPeers,

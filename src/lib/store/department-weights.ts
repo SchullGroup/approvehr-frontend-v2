@@ -66,7 +66,8 @@ export function useDepartmentWeights(): {
   const load = useCallback(async (signal: AbortSignal) => {
     const read = await departmentWeightsApi.read(signal);
     /* An answer this side cannot read is a failed read, not an empty company. */
-    if (read === null) throw new Error("The department weights were unreadable.");
+    if (read === null)
+      throw new Error("The department weights were unreadable.");
     return read;
   }, []);
   const fetched = useFetched<ApiDepartmentWeights>(

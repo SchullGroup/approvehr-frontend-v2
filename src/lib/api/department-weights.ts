@@ -200,24 +200,21 @@ function problemOf(raw: unknown): ApiStructureProblem | null {
 }
 
 /**
- * The appraisals a department is scored on. The server sends them under `weights` (null while the
- * department follows the company); they are read from there, and a server that sends them at the top of
- * the department instead is read the same way. `null` is "follows the company", never "none".
+ * What a department is scored on, which the server sends under `weights`: its own set, or `null` while
+ * it follows the company (the company's own appraisals are then what it is scored on). `null` is
+ * "follows the company", never "none".
  */
 function appraisalsOf(row: Raw): {
   appraisals: ApiStructureAppraisal[] | null;
   appraisalsTotalBp: number | null;
 } {
-  const nested = obj(row["weights"]);
-  const own = nested["appraisals"];
-  const top = row["appraisals"];
-  const fromNested = Array.isArray(own);
-  const found = fromNested ? own : Array.isArray(top) ? top : null;
-  const total = fromNested
-    ? nested["appraisalsTotalBp"]
-    : row["appraisalsTotalBp"];
+  const own = obj(row["weights"]);
+  const found = own["appraisals"];
+  const total = own["appraisalsTotalBp"];
   return {
-    appraisals: found === null ? null : (found as ApiStructureAppraisal[]),
+    appraisals: Array.isArray(found)
+      ? (found as ApiStructureAppraisal[])
+      : null,
     appraisalsTotalBp: typeof total === "number" ? total : null,
   };
 }
@@ -334,10 +331,13 @@ export const departmentWeightsApi = {
     body: ApiDepartmentBody,
   ): Promise<ApiDepartmentWeightsState | null> =>
     toDepartmentState(
-      await request<unknown>(`/performance/department-weights/${departmentId}`, {
-        method: "PUT",
-        body,
-      }),
+      await request<unknown>(
+        `/performance/department-weights/${departmentId}`,
+        {
+          method: "PUT",
+          body,
+        },
+      ),
     ),
 
   /** Back to following the company. Resolves the department's new state. */
@@ -345,8 +345,11 @@ export const departmentWeightsApi = {
     departmentId: string,
   ): Promise<ApiDepartmentWeightsState | null> =>
     toDepartmentState(
-      await request<unknown>(`/performance/department-weights/${departmentId}`, {
-        method: "DELETE",
-      }),
+      await request<unknown>(
+        `/performance/department-weights/${departmentId}`,
+        {
+          method: "DELETE",
+        },
+      ),
     ),
 };

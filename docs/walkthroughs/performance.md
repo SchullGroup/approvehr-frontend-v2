@@ -382,7 +382,7 @@ scored from it; the card under the list says what it does to a score and says **
 > weights and reads the same whether or not forms ask for an overall rating. Its info icon holds the API's
 > own sentence about what the part is read from.
 
-The fourth tab on that page, **Records**, is not about scoring and moves no score. It says how long **the
+The last tab on that page, **Records**, is not about scoring and moves no score. It says how long **the
 finished work behind a final rating** is kept. The review shows what a person finished in the cycle
 beside the rating, and that list is read as it stands, so a task reopened or deleted later changes what
 an old review shows. For a company that sets a period here, the list as it stood on the day a rating was
@@ -523,6 +523,58 @@ different from them.
 > only, and which departments it is asked of. It says nothing for a setting the server did not send. A
 > subsection is listed there only while subsections are used, and only where it says something its section
 > does not.
+
+#### 3c. _Optional_ — give a department weights of its own
+
+The third tab on that page, **Departments**, says which departments **follow the company's weights** and
+which have **weights of their own**. Nothing has to be touched: every department follows the company until
+somebody gives it a set, and a company with no department sets scores exactly as it did before. It is only
+about weights. **Who is asked**, and what each section is **worked out from**, stay the company's.
+
+|                |                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/settings/performance` → **Departments**                                                                                                                                                               |
+| **Who**        | HR / Owner (the permission to change company settings; everybody else can read it)                                                                                                                      |
+| **Click**      | **Open** beside a department, then **Give {department} its own weights**, change what you need, **Save**                                                                                                |
+| **You'll see** | A toast, _Weights saved for {department}_, and the department's line on the list saying **Own weights**, with the server's sentence under it                                                           |
+
+- **The list** shows each department with how many people are in it, **Follows the company** or **Own weights**
+  (and **Differs from the company** only where the server says its set does), and the server's own sentence
+  about it, as it came. A sub-department is listed under its parent and is **never drawn as inheriting**: the
+  sentence says each one follows the company unless it has weights of its own. An archived department is listed
+  only while it still holds a set, and says **Archived**. A set a later change to the company has made stale
+  says so on its line, in the server's words.
+- **Open** shows what the department is scored on, in the same editor as **Parts of the score**: the three
+  weights, the split inside Results, each section's weight under each appraisal that asks it, and its
+  subsections. **Worked out from** is shown and cannot be chosen here, because it is the company's. A section
+  or subsection the department is **never asked** is greyed with the server's sentence (_Quota is only asked of
+  Sales, so it cannot have a weight in Operations._), and while a set is written it has no box and is left out of
+  what is saved.
+- A department that **follows the company** shows the company's weights read only. **Give {department} its own
+  weights** starts a set from them, and **Save** opens once the server has checked it, **even with nothing
+  changed**: starting a set is the choice, and a set equal to the company's is allowed. The sentence then says
+  the two are the same today and that the department will not follow a later change. **Keep following the
+  company** goes back without saving.
+- A department **with weights of its own** is edited directly. **Save** stays shut until the server's own check
+  passes, and a refusal is the server's sentence beside the row it names, never a banner.
+  **Use the company's weights** asks first (_Use the company's weights for Operations?_), and says its own set is
+  removed and that a period that has already started keeps the weights it started with. It is the way back.
+- **Switching department during a period.** The card above the list holds the one switch, **Keep people on the
+  weights of the department they started the period in**. It is **on for every company**. Turning it **off** asks
+  first (_Score people on the department they are in now?_); turning it on is one press. The sentence under it is
+  the server's, and says which rule is in force. It is fixed for each period **when the period starts**, so
+  turning it over moves no score in one that has started. On a server that has not said, no switch is drawn.
+- **Where scores are less comparable.** Above the list, in plain words, is the server's sentence that scores will
+  be less comparable across departments, naming the ones whose weights differ. It is there only where some do.
+  Nothing on this tab compares or ranks departments.
+- Read only without the permission to change company settings, with the reason beside it (_Only people who
+  manage settings can change these._). There is no demo version: with no server the tab says the setting is
+  kept on the server.
+
+> ⚠️ **A period that has started never reads a department's live set.** The weights each department is scored
+> on, and where each person was, are fixed when the period starts. Saving, changing or removing a set afterwards
+> moves nothing in it. The sets of departments are checked at Start with the company's own, and a department
+> whose set cannot make a score refuses the Start by name.
 
 ### Phase B — once per period: build it, and leave it as a draft
 
@@ -1591,6 +1643,12 @@ Beside the score, **Appraisers' overall rating** says whether it is in the score
 appraisal is scored from."_ where the part carries a weight, and _"For reference. It does not count towards the
 score."_ where it does not.
 
+Where this score was worked out on a department's own weights, which differ from the company's, one plain line
+under the parts says so, in the server's words (_Scored on the weights set for Sales, which differ from the
+company's._, or, for a person kept on the department they started the period in, _Scored on the weights of Sales,
+the department they were in when the period started, which differ from the company's._). It is not there for
+anybody else.
+
 Under the parts, **Score by section** shows the company's sections as a closer look at the same score,
 display only (it moves no part of it): a list headed **Recorded by the manager** (the levels, answers and
 picks recorded about the person under Competency ratings) and one headed **Answered by the employee** (their
@@ -1692,6 +1750,12 @@ else's review moves.
 >
 > The report also says where the weights came from: **Locked in** (fixed when the period started),
 > **This period's own** (a draft previewed on the weights set for it) or **Company's current**.
+>
+> Where some department's weights differ from the company's, one plain sentence at the top of **Scores** and
+> **Parts of the score** says so, in the server's words: scores are less comparable across the departments it
+> names. The **Scores** table on the period page says it above the table, and puts the same kind of sentence
+> behind a small mark beside the score of each person it applies to. It is not there where nothing differs, and
+> it is a sentence, not a ranking.
 
 #### 33. Read one person across every period
 

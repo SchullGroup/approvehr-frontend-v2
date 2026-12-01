@@ -69,8 +69,7 @@ export const RESET_CONFIRM = "Use the company's weights";
 export const resetDoneTitle = (name: string): string =>
   `${name} follows the company again`;
 
-export const savedTitle = (name: string): string =>
-  `Weights saved for ${name}`;
+export const savedTitle = (name: string): string => `Weights saved for ${name}`;
 
 /** Why a following department's weights cannot be typed over, said once above them. */
 export const followsReason = (name: string): string =>
@@ -100,7 +99,8 @@ export const MOVER_NOTE =
   "It is fixed for each period when the period starts, and it decides nothing for a company whose " +
   "departments all follow its weights.";
 
-export const MOVER_OFF_TITLE = "Score people on the department they are in now?";
+export const MOVER_OFF_TITLE =
+  "Score people on the department they are in now?";
 
 export const MOVER_OFF_BODY =
   "From the next period you start, a person who changes department is scored with the weights of " +

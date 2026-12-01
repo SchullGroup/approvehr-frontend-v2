@@ -166,7 +166,7 @@ function DepartmentList({
           <p className="text-body-sm text-muted">{DEPARTMENTS_INTRO}</p>
           {/* The server's sentence, as it came, and only where some department's set differs. */}
           {view.comparability?.sentence ? (
-            <p className="text-body-sm text-warning-text">
+            <p className="text-body-sm text-ink">
               {view.comparability.sentence}
             </p>
           ) : null}
@@ -288,6 +288,10 @@ function DepartmentDetail({
   const mayChange = canManage && view.editable;
   const own = state.state === "OWN";
   const [starting, setStarting] = useState(false);
+  /* The editor is a new form each time a set is started, kept or taken back, so what was typed over
+     one never turns up in the next. */
+  const [session, setSession] = useState(0);
+  const fresh = () => setSession((n) => n + 1);
   const [asking, setAsking] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -335,6 +339,7 @@ function DepartmentDetail({
       await reset(departmentId);
       setAsking(false);
       setStarting(false);
+      fresh();
       toast.push({ tone: "success", title: resetDoneTitle(state.name) });
     } catch (error) {
       setProblem(actionMessage(error, "that change"));
@@ -393,6 +398,7 @@ function DepartmentDetail({
                   variant="accent"
                   onClick={() => {
                     heading.current?.focus();
+                    fresh();
                     setStarting(true);
                   }}
                 >
@@ -404,6 +410,7 @@ function DepartmentDetail({
                   variant="secondary"
                   onClick={() => {
                     heading.current?.focus();
+                    fresh();
                     setStarting(false);
                   }}
                 >
@@ -425,6 +432,7 @@ function DepartmentDetail({
       </Card>
 
       <StructureEditor
+        key={session}
         structure={structure}
         editable={editing}
         readOnlyReason={reason}

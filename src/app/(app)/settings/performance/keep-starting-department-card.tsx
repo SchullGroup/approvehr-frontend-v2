@@ -98,7 +98,10 @@ export function KeepStartingDepartmentCard({
             label={
               <span className="inline-flex items-center gap-1.5">
                 {MOVER_LABEL}
-                <InfoTooltip label="About changing department" text={MOVER_NOTE} />
+                <InfoTooltip
+                  label="About changing department"
+                  text={MOVER_NOTE}
+                />
               </span>
             }
             checked={on}
