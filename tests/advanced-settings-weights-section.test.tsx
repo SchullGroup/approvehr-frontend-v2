@@ -28,7 +28,7 @@ vi.mock("@/lib/store/performance", () => ({
   }),
   useCycleMutations: () => ({ updateCycle: vi.fn() }),
 }));
-const origin = vi.fn((_enabled?: boolean) => null as null | "edited");
+const origin = vi.fn<(enabled?: boolean) => null | "edited">(() => null);
 vi.mock("@/lib/store/structure-origin", () => ({
   useStructureOrigin: (enabled?: boolean) => origin(enabled),
 }));
