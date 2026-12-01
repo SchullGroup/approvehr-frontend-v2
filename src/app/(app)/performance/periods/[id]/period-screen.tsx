@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Play, UserX } from "lucide-react";
+import { Pencil, Play, SlidersHorizontal, UserX } from "lucide-react";
 import { PAGE_ICONS } from "@/components/portal/nav-icons";
 
 const FairnessIcon = PAGE_ICONS["/performance/fairness"]!;
 import {
+  AttentionMark,
   Button,
   IconButton,
   Card,
@@ -31,6 +32,7 @@ import {
   LoadState,
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+import { sentenceOf } from "@/lib/api/department-weights";
 import {
   NextStep,
   ReadyChip,
@@ -40,6 +42,7 @@ import {
 import { departmentTone } from "@/components/ui/department-card";
 import { StageProgress } from "@/components/performance/stage-progress";
 import { fallbackCountLine } from "@/lib/performance/appraiser-fill";
+import { ADVANCED_BUTTON } from "@/lib/performance/advanced-settings-wording";
 import { periodWeightsLine } from "@/lib/performance/score-wording";
 import {
   askedLine,
@@ -66,6 +69,7 @@ import {
   type ApiScoreRow,
 } from "@/lib/api/performance";
 import { useCan, usePermissions } from "@/lib/permissions";
+import { useAdvancedSettings } from "@/lib/store/advanced-settings";
 import {
   useCycleMutations,
   useCycleRegister,
@@ -96,6 +100,10 @@ import {
 } from "./period-details";
 import { PeriodWeightsSection } from "./period-weights-section";
 import { RenamePeriodDialog } from "./rename-period";
+import {
+  AdvancedSettingsDialog,
+  type AdvancedRead,
+} from "./advanced-settings-dialog";
 import { STAGE_AFTER, moveWordsFor } from "./stage-move";
 
 /**
@@ -196,6 +204,9 @@ export function PeriodScreen({
   const canSeeFairness = useCan("VIEW_FAIRNESS");
   const review = useReviewFlags(cycleId, canSeeFairness);
   const detail = useCycleRegister(cycleId, canSeeCompany, canManage);
+  /* One read for the button, the three weights and the popup. A server without it sends nothing and
+     draws none of the three. */
+  const advanced = useAdvancedSettings(cycleId);
   const periods = useCycleMutations();
   const toast = useToast();
 
@@ -212,6 +223,7 @@ export function PeriodScreen({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [chosenTab, setPeriodTab] = useState<PeriodTabId | null>(
     initialTab ?? null,
@@ -332,6 +344,8 @@ export function PeriodScreen({
         nobody: result.withoutAppraiser.length,
       });
       detail.reload();
+      /* The settings are fixed from now on: what the popup reads is no longer a draft's. */
+      advanced.reload();
     } catch (error) {
       /* A refusal about this period (a blocker the server found) stays in the
          dialog in the server's words; anything else is the toast it always was. */
@@ -510,20 +524,39 @@ export function PeriodScreen({
               href: `/performance/periods/${cycleId}/questions`,
             },
           },
-          {
-            id: "weights",
-            label: "How the score is made up",
-            done: true,
-            /* Whose weights, as the Settings tab says it: a period that set its own
-               used to be told "The company's weights" here (F6). */
-            detail: periodWeightsLine(period.weights?.basis)
-              ? `${periodWeightsLine(period.weights?.basis) ?? ""} Change them on the Settings tab.`
-              : "Change how the score is made up on the Settings tab.",
-            action: {
-              label: "Review",
-              onClick: () => setPeriodTab("settings"),
-            },
-          },
+          advanced.read !== null
+            ? {
+                id: "weights",
+                label: "How the score is made up",
+                /* What pressing Start would say, as the server wrote it, so the sentence is read here
+                   and not for the first time in a refusal. */
+                done: advanced.read.startRefusal === null,
+                detail:
+                  advanced.read.startRefusal ??
+                  (advanced.read.overridden === 0
+                    ? "Follows the company's settings."
+                    : advanced.read.overridden === 1
+                      ? "1 setting is changed for this period."
+                      : `${String(advanced.read.overridden)} settings are changed for this period.`),
+                action: {
+                  label: "Review",
+                  onClick: () => setAdvancedOpen(true),
+                },
+              }
+            : {
+                id: "weights",
+                label: "How the score is made up",
+                done: true,
+                /* Whose weights, as the Settings tab says it: a period that set its own
+                   used to be told "The company's weights" here (F6). */
+                detail: periodWeightsLine(period.weights?.basis)
+                  ? `${periodWeightsLine(period.weights?.basis) ?? ""} Change them on the Settings tab.`
+                  : "Change how the score is made up on the Settings tab.",
+                action: {
+                  label: "Review",
+                  onClick: () => setPeriodTab("settings"),
+                },
+              },
         ]
       : [];
   const stillToDo = readySteps.some((step) => !step.done && !step.optional);
@@ -596,6 +629,21 @@ export function PeriodScreen({
           <>
             {/* Not ready (no questions yet) is the Get ready checklist's next
                 step, not a button that refuses. */}
+            {/* Open to anybody who can open the page: the popup says why it is read only. A server
+                that does not have it (no read, no old-maths sentence) draws no button. */}
+            {period &&
+              (advanced.read !== null ||
+                advanced.oldMaths !== null ||
+                advanced.error !== null) && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setAdvancedOpen(true)}
+                >
+                  <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+                  {ADVANCED_BUTTON}
+                </Button>
+              )}
             {canManage && draft && period && (
               <>
                 <ReadyChip steps={readySteps} />
@@ -758,7 +806,10 @@ export function PeriodScreen({
                   editable={canManage && period.stage !== "PUBLISHED"}
                   draft={draft}
                   onEdit={() => setQuestionsOpen(true)}
-                  onChanged={() => detail.reload()}
+                  onChanged={() => {
+                    detail.reload();
+                    advanced.reload();
+                  }}
                 />
               )}
               {periodTab === "marks" &&
@@ -793,6 +844,8 @@ export function PeriodScreen({
                   period={period}
                   draft={draft}
                   onChanged={() => detail.reload()}
+                  advanced={advanced}
+                  onOpenAdvanced={() => setAdvancedOpen(true)}
                 />
               )}
             </Tabs>
@@ -802,6 +855,16 @@ export function PeriodScreen({
 
       {
         <>
+          {period && (
+            <AdvancedSettingsDialog
+              open={advancedOpen}
+              onClose={() => setAdvancedOpen(false)}
+              cycleId={cycleId}
+              periodName={period.name}
+              advanced={advanced}
+            />
+          )}
+
           {period && (
             <RenamePeriodDialog
               period={period}
@@ -1036,10 +1099,14 @@ function PeriodSettings({
   period,
   draft,
   onChanged,
+  advanced,
+  onOpenAdvanced,
 }: {
   period: ApiCycle;
   draft: boolean;
   onChanged: () => void;
+  advanced: AdvancedRead;
+  onOpenAdvanced: () => void;
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -1047,7 +1114,12 @@ function PeriodSettings({
       <PeriodMessageCard period={period} onChanged={onChanged} />
       <PeriodReminderCard period={period} onChanged={onChanged} />
 
-      <PeriodWeightsSection period={period} onChanged={onChanged} />
+      <PeriodWeightsSection
+        period={period}
+        onChanged={onChanged}
+        advanced={advanced}
+        onOpenAdvanced={onOpenAdvanced}
+      />
 
       {draft && (
         <>
@@ -1173,7 +1245,7 @@ function PeriodToggle({
  * The sign-off column is one muted word, and a link when there is a review to
  * open. No heading: the tab is called Scores.
  */
-function Register({
+export function Register({
   register,
   cycleId,
   canAskPeers,
@@ -1223,6 +1295,13 @@ function Register({
   return (
     <Card>
       <CardBody className="p-0">
+        {/* Present only where some department's frozen weights differ from the company's: the server's
+            sentence, as it came, in plain words. Nothing here compares or ranks departments. */}
+        {sentenceOf(register.departmentWeights?.sentence) !== null && (
+          <p className="border-b border-line px-5 py-3 text-body-sm text-muted">
+            {register.departmentWeights?.sentence}
+          </p>
+        )}
         {/* Up to seven columns, one of them (Score) already two lines and a
             breakdown, is unreadable under 375px. Below `sm` this becomes a
             card per person — `RegisterCard` is `RegisterRow`'s sibling, same
@@ -1337,6 +1416,12 @@ export function RegisterRow({
                   label={`How ${row.employeeName}’s score is made up`}
                 />
               )}
+              {/* Only where this row was worked out on a department's own weights: the server's
+                  sentence, behind a small mark beside the score it is about. */}
+              <AttentionMark
+                tone="info"
+                text={sentenceOf(row.departmentWeights?.sentence)}
+              />
             </span>
             {/* A moved mark never stands on its own. The computed figure is
                 what the answers produced and it survives beside the decision,
@@ -1523,6 +1608,10 @@ function RegisterCard({
               {scoreWords(row)}
             </span>
           )}
+          <AttentionMark
+            tone="info"
+            text={sentenceOf(row.departmentWeights?.sentence)}
+          />
           {(canAskPeers || canCalibrate || canRequestRevision) && (
             <MarkActions
               row={row}

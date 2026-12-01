@@ -330,55 +330,60 @@ function PageStep({
                     question.countsTowardsScore === true ? COUNTS_LABEL : null,
                     askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
+                    question.answersSection === true
+                      ? "Overall rating of the section"
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
               </div>
-              {editable && !question.answersSubsection && (
-                <div className="flex shrink-0 items-center gap-1">
-                  <IconButton
-                    label="Move up"
-                    type="button"
-                    variant="ghost"
-                    onClick={() => move(question, -1)}
-                  >
-                    <ArrowUp aria-hidden="true" className="size-4" />
-                  </IconButton>
-                  <IconButton
-                    label="Move down"
-                    type="button"
-                    variant="ghost"
-                    onClick={() => move(question, 1)}
-                  >
-                    <ArrowDown aria-hidden="true" className="size-4" />
-                  </IconButton>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setAdding(false);
-                      setEditing(question);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <IconButton
-                    type="button"
-                    label={`Remove: ${question.prompt}`}
-                    variant="ghost"
-                    onClick={() =>
-                      void run(
-                        () => mutations.removeQuestion(question.id),
-                        "the question",
-                      )
-                    }
-                  >
-                    <Trash2 aria-hidden="true" className="size-4" />
-                  </IconButton>
-                </div>
-              )}
+              {editable &&
+                !question.answersSubsection &&
+                !question.answersSection && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <IconButton
+                      label="Move up"
+                      type="button"
+                      variant="ghost"
+                      onClick={() => move(question, -1)}
+                    >
+                      <ArrowUp aria-hidden="true" className="size-4" />
+                    </IconButton>
+                    <IconButton
+                      label="Move down"
+                      type="button"
+                      variant="ghost"
+                      onClick={() => move(question, 1)}
+                    >
+                      <ArrowDown aria-hidden="true" className="size-4" />
+                    </IconButton>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setAdding(false);
+                        setEditing(question);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <IconButton
+                      type="button"
+                      label={`Remove: ${question.prompt}`}
+                      variant="ghost"
+                      onClick={() =>
+                        void run(
+                          () => mutations.removeQuestion(question.id),
+                          "the question",
+                        )
+                      }
+                    >
+                      <Trash2 aria-hidden="true" className="size-4" />
+                    </IconButton>
+                  </div>
+                )}
             </li>
           ))}
         </ul>

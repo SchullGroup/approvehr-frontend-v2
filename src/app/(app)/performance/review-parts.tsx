@@ -28,6 +28,7 @@ import {
   scoredPickLabel,
 } from "@/lib/performance/scored-pick";
 import { appraiserStripLine } from "@/lib/performance/score-wording";
+import { questionLabel } from "@/lib/performance/section-answer";
 import { shortDate } from "@/lib/today";
 import { useRatingScale } from "@/lib/store/performance";
 
@@ -462,7 +463,9 @@ export function ReadAnswer({
 }) {
   return (
     <div>
-      <p className="text-meta font-medium text-muted">{question.prompt}</p>
+      <p className="text-meta font-medium text-muted">
+        {questionLabel(question)}
+      </p>
       <div className="mt-1">
         <ReadAnswerBody
           question={question}
