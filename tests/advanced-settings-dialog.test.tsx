@@ -542,25 +542,19 @@ describe("a set is held and sent whole, with one Save", () => {
 });
 
 describe("Save opens only on an answer to the draft as it now stands", () => {
-  it("stays shut while an answer for an earlier draft is the only one in hand", async () => {
+  it("stays shut between a keystroke and the next check, with the old answer still in hand", async () => {
     const user = userEvent.setup();
-    let release!: (value: ApiAdvancedCheck) => void;
-    check.mockImplementationOnce(
-      () => new Promise<ApiAdvancedCheck>((resolve) => (release = resolve)),
-    );
     mount(wireRead());
     await user.clear(box(RESULTS_BOX));
     await user.type(box(RESULTS_BOX), "30");
-    await waitFor(() => expect(check).toHaveBeenCalledTimes(1), settle);
-    /* The box moves on before the first answer lands. */
+    await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
+    /* The answer in hand is for 30. The box moves on to 3, and the next check has not been asked
+       yet, because the box is only asked about once typing settles. */
     check.mockImplementation(
       () => new Promise<ApiAdvancedCheck>(() => undefined),
     );
-    await user.clear(box(RESULTS_BOX));
-    await user.type(box(RESULTS_BOX), "35");
-    await act(async () => {
-      release(ok);
-    });
+    await user.keyboard("{Backspace}");
+    expect(box(RESULTS_BOX).value).toBe("3");
     expect(saveButton()).toBeDisabled();
     expect(screen.getByText("Checking the settings…")).toBeInTheDocument();
   });
