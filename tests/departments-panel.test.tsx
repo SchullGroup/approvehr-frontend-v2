@@ -402,6 +402,24 @@ describe("a department that follows the company", () => {
     ).toBeInTheDocument();
   });
 
+  it("forgets what was typed when it is kept following the company, and starts clean the next time", async () => {
+    mount(view());
+    await open("Operations");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Give Operations its own weights" }),
+    );
+    const box = weight("Results, weight");
+    await userEvent.clear(box);
+    await userEvent.type(box, "45");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Keep following the company" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Give Operations its own weights" }),
+    );
+    expect(weight("Results, weight").value).toBe("40");
+  });
+
   it("may be saved as it stands, with nothing typed, because starting a set is the choice", async () => {
     mount(view());
     await open("Operations");

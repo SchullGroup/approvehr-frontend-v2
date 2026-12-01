@@ -349,7 +349,7 @@ function DepartmentDetail({
     }
   }
 
-  const reason = !canManage
+  const reason = !mayChange
     ? READ_ONLY_MANY
     : state.archived
       ? archivedReason(state.name)
