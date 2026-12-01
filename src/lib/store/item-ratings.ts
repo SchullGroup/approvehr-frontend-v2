@@ -21,14 +21,14 @@ import { useSession } from "./session";
  *
  * A section worked out from its overall rating is a setting that changes a score, and a rating
  * recorded for it is the assessment of record about a named person. There is no demo version of
- * either: a locally kept one would move no mark on any screen and would be the green "Paid" over money
+ * either: a locally kept one would move no score on any screen and would be the green "Paid" over money
  * nobody moved. Offline every read here is empty and every write refuses, with the reason, and an
  * empty read is "the server has not said", never "there are none".
  */
 
 const OFFLINE = (what: string) =>
   new Error(
-    `${what} needs the API: it changes how a mark is worked out, and one kept in this browser would reach nobody's.`,
+    `${what} needs the API: it changes how a score is worked out, and one kept in this browser would reach nobody's.`,
   );
 
 /**

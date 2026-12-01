@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
  * Nothing about a path or a body is visible to `tsc` (both are strings and objects), and the API
  * refuses a wrong one in a way that looks like a bug in the screen. The offline refusal matters for
  * another reason: a setting that changes a score, and a rating that is the assessment of record, kept
- * in one browser would move no mark anywhere.
+ * in one browser would move no score anywhere.
  */
 
 let request: Mock<(...args: unknown[]) => Promise<unknown>>;
