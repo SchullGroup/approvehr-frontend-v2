@@ -6,7 +6,6 @@ import type {
   ApiStructureCheck,
   ApiStructureProblem,
   AppraisalKey,
-  ScoreComponent,
   SubsectionAudience,
   WorkedOutFrom,
 } from "@/lib/api/performance";
@@ -56,8 +55,6 @@ export type SectionRow = {
   name: string;
   managersOnly: boolean;
   askedOf: SubsectionAudience[];
-  /** The old "Counts towards", for display only. */
-  countsTowards: ScoreComponent | null;
   /** Its weight under the appraisal it is listed under. */
   weightBp: number;
   /**
@@ -273,7 +270,6 @@ export function fromWire(api: ApiScoringStructure): Structure {
       name: section.name,
       managersOnly: section.managersOnly,
       askedOf: section.askedOf,
-      countsTowards: section.countsTowards,
       weightBp: section.weightBp,
       otherBp: section.otherQuestionsBp,
       workedOutFrom: section.workedOutFrom,

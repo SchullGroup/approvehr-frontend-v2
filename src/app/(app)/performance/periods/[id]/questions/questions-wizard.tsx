@@ -348,7 +348,10 @@ function PageStep({
           {questions.map((question) => (
             <li
               key={question.id}
-              className="flex items-start justify-between gap-3 px-4 py-3"
+              /* Under `sm` the controls go under the words. Side by side, the four of them are 44px each
+                 under a finger and took about two thirds of a 375px row, which left the question a column
+                 some 90px wide: three lines for seven words, and four for the line under it. */
+              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
             >
               <div className="min-w-0">
                 <p className="break-words text-body-sm text-ink">
@@ -374,7 +377,7 @@ function PageStep({
               {editable &&
                 !question.answersSubsection &&
                 !question.answersSection && (
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
                     <IconButton
                       label="Move up"
                       type="button"

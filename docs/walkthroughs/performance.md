@@ -481,13 +481,12 @@ section is scored from the questions under it that count._). Below it is the lis
 **Add a section**, and then **a card for each section**. A card has the section's name (the pencil renames
 it) and what it is worth in words, _30% of the score_ or _Not in the score_ with an info icon (_Its ratings
 are recorded and do not enter the score. Weights are set under Parts of the score._); the section's menu; its
-settings as a small form, one label and one control on a line (**Counts towards**, **Who is asked**,
-**Managers only**, **Departments**); and, while subsections are in use, its **Competencies** with **Add a
-competency** and the same controls, without **Counts towards**, under each. Competencies filed under no
-section are in a card of their own, **No section**, which says they count towards no part of the score. On a
-phone every setting stacks under its label. With no sections at all the page says _No sections yet_ and
-offers one button for each part of the score no section feeds (named as Settings names the part), which adds
-that section at once, and **Add a section**.
+settings as a small form, one label and one control on a line (**Who is asked**, **Managers only**,
+**Departments**); and, while subsections are in use, its **Competencies** with **Add a competency** and the
+same controls under each. Competencies filed under no section are in a card of their own, **No section**,
+which says they count towards no part of the score. On a phone every setting stacks under its label. With no
+sections at all the page says _No sections yet_ (_A section groups the questions on a review form. Add one,
+then give it a weight under Parts of the score._) and offers **Add a section**.
 
 |                |                                                                                                                                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -512,15 +511,18 @@ that section at once, and **Add a section**.
   own weight inside its section (step 3); off, the subsections in a section count equally. **Turning it off keeps the
   weights you typed**, and the toast says so (_The weights you typed are kept._). Turning **Use subsections** off turns
   it off too, quietly. A server that has not said draws nothing for it, not a switch and not a line.
-- **Add a section** opens a small dialog, not a name typed into the list, because a section made with only a
-  name counts towards nothing until somebody finds the setting that says otherwise. It asks for the **Name**
-  and **Counts towards**, and offers one button for each part of the score no section feeds yet (_Start from a
-  part of the score_), which fills the form and sends nothing. A refusal (a name too short, or the server's own
-  sentence) stays under the name with what was typed, and the dialog is a new form each time it opens.
-- **Counts towards** is on every section's card, in the open: it says which part of the score a section's
-  ratings feed, from the company's own parts (step 3); **Not scored** means its ratings are recorded and enter
-  no part. Weights belong to those parts, not to sections: two sections on one part are averaged together, and
-  a new section has no weight of its own.
+- **Add a section** opens a small dialog that asks for the **Name** and nothing else, and says where the rest
+  is decided: _It starts outside the score. Give it a weight under Parts of the score._ A refusal (a name too
+  short, or the server's own sentence) stays under the name with what was typed, and the dialog is a new form
+  each time it opens.
+- **A section's place in the score is not set here.** There is no **Counts towards** on a section any more: a
+  section's weight is set against the section itself, on the **Parts of the score** tab (step 3), under
+  Manager appraisal and Self appraisal. A new section starts with none, its card says _Not in the score_ until
+  it has one, and from then on the card says its share (_16% of the score_). A section made before the setting
+  was dropped keeps what it had; nothing about it changed.
+  On a person's score, in their history and in the period's report (**Parts of the score**), a section the
+  company made is listed **by its own name**, under Manager appraisal, beside the older parts (Core
+  competencies and the rest), with its figure and the weight it carried.
 - **Remove** asks first, and what it says matters: _Its competencies and their ratings stay, but with no
   section they count towards no part of the score until they are filed under one._ It is a delete, not an
   archive, so there is no restore: add the section again. Periods that have already started keep the
@@ -929,12 +931,10 @@ Open a subsection and it has two tabs, which are two views of one subsection and
   words), who is asked as **Manager**, **Employee** or **Both**, **Must be answered**, and no pencil,
   because there is nothing on it to edit.
 
-**Add a section** (a name and **Counts towards**: Core competencies, Behavioural competencies, Leadership, or
-_No part of the mark_) and, inside a section, **New subsection** with **Answered by** both stay open after
-each add, so several can be typed in a row. **Counts towards** is what ties a new section back to the score:
-a section with no mapping is recorded and never scored, weights belong to those three parts and not to
-sections, and two sections on one part are averaged together. Only somebody who can manage settings sees the
-controls, and not in demo mode, where the framework is fixed.
+**Add a section** (a name) and, inside a section, **New subsection** with **Answered by** both stay open after
+each add, so several can be typed in a row. What ties a new section back to the score is its **weight**, set on
+the **Parts of the score** tab in Settings: a section with none is recorded and never scored. Only somebody who
+can manage settings sees the controls, and not in demo mode, where the framework is fixed.
 
 Beside **Write the questions** there is also **Sections and subsections**, where a subsection is renamed,
 moved or archived. You never have to open either to run a period.
@@ -1288,11 +1288,16 @@ exited, tells them in the app, and the period can never be deleted again.
 > objectives part of their score is empty and the rest is reweighted around it.
 
 > 🛑 **Start can be refused, and the refusal stays where you can read it.** A weighted appraisal worked out from
-> its questions with nothing counting under it stops the period from starting, in the server's own sentence
-> (_Manager appraisal is 40% of the score and nothing counts towards it. Turn on Counts towards the score for a
-> question that sits under one of its sections, or work a subsection out from its overall rating, then start the
-> period._). The **Start the period?** question stays open with it in red under the words, and **Start it** can be
-> pressed again; closing the question drops it. Any other failure is the toast it always was.
+> its questions with nothing counting under it stops the period from starting, in the server's own sentence,
+> which names the way out that would work. Where no section under it has a weight, which is how every section
+> starts: _Manager appraisal is 40% of the score and nothing counts towards it. No section under it has a
+> weight yet. Give one a weight in Settings, under Appraisal scoring, then start the period._ Where a section
+> has a weight and nothing under it counts: _… Turn on Counts towards the score for a question that sits under
+> one of its sections, or work a subsection out from its overall rating, then start the period._ The same
+> sentence is under **How the score is made up** in **Get ready**, the list behind the chip beside **Start
+> period** (_2 of 4_), so it is read before Start is pressed, and **Start period** stays shut while it stands.
+> The **Start the period?** question stays open with it in red under the words, and **Start it** can be pressed
+> again; closing the question drops it. Any other failure is the toast it always was.
 
 > ⚠️ **Nothing here sends email.** People are told inside the app only. If your walkthrough audience
 > expects an email to arrive, say so before you press it.

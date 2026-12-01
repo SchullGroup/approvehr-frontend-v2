@@ -38,6 +38,16 @@ type Part = Pick<
   Partial<Pick<ApiComponentScore, "done">>;
 
 /**
+ * What the two notes below read of a part: its name, what it was set at, what it
+ * carried and whether it counted. A section listed by its own name beside the
+ * parts has all four and no `component`, so it is read the same way.
+ */
+type Weighed = Pick<
+  Part,
+  "label" | "included" | "weightBp" | "effectiveWeightBp"
+>;
+
+/**
  * The parts that gave up a weight: left out of this mark although the company
  * gave them one.
  *
@@ -45,7 +55,7 @@ type Part = Pick<
  * it did not move anybody else's, and naming it as the reason for a change it did
  * not cause would be wrong.
  */
-export function leftOutLabels(components: readonly Part[]): string[] {
+export function leftOutLabels(components: readonly Weighed[]): string[] {
   return components
     .filter((part) => !part.included && part.weightBp > 0)
     .map((part) => part.label);
@@ -83,7 +93,7 @@ export function leftOutNote(leftOut: readonly string[]): string | null {
  * Null where the part counts for what was set, which the badge beside it already
  * says, and for a part that is itself left out, whose reason is its own.
  */
-export function setAtNote(part: Part): string | null {
+export function setAtNote(part: Weighed): string | null {
   if (!part.included || part.effectiveWeightBp === part.weightBp) return null;
   return `Set at ${weightLabel(part.weightBp)} by the company.`;
 }

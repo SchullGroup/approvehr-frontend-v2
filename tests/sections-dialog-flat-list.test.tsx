@@ -267,8 +267,8 @@ describe("a section's menu", () => {
     show();
     await menu("Core competency");
     const items = screen.getAllByRole("menuitem").map((one) => one.textContent);
-    /* The first section cannot move up: the item is absent, not greyed. What it counts towards is on the card
-       itself now, so it is not a menu item any more (see section-counts-towards.test.tsx). */
+    /* The first section cannot move up: the item is absent, not greyed. There is no item for what it counts
+       towards: that setting is gone, and a section's weight is set under Parts of the score. */
     expect(items).toEqual(["Move down", "Remove"]);
   });
 

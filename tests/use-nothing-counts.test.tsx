@@ -135,6 +135,26 @@ describe("useNothingCounts", () => {
     await waitFor(() => expect(result.current.size).toBe(0));
   });
 
+  it("drops the answer it held when the next read fails: a read that did not answer draws nothing", async () => {
+    scoringPreview.mockResolvedValueOnce(preview({ core: SENTENCE }));
+    scoringPreview.mockRejectedValueOnce(
+      new ApiError(500, "internal", "Something went wrong."),
+    );
+    const { result, rerender } = renderHook(
+      ({ on }: { on: boolean }) =>
+        useNothingCounts("c1", true, [question("q1", on)]),
+      { initialProps: { on: false } },
+    );
+    await waitFor(() => expect(result.current.get("core")).toEqual([SENTENCE]));
+
+    /* The switch moves, so the preview is read again, and this time the read fails. What was held is
+       the answer to a question nobody is asking any more: keeping it would warn about a section that
+       may well count now. */
+    rerender({ on: true });
+    await waitFor(() => expect(scoringPreview).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.size).toBe(0));
+  });
+
   it("does not ask again for the same questions in another order", async () => {
     scoringPreview.mockResolvedValue(preview({ core: SENTENCE }));
     const { result, rerender } = renderHook(
