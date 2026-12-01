@@ -259,6 +259,14 @@ export type FeaturePatch = {
    * carries it as `keepStartingDepartmentWeights: boolean | null`.
    */
   keepStartingDepartmentWeights?: boolean;
+  /**
+   * Whether a sub-department that has no department weights of its own is scored on those of the
+   * department above it: on, the nearest one that has some (the company's if none does); off, the
+   * company's. Off for every company, and a boolean that is deliberately not a member of
+   * `FEATURE_KEYS`, for the reason `useSubsections` is not. The store carries it as
+   * `subDepartmentsFollowParent: boolean | null`.
+   */
+  subDepartmentsFollowParent?: boolean;
 } & {
   [K in FeatureKey]?: boolean;
 } & { headcountBand?: HeadcountBand };
@@ -362,6 +370,12 @@ export type ApiFeatures = {
    * deploy behind does not send it, and **absent is not off**, for the reason `useSubsections` gives.
    */
   keepStartingDepartmentWeights?: boolean;
+  /**
+   * Whether a sub-department with no department weights of its own is scored on those of the department
+   * above it. Off for every company. Optional because an API one deploy behind does not send it, and
+   * **absent is not off**, for the reason `useSubsections` gives.
+   */
+  subDepartmentsFollowParent?: boolean;
   /**
    * The weekly text message digest. Off by default.
    *

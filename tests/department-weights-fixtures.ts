@@ -45,6 +45,7 @@ export function follows(
     archived: false,
     people: 12,
     state: "COMPANY",
+    follows: null,
     sameAsCompany: null,
     differs: false,
     sentence: `${name} follows the company's weights.`,
@@ -74,6 +75,7 @@ export function owns(
     archived: false,
     people: 8,
     state: "OWN",
+    follows: null,
     sameAsCompany: false,
     differs: true,
     sentence: `${name} has weights of its own, which differ from the company's. They apply to ${name} only.`,
@@ -82,6 +84,40 @@ export function owns(
     unavailable: [],
     problems: [],
     updatedAt: "2026-12-01T09:00:00.000Z",
+    ...over,
+  };
+}
+
+/**
+ * A sub-department with no set of its own that follows the one above it (the company's switch is on):
+ * scored on `parent`'s weights, which by default differ from the company's.
+ */
+export function followsParent(
+  departmentId: string,
+  name: string,
+  parent: { id: string; name: string },
+  over: Partial<ApiDepartmentWeightsState> = {},
+  weights: Parameters<typeof wireStructure>[0] = {
+    weights: { RESULTS: 5000, MANAGER: 3000, SELF: 2000 },
+  },
+): ApiDepartmentWeightsState {
+  const wire = wireStructure(weights);
+  return {
+    departmentId,
+    name,
+    parentId: parent.id,
+    archived: false,
+    people: 5,
+    state: "PARENT",
+    follows: { departmentId: parent.id, name: parent.name },
+    sameAsCompany: null,
+    differs: true,
+    sentence: `${name} has no weights of its own, so it follows ${parent.name}'s: if ${parent.name}'s weights change, so do ${name}'s. Give ${name} weights of its own to stop that.`,
+    appraisals: wire.appraisals,
+    appraisalsTotalBp: wire.appraisalsTotalBp,
+    unavailable: [],
+    problems: [],
+    updatedAt: null,
     ...over,
   };
 }
@@ -102,6 +138,11 @@ export function viewOf(
       keepStartingDepartment: true,
       sentence:
         "A person who changes department during a period is scored with the weights of the department they were in when the period started. It is fixed for each period when the period starts.",
+    },
+    inheritance: {
+      followParent: false,
+      sentence:
+        "A sub-department that has no weights of its own is scored on the company's weights, whether or not the department it belongs to has some. It is fixed for each period when the period starts.",
     },
     comparability: null,
     ...over,

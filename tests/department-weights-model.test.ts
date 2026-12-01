@@ -8,6 +8,8 @@ import {
   departmentBody,
   departmentRows,
   departmentStructure,
+  followsParentReason,
+  keepFollowingLabel,
   peopleLabel,
   sectionKey,
   stateWords,
@@ -21,6 +23,7 @@ import {
   companyOf,
   DEPT_IDS,
   follows,
+  followsParent,
   NOT_ASKED,
   owns,
   SECTION_IDS,
@@ -83,6 +86,20 @@ describe("the list", () => {
 describe("what a state is called", () => {
   it("says Follows the company for a department with no set", () => {
     expect(stateWords(follows("a", "A"))).toEqual([STATE_FOLLOWS]);
+    expect(
+      stateWords(followsParent("c", "Sales West", { id: "s", name: "Sales" })),
+    ).toEqual(["Follows Sales", STATE_DIFFERS]);
+    /* Only said to differ where the server says so; and never the company where it follows a department. */
+    expect(
+      stateWords(
+        followsParent(
+          "c",
+          "Sales West",
+          { id: "s", name: "Sales" },
+          { differs: false },
+        ),
+      ),
+    ).toEqual(["Follows Sales"]);
   });
 
   it("says Own weights, and Differs from the company only where the server says it does", () => {
@@ -304,6 +321,54 @@ describe("the whole set that is sent", () => {
     );
     expect(core?.subsections.map((one) => one.competencyId)).toEqual([
       SUB_IDS.problem,
+    ]);
+  });
+});
+
+describe("a sub-department that follows the department above it", () => {
+  const sales = { id: DEPT_IDS.sales, name: "Sales" };
+
+  it("is scored on what it follows, as the editor holds it, read only until it is given a set", () => {
+    const state = followsParent(DEPT_IDS.support, "Support", sales);
+    const structure = departmentStructure({
+      state,
+      company: companyOf(),
+      useSubsections: true,
+      weightSubsections: false,
+      editing: false,
+    });
+    /* Results 50, not the company's 40: the weights it follows, not the company's. */
+    expect(
+      structure.appraisals.find((one) => one.appraisal === "RESULTS")?.weightBp,
+    ).toBe(5000);
+  });
+
+  it("says why its weights cannot be typed over, naming the department it follows", () => {
+    expect(followsParentReason("Support", "Sales")).toBe(
+      "These are Sales's weights, which Support follows. Give Support its own weights to change them for Support only.",
+    );
+  });
+
+  it("backs out of starting a set to the department it followed, and to the company for the others", () => {
+    expect(keepFollowingLabel(followsParent("c", "C", sales))).toBe(
+      "Keep following Sales",
+    );
+    expect(keepFollowingLabel(follows("c", "C"))).toBe(
+      "Keep following the company",
+    );
+    expect(keepFollowingLabel(owns("c", "C"))).toBe(
+      "Keep following the company",
+    );
+  });
+
+  it("is listed under its parent, as any sub-department is", () => {
+    const rows = departmentRows([
+      followsParent(DEPT_IDS.support, "Support", sales),
+      owns(DEPT_IDS.sales, "Sales"),
+    ]);
+    expect(rows.map((one) => [one.state.name, one.depth])).toEqual([
+      ["Sales", 0],
+      ["Support", 1],
     ]);
   });
 });
