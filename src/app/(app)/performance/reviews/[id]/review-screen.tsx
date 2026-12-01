@@ -1,5 +1,6 @@
 "use client";
 
+import { sentenceOf } from "@/lib/api/department-weights";
 import { useState } from "react";
 import { FileQuestion, LineChart } from "lucide-react";
 import {
@@ -663,6 +664,13 @@ function RatingParts({
           ...score.exceptions.map((issue) => issue.message),
         ]}
       />
+      {/* Present only where this score was worked out on a department's weights that differ from the
+          company's: the server's sentence, as it came, in plain words. Never a comparison of ours. */}
+      {sentenceOf(score.departmentWeights?.sentence) !== null && (
+        <p className="text-body-sm text-muted">
+          {score.departmentWeights?.sentence}
+        </p>
+      )}
       {/* A closer look at the parts above, display only: absent from a server
           that does not send sections, and it moves no part of the mark. */}
       <SectionScores sections={score.sections} />

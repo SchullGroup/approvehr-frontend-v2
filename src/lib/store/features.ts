@@ -149,6 +149,16 @@ type State = {
    */
   weightSubsections: boolean | null;
   /**
+   * What a person who changes department during a period is scored on, where departments have
+   * weights of their own: on, the weights of the department they started the period in; off, the
+   * weights of the department they are in now. **Three states, and null is not "off"**: `null` is
+   * "the server did not say" (an API one deploy behind, or demo mode, which has no department
+   * weights to carry), so no switch is offered for it. The owner decided it is on for every company.
+   *
+   * Not in `flags`: it hides no screen, and its switch is in Appraisal scoring, under Departments.
+   */
+  keepStartingDepartmentWeights: boolean | null;
+  /**
    * Whether the server said anything about the queries switch. **Absent is not off**: an API one
    * deploy behind, or demo mode, has no such setting, so `/settings/queries` offers no switch for
    * it. `flags.queries` is what the sidebar reads and is false in both cases.
@@ -299,6 +309,7 @@ const LOADING: State = {
   workAssists: null,
   useSubsections: null,
   weightSubsections: null,
+  keepStartingDepartmentWeights: null,
   queriesSaid: false,
   /* Hidden until the server answers: a row that appears late is better than
      one that vanishes under somebody's pointer. */
@@ -879,6 +890,10 @@ function fromApi(features: ApiFeatures): State {
     /* Absent from an API one deploy behind, and kept as null rather than read as off, for the same
        reason: that server has no such setting, so no switch is offered for it. */
     weightSubsections: features.weightSubsections ?? null,
+    /* Absent from an API one deploy behind, and kept as null rather than read as off, for the same
+       reason: that server has no department weights, so no switch is offered for it. */
+    keepStartingDepartmentWeights:
+      features.keepStartingDepartmentWeights ?? null,
     /* An API one deploy behind does not send it, and that API has no switch
        to have turned anybody off. */
     earlyPay: features.earlyPay ?? true,
@@ -963,6 +978,8 @@ function fromDemo(demo: DemoState): State {
     useSubsections: null,
     /* Subsections are not weighted in a browser either: there are none to weight. */
     weightSubsections: null,
+    /* No department has weights in a browser, so there is no rule to switch. */
+    keepStartingDepartmentWeights: null,
     /* No letters are kept in a browser, so no switch is offered for them. */
     queriesSaid: false,
     /* Nobody switches a demo company off. */
@@ -1139,6 +1156,7 @@ export function useFeatureSettings() {
     | "workAssists"
     | "useSubsections"
     | "weightSubsections"
+    | "keepStartingDepartmentWeights"
     | null
   >(null);
 
@@ -1155,7 +1173,8 @@ export function useFeatureSettings() {
         | "workInAnswers"
         | "workAssists"
         | "useSubsections"
-        | "weightSubsections",
+        | "weightSubsections"
+        | "keepStartingDepartmentWeights",
     ): Promise<FeatureFlags & { headcountBand: HeadcountBand }> => {
       setSaving(field);
       try {
@@ -1313,6 +1332,20 @@ export function useFeatureSettings() {
     setWeightSubsections: useCallback(
       (weightSubsections: boolean) =>
         save({ weightSubsections }, "weightSubsections"),
+      [save],
+    ),
+    /** See `State.keepStartingDepartmentWeights`. */
+    keepStartingDepartmentWeights: state.keepStartingDepartmentWeights,
+    /**
+     * Which department's weights a person who changes department during a period is scored on. It is
+     * fixed for each period when the period starts, so it moves no score in one that has started.
+     */
+    setKeepStartingDepartmentWeights: useCallback(
+      (keepStartingDepartmentWeights: boolean) =>
+        save(
+          { keepStartingDepartmentWeights },
+          "keepStartingDepartmentWeights",
+        ),
       [save],
     ),
     /** See `State.queriesSaid`. */

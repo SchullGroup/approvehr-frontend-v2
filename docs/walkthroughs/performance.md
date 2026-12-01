@@ -125,7 +125,7 @@ More screens exist but have no sidebar item, because you reach them from somethi
 | `/performance/periods/{id}/nine-box` | The calibration grid                                                                |
 | `/performance/periods/{id}/fairness` | How the scores compare across groups of people and across managers (step 25)        |
 | `/performance/history/{employeeId}`  | One person across every period                                                      |
-| `/performance/how-it-works`          | The product explaining itself, in its own words, starting with who is asked what    |
+| `/performance/how-it-works`          | The product explaining itself, in its own words, starting with how this company's score is made |
 
 ---
 
@@ -382,7 +382,7 @@ scored from it; the card under the list says what it does to a score and says **
 > weights and reads the same whether or not forms ask for an overall rating. Its info icon holds the API's
 > own sentence about what the part is read from.
 
-The fourth tab on that page, **Records**, is not about scoring and moves no score. It says how long **the
+The last tab on that page, **Records**, is not about scoring and moves no score. It says how long **the
 finished work behind a final rating** is kept. The review shows what a person finished in the cycle
 beside the rating, and that list is read as it stands, so a task reopened or deleted later changes what
 an old review shows. For a company that sets a period here, the list as it stood on the day a rating was
@@ -503,6 +503,17 @@ different from them.
 - **Who is asked** is **Employee**, **Manager** or **Both**, and a subsection can narrow its section's choice
   and never widen it: the choices it cannot take stay on screen, greyed, with the reason beside them (_Core
   competency is asked of the employee only._).
+- **Worked out from** is a two-way picker on every section, **Its questions** or **Its overall rating**, and it
+  is one value for the section whichever appraisal it is listed under: changing it under **Manager appraisal**
+  changes it under **Self appraisal** too. **Its overall rating** means the section's figure is one rating of
+  its own, on the company's five rating names, and nothing under it is scored: its subsections' pickers and
+  weights and the **Other questions** weight are greyed, and one line beside the section says why (_Its
+  questions are still asked and read, and are not scored._). Where the section's appraisal is itself worked out
+  from its overall rating, the section's own picker is greyed instead, with **Manager appraisal is worked out
+  from its overall rating, so what is under it is not scored.** beside it, because the higher level decides. A
+  section's own rating is given on the review form when a period asks it (step 6, _A section's overall rating
+  on the form_) or recorded under **Record a level** (step 22). A server that sends no choice for a section
+  draws no picker.
 - **Managers only** is a switch on a section, a subsection or a single question. It means only people who lead
   others are asked, and only they see it. It is separate from who is asked, and it is the flag, never the
   name: a section called Leadership is managers only because it was made so, and a section that has been
@@ -523,6 +534,58 @@ different from them.
 > only, and which departments it is asked of. It says nothing for a setting the server did not send. A
 > subsection is listed there only while subsections are used, and only where it says something its section
 > does not.
+
+#### 3c. _Optional_ — give a department weights of its own
+
+The third tab on that page, **Departments**, says which departments **follow the company's weights** and
+which have **weights of their own**. Nothing has to be touched: every department follows the company until
+somebody gives it a set, and a company with no department sets scores exactly as it did before. It is only
+about weights. **Who is asked**, and what each section is **worked out from**, stay the company's.
+
+|                |                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/settings/performance` → **Departments**                                                                                                                                                               |
+| **Who**        | HR / Owner (the permission to change company settings; everybody else can read it)                                                                                                                      |
+| **Click**      | **Open** beside a department, then **Give {department} its own weights**, change what you need, **Save**                                                                                                |
+| **You'll see** | A toast, _Weights saved for {department}_, and the department's line on the list saying **Own weights**, with the server's sentence under it                                                           |
+
+- **The list** shows each department with how many people are in it, **Follows the company** or **Own weights**
+  (and **Differs from the company** only where the server says its set does), and the server's own sentence
+  about it, as it came. A sub-department is listed under its parent and is **never drawn as inheriting**: the
+  sentence says each one follows the company unless it has weights of its own. An archived department is listed
+  only while it still holds a set, and says **Archived**. A set a later change to the company has made stale
+  says so on its line, in the server's words.
+- **Open** shows what the department is scored on, in the same editor as **Parts of the score**: the three
+  weights, the split inside Results, each section's weight under each appraisal that asks it, and its
+  subsections. **Worked out from** is shown and cannot be chosen here, because it is the company's. A section
+  or subsection the department is **never asked** is greyed with the server's sentence (_Quota is only asked of
+  Sales, so it cannot have a weight in Operations._), and while a set is written it has no box and is left out of
+  what is saved.
+- A department that **follows the company** shows the company's weights read only. **Give {department} its own
+  weights** starts a set from them, and **Save** opens once the server has checked it, **even with nothing
+  changed**: starting a set is the choice, and a set equal to the company's is allowed. The sentence then says
+  the two are the same today and that the department will not follow a later change. **Keep following the
+  company** goes back without saving.
+- A department **with weights of its own** is edited directly. **Save** stays shut until the server's own check
+  passes, and a refusal is the server's sentence beside the row it names, never a banner.
+  **Use the company's weights** asks first (_Use the company's weights for Operations?_), and says its own set is
+  removed and that a period that has already started keeps the weights it started with. It is the way back.
+- **Switching department during a period.** The card above the list holds the one switch, **Keep people on the
+  weights of the department they started the period in**. It is **on for every company**. Turning it **off** asks
+  first (_Score people on the department they are in now?_); turning it on is one press. The sentence under it is
+  the server's, and says which rule is in force. It is fixed for each period **when the period starts**, so
+  turning it over moves no score in one that has started. On a server that has not said, no switch is drawn.
+- **Where scores are less comparable.** Above the list, in plain words, is the server's sentence that scores will
+  be less comparable across departments, naming the ones whose weights differ. It is there only where some do.
+  Nothing on this tab compares or ranks departments.
+- Read only without the permission to change company settings, with the reason beside it (_Only people who
+  manage settings can change these._). There is no demo version: with no server the tab says the setting is
+  kept on the server.
+
+> ⚠️ **A period that has started never reads a department's live set.** The weights each department is scored
+> on, and where each person was, are fixed when the period starts. Saving, changing or removing a set afterwards
+> moves nothing in it. The sets of departments are checked at Start with the company's own, and a department
+> whose set cannot make a score refuses the Start by name.
 
 ### Phase B — once per period: build it, and leave it as a draft
 
@@ -559,41 +622,68 @@ The five collapsed sections, in the order you meet them:
 > ⚠️ **Careful.** The button reads "Start an appraisal period" but it only _creates_ one. Nothing is
 > sent and nobody is told. Starting it is a separate press, at step 16.
 
-**The weights for this one period.** A period follows the company's weights from step 3 until you change
-them on its own page.
+**Advanced settings for this one period.** A period follows the company's scoring settings (step 3, in
+Settings, **Appraisal scoring**) until you change something for it, and until it starts a change to the
+company's settings reaches every row you have not changed on the period. The popup says so once, above the
+rows: _Until this period starts, a change to the company setting reaches every row that has not been changed
+here._
 
-|                |                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Where**      | `/performance/periods/{id}`, on a draft: the card **How the score is made up**                                                                                                                                                                                                                                                                                                                                                                                               |
-| **Who**        | HR / Owner                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| **Click**      | Type a whole number from 0 to 100 into each part, then **Save the weights**. **Use the company defaults** puts the company's back                                                                                                                                                                                                                                                                                                                                            |
-| **You'll see** | **Using the company defaults.** becomes **Set for this period.** While the **Total** badge is red the card says **Give at least one part a weight above 0%.** **Save the weights** stays dead until something has changed, and while a weight is not a whole number from 0 to 100 or every part is at 0%. Under the pie it says **Take 10% off somewhere** or **10% still to give out** until the weights add up to 100%, and **Save the weights** stays dead until they do. |
+|                |                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`, the **Advanced settings** button at the top, beside **Start period**                                                                                                                                                                                                                                                                                                                       |
+| **Who**        | Anybody who can open the page can open it. It is read only unless you manage settings and the period is a draft                                                                                                                                                                                                                                                                                                         |
+| **Click**      | **Advanced settings**, then the **Settings** tab. Type over a weight or choose from a picker, then **Save**. **Discard changes** puts everything back. **Use the company setting** puts one setting back at once                                                                                                                                                                                                          |
+| **You'll see** | One row for every setting the server says a period can change, each headed in the server's words. A row reads **Company setting** until it is changed and **Changed for this period** after. While you have typed over it, it also reads **Not saved yet**. **Save** stays shut while nothing has changed, while a box is not a weight, and until the server's check of what is typed says it can be saved |
 
-The parts in that card sit under **Results**, **Manager appraisal** and **Self appraisal**, as in Settings.
-While the period is a draft the figure beside each heading is what is typed (_40% as typed_); once it has
-started it is the server's sum for the parts the period was fixed with, and an appraisal none of those
-parts is under is not drawn.
+What the rows are, in the order they come, each headed in the server's own words: **Weight subsections** (a
+switch that reads **Each subsection has its own weight**, with an info icon; to somebody who may not change it,
+it reads that sentence or **Subsections count equally.**), **The weights of Results, Manager appraisal and Self
+appraisal** (one box each, labelled **Results**, **Manager appraisal** and **Self appraisal**), **How Results is
+split between objectives and tasks done** (**Objectives** and **Tasks done**), **What Manager appraisal is worked
+out from** and **What Self appraisal is worked out from** (a picker: **Its questions** or **Its overall
+rating**), and **The weights of the sections under Manager appraisal** and **… under Self appraisal**. Each set
+ends with a line such as **Total 100% as typed**. Under **Inside each section**, a closed group that opens
+by itself when something in it is changed or the server has something to say about it: **What Core competency is
+worked out from** for each section (text for now: the server does not yet accept an overall rating for a section),
+**The weights inside Core competency under Manager appraisal** while subsections are weighted (with **Split
+evenly**, and an **Other questions** row), and **What Dependability is worked out from** for each subsection.
 
-Two things about it. Whole numbers only: the company defaults in Settings take two decimal places, but here
-a weight is a whole number from 0 to 100, and the weights add up to 100% here too. And an untouched
-card does nothing: the period keeps following the company's weights, and when it starts whatever the company
-holds at that moment is fixed onto it. From the moment it starts the card is read-only and reads **Fixed
-when this period started.** (a period from before this existed reads **This period follows the company's
-weights as they are today.**). The assistant's draft (step 5) shows the same card on its first page, under
-the description, and **Draft it** stays off while a weight you typed is not a whole number from 0 to 100 or
-every part is at 0%. **Manager appraisal** has a row of its own between Leadership and Self-assessment, with a
-line under the card saying that where no appraiser has sent an overall rating for somebody, its share is spread
-over the other parts. On the period's own page the API adds one sentence under the card, in its own words, about
-what weighting Manager appraisal does to this period's scores, and it reads **Saved now, not yet changed:** once
-you have typed over the saved weights.
+Weights that have to add up are one setting, so they are changed and saved as a whole set: changing one of the
+three appraisal weights sends all three, and the row reads **Changed for this period** as one. A row you have not
+touched is not sent, so it goes on following the company. The check runs when you stop typing, and **Save**
+opens only on its answer to what is on screen now. Every sentence about a rule is the server's, drawn as it came:
+a problem is beside the row it is about, in plain red words and never a banner; one about no row, and what
+pressing **Start** would say, are beside **Save**. A warning (an appraisal with a weight and nothing counting
+towards it) does not shut **Save**. After a **Save** the form keeps what you typed until the period has been read
+again, so the old figures are never shown for a moment.
 
-**Once the company has saved its own scoring structure** (Settings, **Appraisal scoring**, **Save**), a draft
-has no weights card of its own, and the assistant's first page has no weights section: from then on the server
-ignores a draft's own weights at Start, so the card would look saved and move no score. A period then starts on
-the company's structure. Until that first save (a company still on the structure converted from its old
-weights, or on a new company's own default) both are exactly as described above. A period that has started
-keeps showing the weights fixed onto it, whatever the company has done since, and where the server does not say
-where the structure came from the card stays.
+Closed, below the rows: **Set for the whole company** (who is asked, managers only and use subsections are
+company-wide, with the server's one sentence and each section's audience as text, never a control) and **What
+counts towards the score**, the server's account of the period's settings with its own warnings. **Close** asks
+first if you have changes you have not saved.
+
+The period's **Settings** tab no longer carries the seven-part weights card where the server has Advanced
+settings: it shows only the three appraisal weights as the period holds them, whose they are (**Company setting**
+or **Changed for this period**, only where the server says), and the same button. **Get ready** has a **How the
+score is made up** step that reads what the server would say at Start in its own words, and **Start period** stays
+shut while that sentence stands. The older card stays for a server that has no Advanced settings, for a started
+period on the old maths, and for a read that failed. The assistant's draft (step 5) still shows its own weights
+card on its first page.
+
+**Once the period has started** the popup opens read only with the server's reason (_"H1 2027" has started, so
+the settings it scores on are fixed. They were copied onto the period when it started._ and the rest of its
+sentence), the structure as it was frozen, and no **Save**. A row says **Changed for this period** if the record of
+the start says it was changed and says nothing about company or period where the record does not know. A period
+that started before the new structure existed has nothing to show and the popup says so in the server's
+sentence. Somebody who may not manage settings sees the same, with _Only people who manage settings can change a
+period's settings._ beside the rows.
+
+**The How it works tab** is the server's account of how the score is made for this period (a draft's own settings,
+or the structure frozen at Start), drawn word for word: a summary, each appraisal with what it is worked out from,
+each section and subsection with who is asked and what counts, what holds everywhere, and, for a period, what it
+changed from the company. A started period on the old maths shows the parts it was scored on, each with its share.
+The same account of the company's saved settings is the first block of **How appraisals work**
+(`/performance/how-it-works`), where it replaces the older **Who is asked what** block once the server has it.
 
 **Changing the name afterwards.** A name typed wrongly can be fixed at any stage, a running or published
 period as well as a draft.
@@ -811,6 +901,18 @@ controls, and not in demo mode, where the framework is fixed.
 
 Beside **Write the questions** there is also **Sections and subsections**, where a subsection is renamed,
 moved or archived. You never have to open either to run a period.
+
+**A section's overall rating on the form.** A section that is worked out from its overall rating (step 3b) is
+asked by the period, never by itself. On a draft period's **Questions** tab, below **Competencies**, an
+**Overall ratings** card lists each such section with the same four choices, **Off**, **Employee**, **Manager**
+and **Both**, and a **Save** that appears once one is chosen. A choice the section cannot take (a section for
+managers only is not asked of the employee) is not offered, and a section already asked stays on the list
+whatever it is worked out from now, so it can be taken off. The API's refusals (the period has started,
+somebody has answered it) come as a message in the server's own words and the control goes back to what is
+held. Once the period has started, or without the permission, the card lists the sections and who is asked as
+plain words. On the **Add questions** step the same row sits on its section's page with **Overall rating of
+the section** in its details and with no **Edit**, **Move up**, **Move down** or **Remove**: there is nothing
+on it to edit, and who is asked is changed from the card.
 
 #### 7. _Optional_ — let managers add their own questions
 
@@ -1184,6 +1286,13 @@ the module, so it is worth walking properly.
   by its id. Under the title of the first page, the server's own sentence says whose answer it is (_The
   questions marked as counting are scored from your own answers._, or, with several appraisers, how their
   answers are combined and what yours counts for). Nothing is said where the server sends nothing.
+- **A section's overall rating is a question called Overall rating.** Where the period asks one it is a rating
+  question on the company's five rating names under its section's heading, marked **Needed**, picked and sent
+  as a level like any other rating, and read back on the **Preview** and on the record as **Overall rating**
+  under the section's heading (where nothing above it names the section it reads _Behavioural competency,
+  overall rating_). It shows no figure for what it is worth. On a manager's form, once the person has sent
+  theirs, a muted line beside the control says _Their own answer: Exceeds Expectations_, and nothing is drawn
+  until then. It is never picked for the manager.
 - **How far could they go?** is the last question on a manager's form in a period that asks it. Pick one of three
   answers or press **1** (_Ready for a bigger role_), **2** (_Could grow in this role_) or **3** (_Happy where they
   are_). The first needs a reason of at least 10 characters, the box takes the cursor, and the page says _"Say why in
@@ -1398,6 +1507,20 @@ such as a managers-only one for somebody who leads nobody (_"Delegation" is only
 and Bola leads nobody._), the sentence appears under the **Competency** field, in the server's own words, and
 what was chosen stays; it goes the moment the person or the competency is changed.
 
+**A section worked out from its overall rating can be recorded here too.** It is listed under its own section's
+heading, named in full so that a closed list says whose it is (_Behavioural competency, overall rating_), and
+at the end of the flat list a company without subsections sees. It asks for a level on the five rating names and nothing else: there is no target
+for it, and **Appraisal period** and **Note** work as for any other. What is listed follows what the server says
+for the period you are recording in. An item worked out from its **questions** is not offered, because a
+rating recorded for it would count towards nothing; if none is left the dialog says so. An item the period
+already asks on its review form is listed, greyed, with _Answered on the review form_ after its name
+(_Behavioural competency, overall rating, Answered on the review form_), because that is the one place it is
+rated. A server that says nothing leaves the list as it was. The server's refusals
+(a managers-only section for somebody who leads nobody, the period closed, the review form asking it) appear
+under **Competency** in its own words and what was chosen stays: a conflict that is not a wait for the self
+review is shown as a refusal, never as a wait. The dialog is a new form each time it is opened. On **Your
+competencies** a section's recorded rating is listed under its section's name as **Overall rating**.
+
 A skill answered in words asks for nothing but the words. **Answer** is a box for up to 4,000 characters, and
 it is already filled with what is on record for that person, so recording again corrects the words instead of
 starting from nothing (choose somebody else and it shows theirs). A box that is blank or only spaces is
@@ -1591,6 +1714,12 @@ Beside the score, **Appraisers' overall rating** says whether it is in the score
 appraisal is scored from."_ where the part carries a weight, and _"For reference. It does not count towards the
 score."_ where it does not.
 
+Where this score was worked out on a department's own weights, which differ from the company's, one plain line
+under the parts says so, in the server's words (_Scored on the weights set for Sales, which differ from the
+company's._, or, for a person kept on the department they started the period in, _Scored on the weights of Sales,
+the department they were in when the period started, which differ from the company's._). It is not there for
+anybody else.
+
 Under the parts, **Score by section** shows the company's sections as a closer look at the same score,
 display only (it moves no part of it): a list headed **Recorded by the manager** (the levels, answers and
 picks recorded about the person under Competency ratings) and one headed **Answered by the employee** (their
@@ -1692,6 +1821,12 @@ else's review moves.
 >
 > The report also says where the weights came from: **Locked in** (fixed when the period started),
 > **This period's own** (a draft previewed on the weights set for it) or **Company's current**.
+>
+> Where some department's weights differ from the company's, one plain sentence at the top of **Scores** and
+> **Parts of the score** says so, in the server's words: scores are less comparable across the departments it
+> names. The **Scores** table on the period page says it above the table, and puts the same kind of sentence
+> behind a small mark beside the score of each person it applies to. It is not there where nothing differs, and
+> it is a sentence, not a ranking.
 
 #### 33. Read one person across every period
 
