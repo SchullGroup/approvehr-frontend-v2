@@ -30,6 +30,11 @@ import { COUNTS_LABEL } from "@/lib/performance/question-scoring";
 import { FormHeadings } from "@/components/performance/form-headings";
 import { headingOf, withHeadings } from "@/lib/performance/form-groups";
 import {
+  isSectionQuestion,
+  questionLabel,
+  sectionSelfAnswerWords,
+} from "@/lib/performance/section-answer";
+import {
   isSubsectionQuestion,
   questionKind,
   selfAnswerWords,
@@ -263,7 +268,9 @@ export function QuestionStep({
      sent it. Nothing at all otherwise: not "No answer", and never a zero. */
   const own = isSubsectionQuestion(question)
     ? selfAnswerWords(question, scale)
-    : null;
+    : isSectionQuestion(question)
+      ? sectionSelfAnswerWords(question, scale)
+      : null;
 
   /* Its section's name, and its subsection's after it where the company uses them: said above the
      question so a person knows what part of the form they are in. Nothing for a question that sits
@@ -297,7 +304,7 @@ export function QuestionStep({
           )}
         </>
       }
-      title={question.prompt}
+      title={questionLabel(question)}
     >
       <div className="flex flex-col gap-3">
         <SelfAnswerLine words={own} />
