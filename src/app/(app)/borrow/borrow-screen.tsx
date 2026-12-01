@@ -8,6 +8,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Checkbox,
   EmptyState,
   Field,
   Input,
@@ -33,24 +34,28 @@ import { CompanyLendingPanel } from "./company-lending-panel";
 import { RemittancesCard } from "./remittances-card";
 
 /**
- * Borrow: a loan from a lender, repaid from your payslip.
+ * Borrow: loans from lending partners, repaid from your payslip.
  *
- * The lender decides. This screen shows what you can ask for (eligibility and
- * the limit, with the reason when there is none), takes your consent, sends the
- * application, and shows an offer only with the figures the lender's offer
- * carries. Accepting an offer is a second, separate consent: the words you agree
- * to are shown and are the ones the server records.
+ * The page opens on the partners your company has made available. Each one shows its
+ * terms and what you agree to, before you give any details. Applying sends your
+ * application to that partner for an eligibility check, and the answer comes back
+ * here: an offer with its figures, or the reason it was not approved. The partner
+ * decides; the offer's own figures are the ones that apply, and accepting an offer is
+ * a separate step with its own consent.
  */
 
 const IN_NAIRA = (kobo: number) => nairaOf(kobo);
+const PENDING: ApiApplication["status"][] = [
+  "SUBMITTED",
+  "IN_REVIEW",
+  "WITH_LENDER",
+];
 
 export function BorrowScreen() {
-  const toast = useToast();
   const [data, setData] = useState<ApiMyLending | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [acceptedText, setAcceptedText] = useState<string | null>(null);
-
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -78,7 +83,7 @@ export function BorrowScreen() {
     <>
       <PageHeader
         title="Borrow"
-        description="Borrow from a lender and repay in instalments taken from your payslip."
+        description="Borrow from a partner and repay in instalments taken from your payslip."
       />
       <PageBody>
         <LoadState
@@ -101,43 +106,28 @@ export function BorrowScreen() {
                 <Callout tone="success" title="Loan accepted">
                   <p>{acceptedText}</p>
                   <p className="mt-2">
-                    The lender pays the money into your bank account. Repayments
-                    start on your payslip once it is paid out.
+                    The partner pays the money into your bank account.
+                    Repayments start on your payslip once it is paid out.
                   </p>
                 </Callout>
               ) : null}
 
-              {!data.consented ? (
-                <ConsentCard
-                  consentVersion={data.consentVersion}
-                  onDone={() => {
-                    toast.push({ tone: "success", title: "Consent saved" });
-                    void reload();
-                  }}
-                />
-              ) : null}
-
-              {data.consented ? (
-                <LendersCard
-                  lenders={data.lenders}
-                  applications={data.applications}
-                  onApplied={() => {
-                    toast.push({
-                      tone: "success",
-                      title: "Application sent to the lender",
-                    });
-                    void reload();
-                  }}
-                />
-              ) : null}
+              <PartnersCard
+                lenders={data.lenders}
+                applications={data.applications}
+                consented={data.consented}
+                consentVersion={data.consentVersion}
+                onChanged={reload}
+              />
 
               {data.applications.length > 0 ? (
                 <ApplicationsCard
                   applications={data.applications}
                   onAccepted={(text) => {
                     setAcceptedText(text);
-                    void reload();
+                    reload();
                   }}
+                  onRefresh={reload}
                 />
               ) : null}
 
@@ -153,167 +143,240 @@ export function BorrowScreen() {
   );
 }
 
-function ConsentCard({
-  consentVersion,
-  onDone,
-}: {
-  consentVersion: string;
-  onDone: () => void;
-}) {
-  const [bvn, setBvn] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  async function save() {
-    setProblem(null);
-    if (!/^\d{11}$/.test(bvn)) {
-      setProblem("Your BVN is eleven digits.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await lendingApi.consent(bvn, consentVersion);
-      setBvn("");
-      onDone();
-    } catch (caught) {
-      setProblem(
-        caught instanceof ApiError ? caught.message : "Could not save consent.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="Before you borrow"
-        description="The lender needs your BVN to check you. It is stored encrypted, and only the last four digits are ever shown again."
-      />
-      <CardBody>
-        <div className="flex flex-col gap-4">
-          <Field label="Your BVN" required error={problem ?? undefined}>
-            <Input
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={11}
-              value={bvn}
-              onChange={(event) =>
-                setBvn(event.target.value.replace(/\D/g, ""))
-              }
-            />
-          </Field>
-          <div>
-            <Button
-              variant="accent"
-              onClick={save}
-              loading={saving}
-              disabled={saving}
-            >
-              I agree, and save my BVN
-            </Button>
-          </div>
-        </div>
-      </CardBody>
-    </Card>
-  );
-}
-
-function LendersCard({
+function PartnersCard({
   lenders,
   applications,
-  onApplied,
+  consented,
+  consentVersion,
+  onChanged,
 }: {
   lenders: ApiLenderOption[];
   applications: ApiApplication[];
-  onApplied: () => void;
+  consented: boolean;
+  consentVersion: string;
+  onChanged: () => void;
 }) {
   if (lenders.length === 0) {
     return (
       <EmptyState
-        title="No lender is set up yet"
-        description="Your company has not chosen a lender yet."
+        title="No lending partner is open to you yet"
+        description="When your company makes a partner available, it appears here with its terms."
       />
     );
   }
-  const pending = applications.some((a) =>
-    ["SUBMITTED", "IN_REVIEW", "WITH_LENDER", "OFFERED"].includes(a.status),
+  const anyPending = applications.some(
+    (a) => PENDING.includes(a.status) || a.status === "OFFERED",
   );
 
   return (
     <Card>
       <CardHeader
         level={2}
-        title="Lenders"
-        description="You can ask one lender at a time. The lender decides, and may offer less than you ask."
+        title="Lending partners"
+        description="Read a partner's terms before you apply. You can apply to one at a time."
       />
       <CardBody>
-        <div className="flex flex-col gap-6">
+        <ul className="flex flex-col gap-6">
           {lenders.map((lender) => (
-            <LenderRow
+            <PartnerCard
               key={lender.lenderId}
               lender={lender}
-              disabled={pending}
-              onApplied={onApplied}
+              blocked={anyPending}
+              consented={consented}
+              consentVersion={consentVersion}
+              onChanged={onChanged}
             />
           ))}
-        </div>
+        </ul>
       </CardBody>
     </Card>
   );
 }
 
-function LenderRow({
+function PartnerCard({
   lender,
-  disabled,
-  onApplied,
+  blocked,
+  consented,
+  consentVersion,
+  onChanged,
 }: {
   lender: ApiLenderOption;
-  disabled: boolean;
-  onApplied: () => void;
+  blocked: boolean;
+  consented: boolean;
+  consentVersion: string;
+  onChanged: () => void;
 }) {
   const { terms, eligibility } = lender;
+  const [open, setOpen] = useState(false);
+
+  return (
+    <li className="flex flex-col gap-3 border-b border-[var(--border)] pb-6 last:border-b-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-semibold">{lender.name}</h3>
+        <Badge>{eligibility.eligible ? "You can apply" : "Not yet"}</Badge>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+        <div>
+          <dt className="text-[var(--muted)]">You can borrow</dt>
+          <dd>
+            {formatNaira(terms.minAmountKobo)} to{" "}
+            {formatNaira(terms.maxAmountKobo)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[var(--muted)]">Repay over</dt>
+          <dd>
+            {terms.minTermMonths} to {terms.maxTermMonths} months
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[var(--muted)]">Interest, at most</dt>
+          <dd>{(terms.maxMonthlyRateBp / 100).toFixed(2)}% a month</dd>
+        </div>
+        <div>
+          <dt className="text-[var(--muted)]">Loan fee, at most</dt>
+          <dd>{(terms.maxLoanFeeBp / 100).toFixed(2)}%</dd>
+        </div>
+      </dl>
+
+      <details className="text-sm">
+        <summary className="cursor-pointer">
+          Terms and what you agree to
+        </summary>
+        <div className="mt-2 flex flex-col gap-2 text-[var(--muted)]">
+          <p>
+            If you accept an offer from {lender.name}, you agree to repay the
+            amount and fee in monthly instalments. Each instalment is taken from
+            your payslip and sent to {lender.name}.
+          </p>
+          <p>
+            The figures on the offer are the ones that apply: the interest rate,
+            the yearly rate (APR), the fee and the schedule. The rates above are
+            the most {lender.name} may offer.
+          </p>
+          <p>
+            {lender.name} decides whether to lend and how much. It may offer
+            less than you ask.
+          </p>
+        </div>
+      </details>
+
+      {!eligibility.eligible ? (
+        <ul className="list-disc pl-5 text-sm text-[var(--muted)]">
+          {eligibility.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      {eligibility.eligible && !open ? (
+        <div>
+          <Button
+            variant="accent"
+            onClick={() => setOpen(true)}
+            disabled={blocked}
+          >
+            Apply with {lender.name}
+          </Button>
+          {blocked ? (
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              You have an application open. You can apply again once it is
+              decided.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {eligibility.eligible && open ? (
+        <ApplyForm
+          lender={lender}
+          consented={consented}
+          consentVersion={consentVersion}
+          onCancel={() => setOpen(false)}
+          onSent={() => {
+            setOpen(false);
+            onChanged();
+          }}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+function ApplyForm({
+  lender,
+  consented,
+  consentVersion,
+  onCancel,
+  onSent,
+}: {
+  lender: ApiLenderOption;
+  consented: boolean;
+  consentVersion: string;
+  onCancel: () => void;
+  onSent: () => void;
+}) {
+  const toast = useToast();
+  const { terms, eligibility } = lender;
+  const [agreed, setAgreed] = useState(false);
+  const [bvn, setBvn] = useState("");
   const [amount, setAmount] = useState("");
   const [term, setTerm] = useState(String(terms.minTermMonths));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  async function apply() {
+  async function send() {
     setProblem(null);
     const naira = Number(amount);
     const kobo = Math.round(naira * 100);
+    if (!agreed) {
+      setProblem(
+        `Read the terms and tick that you agree to send your details to ${lender.name}.`,
+      );
+      return;
+    }
     if (!Number.isFinite(naira) || naira <= 0) {
       setProblem("Enter the amount you want to borrow.");
       return;
     }
     if (kobo < terms.minAmountKobo || kobo > terms.maxAmountKobo) {
       setProblem(
-        `This lender lends between ${formatNaira(terms.minAmountKobo)} and ${formatNaira(terms.maxAmountKobo)}.`,
+        `${lender.name} lends between ${formatNaira(terms.minAmountKobo)} and ${formatNaira(terms.maxAmountKobo)}.`,
       );
       return;
     }
     if (kobo > eligibility.limit.limitKobo) {
       setProblem(
-        `Your limit with this lender is ${formatNaira(eligibility.limit.limitKobo)}.`,
+        `Your limit with ${lender.name} is ${formatNaira(eligibility.limit.limitKobo)}.`,
       );
+      return;
+    }
+    if (!consented && !/^\d{11}$/.test(bvn)) {
+      setProblem("Your BVN is eleven digits.");
       return;
     }
     setSaving(true);
     try {
+      if (!consented) {
+        await lendingApi.consent(bvn, consentVersion);
+      }
       await lendingApi.apply({
         lenderId: lender.lenderId,
         amountKobo: kobo,
         termMonths: Number(term),
         idempotencyKey: crypto.randomUUID(),
       });
-      setAmount("");
-      onApplied();
+      toast.push({
+        tone: "success",
+        title: `Sent to ${lender.name} for an eligibility check`,
+      });
+      onSent();
     } catch (caught) {
       setProblem(
         caught instanceof ApiError
           ? caught.message
-          : "Could not send the application.",
+          : "Could not send your application.",
       );
     } finally {
       setSaving(false);
@@ -321,81 +384,87 @@ function LenderRow({
   }
 
   return (
-    <section className="flex flex-col gap-3 border-b border-[var(--border)] pb-6 last:border-b-0 last:pb-0">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">{lender.name}</h3>
-        <Badge>{eligibility.eligible ? "You can apply" : "Not yet"}</Badge>
-      </div>
-      <p className="text-sm text-[var(--muted)]">
-        Lends {formatNaira(terms.minAmountKobo)} to{" "}
-        {formatNaira(terms.maxAmountKobo)} over {terms.minTermMonths} to{" "}
-        {terms.maxTermMonths} months, at up to{" "}
-        {(terms.maxMonthlyRateBp / 100).toFixed(2)}% a month.
+    <div className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--border)] p-4">
+      <p className="text-sm">
+        You can borrow up to{" "}
+        <Money amount={IN_NAIRA(eligibility.limit.limitKobo)} /> from{" "}
+        {lender.name}.
       </p>
-
-      {eligibility.eligible ? (
-        <>
-          <p className="text-sm">
-            You can borrow up to{" "}
-            <Money amount={IN_NAIRA(eligibility.limit.limitKobo)} />.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <Field label="Amount you want (₦)" error={problem ?? undefined}>
-              <Input
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-              />
-            </Field>
-            <Field label="Months to repay">
-              <select
-                className="h-10 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3"
-                value={term}
-                onChange={(event) => setTerm(event.target.value)}
-              >
-                {Array.from(
-                  { length: terms.maxTermMonths - terms.minTermMonths + 1 },
-                  (_, i) => terms.minTermMonths + i,
-                ).map((months) => (
-                  <option key={months} value={months}>
-                    {months}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Button
-              variant="accent"
-              onClick={apply}
-              loading={saving}
-              disabled={saving || disabled}
-            >
-              Ask for this loan
-            </Button>
-          </div>
-          {disabled ? (
-            <p className="text-sm text-[var(--muted)]">
-              You have an application open with a lender. You can apply again
-              once it is decided.
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <ul className="list-disc pl-5 text-sm text-[var(--muted)]">
-          {eligibility.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
-      )}
-    </section>
+      <Checkbox
+        label={`I have read these terms and agree to send my details to ${lender.name} for an eligibility check.`}
+        checked={agreed}
+        onChange={(event) => setAgreed(event.target.checked)}
+      />
+      {!consented ? (
+        <Field
+          label="Your BVN"
+          required
+          help="Stored encrypted. Only the last four digits are shown again."
+        >
+          <Input
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={11}
+            value={bvn}
+            onChange={(event) => setBvn(event.target.value.replace(/\D/g, ""))}
+          />
+        </Field>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr] sm:items-end">
+        <Field label="Amount you want (₦)">
+          <Input
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+        </Field>
+        <Field label="Months to repay">
+          <select
+            className="h-10 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3"
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+          >
+            {Array.from(
+              { length: terms.maxTermMonths - terms.minTermMonths + 1 },
+              (_, i) => terms.minTermMonths + i,
+            ).map((months) => (
+              <option key={months} value={months}>
+                {monthsText(months)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {problem ? (
+        <Callout tone="danger" title="Not sent">
+          {problem}
+        </Callout>
+      ) : null}
+      <div className="flex flex-wrap gap-3">
+        <Button
+          variant="accent"
+          onClick={send}
+          loading={saving}
+          disabled={saving}
+        >
+          Send to {lender.name}
+        </Button>
+        <Button variant="secondary" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }
 
 function ApplicationsCard({
   applications,
   onAccepted,
+  onRefresh,
 }: {
   applications: ApiApplication[];
   onAccepted: (text: string) => void;
+  onRefresh: () => void;
 }) {
   return (
     <Card>
@@ -407,6 +476,7 @@ function ApplicationsCard({
               key={application.id}
               application={application}
               onAccepted={onAccepted}
+              onRefresh={onRefresh}
             />
           ))}
         </div>
@@ -418,12 +488,15 @@ function ApplicationsCard({
 function ApplicationRow({
   application,
   onAccepted,
+  onRefresh,
 }: {
   application: ApiApplication;
   onAccepted: (text: string) => void;
+  onRefresh: () => void;
 }) {
   const toast = useToast();
   const [accepting, setAccepting] = useState<string | null>(null);
+  const waiting = PENDING.includes(application.status);
 
   async function accept(offer: ApiOffer) {
     setAccepting(offer.id);
@@ -453,10 +526,22 @@ function ApplicationRow({
         <Badge>{APPLICATION_LABELS[application.status]}</Badge>
       </div>
 
+      {waiting ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--muted)]">
+          <span>
+            Checking with {application.lender}. Its answer will show here when
+            it arrives.
+          </span>
+          <Button size="sm" variant="secondary" onClick={onRefresh}>
+            Check again
+          </Button>
+        </div>
+      ) : null}
+
       {application.status === "DECLINED" ? (
         <p className="text-sm text-[var(--muted)]">
           {application.declineReason ??
-            "The lender did not approve this application."}
+            `${application.lender} did not approve this application.`}
         </p>
       ) : null}
 
@@ -584,12 +669,12 @@ function LoansCard({ loans }: { loans: ApiLoan[] }) {
   );
 }
 
-function formatNaira(kobo: number): string {
-  return `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-}
-
 function monthsText(count: number): string {
   return count === 1 ? "1 month" : `${count} months`;
+}
+
+function formatNaira(kobo: number): string {
+  return `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
 function formatMonth(iso: string): string {

@@ -168,7 +168,10 @@ export type ApiLenderOpen = {
   name: string;
   lenderStatus: "SANDBOX" | "LIVE";
   terms: ApiLenderTerms;
+  /** The company has accepted this lender's agreement. */
   enrolled: boolean;
+  /** Switched on for staff to apply to. Only meaningful once `enrolled`. */
+  available: boolean;
 };
 
 export type ApiLendersOpen = {
@@ -246,6 +249,12 @@ export const lendingApi = {
   lenders: () => request<ApiLendersOpen>("/lending/lenders"),
 
   remittances: () => request<ApiRemittance[]>("/lending/remittances"),
+
+  setAvailability: (lenderId: string, available: boolean) =>
+    request<{ lenderId: string; available: boolean }>(
+      `/lending/enrolments/${lenderId}/availability`,
+      { method: "PATCH", body: { available } },
+    ),
 
   company: () => request<ApiCompanyLending>("/lending/policy"),
 
