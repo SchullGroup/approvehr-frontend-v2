@@ -152,6 +152,17 @@ describe("a card for each section", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("draws the rename pencil at the size the other small icon buttons use, not the icon's own 24px", () => {
+    /* An icon with no size class is drawn at the library's default, 24px, which filled the 32px button
+       and stood taller than the section's name beside it. */
+    show();
+    for (const name of ["Rename Core competency", "Rename Punctuality"]) {
+      const icon = screen.getByRole("button", { name }).querySelector("svg");
+      expect(icon, name).not.toBeNull();
+      expect(Array.from(icon!.classList), name).toContain("size-4");
+    }
+  });
+
   it("counts them above the list", () => {
     show();
     expect(screen.getByText("2 sections")).toBeInTheDocument();

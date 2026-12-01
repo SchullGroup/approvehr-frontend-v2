@@ -13,7 +13,11 @@ import type { ApiQuestion } from "@/lib/api/performance";
 
 const state = vi.hoisted(() => ({
   nothingCounts: new Map<string, string[]>(),
+  /** Whether each render asked for the server's preview: the hook's own `enabled`. */
+  asked: [] as boolean[],
   canManage: true,
+  stage: "DRAFT" as string,
+  loading: false,
   push: vi.fn(),
   replace: vi.fn(),
   questions: [] as unknown[],
@@ -36,10 +40,12 @@ vi.mock("@/lib/store/departments", () => ({
   useDepartments: () => ({ flat: [], loading: false, error: null }),
 }));
 vi.mock("@/lib/store/performance", () => ({
-  useAppraisals: () => ({ cycles: [{ id: "c1", name: "H2", stage: "DRAFT" }] }),
+  useAppraisals: () => ({
+    cycles: [{ id: "c1", name: "H2", stage: state.stage }],
+  }),
   useCycleQuestions: () => ({
     questions: state.questions,
-    loading: false,
+    loading: state.loading,
     error: null,
     reload: state.reload,
   }),
@@ -47,8 +53,10 @@ vi.mock("@/lib/store/performance", () => ({
   useNothingCounts: (
     _cycleId: string,
     enabled: boolean,
-  ): ReadonlyMap<string, readonly string[]> =>
-    enabled ? state.nothingCounts : new Map(),
+  ): ReadonlyMap<string, readonly string[]> => {
+    state.asked.push(enabled);
+    return enabled ? state.nothingCounts : new Map();
+  },
   useSections: () => ({
     loading: false,
     sections: [
@@ -107,7 +115,10 @@ const WRITTEN =
 
 beforeEach(() => {
   state.nothingCounts = new Map();
+  state.asked = [];
   state.canManage = true;
+  state.stage = "DRAFT";
+  state.loading = false;
   state.questions = [];
   state.addQuestion = vi.fn().mockResolvedValue({});
   state.updateQuestion = vi.fn().mockResolvedValue({});
@@ -558,9 +569,77 @@ describe("a section with a weight and nothing counting towards it", () => {
   it("says nothing to somebody who may not read the preview", async () => {
     const user = userEvent.setup();
     state.canManage = false;
+    /* A question on the page, so the permission is the only thing that withholds the sentence: a page
+       with none says nothing to anybody. */
+    state.questions = [written()];
     state.nothingCounts = new Map([["s-core", [SERVER]]]);
     render(<QuestionsWizard cycleId="c1" />);
     await toCorePage(user);
+    expect(screen.getByText("How did the work go?")).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(SERVER))).toBeNull();
     expect(screen.queryByText(new RegExp(WAY_OUT))).toBeNull();
+  });
+});
+
+describe("a question's row on a narrow screen", () => {
+  it("puts its controls under the words below sm, so four buttons do not squeeze the question into a third of the row", async () => {
+    /* Measured at 375px with a touch pointer: the four controls are 44px each and took about 200px of
+       the row's 311px, and the question was left a column some 90px wide. jsdom cannot lay a page out,
+       so what is held is the structure that fixes it: a column below `sm`, a row from `sm` up. */
+    const user = userEvent.setup();
+    state.questions = [
+      q({
+        id: "How well did they work with others?",
+        sectionId: "s-core",
+        kind: "RATING",
+        askedOf: ["SELF", "MANAGER"],
+      }),
+    ];
+    render(<QuestionsWizard cycleId="c1" />);
+    await toCorePage(user);
+    const row = screen
+      .getByText("How well did they work with others?")
+      .closest("li") as HTMLElement;
+    expect(Array.from(row.classList)).toEqual(
+      expect.arrayContaining(["flex-col", "sm:flex-row", "sm:justify-between"]),
+    );
+    expect(Array.from(row.classList)).not.toContain("justify-between");
+    const controls = within(row).getByRole("button", { name: "Edit" })
+      .parentElement as HTMLElement;
+    expect(Array.from(controls.classList)).toEqual(
+      expect.arrayContaining(["self-end", "sm:self-auto", "shrink-0"]),
+    );
+  });
+});
+
+describe("when the server's preview is asked for", () => {
+  /* The preview route is for people who manage settings, and what it says can only be acted on while a
+     question can still be switched on. Anywhere else it is a request whose answer nobody may read or use. */
+  const everyAsk = () => {
+    expect(state.asked.length).toBeGreaterThan(0);
+    return state.asked;
+  };
+
+  it("is asked for by somebody who may manage settings, on a draft whose questions are in", () => {
+    render(<QuestionsWizard cycleId="c1" />);
+    expect(everyAsk().every((enabled) => enabled)).toBe(true);
+  });
+
+  it("is not asked for by somebody who may not manage settings: the server would refuse them", () => {
+    state.canManage = false;
+    render(<QuestionsWizard cycleId="c1" />);
+    expect(everyAsk().some((enabled) => enabled)).toBe(false);
+  });
+
+  it("is not asked for once the period has started: nothing can be switched on any more", () => {
+    state.stage = "SELF";
+    render(<QuestionsWizard cycleId="c1" />);
+    expect(everyAsk().some((enabled) => enabled)).toBe(false);
+  });
+
+  it("is not asked for while the questions are still on their way: it would be read for an empty list", () => {
+    state.loading = true;
+    render(<QuestionsWizard cycleId="c1" />);
+    expect(everyAsk().some((enabled) => enabled)).toBe(false);
   });
 });

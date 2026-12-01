@@ -533,7 +533,7 @@ export function FrameworkEditor({
                         disabled={busy}
                         onClick={() => setRenamingSub(competency.id)}
                       >
-                        <Pencil aria-hidden="true" />
+                        <Pencil aria-hidden="true" className="size-4" />
                       </IconButton>
                       <RowActions
                         label={`More actions for ${competency.name}`}
@@ -748,7 +748,10 @@ export function FrameworkEditor({
                                   disabled={busy}
                                   onClick={() => setRenamingSection(section.id)}
                                 >
-                                  <Pencil aria-hidden="true" />
+                                  <Pencil
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
                                 </IconButton>
                               )}
                             </div>
