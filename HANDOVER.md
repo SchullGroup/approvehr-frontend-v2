@@ -15434,3 +15434,51 @@ In a browser, against a scratch API built from the backend branch and a producti
 **Not exercised:** the QA site, demo mode in a browser, Safari or a real device, the deliberate-break run (a driver of about forty
 breaks was written; it was killed twice before finishing and has no results), a period of several hundred people, the **Export**
 buttons against a server without #347 (they should refuse and make no file; reasoned, not run), and the whole vitest suite in one run.
+
+---
+
+# Challenges and Recommendations are ready-made written questions, and nothing else
+
+The owner's words, 2 December 2026: _"I need a way to introduce 'Challenges' and 'Recommendations'."_ Asked what that meant,
+the answer was **ready-made written questions HR can add to any section of a period, like the other questions**. So they are
+starting points on the Add questions page and not a new kind of question, a new section or a new field.
+
+## What it does
+
+On a **new** question, a row above the wording box says **Start from a ready-made question** with **Challenges** and
+**Recommendations**. Pressing one fills the box with its wording and sets **Answer type** to a written answer. It saves nothing,
+and it leaves the section, who answers and everything else exactly as the page had it; the cursor goes back to the wording box
+and the question is added with **Add question**. What is saved is an ordinary written question: it can be edited, moved and
+removed, and, being a written answer, it is read by people and never counts towards the score. **Nothing changed on the
+backend**: there is no marker on the question, so nothing for a server to know.
+
+| File | What |
+| ---- | ---- |
+| `lib/performance/ready-made-questions.ts` | The two questions (label, wording, always a written answer), `readyMadeWording` and `offersReadyMade`. Pure. |
+| `components/performance/ready-made-questions.tsx` | The row: a labelled group of two `type="button"` buttons, the chosen one `aria-pressed`. |
+| `periods/[id]/questions/questions-wizard.tsx` | One insertion above the Question field, a ref on its input and the handler. A new question only. |
+
+## Decisions not to undo
+
+- **The wording is a starting point and neutral about who answers.** _What challenges came up in this period, and how were they
+  handled?_ and _What would you recommend for the next period?_ were written here, not supplied. They are meant to be edited.
+- **Who answers is not set.** The first idea was Challenges for the employee and Recommendations for the manager. That is a
+  choice the owner can make in one click on the form, and guessing it would be a default somebody has to notice and undo.
+- **The row is drawn only while the box is empty or still holds one of the two wordings** (`offersReadyMade`). Once somebody has
+  typed their own words a press would replace them without a word, and a greyed button would be a control with no way to find
+  out why, so the row goes instead. It comes back if the box is emptied.
+- **It is not drawn when an existing question is changed**, because the Answer type of a saved question cannot change.
+- **A manager's closing note is already called "Your recommendations"** on the form. A question titled **Recommendations** on
+  the same form could read as a duplicate of it. If it does, rename this starter (for example **Recommendations for next
+  period**) before the closing note, which is a different field with a different job.
+
+## Verified
+
+`tests/ready-made-questions.test.ts` (10) and `tests/questions-wizard-ready-made.test.tsx` (14); with `questions-wizard-scoring` and
+`period-questions-wizard` that is 86 tests, all passing. The first run of the new component file had one failure, my own
+expectation of a field the form does not send for a written question (`options: []`), corrected.
+
+**Not exercised:** the deliberate-break run (a driver of 13 breaks was started and stopped before finishing because it was queued
+behind other test runs on the shared lock; the results are added to the pull request when it has run), a browser, demo mode, and
+the QA site. The same form is changed by two other branches in flight (manager wording, and comments with answers), so whichever
+merges second needs `dev` merged in and the insertion kept.

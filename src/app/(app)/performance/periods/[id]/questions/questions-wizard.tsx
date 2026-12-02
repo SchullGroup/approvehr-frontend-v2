@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import {
@@ -17,6 +17,7 @@ import { NoticeLine } from "@/components/portal/notice-line";
 import { NOTHING_COUNTS_WAY_OUT } from "@/lib/performance/nothing-counts";
 import { useCan } from "@/lib/permissions";
 import { DepartmentScope } from "@/components/performance/department-scope";
+import { ReadyMadeQuestions } from "@/components/performance/ready-made-questions";
 import {
   CountsField,
   QuestionChoices,
@@ -586,6 +587,7 @@ function QuestionForm({
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const counter = questionCounter(value.prompt);
+  const promptRef = useRef<HTMLInputElement>(null);
 
   /* What the chosen section and subsection allow, read on every render so changing either narrows the
      rest at once: a value that is no longer open falls back to what is. */
@@ -693,12 +695,25 @@ function QuestionForm({
           </Select>
         </Field>
       )}
+      {/* Ready-made written questions (Challenges, Recommendations): they only fill the box below and
+          set a written answer, so a new question only, and the cursor goes back to the words. */}
+      {!initial && (
+        <ReadyMadeQuestions
+          prompt={value.prompt}
+          onPick={(ready) => {
+            setValue({ ...value, prompt: ready.prompt, answer: ready.answer });
+            setProblem(null);
+            promptRef.current?.focus();
+          }}
+        />
+      )}
       <Field
         label="Question"
         {...(counter ? { help: counter } : {})}
         {...(problem ? { error: problem } : {})}
       >
         <Input
+          ref={promptRef}
           value={value.prompt}
           onChange={(event) =>
             setValue({ ...value, prompt: event.target.value })
