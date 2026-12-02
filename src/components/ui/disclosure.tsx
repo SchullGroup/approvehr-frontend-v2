@@ -54,6 +54,11 @@ export function Disclosure({
   dense = false,
   className,
   panelClassName,
+  aside,
+  below,
+  headerClassName,
+  buttonClassName,
+  chevron = "end",
   children,
 }: {
   /** What is inside. Name the thing, not the act of opening it. */
@@ -102,6 +107,18 @@ export function Disclosure({
   level?: 2 | 3 | 4;
   className?: string;
   panelClassName?: string;
+  /**
+   * Controls that sit beside the toggle in the header: a weight box, a picker. They are **never
+   * inside** the button (a control cannot live in a control), so they stay usable while closed.
+   */
+  aside?: React.ReactNode;
+  /** Under the header and above the panel, shown open or closed: what a closed section must not hide. */
+  below?: React.ReactNode;
+  /** Lays out the heading and `aside` together, e.g. as the columns of the rows inside. */
+  headerClassName?: string;
+  buttonClassName?: string;
+  /** Which side the chevron is on. `start` when `aside` takes the right edge. */
+  chevron?: "start" | "end";
   children: React.ReactNode;
 }) {
   const baseId = useId();
@@ -120,29 +137,35 @@ export function Disclosure({
   const panelId = `${baseId}-panel`;
   const line = open ? (openHint ?? hint) : hint;
 
-  return (
-    <div
+  const arrow = (
+    <ChevronDown
+      aria-hidden="true"
       className={cn(
-        "rounded-lg border border-line",
-        dense && "rounded-md",
-        className,
+        "mt-1 size-4 shrink-0 text-muted transition-transform duration-200",
+        chevron === "start" ? !open && "-rotate-90" : open && "rotate-180",
       )}
-    >
-      <Heading>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={toggle}
-          className={cn(
-            "flex w-full items-start justify-between gap-4 rounded-lg px-4 py-3.5 text-left transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
-            /* Matches `ExceptionRow`'s own `rounded-md p-3`. */
-            dense && "rounded-md p-3",
-          )}
-        >
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-center gap-2">
-              {/* Size follows the heading level, and `text-body` never set one.
+    />
+  );
+
+  const heading = (
+    <Heading>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={toggle}
+        className={cn(
+          "flex w-full items-start justify-between gap-4 rounded-lg px-4 py-3.5 text-left transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
+          /* Matches `ExceptionRow`'s own `rounded-md p-3`. */
+          dense && "rounded-md p-3",
+          chevron === "start" && "justify-start gap-3",
+          buttonClassName,
+        )}
+      >
+        {chevron === "start" && arrow}
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2">
+            {/* Size follows the heading level, and `text-body` never set one.
                   ---------------------------------------------------------------
                   This was `text-body font-medium`, and `text-body` is a
                   **colour** utility, not a size — `--color-body` and
@@ -160,54 +183,67 @@ export function Disclosure({
                   A level-2 disclosure heads a page section and earns the larger
                   size deliberately. A level-3 or level-4 one sits inside a card
                   among body text and has to match it. */}
-              <span
-                id={titleId}
-                className={cn(
-                  /**
-                   * A level-2 title is byte-identical to `CardHeader`'s
-                   * heading, deliberately: both head a section, and they sit
-                   * beside each other constantly — the payslip table is a Card
-                   * and the spreadsheet panel is a Disclosure, one above the
-                   * other on the Review step.
-                   *
-                   * It was `text-body-lg` (17px) against the Card's 16px. One
-                   * pixel, and visible as soon as you look at the two together,
-                   * which is what "the fonts are not uniform" means.
-                   *
-                   * **`text-body` here is the colour utility and carries no
-                   * size** — `--color-body` and `--text-body` collide on the
-                   * name and the colour wins, which `globals.css` records and
-                   * `verify-typescale` names in its failure message. So this
-                   * inherits 16px from `body`, exactly as `CardHeader` does.
-                   * That is a trap rather than a design, and the reason to
-                   * write it this way anyway is that copying the Card's own
-                   * class is the only construction that cannot drift from it.
-                   * `text-ink` after it wins the colour back.
-                   */
-                  level === 2
-                    ? "text-body-md font-semibold text-ink"
-                    : "text-body-sm font-medium text-ink",
-                )}
-              >
-                {title}
-              </span>
-              {meta}
+            <span
+              id={titleId}
+              className={cn(
+                /**
+                 * A level-2 title is byte-identical to `CardHeader`'s
+                 * heading, deliberately: both head a section, and they sit
+                 * beside each other constantly — the payslip table is a Card
+                 * and the spreadsheet panel is a Disclosure, one above the
+                 * other on the Review step.
+                 *
+                 * It was `text-body-lg` (17px) against the Card's 16px. One
+                 * pixel, and visible as soon as you look at the two together,
+                 * which is what "the fonts are not uniform" means.
+                 *
+                 * **`text-body` here is the colour utility and carries no
+                 * size** — `--color-body` and `--text-body` collide on the
+                 * name and the colour wins, which `globals.css` records and
+                 * `verify-typescale` names in its failure message. So this
+                 * inherits 16px from `body`, exactly as `CardHeader` does.
+                 * That is a trap rather than a design, and the reason to
+                 * write it this way anyway is that copying the Card's own
+                 * class is the only construction that cannot drift from it.
+                 * `text-ink` after it wins the colour back.
+                 */
+                level === 2
+                  ? "text-body-md font-semibold text-ink"
+                  : "text-body-sm font-medium text-ink",
+              )}
+            >
+              {title}
             </span>
-            {line && (
-              <span className="mt-1 block text-meta leading-relaxed text-muted">
-                {line}
-              </span>
-            )}
+            {meta}
           </span>
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "mt-1 size-4 shrink-0 text-muted transition-transform duration-200",
-              open && "rotate-180",
-            )}
-          />
-        </button>
-      </Heading>
+          {line && (
+            <span className="mt-1 block text-meta leading-relaxed text-muted">
+              {line}
+            </span>
+          )}
+        </span>
+        {chevron === "end" && arrow}
+      </button>
+    </Heading>
+  );
+
+  return (
+    <div
+      className={cn(
+        "rounded-lg border border-line",
+        dense && "rounded-md",
+        className,
+      )}
+    >
+      {aside === undefined ? (
+        heading
+      ) : (
+        <div className={headerClassName}>
+          {heading}
+          {aside}
+        </div>
+      )}
+      {below}
 
       {/* The element itself always exists, so `aria-controls` always resolves;
           what it holds is unmounted when closed unless `keepMounted` says

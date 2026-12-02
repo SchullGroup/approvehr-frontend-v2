@@ -749,6 +749,7 @@ function KeyBlock({
   ) => void;
   baseWeighted: boolean;
 }) {
+  const [chosen, setChosen] = useState<boolean | null>(null);
   const edited = kind !== null && keyTouched(kind, adv, structure);
   const rows = kind ? weightRowsOf(kind, structure) : [];
   /* A subsection set is drawn only while subsections are weighted, unless the period holds a change
@@ -766,49 +767,93 @@ function KeyBlock({
         ? SOURCE_COMPANY
         : null;
 
+  /* The blocks that are a list under an appraisal fold away; a single choice or switch, and the
+     three appraisal weights, are always in sight. */
+  const folds =
+    rows.length > 1 &&
+    (kind?.kind === "sections" ||
+      kind?.kind === "subsections" ||
+      kind?.kind === "resultsSplit");
+
+  const state = (
+    <>
+      {source && (
+        <Badge tone={info.source === "PERIOD" ? "accent" : "neutral"} size="sm">
+          {source}
+        </Badge>
+      )}
+      {edited && <span className="text-meta text-muted">{NOT_SAVED_YET}</span>}
+      {editable && info.source === "PERIOD" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          loading={resetting}
+          disabled={busy}
+          aria-label={`${RESET_LABEL}, ${info.label}`}
+          onClick={onReset}
+        >
+          <RotateCcw aria-hidden="true" className="size-3.5" />
+          {RESET_LABEL}
+        </Button>
+      )}
+    </>
+  );
+  const body = kind && (
+    <KeyBody
+      kind={kind}
+      rows={rows}
+      structure={structure}
+      adv={adv}
+      ctx={ctx}
+      chooseWeighted={chooseWeighted}
+      chooseSectionWorked={chooseSectionWorked}
+      baseWeighted={baseWeighted}
+    />
+  );
+
+  if (folds) {
+    /* A closed list never hides what is wrong. */
+    const wrong = rows.some(
+      (row) =>
+        ctx.byRow.has(rowKey(row.ref)) || ctx.badBoxes.has(rowKey(row.ref)),
+    );
+    return (
+      <li>
+        <Disclosure
+          level={4}
+          chevron="start"
+          region={false}
+          keepMounted
+          open={wrong || (chosen ?? true)}
+          onToggle={() => setChosen(!(wrong || (chosen ?? true)))}
+          title={
+            <span className="text-body-sm font-semibold">{info.label}</span>
+          }
+          aside={
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {state}
+            </div>
+          }
+          className="rounded-none border-0"
+          headerClassName="flex flex-wrap items-center justify-between gap-x-3 px-4 py-1.5"
+          buttonClassName="items-center px-0 py-1.5 hover:bg-transparent"
+          panelClassName="border-t-0 py-0 pb-3 pl-11 [&[hidden]]:hidden"
+        >
+          {body}
+        </Disclosure>
+      </li>
+    );
+  }
+
   return (
     <li className="flex flex-col gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h4 className="min-w-0 flex-1 basis-80 text-body-sm font-semibold text-ink">
           {info.label}
         </h4>
-        {source && (
-          <Badge
-            tone={info.source === "PERIOD" ? "accent" : "neutral"}
-            size="sm"
-          >
-            {source}
-          </Badge>
-        )}
-        {edited && (
-          <span className="text-meta text-muted">{NOT_SAVED_YET}</span>
-        )}
-        {editable && info.source === "PERIOD" && (
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={resetting}
-            disabled={busy}
-            aria-label={`${RESET_LABEL}, ${info.label}`}
-            onClick={onReset}
-          >
-            <RotateCcw aria-hidden="true" className="size-3.5" />
-            {RESET_LABEL}
-          </Button>
-        )}
+        {state}
       </div>
-      {kind && (
-        <KeyBody
-          kind={kind}
-          rows={rows}
-          structure={structure}
-          adv={adv}
-          ctx={ctx}
-          chooseWeighted={chooseWeighted}
-          chooseSectionWorked={chooseSectionWorked}
-          baseWeighted={baseWeighted}
-        />
-      )}
+      {body}
     </li>
   );
 }

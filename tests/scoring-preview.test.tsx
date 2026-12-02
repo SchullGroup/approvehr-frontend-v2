@@ -424,3 +424,72 @@ describe("what has no weight is not listed as if it counted", () => {
     expect(within(objectives).getByText("70%")).toBeInTheDocument();
   });
 });
+
+describe("each appraisal folds", () => {
+  const regionOf = (name: string) => screen.getByRole("region", { name });
+  const toggle = (name: string) =>
+    within(regionOf(name)).getByRole("button", { name });
+  const panelOf = (name: string) =>
+    document.getElementById(toggle(name).getAttribute("aria-controls") ?? "")!;
+
+  it("opens an appraisal that has something inside it, and a press folds it away and back", async () => {
+    const user = userEvent.setup();
+    render(<Subject />);
+    expect(toggle("Manager appraisal")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(panelOf("Manager appraisal").hidden).toBe(false);
+    await user.click(toggle("Manager appraisal"));
+    expect(toggle("Manager appraisal")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(panelOf("Manager appraisal").hidden).toBe(true);
+    /* Another appraisal is not touched. */
+    expect(toggle("Results")).toHaveAttribute("aria-expanded", "true");
+    await user.click(toggle("Manager appraisal"));
+    expect(panelOf("Manager appraisal").hidden).toBe(false);
+  });
+
+  it("keeps the server's warning in view when its appraisal is folded away", async () => {
+    const user = userEvent.setup();
+    hook.state = {
+      ...hook.state,
+      preview: preview({
+        appraisals: preview().appraisals.map((a) =>
+          a.appraisal === "MANAGER"
+            ? { ...a, counts: false, warning: WARNING }
+            : a,
+        ),
+      }),
+    };
+    render(<Subject />);
+    await user.click(toggle("Manager appraisal"));
+    expect(panelOf("Manager appraisal").hidden).toBe(true);
+    const warning = screen.getByText(WARNING);
+    expect(warning.closest("[hidden]")).toBeNull();
+    expect(regionOf("Manager appraisal").contains(warning)).toBe(true);
+  });
+
+  it("has no toggle on an appraisal weighted at nothing, which lists nothing under it", () => {
+    hook.state = {
+      ...hook.state,
+      preview: preview({
+        appraisals: preview().appraisals.map((a) =>
+          a.appraisal === "MANAGER" ? { ...a, weightBp: 0 } : a,
+        ),
+      }),
+    };
+    render(<Subject />);
+    expect(
+      within(regionOf("Manager appraisal")).queryByRole("button", {
+        name: "Manager appraisal",
+      }),
+    ).toBeNull();
+    expect(
+      within(regionOf("Manager appraisal")).queryByText("Core competencies"),
+    ).toBeNull();
+    expect(toggle("Results")).toHaveAttribute("aria-expanded", "true");
+  });
+});
