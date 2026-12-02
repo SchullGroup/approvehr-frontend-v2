@@ -1,5 +1,10 @@
 import type { ChoiceDraft } from "@/lib/performance/answer-kind";
 import { scoringOfNew } from "@/lib/performance/question-scoring";
+import {
+  commentChoiceBody,
+  kindOffersComments,
+  type CommentChoice,
+} from "@/lib/performance/answer-comments";
 import type {
   ApiCompetency,
   ApiQuestion,
@@ -163,6 +168,8 @@ export function createQuestionBody(input: {
   counts?: boolean;
   /** The choices of a pick question, with the scores typed beside them where it counts. */
   choices?: readonly ChoiceDraft[];
+  /** The question's own say on comments. Follow the period sends nothing at all. */
+  comments?: CommentChoice;
 }): CreateQuestionBody {
   return {
     prompt: input.prompt.trim(),
@@ -170,6 +177,13 @@ export function createQuestionBody(input: {
     askedOf: audienceOf(input.who),
     required: input.required,
     ...scoringOfNew(input.answer, input.counts === true, input.choices ?? []),
+    /* Only an override, and only for a kind that can take a comment: following the period is the server's
+       own default, so it is not restated, and a server that does not know the field is never sent one. */
+    ...(input.comments !== undefined &&
+    input.comments !== "follow" &&
+    kindOffersComments(input.answer)
+      ? { allowComment: commentChoiceBody(input.comments) }
+      : {}),
     ...(input.competencyId ? { competencyId: input.competencyId } : {}),
     /* With a subsection the section is the subsection's own and the API files it there; sent alone
        it is the section a general-in-a-section question sits in. Never `null` on a create: a general

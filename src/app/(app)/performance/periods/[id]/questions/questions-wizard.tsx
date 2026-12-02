@@ -21,6 +21,14 @@ import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
+import { CommentsField } from "@/components/performance/question-comments-field";
+import {
+  commentChoiceBody,
+  commentChoiceOf,
+  commentsOffer,
+  commentsTag,
+  type CommentChoice,
+} from "@/lib/performance/answer-comments";
 import { WizardLink, WizardShell } from "@/components/performance/wizard-shell";
 import { actionMessage } from "@/lib/use-action";
 import type {
@@ -224,6 +232,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
             showSubsections={showSubsections}
             hasDepartments={hasDepartments}
             known={known}
+            periodSays={period?.allowAnswerComments}
             reload={reload}
             onError={setFailed}
             onMoved={(key) => {
@@ -276,6 +285,7 @@ function PageStep({
   showSubsections,
   hasDepartments,
   known,
+  periodSays,
   reload,
   onError,
   onMoved,
@@ -293,6 +303,8 @@ function PageStep({
   showSubsections: boolean;
   hasDepartments: boolean;
   known: readonly DepartmentChoice[] | null;
+  /** The period's comment setting as the server says it, or undefined when it does not. */
+  periodSays: boolean | undefined;
   reload: () => void;
   onError: (message: string | null) => void;
   onMoved: (pageKey: string) => void;
@@ -338,6 +350,7 @@ function PageStep({
     showSubsections,
     hasDepartments,
     known,
+    periodSays,
   };
 
   return (
@@ -376,6 +389,7 @@ function PageStep({
                     question.required ? "Must be answered" : "Optional",
                     question.managersOnly === true ? "Managers only" : null,
                     question.countsTowardsScore === true ? COUNTS_LABEL : null,
+                    commentsTag(question, periodSays),
                     askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
                     question.answersSection === true
@@ -472,6 +486,10 @@ function PageStep({
                 counts: value.counts,
                 rows: editing.kind === "CHOICE" ? value.choices : null,
               }),
+              /* Only a change to its own say on comments. */
+              ...(value.comments !== commentChoiceOf(editing)
+                ? { allowComment: commentChoiceBody(value.comments) }
+                : {}),
             };
             await mutations.updateQuestion(editing.id, body);
             setEditing(null);
@@ -500,6 +518,7 @@ function PageStep({
                 departmentIds: value.departmentIds,
                 counts: value.counts,
                 choices: value.choices,
+                comments: value.comments,
               }),
             );
             setAdding(false);
@@ -539,6 +558,8 @@ type FormValue = {
   counts: boolean;
   /** The choices of a pick question, with a score beside each where it counts. */
   choices: ChoiceDraft[];
+  /** Its own say on comments with answers; follow the period unless it says otherwise. */
+  comments: CommentChoice;
 };
 
 function QuestionForm({
@@ -549,6 +570,7 @@ function QuestionForm({
   showSubsections,
   hasDepartments,
   known,
+  periodSays,
   initial,
   submitLabel,
   onCancel,
@@ -561,6 +583,8 @@ function QuestionForm({
   showSubsections: boolean;
   hasDepartments: boolean;
   known: readonly DepartmentChoice[] | null;
+  /** The period's comment setting as the server says it, or undefined when it does not. */
+  periodSays: boolean | undefined;
   initial?: ApiQuestion;
   submitLabel: string;
   onCancel: () => void;
@@ -581,6 +605,7 @@ function QuestionForm({
        effect where the switch is offered: a general question, or one answered in words, never counts. */
     counts: initial ? initial.countsTowardsScore === true : true,
     choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
+    comments: initial ? commentChoiceOf(initial) : "follow",
   });
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -622,6 +647,13 @@ function QuestionForm({
   const choiceProblems = isPick
     ? choiceRowProblems(value.choices, counting)
     : [];
+  /* Whether its own say on comments is drawn: a kind that takes one, and a server that says so. */
+  const commentsFor = commentsOffer({
+    kind,
+    periodSays,
+    questionSays: initial?.allowComment,
+    started: false,
+  });
 
   const submit = async () => {
     const wording = questionWordingProblem(value.prompt);
@@ -803,6 +835,13 @@ function QuestionForm({
         onChange={(event) =>
           setValue({ ...value, required: event.target.checked })
         }
+      />
+      {/* Last: a rarely used override of the period, below who answers and what is required. */}
+      <CommentsField
+        offer={commentsFor}
+        choice={value.comments}
+        periodSays={periodSays}
+        onChange={(comments) => setValue({ ...value, comments })}
       />
       <div className="flex gap-2">
         <Button
