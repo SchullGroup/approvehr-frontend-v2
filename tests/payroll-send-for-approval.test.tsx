@@ -129,6 +129,36 @@ describe("which step a run opens on", () => {
     expect(opensOnApprove({ ...base, canApprove: true })).toBe(false);
   });
 
+  it("keeps somebody who came to pick a month on the month picker", () => {
+    /* "Another month" names no month. With the current month approved it used
+       to open on that month's pay card, and the next month could not be started. */
+    expect(opensOnApprove({ ...base, approved: true, monthNamed: false })).toBe(
+      false,
+    );
+  });
+
+  it("still opens an approved month that a link named on Approve", () => {
+    expect(opensOnApprove({ ...base, approved: true, monthNamed: true })).toBe(
+      true,
+    );
+  });
+
+  it("still opens on Approve for somebody who only approves, named month or not", () => {
+    expect(
+      opensOnApprove({
+        ...base,
+        approved: true,
+        monthNamed: false,
+        canPrepare: false,
+        canApprove: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("tells the helper whether the link named a month", () => {
+    expect(wizard).toContain("monthNamed: periodParam !== null");
+  });
+
   it("leaves a link that names a step alone", () => {
     expect(
       opensOnApprove({ ...base, approved: true, stepRequested: true }),
