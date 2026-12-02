@@ -15367,3 +15367,70 @@ start) before saying a backend change is on QA.
 
 **Verified.** Tests: `section-pages` (4 new), `period-questions-wizard` (1), `questions-tab-subsections` (3, one rewritten), six
 files and 90 tests passing; five deliberate breaks, each caught.
+
+---
+
+# One person in one period, the people as a table, who appraised whom, and a ring of how the score is split
+
+The owner asked, after a period was finalised, where the company owner or HR can read the performance appraisals as a list or a
+table, and then for the gaps in what the period page showed. This is the web half; the backend half is `approvehr-backend`
+`feat/period-export-audit-20261202`, pull request #347 (its own note is `docs/backend/period-table-export-handover.md`). **Merge the backend first.**
+Only the **Export** buttons depend on it, and they fail closed: against a server without the route they show the server's refusal
+and make no file.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| `/performance/periods/[id]/people/[employeeId]` (`person-period-screen.tsx`, `lib/performance/person-period.ts`) | One person's appraisal in one period on one page: their forms, who wrote each, where each stands, the score and its parts, objectives and sign-off. The Scores table's names lead here (they led to the person's whole history before). |
+| The period's **People** tab (`period-people-table.tsx`, `lib/performance/period-table.ts`) | The same people as a table you can search, filter and sort, with **Export**. The cards stay; the table is a second layout of the same list. |
+| The report's **Appraisers** tab (`report/appraisers-tab.tsx`, `lib/performance/appraiser-table.ts`) | One row for each appraiser: how many people, how many forms sent, the average rating they gave, with search, sort and **Export**. |
+| Settings, **Sections**, the editor (`components/performance/section-share-chart.tsx`, `section-share.ts`) | A ring of how the score is split between sections, drawn beside the weights. |
+| The answer flow, a manager's form (`(focus)/.../answer/self-beside.tsx`, `lib/store/person-reviews.ts`) | The person's own answer beside the manager's control for each question asked of both, and a drawer with the whole self-appraisal. |
+| `lib/csv-safe.ts`, `lib/api/exports.ts` | `neutraliseCell` and `periodTableExported`. |
+
+## Decisions worth not undoing
+
+- **Absent is not zero (ADR 0003), in the table and the export.** A person with no score reads **Not recorded**, sorts last in either
+  direction and exports as an empty cell, never `0.0`. Server figures are never recomputed in the browser: the appraisers table only
+  takes plain means of figures the server sent, over reviews that were sent and over people who have a score, to one decimal, and a
+  mean over nothing is empty, not 0.
+- **The export is built in the browser from the rows on screen, and the server is told first.** `POST /exports/performance-period/exported`
+  carries the table name and the row count and nothing else; the web **fails closed** (makes no file) if that call is refused or the
+  route is missing, which is the order of every other download in the product. It records an intention, not a file: no names, no scores,
+  no filter.
+- **The people table sorts and filters the rows the server sent.** "Still to send" counts a waiting self review as owed; a dispute beats
+  an acknowledgement in the sign-off column; a search also matches the appraiser's name.
+- **A manager's self-answers are matched by question id, and a blank self answer draws nothing.** Not "No answer", which would read as a
+  gap somebody left. The manager's form carries the person's answer only for a directly rated subsection (`selfAnswer`); every other
+  question's answer is on the **self review**, so that is where it is read. The manager may read the self-appraisal for any of the
+  appraisers' forms they are on. A peer's feedback is counted, never named.
+- **`neutraliseCell` is a fourth local copy of the formula-injection rule** (`=`, `+`, `-`, `@`, tab, return at the start of a cell). The
+  other three are in `store/payments.ts` and the two hiring exports (the doc comment in `csv-safe.ts` names them). `csvCell` is not one of
+  them on purpose: it also writes the importers' own files, and changing a value on the way out of a file that is read back in would
+  corrupt it. Unifying the four is a change of its own and was not made here.
+- **The ring's source is an assumption.** The brief said "convert the analysis at the end of this page to a chart" from a screenshot that
+  had no such section; the split of the score between sections was taken to be what was meant. If the report's own tables were meant,
+  convert those instead.
+
+## Found, and not changed
+
+- `GET /setup/checklist` answers 403 to an account without `MANAGE_SETTINGS` on the current backend, and the web still asks for it on
+  every page (seen in a walk as Tunde; not confirmed against a second account).
+- `src/lib/page-index.generated.ts` was missing `/borrow` on `dev`; regenerating it with `npm run page-index` added it, so this change's
+  diff touches that file for a reason that is not its own.
+- `tests/sidebar-drilldown.test.tsx` has two failing cases on `dev` (it expects nine doors under Payroll and there are ten since
+  **Borrow**), and `tests/set-up-attendance.test.tsx` one (an earlier entry records it failing on `dev`). This change touches none
+  of those tests nor the sidebar, so they fail here for the same reason.
+
+## Verified
+
+`npm run check` exit 0 on this branch (the last of three whole runs; `dev` at `368700f7` was already in it), run with `APPROVEHR_BACKEND_DIR` at the backend branch so all four cross-repo gates (payroll, template, rating scale, signature wording) compared and did not print `skip`. ESLint 0 errors and 38 warnings, none in a file this change touches. One earlier whole run stopped at the format step on `period-people.tsx`. I could not reproduce it: Prettier on that file alone passed and so did two later whole-tree runs. I do not know what caused it.
+
+Tests: 14 new files, about 143 cases (`period-table-model`, `period-people-table`, `appraiser-table-model`, `appraisers-tab`, `report-appraisers-tab-wiring`, `person-period-model`, `person-period-screen`, `period-person-links`, `period-table-exported-api`, `section-share-slices`, `section-share-chart`, `sections-ring-wiring`, `self-beside-answer-flow`, `review-focus-self-review`). `vitest related` over the changed source: 406 files and 5,170 tests, 5,167 passed and 3 failed, in two files this change does not touch: `set-up-attendance` (one case) and `sidebar-drilldown` (two cases). I did not re-run either on plain `dev`; this entry's "Found, and not changed" explains the second, and an earlier entry records the first as failing on `dev`.
+
+In a browser, against a scratch API built from the backend branch and a production build of this one, signed in as the administrator and as two other seeded people: 37 checks, 35 passed, at desktop width and at 375px with touch. Seen: the People tab's cards and table, search, a department filter and its chip, sort announced to a screen reader (`aria-sort`), **Export** saving `h2-2026-appraisal-people.csv` with a header and one line for each of 9 people, a name leading to the person page and its four figures, the **Appraisers** tab with three rows, its drawer and its export, the **Sections** tab ending in the ring, no sideways scroll on any of those four at 375px, nothing under 14px on the table, an employee sent away from the period's company page, and the manager reading the person's answer beside their own, with Escape closing the drawer and not the form. The two checks that did not pass asked a rating question for the person's written words; it correctly shows their rating. Their written answer was read in the drawer, but I did not re-run those two checks. The console showed one 403 (`GET /setup/checklist` as Tunde, see above).
+
+**Not exercised:** the QA site, demo mode in a browser, Safari or a real device, the deliberate-break run (a driver of about forty
+breaks was written; it was killed twice before finishing and has no results), a period of several hundred people, the **Export**
+buttons against a server without #347 (they should refuse and make no file; reasoned, not run), and the whole vitest suite in one run.
