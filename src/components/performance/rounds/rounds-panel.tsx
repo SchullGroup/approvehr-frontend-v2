@@ -104,6 +104,10 @@ function RoundCard({
   const mayDecide =
     isHr && rounds.can !== null && rounds.openRoundId === round.id;
   const can = mayDecide ? rounds.can : null;
+  const decision =
+    round.decision !== null ? (
+      <Decision round={round} reader={reader} first={first} />
+    ) : null;
 
   return (
     <Card>
@@ -148,6 +152,9 @@ function RoundCard({
             </p>
           )}
 
+        {/* The manager reads what HR said to them first, and the response it is about after it. */}
+        {reader === "MANAGER" && decision}
+
         {round.response !== null && (
           <Block
             label={`${isHr ? `${first}'s` : "Their"} response${
@@ -163,9 +170,7 @@ function RoundCard({
           <RoundFileList roundId={round.id} files={round.files} />
         )}
 
-        {round.decision !== null && (
-          <Decision round={round} reader={reader} first={first} />
-        )}
+        {reader !== "MANAGER" && decision}
 
         {can !== null && (
           <Actions

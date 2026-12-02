@@ -498,6 +498,53 @@ describe("the review's author reads what HR forwarded to them", () => {
     expect(screen.queryByText("HR's note to you")).not.toBeInTheDocument();
   });
 
+  it("reads what HR said to them before the response it is about, and HR reads it after", () => {
+    const answered = managerRound({
+      response: {
+        comment: "What the person said.",
+        respondedAt: "2026-12-03T10:00:00.000Z",
+      },
+      decision: {
+        at: "2026-12-04T10:00:00.000Z",
+        byName: null,
+        managerSeesResponse: true,
+        note: "Please look again at the second half of the year.",
+      },
+    });
+    const { unmount } = mount(forManager(answered));
+    const note = screen.getByText(
+      "Please look again at the second half of the year.",
+    );
+    const said = screen.getByText("What the person said.");
+    expect(
+      note.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    unmount();
+    mount(
+      forRounds({
+        rounds: [
+          hrRound({
+            status: "FORWARDED",
+            statusLabel: "Forwarded to the manager",
+            open: false,
+            decision: {
+              at: "2026-12-04T10:00:00.000Z",
+              byName: "Hira Tester",
+              managerSeesResponse: true,
+              note: "Please look again.",
+            },
+          }),
+        ],
+        openRoundId: null,
+      }),
+    );
+    const hrSaid = screen.getByText("In my own words.");
+    const hrNote = screen.getByText("Please look again.");
+    expect(
+      hrSaid.compareDocumentPosition(hrNote) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("draws nothing for a list with no rounds in it", () => {
     const { container } = mount(forManager(managerRound()));
     expect(container).not.toBeEmptyDOMElement();

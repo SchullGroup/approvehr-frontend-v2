@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   review: null as unknown,
   rounds: null as unknown,
   permissions: new Set<string>(),
+  canFinalise: false,
+  roundsLoading: false,
   reloadRounds: vi.fn(),
   asked: [] as unknown[],
 }));
@@ -81,7 +83,7 @@ vi.mock("@/lib/store/performance", async (importOriginal) => ({
   }),
   useReviewFlag: () => ({ flag: null, claims: [] }),
   useSignOff: () => ({
-    canFinalise: false,
+    canFinalise: state.canFinalise,
     finaliseRefusal: "",
     acknowledge: vi.fn(),
     finalise: vi.fn(),
@@ -101,8 +103,8 @@ vi.mock("@/lib/store/review-rounds", () => ({
   useReviewRounds: (reviewId: string | null, enabled: boolean) => {
     state.asked.push({ reviewId, enabled });
     return {
-      rounds: enabled ? state.rounds : null,
-      loading: false,
+      rounds: enabled && !state.roundsLoading ? state.rounds : null,
+      loading: enabled && state.roundsLoading,
       error: null,
       reload: state.reloadRounds,
     };
@@ -206,6 +208,8 @@ beforeEach(() => {
   state.review = review();
   state.rounds = null;
   state.permissions = new Set(["MANAGE_SETTINGS"]);
+  state.canFinalise = false;
+  state.roundsLoading = false;
   state.asked = [];
 });
 afterEach(cleanup);
@@ -344,7 +348,8 @@ describe("what was sent", () => {
 
   it("is a tab named From HR for the author, with one next step saying HR returned it", async () => {
     state.permissions = new Set();
-    state.review = review({ mine: true });
+    /* HR forwarded it, so the review is unsent again: that is when HR's note is the next thing to read. */
+    state.review = review({ mine: true, submitted: false, submittedAt: null });
     state.rounds = {
       reviewId: "r-1",
       reader: "MANAGER",
@@ -404,5 +409,161 @@ describe("what was sent", () => {
     } satisfies ApiReviewRounds;
     mount();
     expect(tabs()).toEqual(["Rating"]);
+  });
+});
+
+const forwardedTo = (over: Partial<ApiRound> = {}) =>
+  ({
+    reviewId: "r-1",
+    reader: "MANAGER",
+    limit: null,
+    used: null,
+    openRoundId: null,
+    can: null,
+    sendBlockedBy: null,
+    rounds: [
+      round({
+        reviewId: null,
+        status: "FORWARDED",
+        statusLabel: "Returned to you by HR",
+        open: false,
+        sentAt: null,
+        sentByName: null,
+        note: null,
+        showRating: null,
+        holdScore: null,
+        response: null,
+        decision: {
+          at: "2026-12-04T10:00:00.000Z",
+          byName: null,
+          managerSeesResponse: false,
+          note: "Look again at the second half.",
+        },
+        ...over,
+      }),
+    ],
+  }) satisfies ApiReviewRounds;
+
+describe("making the rating final, under a round", () => {
+  const makeFinal = () =>
+    screen.queryByRole("button", { name: "Make it final" });
+
+  it("is offered to HR when no round is open", () => {
+    state.canFinalise = true;
+    state.rounds = forHr();
+    mount();
+    expect(makeFinal()).toBeInTheDocument();
+  });
+
+  it("is not offered to HR while a round is back with HR: the server would refuse it", () => {
+    state.canFinalise = true;
+    state.rounds = forHr({
+      used: 1,
+      openRoundId: "round-1",
+      can: { send: false, sendAgain: true, forward: true, close: true },
+      rounds: [round()],
+    });
+    mount();
+    expect(makeFinal()).not.toBeInTheDocument();
+    /* The one next step is the response, and it is the only one. */
+    expect(screen.getByText("Femi has responded")).toBeInTheDocument();
+    expect(screen.queryByText("Ready to make final")).not.toBeInTheDocument();
+  });
+
+  it("is not offered to HR while a round is with the person, and says why, with a way to the request", async () => {
+    state.canFinalise = true;
+    state.rounds = forHr({
+      used: 1,
+      openRoundId: "round-1",
+      can: { send: false, sendAgain: false, forward: false, close: true },
+      rounds: [
+        round({
+          status: "WITH_EMPLOYEE",
+          statusLabel: "With the employee",
+          response: null,
+        }),
+      ],
+    });
+    mount();
+    expect(makeFinal()).not.toBeInTheDocument();
+    expect(screen.getByText("Waiting for Femi")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The rating can be made final once you close the request.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "See the request" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Round 1" }),
+    ).toBeInTheDocument();
+  });
+
+  it("is offered again to HR once the round is decided", () => {
+    state.canFinalise = true;
+    state.rounds = forHr({
+      used: 1,
+      openRoundId: null,
+      can: { send: true, sendAgain: false, forward: false, close: false },
+      rounds: [round({ status: "CLOSED", statusLabel: "Closed", open: false })],
+    });
+    mount();
+    expect(makeFinal()).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for Femi")).not.toBeInTheDocument();
+  });
+
+  it("is not offered to HR until the rounds have been read: it would be drawn and then taken away", () => {
+    state.canFinalise = true;
+    state.roundsLoading = true;
+    state.rounds = forHr();
+    mount();
+    expect(makeFinal()).not.toBeInTheDocument();
+  });
+
+  it("is still offered to the manager who wrote it, who is not told of a round", () => {
+    state.permissions = new Set();
+    state.canFinalise = true;
+    state.review = review({ mine: true });
+    state.rounds = {
+      reviewId: "r-1",
+      reader: "MANAGER",
+      limit: null,
+      used: null,
+      openRoundId: null,
+      can: null,
+      sendBlockedBy: null,
+      rounds: [],
+    } satisfies ApiReviewRounds;
+    mount();
+    expect(makeFinal()).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for/)).not.toBeInTheDocument();
+  });
+});
+
+describe("what the manager is told first", () => {
+  it("is that HR returned the review, before it says it is not sent: that is why it is not", () => {
+    state.permissions = new Set();
+    state.review = review({ mine: true, submitted: false, submittedAt: null });
+    state.rounds = forwardedTo();
+    mount();
+    const returned = screen.getByText("HR returned this review to you");
+    const unsent = screen.getByText("Not sent yet");
+    expect(
+      returned.compareDocumentPosition(unsent) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("is nothing about HR once they have sent the review again", () => {
+    state.permissions = new Set();
+    state.review = review({ mine: true });
+    state.rounds = forwardedTo();
+    mount();
+    expect(
+      screen.queryByText("HR returned this review to you"),
+    ).not.toBeInTheDocument();
+    /* The tab is still there, as a record of what HR said. */
+    expect(tabs()).toEqual(["Rating", "From HR"]);
   });
 });

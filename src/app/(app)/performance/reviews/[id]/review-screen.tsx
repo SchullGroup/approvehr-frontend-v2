@@ -259,6 +259,12 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
     }
   };
 
+  /* HR knows there is a round open, and the server will not make the rating final under it, so the
+     button is not offered: a control whose only outcome is a refusal is not drawn. The manager who
+     wrote the review is not told of a round, so for them it stays, and the refusal is neutral. */
+  const roundOpenForHr =
+    rounds.rounds?.reader === "HR" && rounds.rounds.openRoundId !== null;
+
   const mayFinalise =
     review.kind === "MANAGER" &&
     review.submitted &&
@@ -476,12 +482,35 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
               </Button>
             </div>
           )}
+          {/* Only while the review is unsent: once the manager has sent it again, HR's note is history. */}
+          {rounds.rounds?.reader === "MANAGER" &&
+            rounds.rounds.rounds.length > 0 &&
+            filling && (
+              <NextStep
+                title="HR returned this review to you"
+                detail="Read HR's note, then appraise again."
+                action={{
+                  label: "Read HR's note",
+                  onClick: () => setChosen("rounds"),
+                }}
+              />
+            )}
           {filling && (
             <NextStep
               title="Not sent yet"
               action={{
                 label: "Fill it in",
                 href: `/performance/reviews/${review.id}/answer`,
+              }}
+            />
+          )}
+          {roundOpenForHr && rounds.rounds?.can?.forward !== true && (
+            <NextStep
+              title={`Waiting for ${review.subjectName.split(" ")[0] ?? review.subjectName}`}
+              detail="The rating can be made final once you close the request."
+              action={{
+                label: "See the request",
+                onClick: () => setChosen("rounds"),
               }}
             />
           )}
@@ -496,26 +525,18 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
                 }}
               />
             )}
-          {rounds.rounds?.reader === "MANAGER" &&
-            rounds.rounds.rounds.length > 0 && (
+          {mayFinalise &&
+            signOff.canFinalise &&
+            !roundOpenForHr &&
+            !rounds.loading && (
               <NextStep
-                title="HR returned this review to you"
-                detail="Read HR's note, then appraise again."
+                title="Ready to make final"
                 action={{
-                  label: "Read HR's note",
-                  onClick: () => setChosen("rounds"),
+                  label: "Make it final",
+                  onClick: () => setFinalising(true),
                 }}
               />
             )}
-          {mayFinalise && signOff.canFinalise && (
-            <NextStep
-              title="Ready to make final"
-              action={{
-                label: "Make it final",
-                onClick: () => setFinalising(true),
-              }}
-            />
-          )}
 
           {tabs.length > 1 ? (
             <Tabs items={tabs} value={active} onChange={setChosen}>
