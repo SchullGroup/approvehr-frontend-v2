@@ -18,6 +18,10 @@ import { NOTHING_COUNTS_WAY_OUT } from "@/lib/performance/nothing-counts";
 import { useCan } from "@/lib/permissions";
 import { DepartmentScope } from "@/components/performance/department-scope";
 import {
+  ManagerWordingField,
+  ManagerWordingLine,
+} from "@/components/performance/manager-wording-field";
+import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
@@ -27,6 +31,7 @@ import type {
   ApiCompetency,
   ApiQuestion,
   ApiSection,
+  CreateQuestionBody,
   UpdateQuestionBody,
 } from "@/lib/api/performance";
 import {
@@ -44,6 +49,17 @@ import {
   questionCounter,
   questionWordingProblem,
 } from "@/lib/performance/question-limits";
+import {
+  EMPLOYEE_WORDING_LABEL,
+  MANAGER_WORDING_NOT_SAVED,
+  keepsWording,
+  managerPromptOfNew,
+  managerPromptPatch,
+  managerWordingProblem,
+  savedManagerWording,
+  wordingNotKept,
+  wordingOffered,
+} from "@/lib/performance/manager-wording";
 import type { ChoiceDraft } from "@/lib/performance/answer-kind";
 import {
   COUNTS_LABEL,
@@ -338,6 +354,8 @@ function PageStep({
     showSubsections,
     hasDepartments,
     known,
+    /* Whether this server keeps a second wording at all: read from the questions it sent. */
+    keepsWording: keepsWording(all),
   };
 
   return (
@@ -369,6 +387,7 @@ function PageStep({
                 <p className="break-words text-body-sm text-ink">
                   {question.prompt}
                 </p>
+                <ManagerWordingLine question={question} />
                 <p className="mt-0.5 text-meta text-muted">
                   {[
                     ANSWER_LABEL[answerOf(question.kind)],
@@ -446,10 +465,19 @@ function PageStep({
           onCancel={() => setEditing(null)}
           onSubmit={async (value) => {
             const original = page.key;
+            onError(null);
             const body: UpdateQuestionBody = {
               prompt: value.prompt.trim(),
               required: value.required,
               askedOf: audienceOf(value.who),
+              /* The second wording, only when it moved: a new one, a changed one, or `null` to take a saved
+                 one off (the switch is off, or who answers no longer has two sides). */
+              ...managerPromptPatch({
+                offered: true,
+                on: value.managerWording,
+                text: value.managerPrompt,
+                saved: savedManagerWording(editing),
+              }),
               /* Only what changed, so a server that does not know a field is never sent one. */
               ...(value.sectionKey !== original
                 ? {
@@ -473,9 +501,12 @@ function PageStep({
                 rows: editing.kind === "CHOICE" ? value.choices : null,
               }),
             };
-            await mutations.updateQuestion(editing.id, body);
+            const reply = await mutations.updateQuestion(editing.id, body);
             setEditing(null);
             reload();
+            /* An older server drops a field it does not know and still answers: say so, never claim it
+               was kept. */
+            if (wordingNotKept(body, reply)) onError(MANAGER_WORDING_NOT_SAVED);
             if (value.sectionKey !== original) onMoved(value.sectionKey);
           }}
         />
@@ -486,9 +517,9 @@ function PageStep({
           submitLabel="Add question"
           onCancel={() => setAdding(false)}
           onSubmit={async (value) => {
-            await mutations.addQuestion(
-              cycleId,
-              createQuestionBody({
+            onError(null);
+            const body: CreateQuestionBody = {
+              ...createQuestionBody({
                 prompt: value.prompt,
                 answer: value.answer,
                 who: value.who,
@@ -501,9 +532,17 @@ function PageStep({
                 counts: value.counts,
                 choices: value.choices,
               }),
-            );
+              /* A second wording for the manager, only when one is typed. */
+              ...managerPromptOfNew({
+                offered: true,
+                on: value.managerWording,
+                text: value.managerPrompt,
+              }),
+            };
+            const reply = await mutations.addQuestion(cycleId, body);
             setAdding(false);
             reload();
+            if (wordingNotKept(body, reply)) onError(MANAGER_WORDING_NOT_SAVED);
             if (value.sectionKey !== page.key) onMoved(value.sectionKey);
           }}
         />
@@ -539,6 +578,10 @@ type FormValue = {
   counts: boolean;
   /** The choices of a pick question, with a score beside each where it counts. */
   choices: ChoiceDraft[];
+  /** A second wording for the manager is in use. Already false where it is not offered. */
+  managerWording: boolean;
+  /** The manager's wording as typed, kept while the switch is off so flipping it back loses nothing. */
+  managerPrompt: string;
 };
 
 function QuestionForm({
@@ -549,6 +592,7 @@ function QuestionForm({
   showSubsections,
   hasDepartments,
   known,
+  keepsWording: serverKeepsWording,
   initial,
   submitLabel,
   onCancel,
@@ -561,6 +605,8 @@ function QuestionForm({
   showSubsections: boolean;
   hasDepartments: boolean;
   known: readonly DepartmentChoice[] | null;
+  /** The server has a place to keep a second wording: see `keepsWording`. */
+  keepsWording: boolean;
   initial?: ApiQuestion;
   submitLabel: string;
   onCancel: () => void;
@@ -581,8 +627,11 @@ function QuestionForm({
        effect where the switch is offered: a general question, or one answered in words, never counts. */
     counts: initial ? initial.countsTowardsScore === true : true,
     choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
+    managerWording: savedManagerWording(initial) !== null,
+    managerPrompt: savedManagerWording(initial) ?? "",
   });
   const [tried, setTried] = useState(false);
+  const [wordingTried, setWordingTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const counter = questionCounter(value.prompt);
@@ -599,6 +648,17 @@ function QuestionForm({
     subsectionsHere.find((one) => one.id === value.competencyId) ?? null;
   const whoChoices = whoChoicesFor(section, subsection);
   const who = whoWithin(value.who, whoChoices);
+  /* A second wording is for a question asked of the manager and of somebody else, which here is
+     "Both". Changing who answers so it no longer has two sides hides the box, and a saved wording is
+     then taken off in the same save. */
+  const wordingOn =
+    serverKeepsWording &&
+    wordingOffered(audienceOf(who), initial?.source ?? "HR");
+  const useWording = wordingOn && value.managerWording;
+  const wordingProblem =
+    useWording && wordingTried
+      ? managerWordingProblem(value.managerPrompt)
+      : null;
   const forced = managersOnlyFromParents(section, subsection);
   const managersOnly = forced || value.managersOnly;
   /* A question can be asked of the departments its subsection (else its section) is, and of fewer. */
@@ -626,6 +686,10 @@ function QuestionForm({
   const submit = async () => {
     const wording = questionWordingProblem(value.prompt);
     if (wording) return setProblem(wording);
+    if (useWording && managerWordingProblem(value.managerPrompt)) {
+      setWordingTried(true);
+      return;
+    }
     if (choiceProblems.length > 0) {
       setTried(true);
       return;
@@ -639,6 +703,7 @@ function QuestionForm({
         managersOnly,
         counts: counting,
         competencyId: subsection ? subsection.id : "",
+        managerWording: useWording,
       });
     } catch (caught) {
       setProblem(actionMessage(caught, "the question"));
@@ -694,7 +759,7 @@ function QuestionForm({
         </Field>
       )}
       <Field
-        label="Question"
+        label={useWording ? EMPLOYEE_WORDING_LABEL : "Question"}
         {...(counter ? { help: counter } : {})}
         {...(problem ? { error: problem } : {})}
       >
@@ -758,6 +823,17 @@ function QuestionForm({
           ))}
         </Select>
       </Field>
+      {wordingOn && (
+        <ManagerWordingField
+          on={value.managerWording}
+          onToggle={(next) => setValue({ ...value, managerWording: next })}
+          text={value.managerPrompt}
+          onText={(next) => setValue({ ...value, managerPrompt: next })}
+          problem={wordingProblem}
+          onEnter={() => void submit()}
+          disabled={saving}
+        />
+      )}
       {departmentScope !== null && (
         <div className="flex flex-col gap-1 text-body-sm text-ink">
           <DepartmentScope

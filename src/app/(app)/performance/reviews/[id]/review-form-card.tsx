@@ -202,8 +202,14 @@ export function ReviewFormCard({
                 sectionLevel={3}
                 subsectionLevel={4}
               />
-              <p className="text-meta font-medium text-muted">{row.prompt}</p>
+              {/* One label over both columns, unless the question reads differently to each side:
+                  then each column says what it was asked and the row has no label of its own. */}
+              {row.wordings === null && (
+                <p className="text-meta font-medium text-muted">{row.prompt}</p>
+              )}
               <Pair
+                selfWording={row.wordings?.self}
+                managerWording={row.wordings?.manager}
                 self={
                   <Answer
                     question={row.self}
@@ -269,17 +275,36 @@ function ColumnHead({
  * above says it already, so the label is for assistive technology alone; on a
  * phone it is what tells the two apart.
  */
-function Pair({ self, manager }: { self: ReactNode; manager: ReactNode }) {
+function Pair({
+  self,
+  manager,
+  selfWording,
+  managerWording,
+}: {
+  self: ReactNode;
+  manager: ReactNode;
+  /** What each side was asked, set only for a question that reads differently to the two. */
+  selfWording?: string | undefined;
+  managerWording?: string | undefined;
+}) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 sm:gap-6">
       <div className="min-w-0">
         <p className="text-meta text-muted sm:sr-only">{SELF_REVIEW_LABEL}</p>
+        {selfWording !== undefined && (
+          <p className="mb-1 text-meta font-medium text-muted">{selfWording}</p>
+        )}
         {self}
       </div>
       <div className="min-w-0">
         <p className="text-meta text-muted sm:sr-only">
           {MANAGER_REVIEW_LABEL}
         </p>
+        {managerWording !== undefined && (
+          <p className="mb-1 text-meta font-medium text-muted">
+            {managerWording}
+          </p>
+        )}
         {manager}
       </div>
     </div>
