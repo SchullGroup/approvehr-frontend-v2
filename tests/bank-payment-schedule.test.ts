@@ -5,6 +5,7 @@ import {
   bankPaymentFilename,
   bankPaymentSheets,
   salaryNarration,
+  scheduleBankName,
   unpayableCount,
 } from "@/lib/payroll/bank-payment-schedule";
 import { readXlsx, writeXlsx } from "@/lib/xlsx";
@@ -200,6 +201,47 @@ describe("the rows", () => {
     const grid = (await readXlsx(bytes)).sheets[0]?.grid ?? [];
     expect(grid).toHaveLength(2);
     expect(grid[1]?.[1]).toBe("Paid");
+  });
+});
+
+describe("the bank's name", () => {
+  /* FCMB matches the name, not the code (26 Nov 2026): a name outside its list
+     comes back "Invalid bank selected". These are spellings read off its screen. */
+  it.each([
+    ["035", "Wema Bank", "Wema/ALAT"],
+    ["214", "FCMB", "First City Monument Bank"],
+    ["033", "UBA", "United Bank for Africa"],
+    ["232", "sterling", "Sterling Bank"],
+    ["063", "Access (Diamond)", "ACCESS BANK PLC (DIAMOND)"],
+    ["011", "FIRST BANK", "First Bank of Nigeria"],
+    ["044", "ACCESS BANK", "Access Bank"],
+    ["301", "Jaiz", "JAIZ Bank"],
+    ["070", "FIDELITY", "Fidelity Bank"],
+    ["082", "keystone", "Keystone Bank"],
+  ])("writes code %s as %s's list spells it", (code, recorded, expected) => {
+    expect(scheduleBankName(code, recorded)).toBe(expected);
+  });
+
+  it("leaves a bank whose FCMB spelling is not known as it was recorded", () => {
+    expect(scheduleBankName("058", "GTBank")).toBe("GTBank");
+    expect(scheduleBankName("090405", "Monie Point Bank")).toBe(
+      "Monie Point Bank",
+    );
+  });
+
+  it("leaves a row with no bank code as recorded, never guessing from the name", () => {
+    expect(scheduleBankName(undefined, "Wema Bank")).toBe("Wema Bank");
+    expect(scheduleBankName(null, "Wema Bank")).toBe("Wema Bank");
+  });
+
+  it("is what goes in the sheet's bank name column", async () => {
+    const { bytes } = build([
+      person({ bankCode: "035", bankName: "Wema Bank" }),
+      person({ bankCode: "058", bankName: "GTBank" }),
+    ]);
+    const grid = (await readXlsx(bytes)).sheets[0]?.grid ?? [];
+    expect(grid[1]?.[3]).toBe("Wema/ALAT");
+    expect(grid[2]?.[3]).toBe("GTBank");
   });
 });
 
