@@ -37,7 +37,6 @@ import { LoadFailure } from "@/components/portal/load-failure";
 import { RunStatusBadge, SourceBadge } from "@/components/payroll/run-panels";
 import {
   STATUS_LABEL,
-  headcountLabel,
   naira,
   periodLabel,
   type PayslipDelivery,
@@ -345,23 +344,6 @@ function PayslipIndex() {
       <Card>
         <CardHeader
           title="Distribution"
-          /* The three tiles that stood above the table are one hover away; the
-             money stays on the table, where the rows add up to it. */
-          mark={
-            run
-              ? [
-                  `${headcountLabel(run)} on this payroll.`,
-                  counts === undefined
-                    ? null
-                    : `${counts.notSent} not sent${
-                        inRun === undefined
-                          ? ""
-                          : `, ${counts.opened} of ${inRun} opened`
-                      }.`,
-                  `Pays on ${run.payDate}.`,
-                ]
-              : null
-          }
           action={
             run ? (
               <span className="text-body-sm text-muted">

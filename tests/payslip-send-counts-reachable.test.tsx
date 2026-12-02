@@ -50,7 +50,7 @@ describe("sending payslips", () => {
       screen.getByRole("button", { name: "Send 62 payslips" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Send them" }));
-    await screen.findByText(/48 people have no email address/);
+    await screen.findByText(/48 have no email address/);
     /* The page re-reads its counts: 48 still not sent. */
     rerender(
       <SendPayslips runId="r1" approved notSent={48} onSent={vi.fn()} />,
