@@ -109,9 +109,7 @@ const write = (user: User, text: string) =>
 const chooseAnswer = (user: User, value: string) =>
   user.selectOptions(screen.getByLabelText("Answer type"), value);
 const counts = () =>
-  screen.queryByRole("switch", { name: /Counts towards the score/ });
-
-
+  screen.getByRole("switch", { name: /Counts towards the score/ });
 
 const [CHALLENGES, RECOMMENDATIONS] = READY_MADE_QUESTIONS;
 const ready = (name: string) => screen.getByRole("button", { name });
@@ -221,13 +219,9 @@ describe("pressing one", () => {
     await toCorePage(user);
     await openForm(user);
     await chooseAnswer(user, "RATING");
-    expect(
-      screen.getByRole("switch", { name: /Counts towards the score/ }),
-    ).toBeEnabled();
+    expect(counts()).toBeEnabled();
     await user.click(ready("Challenges"));
-    expect(
-      screen.getByRole("switch", { name: /Counts towards the score/ }),
-    ).toBeDisabled();
+    expect(counts()).toBeDisabled();
   });
 
   it("clears a refusal about the wording that was there before", async () => {

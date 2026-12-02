@@ -36,7 +36,8 @@ export const READY_MADE_QUESTIONS: readonly ReadyMadeQuestion[] = [
   {
     id: "challenges",
     label: "Challenges",
-    prompt: "What challenges came up in this period, and how were they handled?",
+    prompt:
+      "What challenges came up in this period, and how were they handled?",
     answer: "TEXT",
   },
   {
