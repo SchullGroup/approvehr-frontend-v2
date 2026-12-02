@@ -369,6 +369,33 @@ describe("adding a question", () => {
     });
   });
 
+  it("lists no competency on a draft while the company does not use subsections, and lists it while it does", async () => {
+    const user = userEvent.setup();
+    state.questions = [
+      q({ id: "What went well?" }),
+      q({
+        id: "Teamwork asked",
+        competencyId: "k1",
+        answersSubsection: true,
+        competencyName: "Teamwork",
+      }),
+    ];
+    const { unmount } = render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    expect(heading("Core competencies")).toBeInTheDocument();
+    expect(screen.getByText("Teamwork asked")).toBeInTheDocument();
+    unmount();
+
+    state.subsections = false;
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    expect(heading("Core competencies")).toBeInTheDocument();
+    expect(screen.queryByText("Teamwork asked")).toBeNull();
+    expect(screen.getByText("No questions here yet.")).toBeInTheDocument();
+    /* Nothing is deleted by not listing it, and an ordinary question is still there. */
+    expect(state.reorderQuestions).not.toHaveBeenCalled();
+  });
+
   it("offers no subsection while the company does not use them", async () => {
     state.subsections = false;
     const user = userEvent.setup();

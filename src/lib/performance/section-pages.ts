@@ -33,6 +33,25 @@ import {
 
 export const GENERAL_PAGE = "general";
 
+/**
+ * A draft period's questions as they are listed while Use subsections is on or off.
+ *
+ * Off, the company has said it does not use subsections, so a question that only asks a competency of
+ * the form is not listed: nobody wrote it here, and a list that shows it says the setting is not
+ * honoured. The server does not create one for a new period while the setting is off, and takes them off
+ * a draft when it is switched off; this is for one that is still there, such as a period made on a server
+ * that has not been updated, so a screen never says "off" beside a competency it lists. Nothing is
+ * deleted, and a period that has started keeps what it started with (its list does not go through this).
+ */
+export function listedQuestions<Q extends { answersSubsection?: boolean }>(
+  questions: readonly Q[],
+  subsectionsOn: boolean,
+): Q[] {
+  return subsectionsOn
+    ? questions.slice()
+    : questions.filter((question) => question.answersSubsection !== true);
+}
+
 export type QuestionPage = {
   /** The section's id, or `general`. */
   key: string;
