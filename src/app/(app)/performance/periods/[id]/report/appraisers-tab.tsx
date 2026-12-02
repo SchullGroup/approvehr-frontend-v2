@@ -145,7 +145,7 @@ export function AppraisersTab({
             search={query}
             onSearchChange={setQuery}
             searchLabel="Search the appraisers"
-            searchPlaceholder="Search by appraiser or by the person they appraise"
+            searchPlaceholder="Search appraisers"
             count={shown.length}
             noun={["appraiser", "appraisers"]}
             {...(query.trim() !== ""

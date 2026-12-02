@@ -101,7 +101,7 @@ export function PersonPeriodScreen({
                 size="sm"
                 dot
               >
-                {stageName(score.stage)}
+                Stage: {stageName(score.stage)}
               </Badge>
             </>
           ) : undefined

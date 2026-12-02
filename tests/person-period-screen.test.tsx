@@ -138,7 +138,7 @@ describe("the page", () => {
       screen.getByRole("heading", { level: 1, name: "Ada Obi" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Analyst · Finance")).toBeInTheDocument();
-    expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.getByText("Stage: Published")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Appraisal history/ }),
     ).toHaveAttribute("href", "/performance/history/e1");

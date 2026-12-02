@@ -60,13 +60,12 @@ export function selfBesideFor(
  * the start of what they were told has not read it.
  */
 export function SelfAnswerPanel({ beside }: { beside: SelfBeside }) {
+  /* The label is above the box, as "Your answer" is above the manager's control, so the two read
+     level side by side and the boxes start together. */
   return (
-    <section
-      aria-label="Their own answer"
-      className="min-w-0 rounded-xl border border-line bg-sunken p-4"
-    >
+    <section aria-label="Their own answer" className="min-w-0">
       <p className="text-meta font-medium text-muted">Their own answer</p>
-      <div className="mt-1.5">
+      <div className="mt-2 rounded-xl border border-line bg-sunken p-4">
         <ReadAnswerBody
           question={beside.question}
           held={draftFrom(beside.question)}
