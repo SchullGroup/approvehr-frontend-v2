@@ -1887,9 +1887,10 @@ flowchart TD
 > 💡 **Holding the score is a choice, made each time, and off by default.** On, the score reads the manager's
 > review as not yet sent while it is with the person: the Manager appraisal part has nothing from it, its share
 > goes to the other parts of that appraisal, and it is never counted as nought. The server writes the sentence
-> that says so on the round and on the Scores tab. It ends when HR closes the round, and after a forward it stays
-> out until the manager sends the review again. It does not hide the competency screens, which are a record and
-> not a score.
+> that says so, and the web draws it on the round, in the **Sent to employee** tab. The period's Scores tab and
+> the people table only read the review as not yet sent, and do not carry that sentence. It ends when HR closes
+> the round, and after a forward it stays out until the manager sends the review again. It does not hide the
+> competency screens, which are a record and not a score.
 
 > ⚠️ **What the person reads is only HR's note and, if HR chose, the manager's rating.** They do not read
 > the manager's answers or closing note, whether the score is held, or what HR does next. Their response is

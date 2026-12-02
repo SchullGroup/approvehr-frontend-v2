@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   CloseRoundDialog,
@@ -346,5 +346,193 @@ describe("closing it", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "That request has already been decided.",
     );
+  });
+});
+
+/**
+ * What the forward and close dialogs do around a request, with a real open state behind them: the
+ * tests above hand them a fixed `open` and an `onClose` that does nothing, which cannot tell a dialog
+ * that stays from one that closes on a refusal, or a form that is new each time from one that is not.
+ */
+function HostFor({
+  render: build,
+}: {
+  render: (open: boolean, onClose: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open it
+      </button>
+      {build(open, () => setOpen(false))}
+    </>
+  );
+}
+
+const forwardOnce = (onForward: () => Promise<string | null>) =>
+  render(
+    <HostFor
+      render={(open, onClose) => (
+        <ForwardRoundDialog
+          open={open}
+          onClose={onClose}
+          subjectName="Chidi Nwosu"
+          onForward={onForward}
+        />
+      )}
+    />,
+  );
+
+const closeOnce = (onCloseRound: () => Promise<string | null>) =>
+  render(
+    <HostFor
+      render={(open, onClose) => (
+        <CloseRoundDialog
+          open={open}
+          onClose={onClose}
+          subjectName="Chidi Nwosu"
+          answered
+          onCloseRound={onCloseRound}
+        />
+      )}
+    />,
+  );
+
+describe("forwarding, around the request", () => {
+  const heading = () =>
+    screen.queryByRole("heading", { name: "Forward to the manager" });
+
+  it("stays open on a refusal, with what was typed and chosen still there", async () => {
+    forwardOnce(async () => "That request is not waiting on HR.");
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Show the manager Chidi's response/,
+      }),
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /A note to the manager/ }),
+      "Look again.",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Forward to the manager" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That request is not waiting on HR.",
+    );
+    expect(heading()).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: /A note to the manager/ }),
+    ).toHaveValue("Look again.");
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Show the manager Chidi's response/,
+      }),
+    ).toBeChecked();
+  });
+
+  it("closes when it worked", async () => {
+    forwardOnce(async () => null);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Forward to the manager" }),
+    );
+    await waitFor(() => expect(heading()).not.toBeInTheDocument());
+  });
+
+  it("cannot be closed while the request is out", async () => {
+    let finish: (value: string | null) => void = () => undefined;
+    forwardOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Forward to the manager" }),
+    );
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(heading()).toBeInTheDocument();
+    finish(null);
+    await waitFor(() => expect(heading()).not.toBeInTheDocument());
+  });
+
+  it("is a new form every time it opens", async () => {
+    forwardOnce(async () => null);
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Show the manager Chidi's response/,
+      }),
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /A note to the manager/ }),
+      "Something typed and then cancelled.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(heading()).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Open it" }));
+    expect(
+      screen.getByRole("textbox", { name: /A note to the manager/ }),
+    ).toHaveValue("");
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Show the manager Chidi's response/,
+      }),
+    ).not.toBeChecked();
+  });
+});
+
+describe("closing, around the request", () => {
+  const heading = () =>
+    screen.queryByRole("heading", { name: "Close this request?" });
+
+  it("stays open on a refusal, with the reason still there", async () => {
+    closeOnce(async () => "That request has already been decided.");
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /Why\?/ }),
+      "Not needed.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Close it" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That request has already been decided.",
+    );
+    expect(heading()).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Why\?/ })).toHaveValue(
+      "Not needed.",
+    );
+  });
+
+  it("closes when it worked", async () => {
+    closeOnce(async () => null);
+    await userEvent.click(screen.getByRole("button", { name: "Close it" }));
+    await waitFor(() => expect(heading()).not.toBeInTheDocument());
+  });
+
+  it("cannot be closed while the request is out", async () => {
+    let finish: (value: string | null) => void = () => undefined;
+    closeOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Close it" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(heading()).toBeInTheDocument();
+    finish(null);
+    await waitFor(() => expect(heading()).not.toBeInTheDocument());
+  });
+
+  it("is a new form every time it opens", async () => {
+    closeOnce(async () => null);
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /Why\?/ }),
+      "Typed, then cancelled.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(heading()).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Open it" }));
+    expect(screen.getByRole("textbox", { name: /Why\?/ })).toHaveValue("");
   });
 });
