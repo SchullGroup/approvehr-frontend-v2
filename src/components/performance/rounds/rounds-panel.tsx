@@ -163,7 +163,8 @@ function RoundCard({
                 : ""
             }`}
           >
-            {round.response.comment ?? "They wrote no comment."}
+            {round.response.comment ??
+              (isHr ? `${first} wrote no comment.` : "They wrote no comment.")}
           </Block>
         )}
         {round.files.length > 0 && (

@@ -188,7 +188,7 @@ describe("HR reads a round", () => {
         ],
       }),
     );
-    expect(screen.getByText("They wrote no comment.")).toBeInTheDocument();
+    expect(screen.getByText("Chidi wrote no comment.")).toBeInTheDocument();
   });
 
   it("lists the rounds newest first, as the server sent them", () => {
@@ -496,6 +496,31 @@ describe("the review's author reads what HR forwarded to them", () => {
     expect(screen.getByText("What the person said.")).toBeInTheDocument();
     expect(screen.getByText("evidence-letter.pdf")).toBeInTheDocument();
     expect(screen.queryByText("HR's note to you")).not.toBeInTheDocument();
+  });
+
+  it("reads that a response with only files wrote no comment, without a name", () => {
+    mount(
+      forManager(
+        managerRound({
+          response: { comment: null, respondedAt: "2026-12-03T10:00:00.000Z" },
+          files: [
+            {
+              id: "f9",
+              filename: "evidence-letter.pdf",
+              contentType: "application/pdf",
+              sizeBytes: 1,
+            },
+          ],
+          decision: {
+            at: "2026-12-04T10:00:00.000Z",
+            byName: null,
+            managerSeesResponse: true,
+            note: null,
+          },
+        }),
+      ),
+    );
+    expect(screen.getByText("They wrote no comment.")).toBeInTheDocument();
   });
 
   it("reads what HR said to them before the response it is about, and HR reads it after", () => {
