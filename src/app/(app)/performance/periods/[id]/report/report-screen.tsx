@@ -47,6 +47,7 @@ import {
 } from "@/lib/store/performance";
 import { REPORT_TABS, type ReportTabId } from "./tabs";
 import { stageWords } from "@/lib/performance/stage-words";
+import { AppraisersTab } from "./appraisers-tab";
 
 /**
  * Three tabs, and the third only when somebody needs following up. What came in
@@ -55,6 +56,7 @@ import { stageWords } from "@/lib/performance/stage-words";
  */
 const SCORES_TAB: TabItem = { id: "marks", label: "Scores" };
 const PARTS_TAB: TabItem = { id: "parts", label: "Parts of the score" };
+const APPRAISERS_TAB: TabItem = { id: "appraisers", label: "Appraisers" };
 
 /** How many people are on any of the four follow-up lists. */
 function followUpCount(report: ApiCycleReport): number {
@@ -108,6 +110,8 @@ export function PeriodReportScreen({
 }) {
   const [tab, changeTab] = useUrlTab<ReportTabId>(initialTab, REPORT_TABS);
   const canSeeCompany = useCan("EDIT_RECORDS");
+  /* Taking a table away as a file is the act `EXPORT_DATA` names. */
+  const canExport = useCan("EXPORT_DATA");
   const detail = useCycleReport(cycleId, canSeeCompany);
   const cycle = detail.cycle;
   const report = detail.report;
@@ -196,6 +200,9 @@ export function PeriodReportScreen({
               register={register.register}
               tab={tab}
               onTab={changeTab}
+              cycleId={cycleId}
+              periodName={cycle?.name ?? "Appraisal period"}
+              canExport={canExport}
             />
           )}
         </LoadState>
@@ -217,16 +224,24 @@ export function ReportTabs({
   register,
   tab,
   onTab,
+  cycleId,
+  periodName,
+  canExport,
 }: {
   report: ApiCycleReport;
   register: ApiScoreRegister | null;
   tab: ReportTabId;
   onTab: (next: string) => void;
+  cycleId: string;
+  periodName: string;
+  /** Holds `EXPORT_DATA`. */
+  canExport: boolean;
 }) {
   const followUps = followUpCount(report);
   const items: TabItem[] = [
     SCORES_TAB,
     PARTS_TAB,
+    APPRAISERS_TAB,
     ...(followUps > 0
       ? [{ id: "follow-up", label: "To follow up", count: followUps }]
       : []),
@@ -259,6 +274,14 @@ export function ReportTabs({
           </>
         )}
         {shown === "parts" && <Parts report={report} />}
+        {shown === "appraisers" && (
+          <AppraisersTab
+            cycleId={cycleId}
+            periodName={periodName}
+            register={register}
+            canExport={canExport}
+          />
+        )}
         {shown === "follow-up" && (
           <>
             <NamedList title="No score" rows={report.unscored} />
@@ -439,7 +462,7 @@ export function TopPerformers({
                       <TD>
                         <span className="tabular text-muted">{index + 1}.</span>{" "}
                         <TextLink
-                          href={`/performance/history/${row.employeeId}`}
+                          href={`/performance/periods/${register.cycleId}/people/${row.employeeId}`}
                         >
                           {row.employeeName}
                         </TextLink>
@@ -464,7 +487,9 @@ export function TopPerformers({
                 >
                   <div className="min-w-0">
                     <span className="tabular text-muted">{index + 1}.</span>{" "}
-                    <TextLink href={`/performance/history/${row.employeeId}`}>
+                    <TextLink
+                      href={`/performance/periods/${register.cycleId}/people/${row.employeeId}`}
+                    >
                       {row.employeeName}
                     </TextLink>
                     <p className="text-body-sm text-muted">

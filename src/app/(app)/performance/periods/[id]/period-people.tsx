@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { ArrowLeft, CheckCheck, ChevronDown, Search } from "lucide-react";
-import { EmptyState, Input, TextLink } from "@/components/ui";
-import type { ApiParticipant } from "@/lib/api/performance";
+import { EmptyState, Input, SegmentedControl, TextLink } from "@/components/ui";
+import type { ApiParticipant, ApiScoreRow } from "@/lib/api/performance";
 import { cn } from "@/lib/cn";
 import { DepartmentCard } from "@/components/ui/department-card";
 import { useDepartments } from "@/lib/store/departments";
+import { PeriodPeopleTable } from "./period-people-table";
 
 /**
  * Everyone in the period, once each.
@@ -48,8 +49,13 @@ const initials = (name: string) =>
     .join("")
     .toUpperCase();
 
-export function PeriodPeople({ rows }: { rows: ApiParticipant[] }) {
-  const departments = useDepartments();
+function PeopleCards({
+  rows,
+  departments,
+}: {
+  rows: ApiParticipant[];
+  departments: ReturnType<typeof useDepartments>;
+}) {
   const [show, setShow] = useState<"waiting" | "all">("waiting");
   const [query, setQuery] = useState("");
   /** `undefined` is the department cards; `null` is people with no department. */
@@ -285,6 +291,74 @@ export function PeriodPeople({ rows }: { rows: ApiParticipant[] }) {
             );
           })}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Everyone in the period, as department cards or as one table.
+ *
+ * Cards answer "where is everybody up to": they lead with who is still to
+ * finish, department by department. The table answers "show me the list": every
+ * person on one grid, searchable, filterable, sortable and exportable. Both are
+ * the same people from the same two reads, so switching never changes who is
+ * there. The table is offered once the period has started and its reads are in
+ * (`tableAvailable`); a period with nothing to put in it shows the cards alone.
+ */
+export function PeriodPeople({
+  rows,
+  cycleId,
+  periodName,
+  register,
+  canExport,
+}: {
+  rows: ApiParticipant[];
+  cycleId: string;
+  periodName: string;
+  /** Everybody's score, or null where it could not be read. Then the table has no score columns. */
+  register: readonly ApiScoreRow[] | null;
+  /** Holds `EXPORT_DATA`. */
+  canExport: boolean;
+}) {
+  const departments = useDepartments();
+  const [view, setView] = useState<"cards" | "table">("cards");
+  const tableAvailable = rows.length > 0;
+  const nameOfDepartment = useMemo(
+    () => (id: string | null) =>
+      id === null
+        ? null
+        : (departments.flat.find((one) => one.id === id)?.name ?? null),
+    [departments.flat],
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {tableAvailable && (
+        <div className="flex justify-end">
+          <SegmentedControl
+            label="How to show the people"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "cards", label: "Cards" },
+              { value: "table", label: "Table" },
+            ]}
+          />
+        </div>
+      )}
+      {view === "table" && tableAvailable ? (
+        <PeriodPeopleTable
+          cycleId={cycleId}
+          periodName={periodName}
+          participants={rows}
+          register={register}
+          nameOfDepartment={nameOfDepartment}
+          departments={departments.flat}
+          canExport={canExport}
+        />
+      ) : (
+        <PeopleCards rows={rows} departments={departments} />
       )}
     </div>
   );
