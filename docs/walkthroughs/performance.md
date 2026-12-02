@@ -499,7 +499,9 @@ then give it a weight under Parts of the score._) and offers **Add a section**.
   holds its questions directly and is scored from the questions under it that count (its **Counts towards the
   score** switch is on), no competency is asked on a form or added to a new period, and none counts. The places
   that offer a subsection do not draw it either: the competency rows on a draft period's **Questions** tab, the
-  **Subsection** field when a question is written, and the section headings in **Record a level**. **Turning it
+  **Subsection** field when a question is written, and the section headings in **Record a level**. A draft
+  period lists no competency question while it is off, on its **Questions** tab (the **Competencies** card) or
+  in **Add questions**, however it came to hold one; a period that has started still lists what it asks. **Turning it
   off asks first** (_Turn off subsections?_, with **Turn off**), and takes the competencies off the draft
   periods that hold them; a period that has already started keeps what it started with. **Turning it off
   deletes nothing:** every subsection, its ratings and the questions filed under it stay, and the toast says so

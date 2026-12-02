@@ -52,9 +52,12 @@ import {
  * ## While the company does not use subsections
  *
  * The rows that offer a competency are not drawn (they are the one place this page offers a
- * subsection), and nothing is deleted by that: a competency this period already asks stays on its form
- * and is listed under Competencies as plain text, because a list of what the form asks is not an offer.
- * A server that has not said is read as on (`useShowsSubsections`).
+ * subsection). On a draft the Competencies card is not drawn either: the company has said it does not
+ * use subsections, so a list of them beside that setting would say it is not honoured. A server that
+ * has been updated creates none for a new period and takes them off a draft when the setting is
+ * switched off; this is for one that is still there. Nothing is deleted. A period that has started
+ * keeps what it started with, and lists the competencies it asks as plain text, because that list is
+ * what its forms ask. A server that has not said is read as on (`useShowsSubsections`).
  */
 export function QuestionsPanel({
   cycleId,
@@ -157,7 +160,8 @@ export function QuestionsPanel({
             }}
           />
         ) : (
-          asked.length > 0 && (
+          asked.length > 0 &&
+          (offersSubsections || !draft) && (
             <Card>
               <CardHeader title="Competencies" />
               <CardBody>

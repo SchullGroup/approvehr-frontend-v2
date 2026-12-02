@@ -1,4 +1,5 @@
 import { weightLabel } from "@/lib/api/performance";
+import { NOT_COUNTED } from "./scoring-preview-wording";
 import type { WorkedOutFrom } from "./structure";
 
 /**
@@ -83,6 +84,41 @@ export const TASKS_NOT_COUNTED =
 /** What a heading's sum is: said to be the plain sum of what is typed, never a result. */
 export function asTyped(sumBp: number | null): string | null {
   return sumBp === null ? null : `${weightLabel(sumBp)} as typed`;
+}
+
+/** The one button that folds or unfolds every appraisal's card. */
+export const EXPAND_ALL_LABEL = "Expand all";
+export const COLLAPSE_ALL_LABEL = "Collapse all";
+
+/**
+ * The line under an appraisal's name, which stays when its card is closed: what is inside and what
+ * the weights in there add up to as typed. "Not counted" only where the appraisal's own typed weight
+ * is 0, and then no sum is given, because nothing inside decides anything.
+ */
+export function appraisalSummary({
+  results,
+  sections,
+  counts,
+  sumBp,
+}: {
+  results: boolean;
+  sections: number;
+  counts: boolean;
+  sumBp: number | null;
+}): string | null {
+  const inside = results
+    ? "Inside Results"
+    : sections === 0
+      ? null
+      : sections === 1
+        ? "1 section"
+        : `${String(sections)} sections`;
+  const parts = [
+    counts ? null : NOT_COUNTED,
+    inside,
+    counts && inside !== null ? asTyped(sumBp) : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** The title and the line of the toast after the whole set is saved. */

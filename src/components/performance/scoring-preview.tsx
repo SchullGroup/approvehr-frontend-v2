@@ -1,6 +1,6 @@
 "use client";
 
-import { AttentionMark, Card } from "@/components/ui";
+import { AttentionMark, Card, Disclosure } from "@/components/ui";
 import { LoadState } from "@/components/ui/load-state";
 import type {
   ApiPreviewAppraisal,
@@ -92,56 +92,90 @@ export function PreviewBody({ preview }: { preview: ApiScoringPreview }) {
 }
 
 function AppraisalBlock({ appraisal }: { appraisal: ApiPreviewAppraisal }) {
-  const headingId = `preview-${appraisal.appraisal.toLowerCase()}`;
   const off = appraisal.weightBp === 0;
+  /* An appraisal with no weight is not part of the score, so what is under it is not listed: a list
+     of sections that are each "not counted" says the same thing a dozen times. */
+  const hasInside =
+    !off &&
+    (appraisal.parts.length > 0 ||
+      appraisal.overallRating ||
+      appraisal.sections.length > 0);
+  const weight = (
+    <span className="tabular text-body-sm text-muted">
+      {off ? NOT_COUNTED : weightLabel(appraisal.weightBp)}
+    </span>
+  );
+  /* The server's sentence, in plain red words beside the row it is about. Under the heading and
+     outside the panel: a closed list never hides it. */
+  const warning =
+    appraisal.warning !== null ? (
+      <p role="status" className="px-5 pb-2 text-body-sm text-danger-text">
+        {appraisal.warning}
+      </p>
+    ) : null;
+  const header = "flex items-center justify-between gap-3 px-5 py-1.5";
+
+  if (!hasInside) {
+    return (
+      <section aria-label={appraisal.label}>
+        <div className={header}>
+          <h4 className="py-1.5 pl-7 text-body-sm font-semibold text-ink">
+            {appraisal.label}
+          </h4>
+          {weight}
+        </div>
+        {warning}
+      </section>
+    );
+  }
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col gap-2 px-5 py-3"
-    >
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h4 id={headingId} className="text-body-sm font-semibold text-ink">
-          {appraisal.label}
-        </h4>
-        {/* An appraisal with no weight is not part of the score, so what is under it is not listed:
-            a list of sections that are each "not counted" says the same thing a dozen times. */}
-        <span className="tabular text-body-sm text-muted">
-          {off ? NOT_COUNTED : weightLabel(appraisal.weightBp)}
-        </span>
-      </div>
-      {/* The server's sentence, in plain red words beside the row it is about. */}
-      {appraisal.warning !== null && (
-        <p role="status" className="text-body-sm text-danger-text">
-          {appraisal.warning}
-        </p>
-      )}
-      {!off && appraisal.parts.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {appraisal.parts.map((part) => (
-            <li
-              key={part.kind}
-              className="flex flex-wrap items-baseline gap-x-3 text-body-sm"
-            >
-              <span className="text-ink">{PREVIEW_PART_LABEL[part.kind]}</span>
-              <span className="tabular text-muted">
-                {part.weightBp > 0
-                  ? weightLabel(part.weightBp)
-                  : NOT_COUNTED_HERE}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!off && appraisal.overallRating && (
-        <p className="text-body-sm text-muted">{OVERALL_RATING_WORDS}</p>
-      )}
-      {!off && appraisal.sections.length > 0 && (
-        <ul className="flex flex-col gap-3">
-          {appraisal.sections.map((section) => (
-            <SectionBlock key={section.sectionId} section={section} />
-          ))}
-        </ul>
-      )}
+    <section aria-label={appraisal.label}>
+      <Disclosure
+        level={4}
+        chevron="start"
+        region={false}
+        keepMounted
+        defaultOpen
+        title={
+          <span className="text-body-sm font-semibold">{appraisal.label}</span>
+        }
+        aside={weight}
+        below={warning}
+        className="rounded-none border-0"
+        headerClassName={header}
+        buttonClassName="items-center px-0 py-1.5 hover:bg-transparent"
+        panelClassName="flex flex-col gap-2 border-t-0 py-0 pb-3 pl-12 pr-5 [&[hidden]]:hidden"
+      >
+        {appraisal.parts.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {appraisal.parts.map((part) => (
+              <li
+                key={part.kind}
+                className="flex flex-wrap items-baseline gap-x-3 text-body-sm"
+              >
+                <span className="text-ink">
+                  {PREVIEW_PART_LABEL[part.kind]}
+                </span>
+                <span className="tabular text-muted">
+                  {part.weightBp > 0
+                    ? weightLabel(part.weightBp)
+                    : NOT_COUNTED_HERE}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {appraisal.overallRating && (
+          <p className="text-body-sm text-muted">{OVERALL_RATING_WORDS}</p>
+        )}
+        {appraisal.sections.length > 0 && (
+          <ul className="flex flex-col gap-3">
+            {appraisal.sections.map((section) => (
+              <SectionBlock key={section.sectionId} section={section} />
+            ))}
+          </ul>
+        )}
+      </Disclosure>
     </section>
   );
 }
