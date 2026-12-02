@@ -801,6 +801,22 @@ The three settings on a question:
   Under a subsection answered in words the sentence is shorter and says one thing, because nothing
   recorded on it reaches the score, whatever its section is worth: _Answers to questions written here do
   not count towards the score. Nor does the written answer recorded on Communication._
+- **Use different wording for the manager** — a switch that appears under **Who answers** (in the Questions
+  dialog, under **Who is asked**) when the manager and somebody else answer the question: **Both**, **Everyone
+  on the form**, or the manager and another person ticked. Switched on, a second box, **Wording for the
+  manager**, appears and the first box is renamed **Wording for the employee**: the manager reads the second
+  on their own review form, and the employee (and a colleague giving feedback) reads the first. Without a
+  second wording everybody reads the one. It is for a question HR writes: a question asked of the manager
+  alone, one the manager is not asked, a subsection's or a section's own question, and a question a manager
+  added for their own team each have one wording, so the switch is not drawn for them. The second wording has
+  the first's limits, 5 to 300 characters, in the server's sentences (_Write the manager's wording out._ and
+  _Keep the manager's wording short enough to read on a phone._). Changing who answers so the question no
+  longer has two sides hides the second box, and a saved wording is taken off in the same save. A saved
+  wording is read under its question in every list as a quiet line, _For the manager: …_. Once anybody has
+  answered the question the server refuses a change to it, in the sentence it uses for the question's own
+  words. If the server has not been updated to keep one, no switch is drawn, and if a save sent a wording and the
+  answer carries no such field the page says _The question was saved, but this server has not been updated to
+  keep a second wording for the manager, so that part was not saved._
 
 > ✅ **Shortcut.** There is a **Copy from** control that lifts every question off a previous period.
 > On a second period this is the whole of this step. If that period asked a subsection on its review
@@ -1159,8 +1175,8 @@ wizard follows it, so it never vanishes from the screen it was added on, and it 
 under the last), then **Subsection** (only while the company uses subsections and the section has some, with
 _None, directly under the section_), then the wording, **Answer type** (a rating from 1 to 5, yes or no, pick
 from a list, or a written answer), **Counts towards the score**, the choices of a pick question, **Who answers** (the employee, the manager or both, **limited to what the section and
-subsection allow**), **Departments** (where the server has them, limited to the section's), **Managers only**
-and **Must be answered**. The cursor starts in the wording box, so typing begins at once. Where the company has
+subsection allow**), **Use different wording for the manager** (only where both answer, step 6), **Departments**
+(where the server has them, limited to the section's), **Managers only** and **Must be answered**. The cursor starts in the wording box, so typing begins at once. Where the company has
 no sections there is no **Section** field and the form starts with the wording. **Managers only** is ticked
 and cannot be cleared where the section or subsection is managers only (_Its section is for managers only,
 so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
@@ -1762,6 +1778,8 @@ review, once the person's self-review is in, the two are one card, **Self review
 column for each on a wide screen, each headed with who wrote it and when it was sent, and the same
 question answered on each side in one row. On a phone the two answers stack, each under its own label.
 A question only one of them was asked reads **Not asked**, which is not the same as **Not answered**.
+A question that reads one way to the employee and another to the manager (a second wording, step 6) is still
+one row: each column says what its own side was asked, in its own words, in place of the single label over both.
 Under the questions, **Closing note and recommendations** puts the manager's recommendations beside
 anything the person added, and **Overall rating** appears as a row only where the company asks for one or
 somebody gave one. Where the self-review is not there the card is simply **Manager review**.
@@ -2235,7 +2253,8 @@ the notes in step 33 and the reading of the two reviews on 12 November 2026, for
 18 and 33 on 12 November 2026, for the linked tasks beside Confirm, the weekly-line suggestions and tasks closed as
 won't do, and step 3b and steps 11b, 17 and 22 on 30 November 2026, for the Sections tab, who is asked, managers
 only and departments, and the questions and headings that follow them; and steps 3, 4 and the review page on
-30 November 2026, for the parts under three appraisals and the score by section, and steps 3b, 32, 32b and
+30 November 2026, for the parts under three appraisals and the score by section, and step 6, the Add questions
+form and the reading of the two reviews on 2 December 2026, for the second wording of a question for the manager, and steps 3b, 32, 32b and
 32c and the manager's form on 2 December 2026, for the ring of how the score is split, the Appraisers tab, one person
 in one period, the people table, and the person's own answers beside the manager's). Every button label, field name and
 message quoted here is the wording actually on screen — where the product says something in its own

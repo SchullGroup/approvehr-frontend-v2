@@ -102,7 +102,9 @@ describe("when the switch is drawn", () => {
     expect(switchBox()).toBeInTheDocument();
     expect(switchBox()).not.toBeChecked();
     expect(managerBox()).toBeNull();
-    expect(screen.getByLabelText(/^Question/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: /^Question/ }),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -153,9 +155,9 @@ describe("the two boxes", () => {
     await edit();
     await userEvent.click(switchBox()!);
     expect(managerBox()).toBeInTheDocument();
-    expect(screen.getByLabelText("Wording for the employee")).toHaveValue(
-      EMPLOYEE,
-    );
+    expect(
+      screen.getByRole("textbox", { name: /^Wording for the employee/ }),
+    ).toHaveValue(EMPLOYEE);
   });
 
   it("opens with a saved wording in its box", async () => {
