@@ -88,9 +88,11 @@ export function RoundFileList({
         {files.map((file) => (
           <li
             key={file.id}
-            className="flex items-center justify-between gap-3 px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2"
           >
-            <span className="flex min-w-0 items-center gap-2">
+            {/* On a phone the name keeps a line of its own, and the buttons drop under it: beside two buttons it
+                was left a column about four letters wide and broke mid-word. */}
+            <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
               <Paperclip
                 aria-hidden="true"
                 className="size-4 shrink-0 text-muted"

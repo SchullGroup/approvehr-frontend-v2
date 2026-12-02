@@ -395,6 +395,19 @@ describe("the files", () => {
     expect(screen.getAllByText("evidence-letter.pdf")).toHaveLength(1);
   });
 
+  it("keeps a line of its own for the name on a phone: the row wraps, and the name is the part that may shrink", () => {
+    mount(forRounds());
+    const row = screen
+      .getByText("evidence-letter.pdf")
+      .closest("li") as HTMLElement;
+    /* Beside two buttons a long name was left four letters wide and broke mid-word at 375px. */
+    expect(row.className).toContain("flex-wrap");
+    const name = row.querySelector("span") as HTMLElement;
+    expect(name.className).toContain("min-w-0");
+    expect(name.className).toContain("flex-1");
+    expect(name.className).toContain("basis-40");
+  });
+
   it("shows the server's sentence when a file cannot be opened", async () => {
     actions.fileContent.mockRejectedValue(
       Object.assign(new Error("That file is not available to you."), {
