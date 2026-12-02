@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import {
@@ -57,6 +57,7 @@ import {
   GENERAL_PAGE,
   createQuestionBody,
   defaultWhoFor,
+  listedQuestions,
   managersOnlyFromParents,
   pageOfQuestion,
   pagesOf,
@@ -113,7 +114,19 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
   const { cycles } = useAppraisals();
   const period = cycles.find((one) => one.id === cycleId) ?? null;
   const editable = period !== null && period.stage === "DRAFT";
-  const { questions, loading, error, reload } = useCycleQuestions(cycleId);
+  const {
+    questions: loaded,
+    loading,
+    error,
+    reload,
+  } = useCycleQuestions(cycleId);
+  /* Use subsections off: a competency the period asks on its form is not listed here (see
+     `listedQuestions`). A server that has not said reads as on. */
+  const showSubsections = useShowsSubsections();
+  const questions = useMemo(
+    () => listedQuestions(loaded, showSubsections),
+    [loaded, showSubsections],
+  );
   /* A section with a weight and nothing counting towards it, said beside the section while a question can
      still be switched on. The server's preview says which; it is read only for somebody who may change the
      settings and only while the questions can still change. */
@@ -125,7 +138,6 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
   );
   const { competencies } = useFramework();
   const { sections, loading: sectionsLoading } = useSections();
-  const showSubsections = useShowsSubsections();
   /* The company's live departments, `null` until they are in so a list is never named from nothing. */
   const {
     flat: departmentList,
@@ -186,7 +198,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
         error={error}
         subject="the questions"
         onRetry={reload}
-        hasData={questions.length > 0}
+        hasData={loaded.length > 0}
         skeleton="list"
       >
         {page ? (

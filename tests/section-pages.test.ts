@@ -4,6 +4,7 @@ import {
   GENERAL_PAGE,
   createQuestionBody,
   defaultWhoFor,
+  listedQuestions,
   managersOnlyFromParents,
   pageOfQuestion,
   pagesOf,
@@ -14,6 +15,38 @@ import {
 
 const section = (over: Partial<ApiSection> & { id: string }): ApiSection =>
   ({ name: over.id, order: 0, ...over }) as ApiSection;
+
+describe("what a draft lists while Use subsections is on or off", () => {
+  type Row = { id: string; answersSubsection?: boolean };
+  const written: Row = { id: "q1", answersSubsection: false };
+  const absent: Row = { id: "q2" };
+  const asked: Row = { id: "q3", answersSubsection: true };
+
+  it("lists every question while the company uses subsections", () => {
+    expect(listedQuestions([written, absent, asked], true)).toEqual([
+      written,
+      absent,
+      asked,
+    ]);
+  });
+
+  it("leaves out only a question that asks a subsection once it does not", () => {
+    expect(listedQuestions([written, absent, asked], false)).toEqual([
+      written,
+      absent,
+    ]);
+  });
+
+  it("reads a question that does not say as an ordinary one, never as a competency", () => {
+    expect(listedQuestions([absent], false)).toEqual([absent]);
+  });
+
+  it("hands back a list of its own, so a caller never changes the one it was given", () => {
+    const given = [written, asked];
+    expect(listedQuestions(given, true)).not.toBe(given);
+    expect(given).toHaveLength(2);
+  });
+});
 
 describe("the pages", () => {
   it("is a general page first, then each section by its own order and then its name", () => {
