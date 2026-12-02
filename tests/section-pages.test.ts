@@ -17,9 +17,10 @@ const section = (over: Partial<ApiSection> & { id: string }): ApiSection =>
   ({ name: over.id, order: 0, ...over }) as ApiSection;
 
 describe("what a draft lists while Use subsections is on or off", () => {
-  const written = { id: "q1", answersSubsection: false };
-  const absent = { id: "q2" };
-  const asked = { id: "q3", answersSubsection: true };
+  type Row = { id: string; answersSubsection?: boolean };
+  const written: Row = { id: "q1", answersSubsection: false };
+  const absent: Row = { id: "q2" };
+  const asked: Row = { id: "q3", answersSubsection: true };
 
   it("lists every question while the company uses subsections", () => {
     expect(listedQuestions([written, absent, asked], true)).toEqual([
