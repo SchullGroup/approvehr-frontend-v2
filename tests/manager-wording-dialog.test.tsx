@@ -296,10 +296,13 @@ describe("the list", () => {
 
 describe("a server that sends none of the new field", () => {
   it("draws no switch and no line", async () => {
-    const old = (id: string, prompt: string) => {
-      const { managerPrompt: _drop, ...rest } = question(id, prompt);
-      return rest as ApiQuestion;
-    };
+    /* One deploy behind: the question comes back without the key at all. */
+    const old = (id: string, prompt: string) =>
+      Object.fromEntries(
+        Object.entries(question(id, prompt)).filter(
+          ([key]) => key !== "managerPrompt",
+        ),
+      ) as unknown as ApiQuestion;
     const { onUpdate } = draw([
       old("q-1", EMPLOYEE),
       old("q-2", "Second one here"),

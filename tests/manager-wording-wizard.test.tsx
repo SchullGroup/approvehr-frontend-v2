@@ -79,6 +79,14 @@ const q = (over: Partial<ApiQuestion> & { id: string }): ApiQuestion =>
     ...over,
   }) as ApiQuestion;
 
+/** One deploy behind: the question comes back without the key at all. */
+const oldQuestion = (
+  over: Partial<ApiQuestion> & { id: string },
+): ApiQuestion =>
+  Object.fromEntries(
+    Object.entries(q(over)).filter(([key]) => key !== "managerPrompt"),
+  ) as unknown as ApiQuestion;
+
 const { QuestionsWizard } =
   await import("@/app/(app)/performance/periods/[id]/questions/questions-wizard");
 
@@ -408,11 +416,10 @@ describe("a server that did not keep what it was sent", () => {
 describe("a server that sends none of the new field", () => {
   it("draws no switch when the questions came back without it, not for a new question and not for an edit", async () => {
     const user = userEvent.setup();
-    const old = (id: string) => {
-      const { managerPrompt: _drop, ...rest } = q({ id, prompt: id });
-      return rest as ApiQuestion;
-    };
-    state.questions = [old("q-1"), old("q-2")];
+    state.questions = [
+      oldQuestion({ id: "q-1", prompt: "q-1" }),
+      oldQuestion({ id: "q-2", prompt: "q-2" }),
+    ];
     render(<QuestionsWizard cycleId="c1" />);
     await openForm(user);
     expect(switchBox()).toBeNull();
@@ -424,11 +431,7 @@ describe("a server that sends none of the new field", () => {
 
   it("sends nothing about the wording from such a form", async () => {
     const user = userEvent.setup();
-    const { managerPrompt: _drop, ...rest } = q({
-      id: "q-1",
-      prompt: "Existing one",
-    });
-    state.questions = [rest as ApiQuestion];
+    state.questions = [oldQuestion({ id: "q-1", prompt: "Existing one" })];
     render(<QuestionsWizard cycleId="c1" />);
     await openForm(user);
     await user.type(firstBox(), EMPLOYEE);
