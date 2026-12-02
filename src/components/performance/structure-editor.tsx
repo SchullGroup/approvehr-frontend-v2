@@ -11,14 +11,17 @@ import {
   Select,
   useToast,
 } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import { InfoTooltip } from "@/components/ui/field";
 import type {
   ApiStructureBody,
   ApiStructureCheck,
+  AppraisalKey,
 } from "@/lib/api/performance";
 import { weightLabel } from "@/lib/api/performance";
 import {
   EMPTY_DRAFT,
+  bpFor,
   checkFromWire,
   isDirty,
   rowKey,
@@ -50,6 +53,9 @@ import {
   STRUCTURE_INTRO,
   STRUCTURE_NOTHING_CHANGED,
   SPLIT_EVENLY_LABEL,
+  COLLAPSE_ALL_LABEL,
+  EXPAND_ALL_LABEL,
+  appraisalSummary,
   STRUCTURE_SAVED_TITLE,
   STRUCTURE_SAVE_LABEL,
   SUBSECTIONS_EQUAL,
@@ -161,6 +167,10 @@ export function StructureEditor({
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /* What the person opened or closed, by appraisal. Absent means nobody said: it follows the weight. */
+  const [folded, setFolded] = useState<Partial<Record<AppraisalKey, boolean>>>(
+    {},
+  );
 
   const dirty = isDirty(draft);
   const badBoxes = useMemo(
@@ -319,90 +329,215 @@ export function StructureEditor({
     workedLocked,
   };
 
+  const views = structure.appraisals.map((appraisal) => ({
+    appraisal,
+    ...appraisalState(appraisal, ctx, folded[appraisal.appraisal]),
+  }));
+  const foldable = views.filter((view) => view.hasInside);
+  const allOpen = foldable.every((view) => view.open);
+
   return (
-    <Card>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 py-3">
-        <span className="flex items-center gap-2">
-          <span className="text-meta text-muted">Total</span>
-          <Badge tone={topSum === 10_000 ? "neutral" : "warning"} size="md" dot>
-            {topSum === null ? "—" : weightLabel(topSum)}
-          </Badge>
-          {looseNotes.map((note) => (
-            <AttentionMark key={note.sentence} text={note.sentence} />
-          ))}
-        </span>
-        <p className="min-w-0 flex-1 basis-64 text-body-sm text-muted">
-          {STRUCTURE_INTRO}
-        </p>
-      </div>
-      {!editable && (
-        <p className="border-b border-line px-5 py-3 text-body-sm text-muted">
-          {readOnlyReason}
-        </p>
-      )}
-      {subsectionsShown && !weighted && anySubsections && (
-        <p className="border-b border-line px-5 py-3 text-body-sm text-muted">
-          {SUBSECTIONS_EQUAL}
-        </p>
-      )}
+    <div className="flex flex-col gap-4">
+      <Card>
+        <div className="flex flex-col gap-3 px-4 py-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="flex items-center gap-2">
+              <span className="text-meta text-muted">Total</span>
+              <Badge
+                tone={topSum === 10_000 ? "neutral" : "warning"}
+                size="md"
+                dot
+              >
+                {topSum === null ? "—" : weightLabel(topSum)}
+              </Badge>
+              {looseNotes.map((note) => (
+                <AttentionMark key={note.sentence} text={note.sentence} />
+              ))}
+            </span>
+            <p className="min-w-0 flex-1 basis-64 text-body-sm text-muted">
+              {STRUCTURE_INTRO}
+            </p>
+          </div>
+          <SplitBar views={views} total={topSum} />
+        </div>
+        {!editable && (
+          <p className="border-t border-line px-4 py-3 text-body-sm text-muted">
+            {readOnlyReason}
+          </p>
+        )}
+        {subsectionsShown && !weighted && anySubsections && (
+          <p className="border-t border-line px-4 py-3 text-body-sm text-muted">
+            {SUBSECTIONS_EQUAL}
+          </p>
+        )}
+      </Card>
 
-      {/* Once, above everything they head. A phone has no such row and labels each control. */}
-      <div className="hidden border-b border-line px-5 py-2 sm:block">
-        <Columns />
-      </div>
+      <div className="flex flex-col gap-3">
+        {/* Once, above everything they head. A phone has no such headings and labels each control.
+            The side border is transparent so the columns line up with the cards below. */}
+        <div
+          className={cn(GRID, "items-center border-x border-transparent px-4")}
+        >
+          <div>
+            {foldable.length > 1 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setFolded(
+                    Object.fromEntries(
+                      foldable.map((view) => [
+                        view.appraisal.appraisal,
+                        !allOpen,
+                      ]),
+                    ),
+                  )
+                }
+              >
+                {allOpen ? COLLAPSE_ALL_LABEL : EXPAND_ALL_LABEL}
+              </Button>
+            )}
+          </div>
+          <Columns />
+        </div>
 
-      <div className="divide-y divide-line">
-        {structure.appraisals.map((appraisal) => (
+        {views.map((view, index) => (
           <AppraisalBlock
-            key={appraisal.appraisal}
-            appraisal={appraisal}
+            key={view.appraisal.appraisal}
+            view={view}
+            tone={SEGMENT_TONES[index % SEGMENT_TONES.length]!}
+            onToggle={() =>
+              setFolded({
+                ...folded,
+                [view.appraisal.appraisal]: !view.open,
+              })
+            }
             ctx={ctx}
           />
         ))}
       </div>
 
       {(editable || loose.length > 0) && (
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-line px-5 py-3">
-          <div className="mr-auto flex min-w-0 flex-col gap-1">
-            {status && (
-              <p role="status" className="text-body-sm text-muted">
-                {status}
-              </p>
-            )}
-            {loose.map((problem) => (
-              <Sentence key={problem.sentence} problem={problem} />
-            ))}
-            {saveError && (
-              <p role="alert" className="text-body-sm text-danger-text">
-                {saveError}
-              </p>
+        /* Stays in sight while the weights scroll, so Save is never a hunt. */
+        <Card className="sticky bottom-3 z-10 shadow-md">
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 px-4 py-3">
+            <div className="mr-auto flex max-h-[30dvh] min-w-0 flex-col gap-1 overflow-y-auto">
+              {status && (
+                <p role="status" className="text-body-sm text-muted">
+                  {status}
+                </p>
+              )}
+              {loose.map((problem) => (
+                <Sentence key={problem.sentence} problem={problem} />
+              ))}
+              {saveError && (
+                <p role="alert" className="text-body-sm text-danger-text">
+                  {saveError}
+                </p>
+              )}
+            </div>
+            {editable && (
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={!dirty || saving}
+                  onClick={() => {
+                    setDraft(EMPTY_DRAFT);
+                    setSaveError(null);
+                  }}
+                >
+                  {STRUCTURE_DISCARD_LABEL}
+                </Button>
+                <Button
+                  variant="accent"
+                  loading={saving}
+                  disabled={!canSave}
+                  onClick={() => void onSave()}
+                >
+                  {STRUCTURE_SAVE_LABEL}
+                </Button>
+              </>
             )}
           </div>
-          {editable && (
-            <>
-              <Button
-                variant="secondary"
-                disabled={!dirty || saving}
-                onClick={() => {
-                  setDraft(EMPTY_DRAFT);
-                  setSaveError(null);
-                }}
-              >
-                {STRUCTURE_DISCARD_LABEL}
-              </Button>
-              <Button
-                variant="accent"
-                loading={saving}
-                disabled={!canSave}
-                onClick={() => void onSave()}
-              >
-                {STRUCTURE_SAVE_LABEL}
-              </Button>
-            </>
-          )}
-        </div>
+        </Card>
       )}
-    </Card>
+    </div>
+  );
+}
+
+/** One colour per appraisal, in the order the server lists them: the bar and the card's dot. */
+const SEGMENT_TONES = ["bg-accent", "bg-success", "bg-warning"] as const;
+
+type AppraisalView = ReturnType<typeof appraisalState> & {
+  appraisal: AppraisalRow;
+};
+
+/**
+ * Whether an appraisal's card is open, and why. It follows the weight until the person opens or
+ * closes it (a part that counts is open, one that does not is folded away), and it is **held open**
+ * while anything inside it has a server sentence or a box that is not a weight: a closed card must
+ * never hide what is wrong. The saved weight counts too, so clearing a box to retype it does not
+ * shut the card under the person.
+ */
+function appraisalState(
+  appraisal: AppraisalRow,
+  ctx: Ctx,
+  chosen: boolean | undefined,
+) {
+  const ref: RowRef = { kind: "appraisal", appraisal: appraisal.appraisal };
+  const typedBp = bpFor(ctx.draft, ref, appraisal.weightBp);
+  const inner: RowRef[] = [
+    ...(appraisal.split
+      ? ([{ kind: "objectives" }, { kind: "tasks" }] as RowRef[])
+      : []),
+    ...appraisal.sections.flatMap((section): RowRef[] => [
+      { kind: "section", appraisal: appraisal.appraisal, id: section.id },
+      { kind: "other", appraisal: appraisal.appraisal, id: section.id },
+      ...section.subsections.map((sub): RowRef => ({
+        kind: "subsection",
+        appraisal: appraisal.appraisal,
+        id: sub.id,
+        parent: section.id,
+      })),
+    ]),
+  ];
+  const wrong = inner.some(
+    (one) => ctx.byRow.has(rowKey(one)) || ctx.badBoxes.has(rowKey(one)),
+  );
+  const hasInside = appraisal.split !== null || appraisal.sections.length > 0;
+  return {
+    typedBp,
+    hasInside,
+    open: wrong || (chosen ?? (appraisal.weightBp > 0 || typedBp > 0)),
+  };
+}
+
+/** The three weights as one bar. Decoration: the numbers are in the boxes below, in words. */
+function SplitBar({
+  views,
+  total,
+}: {
+  views: AppraisalView[];
+  total: number | null;
+}) {
+  /* Over 100% the bar still fits, each part in proportion. */
+  const whole = Math.max(total ?? 0, 10_000);
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-2 w-full overflow-hidden rounded-full bg-sunken"
+    >
+      {views.map((view, index) => (
+        <span
+          key={view.appraisal.appraisal}
+          className={cn(
+            "h-full border-r border-surface transition-[width] duration-300 last:border-r-0",
+            SEGMENT_TONES[index % SEGMENT_TONES.length],
+          )}
+          style={{ width: `${String((view.typedBp / whole) * 100)}%` }}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -483,13 +618,17 @@ export function RowSentences({ ctx, refs }: { ctx: Ctx; refs: RowRef[] }) {
 }
 
 function AppraisalBlock({
-  appraisal,
+  view,
+  tone,
+  onToggle,
   ctx,
 }: {
-  appraisal: AppraisalRow;
+  view: AppraisalView;
+  tone: string;
+  onToggle: () => void;
   ctx: Ctx;
 }) {
-  const headingId = `structure-${appraisal.appraisal.toLowerCase()}`;
+  const { appraisal, open, hasInside, typedBp } = view;
   const ref: RowRef = { kind: "appraisal", appraisal: appraisal.appraisal };
   const sectionRows = appraisal.sections.map((section) => ({
     ref: {
@@ -513,80 +652,134 @@ function AppraisalBlock({
     : [];
   const splitSum = typedSumOf(ctx.draft, splitRows);
   const choice = appraisal.options.length > 1;
-
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col">
-      <div className="flex flex-col gap-2 bg-sunken px-5 py-3">
-        <div className={GRID}>
-          <h3
-            id={headingId}
-            className="flex min-w-0 items-center gap-2 text-body-sm font-semibold text-ink"
-          >
-            {appraisal.label}
-            <Marks ctx={ctx} refs={[ref]} />
-          </h3>
-          <div>
-            {choice && (
-              <WorkedOutBox
-                ctx={ctx}
-                rowRef={ref}
-                name={appraisal.label}
-                saved={appraisal.workedOutFrom}
-                options={appraisal.options}
-              />
-            )}
-          </div>
-          <WeightBox
+  const counts = typedBp > 0;
+  const insideSum = appraisal.split ? splitSum : sectionSum;
+  /* Said in amber only where the part counts: the weights inside an uncounted one decide nothing. */
+  const off100 = counts && insideSum !== null && insideSum !== 10_000;
+  const summary = appraisalSummary({
+    results: appraisal.split !== null,
+    sections: appraisal.sections.length,
+    counts,
+    sumBp: insideSum,
+  });
+  const name = (
+    <span className="flex items-center gap-2 text-body-md font-semibold text-ink">
+      <span aria-hidden="true" className={cn("size-2.5 rounded-full", tone)} />
+      {appraisal.label}
+    </span>
+  );
+  const controls = (
+    <>
+      <div>
+        {choice && (
+          <WorkedOutBox
             ctx={ctx}
             rowRef={ref}
             name={appraisal.label}
-            under={null}
-            savedBp={appraisal.weightBp}
+            saved={appraisal.workedOutFrom}
+            options={appraisal.options}
           />
-        </div>
-        <RowSentences ctx={ctx} refs={[ref]} />
+        )}
       </div>
-
-      {appraisal.split && (
-        <div className="flex flex-col gap-3 px-5 py-3">
-          <p className="text-meta text-muted">
-            Inside Results{asTyped(splitSum) ? ` · ${asTyped(splitSum)}` : ""}
-          </p>
-          <SplitRow
-            ctx={ctx}
-            label="Objectives"
-            rowRef={{ kind: "objectives" }}
-            savedBp={appraisal.split.objectivesBp}
-          />
-          {appraisal.split.tasksAvailable ? (
-            <SplitRow
-              ctx={ctx}
-              label="Tasks done"
-              rowRef={{ kind: "tasks" }}
-              savedBp={appraisal.split.tasksBp}
-            />
-          ) : (
-            <p className="text-body-sm text-muted">{TASKS_NOT_COUNTED}</p>
-          )}
-        </div>
+      <WeightBox
+        ctx={ctx}
+        rowRef={ref}
+        name={appraisal.label}
+        under={null}
+        savedBp={appraisal.weightBp}
+      />
+    </>
+  );
+  const about = (
+    <div
+      className={cn(
+        "flex flex-col gap-1 bg-sunken px-4 pb-3",
+        !(open && hasInside) && "rounded-b-lg",
       )}
+    >
+      <p className="flex items-center gap-2 pl-[1.75rem]">
+        {summary !== null && (
+          <span
+            className={cn(
+              "tabular text-meta",
+              off100 ? "text-warning-text" : "text-muted",
+            )}
+          >
+            {summary}
+          </span>
+        )}
+        <Marks ctx={ctx} refs={[ref]} />
+      </p>
+      <RowSentences ctx={ctx} refs={[ref]} />
+    </div>
+  );
+  const headerClass = cn(
+    GRID,
+    "rounded-t-lg bg-sunken px-4 pt-2 sm:items-center",
+  );
 
-      {appraisal.sections.length > 0 && (
-        <div className="flex flex-col">
-          <p className="px-5 pt-3 text-meta text-muted">
-            Sections{asTyped(sectionSum) ? ` · ${asTyped(sectionSum)}` : ""}
-          </p>
-          <ul className="divide-y divide-line">
-            {appraisal.sections.map((section) => (
-              <SectionItem
-                key={section.id}
-                appraisal={appraisal}
-                section={section}
-                ctx={ctx}
-              />
-            ))}
-          </ul>
+  return (
+    <section aria-label={appraisal.label}>
+      {!hasInside ? (
+        <div className="rounded-lg border border-line bg-surface">
+          <div className={headerClass}>
+            <h3 className="py-2 pl-[1.75rem]">{name}</h3>
+            {controls}
+          </div>
+          {about}
         </div>
+      ) : (
+        <Disclosure
+          level={3}
+          chevron="start"
+          region={false}
+          keepMounted
+          open={open}
+          onToggle={onToggle}
+          title={name}
+          aside={controls}
+          below={about}
+          className="bg-surface"
+          headerClassName={headerClass}
+          buttonClassName="items-center px-0 py-2 hover:bg-transparent"
+          panelClassName="p-0"
+        >
+          {appraisal.split && (
+            <div className="flex flex-col gap-3 px-4 py-3">
+              <SplitRow
+                ctx={ctx}
+                label="Objectives"
+                rowRef={{ kind: "objectives" }}
+                savedBp={appraisal.split.objectivesBp}
+              />
+              {appraisal.split.tasksAvailable ? (
+                <SplitRow
+                  ctx={ctx}
+                  label="Tasks done"
+                  rowRef={{ kind: "tasks" }}
+                  savedBp={appraisal.split.tasksBp}
+                />
+              ) : (
+                <p className="text-body-sm text-muted sm:pl-[1.75rem]">
+                  {TASKS_NOT_COUNTED}
+                </p>
+              )}
+            </div>
+          )}
+
+          {appraisal.sections.length > 0 && (
+            <ul className="divide-y divide-line">
+              {appraisal.sections.map((section) => (
+                <SectionItem
+                  key={section.id}
+                  appraisal={appraisal}
+                  section={section}
+                  ctx={ctx}
+                />
+              ))}
+            </ul>
+          )}
+        </Disclosure>
       )}
     </section>
   );
@@ -595,14 +788,15 @@ function AppraisalBlock({
 /** The column headings, once, above the first appraisal. A phone labels each control instead. */
 function Columns() {
   return (
-    <div aria-hidden="true" className={`${GRID} sm:grid`}>
-      <span />
-      <span className="flex items-center gap-1.5 text-meta text-muted">
+    <>
+      <span className="hidden items-center gap-1.5 text-meta text-muted sm:flex">
         {WORKED_OUT_LABEL}
         <InfoTooltip label="About worked out from" text={WORKED_OUT_NOTE} />
       </span>
-      <span className="text-meta text-muted">{WEIGHT_LABEL}</span>
-    </div>
+      <span aria-hidden="true" className="hidden text-meta text-muted sm:block">
+        {WEIGHT_LABEL}
+      </span>
+    </>
   );
 }
 
@@ -685,11 +879,11 @@ function SectionItem({
   const open = (chosen ?? ctx.weighted) || problemInside;
 
   return (
-    <li className="flex flex-col gap-2 px-5 py-3">
+    <li className="flex flex-col gap-2 px-4 py-3">
       <div className={GRID}>
         <p
           className={
-            "flex min-w-0 flex-wrap items-center gap-2 text-body-sm font-medium " +
+            "flex min-w-0 flex-wrap items-center gap-2 text-body-sm font-medium sm:min-h-10 sm:pl-[1.75rem] " +
             (never !== null ? "text-muted" : "text-ink")
           }
         >
@@ -919,7 +1113,9 @@ function SplitRow({
 }) {
   return (
     <div className={GRID}>
-      <p className="text-body-sm text-ink">{label}</p>
+      <p className="flex items-center text-body-sm font-medium text-ink sm:min-h-10 sm:pl-[1.75rem]">
+        {label}
+      </p>
       <span />
       <WeightBox
         ctx={ctx}
