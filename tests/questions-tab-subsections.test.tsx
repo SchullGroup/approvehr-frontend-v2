@@ -92,10 +92,10 @@ const asked = {
   competencyId: "k1",
 };
 
-const draw = () =>
+const draw = (draft = true) =>
   render(
     <ToastProvider>
-      <QuestionsPanel cycleId="c1" editable draft onEdit={vi.fn()} />
+      <QuestionsPanel cycleId="c1" editable draft={draft} onEdit={vi.fn()} />
     </ToastProvider>,
   );
 
@@ -112,16 +112,32 @@ describe("the competency rows", () => {
     ).toBeInTheDocument();
   });
 
-  it("are not drawn once it does not, and a competency the period already asks stays listed as plain text", () => {
+  it("are not drawn once it does not, and a draft lists no competency at all, however it came to hold one", () => {
     state.subsections = false;
     draw();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByText("Teamwork")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Competencies" })).toBeNull();
+    expect(screen.queryByText("Integrity")).toBeNull();
+    expect(screen.getByText("What went well?")).toBeInTheDocument();
+  });
+
+  it("stay listed as plain text on a period that has started, because that is what its forms ask", () => {
+    state.subsections = false;
+    draw(false);
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(
       screen.getByRole("heading", { name: "Competencies" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Integrity")).toBeInTheDocument();
-    expect(screen.getByText("What went well?")).toBeInTheDocument();
+  });
+
+  it("are listed on a draft while the company uses subsections", () => {
+    state.subsections = true;
+    draw();
+    expect(
+      screen.getByRole("heading", { name: "Competencies" }),
+    ).toBeInTheDocument();
   });
 
   it("leave no Competencies card at all when subsections are off and nothing is asked", () => {
