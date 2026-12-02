@@ -488,6 +488,15 @@ which says they count towards no part of the score. On a phone every setting sta
 sections at all the page says _No sections yet_ (_A section groups the questions on a review form. Add one,
 then give it a weight under Parts of the score._) and offers **Add a section**.
 
+At the end of the page, **How the score is split** draws each section's share of the whole score as a ring,
+with the sections named beside it and what they add up to in the middle. It uses the figures the cards above
+already state (**20% of the score**) and works out nothing. A section that is **Not in the score** has no
+slice and is named underneath (_Not in the score: Culture._), because a slice of nought would read as a weight
+somebody chose. Where the sections add up to less than the whole, the rest is its own slice, **Other parts of
+the score**, so no section looks bigger than it is. If no section has a weight the ring is not drawn and the
+card says where to give one: _No section counts towards the score yet. Give one a weight under Parts of the
+score._ The **Edit competencies** dialog has the same editor and no ring.
+
 |                |                                                                                                                                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Where**      | `/settings/performance` → **Sections**                                                                                                                |
@@ -1512,11 +1521,20 @@ answer.
 > says it too: on **Waiting on you**, a small score beside the person's name on **Fill it in** carries the same
 > sentence when you hover or tap it.
 
-> 💡 **What the person said of themselves, on a directly rated subsection.** Where a subsection is asked of
-> both, the manager's form shows a muted line beside the control, _Their own answer: Exceeds Expectations_
-> (or _6 of 7_, _Yes_, _No_, the choice's name, or their own words in full, with their paragraphs), once the
-> person has sent their self-review. Until then there is no line at all: not _No answer_, and never a nought.
-> It is shown beside the manager's control and never chosen for them.
+> 💡 **What the person said of themselves, beside every question they were asked too.** Once the person has
+> sent their self-review, a question both were asked shows **Their own answer** beside the manager's control,
+> headed **Your answer**: side by side on a wide screen, theirs above yours on a phone. Their answer is read in
+> the words the record uses (a level in the company's own words, _Yes_, _No_, a choice's name, or their own words
+> in full, with their paragraphs) with any work they pinned to it. It is matched to the question by the question
+> itself and never by its words, it is read only, and it is never chosen for the manager. A question the person
+> left blank, a question only the manager was asked, and a self-review that has not been sent show no panel at
+> all: not _No answer_, and never a nought. A directly rated subsection asked of both keeps its muted line,
+> _Their own answer: Exceeds Expectations_, only where the self-review is not there to read it from.
+>
+> **Read the whole self-review.** On the first page of the manager's form, once the person has sent theirs, a
+> link named for them, _Grace's self review_, opens everything they wrote, read only, in a drawer beside the
+> form: every answer under its heading and their closing note. Escape closes the drawer and not the form, and
+> the form's keys are not for the form while it is open. There is no link until they have sent it.
 
 > 💡 **The language check — worth demonstrating.** Press Send and the product reads what you wrote
 > first. It flags language describing a _person_ rather than their _work_, absolutes, comparisons to
@@ -1879,6 +1897,70 @@ else's review moves.
 > behind a small mark beside the score of each person it applies to. It is not there where nothing differs, and
 > it is a sentence, not a ranking.
 
+**The Appraisers tab** (between **Parts of the score** and **To follow up**) lists everybody who wrote an
+appraisal in the period: how many people they were given, **Reviews sent** (_3 of 5_), **Final**, their
+**Average overall rating** and **Their people's average score**. Each average says what it is the mean of in
+a hover (_The mean of 4 ratings_) and reads **Not rated** or **Not scored**, never a nought, where there is
+nothing to average; an appraiser with nothing to sort on is last whichever way the column is sorted. The name
+opens a drawer with each person they appraise: the form, the overall rating they gave, the score, the
+sign-off, a link to the person's page and **Open** for the review itself. **Search** finds an appraiser by
+their name or by the name of somebody they appraise, and **Export** saves the table (below). The two averages
+are two different figures and neither is a verdict on the appraiser: a team that scores high is not proof of
+a generous manager.
+
+#### 32b. Read one person in one period
+
+|                |                                                                                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}/people/{employeeId}`                                                                                                                                              |
+| **Who**        | HR / Owner · their manager · themselves once it is final (the API decides, and its own sentence is shown when it refuses)                                                                  |
+| **Click**      | A person's name in the **Scores** table, in **Top performers**, in the **People** table or in an appraiser's drawer                                                                          |
+| **You'll see** | Four figures (**Score**, **Sign-off**, **Appraiser**, **Objectives**), **How the score is made up**, **Forms**, and **What was written** where anybody wrote anything                        |
+
+- The score and what it is made of are the ones on the Scores tab and the review: nothing on this page works
+  out a score. **Score** reads _Not recorded_ (with _Nothing was recorded to score._) where nothing counted,
+  and **Sign-off** reads _Nothing to sign off yet_ where no manager review has been written.
+- A score somebody moved in calibration says where it started, where it ended, who moved it and why, in one
+  line above the breakdown.
+- **Forms** lists their own self review first, then each appraiser's manager review by name, each with
+  where it stands (**Not sent**, **Sent**, **Final**, **Acknowledged**, **Disputed**), the day it was sent,
+  the overall rating that appraiser gave, and **Open** for the review. **Peer feedback** is counted (_2 of 3
+  sent_) and names nobody: nobody is shown who wrote what.
+- **What was written** is the closing note of each form (a manager's recommendations, the person's own note)
+  and what the person said when they acknowledged or disputed their rating, in the words of whoever wrote them.
+  It is not there when nobody wrote anything. The answers themselves are one click away on the review, not
+  copied here.
+- The forms and the score are two reads that can fail apart: a forms list that could not be read says so in
+  its own card and leaves the score where it is, and is never drawn as _No form has been written_.
+- **Appraisal history** at the top goes to the person across every period (step 33).
+
+#### 32c. List everyone in a table, search it, narrow it and save it
+
+|                |                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}` → **People** → **Table**                                                                                  |
+| **Who**        | HR / Owner (reads the whole company); **Export** needs the **Export** permission as well                                              |
+| **Click**      | **Cards** or **Table** at the top right of the tab                                                                                    |
+| **You'll see** | One table of everybody in the period: **Person**, **Department**, **Appraiser**, **Self review**, **Manager review**, **Score**, **Sign-off** |
+
+- **Cards** is where it opens: department by department, leading with who still has something to send.
+  **Table** is the whole list on one grid. It is the same people from the same two reads, so switching never
+  changes who is there.
+- **Search** finds a person by name, job title, department or appraiser. **Filters** narrows by **Department**,
+  **Reviews** (_Still to send_ or _All sent_), **Sign-off** and **Rating** (each band that is present, and _Not
+  recorded_). Every filter that is narrowing the list is a chip outside the panel, and the count says how many
+  people match.
+- The headings **Person**, **Department**, **Manager review** (by how much is still to send) and **Score**
+  sort. A person with no score reads _Not recorded_ and is last whichever way **Score** is sorted: nothing
+  recorded is never the lowest score. The name opens their page (step 32b).
+- On a phone each person is a card with the same facts.
+- **Export** saves what is on the screen: the rows as searched, filtered and sorted, in the columns the table
+  has, with a score as a number out of 5 and an empty cell where there is none. The file is named for the
+  period (`h2-2026-appraisal-people.csv`). The server is told first and records it, with how many rows and that
+  the file carries names, and **no file is made if it refuses**, so the server's own sentence is what you see.
+  A name that begins with `=`, `+`, `-` or `@` is saved as text so it cannot run as a formula when somebody opens
+  the file. The button is not on the page without the **Export** permission.
+
 #### 33. Read one person across every period
 
 |                |                                                                                                                                                                                                     |
@@ -2153,7 +2235,9 @@ the notes in step 33 and the reading of the two reviews on 12 November 2026, for
 18 and 33 on 12 November 2026, for the linked tasks beside Confirm, the weekly-line suggestions and tasks closed as
 won't do, and step 3b and steps 11b, 17 and 22 on 30 November 2026, for the Sections tab, who is asked, managers
 only and departments, and the questions and headings that follow them; and steps 3, 4 and the review page on
-30 November 2026, for the parts under three appraisals and the score by section). Every button label, field name and
+30 November 2026, for the parts under three appraisals and the score by section, and steps 3b, 32, 32b and
+32c and the manager's form on 2 December 2026, for the ring of how the score is split, the Appraisers tab, one person
+in one period, the people table, and the person's own answers beside the manager's). Every button label, field name and
 message quoted here is the wording actually on screen — where the product says something in its own
 words, this document quotes it rather than paraphrasing, so the two cannot drift apart. If a label
 here does not match what you are looking at, trust the screen and flag the difference._
