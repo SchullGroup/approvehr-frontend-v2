@@ -22,6 +22,11 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "description": "Choose a plan and pay into your company's account."
   },
   {
+    "href": "/borrow",
+    "title": "Borrow",
+    "description": "Borrow from a lender and repay in instalments taken from your payslip."
+  },
+  {
     "href": "/dashboard",
     "title": "Home",
     "description": ""

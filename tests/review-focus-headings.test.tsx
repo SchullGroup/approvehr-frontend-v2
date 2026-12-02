@@ -21,6 +21,8 @@ vi.mock("@/lib/store/features", () => ({
 }));
 vi.mock("@/lib/store/performance", () => ({
   useReview: () => ({ review: state.review, loading: false, error: null }),
+  /* Asked for a manager's form only; this file is about the arrangement of a self form's questions. */
+  useSubjectSelfReview: () => ({ selfReview: null, loading: false }),
 }));
 vi.mock("@/app/(focus)/performance/reviews/[id]/answer/focus-form", () => ({
   FocusForm: ({ review }: { review: ApiReviewDetail }) => (

@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ListChecks, X } from "lucide-react";
 import { Button, Drawer, IconButton, Spinner } from "@/components/ui";
+import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
 import { InfoTooltip } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
-import type {
-  AnswerBody,
-  ApiFormQuestion,
-  ApiReviewDetail,
-  SubmitReviewBody,
+import {
+  ratingWordsFrom,
+  type AnswerBody,
+  type ApiFormQuestion,
+  type ApiReviewDetail,
+  type SubmitReviewBody,
 } from "@/lib/api/performance";
 import { useDevelopmentSuggestions } from "@/lib/store/ai";
 import { useRatingScale, useReviewMutations } from "@/lib/store/performance";
@@ -54,6 +56,7 @@ import {
   SummaryStep,
   potentialNeedsReason,
 } from "./focus-steps";
+import { selfBesideFor } from "./self-beside";
 
 /**
  * A review, one question to a page.
@@ -148,10 +151,17 @@ export type SentInfo = { answered: number; mark: string | null };
 
 export function FocusForm({
   review,
+  selfReview = null,
   onSent,
   onSending,
 }: {
   review: ApiReviewDetail;
+  /**
+   * On a manager's form, what the person wrote about themselves, once they have sent it: read beside
+   * each question both were asked, and in full from the first page. Null otherwise, and the form is
+   * as it was.
+   */
+  selfReview?: ApiReviewDetail | null;
   /** Called once the review has gone; the page swaps this form for the confirmation. */
   onSent: (info: SentInfo) => void;
   /**
@@ -224,6 +234,8 @@ export function FocusForm({
   const [reading, setReading] = useState(false);
   const [sending, setSending] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
+  /** Their whole self review, read only, in a drawer. */
+  const [selfOpen, setSelfOpen] = useState(false);
   /** The picker for work to pin is open on top of the page: the form's keys are not for it. */
   const [pinOpen, setPinOpen] = useState(false);
   const pins = useReviewPins(review);
@@ -579,7 +591,7 @@ export function FocusForm({
          every key, because Ctrl/⌘ Enter goes on even from inside a box, and
          pressing it to send a reason would move the form on behind both. Escape
          is theirs too — they close on it — and must not close the form as well. */
-      if (pinOpen || workOpen) return;
+      if (pinOpen || workOpen || selfOpen) return;
       if (event.key === "Escape") {
         event.preventDefault();
         void close();
@@ -768,6 +780,7 @@ export function FocusForm({
             <IntroStep
               review={review}
               onShowWork={showWork ? () => setWorkOpen(true) : null}
+              onShowSelf={selfReview ? () => setSelfOpen(true) : null}
             />
           )}
           {current.kind === "question" && (
@@ -785,6 +798,7 @@ export function FocusForm({
               )}
               pinning={pinningFor(current.question)}
               onPinDialogChange={setPinOpen}
+              selfBeside={selfBesideFor(selfReview, current.question.id)}
               onChange={(next) => patch(current.question, next)}
               onPick={(optionValue) => pick(current.question, optionValue)}
               onBusyChange={setReading}
@@ -893,6 +907,22 @@ export function FocusForm({
           )}
         </div>
       </footer>
+
+      {selfReview && (
+        <Drawer
+          open={selfOpen}
+          onClose={() => setSelfOpen(false)}
+          title={`${firstName}'s self review`}
+          size="lg"
+        >
+          <ReviewFormCard
+            review={selfReview}
+            selfReview={null}
+            selfLoading={false}
+            ratingWords={ratingWordsFrom(scale.levels)}
+          />
+        </Drawer>
+      )}
 
       {showWork && (
         <Drawer

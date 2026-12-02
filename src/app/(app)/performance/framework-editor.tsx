@@ -45,6 +45,7 @@ import {
 import { AddSectionDialog } from "@/components/performance/add-section-dialog";
 import { DepartmentScope } from "@/components/performance/department-scope";
 import { scoreShareWords } from "@/lib/performance/section-share";
+import { SectionShareChart } from "@/components/performance/section-share-chart";
 import { useDepartments } from "@/lib/store/departments";
 import {
   useFramework,
@@ -134,9 +135,16 @@ import { KindTag } from "./subsection-title";
  */
 export function FrameworkEditor({
   showSubsections,
+  showShare = false,
 }: {
   /** Whether the competencies under each section are listed. */
   showSubsections: boolean;
+  /**
+   * Draw how the score is split between the sections as a ring, at the end. On for
+   * the Sections tab, which is a page to read; off in the dialog, which is a place
+   * to edit and has no room for a chart.
+   */
+  showShare?: boolean;
 }) {
   const canManage = useCan("MANAGE_SETTINGS");
   const actions = useFrameworkActions();
@@ -778,6 +786,7 @@ export function FrameworkEditor({
                 </li>
               )}
             </ul>
+            {showShare && <SectionShareChart sections={sections} />}
           </>
         )}
       </div>

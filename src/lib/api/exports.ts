@@ -4,6 +4,7 @@ import {
   type BinaryDownload,
   type FileDownload,
 } from "./download";
+import { request } from "./client";
 import { employeeQuery, type EmployeeListParams } from "./endpoints";
 
 /**
@@ -106,3 +107,37 @@ export const payslipPdf = (
   stem?: string,
 ): Promise<BinaryDownload> =>
   fetchBinary(`/payroll/payslips/${payslipId}/pdf`, stem ?? "payslip");
+
+/**
+ * Which table of an appraisal period is being saved as a file.
+ *
+ * `people` is everybody in the period (the People tab's table) and `appraisers`
+ * is the people who wrote the appraisals (the report's Appraisers table). Both
+ * carry names and, for the first, scores, which is why the server wants to hear
+ * about it.
+ */
+export type PeriodTable = "people" | "appraisers";
+
+/**
+ * Tell the server an appraisal table is about to be saved as a spreadsheet.
+ *
+ * The file is built in the browser from the rows on screen, as filtered, so the
+ * server never sees it. What it can see is the intention, and that is what the
+ * audit trail needs, so this is called **before** the file is made and the file
+ * is not made if it fails: a trail that records only the downloads somebody
+ * completed can be defeated by a download that fails at the last step. The same
+ * order the company report's PDF uses. `rows` is how many rows are in the file,
+ * which is the question a data protection officer asks afterwards.
+ *
+ * `EXPORT_DATA` and `EDIT_RECORDS` both: the table needs the second to be read at
+ * all, and a file of everybody's scores leaving the product is what the first is for.
+ */
+export const periodTableExported = (
+  cycleId: string,
+  table: PeriodTable,
+  rows: number,
+): Promise<void> =>
+  request<void>("/exports/performance-period/exported", {
+    method: "POST",
+    body: { cycleId, table, rows },
+  });
