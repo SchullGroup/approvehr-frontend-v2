@@ -59,6 +59,7 @@ import { StructureEditor } from "@/components/performance/structure-editor";
 import { fromWire, type Structure } from "@/lib/performance/structure";
 import { DepartmentsPanel } from "./departments-panel";
 import { OverallMarkCard } from "./overall-mark-card";
+import { ReviewRoundsCard } from "./review-rounds-card";
 import { SectionsPanel } from "./sections-panel";
 import { WorkAssistsCard } from "./work-assists-card";
 import { WorkInAnswersCard } from "./work-in-answers-card";
@@ -248,6 +249,7 @@ export function ScoringWeightsForm({
               <WorkRecordCard connected={scoring.source === "api"} />
               <WorkInAnswersCard connected={scoring.source === "api"} />
               <WorkAssistsCard connected={scoring.source === "api"} />
+              <ReviewRoundsCard connected={scoring.source === "api"} />
             </Card>
           </div>
         </Tabs>

@@ -38,10 +38,15 @@ import {
   useSignOff,
   useSubjectSelfReview,
 } from "@/lib/store/performance";
+import { useReviewRounds } from "@/lib/store/review-rounds";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useWorkEvidence } from "@/lib/store/work-trackers";
 import { WorkEvidence } from "@/components/performance/work-evidence";
 import { WorkBehindTheMark } from "@/components/performance/kept-work";
+import {
+  RoundsPanel,
+  SendToEmployeeButton,
+} from "@/components/performance/rounds/rounds-panel";
 import { RatingParts } from "@/components/performance/rating-parts";
 import { FinaliseDialog } from "./finalise-dialog";
 import { ReviewFormCard, hasAnswers } from "./review-form-card";
@@ -126,6 +131,7 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
   const { actingId } = useSession();
   const canSeeCompany = useCan("EDIT_RECORDS");
   const canSeeFairness = useCan("VIEW_FAIRNESS");
+  const canManageSettings = useCan("MANAGE_SETTINGS");
   const signOff = useSignOff();
   const toast = useToast();
   const projects = useProjectsGate();
@@ -162,6 +168,17 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       canSeeFairness &&
       !isSubject &&
       !review.mine,
+  );
+
+  /* What HR sent to the person this appraisal is about, and what came back. Asked only of the
+     readers it can be for: HR, and the author, who reads what HR forwarded to them. The server says
+     which of them the caller is, and what each may see and do. */
+  const rounds = useReviewRounds(
+    review?.id ?? null,
+    review !== null &&
+      review.kind === "MANAGER" &&
+      !isSubject &&
+      (canManageSettings || review.mine),
   );
 
   /* Whether there is work to read, so that the Work tab is there only when it
@@ -285,6 +302,19 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       : []),
     ...(hasWork ? [{ id: "work", label: "Work" }] : []),
     ...(record.flag ? [{ id: "hr", label: "HR" }] : []),
+    ...(rounds.rounds !== null &&
+    (rounds.rounds.reader === "HR" || rounds.rounds.reader === "MANAGER") &&
+    rounds.rounds.rounds.length > 0
+      ? [
+          {
+            id: "rounds",
+            label:
+              rounds.rounds.reader === "MANAGER"
+                ? "From HR"
+                : "Sent to employee",
+          },
+        ]
+      : []),
   ];
   /* Open on the rating once there is one to read, and on the answers while the
      form is still being written. */
@@ -310,6 +340,18 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       />
     ) : active === "work" ? (
       <WorkTab review={review} own={isSubject} />
+    ) : active === "rounds" && rounds.rounds !== null ? (
+      <RoundsPanel
+        rounds={rounds.rounds}
+        subjectName={review.subjectName}
+        ratingLabelNow={ratingWords(review.rating)}
+        ratingWords={ratingWords}
+        onChanged={() => {
+          reload();
+          rounds.reload();
+          score.reload();
+        }}
+      />
     ) : active === "hr" && record.flag ? (
       <Card>
         <CardBody>
@@ -385,6 +427,20 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
                   onAsked={() => undefined}
                 />
               )}
+            {/* HR sending it to the person it is about. Beside the old Send back on the period page,
+                which is not touched. Drawn only where the server says it is open. */}
+            {rounds.rounds?.can?.send === true && (
+              <SendToEmployeeButton
+                reviewId={review.id}
+                subjectName={review.subjectName}
+                ratingLabel={ratingWords(review.rating)}
+                onSent={() => {
+                  reload();
+                  rounds.reload();
+                  score.reload();
+                }}
+              />
+            )}
             <ButtonLink
               href={`/performance/history/${review.subjectId}`}
               variant="secondary"
@@ -429,6 +485,28 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
               }}
             />
           )}
+          {rounds.rounds?.reader === "HR" &&
+            rounds.rounds.can?.forward === true && (
+              <NextStep
+                title={`${review.subjectName.split(" ")[0] ?? review.subjectName} has responded`}
+                detail="Read the response, then forward it to the manager, send it again or close it."
+                action={{
+                  label: "Read the response",
+                  onClick: () => setChosen("rounds"),
+                }}
+              />
+            )}
+          {rounds.rounds?.reader === "MANAGER" &&
+            rounds.rounds.rounds.length > 0 && (
+              <NextStep
+                title="HR returned this review to you"
+                detail="Read HR's note, then appraise again."
+                action={{
+                  label: "Read HR's note",
+                  onClick: () => setChosen("rounds"),
+                }}
+              />
+            )}
           {mayFinalise && signOff.canFinalise && (
             <NextStep
               title="Ready to make final"
