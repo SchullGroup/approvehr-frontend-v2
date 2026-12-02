@@ -46,6 +46,7 @@ import {
   ratingOptions,
 } from "./focus-question";
 import { closingNoteWords, markPageWords } from "./focus-logic";
+import { SelfAnswerPanel, type SelfBeside } from "./self-beside";
 
 /**
  * What each page of the review says.
@@ -137,9 +138,15 @@ const LINK =
 export function IntroStep({
   review,
   onShowWork,
+  onShowSelf = null,
 }: {
   review: ApiReviewDetail;
   onShowWork: (() => void) | null;
+  /**
+   * Opens what the person wrote about themselves, read only, in a drawer: only on a manager's
+   * form and only once the person has sent it, so a link is never offered to an empty page.
+   */
+  onShowSelf?: (() => void) | null;
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
   const total = review.questions.length;
@@ -181,7 +188,7 @@ export function IntroStep({
         {/* Whose answer counts, in the server's own sentence: one appraiser, several with their
             shares, or the person's own. Nothing where the server sends none. */}
         {review.scoredAnswers && <p>{review.scoredAnswers.line}</p>}
-        {(hasNotes || onShowWork) && (
+        {(hasNotes || onShowWork || onShowSelf) && (
           <p className="flex flex-wrap gap-x-4 gap-y-1">
             {hasNotes && (
               <button
@@ -198,6 +205,11 @@ export function IntroStep({
                 {review.kind === "SELF"
                   ? "Your work"
                   : `${review.subjectName.split(" ")[0] ?? review.subjectName}'s work`}
+              </button>
+            )}
+            {onShowSelf && (
+              <button type="button" onClick={onShowSelf} className={LINK}>
+                {`${review.subjectName.split(" ")[0] ?? review.subjectName}'s self review`}
               </button>
             )}
           </p>
@@ -234,6 +246,7 @@ export function QuestionStep({
   savedStays,
   pinning = null,
   onPinDialogChange,
+  selfBeside = null,
   onChange,
   onPick,
   onBusyChange,
@@ -254,6 +267,12 @@ export function QuestionStep({
   pinning?: Pinning | null;
   /** The picker for work to pin opened or closed, so the form can leave its keys alone. */
   onPinDialogChange?: (open: boolean) => void;
+  /**
+   * What the person answered to this very question on their own self review, to be read beside the
+   * manager's answer. Only on a manager's form, only for a question both were asked and only where
+   * they answered it: otherwise nothing, and the page is as it was.
+   */
+  selfBeside?: SelfBeside | null;
   onChange: (next: Draft) => void;
   onPick: (value: string) => void;
   onBusyChange: (busy: boolean) => void;
@@ -280,6 +299,36 @@ export function QuestionStep({
       ? null
       : [where.section, where.subsection].filter(Boolean).join(" · ");
 
+  /* The manager's own answer and what hangs off it, the same whether or not there is an answer beside it. */
+  const controls = (
+    <>
+      <FocusQuestion
+        question={question}
+        held={held}
+        reviewId={reviewId}
+        headingId={HEADING}
+        scale={scale}
+        editable={editable}
+        onChange={onChange}
+        onPick={onPick}
+        onBusyChange={onBusyChange}
+      />
+      {savedStays && (
+        <p className="text-meta text-muted">
+          Your saved answer stands until you write a new one.
+        </p>
+      )}
+      {pinning && (
+        <AnswerPins
+          pinning={pinning}
+          {...(onPinDialogChange
+            ? { onDialogOpenChange: onPinDialogChange }
+            : {})}
+        />
+      )}
+    </>
+  );
+
   return (
     <Frame
       headingId={HEADING}
@@ -305,33 +354,24 @@ export function QuestionStep({
       }
       title={questionLabel(question)}
     >
-      <div className="flex flex-col gap-3">
-        <SelfAnswerLine words={own} />
-        <FocusQuestion
-          question={question}
-          held={held}
-          reviewId={reviewId}
-          headingId={HEADING}
-          scale={scale}
-          editable={editable}
-          onChange={onChange}
-          onPick={onPick}
-          onBusyChange={onBusyChange}
-        />
-        {savedStays && (
-          <p className="text-meta text-muted">
-            Your saved answer stands until you write a new one.
-          </p>
-        )}
-        {pinning && (
-          <AnswerPins
-            pinning={pinning}
-            {...(onPinDialogChange
-              ? { onDialogOpenChange: onPinDialogChange }
-              : {})}
-          />
-        )}
-      </div>
+      {selfBeside ? (
+        /* Side by side on a wide screen, the person's answer first and the manager's
+           control beside it; one above the other on a phone. The grid reaches past the
+           column the page's text sits in, so the question above does not move when a
+           page has no answer beside it. */
+        <div className="grid gap-5 lg:-mx-24 lg:grid-cols-2 lg:items-start lg:gap-6">
+          <SelfAnswerPanel beside={selfBeside} />
+          <div className="flex min-w-0 flex-col gap-3">
+            <p className="text-meta font-medium text-muted">Your answer</p>
+            {controls}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <SelfAnswerLine words={own} />
+          {controls}
+        </div>
+      )}
     </Frame>
   );
 }

@@ -212,7 +212,7 @@ const DEMO_COPY: Record<
   EXPORT_DATA: {
     label: "Export",
     description:
-      "Download staff, pay and attendance as a spreadsheet, and save the company report as a PDF.",
+      "Download staff, pay and attendance as a spreadsheet, save the company report as a PDF, and download the appraisal tables.",
     section: "records",
     sensitive: true,
   },

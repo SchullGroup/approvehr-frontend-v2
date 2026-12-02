@@ -198,6 +198,8 @@ export function PeriodScreen({
   const canSeeCompany = useCan("EDIT_RECORDS");
   const canManage = useCan("MANAGE_SETTINGS");
   const canSeeFairness = useCan("VIEW_FAIRNESS");
+  /* Taking the table away as a file is the act `EXPORT_DATA` names. */
+  const canExport = useCan("EXPORT_DATA");
   const review = useReviewFlags(cycleId, canSeeFairness);
   const detail = useCycleRegister(cycleId, canSeeCompany, canManage);
   /* One read for the button, the three weights and the popup. A server without it sends nothing and
@@ -791,7 +793,13 @@ export function PeriodScreen({
                   skeleton="list"
                 >
                   {detail.participants && (
-                    <PeriodPeople rows={detail.participants.rows} />
+                    <PeriodPeople
+                      rows={detail.participants.rows}
+                      cycleId={cycleId}
+                      periodName={period?.name ?? "Appraisal period"}
+                      register={detail.register?.rows ?? null}
+                      canExport={canExport}
+                    />
                   )}
                 </LoadState>
               )}
@@ -1383,7 +1391,9 @@ export function RegisterRow({
         {/* The name is the link to their trend across periods. One mark is a
             snapshot; the argument about a rating is almost always about whether
             it moved. */}
-        <TextLink href={`/performance/history/${row.employeeId}`}>
+        <TextLink
+          href={`/performance/periods/${cycleId}/people/${row.employeeId}`}
+        >
           {row.employeeName}
         </TextLink>
         <span className="mt-0.5 block text-meta text-muted">
@@ -1582,7 +1592,7 @@ function RegisterCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
-            href={`/performance/history/${row.employeeId}`}
+            href={`/performance/periods/${cycleId}/people/${row.employeeId}`}
             className="font-medium text-ink underline-offset-2 hover:text-accent-text hover:underline"
           >
             {row.employeeName}

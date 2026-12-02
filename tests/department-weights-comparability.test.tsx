@@ -387,6 +387,9 @@ describe("the period's report", () => {
         register={null}
         tab="marks"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(screen.getByText(LESS)).toBeInTheDocument();
@@ -406,6 +409,9 @@ describe("the period's report", () => {
         register={null}
         tab="parts"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(screen.getByText(LESS)).toBeInTheDocument();
@@ -425,6 +431,9 @@ describe("the period's report", () => {
         })}
         tab="marks"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(screen.getAllByText(LESS)).toHaveLength(1);
@@ -437,6 +446,9 @@ describe("the period's report", () => {
         register={registerOf()}
         tab="marks"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(screen.queryByText(/less comparable/)).toBeNull();
@@ -467,6 +479,9 @@ describe("the period's report", () => {
         register={null}
         tab="follow-up"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(within(document.body).queryByText(LESS)).toBeNull();
