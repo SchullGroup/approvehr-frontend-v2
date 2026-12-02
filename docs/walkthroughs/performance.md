@@ -669,6 +669,11 @@ The five collapsed sections, in the order you meet them:
 - **Appraise the Owner and the HR manager** — two boxes, **both off**, and the closed section reads
   _Nobody_ until you tick one. Step 8 is what leaving them off actually does.
 
+Where the server says it has the setting, the questions the period is made with include one more, **Allow
+commenting with answers?** (**Yes** or **No**), straight after the one about managers' questions. It sends
+nothing for a **No**, because off is the server's own default; a server that sends the setting on no period,
+and a company with no period yet, are not asked it (the period's own page has the setting, step 7b).
+
 > ⚠️ **Careful.** The button reads "Start an appraisal period" but it only _creates_ one. Nothing is
 > sent and nobody is told. Starting it is a separate press, at step 16.
 
@@ -974,6 +979,29 @@ standard set, scoped to their own team only.
 | **Click**      | The toggle reading **Let managers add their own questions, scoped to their team** |
 | **You'll see** | Nothing changes on this screen. It changes what a manager is offered on theirs    |
 
+#### 7b. _Optional_ — allow commenting with answers
+
+A setting on the period, **off for every period** until it is turned on. With it on, the person and their
+manager can each add a short comment (up to 1,000 characters) beside an answer to a rating, a yes or no, or a
+pick. **A comment is read by people and never counts towards the score.** It is not a rating on a typed
+answer and not a second answer.
+
+|                |                                                                                                                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`, Settings tab; the question asked when the period is made; and, for one question, **Comments on this question** (step 11b)                                               |
+| **Who**        | HR / Owner                                                                                                                                                                                           |
+| **Click**      | The box reading **Allow commenting with answers**, on the same settings card as step 7                                                                                                               |
+| **You'll see** | One line under it: _A comment is read by people and never counts towards the score._ The box is saved the moment it is ticked. People see **Add a comment** under their answers (step 17 and step 21) |
+
+- **It is fixed when the period starts.** Answers are given under the rule the period started with, so once
+  it has started the setting is a shut switch reading as saved, with _Fixed when the period started._
+  beside it. A server that does not say draws neither the box nor the switch: that is not "off".
+- **Colleague feedback never takes a comment.** It is anonymous by structure, and a free comment is the one
+  thing that could name its author. A written answer and a file take none either: a written answer is words
+  already.
+- **A question can say otherwise.** **Comments on this question** (step 11b) overrides the period for one
+  question, either way.
+
 #### 8. _Optional_ — decide whether the Owner and the HR manager are appraised
 
 Two tick boxes on the same settings card, and **both are off**. So on a new period the person who
@@ -1166,6 +1194,16 @@ and cannot be cleared where the section or subsection is managers only (_Its sec
 so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
 typed.
 
+**Comments on this question** is the question's own say beside the period's (step 7b): **Follow the period**
+(to begin with), **Allow comments** or **No comments**. It is drawn for a rating, a yes or no, or a pick, and only
+where the server says what the period is; the mark beside the label says what following the period means right
+now (_Following the period means comments are off._ or _…on._). **Follow the period** sends nothing; the other two
+send `true` or `false`, and an edit sends only a change. The list tags a question only when it differs from the
+period (**Comments on** where the period has them off, **No comments** where it has them on), so it is quiet.
+Once the period has started the field is shut, reading as saved, with _Fixed when the period started._ in the
+Questions dialog. A question that answers a subsection or a section takes the period's setting: there is no
+control for it here.
+
 **Counts towards the score** makes the answer a figure for its section. It is a switch for a rating, a yes or
 no, or a pick filed under a section, and it **starts on for a new question** (a saved question keeps what it has, and
 the questions that existed before it are off). A pick question that starts on needs a score for each choice, so
@@ -1340,6 +1378,18 @@ the module, so it is worth walking properly.
   of them is on screen the top bar reads **Kept in this browser** in place of **Saved**. Coming back in the same
   browser reopens the page you left with them still there; on another device, or after clearing site data, they
   are not. Nobody else can see a form that has not been sent.
+- **A comment beside an answer.** Where the period allows them and the question takes one, **Add a comment** is a
+  plain line under the answer, and a box labelled **Comment** opens when it is pressed, with the cursor in it. A
+  written answer or a file question has none, and neither does a question the server does not say takes one.
+  The comment is saved **with its answer**, in the same request, so it is saved as you go once the question is
+  answered; until then the box says _Saved once you answer the question._ and the page holds it in front of you
+  only. From 900 characters it counts (_912 of 1,000 characters_); past 1,000 it keeps what you pasted, says _Keep it
+  to 1000 characters._ in red, saves the answer without the comment, and the page does not go on until it is
+  shorter. Typing in the box leaves the page's keys alone (a letter does not pick an option). **Picking an
+  answer on a question that takes a comment does not move on by itself**, so there is time to write one; press
+  **Next**, or **Enter** outside the box. The **Preview** and the record read the comment back in full, with its
+  paragraphs, under the answer, labelled **Comment**; nothing is drawn for none. On a manager's form a comment
+  is read by the same language check as their written answers, and the person's own never is.
 - **A question that counts says so, and the introduction says whose answer counts.** A small _Counts towards
   the score_ sits beside **Needed** on a question that does, and never what a choice is worth: a pick that
   counts offers its choices by their labels (two with the same label are two choices) and sends the one picked
@@ -1530,6 +1580,10 @@ answer.
 > left blank, a question only the manager was asked, and a self-review that has not been sent show no panel at
 > all: not _No answer_, and never a nought. A directly rated subsection asked of both keeps its muted line,
 > _Their own answer: Exceeds Expectations_, only where the self-review is not there to read it from.
+>
+> **Their comment is beside their answer.** Where the person added one, it is in the same panel, labelled
+> **Comment**, in full; with only the muted line, a second line reads _Their comment: …_. A comment typed on an
+> unsent self-review is not shown: it is read from the review they sent.
 >
 > **Read the whole self-review.** On the first page of the manager's form, once the person has sent theirs, a
 > link named for them, _Grace's self review_, opens everything they wrote, read only, in a drawer beside the
@@ -1762,6 +1816,8 @@ review, once the person's self-review is in, the two are one card, **Self review
 column for each on a wide screen, each headed with who wrote it and when it was sent, and the same
 question answered on each side in one row. On a phone the two answers stack, each under its own label.
 A question only one of them was asked reads **Not asked**, which is not the same as **Not answered**.
+Where either of them added a comment to an answer, it is under that answer in that person's column, labelled
+**Comment**, in full; a comment nobody wrote draws nothing.
 Under the questions, **Closing note and recommendations** puts the manager's recommendations beside
 anything the person added, and **Overall rating** appears as a row only where the company asks for one or
 somebody gave one. Where the self-review is not there the card is simply **Manager review**.
