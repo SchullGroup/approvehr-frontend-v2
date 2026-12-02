@@ -15336,3 +15336,34 @@ sections); a real new company in a browser (it was measured over the API, and th
 its Manager sections set to no weight); a department's own weights with such a section; the fairness check, the nine-box and
 calibration (read in the code, not walked); demo mode (the older set-up wizard is the only screen left that reads the old part,
 and it was not opened); iOS Safari or any real device; the QA site; and the whole web and backend suites in one run.
+
+---
+
+# A draft lists no competency while Use subsections is off
+
+Owner, 2 December 2026, with screenshots from the QA site: Use subsections was off and a new period's **Add questions** wizard and
+**Questions** tab still listed ten competencies (Adaptability, Communication, Initiative, Teamwork and the others) as questions. Two
+causes, and only one was the web's.
+
+- **The server created them.** QA's backend predates #342, so it still puts the company's competencies on every new period whatever
+  the switch says, and does not take them off a draft when it is switched off. QA's `/health` uptime (112,697 s at 11:07 UTC on
+  2 December) puts its process start at about 03:50 UTC on 1 December, before #342 was merged (17:15 UTC); the Staging Deployment for
+  #344 had been queued since 23:25 UTC on 1 December with no runner to take it. A server with #342 creates none while it is off
+  (measured on a scratch backend at `74f9080`: a new period held no competency question with the switch off, and none was left on a
+  draft made while it was on and then switched off). The web does not create them: the only web writes of a subsection question are
+  the choices on a draft's **Competencies** card and **Ask it on the review form**, each a person's press, and the Start a period
+  dialog adds the six plain standard questions or copies an earlier period's, which the server decides.
+- **The web listed what was there.** The earlier rule was that a competency a period already asks stays listed as plain text, so a list
+  never hides what a form will ask. With the setting off on a draft that is the wrong trade: it shows competencies beside "off", and
+  the server removes them from a draft anyway. `listedQuestions` (in `lib/performance/section-pages.ts`) leaves out a question that
+  only asks a subsection, for the **Add questions** wizard's pages and its count, and the **Competencies** card is not drawn on a
+  draft while the switch is off. Nothing is deleted. **A period that has started keeps listing them**, because that list is what its
+  forms ask. A server that has not said is read as on.
+
+**What this does not do.** On a server without #342 the review forms of a period made there still ask the competency questions: the
+web hides them from the setup screens and does not hide them from a form, because they are `required` and a form that did not show
+one would refuse to send. The fix for that is the backend deploy. Check `/health` uptime (response time minus uptime is the process
+start) before saying a backend change is on QA.
+
+**Verified.** Tests: `section-pages` (4 new), `period-questions-wizard` (1), `questions-tab-subsections` (3, one rewritten), six
+files and 90 tests passing; five deliberate breaks, each caught.
