@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ButtonLink, Spinner } from "@/components/ui";
-import { useReview } from "@/lib/store/performance";
+import { useReview, useSubjectSelfReview } from "@/lib/store/performance";
 import { asOwnForm } from "@/lib/performance/own-words";
 import { arrangeForm } from "@/lib/performance/form-groups";
 import { useShowsSubsections } from "@/lib/store/features";
@@ -61,6 +61,10 @@ export function ReviewFocus({ reviewId }: { reviewId: string }) {
   const [held, setHeld] = useState<typeof latest>(null);
   if (latest && latest !== held) setHeld(latest);
   const review = latest ?? held;
+  /* On a manager's form, what the person wrote about themselves, to be read beside each question
+     both were asked. Only a sent self review is listed, so before they have sent it this is null
+     and the form is as it was. Read here and not in the form, so it is asked for once. */
+  const { selfReview } = useSubjectSelfReview(review);
   /* The person's own form asks "you", not "they" (L9). Held, so the form's
      effects that depend on the questions do not run on every render. */
   const subsections = useShowsSubsections();
@@ -118,6 +122,11 @@ export function ReviewFocus({ reviewId }: { reviewId: string }) {
   }
 
   return (
-    <FocusForm review={own ?? review} onSent={setSent} onSending={setSending} />
+    <FocusForm
+      review={own ?? review}
+      selfReview={selfReview}
+      onSent={setSent}
+      onSending={setSending}
+    />
   );
 }

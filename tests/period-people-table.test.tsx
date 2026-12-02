@@ -129,6 +129,7 @@ const mount = (over: Partial<Parameters<typeof PeriodPeopleTable>[0]> = {}) =>
         nameOfDepartment={nameOfDepartment}
         departments={DEPARTMENTS}
         canExport
+        viewSwitch={null}
         {...over}
       />
     </ToastProvider>,

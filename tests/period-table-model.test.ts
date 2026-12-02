@@ -523,6 +523,20 @@ describe("the file is what is on the screen", () => {
     expect(body).not.toMatch(/(^|,|\n)=HYPERLINK/);
   });
 
+  it("stops a name that starts with a minus or a tab opening as a formula too", () => {
+    const rows = personRows(
+      [
+        participant({ employeeName: "-2+3" }),
+        participant({ employeeId: "e8", employeeName: "\tTab" }),
+      ],
+      [scored(), scored({ employeeId: "e8" })],
+      dept,
+    );
+    const body = peopleCsv(rows, true);
+    expect(body).toContain("'-2+3");
+    expect(body).toContain("'\tTab");
+  });
+
   it("makes a file name from the period's name", () => {
     expect(fileStem("H2 2026 Appraisal")).toBe("h2-2026-appraisal");
     expect(fileStem("  Q1 / Q2 — review!  ")).toBe("q1-q2-review");

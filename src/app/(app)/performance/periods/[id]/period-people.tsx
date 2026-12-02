@@ -52,9 +52,12 @@ const initials = (name: string) =>
 function PeopleCards({
   rows,
   departments,
+  viewSwitch,
 }: {
   rows: ApiParticipant[];
   departments: ReturnType<typeof useDepartments>;
+  /** The Cards | Table switch, which sits at the end of the row of controls the page opens with. */
+  viewSwitch: React.ReactNode;
 }) {
   const [show, setShow] = useState<"waiting" | "all">("waiting");
   const [query, setQuery] = useState("");
@@ -161,19 +164,23 @@ function PeopleCards({
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
+          {viewSwitch && <div className="ml-auto">{viewSwitch}</div>}
         </div>
       )}
 
       {inDepartment && (
-        <button
-          type="button"
-          onClick={() => setDept(undefined)}
-          className="inline-flex items-center gap-1.5 self-start text-body-sm font-medium text-accent-text hover:underline"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          All departments
-          <span className="text-muted">· {nameOfDept(dept)}</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setDept(undefined)}
+            className="inline-flex items-center gap-1.5 text-body-sm font-medium text-accent-text hover:underline"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            All departments
+            <span className="text-muted">· {nameOfDept(dept)}</span>
+          </button>
+          {viewSwitch}
+        </div>
       )}
 
       {showingCards ? (
@@ -332,34 +339,34 @@ export function PeriodPeople({
     [departments.flat],
   );
 
-  return (
-    <div className="flex flex-col gap-4">
-      {tableAvailable && (
-        <div className="flex justify-end">
-          <SegmentedControl
-            label="How to show the people"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "cards", label: "Cards" },
-              { value: "table", label: "Table" },
-            ]}
-          />
-        </div>
-      )}
-      {view === "table" && tableAvailable ? (
-        <PeriodPeopleTable
-          cycleId={cycleId}
-          periodName={periodName}
-          participants={rows}
-          register={register}
-          nameOfDepartment={nameOfDepartment}
-          departments={departments.flat}
-          canExport={canExport}
-        />
-      ) : (
-        <PeopleCards rows={rows} departments={departments} />
-      )}
-    </div>
+  const viewSwitch = tableAvailable ? (
+    <SegmentedControl
+      label="How to show the people"
+      value={view}
+      onChange={setView}
+      options={[
+        { value: "cards", label: "Cards" },
+        { value: "table", label: "Table" },
+      ]}
+    />
+  ) : null;
+
+  return view === "table" && tableAvailable ? (
+    <PeriodPeopleTable
+      cycleId={cycleId}
+      periodName={periodName}
+      participants={rows}
+      register={register}
+      nameOfDepartment={nameOfDepartment}
+      departments={departments.flat}
+      canExport={canExport}
+      viewSwitch={viewSwitch}
+    />
+  ) : (
+    <PeopleCards
+      rows={rows}
+      departments={departments}
+      viewSwitch={viewSwitch}
+    />
   );
 }

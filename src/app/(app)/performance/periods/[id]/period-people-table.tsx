@@ -73,6 +73,7 @@ export function PeriodPeopleTable({
   nameOfDepartment,
   departments,
   canExport,
+  viewSwitch,
 }: {
   cycleId: string;
   periodName: string;
@@ -84,6 +85,8 @@ export function PeriodPeopleTable({
   departments: readonly { id: string; name: string }[];
   /** Holds `EXPORT_DATA`. The button is not drawn without it. */
   canExport: boolean;
+  /** The Cards | Table switch, which sits with the other controls at the end of the bar. */
+  viewSwitch: React.ReactNode;
 }) {
   const [filters, setFilters] = useState<PeopleFilters>(NO_FILTERS);
   const [sort, setSort] = useState<{ column: PeopleColumn; order: SortOrder }>({
@@ -185,27 +188,30 @@ export function PeriodPeopleTable({
         search={filters.query}
         onSearchChange={(value) => setFilter("query", value)}
         searchLabel="Search the people in this period"
-        searchPlaceholder="Search by name, job title, department or appraiser"
+        searchPlaceholder="Search people"
         applied={applied}
         {...(narrowing ? { onClearAll: clearAll } : {})}
         count={shown.length}
         noun={["person", "people"]}
         actions={
-          canExport ? (
-            <ExportButton
-              label="Export"
-              disabled={shown.length === 0}
-              download={async () => {
-                /* The server hears about it first, and no file is made if it
-                   refuses: see `periodTableExported`. */
-                await periodTableExported(cycleId, "people", shown.length);
-                return {
-                  filename: `${fileStem(periodName)}-people.csv`,
-                  body: peopleCsv(shown, withScores),
-                };
-              }}
-            />
-          ) : undefined
+          <>
+            {canExport && (
+              <ExportButton
+                label="Export"
+                disabled={shown.length === 0}
+                download={async () => {
+                  /* The server hears about it first, and no file is made if it
+                     refuses: see `periodTableExported`. */
+                  await periodTableExported(cycleId, "people", shown.length);
+                  return {
+                    filename: `${fileStem(periodName)}-people.csv`,
+                    body: peopleCsv(shown, withScores),
+                  };
+                }}
+              />
+            )}
+            {viewSwitch}
+          </>
         }
       >
         <Field label="Department">
