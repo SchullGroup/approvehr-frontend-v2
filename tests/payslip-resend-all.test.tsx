@@ -20,6 +20,16 @@ import { SendPayslips } from "@/app/(app)/payroll/payslips/send-panel";
 
 const outcome = { sent: 62, noEmail: [], failed: [], alreadySent: 0 };
 
+/** Resend all is in an ellipsis menu beside the send button. */
+async function openResend() {
+  await userEvent.click(
+    screen.getByRole("button", { name: "More payslip actions" }),
+  );
+  await userEvent.click(
+    screen.getByRole("menuitem", { name: "Resend all payslips" }),
+  );
+}
+
 beforeEach(() => {
   sendPayslips.mockReset();
   sendPayslips.mockResolvedValue(outcome);
@@ -37,7 +47,63 @@ describe("resend all payslips", () => {
       />,
     );
     expect(
+      screen.queryByRole("button", { name: "More payslip actions" }),
+    ).toBeNull();
+  });
+
+  it("is not offered before anything has been sent, because the send already reaches everybody", () => {
+    render(
+      <SendPayslips
+        runId="r1"
+        approved
+        notSent={62}
+        total={62}
+        onSent={vi.fn()}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "More payslip actions" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Send 62 payslips" }),
+    ).toBeTruthy();
+  });
+
+  it("is in an ellipsis menu beside the send once some payslips have gone", async () => {
+    render(
+      <SendPayslips
+        runId="r1"
+        approved
+        notSent={20}
+        total={62}
+        onSent={vi.fn()}
+      />,
+    );
+    /* Not a button of its own, and the old sentence under the send is gone. */
+    expect(
       screen.queryByRole("button", { name: "Resend all payslips" }),
+    ).toBeNull();
+    expect(screen.queryByText(/already has theirs is left alone/)).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "More payslip actions" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Resend all payslips" }),
+    ).toBeTruthy();
+  });
+
+  it("is not offered until the counts are known", () => {
+    render(
+      <SendPayslips
+        runId="r1"
+        approved
+        notSent={undefined}
+        total={undefined}
+        onSent={vi.fn()}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "More payslip actions" }),
     ).toBeNull();
   });
 
@@ -53,9 +119,7 @@ describe("resend all payslips", () => {
       />,
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Resend all payslips" }),
-    );
+    await openResend();
     /* Step one says what it does, and who it reaches. */
     expect(screen.getByText("Resend all 62 payslips?")).toBeTruthy();
     expect(
@@ -93,18 +157,14 @@ describe("resend all payslips", () => {
         onSent={vi.fn()}
       />,
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Resend all payslips" }),
-    );
+    await openResend();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     /* The dialog fades out, so it is gone a moment later, not at once. */
     await waitFor(() =>
       expect(screen.queryByText("Resend all 62 payslips?")).toBeNull(),
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Resend all payslips" }),
-    );
+    await openResend();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     /* The first dialog is still fading while the second opens: the newest is last. */
     await screen.findByText("Are you sure?");
