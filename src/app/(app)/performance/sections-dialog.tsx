@@ -3,8 +3,6 @@
 import { Button, Modal } from "@/components/ui";
 import { FrameworkEditor } from "./framework-editor";
 
-export { CountsTowards } from "./framework-editor";
-
 /**
  * **Edit competencies**, on Competency ratings: the appraisal framework in a dialog.
  *

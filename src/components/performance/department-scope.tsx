@@ -38,6 +38,7 @@ export function DepartmentScope({
   known,
   disabled,
   reason,
+  showLabel = true,
   onSave,
 }: {
   /** What it is asked of, for the button's name and the dialog's title: "Core competencies". */
@@ -52,6 +53,11 @@ export function DepartmentScope({
   /** Why the choices are fewer than all of them, said beside the button. */
   reason?: string | null;
   /**
+   * Whether the word **Departments** is drawn before the button. A row that draws its own label for
+   * every control (the framework editor's) turns it off, so the word is not said twice.
+   */
+  showLabel?: boolean;
+  /**
    * Saves the new list. Resolves `null` when it went in, and the server's own sentence where it was
    * refused: the dialog then stays open, with what was ticked, and says it where the choice is made.
    */
@@ -61,7 +67,7 @@ export function DepartmentScope({
   const label = departmentScopeLabel(value, known) ?? ALL_DEPARTMENTS;
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <span>Departments</span>
+      {showLabel && <span>Departments</span>}
       {/* The name begins with the words drawn on the button, then says whose they are, because there
           is one of these on every row. */}
       <Button

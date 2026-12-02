@@ -13,6 +13,9 @@ import {
 } from "@/components/ui";
 
 import { LoadState } from "@/components/ui/load-state";
+import { NoticeLine } from "@/components/portal/notice-line";
+import { NOTHING_COUNTS_WAY_OUT } from "@/lib/performance/nothing-counts";
+import { useCan } from "@/lib/permissions";
 import { DepartmentScope } from "@/components/performance/department-scope";
 import {
   CountsField,
@@ -79,6 +82,7 @@ import {
   useCycleMutations,
   useCycleQuestions,
   useFramework,
+  useNothingCounts,
   useSections,
 } from "@/lib/store/performance";
 
@@ -110,6 +114,15 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
   const period = cycles.find((one) => one.id === cycleId) ?? null;
   const editable = period !== null && period.stage === "DRAFT";
   const { questions, loading, error, reload } = useCycleQuestions(cycleId);
+  /* A section with a weight and nothing counting towards it, said beside the section while a question can
+     still be switched on. The server's preview says which; it is read only for somebody who may change the
+     settings and only while the questions can still change. */
+  const canManage = useCan("MANAGE_SETTINGS");
+  const nothingCounts = useNothingCounts(
+    cycleId,
+    editable && canManage && !loading,
+    questions,
+  );
   const { competencies } = useFramework();
   const { sections, loading: sectionsLoading } = useSections();
   const showSubsections = useShowsSubsections();
@@ -184,6 +197,13 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
             editable={editable}
             questions={onPage(page)}
             all={questions}
+            nothingCounts={
+              /* Only once the section has a question: an empty page is somebody about to write one, and a
+                 warning there says nothing they do not already know. */
+              page.section && onPage(page).length > 0
+                ? nothingCounts.get(page.section.id)
+                : undefined
+            }
             cycleId={cycleId}
             sections={sections}
             competencies={competencies.filter(
@@ -237,6 +257,7 @@ function PageStep({
   editable,
   questions,
   all,
+  nothingCounts,
   cycleId,
   sections,
   competencies,
@@ -252,6 +273,8 @@ function PageStep({
   editable: boolean;
   questions: ApiQuestion[];
   all: ApiQuestion[];
+  /** The server's sentences for this section having a weight and nothing counting towards it. */
+  nothingCounts: readonly string[] | undefined;
   cycleId: string;
   sections: ApiSection[];
   competencies: ApiCompetency[];
@@ -308,6 +331,16 @@ function PageStep({
   return (
     <div className="flex flex-col gap-4">
       {lead && <p className="text-body-sm text-muted">{lead}</p>}
+      {nothingCounts !== undefined && nothingCounts.length > 0 && (
+        /* One line for each appraisal that lists the section, then the way out, so a long sentence said twice
+           reads as two short ones. */
+        <NoticeLine tone="warning" className="flex-col items-start">
+          {nothingCounts.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+          <span>{NOTHING_COUNTS_WAY_OUT}</span>
+        </NoticeLine>
+      )}
       {questions.length === 0 ? (
         <p className="text-body-sm text-muted">No questions here yet.</p>
       ) : (
@@ -315,7 +348,10 @@ function PageStep({
           {questions.map((question) => (
             <li
               key={question.id}
-              className="flex items-start justify-between gap-3 px-4 py-3"
+              /* Under `sm` the controls go under the words. Side by side, the four of them are 44px each
+                 under a finger and took about two thirds of a 375px row, which left the question a column
+                 some 90px wide: three lines for seven words, and four for the line under it. */
+              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
             >
               <div className="min-w-0">
                 <p className="break-words text-body-sm text-ink">
@@ -341,7 +377,7 @@ function PageStep({
               {editable &&
                 !question.answersSubsection &&
                 !question.answersSection && (
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
                     <IconButton
                       label="Move up"
                       type="button"
@@ -529,7 +565,9 @@ function QuestionForm({
     competencyId: initial?.competencyId ?? "",
     managersOnly: initial?.managersOnly === true,
     departmentIds: hasDepartments ? (initial?.departmentIds ?? []) : null,
-    counts: initial?.countsTowardsScore === true,
+    /* A new question counts unless somebody switches it off; a saved one keeps what it has. It only takes
+       effect where the switch is offered: a general question, or one answered in words, never counts. */
+    counts: initial ? initial.countsTowardsScore === true : true,
     choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
   });
   const [tried, setTried] = useState(false);

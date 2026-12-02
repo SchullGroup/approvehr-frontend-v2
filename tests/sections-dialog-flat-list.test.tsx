@@ -133,10 +133,10 @@ describe("the list", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says what a section is worth in two words at most, and Not scored for none", () => {
+  it("says what a section is worth as its share of the score, and Not in the score for none", () => {
     show();
-    expect(screen.getByText("40%")).toBeInTheDocument();
-    expect(screen.getByText("Not scored")).toBeInTheDocument();
+    expect(screen.getByText("40% of the score")).toBeInTheDocument();
+    expect(screen.getByText("Not in the score")).toBeInTheDocument();
   });
 
   it("has none of the old sentences, hints, descriptions or Save buttons", () => {
@@ -263,12 +263,13 @@ describe("renaming with the pencil", () => {
 });
 
 describe("a section's menu", () => {
-  it("holds order, what it counts towards and remove, and leaves out a move that cannot be made", async () => {
+  it("holds order and remove, and leaves out a move that cannot be made", async () => {
     show();
     await menu("Core competency");
     const items = screen.getAllByRole("menuitem").map((one) => one.textContent);
-    /* The first section cannot move up: the item is absent, not greyed. */
-    expect(items).toEqual(["Move down", "Counts towards", "Remove"]);
+    /* The first section cannot move up: the item is absent, not greyed. There is no item for what it counts
+       towards: that setting is gone, and a section's weight is set under Parts of the score. */
+    expect(items).toEqual(["Move down", "Remove"]);
   });
 
   it("has no Move down on the last section", async () => {
@@ -276,7 +277,7 @@ describe("a section's menu", () => {
     await menu("Leadership");
     expect(
       screen.getAllByRole("menuitem").map((one) => one.textContent),
-    ).toEqual(["Move up", "Counts towards", "Remove"]);
+    ).toEqual(["Move up", "Remove"]);
   });
 
   it("moves a section by renumbering, as it always did", async () => {

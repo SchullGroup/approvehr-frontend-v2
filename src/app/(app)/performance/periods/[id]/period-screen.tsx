@@ -63,6 +63,7 @@ import {
   visibleComponents,
   weightLabel,
   type ApiComponentScore,
+  type ApiSectionPartScore,
   type ApiCycle,
   type ApiRevisionRequest,
   type ApiScoreRegister,
@@ -1412,7 +1413,7 @@ export function RegisterRow({
               {row.components.length > 0 && (
                 <InfoTooltip
                   id={`mark-parts-${row.employeeId}`}
-                  text={breakdownSentence(row.components)}
+                  text={breakdownSentence(row.components, row.sectionParts)}
                   label={`How ${row.employeeName}’s score is made up`}
                 />
               )}
@@ -1633,7 +1634,10 @@ function RegisterCard({
               Moved from {outOf5Label(outOf5FromBp(row.calibration.originalBp))}
             </p>
           )}
-          <ScoreParts components={row.components} />
+          <ScoreParts
+            components={row.components}
+            sectionParts={row.sectionParts}
+          />
         </div>
       )}
 
@@ -1664,13 +1668,19 @@ function RegisterCard({
  * four sections produced three figures. A missing figure is never shown as 0%:
  * absent is not zero, here as everywhere.
  */
-function ScoreParts({ components }: { components: ApiComponentScore[] }) {
-  const { counted, leftOut } = splitComponents(components);
+function ScoreParts({
+  components,
+  sectionParts,
+}: {
+  components: ApiComponentScore[];
+  sectionParts?: readonly ApiSectionPartScore[] | undefined;
+}) {
+  const { counted, leftOut } = splitComponents(components, sectionParts);
   if (counted.length === 0 && leftOut.length === 0) return null;
   return (
     <span className="mt-1 block text-meta leading-relaxed text-muted">
       {counted.map((part, index) => (
-        <span key={part.component}>
+        <span key={part.key}>
           {index > 0 && <span aria-hidden="true"> · </span>}
           {part.label}{" "}
           <span className="tabular">{scoreLabel(part.scoreBp ?? 0)}</span>
@@ -1686,27 +1696,62 @@ function ScoreParts({ components }: { components: ApiComponentScore[] }) {
   );
 }
 
-function splitComponents(all: ApiComponentScore[]) {
-  const components = visibleComponents(all);
-  const counted = components.filter(
+/** One line of the account: a part, or a section the API lists by its own name beside the parts. */
+type AccountLine = {
+  key: string;
+  label: string;
+  scoreBp: number | null;
+  included: boolean;
+  excludedNote: string | null;
+};
+
+/**
+ * The parts that counted and the ones left out. A section that reads as none of the old parts
+ * (`sectionParts`, the API's) is a line of the account like any part, after them: it carries a share of
+ * the score, and an account that left it out would not add up to the score beside it.
+ */
+function splitComponents(
+  all: ApiComponentScore[],
+  sectionParts: readonly ApiSectionPartScore[] = [],
+) {
+  const lines: AccountLine[] = [
+    ...visibleComponents(all).map((part) => ({
+      key: part.component as string,
+      label: part.label,
+      scoreBp: part.scoreBp,
+      included: part.included,
+      excludedNote: part.excludedNote,
+    })),
+    ...sectionParts.map((part) => ({
+      key: `section:${part.sectionId}`,
+      label: part.label,
+      scoreBp: part.scoreBp,
+      included: part.included,
+      excludedNote: part.excludedNote,
+    })),
+  ];
+  const counted = lines.filter(
     (part) => part.included && part.scoreBp !== null,
   );
-  const leftOut = components.filter(
+  const leftOut = lines.filter(
     (part) => !(part.included && part.scoreBp !== null),
   );
   return { counted, leftOut };
 }
 
 /* The API's own sentence for each exclusion, never one written here. */
-function leftOutSentence(leftOut: ApiComponentScore[]): string {
+function leftOutSentence(leftOut: AccountLine[]): string {
   return leftOut
     .map((part) => `${part.label}: ${part.excludedNote ?? "nothing recorded"}`)
     .join(" ");
 }
 
 /** The whole account of a mark in one sentence, for the table's tooltip. */
-export function breakdownSentence(components: ApiComponentScore[]): string {
-  const { counted, leftOut } = splitComponents(components);
+export function breakdownSentence(
+  components: ApiComponentScore[],
+  sectionParts?: readonly ApiSectionPartScore[] | undefined,
+): string {
+  const { counted, leftOut } = splitComponents(components, sectionParts);
   const parts = counted
     .map((part) => `${part.label} ${scoreLabel(part.scoreBp ?? 0)}`)
     .join(", ");
