@@ -71,6 +71,7 @@ import {
 } from "@/lib/api/performance";
 import { useCan, usePermissions } from "@/lib/permissions";
 import { useAdvancedSettings } from "@/lib/store/advanced-settings";
+import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import {
   useCycleMutations,
   useCycleRegister,
@@ -251,6 +252,10 @@ export function PeriodScreen({
   const nudging = nudgeAudience(detail.participants);
   const draft = period?.stage === "DRAFT";
   const published = period?.stage === "PUBLISHED";
+  /* Whether this period uses tiers of appraiser, so "Who appraises whom" can say who has an empty tier. Read
+     only while the period is a draft the reader can change; a server without tiers answers 404 and says
+     nothing. */
+  const tiers = useAppraiserTiers(canManage && draft ? cycleId : null);
   const running = period !== null && !draft && !published;
 
   /* The page covers the whole company, and somebody who may not see that has
@@ -508,7 +513,11 @@ export function PeriodScreen({
             id: "appraisers",
             label: "Who appraises whom",
             done: true,
-            detail: "From the reporting line. Change anyone if you like.",
+            detail:
+              tiers.map?.inUse === true
+                ? (tiers.map.summary ??
+                  "By tier, from the reporting line. Change anyone if you like.")
+                : "From the reporting line. Change anyone if you like.",
             action: {
               label: "Review",
               href: `/performance/appraisers?period=${cycleId}`,

@@ -6,6 +6,8 @@ import { PageBody, PageHeader } from "@/components/portal/shell";
 import { FeatureOffLine } from "@/components/portal/feature-off-line";
 import { useCan } from "@/lib/permissions";
 import { useFeatures } from "@/lib/store/features";
+import { useTierSplits } from "@/lib/store/appraiser-tiers";
+import { TiersOnlyPage } from "@/components/performance/appraiser-tiers-view";
 import { AppraiserMapTab } from "../appraiser-map";
 
 /**
@@ -25,6 +27,9 @@ export function AppraisersScreen() {
      permission, and flipping the flag needs the settings one. Offering "turn
      it on" to somebody who cannot is a dead control. */
   const canChangeFeatures = useCan("MANAGE_SETTINGS");
+  /* A company that splits a score across tiers of appraiser needs this screen whether or not it has turned on
+     several appraisers per person: the two decide different things. */
+  const tierSplits = useTierSplits();
 
   if (features.loading) {
     return (
@@ -87,6 +92,20 @@ export function AppraisersScreen() {
             title="Not available to you"
             description="This covers everyone in the company, so it is only open to people who can see every employee's record."
           />
+        </PageBody>
+      </>
+    );
+  }
+
+  if (!features.multiAppraiser && tierSplits.anySplit === true) {
+    return (
+      <>
+        <PageHeader
+          breadcrumb={[{ href: "/performance", label: "Performance" }]}
+          title="Who appraises whom"
+        />
+        <PageBody>
+          <TiersOnlyPage />
         </PageBody>
       </>
     );
