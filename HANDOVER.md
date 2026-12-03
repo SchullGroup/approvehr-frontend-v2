@@ -15482,3 +15482,54 @@ expectation of a field the form does not send for a written question (`options: 
 behind other test runs on the shared lock; the results are added to the pull request when it has run), a browser, demo mode, and
 the QA site. The same form is changed by two other branches in flight (manager wording, and comments with answers), so whichever
 merges second needs `dev` merged in and the insertion kept.
+
+---
+
+# A written answer can be rated, and "Counts towards the score" is three choices
+
+Phase D of the review-form work (2 December 2026), the web half of the backend's `feat/typed-answer-rating-20261202` (its own note is `docs/backend/typed-answer-rating-handover.md`; the migration is `20261202210000_typed_answer_rating`). Two things, both off for every company until somebody turns them on, so no score moves on deploy:
+
+1. **A written question can be rated.** When it is written, HR chooses **Rated by**: **Nobody** (every question that exists), **The manager** or **Both**. A rated written question shows a rating beside the words, on the company's five rating names. **The rating counts and the words never do.** The employee's rating feeds Self appraisal, the manager's feeds Manager appraisal, under the section the question is filed under, by the same path every counting question already takes. A rated question with no rating is left out of the score and never counted as nought (ADR 0003).
+2. **A question asked of both can count for both, for the manager only, or not at all.** Until now it was a switch. For a question asked of one side it is still the switch. "Manager only" means the employee is asked it too and their answer is read and not scored.
+
+**Merge the backend first.** Against a server that predates it every new field is absent: no **Rated by** and no three-way choice is drawn, the answer page draws no rating beside a written box, and every screen reads as it did. The marker for "this server knows" is `questionSides: true` on the period, because a period with no question yet has nothing else to say it.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| Add questions (`questions-wizard.tsx`), the Questions dialog (`period-dialogs.tsx`), one shared pair of fields (`components/performance/question-sides-fields.tsx`) | **Rated by** for a written answer filed under a section and asked of the manager, with the API's sentence once somebody is chosen. **Counts towards the score** becomes a three-way select (**Both**, **Manager only**, **Not at all**) for a question asked of both, and stays the switch for one side. After Start both are shut, showing what is saved, with the API's own reason. |
+| The answer page (`focus-question.tsx`, `focus-steps.tsx`, `review-parts.tsx`) | A written question that this form rates carries a rating group, **Your rating of this answer**, under the box. Words without a rating say what is left and hold **Next**. The Preview marks the row **Needs a rating**, then reads it back as _Rating: Exceeds Expectations_. |
+| The review record, the side-by-side comparison | Both people's words, each with its rating under it (_Rating: Below Expectations_), or **Not rated**. |
+| What counts towards the score (`scoring-preview.tsx`) | A rated written question is listed as **Written answer, rated**, and the server's `note` is drawn under it as it came, on its own line. A manager-only question is listed under Manager appraisal alone, with the server's words. |
+| `lib/performance/question-sides.ts` | The words and the rules: what is offered when (`ratedByOffer`, `countsForOffer`), what a new question sends (`sidesOfNew`), what an edit sends (`sidesPatch`). Pure. |
+
+## Decisions worth not undoing
+
+1. **Drawn only where the server says so, and shut and not hidden after Start.** `sidesKnown` is true when any question carries `countsFor` or `ratedBy`, or the period carries `questionSides`. A server that sends none gets the switch it always had. After Start the controls stay on screen with what is saved and the API's reason beside them, because a consequence that vanishes is a rule nobody can see.
+2. **A written answer that somebody can rate has no "Counts towards the score" switch of its own.** Its locked reason says "a question answered in words cannot count, because those answers have no score". True, and the opposite of the point beside **Rated by**, which says the rating counts. Where **Rated by** is drawn the switch is not; where nobody can rate it (asked of the employee alone) the switch and its reason are as they were. Found by looking at the form, pinned in `questions-wizard-sides` and `questions-dialog-sides`.
+3. **A rating beside words is held and sent as one answer.** `answerBodyFor` sends `ratingValue` together with `textValue` only where the server says the form takes a rating (`takesRating`), and a question nobody rates sends words alone, as it always did.
+4. **A required rated question is not finished until it has its rating.** `filled` needs words and a rating, so the Preview and the progress line agree with what Send will accept. Choosing a rating does not move the page on: the words come first. Words are saved when a person moves on, as for every question, so a rated question's words wait for its rating (seen in the walk: nothing was on the server until **Next**).
+5. **`countsHere`, not `countsTowardsScore`, decides the badge.** A manager-only question does not count on the employee's form, so the form says nothing about counting there.
+6. **Absent is not "Nobody".** A rated question's rating is `Not rated` and never `0`; a server that sends no `ratedBy` draws no control; an absent `countsFor` is the switch. Every sentence about how a score is made is the server's, drawn as it came.
+7. **`countsFor` is sent beside the old flag.** A question that counts for the manager only is sent as `countsFor: "MANAGER"` together with `countsTowardsScore: true`, so a server that reads only the flag still counts it.
+8. **The person's own rating is read beside the manager's on the review record, and not on the manager's answering page.** The API's `selfAnswer` is for a subsection's or a section's own answer; for a written question the comparison on `/performance/reviews/[id]` (Answers) is where both ratings sit side by side.
+
+## Found, and not changed
+
+- **"Rated by: Both" next to "Who answers: Both" reads as one word twice.** The server's sentence under the field says what a rating is worth and the scoring preview says who rates what, so the meaning is on screen, but a clearer third option ("The employee and the manager") is a change to the words every screen uses for `BOTH`.
+- **A rated question's words are saved when somebody moves on.** A person who types words, picks no rating and closes the page loses the words. That is how every question works (the form saves on Next), now with one more reason for a question to be unfinished.
+- **The Next.js development overlay is a round "N" over the bottom-left of every page in `next dev`** and covers the Back button's label. It is not in a production build; the walk's phone and desktop pictures from the dev server show it.
+
+## Verified
+
+Written on 3 December 2026, when verification was paused so that every phase could be built before any was tested. Claimed only where it ran.
+
+**Run, and what it showed:**
+
+- `npx tsc --noEmit`: exit 0. ESLint over the changed source and test files: exit 0. Prettier over them: clean (the two tests added last for the hidden switch were checked too).
+- The five new web test files (`question-sides`, `questions-wizard-sides`, `questions-dialog-sides`, `written-rating-answer-flow`, `scoring-preview-written-rating`): 95 tests passed. `vitest related` over every changed source file: 378 files, 373 passed and 5 failed (8 tests): `applications-queue`, `applications-queue-bulk` and `completed-team` time out under load, `set-up-attendance` and `sidebar-drilldown` fail on plain `dev` too; none imports a file this changes. No existing test file was edited.
+- A development build of this branch (`NEXT_PUBLIC_DEMO=off`) against the backend branch's API on a real Postgres, as the administrator, a line manager, two employees and the HR manager, 13 steps and 84 checks, none failed in the last of six runs (the walk script and its pictures are in `out/typedrating-walk-2026-12-02/`, not committed): the three questions' controls written in Add questions (Rated by, the three-way choice, and neither for a question asked of the employee alone), edited, and shut with the API's reasons in the Questions dialog once the period had started; the preview card and the explanation carrying the server's words; an employee answering a rated written question (rating under the words, **Next** held until it has one, the Preview reading _Rating: Exceeds Expectations_), a manager rating both written questions, the review record's Answers tab showing both people's words with their ratings, and the register working Core out to **6,250 from two ratings on Self appraisal and 6,250 from four on Manager appraisal**, the figures worked by hand; and, at 375px with touch, no sideways scroll, a 16px writing box, nothing under 14px and 44px rating buttons. The browser reported only cancelled requests and the 403 that `GET /setup/checklist` gives an account without Manage settings; no page error, no 5xx.
+
+**Not run, and still to do:** a production build and `verify-demo` against it (the walk was on `next dev`); `npm run check` in full (typecheck, lint and format ran on their own; the other 20 `verify-*` gates did not, and CI runs them); the walk against the production build; the 23 deliberate breaks of the web half (the specs W1 to W23 are written, in the author's scratchpad and not in the repository; none has run); `npm run docs` after the last commit (the components inventory's snapshot line names an earlier commit); and every backend item in `docs/backend/typed-answer-rating-handover.md` under "Verification status".
+
