@@ -76,6 +76,11 @@ const data: ApiFlagBreakdown = {
   peers: null,
 };
 
+let projectsOn = true;
+vi.mock("@/lib/store/project-session", () => ({
+  useProjectsGate: () => ({ enabled: projectsOn, loading: false }),
+}));
+
 vi.mock("@/lib/store/performance", () => ({
   useFlagBreakdown: (_c: string, _e: string, open: boolean) => {
     if (open) requested();
@@ -119,11 +124,23 @@ describe("BreakdownModal", () => {
     expect(requested).not.toHaveBeenCalled();
   });
 
-  it("opens on the first tab", () => {
+  it("opens on manager vs evidence, with no mark-built tab", () => {
     render(modal(true));
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByText("Mark of 80%")).toBeTruthy();
-    expect(screen.getByText(/Left out: Fewer than 3 responses/)).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Manager vs evidence" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("tab", { name: /How the mark was built/ }),
+    ).toBeNull();
+  });
+
+  it("hides the work tab where Projects is off", () => {
+    projectsOn = false;
+    render(modal(true));
+    expect(screen.queryByRole("tab", { name: "Work done" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Objectives" })).toBeTruthy();
+    projectsOn = true;
   });
 
   it("switches tabs", () => {

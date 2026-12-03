@@ -6,8 +6,8 @@ import { Modal, Spinner, Tabs } from "@/components/ui";
 import type { TabItem } from "@/components/ui/tabs";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { useFlagBreakdown } from "@/lib/store/performance";
+import { useProjectsGate } from "@/lib/store/project-session";
 import {
-  BuiltTab,
   ManagerVsEvidenceTab,
   ObjectiveDetail,
   ObjectivesTab,
@@ -19,11 +19,11 @@ import {
   type Tab,
 } from "./breakdown-tabs";
 
-const TABS: TabItem[] = [
-  { id: "built", label: "How the mark was built" },
+/* "Work done" reads finished tasks, which only exist where Projects is on. */
+const tabsFor = (projects: boolean): TabItem[] => [
   { id: "evidence", label: "Manager vs evidence" },
   { id: "objectives", label: "Objectives" },
-  { id: "work", label: "Work done" },
+  ...(projects ? [{ id: "work", label: "Work done" }] : []),
   { id: "time", label: "Over time and peers" },
 ];
 
@@ -50,7 +50,8 @@ export function BreakdownModal({
     employeeId,
     open,
   );
-  const [tab, setTab] = useState<Tab>("built");
+  const projects = useProjectsGate().enabled;
+  const [tab, setTab] = useState<Tab>("evidence");
   const [drill, setDrill] = useState<Drill | null>(null);
 
   const close = () => {
@@ -93,6 +94,7 @@ export function BreakdownModal({
               employeeId={employeeId}
               data={breakdown}
               objectiveId={drill.id}
+              showWork={projects}
             />
           )}
           {drill.kind === "peers" && <PeersDetail data={breakdown} />}
@@ -106,15 +108,20 @@ export function BreakdownModal({
           )}
         </div>
       ) : (
-        <Tabs items={TABS} value={tab} onChange={goTab}>
-          {tab === "built" && <BuiltTab data={breakdown} />}
+        <Tabs items={tabsFor(projects)} value={tab} onChange={goTab}>
           {tab === "evidence" && (
             <ManagerVsEvidenceTab data={breakdown} onDrill={setDrill} />
           )}
           {tab === "objectives" && (
-            <ObjectivesTab data={breakdown} onDrill={setDrill} />
+            <ObjectivesTab
+              data={breakdown}
+              onDrill={setDrill}
+              showWork={projects}
+            />
           )}
-          {tab === "work" && <WorkTab data={breakdown} onDrill={setDrill} />}
+          {tab === "work" && projects && (
+            <WorkTab data={breakdown} onDrill={setDrill} />
+          )}
           {tab === "time" && <OverTimeTab data={breakdown} />}
         </Tabs>
       )}

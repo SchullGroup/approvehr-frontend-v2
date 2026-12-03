@@ -334,23 +334,23 @@ function Person({
         person={person}
         stage={stage}
         onChanged={onChanged}
+        trailing={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setBreakdownOpen(true)}
+          >
+            See the breakdown
+          </Button>
+        }
       />
-      <div className="mt-4">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setBreakdownOpen(true)}
-        >
-          See the breakdown
-        </Button>
-        <BreakdownModal
-          cycleId={cycleId}
-          employeeId={person.employeeId}
-          name={person.name}
-          open={breakdownOpen}
-          onClose={() => setBreakdownOpen(false)}
-        />
-      </div>
+      <BreakdownModal
+        cycleId={cycleId}
+        employeeId={person.employeeId}
+        name={person.name}
+        open={breakdownOpen}
+        onClose={() => setBreakdownOpen(false)}
+      />
 
       <Evidence person={person} />
 

@@ -8,7 +8,6 @@ import {
   ColumnChart,
   DonutChart,
   StackedBar,
-  SERIES,
 } from "@/components/ui/chart";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { pointsWord, wholePct } from "@/components/performance/record-check";
@@ -18,7 +17,7 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
 import { DumbbellRows } from "./visuals";
 
-export type Tab = "built" | "evidence" | "objectives" | "work" | "time";
+export type Tab = "evidence" | "objectives" | "work" | "time";
 export type Drill =
   | { kind: "objective"; id: string }
   | { kind: "peers" }
@@ -77,74 +76,6 @@ const STATUS_WORDS: Record<string, string> = {
   DONE: "Done",
 };
 
-/* 1. How the mark was built ------------------------------------------------ */
-
-export function BuiltTab({ data }: Data) {
-  const { mark, components } = data;
-  const parts = components.filter(
-    (c) => c.included && c.scoreBp !== null && c.effectiveWeightBp > 0,
-  );
-  const segments = parts.map((c, i) => ({
-    label: c.label,
-    value: Math.round(((c.scoreBp ?? 0) * c.effectiveWeightBp) / 10000),
-    color: SERIES[i % SERIES.length] ?? "var(--color-cat-1)",
-  }));
-  const cal = mark.calibration;
-  return (
-    <div className="flex flex-col gap-6">
-      {segments.length > 0 ? (
-        <div>
-          <Heading>Mark of {wholePct(mark.markBp)}</Heading>
-          <StackedBar
-            segments={segments}
-            total={10000}
-            format={wholePct}
-            caption={`What each part adds to the mark of ${wholePct(mark.markBp)}`}
-          />
-        </div>
-      ) : (
-        <Muted>No part of this mark has a score yet.</Muted>
-      )}
-
-      <ul className="divide-y divide-line">
-        {components.map((c) => (
-          <li
-            key={c.key}
-            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5"
-          >
-            <span className="text-body-sm text-ink">{c.label}</span>
-            <span className="tabular text-body-sm text-muted">
-              {c.included && c.scoreBp !== null ? (
-                <>
-                  <span className="font-semibold text-ink">
-                    {wholePct(c.scoreBp)}
-                  </span>{" "}
-                  at {wholePct(c.effectiveWeightBp)} of the mark
-                </>
-              ) : (
-                <>Left out{c.whyLeftOut ? `: ${c.whyLeftOut}` : ""}</>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      {cal && (
-        <div>
-          <Heading>Moved at calibration</Heading>
-          <p className="tabular text-body-md text-ink">
-            {wholePct(cal.originalBp)} before, {wholePct(cal.calibratedBp)}{" "}
-            after
-          </p>
-          {cal.reason && (
-            <p className="mt-1 text-body-sm text-muted">{cal.reason}</p>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* 2. Manager vs evidence ---------------------------------------------------- */
 
 export function ManagerVsEvidenceTab({
@@ -175,7 +106,11 @@ export function ManagerVsEvidenceTab({
 
 /* 3. Objectives ------------------------------------------------------------- */
 
-export function ObjectivesTab({ data, onDrill }: Data & { onDrill: OnDrill }) {
+export function ObjectivesTab({
+  data,
+  onDrill,
+  showWork,
+}: Data & { onDrill: OnDrill; showWork: boolean }) {
   if (data.objectives.length === 0)
     return <Muted>No objectives were set.</Muted>;
   return (
@@ -199,7 +134,7 @@ export function ObjectivesTab({ data, onDrill }: Data & { onDrill: OnDrill }) {
           <OpenRow
             key={o.id}
             title={o.title}
-            sub={`${String(o.keyResults.length)} key results · ${String(o.finished)} finished`}
+            sub={`${String(o.keyResults.length)} key results${showWork ? ` · ${String(o.finished)} finished` : ""}`}
             onClick={() => onDrill({ kind: "objective", id: o.id })}
           />
         ))}
@@ -208,18 +143,18 @@ export function ObjectivesTab({ data, onDrill }: Data & { onDrill: OnDrill }) {
   );
 }
 
-const num = (n: number | null) => (n === null ? "—" : String(n));
-
 export function ObjectiveDetail({
   cycleId,
   employeeId,
   data,
   objectiveId,
+  showWork,
 }: {
   cycleId: string;
   employeeId: string;
   data: ApiFlagBreakdown;
   objectiveId: string;
+  showWork: boolean;
 }) {
   const timeZone = useOrgTimezone();
   /* An empty id comes from the evidence row, which names no single objective: show them all. */
@@ -245,16 +180,11 @@ export function ObjectiveDetail({
               {o.keyResults.map((k) => (
                 <li key={k.id} className="py-3">
                   <p className="text-body-sm text-ink">{k.title}</p>
-                  <p className="tabular text-meta text-muted">
-                    Start {num(k.startValue)} · Now {num(k.currentValue)} ·
-                    Target {num(k.targetValue)}
-                    {k.lowerIsBetter ? " (lower is better)" : ""}
-                  </p>
                   {k.doneBp !== null ? (
                     <ProgressMeter
                       className="mt-1.5"
                       value={Math.min(Math.max(k.doneBp / 100, 0), 100)}
-                      label={`${wholePct(k.doneBp)} of the way to target`}
+                      label={`${wholePct(k.doneBp)} of the way to target${k.lowerIsBetter ? " (lower is better)" : ""}`}
                     />
                   ) : (
                     <p className="mt-1 text-meta text-muted">Not read yet</p>
@@ -271,7 +201,7 @@ export function ObjectiveDetail({
               ))}
             </ul>
           )}
-          {o.id && (
+          {showWork && o.id && (
             <div className="mt-4">
               <Heading>Work on this objective</Heading>
               <TaskList
@@ -563,6 +493,20 @@ export function OverTimeTab({ data }: Data) {
           </p>
         )}
       </div>
+      {mark.calibration && (
+        <div>
+          <Heading>Moved at calibration</Heading>
+          <p className="tabular text-body-md text-ink">
+            {wholePct(mark.calibration.originalBp)} before,{" "}
+            {wholePct(mark.calibration.calibratedBp)} after
+          </p>
+          {mark.calibration.reason && (
+            <p className="mt-1 text-body-sm text-muted">
+              {mark.calibration.reason}
+            </p>
+          )}
+        </div>
+      )}
       <div>
         <Heading>Peers</Heading>
         {peers ? (

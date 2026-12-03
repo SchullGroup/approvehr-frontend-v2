@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Pencil } from "lucide-react";
 import {
   Button,
   Field,
@@ -33,11 +34,14 @@ export function FlagActions({
   person,
   stage,
   onChanged,
+  trailing,
 }: {
   cycleId: string;
   person: ApiReviewFlag;
   stage: ReviewCycleStage | null;
   onChanged: () => void;
+  /** Another action that belongs in the same row (the breakdown). */
+  trailing?: ReactNode;
 }) {
   const canManage = useCan("MANAGE_SETTINGS");
   const timeZone = useOrgTimezone();
@@ -48,7 +52,8 @@ export function FlagActions({
   const [busy, setBusy] = useState(false);
 
   const resolution = person.resolution;
-  if (!resolution) return null;
+  if (!resolution)
+    return trailing ? <div className="mt-10">{trailing}</div> : null;
   const published = stage === "PUBLISHED";
   const canMove = canManage && (stage === "MANAGER" || stage === "CALIBRATION");
   const canAsk = canManage && person.managerReviewSubmitted;
@@ -76,7 +81,7 @@ export function FlagActions({
       {resolution.state === "stands" && (
         <div className="text-body-sm text-body">
           <p>
-            <span className="font-medium text-ink">Score stands</span>
+            <span className="font-medium text-ink">Approved</span>
             {resolution.by ? `, decided by ${resolution.by}` : ""} on{" "}
             {day(resolution.at)}.
           </p>
@@ -126,17 +131,20 @@ export function FlagActions({
             size="sm"
             onClick={() => setDialog("stands")}
           >
-            Score stands
+            Approve
           </Button>
           {canMove && (
             <Button
               variant="secondary"
               size="sm"
+              aria-label="Change the score"
+              title="Change the score"
               onClick={() => setDialog("move")}
             >
-              Change the score
+              <Pencil aria-hidden="true" className="size-4" />
             </Button>
           )}
+          {trailing}
           <RowActions
             label={`More for ${first}`}
             items={[
@@ -160,6 +168,9 @@ export function FlagActions({
             Reopen
           </Button>
         </div>
+      )}
+      {(published || resolution.state !== "open") && trailing && (
+        <div className="mt-4">{trailing}</div>
       )}
 
       <MarkStandsDialog
@@ -220,7 +231,7 @@ function MarkStandsDialog({
     try {
       await stands(cycleId, person.employeeId, note.trim() || null);
       toast.push({
-        title: `${person.firstName}'s score stands`,
+        title: `${person.firstName}'s score is approved`,
         tone: "success",
       });
       setNote("");
@@ -241,7 +252,7 @@ function MarkStandsDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title={`Let ${person.firstName}'s score stand?`}
+      title={`Approve ${person.firstName}'s score?`}
       size="sm"
       footer={
         <div className="flex justify-end gap-2">
@@ -249,15 +260,12 @@ function MarkStandsDialog({
             Cancel
           </Button>
           <Button variant="accent" loading={busy} onClick={() => void save()}>
-            Score stands
+            Approve
           </Button>
         </div>
       }
     >
-      <Field
-        label="Why it stands (optional)"
-        {...(failed ? { error: failed } : {})}
-      >
+      <Field label="Note (optional)" {...(failed ? { error: failed } : {})}>
         <Textarea
           rows={3}
           value={note}
