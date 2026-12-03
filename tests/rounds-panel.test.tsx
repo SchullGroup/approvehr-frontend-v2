@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
+import { ApiError } from "@/lib/api/client";
 import type { ApiReviewRounds, ApiRound } from "@/lib/api/review-rounds";
 
 /**
@@ -283,7 +284,14 @@ describe("what HR may do next", () => {
 
   it("offers nothing at all when `can` is absent, or on a round that is not the open one", () => {
     const { unmount } = mount(forRounds({ can: null }));
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    /* The files can still be downloaded: that is the reader's, not HR's decision to make. */
+    for (const name of [
+      "Forward to the manager",
+      "Send to Chidi again",
+      "Close this request",
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
     unmount();
     mount(forRounds({ openRoundId: "somebody-else" }));
     expect(
@@ -355,9 +363,7 @@ describe("what HR may do next", () => {
 
   it("shows the server's own sentence when a decision is refused, and does not read again", async () => {
     actions.forward.mockRejectedValue(
-      Object.assign(new Error("That request is not waiting on HR."), {
-        status: 409,
-      }),
+      new ApiError(409, "conflict", "That request is not waiting on HR."),
     );
     mount(forRounds());
     await userEvent.click(
@@ -410,9 +416,7 @@ describe("the files", () => {
 
   it("shows the server's sentence when a file cannot be opened", async () => {
     actions.fileContent.mockRejectedValue(
-      Object.assign(new Error("That file is not available to you."), {
-        status: 404,
-      }),
+      new ApiError(404, "not_found", "That file is not available to you."),
     );
     mount(forRounds());
     await userEvent.click(screen.getByRole("button", { name: /Download/ }));

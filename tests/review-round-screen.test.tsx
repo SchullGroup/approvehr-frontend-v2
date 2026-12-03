@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
+import { ApiError } from "@/lib/api/client";
 import type { ApiRound, ApiRoundDetail } from "@/lib/api/review-rounds";
 
 /**
@@ -274,9 +275,10 @@ describe("writing the response", () => {
 
   it("shows the server's own sentence when it refuses, and keeps what was typed", async () => {
     state.respond.mockRejectedValue(
-      Object.assign(
-        new Error("That request is not waiting for an answer any more."),
-        { status: 409 },
+      new ApiError(
+        409,
+        "conflict",
+        "That request is not waiting for an answer any more.",
       ),
     );
     mount();

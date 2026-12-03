@@ -248,7 +248,8 @@ describe("HR sends it to the person", () => {
     expect(
       screen.queryByRole("button", { name: "Send to employee" }),
     ).not.toBeInTheDocument();
-    expect(tabs()).toEqual(["Rating"]);
+    /* One tab draws no strip at all. */
+    expect(tabs()).toEqual([]);
   });
 
   it("is not asked of somebody who cannot send or write the review", () => {
@@ -324,7 +325,8 @@ describe("what was sent", () => {
   it("has no tab and no next step before anything was sent", () => {
     state.rounds = forHr();
     mount();
-    expect(tabs()).toEqual(["Rating"]);
+    /* One tab draws no strip at all. */
+    expect(tabs()).toEqual([]);
     expect(screen.queryByText(/has responded/)).not.toBeInTheDocument();
   });
 
@@ -408,7 +410,8 @@ describe("what was sent", () => {
       rounds: [],
     } satisfies ApiReviewRounds;
     mount();
-    expect(tabs()).toEqual(["Rating"]);
+    /* One tab draws no strip at all. */
+    expect(tabs()).toEqual([]);
   });
 });
 
