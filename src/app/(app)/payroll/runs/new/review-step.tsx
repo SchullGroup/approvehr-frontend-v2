@@ -440,13 +440,6 @@ export function ReviewStep({
         )}
 
         <CardBody className="border-t border-line">
-          <p className="text-meta leading-relaxed text-muted">
-            Employer pension is not in any column here. It is a company cost on
-            top of gross and does not reduce anybody&apos;s pay: the totals on
-            the next step show it separately.
-          </p>
-        </CardBody>
-        <CardBody className="border-t border-line">
           <ButtonLink
             href="/payroll/payslips"
             variant="secondary"
