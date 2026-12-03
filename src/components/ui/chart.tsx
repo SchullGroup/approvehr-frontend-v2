@@ -400,7 +400,7 @@ export function ColumnChart({
       >
         {points.map((p, i) => (
           <div
-            key={p.label}
+            key={`${String(i)}-${p.label}`}
             className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
           >
             <span className="text-center text-meta text-muted">

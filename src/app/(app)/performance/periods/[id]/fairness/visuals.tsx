@@ -284,7 +284,9 @@ export function DumbbellRows({
                 <span className="block truncate text-meta text-muted">
                   {hasEvidence
                     ? `${row.evidenceLabel ?? "Evidence"} ${wholePct(row.evidenceBp ?? 0)}`
-                    : "No evidence to compare"}
+                    : row.evidenceBp !== null
+                      ? `${row.evidenceLabel ?? "Evidence"} ${wholePct(row.evidenceBp)}, no manager mark`
+                      : "No evidence to compare"}
                 </span>
               </span>
               <span className="relative block h-6">

@@ -70,6 +70,13 @@ function OpenRow({
   );
 }
 
+const STATUS_WORDS: Record<string, string> = {
+  ON_TRACK: "On track",
+  AT_RISK: "At risk",
+  OFF_TRACK: "Off track",
+  DONE: "Done",
+};
+
 /* 1. How the mark was built ------------------------------------------------ */
 
 export function BuiltTab({ data }: Data) {
@@ -94,18 +101,6 @@ export function BuiltTab({ data }: Data) {
             format={wholePct}
             caption={`What each part adds to the mark of ${wholePct(mark.markBp)}`}
           />
-          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta text-muted">
-            {segments.map((s) => (
-              <li key={s.label} className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-sm"
-                  style={{ backgroundColor: s.color }}
-                />
-                {s.label} {wholePct(s.value)}
-              </li>
-            ))}
-          </ul>
         </div>
       ) : (
         <Muted>No part of this mark has a score yet.</Muted>
@@ -185,14 +180,20 @@ export function ObjectivesTab({ data, onDrill }: Data & { onDrill: OnDrill }) {
     return <Muted>No objectives were set.</Muted>;
   return (
     <div className="flex flex-col gap-5">
-      <BarChart
-        points={data.objectives.map((o) => ({
-          label: o.title,
-          value: o.progressBp,
-        }))}
-        format={wholePct}
-        caption="Progress on each objective"
-      />
+      <div className="flex flex-col gap-4">
+        {data.objectives.map((o) => (
+          <ProgressMeter
+            key={o.id}
+            size="sm"
+            label={o.title}
+            value={o.progressBp}
+            max={10000}
+            valueLabel={
+              <span className="text-ink">{wholePct(o.progressBp)}</span>
+            }
+          />
+        ))}
+      </div>
       <ul className="divide-y divide-line border-t border-line">
         {data.objectives.map((o) => (
           <OpenRow
@@ -233,7 +234,9 @@ export function ObjectiveDetail({
         <section key={o.id}>
           <h3 className="text-body-md font-semibold text-ink">{o.title}</h3>
           <p className="mb-3 text-meta text-muted">
-            {wholePct(o.progressBp)} done · {o.status}
+            {wholePct(o.progressBp)} done ·{" "}
+            {STATUS_WORDS[o.status] ??
+              o.status.toLowerCase().replace(/_/g, " ")}
           </p>
           {o.keyResults.length === 0 ? (
             <Muted>No key results.</Muted>
@@ -251,7 +254,7 @@ export function ObjectiveDetail({
                     <ProgressMeter
                       className="mt-1.5"
                       value={Math.min(Math.max(k.doneBp / 100, 0), 100)}
-                      label={`${k.title}: ${wholePct(k.doneBp)} done`}
+                      label={`${wholePct(k.doneBp)} of the way to target`}
                     />
                   ) : (
                     <p className="mt-1 text-meta text-muted">Not read yet</p>
@@ -328,8 +331,15 @@ export function WorkTab({ data, onDrill }: Data & { onDrill: OnDrill }) {
         <div>
           <Heading>Finished each week</Heading>
           <ColumnChart
-            points={weeks.map((w) => ({
-              label: formatDateShort(w.weekStart, timeZone),
+            points={weeks.map((w, i) => ({
+              /* Every fourth week, day and month only: all of them overlap. */
+              label:
+                i % 4 === 0
+                  ? new Date(`${w.weekStart}T12:00:00`).toLocaleDateString(
+                      "en-GB",
+                      { day: "numeric", month: "short" },
+                    )
+                  : "",
               value: w.finished,
             }))}
             tones={weeks.map((w) =>
