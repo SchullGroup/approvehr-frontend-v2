@@ -44,6 +44,7 @@ import {
 } from "@/lib/performance/section-audience";
 import { AddSectionDialog } from "@/components/performance/add-section-dialog";
 import { DepartmentScope } from "@/components/performance/department-scope";
+import { TierSplitRow } from "@/components/performance/tier-split-control";
 import { scoreShareWords } from "@/lib/performance/section-share";
 import { SectionShareChart } from "@/components/performance/section-share-chart";
 import { useDepartments } from "@/lib/store/departments";
@@ -758,6 +759,12 @@ export function FrameworkEditor({
                         known,
                         onSave: (ids) => setSectionDepartments(section, ids),
                       }}
+                      extra={
+                        <TierSplitRow
+                          sectionId={section.id}
+                          name={section.name}
+                        />
+                      }
                     />
                     {showSubsections &&
                       competencyBlock(subsectionsOf(section.id), section.id)}
@@ -907,6 +914,7 @@ function AudienceRow({
   onManagersOnly,
   departments,
   band = false,
+  extra,
 }: {
   name: string;
   askedOf: ApiSection["askedOf"];
@@ -927,6 +935,8 @@ function AudienceRow({
   };
   /** On a tinted band across the foot of a section's header, with a line above it. */
   band?: boolean;
+  /** One more labelled row at the end of the grid: a section's appraiser tiers. Draws nothing until it has something to say. */
+  extra?: React.ReactNode;
 }) {
   const asked = audienceChoiceOf(askedOf);
   const scope = departmentScopeOf(departments.ids);
@@ -1005,6 +1015,7 @@ function AudienceRow({
           />
         </SettingRow>
       )}
+      {extra}
     </div>
   );
 }

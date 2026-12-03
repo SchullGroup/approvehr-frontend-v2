@@ -20,6 +20,7 @@ import {
   RowActions,
   type RowAction,
   type RowActionItem,
+  Switch,
   TBody,
   TD,
   TH,
@@ -44,6 +45,11 @@ import { StageProgress } from "@/components/performance/stage-progress";
 import { fallbackCountLine } from "@/lib/performance/appraiser-fill";
 import { ADVANCED_BUTTON } from "@/lib/performance/advanced-settings-wording";
 import { periodWeightsLine } from "@/lib/performance/score-wording";
+import {
+  COMMENTS_SETTING,
+  COMMENTS_SETTING_FIXED,
+  COMMENT_NEVER_SCORED,
+} from "@/lib/performance/answer-comments";
 import {
   askedLine,
   lastAskedLine,
@@ -71,6 +77,8 @@ import {
 } from "@/lib/api/performance";
 import { useCan, usePermissions } from "@/lib/permissions";
 import { useAdvancedSettings } from "@/lib/store/advanced-settings";
+import { TiersLinkCard } from "@/components/performance/tiers-link-card";
+import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import {
   useCycleMutations,
   useCycleRegister,
@@ -247,6 +255,10 @@ export function PeriodScreen({
   const nudging = nudgeAudience(detail.participants);
   const draft = period?.stage === "DRAFT";
   const published = period?.stage === "PUBLISHED";
+  /* Whether this period uses tiers of appraiser, so "Who appraises whom" can say who has an empty tier and the
+     Settings tab can link to it. Read for any period that is not published, by somebody who may manage it: the
+     tiers can still be changed while it runs. A server without tiers answers 404 and says nothing. */
+  const tiers = useAppraiserTiers(canManage && !published ? cycleId : null);
   const running = period !== null && !draft && !published;
 
   /* The page covers the whole company, and somebody who may not see that has
@@ -502,7 +514,11 @@ export function PeriodScreen({
             id: "appraisers",
             label: "Who appraises whom",
             done: true,
-            detail: "From the reporting line. Change anyone if you like.",
+            detail:
+              tiers.map?.inUse === true
+                ? (tiers.map.summary ??
+                  "By tier, from the reporting line. Change anyone if you like.")
+                : "From the reporting line. Change anyone if you like.",
             action: {
               label: "Review",
               href: `/performance/appraisers?period=${cycleId}`,
@@ -849,6 +865,7 @@ export function PeriodScreen({
                   onChanged={() => detail.reload()}
                   advanced={advanced}
                   onOpenAdvanced={() => setAdvancedOpen(true)}
+                  tiers={tiers.map}
                 />
               )}
             </Tabs>
@@ -891,13 +908,12 @@ export function PeriodScreen({
                 setQuestionsOpen(false);
                 detail.reload();
               }}
-              onUpdate={(id, body) =>
-                periods.updateQuestion(id, body).then(() => {})
-              }
+              onUpdate={(id, body) => periods.updateQuestion(id, body)}
               onRemove={(id) => periods.removeQuestion(id).then(() => {})}
               onReorder={(ids: string[]) =>
                 periods.reorderQuestions(cycleId, ids).then(() => {})
               }
+              periodSays={period.allowAnswerComments}
             />
           )}
 
@@ -1099,18 +1115,21 @@ function PeriodNextStep({
  * header's menu, so neither is repeated here. There is no Settings tab once it is
  * published, because nothing in it can change then.
  */
-function PeriodSettings({
+export function PeriodSettings({
   period,
   draft,
   onChanged,
   advanced,
   onOpenAdvanced,
+  tiers,
 }: {
   period: ApiCycle;
   draft: boolean;
   onChanged: () => void;
   advanced: AdvancedRead;
   onOpenAdvanced: () => void;
+  /** This period's tiers read, or `null` while it is on its way, failed, or the server has none. */
+  tiers: ReturnType<typeof useAppraiserTiers>["map"];
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -1120,6 +1139,10 @@ function PeriodSettings({
         advanced={advanced}
         onOpenAdvanced={onOpenAdvanced}
       />
+
+      {tiers?.inUse === true && (
+        <TiersLinkCard cycleId={period.id} summary={tiers.summary} />
+      )}
 
       {draft && (
         <>
@@ -1158,6 +1181,18 @@ function PeriodSettings({
                 checked={period.managersCanAddQuestions}
                 onChanged={onChanged}
               />
+              {/* Only where the server says it has the setting: drawn for a server that predates it, the
+                  control would look saved and change nothing. */}
+              {period.allowAnswerComments !== undefined && (
+                <PeriodToggle
+                  cycleId={period.id}
+                  field="allowAnswerComments"
+                  label={COMMENTS_SETTING}
+                  help={COMMENT_NEVER_SCORED}
+                  checked={period.allowAnswerComments}
+                  onChanged={onChanged}
+                />
+              )}
               <PeriodToggle
                 cycleId={period.id}
                 field="askPotential"
@@ -1168,6 +1203,21 @@ function PeriodSettings({
             </CardBody>
           </Card>
         </>
+      )}
+
+      {/* Once the period has started the setting is what the answers were given under: it reads as it is
+          saved, with the reason beside it, and nothing here can move it. */}
+      {!draft && period.allowAnswerComments !== undefined && (
+        <Card>
+          <CardBody>
+            <Switch
+              label={COMMENTS_SETTING}
+              description={`${COMMENT_NEVER_SCORED} ${COMMENTS_SETTING_FIXED}`}
+              checked={period.allowAnswerComments}
+              disabled
+            />
+          </CardBody>
+        </Card>
       )}
     </div>
   );
@@ -1189,6 +1239,7 @@ function PeriodToggle({
   cycleId,
   field,
   label,
+  help,
   checked,
   onChanged,
 }: {
@@ -1197,8 +1248,11 @@ function PeriodToggle({
     | "appraiseOwner"
     | "appraiseHrManager"
     | "managersCanAddQuestions"
+    | "allowAnswerComments"
     | "askPotential";
   label: string;
+  /** One short line under the label, where the setting needs it. */
+  help?: string;
   checked: boolean;
   onChanged: () => void;
 }) {
@@ -1228,6 +1282,7 @@ function PeriodToggle({
   return (
     <Checkbox
       label={label}
+      {...(help ? { description: help } : {})}
       checked={checked}
       disabled={busy}
       onChange={(event) => void toggle(event.target.checked)}

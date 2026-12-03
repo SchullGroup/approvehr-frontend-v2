@@ -32,6 +32,10 @@ import { useDepartments } from "@/lib/store/departments";
 import { useFeatures } from "@/lib/store/features";
 import { useAssistantAvailable } from "@/lib/store/ai";
 import { useAppraisals, useCycleMutations } from "@/lib/store/performance";
+import {
+  COMMENTS_SETTING,
+  COMMENT_NEVER_SCORED,
+} from "@/lib/performance/answer-comments";
 import { useOrgTimezone } from "@/lib/store/session";
 import { todayIn } from "@/lib/time";
 
@@ -58,7 +62,11 @@ import { todayIn } from "@/lib/time";
  * a person.
  */
 
-const STEPS = 6;
+/**
+ * The questions a period is made with. One more, "Allow commenting with answers?", is asked only where the
+ * server says it has the setting (`asksComments` below), so a server that predates it is asked six.
+ */
+const BASE_STEPS = 6;
 
 export function StartPeriodDialog({
   open,
@@ -86,6 +94,13 @@ export function StartPeriodDialog({
   const questionsFrom = source ?? (earlier ? "earlier" : "write");
   const assistant = useAssistantAvailable();
   const departments = useDepartments();
+  /* A server that sends the setting on any period has it. One that sends it on none, or a company with no
+     period yet, is not asked: a question whose answer a server may drop would look saved and change nothing.
+     It is still set on the period once it exists. */
+  const asksComments = appraisals.cycles.some(
+    (one) => typeof one.allowAnswerComments === "boolean",
+  );
+  const STEPS = BASE_STEPS + (asksComments ? 1 : 0);
 
   const timeZone = useOrgTimezone();
   const today = () => todayIn(timeZone);
@@ -102,6 +117,7 @@ export function StartPeriodDialog({
   const [scope, setScope] = useState<string[]>([]);
   const [remind, setRemind] = useState(false);
   const [managersAdd, setManagersAdd] = useState(false);
+  const [commenting, setCommenting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -154,6 +170,7 @@ export function StartPeriodDialog({
             : {}),
           ...(remind ? { remindDaysBefore: 3 } : {}),
           ...(managersAdd ? { managersCanAddQuestions: true } : {}),
+          ...(asksComments && commenting ? { allowAnswerComments: true } : {}),
           ...(message.trim() ? { instructions: message.trim() } : {}),
         },
       );
@@ -192,8 +209,10 @@ export function StartPeriodDialog({
     "Is this for the whole company?",
     "Remind people who haven't finished?",
     "Can managers add their own questions?",
+    ...(asksComments ? [`${COMMENTS_SETTING}?`] : []),
     "What should people be asked?",
   ];
+  const questionsStep = STEPS - 1;
 
   return (
     <WizardShell
@@ -406,7 +425,29 @@ export function StartPeriodDialog({
         </div>
       )}
 
-      {step === 5 && (
+      {asksComments && step === 5 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex gap-3">
+            <BigChoice
+              selected={commenting}
+              onClick={() => setCommenting(true)}
+            >
+              Yes
+            </BigChoice>
+            <BigChoice
+              selected={!commenting}
+              onClick={() => setCommenting(false)}
+            >
+              No
+            </BigChoice>
+          </div>
+          <p className="text-center text-body-sm text-muted">
+            {COMMENT_NEVER_SCORED}
+          </p>
+        </div>
+      )}
+
+      {step === questionsStep && (
         <div className="flex flex-col gap-3">
           {earlier && (
             <BigChoice

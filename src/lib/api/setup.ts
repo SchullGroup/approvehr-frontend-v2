@@ -237,6 +237,12 @@ export type FeaturePatch = {
    */
   workAssists?: boolean;
   /**
+   * How many times HR may send one manager review to the person it is about for a response, per review.
+   * A real number from 1 to 5, two for every company that has chosen nothing. Its card is in Appraisal
+   * scoring, under Records. The store carries it as `reviewRoundLimit: number | null`.
+   */
+  reviewRoundLimit?: number;
+  /**
    * Whether the company uses subsections under its sections at all. A boolean that is deliberately
    * not a member of `FEATURE_KEYS`: it hides no screen, it is a choice about how the appraisal is
    * set out, and its switch is in Appraisal scoring, under Sections. The store carries it as
@@ -347,6 +353,15 @@ export type ApiFeatures = {
    * be offered, which is a different thing from a company that chose no.
    */
   workAssists?: boolean;
+  /**
+   * How many times HR may send one manager review to the person it is about for a response, per review.
+   * A real number, two for every company that has chosen nothing.
+   *
+   * Optional because an API one deploy behind does not send it, and **absent is not two**: a server
+   * that has no such setting is one on which the control cannot be offered. The store keeps it as
+   * `null` for that.
+   */
+  reviewRoundLimit?: number;
   /**
    * Whether the company uses subsections under its sections. Off for a new company, on for one that
    * already had a live subsection when this arrived, so that nothing disappears on a deploy. The
