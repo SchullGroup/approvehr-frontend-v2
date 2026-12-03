@@ -89,7 +89,7 @@ export function ReviewRoundsCard({ connected }: { connected: boolean }) {
             <Field
               label="Times HR can send an appraisal to the employee"
               help={INFO}
-              className="w-64"
+              className="max-w-md"
               {...(typed !== null && text.trim() !== "" && !valid
                 ? {
                     error: `Enter a whole number from ${String(MIN)} to ${String(MAX)}.`,
@@ -97,6 +97,7 @@ export function ReviewRoundsCard({ connected }: { connected: boolean }) {
                 : {})}
             >
               <Input
+                className="w-24"
                 inputMode="numeric"
                 value={text}
                 disabled={!features.editable}
