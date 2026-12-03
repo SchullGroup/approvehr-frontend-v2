@@ -69,13 +69,16 @@ export function TierSplitControl({
     );
   }
   return (
-    <span className="flex flex-wrap items-center gap-2">
+    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {/* The name begins with the words drawn on the button, then says whose they are, because there is one
           of these on every section. */}
+      {/* The words are the split itself, so they can be long (three tiers with their shares). A button does not
+          wrap by default, so on a phone it ran out of its card: it may wrap and may not be wider than the row. */}
       <Button
         type="button"
         size="sm"
         variant="secondary"
+        className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
         aria-label={`${words}, appraiser tiers for ${name}`}
         onClick={() => setOpen(true)}
       >

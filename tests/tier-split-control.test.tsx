@@ -146,6 +146,18 @@ describe("what the button says", () => {
   });
 });
 
+describe("the button on a phone", () => {
+  it("may wrap and may not be wider than its row, because the words are the split itself", () => {
+    mount(IDS.core, "Core competency");
+    const button = screen
+      .getAllByRole("button", { name: /appraiser tiers for Core/ })
+      .find((one) => !/^About/.test(one.getAttribute("aria-label") ?? ""));
+    expect(button?.className).toMatch(/\bwhitespace-normal\b/);
+    expect(button?.className).toMatch(/\bmax-w-full\b/);
+    expect(button?.className).toMatch(/\bh-auto\b/);
+  });
+});
+
 describe("the dialog", () => {
   it("opens on the split as it is, with each tier's share", async () => {
     mount();
