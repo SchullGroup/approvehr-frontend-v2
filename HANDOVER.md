@@ -15761,3 +15761,95 @@ Backend first (`approvehr-backend` `feat/answer-comments-20261202`, migration `2
 predates it every field is absent and nothing new is drawn. Merge `dev` into whichever of this and the other open Performance branches
 merges second: this one changes `period-screen.tsx`, `period-dialogs.tsx`, `questions-wizard.tsx`, `review-parts.tsx`, `focus-form.tsx`,
 `focus-steps.tsx` and `lib/api/performance.ts`, and appends one HANDOVER entry.
+
+---
+
+# A question can read one way to the employee and another to the manager
+
+Phase C of the 2 December 2026 review-form work, the web half of `approvehr-backend`'s `feat/question-manager-wording-20261202` (its own note is `docs/backend/question-manager-wording-handover.md`). **Merge the backend first.** Against a server that predates it every new field is absent and every screen below reads as it did: no switch is drawn, no quiet line, and the Answers tab has one label over both columns as before.
+
+The owner's words (2 December 2026): the wording is set **for each question**; if the statement used to ask the employee is not suitable for the manager, there is another option to add another text for the manager. That text is shown to just the manager, and the original to just the employee.
+
+## What it does
+
+| Where                                                                                    | What                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Add questions** (`questions-wizard.tsx`), under **Who answers**                         | **Use different wording for the manager**, a switch, drawn only where the manager and somebody else answer (**Both**). On, a second box, **Wording for the manager**, appears and the first box is renamed **Wording for the employee** (it is **Question** otherwise). Changing **Who answers** so it is no longer **Both** hides the second box, and a saved wording is taken off in the same save.                              |
+| The **Questions** dialog of a period that has started (`period-dialogs.tsx`)              | The same switch and boxes, under **Who is asked**, for **Everyone on the form** or any ticked set that holds the manager and another. Nothing is offered while **Only certain people** has nobody ticked.                                                                                                                                                                                                                          |
+| Every list of a period's questions (the step, the dialog, the Questions tab)              | A saved wording is a quiet line under the question, **For the manager: ...**. A question with one wording has no line: only the exception is tagged.                                                                                                                                                                                                                                                                              |
+| The Answers tab of a review (`review-form-card.tsx`, `review-comparison.ts`)              | Still **one row** for a question, matched by its id. Where both sides were asked and the two read differently, the row has **no label of its own** and each column carries what its own side was asked. A question that reads the same keeps its one label over both columns.                                                                                                                                                       |
+| The answer flow, the preview, the record page                                             | **No change.** The server resolves `prompt` for each review, so each form already reads its own wording.                                                                                                                                                                                                                                                                                                                         |
+| `lib/performance/manager-wording.ts`, `components/performance/manager-wording-field.tsx`  | The pure half (when the switch is offered, what a save sends, the server's sentences, whether the server kept what it was sent) and the switch with its box and the quiet line.                                                                                                                                                                                                                                                   |
+
+## Decisions not to undo
+
+1. **The server resolves which wording a form reads; the web works out nothing.** A review's `questions[].prompt` is the wording for that form, and `managerPrompt` is on HR's list of the period's questions and nowhere else. The one place the web compares two wordings is the Answers tab, where it compares the two strings the server sent and draws them.
+2. **A save sends the wording only when one is typed.** A new question sends `managerPrompt` only when the switch is offered, on and has words. A change sends only what moved: a new or changed wording, or **`null` to take a saved one off**, which is also sent when who answers no longer has two sides, because the server refuses a change to who is asked that would leave a wording behind (backend decision 2) and a hidden box must not be a dead end. Nothing is sent about it where there was none, so a server that does not know the field is never sent one.
+3. **Absent is not off, and a server that did not keep it says so.** `ApiQuestion.managerPrompt` is optional. No switch is drawn when the questions came back without it (`keepsWording`); with no question yet it is not known, so it is drawn. A save that sent a wording and got back a question with no such key does not claim it was kept: the page says _The question was saved, but this server has not been updated to keep a second wording for the manager, so that part was not saved._ (`wordingNotKept`). That check is silent when the caller returns no reply to read.
+4. **The switch is for what the server allows.** A question a manager wrote has one wording, so none is drawn for it; the server also refuses a question asked of the manager only, one the manager is not asked, and a subsection's or section's own question, in sentences that name the question and are shown as they come.
+5. **An empty second wording is refused on the form, in the server's sentence** (_Write the manager's wording out._, 5 to 300 characters, _Keep the manager's wording short enough to read on a phone._), and nothing is sent.
+6. **The same limit as the question's words, and the same lock.** Once anybody has answered, the server refuses a change to the manager's wording in the sentence it uses for the question's own words.
+
+## Found, and not changed
+
+- A question asked of colleagues and the manager that is edited in the Add questions step is read as **The manager** by `whoOf`, so a save narrows it to the manager alone; the step already did that before this work. It can only be reached on a draft period through the API, since the step writes **Employee**, **Manager** or **Both**.
+
+## Verified
+
+**Tests.** Four new files, one for each surface that reads or writes the wording: `manager-wording` (the pure half),
+`manager-wording-wizard` (the Add questions step), `manager-wording-dialog` (the Questions dialog of a started period) and
+`review-form-card-wordings` (the Answers tab). They assert what a person sees and what is sent, including what is **not** sent,
+the server's sentences word for word, that a server which sends none of the field draws none of the controls, and that a save
+whose answer comes back without the key says so. They run beside the existing comparison and card tests, which pass unchanged: the seven files that bear on this (the four new ones and the three existing comparison and card ones) run 135 tests, all passing.
+
+**The gate.** `npm run check` exited 0 (typecheck, lint, format and every `verify-*`, with the backend branch checked out beside
+this one so the cross-repo gates compared and did not skip) on the tree before the last two test commits and this entry. After
+those, the changed test files were run through `vitest` (135 passing); the full gate was left to the pull request's CI.
+
+**Deliberate breaks, 28.** One exact replacement in one source file, the tree committed first and checked clean after each
+(`breaks.py`): the switch offered for a manager's own question, for everybody and for a server that did not say; the minimum
+length; a saved wording never taken off, and an unchanged one sent again; a wording sent where it is not offered; the
+not-kept sentence missing on a new question, on a change and in the dialog; the first box not renamed, in the step and in the
+dialog; the quiet line missing from both lists; an empty wording sent to the server; a new question and a change never sending
+the wording; the switch offered with nobody chosen; an unsaved wording not counted as unsaved; the card never seeing two
+wordings, the shared label kept over both, and the person's column not saying its own. **27 were caught the first time. One
+was not**: removing the guard that keeps a section's own question out of the comparison, because no test had a section
+question whose two prompts differed. A test was added for it and the break was run again, and caught (28 of 28).
+
+**Browser, against the real backend branch.** A scratch API on a real Postgres (`feat/question-manager-wording-20261202`)
+and a production build of this branch with `NEXT_PUBLIC_DEMO=off`, signed in for real as an administrator, an HR manager, a
+line manager and an employee. Desktop width and 375px with a touch pointer. 51 checks passed:
+
+- **Add questions**: the switch is drawn for **Both** and starts off with one box called **Question**; on, a second box and the
+  first renamed **Wording for the employee**; the wording saved and held by the API; a question with none reads null; no switch
+  for **The manager** alone; **Edit** opens on with the saved text and narrowing who answers hides the box; **Cancel** leaves
+  the wording as saved.
+- **A server that did not keep it**, simulated by removing the key from one reply: the page says the question was saved and the
+  wording was not, in plain red words.
+- **A copied period** carries the wording, and its Questions tab shows the quiet line.
+- **The forms**: the employee reads the original and never the manager's text; the manager reads the manager's wording and not the
+  original; HR reads the person's own form in the person's words and the manager's in the manager's.
+- **The Answers tab**: one row for the question, each column carrying its own wording, each wording once, and a question that
+  reads the same keeping its one label. No sideways scroll at 375px, text fields 16px, nothing under 14px.
+- **The Questions dialog of a started period**: the switch opens on with the saved wording; a change is saved and shown; switching
+  it off takes it off (`null`); a question somebody has answered refuses a change, in the server's own sentence, on the form.
+
+The pictures are in `out/qwording-walk-2026-12-02/shots/` (not committed). Reviewed as a UI/UX engineer: nothing overlaps or is cut
+off, and no control is dead. Two things worth knowing that are not this work's: the review page logs a 404 for
+`review-flags/:employeeId` for a person with no flag (it did before), and the lock refusal in the dialog says "its wording and its
+choices are fixed" about the manager's wording, because it is the server's own sentence and is shown as it comes.
+
+## Not exercised
+
+The QA site; iOS Safari or any real device, and any browser but Chromium; demo mode (nothing here has one: the screens need the
+API); a server that predates the field in a browser (the missing key is covered by tests and by one reply with the key removed);
+**the dialog's not-kept sentence against a real older server** (tests only); a question asked of colleagues and the manager in
+the Add questions step (the step only writes **Employee**, **Manager** or **Both**, so it can only come from the API); several
+hundred questions; and the whole web suite in one run (`vitest` is not in CI, so the run is of the files that bear on this).
+
+## Not done
+
+- **A switch for a manager's own question.** The server refuses a second wording on one (backend decision 1, one constant), so
+  none is drawn.
+- **Phases A, B, D and E** are not touched: the send-back to the employee, comments with answers, a rating on a typed answer and
+  tiers.

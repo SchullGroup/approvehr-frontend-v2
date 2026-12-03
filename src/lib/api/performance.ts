@@ -960,6 +960,14 @@ export type ApiQuestion = {
    */
   managersOnly?: boolean;
   /**
+   * A second wording of the question, shown **only to the manager**: their form reads this where the
+   * employee and a colleague read `prompt`. `null` is one wording for everybody. Sent to the people
+   * who write the questions and never on a review's form, whose `prompt` is already the wording for
+   * that form. **Optional, and absent means the server did not say** (one deploy behind): not "has
+   * none", so no switch is drawn for it and a save that sent one says it was not kept.
+   */
+  managerPrompt?: string | null;
+  /**
    * This question's own split across the tiers of appraiser, in basis points for each tier that counts, or
    * `null` to use its section's. **Optional, and absent means the server does not have tiers**: not "uses its
    * section's split", so no control is drawn for it. Set with `PUT /questions/:id/tier-split`.
@@ -3208,6 +3216,12 @@ export type CreateQuestionBody = {
    * and not `options`. An `id` keeps a choice's identity across saves.
    */
   scoredOptions?: ScoredOptionBody[];
+  /**
+   * A second wording shown only to the manager. Only on a question asked of the manager and of
+   * somebody else; the API refuses the rest in a sentence that names the question, shown as it
+   * comes. Sent only when one is typed. 5 to 300 characters, as `prompt`.
+   */
+  managerPrompt?: string;
 };
 
 /** One choice as it is sent: a score is a whole number of basis points, 0 to 10,000. */
@@ -3240,6 +3254,12 @@ export type UpdateQuestionBody = {
   countsTowardsScore?: boolean;
   /** See `CreateQuestionBody.scoredOptions`. */
   scoredOptions?: ScoredOptionBody[];
+  /**
+   * A second wording shown only to the manager. A string sets or changes it, **`null` takes a saved
+   * one off**, and absent leaves it alone. The same lock as `prompt`: once somebody has answered the
+   * question, a change to it is refused.
+   */
+  managerPrompt?: string | null;
   /** See `CreateQuestionBody.allowComment`. `null` takes an override off. Never sent once the period has started. */
   allowComment?: boolean | null;
 };

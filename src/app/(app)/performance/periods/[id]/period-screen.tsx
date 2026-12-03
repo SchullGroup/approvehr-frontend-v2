@@ -914,9 +914,7 @@ export function PeriodScreen({
                 setQuestionsOpen(false);
                 detail.reload();
               }}
-              onUpdate={(id, body) =>
-                periods.updateQuestion(id, body).then(() => {})
-              }
+              onUpdate={(id, body) => periods.updateQuestion(id, body)}
               onRemove={(id) => periods.removeQuestion(id).then(() => {})}
               onReorder={(ids: string[]) =>
                 periods.reorderQuestions(cycleId, ids).then(() => {})
