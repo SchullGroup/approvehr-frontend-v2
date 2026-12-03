@@ -34,6 +34,7 @@ import { useReviewFlag } from "@/lib/store/performance";
 import { cn } from "@/lib/cn";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
+import { BreakdownModal } from "./breakdown-modal";
 import { FlagActions } from "./flag-actions";
 import { GapBar } from "./visuals";
 
@@ -280,6 +281,7 @@ function Person({
           claims.employee.summary !== null ||
           claims.employee.answers.length > 0)));
   const [shown, setShown] = useState(false);
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
 
   return (
     <article className="pt-4">
@@ -333,6 +335,22 @@ function Person({
         stage={stage}
         onChanged={onChanged}
       />
+      <div className="mt-4">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => setBreakdownOpen(true)}
+        >
+          See the breakdown
+        </Button>
+        <BreakdownModal
+          cycleId={cycleId}
+          employeeId={person.employeeId}
+          name={person.name}
+          open={breakdownOpen}
+          onClose={() => setBreakdownOpen(false)}
+        />
+      </div>
 
       <Evidence person={person} />
 

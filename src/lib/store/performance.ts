@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { BadgeTone } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -15,6 +15,9 @@ import {
   type ApiClaims,
   type ApiReviewFlag,
   type ApiReviewFlags,
+  type ApiFlagBreakdown,
+  type ApiBreakdownTask,
+  type ApiBreakdownWork,
   type FairnessPeriods,
   type ApiCompetency,
   type ApiCycle,
@@ -4678,6 +4681,117 @@ export function useReviewFlag(
     flag: fetched.data?.flag ?? null,
     claims: fetched.data?.claims ?? null,
     loading: fetched.loading,
+  };
+}
+
+/**
+ * One person's mark taken apart. Lazy: nothing is requested until `open`.
+ * A 404 means this reader has nothing to see, so it is `null`, not a failure.
+ */
+export function useFlagBreakdown(
+  cycleId: string | null,
+  employeeId: string | null,
+  open: boolean,
+) {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    async (signal: AbortSignal): Promise<ApiFlagBreakdown | null> => {
+      try {
+        return await performanceApi.flagBreakdown(
+          cycleId ?? "",
+          employeeId ?? "",
+          signal,
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    [cycleId, employeeId],
+  );
+  const fetched = useFetched<ApiFlagBreakdown | null>(
+    `flag-breakdown|${cycleId ?? ""}|${employeeId ?? ""}`,
+    open && isConnected && cycleId !== null && employeeId !== null,
+    load,
+  );
+  return {
+    breakdown: fetched.data,
+    loading: fetched.loading,
+    error: fetched.error,
+    reload: fetched.reload,
+  };
+}
+
+/**
+ * The finished tasks behind one slice of the breakdown (an objective or a
+ * week), a page at a time. `filter` null means no slice is open: no request.
+ */
+export function useFlagBreakdownWork(
+  cycleId: string,
+  employeeId: string,
+  filter: { objectiveId?: string; weekStart?: string } | null,
+) {
+  const { isConnected } = useSession();
+  const scope = filter
+    ? `${filter.objectiveId ?? ""}|${filter.weekStart ?? ""}`
+    : "";
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      performanceApi.flagBreakdownWork(
+        cycleId,
+        employeeId,
+        { ...(filter ?? {}), limit: 20 },
+        signal,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `scope` is the filter's value
+    [cycleId, employeeId, scope],
+  );
+  const first = useFetched<ApiBreakdownWork>(
+    `flag-breakdown-work|${cycleId}|${employeeId}|${scope}`,
+    filter !== null && isConnected,
+    load,
+  );
+  const [more, setMore] = useState<{
+    scope: string;
+    items: ApiBreakdownTask[];
+    next: string | null;
+  } | null>(null);
+  const [paging, setPaging] = useState(false);
+  const [pageError, setPageError] = useState<Error | null>(null);
+  const extra = more && more.scope === scope ? more : null;
+  const next = extra ? extra.next : (first.data?.next ?? null);
+
+  const showMore = async () => {
+    if (!next || paging) return;
+    setPaging(true);
+    setPageError(null);
+    try {
+      const page = await performanceApi.flagBreakdownWork(cycleId, employeeId, {
+        ...(filter ?? {}),
+        limit: 20,
+        cursor: next,
+      });
+      setMore({
+        scope,
+        items: [...(extra?.items ?? []), ...page.items],
+        next: page.next,
+      });
+    } catch (error) {
+      setPageError(error instanceof Error ? error : new Error("Failed"));
+    } finally {
+      setPaging(false);
+    }
+  };
+
+  return {
+    items: [...(first.data?.items ?? []), ...(extra?.items ?? [])],
+    hasMore: next !== null,
+    loading: first.loading,
+    error: first.error,
+    pageError,
+    paging,
+    showMore,
+    reload: first.reload,
   };
 }
 

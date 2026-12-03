@@ -214,3 +214,141 @@ export function DivergingBars({
     </div>
   );
 }
+
+export type DumbbellRow = {
+  id: string;
+  label: string;
+  /** What the manager gave, in basis points. */
+  managerBp: number | null;
+  /** What the evidence says, in basis points. Null when there is nothing to compare. */
+  evidenceBp: number | null;
+  /** What the evidence is: "Objectives", "Peer feedback (overall)". */
+  evidenceLabel?: string | null;
+  /** Opens the detail behind the evidence. Left out, the row is not a button. */
+  onOpen?: () => void;
+};
+
+/** A gap this wide, or wider, is worth a look: ten points. */
+export const DUMBBELL_GAP_BP = 1000;
+
+/**
+ * One row per area: a dot for what the manager gave, a ring for what the
+ * evidence says, and an amber stretch between them when they are ten points
+ * apart or more. A row with no evidence shows the dot alone and says so.
+ */
+export function DumbbellRows({
+  rows,
+  caption,
+}: {
+  rows: DumbbellRow[];
+  caption: string;
+}) {
+  return (
+    <div className="text-meta">
+      <p className="sr-only">{caption}</p>
+      <div className="flex gap-4 pb-2 text-faint">
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-2.5 rounded-full bg-ink" />
+          Manager
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-2.5 rounded-full border-2 border-accent bg-surface"
+          />
+          Evidence
+        </span>
+      </div>
+      <ul className="divide-y divide-line">
+        {rows.map((row) => {
+          const hasEvidence = row.evidenceBp !== null && row.managerBp !== null;
+          const gap =
+            row.managerBp !== null && row.evidenceBp !== null
+              ? row.managerBp - row.evidenceBp
+              : null;
+          const wide = gap !== null && Math.abs(gap) >= DUMBBELL_GAP_BP;
+          const manager = row.managerBp === null ? null : row.managerBp / 100;
+          const evidence =
+            row.evidenceBp === null ? null : row.evidenceBp / 100;
+          const body = (
+            <>
+              <span className="min-w-0">
+                <span
+                  className={cn(
+                    "block truncate text-body-sm",
+                    wide ? "font-semibold text-ink" : "text-body",
+                  )}
+                >
+                  {row.label}
+                </span>
+                <span className="block truncate text-meta text-muted">
+                  {hasEvidence
+                    ? `${row.evidenceLabel ?? "Evidence"} ${wholePct(row.evidenceBp ?? 0)}`
+                    : "No evidence to compare"}
+                </span>
+              </span>
+              <span className="relative block h-6">
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-sunken"
+                />
+                {wide && manager !== null && evidence !== null && (
+                  <span
+                    data-testid="dumbbell-gap"
+                    aria-hidden="true"
+                    className="absolute top-1/2 h-1.5 -translate-y-1/2 bg-warning"
+                    style={{
+                      left: `${String(Math.min(manager, evidence))}%`,
+                      width: `${String(Math.abs(manager - evidence))}%`,
+                    }}
+                  />
+                )}
+                {evidence !== null && (
+                  <span
+                    data-testid="dumbbell-evidence"
+                    title={`${row.evidenceLabel ?? "Evidence"} ${exactPct(row.evidenceBp ?? 0)}`}
+                    className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-surface"
+                    style={{ left: `${String(clamp(evidence, 0, 100))}%` }}
+                  />
+                )}
+                {manager !== null && (
+                  <span
+                    data-testid="dumbbell-manager"
+                    title={`Manager ${exactPct(row.managerBp ?? 0)}`}
+                    className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-ink shadow-sm"
+                    style={{ left: `${String(clamp(manager, 0, 100))}%` }}
+                  />
+                )}
+              </span>
+              <span
+                className={cn(
+                  "text-right text-body-sm font-semibold tabular-nums",
+                  wide ? "text-warning-text" : "text-muted",
+                )}
+              >
+                {row.managerBp === null ? "—" : wholePct(row.managerBp)}
+              </span>
+            </>
+          );
+          const grid =
+            "grid w-full grid-cols-[minmax(84px,32%)_1fr_44px] items-center gap-x-3 py-2.5 text-left";
+          return (
+            <li key={row.id}>
+              {row.onOpen && hasEvidence ? (
+                <button
+                  type="button"
+                  onClick={row.onOpen}
+                  className={cn(grid, "rounded-md hover:bg-sunken/60")}
+                >
+                  {body}
+                </button>
+              ) : (
+                <div className={grid}>{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
