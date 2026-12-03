@@ -196,6 +196,28 @@ describe("comparing the two reviews of a question with two wordings", () => {
     expect(columns[1]?.textContent).not.toContain(EMPLOYEE_WORDING);
   });
 
+  it("is not two wordings for a section's own question, whose label is its heading and not its prompt", () => {
+    /* A section's own overall rating is labelled by the section's heading on both forms, so two
+       prompts that differ (a rename caught between the two reads) are not a second wording. */
+    const own = (id: string, prompt: string): ApiFormQuestion =>
+      ({
+        ...text(id, prompt, null, 1),
+        kind: "RATING",
+        answersSection: true,
+        section: { id: "s-core", name: "Core", scaleMax: 5 },
+        placement: {
+          section: { id: "s-core", name: "Core", order: 0 },
+          subsection: null,
+        },
+      }) as ApiFormQuestion;
+    const lines = comparisonRows(
+      [own("q-sec", "Core")],
+      [own("q-sec", "Core competencies")],
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.wordings).toBeNull();
+  });
+
   it("still says Not asked beside a question one side was not given, with its one label", () => {
     mount(
       manager([text("q1", MANAGER_WORDING, "Ahead.", 1)]),
