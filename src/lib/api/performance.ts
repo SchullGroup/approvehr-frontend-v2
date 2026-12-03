@@ -665,6 +665,13 @@ export type ApiCycle = {
    */
   weights?: CycleWeights;
   /**
+   * This server keeps whose answer counts and who rates a written answer on a question, so the question
+   * form can offer both before any question exists to say so. **Absent from a server that predates it,
+   * and absent means neither is drawn** for a question not yet written, never "off". A question that
+   * already carries `countsFor` or `ratedBy` says it for itself.
+   */
+  questionSides?: boolean;
+  /**
    * What weighting the appraisers' overall mark does, in the API's own words, for
    * **this period's** weights: a sibling of `weights`, so that the screen that sets
    * a period's weights says what the weight does without writing a sentence of its
@@ -960,6 +967,27 @@ export type ApiQuestion = {
    */
   managersOnly?: boolean;
   /**
+   * Whose answer counts towards the score: `NONE` does not count, `BOTH` counts every side the
+   * question is asked of, `MANAGER` counts the manager's answer only (the employee is asked it too and
+   * theirs is read, not scored). **Optional, and absent means the server did not say**: not "does not
+   * count", and the three-way choice is not drawn. `countsTowardsScore` still says the same as a boolean.
+   */
+  countsFor?: QuestionSides;
+  /**
+   * Who rates a written answer: `NONE` leaves it read and never scored, `MANAGER` or `BOTH` puts a rating
+   * on the five rating names beside the words, and **the rating** is what counts. Only a written question
+   * is rated. Optional, and absent means the server did not say, so nothing about rating is drawn.
+   */
+  ratedBy?: QuestionSides;
+  /**
+   * A second wording of the question, shown **only to the manager**: their form reads this where the
+   * employee and a colleague read `prompt`. `null` is one wording for everybody. Sent to the people
+   * who write the questions and never on a review's form, whose `prompt` is already the wording for
+   * that form. **Optional, and absent means the server did not say** (one deploy behind): not "has
+   * none", so no switch is drawn for it and a save that sent one says it was not kept.
+   */
+  managerPrompt?: string | null;
+  /**
    * This question's own split across the tiers of appraiser, in basis points for each tier that counts, or
    * `null` to use its section's. **Optional, and absent means the server does not have tiers**: not "uses its
    * section's split", so no control is drawn for it. Set with `PUT /questions/:id/tier-split`.
@@ -968,6 +996,9 @@ export type ApiQuestion = {
     Record<"MANAGER" | "TEAM_LEAD" | "MANAGEMENT", number>
   > | null;
 };
+
+/** The three answers to "whose answer counts" and "who rates a written answer". */
+export type QuestionSides = "NONE" | "MANAGER" | "BOTH";
 
 /**
  * One choice of a pick question that counts towards the score, and what picking it is worth.
@@ -1272,6 +1303,23 @@ export type ApiFormQuestion = {
    * are the same thing: nothing to show.
    */
   selfAnswer?: ApiSelfAnswer | null;
+  /**
+   * Whether the answer **on this form** counts towards the score: the question counts and this form's
+   * side is one it counts on, or it is a written question this form rates. It differs from
+   * `countsTowardsScore` on the employee's form of a question that counts the manager's answer only.
+   * **Absent from a server that predates it, and absent means the server did not say**: the mark beside
+   * the question then follows `countsTowardsScore` as it always did.
+   */
+  countsHere?: boolean;
+  /** Who rates a written answer (`NONE`, `MANAGER` or `BOTH`). Absent from a server that predates it. */
+  ratedBy?: QuestionSides;
+  /**
+   * Whether this form's answer takes a rating on the five rating names beside its words: only a written
+   * question rated by this form's side. Then the answer is `textValue` and `ratingValue` together, the
+   * rating can follow the words, and a required question is not finished until it has one. **Absent
+   * means no rating control**, never "rated by nobody it is shown to".
+   */
+  takesRating?: boolean;
 };
 
 export type ApiReviewDetail = ApiReview & {
@@ -2357,7 +2405,14 @@ export type ApiStructureCheck = {
 export type ApiPreviewQuestion = {
   questionId: string;
   prompt: string;
-  kind: "RATING" | "BOOLEAN" | "CHOICE";
+  /** `TEXT` is a written question that is rated: it counts through its rating, never its words. */
+  kind: "RATING" | "BOOLEAN" | "CHOICE" | "TEXT";
+  /**
+   * What is worth saying about how this one counts, in the server's words: a rated written question
+   * (who answers and rates it, and that the words are never scored) or a question that counts the manager's
+   * answer only. `null` or absent when there is nothing to say. Drawn as it came.
+   */
+  note?: string | null;
 };
 
 export type ApiPreviewItem =
@@ -3220,6 +3275,19 @@ export type CreateQuestionBody = {
    * and not `options`. An `id` keeps a choice's identity across saves.
    */
   scoredOptions?: ScoredOptionBody[];
+  /**
+   * Whose answer counts: `NONE`, `BOTH` or `MANAGER`. Folds into `countsTowardsScore`, which still works
+   * alone. Sent beside the flag so a server that does not know it still hears whether it counts.
+   */
+  countsFor?: QuestionSides;
+  /** Who rates a written answer: `NONE`, `MANAGER` or `BOTH`. Only a written question. */
+  ratedBy?: QuestionSides;
+  /**
+   * A second wording shown only to the manager. Only on a question asked of the manager and of
+   * somebody else; the API refuses the rest in a sentence that names the question, shown as it
+   * comes. Sent only when one is typed. 5 to 300 characters, as `prompt`.
+   */
+  managerPrompt?: string;
 };
 
 /** One choice as it is sent: a score is a whole number of basis points, 0 to 10,000. */
@@ -3252,6 +3320,16 @@ export type UpdateQuestionBody = {
   countsTowardsScore?: boolean;
   /** See `CreateQuestionBody.scoredOptions`. */
   scoredOptions?: ScoredOptionBody[];
+  /** See `CreateQuestionBody.countsFor`. Never sent once the period has started. */
+  countsFor?: QuestionSides;
+  /** See `CreateQuestionBody.ratedBy`. Never sent once the period has started. */
+  ratedBy?: QuestionSides;
+  /**
+   * A second wording shown only to the manager. A string sets or changes it, **`null` takes a saved
+   * one off**, and absent leaves it alone. The same lock as `prompt`: once somebody has answered the
+   * question, a change to it is refused.
+   */
+  managerPrompt?: string | null;
   /** See `CreateQuestionBody.allowComment`. `null` takes an override off. Never sent once the period has started. */
   allowComment?: boolean | null;
 };

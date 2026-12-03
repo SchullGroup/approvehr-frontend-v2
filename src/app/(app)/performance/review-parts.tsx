@@ -139,8 +139,32 @@ export function filled(question: ApiFormQuestion, held: Draft): boolean {
          evidence last week that a required question is still outstanding. */
       return Boolean(held.file ?? question.answer?.attachment);
     default:
-      return Boolean(held.text && held.text.trim());
+      /* Words. A required written question this form rates is not finished until it has its rating
+         too: the API holds Send back for it in the same way, and a form that called it done would say
+         so and then be refused. An optional one is answered with words alone, and is left out of the
+         score without a rating (the server says so). */
+      return (
+        Boolean(held.text && held.text.trim()) &&
+        (question.takesRating === true && question.required
+          ? Boolean(held.rating)
+          : true)
+      );
   }
+}
+
+/**
+ * Whether this form's answer to a written question has words and is still waiting for its rating.
+ * Said beside the rating control while it is, so a person who has written is told what is left.
+ */
+export function waitingForRating(
+  question: ApiFormQuestion,
+  held: Draft,
+): boolean {
+  return (
+    question.takesRating === true &&
+    Boolean(held.text && held.text.trim()) &&
+    !held.rating
+  );
 }
 
 /**
@@ -179,6 +203,11 @@ export function answerBodyFor(
     };
   } else if (held.text && held.text.trim()) {
     body.textValue = held.text.trim();
+    /* The rating beside the words, for a written question this form rates. Sent with them as one
+       answer, since a save is the whole answer; a rating with no words yet is held here and sent once
+       there are some, as the API takes no rating without them. */
+    if (question.takesRating === true && held.rating)
+      body.ratingValue = Number(held.rating);
   } else {
     return null;
   }
@@ -625,6 +654,15 @@ export function ReadAnswerBody({
       </>
     );
   }
+  /* A written answer this form rates carries a rating beside its words: read back under them, in the
+     company's own words for the level, or "Not rated" while the words stand alone. Nothing for a
+     question nobody rates here. */
+  const ratedWords =
+    question.kind === "TEXT" && question.takesRating === true && answer !== null
+      ? (ratingWordsFrom(scale.levels)(
+          held.rating ? Number(held.rating) : null,
+        ) ?? "Not rated")
+      : null;
   /* `whitespace-pre-line` keeps the paragraphs somebody wrote, and `break-words` a
      long unbroken string (a link) from running out of its row. A level, a yes or no
      and a pick are one short word and look as they did. */
@@ -633,6 +671,12 @@ export function ReadAnswerBody({
       <p className="whitespace-pre-line break-words text-body-sm leading-relaxed text-ink">
         {answer ?? "Not answered"}
       </p>
+      {ratedWords !== null && (
+        <p className="mt-1 text-body-sm text-ink">
+          <span className="text-muted">Rating: </span>
+          {ratedWords}
+        </p>
+      )}
       {commentText !== "" && (
         <div className="mt-2 border-l-2 border-line pl-3">
           <p className="text-meta font-medium text-muted">{COMMENT_LABEL}</p>

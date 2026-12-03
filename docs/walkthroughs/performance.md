@@ -821,6 +821,22 @@ The three settings on a question:
   Under a subsection answered in words the sentence is shorter and says one thing, because nothing
   recorded on it reaches the score, whatever its section is worth: _Answers to questions written here do
   not count towards the score. Nor does the written answer recorded on Communication._
+- **Use different wording for the manager** — a switch that appears under **Who answers** (in the Questions
+  dialog, under **Who is asked**) when the manager and somebody else answer the question: **Both**, **Everyone
+  on the form**, or the manager and another person ticked. Switched on, a second box, **Wording for the
+  manager**, appears and the first box is renamed **Wording for the employee**: the manager reads the second
+  on their own review form, and the employee (and a colleague giving feedback) reads the first. Without a
+  second wording everybody reads the one. It is for a question HR writes: a question asked of the manager
+  alone, one the manager is not asked, a subsection's or a section's own question, and a question a manager
+  added for their own team each have one wording, so the switch is not drawn for them. The second wording has
+  the first's limits, 5 to 300 characters, in the server's sentences (_Write the manager's wording out._ and
+  _Keep the manager's wording short enough to read on a phone._). Changing who answers so the question no
+  longer has two sides hides the second box, and a saved wording is taken off in the same save. A saved
+  wording is read under its question in every list as a quiet line, _For the manager: …_. Once anybody has
+  answered the question the server refuses a change to it, in the sentence it uses for the question's own
+  words. If the server has not been updated to keep one, no switch is drawn, and if a save sent a wording and the
+  answer carries no such field the page says _The question was saved, but this server has not been updated to
+  keep a second wording for the manager, so that part was not saved._
 
 > ✅ **Shortcut.** There is a **Copy from** control that lifts every question off a previous period.
 > On a second period this is the whole of this step. If that period asked a subsection on its review
@@ -849,7 +865,10 @@ Writing them, in either view:
   lose a choice, and a label can still be corrected (until anybody has answered it). A question that counts takes
   no typed answer, and the box for one says why (_A question that counts cannot also take a typed answer,
   because a typed answer has no score._). A pick question that does not count is edited as it always was. The
-  list says **Counts towards the score** under a question that does.
+  list says **Counts towards the score** under a question that does. The two choices of step 11b, **Counts towards
+  the score** as **Both**, **Manager only** or **Not at all** for a question asked of both, and **Rated by** for a
+  written answer, are in that form for a question the server sent them for, shut once the period has started with
+  the server's reason; the list adds **Manager's answer only**, **Rated by the manager** or **Rated by both**.
 - The **bin**, on a very light red, asks on the row first: it turns into a red **Remove** with the bin on it,
   in the same place. Press it and the question is removed. To leave the question alone, press anywhere else,
   tab away or press Escape; the first Escape only puts the bin back and leaves the dialog open. **Remove**
@@ -1202,8 +1221,8 @@ wizard follows it, so it never vanishes from the screen it was added on, and it 
 under the last), then **Subsection** (only while the company uses subsections and the section has some, with
 _None, directly under the section_), then the wording, **Answer type** (a rating from 1 to 5, yes or no, pick
 from a list, or a written answer), **Counts towards the score**, the choices of a pick question, **Who answers** (the employee, the manager or both, **limited to what the section and
-subsection allow**), **Departments** (where the server has them, limited to the section's), **Managers only**
-and **Must be answered**. The cursor starts in the wording box, so typing begins at once. Where the company has
+subsection allow**), **Use different wording for the manager** (only where both answer, step 6), **Departments**
+(where the server has them, limited to the section's), **Managers only** and **Must be answered**. The cursor starts in the wording box, so typing begins at once. Where the company has
 no sections there is no **Section** field and the form starts with the wording. **Managers only** is ticked
 and cannot be cleared where the section or subsection is managers only (_Its section is for managers only,
 so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
@@ -1251,6 +1270,31 @@ settings, and it never stops anything. **Edit**, move up or down (past the neigh
 screen) and remove work on a row without moving the wizard on. **Use the defaults and finish** skips the rest; **Finish** lands on the period. The
 progress bar carries on from the period's five questions. Once the period has started the screens are read
 only and say so in one line. The period page's Questions tab has the same wizard behind **Add questions**.
+
+**Whose answer counts, for a question asked of both.** Where the server keeps it, a question asked of both the
+employee and the manager that can count (a rating, a yes or no, or a pick, filed under a section) swaps its
+**Counts towards the score** switch for a choice of three: **Both** (the employee's answer feeds Self appraisal
+and the manager's feeds Manager appraisal, which is what a question that counts has always done), **Manager
+only**, or **Not at all**. **Manager only** says, in the server's words, _Only the manager's answer counts. The
+employee is asked it too, and their answer is read and not scored._ and the list adds **Manager's answer only** to
+the row. A question asked of one side keeps its switch. Once the period has started the choice is shut, showing
+what is saved, with _This period has started, so whose answer counts towards the score can no longer change._
+
+**A written answer can be rated.** A written question filed under a section and asked of the manager has **Rated
+by**: **Nobody** (to start with: the words are read and never scored), **The manager**, or **Both** (the employee
+rates their own answer too, which needs both asked). Choosing one says, in the server's words, _The words are
+never scored: the rating is. An answer with no rating is left out, never counted as nought._ A rating on the
+company's five rating names then sits under the words on each form that rates it (steps 17 and 21), and it is the
+rating that counts, on the side of whoever gave it, in the section the question is filed under. **Rated by** is not
+drawn for another answer type, for a general question, or while the question is asked of the employee alone, and if
+**Who answers** is changed to leave a choice behind (**Both** when only the manager answers) it falls back to the
+nearest that is open. The list adds **Rated by the manager** or **Rated by both** to the row. Beside **Rated by**
+there is no **Counts towards the score** switch (its reason would say the words have no score, which is true and not
+the point): the rating is how a written question counts. Where nobody can rate it (it is asked of the employee
+alone) the switch and its reason are as they were. Once the period has started
+**Rated by** is shut, showing what is saved, with _This period has started, so who rates a written question can no
+longer change._ A period whose Start would leave a weighted appraisal with nothing counting towards it is refused
+exactly as before, and a rated written question counts as something that does.
 
 A question that counts can carry **a split of its own**, which replaces its section's for that question only (step 3b).
 One line under it says which applies: _Appraiser tiers: Not split_, _Appraiser tiers: The section's split: Manager
@@ -1506,6 +1550,18 @@ the module, so it is worth walking properly.
   question: it is needed if the question is, a box of spaces is not an answer (_This one needs an answer
   before you can go on._), it is saved as you go, and the **Preview** reads it back in full with its
   paragraphs, under the subsection's name.
+- **A written answer that is rated has a rating under the box.** Where the period rates it for the person filling
+  the form in (step 11b), **Your rating** sits under the words: the company's five rating names, numbered, picked
+  with the mouse or the arrow keys (the digit keys belong to the words, so typing a 4 in the box rates nothing).
+  Choosing one does not move the page on, because the words may still be coming. A rating is sent with the words
+  as one answer, and one picked before there are words is held and sent once there are some. A required question
+  is not finished until it has both: with words and no rating the page says _Give it a rating as well as your
+  words to go on._ and **Next** is not offered, and the **Preview** reads **Needs a rating** where it would say
+  **Needed**. An optional one can go on with words alone, and an answer with no rating is left out of the score,
+  never counted as nought. The **Preview** and the record read the words and, under them, **Rating:** and the
+  company's word for the level, or **Not rated**. The small _Counts towards the score_ beside **Needed** follows the
+  form, not the question: it shows on a written question this form rates, and not on the employee's form of a
+  question that counts the manager's answer only.
 - **The leadership question is only on a form about somebody who leads others** — people report to
   them, they lead a team, or they head a department. A form about somebody who leads nobody never
   carries it, whether they fill it in themselves or their manager or a colleague does, so an
@@ -1640,6 +1696,13 @@ answer.
 > link named for them, _Grace's self review_, opens everything they wrote, read only, in a drawer beside the
 > form: every answer under its heading and their closing note. Escape closes the drawer and not the form, and
 > the form's keys are not for the form while it is open. There is no link until they have sent it.
+
+> 💡 **A written question the manager rates.** Where a question is rated by the manager or by both (step 11b), its
+> box has **Your rating** under it, exactly as on the person's form (step 17), and a required one is not finished
+> until it has words and a rating. The person's own rating is not drawn on this page: it is read beside yours on the
+> review's **Answers** tab, where both people's words sit side by side, each with **Rating:** and the company's word
+> for the level; where the question is rated by the manager alone, the person's side is the words only. Several
+> appraisers' ratings combine by each one's share, as any answer that counts does.
 
 > 💡 **The language check — worth demonstrating.** Press Send and the product reads what you wrote
 > first. It flags language describing a _person_ rather than their _work_, absolutes, comparisons to
@@ -1867,6 +1930,8 @@ review, once the person's self-review is in, the two are one card, **Self review
 column for each on a wide screen, each headed with who wrote it and when it was sent, and the same
 question answered on each side in one row. On a phone the two answers stack, each under its own label.
 A question only one of them was asked reads **Not asked**, which is not the same as **Not answered**.
+A question that reads one way to the employee and another to the manager (a second wording, step 6) is still
+one row: each column says what its own side was asked, in its own words, in place of the single label over both.
 Where either of them added a comment to an answer, it is under that answer in that person's column, labelled
 **Comment**, in full; a comment nobody wrote draws nothing.
 Under the questions, **Closing note and recommendations** puts the manager's recommendations beside
@@ -1968,6 +2033,62 @@ else's review moves.
 > 💡 **A manager's review keeps the mark it was given.** Sending it back clears when it was sent, not the
 > rating, so the form opens on the mark it already holds (step 17) and Send is not held up for a score that is
 > already there.
+
+#### 30b. _Optional_ — send a manager's appraisal to the employee for a response
+
+HR hands a manager's appraisal to the person it is about, to add a comment, more information or files,
+and it comes back to **HR**, not to the manager. Then HR decides what happens next. It sits **beside**
+step 30 and does not replace it.
+
+|                |                                                                                                                                                                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/reviews/{id}` — the manager's review, then the **Sent to employee** tab. The person opens **Respond** from Overview > **Waiting on you** (or the notice), which is `/performance/review-rounds/{id}`                                                                                                                                       |
+| **Who**        | HR (anybody who manages settings), then the person the review is about, then HR again                                                                                                                                                                                                                                                                  |
+| **Click**      | **Send to employee** → **Your note to {name}** (10 to 1,000 characters) → optionally **Show {name} the manager's rating** and **Hold the score while it is with {name}** (both start off) → **Send to {name}**. The person: **Your comment**, **Attach a file** (two at most) → **Send your response** → **Send it**. HR, on the tab: **Forward to the manager**, **Send to {name} again** or **Close this request** |
+| **You'll see** | HR: a **Round 1** card with the status **With the employee**, then **Back with HR** when they answer, with their response and files. The person: **A request about your appraisal**, HR's note and, only if HR chose, the manager's rating in your company's words. After sending, their response read only, and **Once you send it, it cannot be changed** before the press |
+
+```mermaid
+flowchart TD
+  S["The manager has sent the review, and it is not final<br/>HR presses Send to employee"]
+  S --> W["With the employee<br/>they are told. The manager is not.<br/>The score is held only if HR chose to"]
+  W --> R["Back with HR<br/>their comment and files"]
+  W -. "HR changes their mind" .-> C
+  R --> F["Forward to the manager<br/>the review opens again, unsent"]
+  R --> A["Send to the employee again<br/>a new round, up to the company's limit"]
+  R --> C["Close this request<br/>the appraisal stays as it was written"]
+```
+
+> 💡 **The manager is told nothing until HR forwards it.** Sending and closing tell the manager nothing.
+> **Forward to the manager** reopens their review (unsent, exactly as step 30 does) and tells them,
+> and HR chooses each time whether they also read the employee's response and files. They read HR's note
+> to them, and the response only if HR chose, in the **From HR** tab of their own review.
+
+> 💡 **Holding the score is a choice, made each time, and off by default.** On, the score reads the manager's
+> review as not yet sent while it is with the person: the Manager appraisal part has nothing from it, its share
+> goes to the other parts of that appraisal, and it is never counted as nought. The server writes the sentence
+> that says so, and the web draws it on the round, in the **Sent to employee** tab. The period's Scores tab and
+> the people table only read the review as not yet sent, and do not carry that sentence. It ends when HR closes
+> the round, and after a forward it stays out until the manager sends the review again. It does not hide the
+> competency screens, which are a record and not a score.
+
+> 💡 **While a round is open there is no Make it final.** HR is offered **Waiting for {name}** in its place
+> while the person has the request, then **{name} has responded** once they have answered. Decide the round
+> first: forward it, send it again or close it. The manager who wrote the review is not told of a round, so
+> **Make it final** is still on their page, and the refusal they would get names no round and no person.
+
+> 💡 **The manager reads HR's note first.** On their own review, **HR returned this review to you** comes
+> before **Not sent yet**, and the **From HR** tab shows HR's note to them above the person's response. The
+> step goes once they have sent the review again; the tab stays as a record.
+
+> ⚠️ **What the person reads is only HR's note and, if HR chose, the manager's rating.** They do not read
+> the manager's answers or closing note, whether the score is held, or what HR does next. Their response is
+> frozen when they send it. Files are PDF, JPEG, PNG or Word, up to 10 MB each, kept on the server and never at a
+> public address, and every time somebody opens one it is written to the audit trail first.
+
+> ⚠️ **How many times is the company's setting.** Settings > Appraisal scoring > **Records** > **Times HR can send an
+> appraisal to the employee** (1 to 5, two to begin with), counted for each appraisal across its whole life.
+> While a round is open the rating cannot be made final, the review cannot be sent back the old way and the period
+> cannot be published; the server says so, naming the round.
 
 ### Phase G — close it out: publish, then read what the period actually said
 
@@ -2356,7 +2477,8 @@ the notes in step 33 and the reading of the two reviews on 12 November 2026, for
 18 and 33 on 12 November 2026, for the linked tasks beside Confirm, the weekly-line suggestions and tasks closed as
 won't do, and step 3b and steps 11b, 17 and 22 on 30 November 2026, for the Sections tab, who is asked, managers
 only and departments, and the questions and headings that follow them; and steps 3, 4 and the review page on
-30 November 2026, for the parts under three appraisals and the score by section, and steps 3b, 32, 32b and
+30 November 2026, for the parts under three appraisals and the score by section, and step 6, the Add questions
+form and the reading of the two reviews on 2 December 2026, for the second wording of a question for the manager, and steps 3b, 32, 32b and
 32c and the manager's form on 2 December 2026, for the ring of how the score is split, the Appraisers tab, one person
 in one period, the people table, and the person's own answers beside the manager's, and steps 3b, 11b, 16 and 32b once more on 3 December 2026, for the appraiser tiers). Every button label, field name and
 message quoted here is the wording actually on screen — where the product says something in its own

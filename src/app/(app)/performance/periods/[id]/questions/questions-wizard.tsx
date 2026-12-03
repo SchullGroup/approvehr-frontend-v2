@@ -20,9 +20,17 @@ import { DepartmentScope } from "@/components/performance/department-scope";
 import { QuestionTierSplit } from "@/components/performance/question-tier-split";
 import { ReadyMadeQuestions } from "@/components/performance/ready-made-questions";
 import {
+  ManagerWordingField,
+  ManagerWordingLine,
+} from "@/components/performance/manager-wording-field";
+import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
+import {
+  CountsForField,
+  RatedByField,
+} from "@/components/performance/question-sides-fields";
 import { CommentsField } from "@/components/performance/question-comments-field";
 import {
   commentChoiceBody,
@@ -37,6 +45,8 @@ import type {
   ApiCompetency,
   ApiQuestion,
   ApiSection,
+  QuestionSides,
+  CreateQuestionBody,
   UpdateQuestionBody,
 } from "@/lib/api/performance";
 import {
@@ -54,6 +64,17 @@ import {
   questionCounter,
   questionWordingProblem,
 } from "@/lib/performance/question-limits";
+import {
+  EMPLOYEE_WORDING_LABEL,
+  MANAGER_WORDING_NOT_SAVED,
+  keepsWording,
+  managerPromptOfNew,
+  managerPromptPatch,
+  managerWordingProblem,
+  savedManagerWording,
+  wordingNotKept,
+  wordingOffered,
+} from "@/lib/performance/manager-wording";
 import type { ChoiceDraft } from "@/lib/performance/answer-kind";
 import {
   COUNTS_LABEL,
@@ -63,6 +84,17 @@ import {
   countsOffer,
   scoringPatch,
 } from "@/lib/performance/question-scoring";
+import {
+  countsAtAll,
+  countsForOf,
+  countsForOffer,
+  ratedByOf,
+  ratedByOffer,
+  ratedByWithin,
+  sidesKnown,
+  sidesPatch,
+  sidesWords,
+} from "@/lib/performance/question-sides";
 import {
   GENERAL_PAGE,
   createQuestionBody,
@@ -219,6 +251,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
             editable={editable}
             questions={onPage(page)}
             all={questions}
+            sides={sidesKnown(questions, period)}
             nothingCounts={
               /* Only once the section has a question: an empty page is somebody about to write one, and a
                  warning there says nothing they do not already know. */
@@ -280,6 +313,7 @@ function PageStep({
   editable,
   questions,
   all,
+  sides,
   nothingCounts,
   cycleId,
   sections,
@@ -297,6 +331,8 @@ function PageStep({
   editable: boolean;
   questions: ApiQuestion[];
   all: ApiQuestion[];
+  /** The server speaks of whose answer counts and who rates a written answer: see `sidesKnown`. */
+  sides: boolean;
   /** The server's sentences for this section having a weight and nothing counting towards it. */
   nothingCounts: readonly string[] | undefined;
   cycleId: string;
@@ -352,6 +388,11 @@ function PageStep({
     showSubsections,
     hasDepartments,
     known,
+    /* Whether the server speaks of whose answer counts and who rates a written answer: an older one does
+       not, and then neither control is drawn. */
+    sides,
+    /* Whether this server keeps a second wording at all: read from the questions it sent. */
+    keepsWording: keepsWording(all),
     periodSays,
   };
 
@@ -384,6 +425,7 @@ function PageStep({
                 <p className="break-words text-body-sm text-ink">
                   {question.prompt}
                 </p>
+                <ManagerWordingLine question={question} />
                 <p className="mt-0.5 text-meta text-muted">
                   {[
                     ANSWER_LABEL[answerOf(question.kind)],
@@ -391,6 +433,7 @@ function PageStep({
                     question.required ? "Must be answered" : "Optional",
                     question.managersOnly === true ? "Managers only" : null,
                     question.countsTowardsScore === true ? COUNTS_LABEL : null,
+                    ...sidesWords(question),
                     commentsTag(question, periodSays),
                     askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
@@ -467,10 +510,19 @@ function PageStep({
           onCancel={() => setEditing(null)}
           onSubmit={async (value) => {
             const original = page.key;
+            onError(null);
             const body: UpdateQuestionBody = {
               prompt: value.prompt.trim(),
               required: value.required,
               askedOf: audienceOf(value.who),
+              /* The second wording, only when it moved: a new one, a changed one, or `null` to take a saved
+                 one off (the switch is off, or who answers no longer has two sides). */
+              ...managerPromptPatch({
+                offered: true,
+                on: value.managerWording,
+                text: value.managerPrompt,
+                saved: savedManagerWording(editing),
+              }),
               /* Only what changed, so a server that does not know a field is never sent one. */
               ...(value.sectionKey !== original
                 ? {
@@ -493,14 +545,25 @@ function PageStep({
                 counts: value.counts,
                 rows: editing.kind === "CHOICE" ? value.choices : null,
               }),
+              /* Whose answer counts, and who rates a written answer: only what moved. */
+              ...sidesPatch({
+                initial: editing,
+                who: value.who,
+                countsFor: value.countsFor,
+                ratedBy: value.ratedBy,
+                kind: editing.kind,
+              }),
               /* Only a change to its own say on comments. */
               ...(value.comments !== commentChoiceOf(editing)
                 ? { allowComment: commentChoiceBody(value.comments) }
                 : {}),
             };
-            await mutations.updateQuestion(editing.id, body);
+            const reply = await mutations.updateQuestion(editing.id, body);
             setEditing(null);
             reload();
+            /* An older server drops a field it does not know and still answers: say so, never claim it
+               was kept. */
+            if (wordingNotKept(body, reply)) onError(MANAGER_WORDING_NOT_SAVED);
             if (value.sectionKey !== original) onMoved(value.sectionKey);
           }}
         />
@@ -511,9 +574,9 @@ function PageStep({
           submitLabel="Add question"
           onCancel={() => setAdding(false)}
           onSubmit={async (value) => {
-            await mutations.addQuestion(
-              cycleId,
-              createQuestionBody({
+            onError(null);
+            const body: CreateQuestionBody = {
+              ...createQuestionBody({
                 prompt: value.prompt,
                 answer: value.answer,
                 who: value.who,
@@ -525,11 +588,21 @@ function PageStep({
                 departmentIds: value.departmentIds,
                 counts: value.counts,
                 choices: value.choices,
+                countsFor: value.countsFor,
+                ratedBy: value.ratedBy,
                 comments: value.comments,
               }),
-            );
+              /* A second wording for the manager, only when one is typed. */
+              ...managerPromptOfNew({
+                offered: true,
+                on: value.managerWording,
+                text: value.managerPrompt,
+              }),
+            };
+            const reply = await mutations.addQuestion(cycleId, body);
             setAdding(false);
             reload();
+            if (wordingNotKept(body, reply)) onError(MANAGER_WORDING_NOT_SAVED);
             if (value.sectionKey !== page.key) onMoved(value.sectionKey);
           }}
         />
@@ -565,6 +638,14 @@ type FormValue = {
   counts: boolean;
   /** The choices of a pick question, with a score beside each where it counts. */
   choices: ChoiceDraft[];
+  /** Whose answer counts, for a question asked of both: `BOTH`, `MANAGER` or `NONE`. Follows `counts`. */
+  countsFor: QuestionSides;
+  /** Who rates a written answer. Already `NONE` where it cannot be: see `ratedByOffer`. */
+  ratedBy: QuestionSides;
+  /** A second wording for the manager is in use. Already false where it is not offered. */
+  managerWording: boolean;
+  /** The manager's wording as typed, kept while the switch is off so flipping it back loses nothing. */
+  managerPrompt: string;
   /** Its own say on comments with answers; follow the period unless it says otherwise. */
   comments: CommentChoice;
 };
@@ -577,6 +658,8 @@ function QuestionForm({
   showSubsections,
   hasDepartments,
   known,
+  sides,
+  keepsWording: serverKeepsWording,
   periodSays,
   initial,
   submitLabel,
@@ -590,6 +673,10 @@ function QuestionForm({
   showSubsections: boolean;
   hasDepartments: boolean;
   known: readonly DepartmentChoice[] | null;
+  /** The server speaks of whose answer counts and who rates a written answer. */
+  sides: boolean;
+  /** The server has a place to keep a second wording: see `keepsWording`. */
+  keepsWording: boolean;
   /** The period's comment setting as the server says it, or undefined when it does not. */
   periodSays: boolean | undefined;
   initial?: ApiQuestion;
@@ -612,9 +699,14 @@ function QuestionForm({
        effect where the switch is offered: a general question, or one answered in words, never counts. */
     counts: initial ? initial.countsTowardsScore === true : true,
     choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
+    countsFor: initial ? countsForOf(initial) : "BOTH",
+    ratedBy: initial ? ratedByOf(initial) : "NONE",
+    managerWording: savedManagerWording(initial) !== null,
+    managerPrompt: savedManagerWording(initial) ?? "",
     comments: initial ? commentChoiceOf(initial) : "follow",
   });
   const [tried, setTried] = useState(false);
+  const [wordingTried, setWordingTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const counter = questionCounter(value.prompt);
@@ -632,6 +724,17 @@ function QuestionForm({
     subsectionsHere.find((one) => one.id === value.competencyId) ?? null;
   const whoChoices = whoChoicesFor(section, subsection);
   const who = whoWithin(value.who, whoChoices);
+  /* A second wording is for a question asked of the manager and of somebody else, which here is
+     "Both". Changing who answers so it no longer has two sides hides the box, and a saved wording is
+     then taken off in the same save. */
+  const wordingOn =
+    serverKeepsWording &&
+    wordingOffered(audienceOf(who), initial?.source ?? "HR");
+  const useWording = wordingOn && value.managerWording;
+  const wordingProblem =
+    useWording && wordingTried
+      ? managerWordingProblem(value.managerPrompt)
+      : null;
   const forced = managersOnlyFromParents(section, subsection);
   const managersOnly = forced || value.managersOnly;
   /* A question can be asked of the departments its subsection (else its section) is, and of fewer. */
@@ -652,6 +755,28 @@ function QuestionForm({
     started: false,
   });
   const counting = offer.state === "offered" && value.counts;
+  /* Whose answer counts, for a question asked of both, as three choices; and who rates a written answer. */
+  const sidesOffer = countsForOffer({
+    switchState: offer.state,
+    who,
+    started: false,
+    known: sides,
+  });
+  const threeWay = sidesOffer.state === "offered" ? sidesOffer : null;
+  const ratedOffer = ratedByOffer({
+    written: kind === "TEXT",
+    filedUnderSection: value.sectionKey !== GENERAL_PAGE,
+    who,
+    started: false,
+    known: sides,
+  });
+  const ratedBy = ratedByWithin(value.ratedBy, ratedOffer);
+  /* "Manager only" only means something while the question is asked of both. */
+  const countsFor: QuestionSides = !counting
+    ? "NONE"
+    : who === "BOTH"
+      ? value.countsFor
+      : "BOTH";
   const choiceProblems = isPick
     ? choiceRowProblems(value.choices, counting)
     : [];
@@ -666,6 +791,10 @@ function QuestionForm({
   const submit = async () => {
     const wording = questionWordingProblem(value.prompt);
     if (wording) return setProblem(wording);
+    if (useWording && managerWordingProblem(value.managerPrompt)) {
+      setWordingTried(true);
+      return;
+    }
     if (choiceProblems.length > 0) {
       setTried(true);
       return;
@@ -678,7 +807,10 @@ function QuestionForm({
         who,
         managersOnly,
         counts: counting,
+        countsFor,
+        ratedBy,
         competencyId: subsection ? subsection.id : "",
+        managerWording: useWording,
       });
     } catch (caught) {
       setProblem(actionMessage(caught, "the question"));
@@ -746,7 +878,7 @@ function QuestionForm({
         />
       )}
       <Field
-        label="Question"
+        label={useWording ? EMPLOYEE_WORDING_LABEL : "Question"}
         {...(counter ? { help: counter } : {})}
         {...(problem ? { error: problem } : {})}
       >
@@ -782,13 +914,31 @@ function QuestionForm({
           </Select>
         </Field>
       )}
-      {offer.state !== "hidden" && (
-        <CountsField
-          offer={offer}
-          checked={counting}
-          onChange={(next) => setValue({ ...value, counts: next })}
-        />
-      )}
+      {/* A written answer that somebody can rate has no switch of its own to show: its reason would say
+          the words have no score, which is true and not the point beside "Rated by". */}
+      {offer.state !== "hidden" &&
+        !(kind === "TEXT" && ratedOffer.state !== "hidden") &&
+        (threeWay ? (
+          <CountsForField
+            offer={threeWay}
+            value={countsFor}
+            onChange={(next) =>
+              setValue({ ...value, counts: countsAtAll(next), countsFor: next })
+            }
+          />
+        ) : (
+          <CountsField
+            offer={offer}
+            checked={counting}
+            onChange={(next) =>
+              setValue({
+                ...value,
+                counts: next,
+                countsFor: next ? "BOTH" : "NONE",
+              })
+            }
+          />
+        ))}
       {isPick && (
         <QuestionChoices
           rows={value.choices}
@@ -811,6 +961,24 @@ function QuestionForm({
           ))}
         </Select>
       </Field>
+      {wordingOn && (
+        <ManagerWordingField
+          on={value.managerWording}
+          onToggle={(next) => setValue({ ...value, managerWording: next })}
+          text={value.managerPrompt}
+          onText={(next) => setValue({ ...value, managerPrompt: next })}
+          problem={wordingProblem}
+          onEnter={() => void submit()}
+          disabled={saving}
+        />
+      )}
+      {ratedOffer.state !== "hidden" && (
+        <RatedByField
+          offer={ratedOffer}
+          value={ratedBy}
+          onChange={(next) => setValue({ ...value, ratedBy: next })}
+        />
+      )}
       {departmentScope !== null && (
         <div className="flex flex-col gap-1 text-body-sm text-ink">
           <DepartmentScope

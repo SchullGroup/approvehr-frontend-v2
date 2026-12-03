@@ -21,6 +21,14 @@ import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
+import {
+  CountsForField,
+  RatedByField,
+} from "@/components/performance/question-sides-fields";
+import {
+  ManagerWordingField,
+  ManagerWordingLine,
+} from "@/components/performance/manager-wording-field";
 import { CommentsField } from "@/components/performance/question-comments-field";
 import {
   commentChoiceBody,
@@ -42,8 +50,21 @@ import {
   sameRows,
   scoringPatch,
 } from "@/lib/performance/question-scoring";
+import {
+  countsAtAll,
+  countsForOf,
+  countsForOffer,
+  ratedByOf,
+  ratedByOffer,
+  ratedByWithin,
+  sidesKnown,
+  sidesPatch,
+  sidesWords,
+} from "@/lib/performance/question-sides";
+import type { Who } from "@/lib/performance/question-groups";
 import type {
   ApiQuestion,
+  QuestionSides,
   ReviewAudience,
   ReviewQuestionKind,
   UpdateQuestionBody,
@@ -56,6 +77,16 @@ import {
   questionCounter,
   questionWordingProblem,
 } from "@/lib/performance/question-limits";
+import {
+  EMPLOYEE_WORDING_LABEL,
+  MANAGER_WORDING_NOT_SAVED,
+  keepsWording,
+  managerPromptPatch,
+  managerWordingProblem,
+  savedManagerWording,
+  wordingNotKept,
+  wordingOffered,
+} from "@/lib/performance/manager-wording";
 
 /** Who a question is put to. `REPORT` exists in the enum and nothing reaches it. */
 const AUDIENCES: { value: ReviewAudience; label: string }[] = [
@@ -149,7 +180,15 @@ export function QuestionsDialog({
   open: boolean;
   cycleId: string;
   onClose: () => void;
-  onUpdate: (id: string, body: UpdateQuestionBody) => Promise<void>;
+  /**
+   * Resolves to the question the server answered with, when the caller has it. That is how a save that
+   * sent a second wording can tell the server kept it; a caller that returns nothing is never told it was
+   * not.
+   */
+  onUpdate: (
+    id: string,
+    body: UpdateQuestionBody,
+  ) => Promise<ApiQuestion | undefined | void>;
   onRemove: (id: string) => Promise<void>;
   /**
    * Rearrange the form. Absent once the period is published, where the API
@@ -254,6 +293,15 @@ export function QuestionsDialog({
   const [allowCustom, setAllowCustom] = useState(false);
   /* The answer counts towards the score, as the box says; what is sent follows `counting`. */
   const [counts, setCounts] = useState(false);
+  /* Whose answer counts, for a question asked of both, and who rates a written answer. */
+  const [countsForValue, setCountsForValue] = useState<QuestionSides>("BOTH");
+  const [ratedByValue, setRatedByValue] = useState<QuestionSides>("NONE");
+  /* The manager's own wording of the question, and whether it is in use. */
+  const [managerWording, setManagerWording] = useState(false);
+  const [managerPrompt, setManagerPrompt] = useState("");
+  const [wordingTried, setWordingTried] = useState(false);
+  /* What a save said about the second wording, where the question was kept and the wording was not. */
+  const [notice, setNotice] = useState<string | null>(null);
   /* Its own say on comments with answers. Shut once the period has started, so it reads as saved. */
   const [comments, setComments] = useState<CommentChoice>("follow");
   const [tried, setTried] = useState(false);
@@ -295,6 +343,12 @@ export function QuestionsDialog({
     setRows(choiceRowsOf(question));
     setAllowCustom(question.allowCustom);
     setCounts(question.countsTowardsScore === true);
+    setCountsForValue(countsForOf(question));
+    setRatedByValue(ratedByOf(question));
+    setManagerWording(savedManagerWording(question) !== null);
+    setManagerPrompt(savedManagerWording(question) ?? "");
+    setWordingTried(false);
+    setNotice(null);
     setComments(commentChoiceOf(question));
     setTried(false);
     clearErrors();
@@ -310,10 +364,26 @@ export function QuestionsDialog({
     setRows(blankChoiceRows());
     setAllowCustom(false);
     setCounts(false);
+    setCountsForValue("BOTH");
+    setRatedByValue("NONE");
     setComments("follow");
     setTried(false);
     clearErrors();
   };
+
+  /* A second wording is for a question asked of the manager and of somebody else, as this form has it
+     now. Changing who is asked so it no longer has two sides hides the box, and a saved wording is then
+     taken off in the same save. A server that does not keep one has no switch. */
+  const wordingOn =
+    editing !== null &&
+    keepsWording(questions) &&
+    /* "Only certain people" with nobody ticked yet is no audience at all: nothing is offered until
+       somebody is chosen, and the save already asks for that. */
+    !(narrowed && audiences.length === 0) &&
+    wordingOffered(narrowed ? audiences : [], editing.source);
+  const useWording = wordingOn && managerWording;
+  const wordingProblem =
+    useWording && wordingTried ? managerWordingProblem(managerPrompt) : null;
 
   /* Whether the answer may count, from what is on the form now. A question that sits in no section
      (or whose section the server did not say) is general: its box is not drawn. */
@@ -329,6 +399,38 @@ export function QuestionsDialog({
     offer.state === "locked"
       ? editing?.countsTowardsScore === true
       : offer.state === "offered" && counts;
+  /* Who the question is put to, as the two choices below read it: both, the manager, or the employee. */
+  const askedWho: Who = (() => {
+    const self = !narrowed || audiences.includes("SELF");
+    const manager = !narrowed || audiences.includes("MANAGER");
+    return self && manager ? "BOTH" : manager ? "MANAGER" : "EMPLOYEE";
+  })();
+  const sidesOffer = countsForOffer({
+    switchState: offer.state,
+    who: askedWho,
+    started,
+    known: editing ? sidesKnown([editing]) : false,
+  });
+  const threeWay = sidesOffer.state === "switch" ? null : sidesOffer;
+  const ratedOffer = ratedByOffer({
+    written: kind === "TEXT",
+    filedUnderSection: typeof editing?.sectionId === "string",
+    who: askedWho,
+    started,
+    known: editing ? sidesKnown([editing]) : false,
+  });
+  /* Shut, a choice shows what is saved. */
+  const ratedBy =
+    ratedOffer.state === "locked" && editing
+      ? ratedByOf(editing)
+      : ratedByWithin(ratedByValue, ratedOffer);
+  const countsFor: QuestionSides = !counting
+    ? "NONE"
+    : askedWho === "BOTH"
+      ? threeWay?.state === "locked" && editing
+        ? countsForOf(editing)
+        : countsForValue
+      : "BOTH";
   const choiceProblems: ChoiceProblem[] =
     kind === "CHOICE" ? choiceRowProblems(rows, counting) : [];
   /* Whether its own say on comments is drawn, and whether it can still change. */
@@ -367,6 +469,10 @@ export function QuestionsDialog({
       fail("prompt", wording);
       return false;
     }
+    if (useWording && managerWordingProblem(managerPrompt)) {
+      setWordingTried(true);
+      return false;
+    }
     if (choiceProblems.length > 0) {
       setTried(true);
       return false;
@@ -389,14 +495,33 @@ export function QuestionsDialog({
         counts: counting,
         rows: kind === "CHOICE" ? rows : null,
       });
-      await onUpdate(editing.id, {
+      const body: UpdateQuestionBody = {
         prompt: prompt.trim(),
         kind,
         askedOf: narrowed ? inAudienceOrder(audiences) : [],
         required,
+        /* The second wording, only when it moved: a new one, a changed one, or `null` to take a saved
+           one off (the switch is off, or who is asked no longer has two sides). */
+        ...managerPromptPatch({
+          offered: true,
+          on: useWording,
+          text: managerPrompt,
+          saved: savedManagerWording(editing),
+        }),
         ...(patch.countsTowardsScore !== undefined
           ? { countsTowardsScore: patch.countsTowardsScore }
           : {}),
+        /* Whose answer counts and who rates a written answer: only what moved, and nothing once the
+           period has started. */
+        ...(started
+          ? {}
+          : sidesPatch({
+              initial: editing,
+              who: askedWho,
+              countsFor,
+              ratedBy,
+              kind,
+            })),
         ...(commentsMoved ? { allowComment: commentChoiceBody(comments) } : {}),
         ...(kind === "CHOICE"
           ? counting
@@ -408,9 +533,13 @@ export function QuestionsDialog({
               }
             : { options: choiceLabels(rows), allowCustom }
           : { options: [], allowCustom: false }),
-      });
+      };
+      const reply = await onUpdate(editing.id, body);
       cancelEdit();
       reload();
+      /* An older server drops a field it does not know and still answers: say so, never claim it was
+         kept. Set after the form is cleared, so the sentence stays on the list. */
+      setNotice(wordingNotKept(body, reply) ? MANAGER_WORDING_NOT_SAVED : null);
       return true;
     } catch (caught) {
       /* The whole form, so above the form rather than under the first field. */
@@ -453,7 +582,7 @@ export function QuestionsDialog({
         )}
 
         <Field
-          label="Question"
+          label={useWording ? EMPLOYEE_WORDING_LABEL : "Question"}
           required
           {...(errors["prompt"] ? { error: errors["prompt"] } : {})}
           {...(counter ? { help: counter } : {})}
@@ -519,12 +648,49 @@ export function QuestionsDialog({
           </NoticeLine>
         )}
 
-        {offer.state !== "hidden" && (
-          <CountsField
-            offer={offer}
-            checked={counting}
+        {wordingOn && (
+          <ManagerWordingField
+            on={managerWording}
+            onToggle={setManagerWording}
+            text={managerPrompt}
+            onText={setManagerPrompt}
+            problem={wordingProblem}
+            onEnter={() => void save()}
             disabled={saving}
-            onChange={setCounts}
+          />
+        )}
+
+        {/* A written answer somebody can rate has no switch of its own to show: its reason would say the
+            words have no score, which is true and not the point beside "Rated by". */}
+        {offer.state !== "hidden" &&
+          !(kind === "TEXT" && ratedOffer.state !== "hidden") &&
+          (threeWay ? (
+            <CountsForField
+              offer={threeWay}
+              value={countsFor}
+              disabled={saving}
+              onChange={(next) => {
+                setCountsForValue(next);
+                setCounts(countsAtAll(next));
+              }}
+            />
+          ) : (
+            <CountsField
+              offer={offer}
+              checked={counting}
+              disabled={saving}
+              onChange={(next) => {
+                setCounts(next);
+                setCountsForValue(next ? "BOTH" : "NONE");
+              }}
+            />
+          ))}
+        {ratedOffer.state !== "hidden" && (
+          <RatedByField
+            offer={ratedOffer}
+            value={ratedBy}
+            disabled={saving}
+            onChange={setRatedByValue}
           />
         )}
         {audienceProblem && (
@@ -605,6 +771,9 @@ export function QuestionsDialog({
       a.length === b.length && a.every((one, at) => one === b[at]);
     return (
       prompt.trim() !== editing.prompt.trim() ||
+      /* The second wording: in use or not, and what it says, against what is saved. */
+      (useWording ? managerPrompt.trim() : "") !==
+        (savedManagerWording(editing) ?? "") ||
       kind !== editing.kind ||
       required !== editing.required ||
       !sameList(
@@ -612,6 +781,8 @@ export function QuestionsDialog({
         inAudienceOrder(editing.askedOf),
       ) ||
       counting !== (editing.countsTowardsScore === true) ||
+      (threeWay?.state === "offered" && countsFor !== countsForOf(editing)) ||
+      (ratedOffer.state === "offered" && ratedBy !== ratedByOf(editing)) ||
       commentsMoved ||
       (kind === "CHOICE" &&
         ((!counting && allowCustom !== editing.allowCustom) ||
@@ -700,6 +871,11 @@ export function QuestionsDialog({
             {orderError && (
               <p className="text-body-sm text-danger-text">{orderError}</p>
             )}
+            {notice && (
+              <p role="alert" className="text-body-sm text-danger-text">
+                {notice}
+              </p>
+            )}
             {onReorder ? (
               <Sortable
                 items={ordered}
@@ -748,9 +924,13 @@ function QuestionSummary({
       <span className="block text-body-sm font-medium text-ink">
         {question.prompt}
       </span>
+      <ManagerWordingLine question={question} />
       <span className="mt-0.5 block text-meta text-muted">
         {whoIsAsked(question.askedOf)}
         {question.countsTowardsScore === true ? ` · ${COUNTS_LABEL}` : ""}
+        {sidesWords(question)
+          .map((words) => ` · ${words}`)
+          .join("")}
         {/* Only an override that differs from the period: a list that says the same on every row is noise. */}
         {commentsTag(question, periodSays)
           ? ` · ${commentsTag(question, periodSays)}`
