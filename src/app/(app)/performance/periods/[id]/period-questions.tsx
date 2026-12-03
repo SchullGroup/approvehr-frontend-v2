@@ -24,6 +24,7 @@ import {
 } from "@/lib/performance/subsection-ask";
 import { answerKindOf } from "@/lib/performance/answer-kind";
 import { whoIsAsked } from "@/lib/performance/who-is-asked";
+import { ManagerWordingLine } from "@/components/performance/manager-wording-field";
 import { SectionAskedList, SectionChoices } from "./section-choices";
 import { useShowsSubsections } from "@/lib/store/features";
 import {
@@ -197,7 +198,10 @@ function QuestionList({ questions }: { questions: ApiQuestion[] }) {
           key={q.id}
           className="flex items-center justify-between gap-3 rounded-md border border-line p-3 text-body-sm text-ink"
         >
-          <span>{q.prompt}</span>
+          <span className="min-w-0">
+            <span className="block">{q.prompt}</span>
+            <ManagerWordingLine question={q} />
+          </span>
           <span className="shrink-0 text-meta text-muted">
             {whoIsAsked(q.askedOf)}
           </span>

@@ -10,6 +10,10 @@ import {
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import { WRITTEN_ANSWER_MAX_LENGTH } from "@/lib/performance/question-limits";
+import {
+  commentTooLong,
+  takesComment,
+} from "@/lib/performance/answer-comments";
 import { appraiserStripLine } from "@/lib/performance/score-wording";
 import type { LocalDraft } from "./draft-storage";
 
@@ -193,6 +197,7 @@ export const sigOf = (held: Draft): string =>
     held.rating ?? null,
     held.choice ?? null,
     held.bool ?? null,
+    held.comment ?? null,
     held.file
       ? `${held.file.filename}:${String(held.file.contentBase64.length)}`
       : null,
@@ -270,6 +275,21 @@ export function savedAnswerStands(
   return !filled(question, box) && filled(question, saved);
 }
 
+/**
+ * Whether the comment in this question's box is longer than the server takes. Only where the question
+ * takes one. Such a comment is not sent (the answer goes without it), so the page holds the person back
+ * from going on until it is shortened. The preview and the send are never reached with one: the only
+ * page that can hold it is the one that does not let them leave.
+ */
+export function commentOverLimit(
+  question: ApiFormQuestion,
+  box: Draft | undefined,
+  saved: Draft,
+): boolean {
+  if (!takesComment(question)) return false;
+  return commentTooLong((box ?? saved).comment ?? "");
+}
+
 /** The shortcut for "go on" from a box, in the words of the machine somebody is using. */
 export function continueKeys(): string {
   if (typeof navigator === "undefined") return "Ctrl Enter";
@@ -286,9 +306,17 @@ export function keyboardHint(
   /** Whether the page is answered by pressing a key beside an option. */
   picks: boolean,
   keys: string,
+  /**
+   * Whether picking an answer moves on by itself. It does not on a question that takes a comment: the
+   * person may want to write one under the answer they have just picked.
+   */
+  picksGoOn = true,
 ): string | null {
   if (page === "intro" || page === "check") return null;
   const close = "Esc saves and closes.";
+  if (picks && !picksGoOn) {
+    return `Press an answer's key to pick it, and Enter to go on. ${close}`;
+  }
   if (picks) return `Press an answer's key to pick it and go on. ${close}`;
   if (page === "potential") return `Enter goes on. ${close}`;
   return `${keys} goes on. ${close}`;

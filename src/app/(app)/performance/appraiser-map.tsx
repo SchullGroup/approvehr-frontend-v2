@@ -49,6 +49,8 @@ import {
   type AppraiserRole,
 } from "@/lib/api/performance";
 import { SharedProjectOptions } from "@/components/performance/shared-project-options";
+import { TiersForPeriod } from "@/components/performance/appraiser-tiers-view";
+import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useFeatureSettings } from "@/lib/store/features";
 import type { SharedColleague } from "@/lib/api/shared-projects";
@@ -135,6 +137,10 @@ export function AppraiserMapTab() {
     cycleId,
     {},
   );
+  /* A period that splits a score across tiers of appraiser is set up by tier, not by weight: the weights
+     editor below would write rows that are in no tier. A server without tiers answers nothing, and the
+     screen below is the one it always was. */
+  const tiers = useAppraiserTiers(cycleId);
 
   /* Each department's head, by id and by name: the API's second choice when
      nobody is recorded as somebody's manager. */
@@ -195,6 +201,16 @@ export function AppraiserMapTab() {
             row.appraisers.length === 0 &&
             (fallbackOf(row)?.source ?? "hr") === "hr",
         ).length;
+  if (cycleId !== null && tiers.map?.inUse === true) {
+    return (
+      <TiersForPeriod
+        cycles={cycles}
+        cycleId={cycleId}
+        onChoose={setChosen}
+        tiers={tiers}
+      />
+    );
+  }
   if (!editable) {
     return (
       <Callout tone="warning" title="This needs a connection to the server">
