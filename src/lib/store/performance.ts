@@ -3021,6 +3021,8 @@ export function useCycleMutations() {
           departmentIds?: string[];
           remindDaysBefore?: number;
           managersCanAddQuestions?: boolean;
+          /** Sent only when true, like the manager-question toggle: off is the API's own default. */
+          allowAnswerComments?: boolean;
           /**
            * Whether the Owner and the HR manager are appraised in this period.
            *
@@ -3050,6 +3052,9 @@ export function useCycleMutations() {
             : {}),
           ...(options?.managersCanAddQuestions
             ? { managersCanAddQuestions: true }
+            : {}),
+          ...(options?.allowAnswerComments
+            ? { allowAnswerComments: true }
             : {}),
           ...(options?.appraiseOwner ? { appraiseOwner: true } : {}),
           ...(options?.appraiseHrManager ? { appraiseHrManager: true } : {}),
@@ -3217,6 +3222,7 @@ export function useCycleMutations() {
           departmentIds?: string[];
           remindDaysBefore?: number | null;
           managersCanAddQuestions?: boolean;
+          allowAnswerComments?: boolean;
           askPotential?: boolean;
           /** Sent independently: one can change without restating the other. */
           appraiseOwner?: boolean;

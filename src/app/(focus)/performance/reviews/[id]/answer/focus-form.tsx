@@ -32,9 +32,11 @@ import {
   writeLocalDraft,
 } from "./draft-storage";
 import { draftForPick, pickOptions, ratingOptions } from "./focus-question";
+import { takesComment } from "@/lib/performance/answer-comments";
 import {
   asksOverallMark,
   closingNoteWords,
+  commentOverLimit,
   continueKeys,
   footerAction,
   keyboardHint,
@@ -274,17 +276,28 @@ export function FocusForm({
 
   /** Manager and peer forms get the language note beside the closing note; a self-review does not. */
   const coaching = review.kind !== "SELF";
+  /* A manager's comment is read by the same check as their written answers, so it is held to the same
+     account of what would survive a dispute. Never the person's own words: a self-review is not checked. */
   const languageTexts = coaching
     ? [
         ...review.questions.map((question) => onRecord(question).text ?? ""),
+        ...review.questions.map((question) =>
+          takesComment(question) ? (onRecord(question).comment ?? "") : "",
+        ),
         summary,
       ]
     : undefined;
 
+  /* Typing or attaching changes one thing about an answer and leaves the rest as it is, so it starts from
+     what is held (this visit's draft, else the saved answer): a comment typed first must not hide the saved
+     rating behind a draft that holds only the comment. */
   const patch = (question: ApiFormQuestion, next: Draft) => {
     setDraft((current) => ({
       ...current,
-      [question.id]: { ...current[question.id], ...next },
+      [question.id]: {
+        ...(current[question.id] ?? draftFrom(question)),
+        ...next,
+      },
     }));
   };
 
@@ -428,6 +441,13 @@ export function FocusForm({
     (current.kind === "question" &&
       current.question.required &&
       !filled(current.question, onRecord(current.question))) ||
+    /* A comment that is too long is not sent, so the page does not go on until it is shortened. */
+    (current.kind === "question" &&
+      commentOverLimit(
+        current.question,
+        draft[current.question.id],
+        saved(current.question),
+      )) ||
     (current.kind === "mark" && markMissing) ||
     (current.kind === "potential" && potentialShort);
 
@@ -445,7 +465,12 @@ export function FocusForm({
     (current.kind === "question" &&
       pickOptions(current.question, scale) !== null) ||
     current.kind === "mark";
-  const hint = keyboardHint(current.kind, picksByKey, continueKeys());
+  const hint = keyboardHint(
+    current.kind,
+    picksByKey,
+    continueKeys(),
+    !(current.kind === "question" && takesComment(current.question)),
+  );
 
   /**
    * What the question page needs to draw and change this question's pins, or `null` when there is
@@ -490,12 +515,19 @@ export function FocusForm({
   };
 
   const pick = (question: ApiFormQuestion, optionValue: string) => {
+    /* Picking replaces the answer and keeps what is written beside it. */
+    const comment = value(question).comment;
     const next = {
       ...draft,
-      [question.id]: draftForPick(question, optionValue),
+      [question.id]: {
+        ...draftForPick(question, optionValue),
+        ...(comment !== undefined ? { comment } : {}),
+      },
     };
     setDraft(next);
-    moveOnSoon(next);
+    /* A question that takes a comment does not move on by itself: the person may want to write one under
+       the answer they have just picked, and a page that left in the middle of that would give them no time. */
+    if (!takesComment(question)) moveOnSoon(next);
   };
 
   const pickMark = (optionValue: string) => {
