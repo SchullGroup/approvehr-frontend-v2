@@ -20,13 +20,17 @@ describe("the plain names of Performance's notices", () => {
     expect(performanceNoticeLabel("performance.objective.to_agree")).toBe(
       "Objective sent to be agreed",
     );
-    expect(performanceNoticeLabel("review.finalised")).toBe("Rating made final");
+    expect(performanceNoticeLabel("review.finalised")).toBe(
+      "Rating made final",
+    );
     expect(performanceNoticeLabel("leave.requested")).toBeNull();
   });
 
   it("uses one word per idea: no round, KPI, goal or measure, and no 'mark' for a score", () => {
     for (const label of Object.values(PERFORMANCE_NOTICE_LABELS)) {
-      expect(label).not.toMatch(/\bround\b|\bKPI\b|\bgoal\b|\bmeasure\b|\bmark\b/i);
+      expect(label).not.toMatch(
+        /\bround\b|\bKPI\b|\bgoal\b|\bmeasure\b|\bmark\b/i,
+      );
     }
   });
 
@@ -44,9 +48,9 @@ describe("the plain names of Performance's notices", () => {
         (match) => match[1] ?? "",
       );
       expect(events.length).toBeGreaterThan(20);
-      expect(events.filter((event) => performanceNoticeLabel(event) === null)).toEqual(
-        [],
-      );
+      expect(
+        events.filter((event) => performanceNoticeLabel(event) === null),
+      ).toEqual([]);
     },
   );
 });

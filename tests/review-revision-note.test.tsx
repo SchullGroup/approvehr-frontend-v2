@@ -64,14 +64,18 @@ describe("a review HR sent back", () => {
   it("says so at the top of the form, in the API's sentence, with HR's reason as written", () => {
     intro({ revisionRequest: REQUEST });
     expect(screen.getByText(REQUEST.sentence)).toBeInTheDocument();
-    expect(document.body.textContent).toContain("Add what you did on the billing import.");
+    expect(document.body.textContent).toContain(
+      "Add what you did on the billing import.",
+    );
     expect(document.body.textContent).toContain("Then send it again.");
   });
 
   it("says it again on the preview, beside the Send it leads to", () => {
     preview({ revisionRequest: REQUEST });
     expect(screen.getByText(REQUEST.sentence)).toBeInTheDocument();
-    expect(document.body.textContent).toContain("Add what you did on the billing import.");
+    expect(document.body.textContent).toContain(
+      "Add what you did on the billing import.",
+    );
   });
 
   it("keeps the reason's line breaks", () => {

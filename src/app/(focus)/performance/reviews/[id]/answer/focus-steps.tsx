@@ -206,7 +206,9 @@ export function IntroStep({
         {review.anonymous && (
           <p>This is anonymous. Nobody is told who wrote it.</p>
         )}
-        {review.revisionRequest && <RevisionNote request={review.revisionRequest} />}
+        {review.revisionRequest && (
+          <RevisionNote request={review.revisionRequest} />
+        )}
         {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
         {/* Whose answer counts, in the server's own sentence: one appraiser, several with their
             shares, or the person's own. Nothing where the server sends none. */}
@@ -606,7 +608,9 @@ export function CheckStep({
   const markMissing = withMark && markRequired && !mark;
   return (
     <Frame headingId={HEADING} title="Preview">
-      {review.revisionRequest && <RevisionNote request={review.revisionRequest} />}
+      {review.revisionRequest && (
+        <RevisionNote request={review.revisionRequest} />
+      )}
       {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
 
       <ul className="flex flex-col gap-2">
