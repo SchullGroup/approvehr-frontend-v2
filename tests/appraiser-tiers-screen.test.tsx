@@ -309,6 +309,60 @@ describe("changing a person's tiers", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("leaves a tier somebody chose earlier out of what is sent, when another tier is the one that changed", async () => {
+    mount();
+    const dialog = await openFor("Bo Test");
+    const group = within(dialog).getByRole("group", { name: "Team lead" });
+    await userEvent.click(
+      within(group).getByRole("radio", { name: "Choose people" }),
+    );
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Gus Test, Analyst" }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Save tiers" }),
+    );
+    /* Management was chosen for Bo already and is not touched, so it is not sent again. */
+    await waitFor(() =>
+      expect(setTiers).toHaveBeenCalledWith(IDS.bo, { TEAM_LEAD: [IDS.gus] }),
+    );
+    expect(setTiers.mock.calls[0]?.[1]).not.toHaveProperty("MANAGEMENT");
+  });
+
+  it("cannot be closed while the write is out, and closes when it has been written", async () => {
+    let finish: (value: ApiTierWrite) => void = () => undefined;
+    setTiers.mockReturnValue(
+      new Promise<ApiTierWrite>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    mount();
+    const dialog = await openFor("Ada Test");
+    const group = within(dialog).getByRole("group", { name: "Team lead" });
+    await userEvent.click(
+      within(group).getByRole("radio", { name: "Choose people" }),
+    );
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Gus Test, Analyst" }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Save tiers" }),
+    );
+    await waitFor(() => expect(setTiers).toHaveBeenCalledTimes(1));
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    finish({
+      subjectId: IDS.ada,
+      row: adaRow(),
+      formsCreated: 0,
+      removed: 0,
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("sends null for a tier that was chosen and is sent back to the reporting line", async () => {
     mount();
     const dialog = await openFor("Bo Test");
