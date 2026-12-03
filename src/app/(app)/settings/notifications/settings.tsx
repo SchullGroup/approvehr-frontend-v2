@@ -27,6 +27,7 @@ import { PushPanel } from "./push-panel";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import { company } from "@/lib/api/endpoints";
+import { performanceNoticeLabel } from "@/lib/performance/notice-labels";
 import { usePermissions } from "@/lib/permissions";
 import { useCompanySettings } from "@/lib/store/company";
 import { useSession } from "@/lib/store/session";
@@ -69,9 +70,12 @@ const PROTECTED = ["n-record-change", "n-statutory-due"];
 const isControlEvent = (event: string): boolean =>
   event.includes("bank") || event.includes("statutory");
 
-/** `"leave.requested"` → `"Leave requested"`. No copy table: a company's own
-    event names arrive this way too, and a table only covers the seed's eight. */
+/** `"leave.requested"` → `"Leave requested"`. No copy table for most of it: a company's own
+    event names arrive this way too. Performance's notices are the exception, because their keys
+    read as a developer's and the product owner wanted plain words (`notice-labels.ts`). */
 function humanizeEvent(event: string): string {
+  const named = performanceNoticeLabel(event);
+  if (named !== null) return named;
   const spaced = event.replace(/[._]/g, " ").trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
