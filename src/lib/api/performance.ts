@@ -959,6 +959,14 @@ export type ApiQuestion = {
    * subsection or its section is, and the form says so (`ApiFormQuestion.managersOnly`).
    */
   managersOnly?: boolean;
+  /**
+   * This question's own split across the tiers of appraiser, in basis points for each tier that counts, or
+   * `null` to use its section's. **Optional, and absent means the server does not have tiers**: not "uses its
+   * section's split", so no control is drawn for it. Set with `PUT /questions/:id/tier-split`.
+   */
+  tierSplit?: Partial<
+    Record<"MANAGER" | "TEAM_LEAD" | "MANAGEMENT", number>
+  > | null;
 };
 
 /**
@@ -1992,6 +2000,12 @@ export type ApiScoreRow = {
    * from an older API.
    */
   sections?: ApiSectionScores;
+  /**
+   * How this person's figures were combined across the tiers of appraiser, where the period uses tiers: one
+   * explanation for each section or question whose split was in force, in the server's words
+   * (`toTierExplanations` reads them). Absent from an older API and for a period that uses no tiers.
+   */
+  tiers?: { explanations?: unknown } | null;
   components: ApiComponentScore[];
   /**
    * The sections that read as none of the old parts, each by its own name (`ApiSectionPartScore`). Empty

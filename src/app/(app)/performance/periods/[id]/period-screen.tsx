@@ -77,6 +77,8 @@ import {
 } from "@/lib/api/performance";
 import { useCan, usePermissions } from "@/lib/permissions";
 import { useAdvancedSettings } from "@/lib/store/advanced-settings";
+import { TiersLinkCard } from "@/components/performance/tiers-link-card";
+import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import {
   useCycleMutations,
   useCycleRegister,
@@ -257,6 +259,10 @@ export function PeriodScreen({
   const nudging = nudgeAudience(detail.participants);
   const draft = period?.stage === "DRAFT";
   const published = period?.stage === "PUBLISHED";
+  /* Whether this period uses tiers of appraiser, so "Who appraises whom" can say who has an empty tier and the
+     Settings tab can link to it. Read for any period that is not published, by somebody who may manage it: the
+     tiers can still be changed while it runs. A server without tiers answers 404 and says nothing. */
+  const tiers = useAppraiserTiers(canManage && !published ? cycleId : null);
   const running = period !== null && !draft && !published;
 
   /* The page covers the whole company, and somebody who may not see that has
@@ -514,7 +520,11 @@ export function PeriodScreen({
             id: "appraisers",
             label: "Who appraises whom",
             done: true,
-            detail: "From the reporting line. Change anyone if you like.",
+            detail:
+              tiers.map?.inUse === true
+                ? (tiers.map.summary ??
+                  "By tier, from the reporting line. Change anyone if you like.")
+                : "From the reporting line. Change anyone if you like.",
             action: {
               label: "Review",
               href: `/performance/appraisers?period=${cycleId}`,
@@ -861,6 +871,7 @@ export function PeriodScreen({
                   onChanged={() => detail.reload()}
                   advanced={advanced}
                   onOpenAdvanced={() => setAdvancedOpen(true)}
+                  tiers={tiers.map}
                 />
               )}
             </Tabs>
@@ -1117,12 +1128,15 @@ export function PeriodSettings({
   onChanged,
   advanced,
   onOpenAdvanced,
+  tiers,
 }: {
   period: ApiCycle;
   draft: boolean;
   onChanged: () => void;
   advanced: AdvancedRead;
   onOpenAdvanced: () => void;
+  /** This period's tiers read, or `null` while it is on its way, failed, or the server has none. */
+  tiers: ReturnType<typeof useAppraiserTiers>["map"];
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -1136,6 +1150,10 @@ export function PeriodSettings({
         advanced={advanced}
         onOpenAdvanced={onOpenAdvanced}
       />
+
+      {tiers?.inUse === true && (
+        <TiersLinkCard cycleId={period.id} summary={tiers.summary} />
+      )}
 
       {draft && (
         <>
