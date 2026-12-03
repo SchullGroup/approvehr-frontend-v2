@@ -20,6 +20,19 @@ export const exactPct = (bp: number) => `${String(bp / 100)}%`;
 export const exactPoints = (bp: number) =>
   `${bp > 0 ? "+" : bp < 0 ? "−" : ""}${String(Math.abs(bp) / 100)} pts`;
 
+/** Whole percent, for reading: 60.71% is "61%". Exact figures stay in tooltips. */
+export const wholePct = (bp: number) => `${String(Math.round(bp / 100))}%`;
+/** "16 points", "1 point": always with its unit, never signed. */
+export const pointsWord = (bp: number) => {
+  const n = Math.round(Math.abs(bp) / 100);
+  return `${String(n)} ${n === 1 ? "point" : "points"}`;
+};
+/** A signed move for a chart label: "−6.4", "+2". */
+export const signedPoints = (bp: number) => {
+  const n = Math.round(Math.abs(bp) / 10) / 10;
+  return `${bp > 0 ? "+" : bp < 0 ? "−" : ""}${String(n)}`;
+};
+
 export const STATUS: Record<
   ApiReviewStatus,
   { label: string; tone: "warning" | "neutral" }

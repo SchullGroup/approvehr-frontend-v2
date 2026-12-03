@@ -4,17 +4,24 @@ import { useRef, useState } from "react";
 import {
   CheckCircle2,
   Clock,
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   ChevronDown,
   ChevronUp,
+  Minus,
+  Repeat,
+  TrendingDown,
+  UserRound,
+  Users,
 } from "lucide-react";
-import { Button, Select, Spinner } from "@/components/ui";
+import { Button, ProgressMeter, Select, Spinner } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
 import { LoadFailure } from "@/components/portal/load-failure";
-import { exactPct } from "@/components/performance/record-check";
+import {
+  exactPct,
+  pointsWord,
+  wholePct,
+} from "@/components/performance/record-check";
 import type {
   ReviewCycleStage,
   ApiClaim,
@@ -28,6 +35,7 @@ import { cn } from "@/lib/cn";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
 import { FlagActions } from "./flag-actions";
+import { GapBar } from "./visuals";
 
 export function flaggedCount(flags: ApiReviewFlags | null) {
   return flags ? flags.counts.below + flags.counts.above : 0;
@@ -101,7 +109,7 @@ export function PeopleToReview({
           return (
             <div key={dir} className="mb-6">
               <h3 className="mb-2 px-2.5 text-meta font-semibold uppercase tracking-wide text-muted">
-                {dir === "below" ? "Below their record" : "Above their record"}
+                {dir === "below" ? "Marked lower" : "Marked higher"}
               </h3>
               <ol className="space-y-1">
                 {people.map((p) => {
@@ -134,7 +142,7 @@ export function PeopleToReview({
         })}
         {flags.counts.unclear > 0 && (
           <p className="px-2.5 text-meta text-muted">
-            {flags.counts.unclear} more can’t be checked, not enough evidence.
+            {flags.counts.unclear} can’t be checked yet (not enough evidence)
           </p>
         )}
       </nav>
@@ -215,14 +223,27 @@ function Decided({ person }: { person: ApiReviewFlag }) {
 }
 
 function Gap({ bp }: { bp: number }) {
-  const Arrow = bp < 0 ? ArrowDown : ArrowUp;
+  const width = Math.min(100, (Math.abs(bp) / 100 / 30) * 100);
   return (
-    <span className="flex shrink-0 items-center gap-0.5 text-meta font-semibold tabular-nums text-warning-text">
-      <Arrow aria-hidden="true" className="size-3.5" />
-      {String(Math.abs(bp) / 100)}
-      <span className="sr-only">
-        {" "}
-        points {bp < 0 ? "below" : "above"} the evidence
+    <span className="flex shrink-0 items-center gap-2">
+      <span
+        aria-hidden="true"
+        className="relative h-1.5 w-10 rounded-full bg-sunken"
+      >
+        <span
+          className={cn(
+            "absolute inset-y-0 rounded-full bg-warning",
+            bp < 0 ? "right-1/2" : "left-1/2",
+          )}
+          style={{ width: `${String(width / 2)}%` }}
+        />
+      </span>
+      <span className="w-5 text-right text-meta font-semibold tabular-nums text-warning-text">
+        {Math.round(Math.abs(bp) / 100)}
+        <span className="sr-only">
+          {" "}
+          points {bp < 0 ? "below" : "above"} the evidence
+        </span>
       </span>
     </span>
   );
@@ -251,55 +272,60 @@ function Person({
   const failure =
     note.error ??
     (note.outcome && !note.outcome.available ? note.outcome.reason : null);
-  const noSummary = !summary && !note.loading;
-  const [shown, setShown] = useState<boolean | null>(null);
-  const open = shown ?? noSummary;
+  const hasClaims =
+    !!claims &&
+    (claims.manager.length > 0 ||
+      (!!claims.employee &&
+        (claims.employee.rating !== null ||
+          claims.employee.summary !== null ||
+          claims.employee.answers.length > 0)));
+  const [shown, setShown] = useState(false);
 
   return (
     <article className="pt-4">
       <h2 className="text-h3 text-ink">{person.name}</h2>
       <p className="mt-1 text-body-sm text-muted">{role(person)}</p>
 
-      <Figures person={person} />
+      <Headline person={person} />
+      {person.expectedBp !== null && (
+        <GapBar markBp={person.markBp} expectedBp={person.expectedBp} />
+      )}
 
-      <section className="mt-10 max-w-[84ch]">
-        <p className="flex items-center gap-1.5 text-body-sm font-semibold text-ink">
-          Summary
-          {summary && (
-            <InfoTooltip
-              label="Who wrote this"
-              text={
-                writtenAt
-                  ? `Written by AI, ${formatDateShort(writtenAt, timeZone)}.`
-                  : "Written by AI."
-              }
-            />
-          )}
-        </p>
-        {note.loading ? (
-          <div
-            className="mt-4 flex flex-col gap-2.5"
-            aria-label="Writing the summary"
-          >
-            <span className="h-4 w-11/12 animate-pulse rounded bg-sunken" />
-            <span className="h-4 w-full animate-pulse rounded bg-sunken" />
-            <span className="h-4 w-2/3 animate-pulse rounded bg-sunken" />
-          </div>
-        ) : summary ? (
-          <p className="mt-3 text-body-lg text-ink">{summary.detail}</p>
-        ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <p className="text-body-sm text-muted">
-              {failure ?? "No summary available."}
-            </p>
-            {failure && (
+      {(note.loading || summary || failure) && (
+        <section className="mt-8 max-w-[72ch]">
+          {note.loading ? (
+            <div
+              className="flex flex-col gap-2.5"
+              aria-label="Writing the summary"
+            >
+              <span className="h-4 w-11/12 animate-pulse rounded bg-sunken" />
+              <span className="h-4 w-2/3 animate-pulse rounded bg-sunken" />
+            </div>
+          ) : summary ? (
+            <>
+              <p className="flex items-center gap-1.5 text-body-md font-semibold text-ink">
+                {summary.title}
+                <InfoTooltip
+                  label="Who wrote this"
+                  text={
+                    writtenAt
+                      ? `Written by AI, ${formatDateShort(writtenAt, timeZone)}.`
+                      : "Written by AI."
+                  }
+                />
+              </p>
+              <p className="mt-1.5 text-body-md text-body">{summary.detail}</p>
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-body-sm text-muted">{failure}</p>
               <Button variant="secondary" size="sm" onClick={note.retry}>
                 Try again
               </Button>
-            )}
-          </div>
-        )}
-      </section>
+            </div>
+          )}
+        </section>
+      )}
 
       <FlagActions
         cycleId={cycleId}
@@ -308,148 +334,176 @@ function Person({
         onChanged={onChanged}
       />
 
-      <section className="mt-10 border-t border-line pt-6">
-        <button
-          type="button"
-          onClick={() => setShown(!open)}
-          aria-expanded={open}
-          className="flex items-center gap-1 text-body-sm font-medium text-accent-text hover:underline"
-        >
-          {open ? "Hide what this is based on" : "See what this is based on"}
-          {open ? (
-            <ChevronUp aria-hidden="true" className="size-3.5" />
-          ) : (
-            <ChevronDown aria-hidden="true" className="size-3.5" />
-          )}
-        </button>
-        {open && <Basis person={person} claims={claims} />}
-      </section>
+      <Evidence person={person} />
+
+      {hasClaims && claims && (
+        <section className="mt-8 border-t border-line pt-5">
+          <button
+            type="button"
+            onClick={() => setShown(!shown)}
+            aria-expanded={shown}
+            className="flex items-center gap-1 text-body-sm font-medium text-accent-text hover:underline"
+          >
+            {shown ? "Hide what each side wrote" : "See what each side wrote"}
+            {shown ? (
+              <ChevronUp aria-hidden="true" className="size-3.5" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+            )}
+          </button>
+          {shown && <Written person={person} claims={claims} />}
+        </section>
+      )}
     </article>
   );
 }
 
-/** The score, what the evidence suggests and the gap, on one line. */
-function Figures({ person }: { person: ApiReviewFlag }) {
-  const parts = [
-    exactPct(person.markBp),
-    person.expectedBp === null
-      ? "no evidence"
-      : `evidence ${exactPct(person.expectedBp)}`,
-    ...(person.gapBp === null
-      ? []
-      : [
-          `${String(Math.abs(person.gapBp) / 100)} ${person.gapBp < 0 ? "below" : "above"}`,
-        ]),
-  ];
+/** One plain sentence: who is marked how far from what the evidence supports. */
+function Headline({ person }: { person: ApiReviewFlag }) {
+  if (person.gapBp === null || person.expectedBp === null)
+    return (
+      <p className="mt-6 text-h3 text-ink">
+        Marked {wholePct(person.markBp)}, with no evidence to compare it to
+      </p>
+    );
   return (
-    <p className="mt-6 text-h3 tabular-nums text-ink sm:text-h2">
-      {parts.join(" · ")}
+    <p
+      className="mt-6 text-h3 text-ink sm:text-h2"
+      title={`${exactPct(person.markBp)} given, ${exactPct(person.expectedBp)} from the evidence`}
+    >
+      Marked{" "}
+      <span className="text-warning-text">{pointsWord(person.gapBp)}</span>{" "}
+      {person.gapBp < 0 ? "below" : "above"} the evidence
     </p>
   );
 }
 
-const heading = "mb-3 text-body-sm font-semibold text-ink";
+const PATTERN_ICON = {
+  group: Users,
+  manager: UserRound,
+  drop: TrendingDown,
+  flat: Minus,
+  managerChanged: Repeat,
+} as const;
 
-// Only what has content is shown.
-function Basis({
+/** What the mark rests on, and the patterns that might explain the gap. */
+function Evidence({ person }: { person: ApiReviewFlag }) {
+  const { objectives, peers, history } = person.evidence;
+  const rows: {
+    label: string;
+    bp: number | null;
+    sub: string;
+  }[] = [
+    {
+      label: "Objectives",
+      bp: objectives.scoreBp,
+      sub:
+        objectives.agreed + objectives.measured === 0
+          ? "None set"
+          : `${String(objectives.agreed)} agreed, ${String(objectives.measured)} measured`,
+    },
+    {
+      label: "Peer feedback",
+      bp: peers?.averageBp ?? null,
+      sub:
+        peers?.averageBp != null
+          ? `${String(peers.responses)} colleagues`
+          : "Not enough responses",
+    },
+    {
+      label: "Earlier periods",
+      bp: history?.averageBp ?? null,
+      sub: history ? `Average of ${String(history.periods)}` : "No history",
+    },
+  ];
+  const shown = rows.filter((r) => r.bp !== null);
+
+  if (!shown.length && !person.patterns.length) return null;
+
+  return (
+    <div className="mt-10 grid gap-8 border-t border-line pt-8 lg:grid-cols-2">
+      {shown.length > 0 && (
+        <section>
+          <h3 className="mb-4 text-body-sm font-semibold text-ink">
+            What the evidence says
+          </h3>
+          <div className="flex flex-col gap-4">
+            {shown.map((r) => (
+              <ProgressMeter
+                key={r.label}
+                size="sm"
+                label={r.label}
+                value={r.bp ?? 0}
+                max={10000}
+                valueLabel={
+                  <>
+                    <span className="text-ink" title={exactPct(r.bp ?? 0)}>
+                      {wholePct(r.bp ?? 0)}
+                    </span>
+                    <span className="ml-2 text-meta text-faint">{r.sub}</span>
+                  </>
+                }
+              />
+            ))}
+          </div>
+        </section>
+      )}
+      {person.patterns.length > 0 && (
+        <section>
+          <h3 className="mb-4 text-body-sm font-semibold text-ink">
+            Worth knowing
+          </h3>
+          <ul className="flex flex-col gap-3">
+            {person.patterns.map((p) => {
+              const Icon =
+                PATTERN_ICON[p.kind as keyof typeof PATTERN_ICON] ?? Users;
+              return (
+                <li
+                  key={p.text}
+                  className="flex items-start gap-2.5 text-body-sm text-body"
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-warning-text"
+                  />
+                  {p.text}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Written({
   person,
   claims,
 }: {
   person: ApiReviewFlag;
-  claims: ApiClaims | null;
+  claims: ApiClaims;
 }) {
-  const { objectives, peers, history } = person.evidence;
-  const employee = claims?.employee;
+  const employee = claims.employee;
   const selfWritten =
     !!employee &&
     (employee.rating !== null ||
       employee.summary !== null ||
       employee.answers.length > 0);
-  const written = !!claims && (claims.manager.length > 0 || !!employee);
-  const record: [string, string][] = [
-    ...(objectives.scoreBp === null
-      ? []
-      : [
-          [
-            "Objectives",
-            `${exactPct(objectives.scoreBp)} achieved · ${String(objectives.agreed)} agreed, ${String(objectives.measured)} measured by key results`,
-          ] as [string, string],
-        ]),
-    ...(peers?.averageBp != null
-      ? [
-          [
-            "Peer feedback",
-            `${exactPct(peers.averageBp)} from ${String(peers.responses)} colleagues`,
-          ] as [string, string],
-        ]
-      : []),
-    ...(history
-      ? [
-          [
-            "Previous periods",
-            `${exactPct(history.averageBp)} average over ${String(history.periods)}`,
-          ] as [string, string],
-        ]
-      : []),
-  ];
-
-  const hasContent = person.patterns.length > 0 || written || record.length > 0;
-
-  if (!hasContent) {
-    return (
-      <p className="mt-6 text-body-sm text-muted">
-        No detailed evidence on file for this person yet.
-      </p>
-    );
-  }
-
   return (
-    <div className="mt-6 flex max-w-[72ch] flex-col gap-8">
-      {person.patterns.length > 0 && (
-        <div>
-          <h3 className={heading}>Patterns that apply</h3>
-          <ul className="list-disc space-y-1.5 pl-5 text-body-sm text-body">
-            {person.patterns.map((p) => (
-              <li key={p.text}>{p.text}</li>
-            ))}
-          </ul>
-        </div>
+    <div className="mt-6 max-w-[72ch]">
+      {claims.manager.map((claim) => (
+        <Claim
+          key={claim.author}
+          who={`${claim.author}, manager`}
+          claim={claim}
+        />
+      ))}
+      {employee && selfWritten && (
+        <Claim who={`${person.firstName}, self-review`} claim={employee} />
       )}
-
-      {written && (
-        <div>
-          <h3 className={heading}>What each side wrote</h3>
-          {claims.manager.map((claim) => (
-            <Claim
-              key={claim.author}
-              who={`${claim.author}, manager`}
-              claim={claim}
-            />
-          ))}
-          {employee && selfWritten && (
-            <Claim who={`${person.firstName}, self-review`} claim={employee} />
-          )}
-          {employee?.onFinalMark && (
-            <p className="text-body-sm text-body">{employee.onFinalMark}</p>
-          )}
-        </div>
-      )}
-
-      {record.length > 0 && (
-        <div>
-          <h3 className={heading}>How the evidence figure is worked out</h3>
-          <dl className="text-body-sm">
-            {record.map(([label, value]) => (
-              <div
-                key={label}
-                className="grid gap-0.5 py-1.5 sm:grid-cols-[160px_1fr] sm:gap-4"
-              >
-                <dt className="text-muted">{label}</dt>
-                <dd className="text-ink">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+      {employee?.onFinalMark && (
+        <p className="text-body-sm text-body">{employee.onFinalMark}</p>
       )}
     </div>
   );
