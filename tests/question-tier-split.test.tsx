@@ -135,9 +135,11 @@ describe("changing it", () => {
     expect(
       within(dialog).getByText("Appraiser tiers for this question"),
     ).toBeInTheDocument();
-    await userEvent.click(
-      within(dialog).getByRole("checkbox", { name: "Team lead" }),
-    );
+    for (const tier of ["Manager", "Management"]) {
+      await userEvent.click(
+        within(dialog).getByRole("checkbox", { name: tier }),
+      );
+    }
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Split evenly" }),
     );

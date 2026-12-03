@@ -49,8 +49,14 @@ const mount = (sectionId = IDS.behaviour, name = "Behavioural competency") =>
     </ToastProvider>,
   );
 
+/* The help icon beside the button is named "About appraiser tiers for ...", so the button is the one whose name
+   begins with the words on it, not with About. */
 const open = async (name: RegExp) => {
-  await userEvent.click(screen.getByRole("button", { name }));
+  const button = screen
+    .getAllByRole("button", { name })
+    .find((one) => !/^About/.test(one.getAttribute("aria-label") ?? ""));
+  if (button === undefined) throw new Error(`no button named ${String(name)}`);
+  await userEvent.click(button);
   return screen.getByRole("dialog");
 };
 

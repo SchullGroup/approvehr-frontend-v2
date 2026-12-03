@@ -43,7 +43,22 @@ vi.mock("@/lib/store/performance", () => ({
     map: cycleId
       ? ({
           cycleId,
-          rows: [],
+          rows: [
+            {
+              employeeId: "ada",
+              employeeName: "Ada Eze",
+              jobTitle: "Analyst",
+              departmentId: "fin",
+              departmentName: "Finance",
+              lineManagerId: null,
+              lineManagerName: null,
+              appraisers: [],
+              totalWeightBp: 0,
+              submittedWeightBp: 0,
+              weightedRating: null,
+              exceptions: [],
+            },
+          ],
           counts: {
             people: 0,
             simple: 0,
@@ -116,9 +131,7 @@ describe("a period that uses tiers", () => {
   it("leaves the weights editor out, because it would write rows that are in no tier", () => {
     state.tiers = { map: { inUse: true }, predates: false };
     show();
-    expect(
-      screen.queryByRole("combobox", { name: "Appraisal period" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Finance/ })).toBeNull();
   });
 });
 
@@ -128,7 +141,7 @@ describe("everything else is the screen it always was", () => {
     show();
     expect(screen.queryByText("The tiers for h2")).toBeNull();
     expect(
-      screen.getByRole("combobox", { name: "Appraisal period" }),
+      screen.getByRole("button", { name: /^Finance/ }),
     ).toBeInTheDocument();
   });
 
@@ -137,7 +150,7 @@ describe("everything else is the screen it always was", () => {
     show();
     expect(screen.queryByText("The tiers for h2")).toBeNull();
     expect(
-      screen.getByRole("combobox", { name: "Appraisal period" }),
+      screen.getByRole("button", { name: /^Finance/ }),
     ).toBeInTheDocument();
   });
 

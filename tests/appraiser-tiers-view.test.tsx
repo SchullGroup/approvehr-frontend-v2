@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ApiError } from "@/lib/api/client";
 import type { ApiTierMap } from "@/lib/api/appraiser-tiers";
 import { IDS, mapView } from "./appraiser-tiers-fixtures";
 
@@ -32,7 +33,7 @@ const asked = vi.fn<(id: string | null) => void>();
 let result: {
   map: ApiTierMap | null;
   loading: boolean;
-  error: unknown;
+  error: ApiError | null;
   predates: boolean;
   reload: () => void;
   setTiers: () => Promise<never>;
