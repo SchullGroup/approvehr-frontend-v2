@@ -225,9 +225,9 @@ function Intro({ map, cycleName }: { map: ApiTierMap; cycleName: string }) {
           ))}
           {map.questionSplits > 0 && (
             <li className="text-muted">
-              {map.questionSplits}{" "}
-              {map.questionSplits === 1 ? "question has" : "questions have"} a
-              split of their own.
+              {map.questionSplits === 1
+                ? "1 question has a split of its own."
+                : `${String(map.questionSplits)} questions have a split of their own.`}
             </li>
           )}
         </ul>

@@ -202,6 +202,13 @@ describe("the splits it names", () => {
     ).toBeNull();
   });
 
+  it("says it in the singular for one question", () => {
+    mount(mapView({ questionSplits: 1 }));
+    expect(
+      screen.getByText("1 question has a split of its own."),
+    ).toBeInTheDocument();
+  });
+
   it("says how many questions carry a split of their own", () => {
     mount(mapView({ questionSplits: 2 }));
     expect(
