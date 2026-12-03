@@ -107,7 +107,7 @@ opens is empty, and says so in a sentence.
 | **Competency ratings**             | `/performance/skills`         | Record a level against a competency for one person. Also shows who is below target. With **Use subsections** off a line at the top says competencies are not asked on review forms and do not count towards the score, and that ratings already recorded are kept, with **Switch it on** for somebody who may change settings.                                                                                                                            | Everyone                                 |
 | **Appraisal periods**              | `/performance/periods`        | The list of periods. Open one to set it up, start it, move it along, and read the register of everybody in it.                                                                                                                       | HR / Owner                               |
 | **To agree** (a tab of Objectives) | `/performance/kpis?tab=agree` | The queue. Somebody sent you a target; you agree it or decline it with feedback. The tab shows how many wait on you.                                                                                                                 | People who lead somebody, and HR / Owner |
-| **Who appraises whom**             | `/performance/appraisers`     | Only appears if the company has switched multiple appraisers on. Opens on **All appraisal periods**: everybody's line manager by default. Choose a period to set the exceptions and how much each appraiser's overall rating weighs. | HR / Owner                               |
+| **Who appraises whom**             | `/performance/appraisers`     | Appears if the company has switched multiple appraisers on, **or** splits a section's score across tiers of appraiser (step 3b), which needs no switch. Opens on **All appraisal periods**: everybody's line manager by default. Choose a period to set the exceptions and how much each appraiser's overall rating weighs, or, for a period that uses tiers, who is in each tier for each person. | HR / Owner                               |
 
 A further item, **My work record** (`/performance/work-record`), sits beside these for a company that has
 Projects switched on, and for nobody else. It is open to everyone and shows only their own (step 33).
@@ -552,6 +552,21 @@ score._ The **Edit competencies** dialog has the same editor and no ring.
   section's own rating is given on the review form when a period asks it (step 6, _A section's overall rating
   on the form_) or recorded under **Record a level** (step 22). A server that sends no choice for a section
   draws no picker.
+- **Appraiser tiers** is one more row on a section that is asked of the manager. A section's score can be split
+  across three tiers of appraiser: the **Manager** (the person's recorded manager), the **Team lead** (the lead of a team
+  they belong to) and **Management** (their manager's manager). The button says **Not split**, which is how every
+  section starts (every appraiser counts by their own share, exactly as before), or the split in words (_Manager
+  30%, Team lead 30% and Management 40%_). It opens **Appraiser tiers for Core competency**: tick the tiers that
+  count, give each a share, and the total has to be exactly 100% (**Total**, with the sentence _The tiers add up to
+  90%. They have to make 100% exactly, so a score can be explained. Add 10%._ and **Split evenly**); **Save split** stays
+  shut until it is right. A tier left out does not count. **Remove split** takes the section back to counting by each
+  appraiser's share. A section that is not asked of the manager says _Not asked of the manager, so it has no tiers_,
+  and somebody without the permission to manage settings reads the split with _Changing it needs permission to
+  manage settings._ Nothing is drawn on a server that has no tiers. A tier with nobody in it, or nobody who has
+  answered yet, counts for nothing and its share is spread over the tiers that answered, in proportion to their own;
+  it is never counted as a 0. The people in one tier count equally. **The split a period starts with is copied onto it
+  and does not move afterwards**, so changing it here moves no period that has started. A rating recorded directly
+  on a subsection is one rating and is not split, and neither is the appraisers' overall rating.
 - **Managers only** is a switch on a section, a subsection or a single question. It means only people who lead
   others are asked, and only they see it. It is separate from who is asked, and it is the flag, never the
   name: a section called Leadership is managers only because it was made so, and a section that has been
@@ -1166,6 +1181,16 @@ and cannot be cleared where the section or subsection is managers only (_Its sec
 so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
 typed.
 
+**Start from a ready-made question** is a row above the wording box on a new question: **Challenges** and
+**Recommendations**. Pressing one puts its wording in the box (_What challenges came up in this period, and how
+were they handled?_, _What would you recommend for the next period?_) and sets **Answer type** to a written answer.
+It saves nothing and changes nothing else: the section, **Who answers** and the rest stay as they were, the cursor
+goes back to the wording box, and the question is added with **Add question** like any other. It is an ordinary
+written question afterwards, so it can be edited, moved and removed, and being a written answer it is read by
+people and never counts towards the score. The row is drawn only while the box is empty or still holds one of the
+two wordings, so it never replaces words somebody has written, and it is not drawn when an existing question is
+changed.
+
 **Counts towards the score** makes the answer a figure for its section. It is a switch for a rating, a yes or
 no, or a pick filed under a section, and it **starts on for a new question** (a saved question keeps what it has, and
 the questions that existed before it are off). A pick question that starts on needs a score for each choice, so
@@ -1188,6 +1213,13 @@ settings, and it never stops anything. **Edit**, move up or down (past the neigh
 screen) and remove work on a row without moving the wizard on. **Use the defaults and finish** skips the rest; **Finish** lands on the period. The
 progress bar carries on from the period's five questions. Once the period has started the screens are read
 only and say so in one line. The period page's Questions tab has the same wizard behind **Add questions**.
+
+A question that counts can carry **a split of its own**, which replaces its section's for that question only (step 3b).
+One line under it says which applies: _Appraiser tiers: Not split_, _Appraiser tiers: The section's split: Manager
+30%, Team lead 30% and Management 40%_ or _Appraiser tiers: Its own split: Manager 70% and Management 30%_, and
+**Change** (while the period is a draft) opens **Appraiser tiers for this question**, the same dialog as a
+section's, with **Use the section's split** to take it back. Once the period has started the line is read only.
+Nothing is drawn for a question that does not count, or on a server that has no tiers.
 
 #### 12. _Optional_ — add several objectives in one go
 
@@ -1309,6 +1341,25 @@ exited, tells them in the app, and the period can never be deleted again.
 > period** (_2 of 4_), so it is read before Start is pressed, and **Start period** stays shut while it stands.
 > The **Start the period?** question stays open with it in red under the words, and **Start it** can be pressed
 > again; closing the question drops it. Any other failure is the toast it always was.
+
+> 🧭 **Tiers are set up per person, and an empty spot is a warning.** For a company that splits a score across
+> tiers (step 3b), **Get ready** on the period page says in its **Who appraises whom** line how many people have a
+> tier with nobody in it and names the first few, ending _This never stops the period from starting._ The way to
+> the tiers is the **Who appraises whom** card on the period's **Settings** tab, with **Review who appraises whom**
+> (drawn while the period uses tiers, for a running period as well as a draft; the sidebar's own entry belongs to the
+> switch for several appraisers per person, so with that off it is the card that gets you there). It opens
+> `/performance/appraisers?period=…`, which shows the period's tiers whether or not several appraisers per
+> person is switched on: one row for each person with a column for each tier the period uses (**Manager**,
+> **Team lead**, **Management**), each cell naming who is in it, where they come from (_From the reporting line_, _From
+> their team_, _From the department head_, _Chosen_) and _· Sent_ once their review is in. A tier with nobody in it
+> says **Nobody** with a small mark that holds the reason in the server's words (for example that the manager has no
+> manager recorded, that the person is not in a team, or that the team has no lead). **Search by name** and **Only
+> people with an empty tier** narrow the table, and it shows fifty people at a time (**Show 50 more**). **Change**
+> opens **Tiers for Chidi Nwosu**: for each tier, **Reporting line** or **Choose people** (one to five, one person in
+> one tier only), then **Save tiers**, which sends only the tiers that changed. A refusal is the server's own sentence
+> and stays in the dialog with what was chosen; the main ones are a person already in another tier, somebody who has
+> left, and taking off an appraiser who has already sent their review. Starting the period is never refused over an
+> empty tier.
 
 > ⚠️ **Nothing here sends email.** People are told inside the app only. If your walkthrough audience
 > expects an email to arrive, say so before you press it.
@@ -1932,6 +1983,13 @@ a generous manager.
   copied here.
 - The forms and the score are two reads that can fail apart: a forms list that could not be read says so in
   its own card and leaves the score where it is, and is never drawn as _No form has been written_.
+- Where the period uses tiers and a figure in the score was combined across them, **How the tiers counted** says so
+  under the parts of the score, in the server's words: one entry for each section (or question with a split of its
+  own), for example _Core is split across Manager 30%, Team lead 30% and Management 40%. Team lead has not answered,
+  so its share is spread over Manager and Management, in proportion to their own._, and under it each tier's share,
+  what it counted for once a silent tier dropped out, and how many people in it answered (_Team lead 30% · nobody has
+  answered_). It is absent for a period that uses no tiers, and a tier nobody answered is a line that says so, never
+  a 0%.
 - **Appraisal history** at the top goes to the person across every period (step 33).
 
 #### 32c. List everyone in a table, search it, narrow it and save it
@@ -2122,7 +2180,7 @@ who reports to you.
 ### HR / Owner — runs the exercise
 
 Sees all seven items — the seventh, **Who appraises whom**, only if the company has switched multiple
-appraisers on. Holds the settings and the company-wide reads.
+appraisers on or splits a score across tiers of appraiser (step 3b). Holds the settings and the company-wide reads.
 
 1. Once: the scale, the weights, and the feature switch.
 2. Per period: create it, write the questions, decide who it covers, start it.
@@ -2237,7 +2295,7 @@ won't do, and step 3b and steps 11b, 17 and 22 on 30 November 2026, for the Sect
 only and departments, and the questions and headings that follow them; and steps 3, 4 and the review page on
 30 November 2026, for the parts under three appraisals and the score by section, and steps 3b, 32, 32b and
 32c and the manager's form on 2 December 2026, for the ring of how the score is split, the Appraisers tab, one person
-in one period, the people table, and the person's own answers beside the manager's). Every button label, field name and
+in one period, the people table, and the person's own answers beside the manager's, and steps 3b, 11b, 16 and 32b once more on 3 December 2026, for the appraiser tiers). Every button label, field name and
 message quoted here is the wording actually on screen — where the product says something in its own
 words, this document quotes it rather than paraphrasing, so the two cannot drift apart. If a label
 here does not match what you are looking at, trust the screen and flag the difference._

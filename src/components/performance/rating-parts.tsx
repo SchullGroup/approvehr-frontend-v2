@@ -9,6 +9,7 @@ import {
 } from "@/lib/api/performance";
 import { ScoreParts, partScoreWords } from "./score-parts";
 import { SectionScores } from "./section-scores";
+import { TierNotes } from "./tier-notes";
 
 /**
  * What the score is made of, on the record: the one list (`ScoreParts`) and, in
@@ -88,6 +89,9 @@ export function RatingParts({
       {/* A closer look at the parts above, display only: absent from a server
           that does not send sections, and it moves no part of the mark. */}
       <SectionScores sections={score.sections} />
+      {/* How the tiers of appraiser counted, where the period uses them: the server's sentences, drawn as
+          they came. Nothing where it sent none. */}
+      <TierNotes explanations={score.tiers?.explanations} />
     </>
   );
 }
