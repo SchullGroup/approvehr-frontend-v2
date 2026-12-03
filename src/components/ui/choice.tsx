@@ -245,8 +245,13 @@ export function RadioCard({
 
 /* -------------------------------------------------------------------------- */
 
-export type SwitchProps = ChoiceProps &
-  Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">;
+export type SwitchProps = Omit<ChoiceProps, "description"> & {
+  /**
+   * Plain text, or text with a line of its own under it (`CountsField` says why it is shut, then how
+   * to open it). Everything in it is read with the switch.
+   */
+  description?: React.ReactNode;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">;
 
 export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
   { label, description, className, disabled, ...props },

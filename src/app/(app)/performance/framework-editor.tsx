@@ -44,7 +44,9 @@ import {
 } from "@/lib/performance/section-audience";
 import { AddSectionDialog } from "@/components/performance/add-section-dialog";
 import { DepartmentScope } from "@/components/performance/department-scope";
+import { TierSplitRow } from "@/components/performance/tier-split-control";
 import { scoreShareWords } from "@/lib/performance/section-share";
+import { SectionShareChart } from "@/components/performance/section-share-chart";
 import { useDepartments } from "@/lib/store/departments";
 import {
   useFramework,
@@ -134,9 +136,16 @@ import { KindTag } from "./subsection-title";
  */
 export function FrameworkEditor({
   showSubsections,
+  showShare = false,
 }: {
   /** Whether the competencies under each section are listed. */
   showSubsections: boolean;
+  /**
+   * Draw how the score is split between the sections as a ring, at the end. On for
+   * the Sections tab, which is a page to read; off in the dialog, which is a place
+   * to edit and has no room for a chart.
+   */
+  showShare?: boolean;
 }) {
   const canManage = useCan("MANAGE_SETTINGS");
   const actions = useFrameworkActions();
@@ -750,6 +759,12 @@ export function FrameworkEditor({
                         known,
                         onSave: (ids) => setSectionDepartments(section, ids),
                       }}
+                      extra={
+                        <TierSplitRow
+                          sectionId={section.id}
+                          name={section.name}
+                        />
+                      }
                     />
                     {showSubsections &&
                       competencyBlock(subsectionsOf(section.id), section.id)}
@@ -778,6 +793,7 @@ export function FrameworkEditor({
                 </li>
               )}
             </ul>
+            {showShare && <SectionShareChart sections={sections} />}
           </>
         )}
       </div>
@@ -898,6 +914,7 @@ function AudienceRow({
   onManagersOnly,
   departments,
   band = false,
+  extra,
 }: {
   name: string;
   askedOf: ApiSection["askedOf"];
@@ -918,6 +935,8 @@ function AudienceRow({
   };
   /** On a tinted band across the foot of a section's header, with a line above it. */
   band?: boolean;
+  /** One more labelled row at the end of the grid: a section's appraiser tiers. Draws nothing until it has something to say. */
+  extra?: React.ReactNode;
 }) {
   const asked = audienceChoiceOf(askedOf);
   const scope = departmentScopeOf(departments.ids);
@@ -996,6 +1015,7 @@ function AudienceRow({
           />
         </SettingRow>
       )}
+      {extra}
     </div>
   );
 }
