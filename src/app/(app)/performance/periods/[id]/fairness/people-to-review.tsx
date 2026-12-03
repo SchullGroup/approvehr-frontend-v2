@@ -380,18 +380,17 @@ function Person({
 function Headline({ person }: { person: ApiReviewFlag }) {
   if (person.gapBp === null || person.expectedBp === null)
     return (
-      <p className="mt-6 text-h3 text-ink">
+      <p className="mt-5 text-h4 font-semibold text-ink">
         Marked {wholePct(person.markBp)}, with no evidence to compare it to
       </p>
     );
   return (
     <p
-      className="mt-6 text-h3 text-ink sm:text-h2"
+      className="mt-5 text-h4 font-semibold text-ink"
       title={`${exactPct(person.markBp)} given, ${exactPct(person.expectedBp)} from the evidence`}
     >
-      Marked{" "}
-      <span className="text-warning-text">{pointsWord(person.gapBp)}</span>{" "}
-      {person.gapBp < 0 ? "below" : "above"} the evidence
+      Marked {pointsWord(person.gapBp)} {person.gapBp < 0 ? "below" : "above"}{" "}
+      the evidence
     </p>
   );
 }

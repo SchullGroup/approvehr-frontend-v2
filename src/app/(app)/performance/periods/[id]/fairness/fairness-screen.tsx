@@ -135,9 +135,6 @@ export function FairnessScreen({
         >
           {data && (
             <>
-              {tab !== "people" && (
-                <Summary data={data} flaggedPeople={flagged} />
-              )}
               <Tabs
                 items={[
                   {
@@ -173,46 +170,6 @@ export function FairnessScreen({
         </LoadState>
       </PageBody>
     </>
-  );
-}
-
-/** Three figures to anchor the page before any of the detail. */
-function Summary({
-  data,
-  flaggedPeople,
-}: {
-  data: ApiFairness;
-  flaggedPeople: number;
-}) {
-  const groups = flagCount(data);
-  const managers = data.managers.managers.filter(
-    (m) => m.flags.length > 0,
-  ).length;
-  const total = groups + managers + flaggedPeople;
-  const parts = [
-    flaggedPeople > 0 &&
-      `${String(flaggedPeople)} ${flaggedPeople === 1 ? "person" : "people"}`,
-    groups > 0 && `${String(groups)} ${groups === 1 ? "group" : "groups"}`,
-    managers > 0 &&
-      `${String(managers)} ${managers === 1 ? "manager" : "managers"}`,
-  ].filter(Boolean);
-  return (
-    <StatGrid columns={3}>
-      <Stat label="People compared" value={String(data.compared)} />
-      <Stat
-        label="Company average"
-        value={data.averageBp === null ? "None yet" : pct(data.averageBp)}
-      />
-      <Stat
-        label="Need a look"
-        value={
-          <span className={total > 0 ? "text-warning-text" : undefined}>
-            {String(total)}
-          </span>
-        }
-        hint={parts.length ? parts.join(", ") : "Nothing flagged"}
-      />
-    </StatGrid>
   );
 }
 
