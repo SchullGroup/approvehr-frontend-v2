@@ -685,6 +685,14 @@ export type ApiCycle = {
   remindDaysBefore: number | null;
   /** Off by default. Lets a manager add their own questions, scoped to their team. */
   managersCanAddQuestions: boolean;
+  /**
+   * Whether the period lets the person and their manager add a comment beside an answer (a rating, a
+   * yes or no, or a pick). Off for every period that existed and for a new one until it is turned on, and
+   * fixed once the period starts. A comment is read by people and never counts towards a score.
+   * **Optional, and absent means the server did not say**, never off: a server that predates it sends none
+   * and then no control for it is drawn.
+   */
+  allowAnswerComments?: boolean;
   /** The manager's review also asks how far the person could go. On by default. */
   askPotential?: boolean;
   /**
@@ -936,6 +944,18 @@ export type ApiQuestion = {
    */
   countsTowardsScore?: boolean;
   /**
+   * This question's own say on comments with answers: `true` or `false` overrides the period's setting,
+   * `null` follows it. Only a rating, a yes or no, or a pick can take one. **Optional, and absent means the
+   * server did not say**, not "follows the period": no control for it is drawn.
+   */
+  allowComment?: boolean | null;
+  /**
+   * Whether an answer to this question can carry a comment, as the server works it out for the people who
+   * write the questions (its kind, who it is asked of, its own setting else the period's). The server
+   * decides; nothing here works the rule out. Absent means the server did not say.
+   */
+  commentsAllowed?: boolean;
+  /**
    * The live choices of a **counting** pick question, each with what picking it is worth, in the
    * order they are offered. `null` when it has none (a question that does not count keeps its
    * `options` as plain text). Optional: a server one deploy behind sends neither this nor the flag.
@@ -959,6 +979,22 @@ export type ApiQuestion = {
    * is rated. Optional, and absent means the server did not say, so nothing about rating is drawn.
    */
   ratedBy?: QuestionSides;
+  /**
+   * A second wording of the question, shown **only to the manager**: their form reads this where the
+   * employee and a colleague read `prompt`. `null` is one wording for everybody. Sent to the people
+   * who write the questions and never on a review's form, whose `prompt` is already the wording for
+   * that form. **Optional, and absent means the server did not say** (one deploy behind): not "has
+   * none", so no switch is drawn for it and a save that sent one says it was not kept.
+   */
+  managerPrompt?: string | null;
+  /**
+   * This question's own split across the tiers of appraiser, in basis points for each tier that counts, or
+   * `null` to use its section's. **Optional, and absent means the server does not have tiers**: not "uses its
+   * section's split", so no control is drawn for it. Set with `PUT /questions/:id/tier-split`.
+   */
+  tierSplit?: Partial<
+    Record<"MANAGER" | "TEAM_LEAD" | "MANAGEMENT", number>
+  > | null;
 };
 
 /** The three answers to "whose answer counts" and "who rates a written answer". */
@@ -1025,6 +1061,11 @@ export type ApiSelfAnswer = {
    * absent or blank one draws nothing.
    */
   textValue?: string | null;
+  /**
+   * The person's own comment beside that answer, from the review they **sent**. Optional: a server that
+   * predates comments sends none, and an absent or blank one draws nothing.
+   */
+  comment?: string | null;
   answeredAt: string | null;
 };
 
@@ -1047,6 +1088,11 @@ export type ApiAnswer = {
    */
   questionOptionId?: string | null;
   boolValue: boolean | null;
+  /**
+   * The comment beside this answer, or null. Read by whoever may read the answer and never scored. Optional:
+   * a server that predates comments sends none, and absent or blank draws nothing, never "No comment".
+   */
+  comment?: string | null;
   /**
    * The evidence attached to this answer, or null.
    *
@@ -1230,6 +1276,13 @@ export type ApiFormQuestion = {
    * exactly as it always was.
    */
   countsTowardsScore?: boolean;
+  /**
+   * Whether an answer to this question, **on this form**, can carry a comment: the kind, the form's
+   * audience (colleague feedback never can) and the question's own setting else the period's. The server
+   * decides. **Absent means the server did not say**, never "takes one": a comment box is drawn only where
+   * this is true.
+   */
+  commentsAllowed?: boolean;
   /**
    * The live choices of a **counting** pick-one question: ids and labels, **never their scores**.
    * What is picked is sent as the choice's id (`AnswerBody.choiceOptionId`) and read back by the label
@@ -1995,6 +2048,12 @@ export type ApiScoreRow = {
    * from an older API.
    */
   sections?: ApiSectionScores;
+  /**
+   * How this person's figures were combined across the tiers of appraiser, where the period uses tiers: one
+   * explanation for each section or question whose split was in force, in the server's words
+   * (`toTierExplanations` reads them). Absent from an older API and for a period that uses no tiers.
+   */
+  tiers?: { explanations?: unknown } | null;
   components: ApiComponentScore[];
   /**
    * The sections that read as none of the old parts, each by its own name (`ApiSectionPartScore`). Empty
@@ -3193,6 +3252,12 @@ export type CreateQuestionBody = {
    */
   countsTowardsScore?: boolean;
   /**
+   * Whether an answer can carry a comment: `true` or `false` overrides the period's setting, `null` (or
+   * absent) follows it. Only for a rating, a yes or no, or a pick, and fixed once the period starts; the
+   * API refuses the rest in its own sentence, shown as it comes.
+   */
+  allowComment?: boolean | null;
+  /**
    * The choices of a pick question that counts, each with a score: 2 to 10. It **replaces**
    * `options` (the server sets those to the labels in order), so a counting pick question sends this
    * and not `options`. An `id` keeps a choice's identity across saves.
@@ -3205,6 +3270,12 @@ export type CreateQuestionBody = {
   countsFor?: QuestionSides;
   /** Who rates a written answer: `NONE`, `MANAGER` or `BOTH`. Only a written question. */
   ratedBy?: QuestionSides;
+  /**
+   * A second wording shown only to the manager. Only on a question asked of the manager and of
+   * somebody else; the API refuses the rest in a sentence that names the question, shown as it
+   * comes. Sent only when one is typed. 5 to 300 characters, as `prompt`.
+   */
+  managerPrompt?: string;
 };
 
 /** One choice as it is sent: a score is a whole number of basis points, 0 to 10,000. */
@@ -3241,6 +3312,14 @@ export type UpdateQuestionBody = {
   countsFor?: QuestionSides;
   /** See `CreateQuestionBody.ratedBy`. Never sent once the period has started. */
   ratedBy?: QuestionSides;
+  /**
+   * A second wording shown only to the manager. A string sets or changes it, **`null` takes a saved
+   * one off**, and absent leaves it alone. The same lock as `prompt`: once somebody has answered the
+   * question, a change to it is refused.
+   */
+  managerPrompt?: string | null;
+  /** See `CreateQuestionBody.allowComment`. `null` takes an override off. Never sent once the period has started. */
+  allowComment?: boolean | null;
 };
 
 export type AnswerBody = {
@@ -3260,6 +3339,12 @@ export type AnswerBody = {
    */
   choiceOptionId?: string;
   boolValue?: boolean;
+  /**
+   * A comment beside the answer, at most `ANSWER_COMMENT_MAX_LENGTH` characters. **Absent leaves the saved
+   * comment alone; `null` clears it.** It travels with the answer it comments on, in the same request, and
+   * is never sent alone. Sent only where the question says `commentsAllowed`.
+   */
+  comment?: string | null;
   /**
    * For a `FILE` question. `readAsAttachment` in `lib/api/uploads.ts` produces
    * the shape — base64 in the body, the same way a document and a signature
@@ -3728,6 +3813,8 @@ export const performanceApi = {
     remindDaysBefore?: number;
     /** Off by default. Lets a manager add their own questions, scoped to their team. */
     managersCanAddQuestions?: boolean;
+    /** Off by default, and sent only when true. See `ApiCycle.allowAnswerComments`. */
+    allowAnswerComments?: boolean;
     /**
      * Whether the Owner and the HR manager are themselves appraised.
      *
@@ -3758,6 +3845,8 @@ export const performanceApi = {
       departmentIds?: string[];
       remindDaysBefore?: number | null;
       managersCanAddQuestions?: boolean;
+      /** Refused (409) once the period has started, in the API's own sentence. */
+      allowAnswerComments?: boolean;
       askPotential?: boolean;
       /**
        * The whole set, or `null` to go back to the weights in Settings. Refused

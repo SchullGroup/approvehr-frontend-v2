@@ -24,8 +24,11 @@ import {
   ReadAnswer,
   SelfAnswerLine,
   waitingForRating,
+  filled,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
+import { AnswerComment } from "@/components/performance/answer-comment";
+import { takesComment } from "@/lib/performance/answer-comments";
 import { shortDate } from "@/lib/today";
 import { COUNTS_LABEL } from "@/lib/performance/question-scoring";
 import { FormHeadings } from "@/components/performance/form-headings";
@@ -315,6 +318,14 @@ export function QuestionStep({
         onPick={onPick}
         onBusyChange={onBusyChange}
       />
+      {/* A comment beside the answer, only where the server says this question takes one on this form. */}
+      {takesComment(question) && (
+        <AnswerComment
+          value={held.comment ?? ""}
+          answered={filled(question, held)}
+          onChange={(comment) => onChange({ comment })}
+        />
+      )}
       {savedStays && (
         <p className="text-meta text-muted">
           Your saved answer stands until you write a new one.
@@ -370,7 +381,10 @@ export function QuestionStep({
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <SelfAnswerLine words={own} />
+          <SelfAnswerLine
+            words={own}
+            comment={question.selfAnswer?.comment ?? null}
+          />
           {controls}
         </div>
       )}
