@@ -137,17 +137,9 @@ export function FairnessScreen({
             <>
               <Tabs
                 items={[
-                  {
-                    id: "groups",
-                    label: "Groups",
-                    count: flagCount(data) || undefined,
-                  },
+                  { id: "groups", label: "Groups" },
                   { id: "managers", label: "Managers" },
-                  {
-                    id: "people",
-                    label: "People to review",
-                    count: flagged || undefined,
-                  },
+                  { id: "people", label: "People to review" },
                 ]}
                 value={tab}
                 onChange={(id) => setTab(id as Tab)}
@@ -171,10 +163,6 @@ export function FairnessScreen({
       </PageBody>
     </>
   );
-}
-
-function flagCount(data: ApiFairness) {
-  return data.dimensions.reduce((n, d) => n + d.flags.length, 0);
 }
 
 /**
