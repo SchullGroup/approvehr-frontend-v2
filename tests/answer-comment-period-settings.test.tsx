@@ -61,6 +61,7 @@ const mount = (over: Partial<ApiCycle>, draft: boolean) =>
         onChanged={vi.fn()}
         advanced={null as never}
         onOpenAdvanced={vi.fn()}
+        tiers={null}
       />
     </ToastProvider>,
   );
