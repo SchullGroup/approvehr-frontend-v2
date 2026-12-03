@@ -15540,7 +15540,7 @@ branch, never the development database or the QA site.
   company's limit reached and said without offering a send, forwarded, and read by the manager in the right order. The
   company's limit changed to 3 and back to 2 in Settings. At 375px: no sideways scroll, no text under 14px, the note and
   comment boxes at 16px, the dialogs inside the screen. Pictures: `out/sendback-walk-2026-12-02/shots/` (not committed).
-- **The walk found nine things, all fixed**: Make it final offered under an open round; the manager's steps in the wrong
+- **The walk, and reading what it showed, found nine things, all fixed**: Make it final offered under an open round; the manager's steps in the wrong
   order and HR's note below the response it is about; a "Waiting for" step missing for HR; the request row on Overview
   reading "H2 2026 Appraisal appraisal" (and a test that asserted it); a file name broken into three-letter lines on a
   phone; the limit's label wrapping and its box a field wide; "They wrote no comment" where HR knows the name; the
