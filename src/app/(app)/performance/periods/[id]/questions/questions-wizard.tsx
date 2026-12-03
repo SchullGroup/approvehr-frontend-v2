@@ -27,6 +27,10 @@ import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
+import {
+  CountsForField,
+  RatedByField,
+} from "@/components/performance/question-sides-fields";
 import { CommentsField } from "@/components/performance/question-comments-field";
 import {
   commentChoiceBody,
@@ -41,6 +45,7 @@ import type {
   ApiCompetency,
   ApiQuestion,
   ApiSection,
+  QuestionSides,
   CreateQuestionBody,
   UpdateQuestionBody,
 } from "@/lib/api/performance";
@@ -76,9 +81,21 @@ import {
   blankChoiceRows,
   choiceRowProblems,
   choiceRowsOf,
+  COUNTS_CHOOSE_ANSWER,
   countsOffer,
   scoringPatch,
 } from "@/lib/performance/question-scoring";
+import {
+  countsAtAll,
+  countsForOf,
+  countsForOffer,
+  ratedByOf,
+  ratedByOffer,
+  ratedByWithin,
+  sidesKnown,
+  sidesPatch,
+  sidesWords,
+} from "@/lib/performance/question-sides";
 import {
   GENERAL_PAGE,
   createQuestionBody,
@@ -175,6 +192,10 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
 
   const [step, setStep] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
+  /* The answer type of the last question added, so the next one starts on it. Every new question used to
+     start on a written answer, which cannot count, so after a rating the next form opened with a shut
+     switch. Held here and not in a page, which is made again for each section. */
+  const [lastAnswer, setLastAnswer] = useState<Answer>("TEXT");
 
   const pages = pagesOf(sections);
   const total = BEFORE + pages.length + 1;
@@ -235,6 +256,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
             editable={editable}
             questions={onPage(page)}
             all={questions}
+            sides={sidesKnown(questions, period)}
             nothingCounts={
               /* Only once the section has a question: an empty page is somebody about to write one, and a
                  warning there says nothing they do not already know. */
@@ -243,6 +265,8 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
                 : undefined
             }
             cycleId={cycleId}
+            lastAnswer={lastAnswer}
+            onAnswerAdded={setLastAnswer}
             sections={sections}
             competencies={competencies.filter(
               (one) => !one.archived && one.active,
@@ -296,6 +320,7 @@ function PageStep({
   editable,
   questions,
   all,
+  sides,
   nothingCounts,
   cycleId,
   sections,
@@ -304,6 +329,8 @@ function PageStep({
   hasDepartments,
   known,
   periodSays,
+  lastAnswer,
+  onAnswerAdded,
   reload,
   onError,
   onMoved,
@@ -313,6 +340,8 @@ function PageStep({
   editable: boolean;
   questions: ApiQuestion[];
   all: ApiQuestion[];
+  /** The server speaks of whose answer counts and who rates a written answer: see `sidesKnown`. */
+  sides: boolean;
   /** The server's sentences for this section having a weight and nothing counting towards it. */
   nothingCounts: readonly string[] | undefined;
   cycleId: string;
@@ -323,6 +352,9 @@ function PageStep({
   known: readonly DepartmentChoice[] | null;
   /** The period's comment setting as the server says it, or undefined when it does not. */
   periodSays: boolean | undefined;
+  /** The answer type of the last question added: what a new one starts on. */
+  lastAnswer: Answer;
+  onAnswerAdded: (answer: Answer) => void;
   reload: () => void;
   onError: (message: string | null) => void;
   onMoved: (pageKey: string) => void;
@@ -368,9 +400,14 @@ function PageStep({
     showSubsections,
     hasDepartments,
     known,
+    /* Whether the server speaks of whose answer counts and who rates a written answer: an older one does
+       not, and then neither control is drawn. */
+    sides,
     /* Whether this server keeps a second wording at all: read from the questions it sent. */
     keepsWording: keepsWording(all),
     periodSays,
+    /* A new question starts on the type of the last one added; a saved one keeps its own. */
+    defaultAnswer: lastAnswer,
   };
 
   return (
@@ -410,6 +447,7 @@ function PageStep({
                     question.required ? "Must be answered" : "Optional",
                     question.managersOnly === true ? "Managers only" : null,
                     question.countsTowardsScore === true ? COUNTS_LABEL : null,
+                    ...sidesWords(question),
                     commentsTag(question, periodSays),
                     askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
@@ -521,6 +559,14 @@ function PageStep({
                 counts: value.counts,
                 rows: editing.kind === "CHOICE" ? value.choices : null,
               }),
+              /* Whose answer counts, and who rates a written answer: only what moved. */
+              ...sidesPatch({
+                initial: editing,
+                who: value.who,
+                countsFor: value.countsFor,
+                ratedBy: value.ratedBy,
+                kind: editing.kind,
+              }),
               /* Only a change to its own say on comments. */
               ...(value.comments !== commentChoiceOf(editing)
                 ? { allowComment: commentChoiceBody(value.comments) }
@@ -556,6 +602,8 @@ function PageStep({
                 departmentIds: value.departmentIds,
                 counts: value.counts,
                 choices: value.choices,
+                countsFor: value.countsFor,
+                ratedBy: value.ratedBy,
                 comments: value.comments,
               }),
               /* A second wording for the manager, only when one is typed. */
@@ -566,6 +614,8 @@ function PageStep({
               }),
             };
             const reply = await mutations.addQuestion(cycleId, body);
+            /* Only once the server has taken it: a question that was refused or cancelled changes nothing. */
+            onAnswerAdded(value.answer);
             setAdding(false);
             reload();
             if (wordingNotKept(body, reply)) onError(MANAGER_WORDING_NOT_SAVED);
@@ -604,6 +654,10 @@ type FormValue = {
   counts: boolean;
   /** The choices of a pick question, with a score beside each where it counts. */
   choices: ChoiceDraft[];
+  /** Whose answer counts, for a question asked of both: `BOTH`, `MANAGER` or `NONE`. Follows `counts`. */
+  countsFor: QuestionSides;
+  /** Who rates a written answer. Already `NONE` where it cannot be: see `ratedByOffer`. */
+  ratedBy: QuestionSides;
   /** A second wording for the manager is in use. Already false where it is not offered. */
   managerWording: boolean;
   /** The manager's wording as typed, kept while the switch is off so flipping it back loses nothing. */
@@ -620,8 +674,10 @@ function QuestionForm({
   showSubsections,
   hasDepartments,
   known,
+  sides,
   keepsWording: serverKeepsWording,
   periodSays,
+  defaultAnswer,
   initial,
   submitLabel,
   onCancel,
@@ -634,10 +690,14 @@ function QuestionForm({
   showSubsections: boolean;
   hasDepartments: boolean;
   known: readonly DepartmentChoice[] | null;
+  /** The server speaks of whose answer counts and who rates a written answer. */
+  sides: boolean;
   /** The server has a place to keep a second wording: see `keepsWording`. */
   keepsWording: boolean;
   /** The period's comment setting as the server says it, or undefined when it does not. */
   periodSays: boolean | undefined;
+  /** The answer type a new question starts on. A saved question ignores it. */
+  defaultAnswer: Answer;
   initial?: ApiQuestion;
   submitLabel: string;
   onCancel: () => void;
@@ -645,7 +705,7 @@ function QuestionForm({
 }) {
   const [value, setValue] = useState<FormValue>({
     prompt: initial?.prompt ?? "",
-    answer: initial ? answerOf(initial.kind) : "TEXT",
+    answer: initial ? answerOf(initial.kind) : defaultAnswer,
     who: initial
       ? whoOf(initial.askedOf)
       : defaultWhoFor(whoChoicesFor(page.section, null)),
@@ -658,6 +718,8 @@ function QuestionForm({
        effect where the switch is offered: a general question, or one answered in words, never counts. */
     counts: initial ? initial.countsTowardsScore === true : true,
     choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
+    countsFor: initial ? countsForOf(initial) : "BOTH",
+    ratedBy: initial ? ratedByOf(initial) : "NONE",
     managerWording: savedManagerWording(initial) !== null,
     managerPrompt: savedManagerWording(initial) ?? "",
     comments: initial ? commentChoiceOf(initial) : "follow",
@@ -712,6 +774,28 @@ function QuestionForm({
     started: false,
   });
   const counting = offer.state === "offered" && value.counts;
+  /* Whose answer counts, for a question asked of both, as three choices; and who rates a written answer. */
+  const sidesOffer = countsForOffer({
+    switchState: offer.state,
+    who,
+    started: false,
+    known: sides,
+  });
+  const threeWay = sidesOffer.state === "offered" ? sidesOffer : null;
+  const ratedOffer = ratedByOffer({
+    written: kind === "TEXT",
+    filedUnderSection: value.sectionKey !== GENERAL_PAGE,
+    who,
+    started: false,
+    known: sides,
+  });
+  const ratedBy = ratedByWithin(value.ratedBy, ratedOffer);
+  /* "Manager only" only means something while the question is asked of both. */
+  const countsFor: QuestionSides = !counting
+    ? "NONE"
+    : who === "BOTH"
+      ? value.countsFor
+      : "BOTH";
   const choiceProblems = isPick
     ? choiceRowProblems(value.choices, counting)
     : [];
@@ -742,6 +826,8 @@ function QuestionForm({
         who,
         managersOnly,
         counts: counting,
+        countsFor,
+        ratedBy,
         competencyId: subsection ? subsection.id : "",
         managerWording: useWording,
       });
@@ -847,13 +933,33 @@ function QuestionForm({
           </Select>
         </Field>
       )}
-      {offer.state !== "hidden" && (
-        <CountsField
-          offer={offer}
-          checked={counting}
-          onChange={(next) => setValue({ ...value, counts: next })}
-        />
-      )}
+      {/* A written answer that somebody can rate has no switch of its own to show: its reason would say
+          the words have no score, which is true and not the point beside "Rated by". */}
+      {offer.state !== "hidden" &&
+        !(kind === "TEXT" && ratedOffer.state !== "hidden") &&
+        (threeWay ? (
+          <CountsForField
+            offer={threeWay}
+            value={countsFor}
+            onChange={(next) =>
+              setValue({ ...value, counts: countsAtAll(next), countsFor: next })
+            }
+          />
+        ) : (
+          <CountsField
+            offer={offer}
+            checked={counting}
+            /* Only a new question can still change its answer type, which is the way out of a shut switch. */
+            {...(initial ? {} : { wayOut: COUNTS_CHOOSE_ANSWER })}
+            onChange={(next) =>
+              setValue({
+                ...value,
+                counts: next,
+                countsFor: next ? "BOTH" : "NONE",
+              })
+            }
+          />
+        ))}
       {isPick && (
         <QuestionChoices
           rows={value.choices}
@@ -885,6 +991,13 @@ function QuestionForm({
           problem={wordingProblem}
           onEnter={() => void submit()}
           disabled={saving}
+        />
+      )}
+      {ratedOffer.state !== "hidden" && (
+        <RatedByField
+          offer={ratedOffer}
+          value={ratedBy}
+          onChange={(next) => setValue({ ...value, ratedBy: next })}
         />
       )}
       {departmentScope !== null && (

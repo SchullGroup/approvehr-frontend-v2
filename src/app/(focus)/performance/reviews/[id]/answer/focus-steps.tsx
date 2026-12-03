@@ -23,6 +23,7 @@ import {
   PeriodFraming,
   ReadAnswer,
   SelfAnswerLine,
+  waitingForRating,
   filled,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
@@ -127,6 +128,24 @@ export function SendClosed({ reason }: { reason: string }) {
   );
 }
 
+/**
+ * HR sent this form back, said at the top of it and again where Send would be: one plain line, the API's
+ * sentence and then what HR wrote, as written. It is the reason the form is open again, and the
+ * notification that brought the person here deliberately does not carry it.
+ */
+export function RevisionNote({
+  request,
+}: {
+  request: NonNullable<ApiReviewDetail["revisionRequest"]>;
+}) {
+  return (
+    <p className="text-body-sm text-muted">
+      <span className="font-medium text-ink">{request.sentence}</span>{" "}
+      <span className="whitespace-pre-line text-body">{request.reason}</span>
+    </p>
+  );
+}
+
 /** A plain link in the middle of a page: the extra actions are links, never buttons. */
 const LINK =
   "cursor-pointer font-medium text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent";
@@ -187,6 +206,9 @@ export function IntroStep({
         <p>{facts}</p>
         {review.anonymous && (
           <p>This is anonymous. Nobody is told who wrote it.</p>
+        )}
+        {review.revisionRequest && (
+          <RevisionNote request={review.revisionRequest} />
         )}
         {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
         {/* Whose answer counts, in the server's own sentence: one appraiser, several with their
@@ -357,7 +379,7 @@ export function QuestionStep({
           )}
           {/* Said plainly, never what a choice is worth: the form is shown what counts, and a
               person answering decides which description fits, not which figure they want. */}
-          {question.countsTowardsScore === true && (
+          {(question.countsHere ?? question.countsTowardsScore) === true && (
             <Badge size="sm" className="font-normal">
               {COUNTS_LABEL}
             </Badge>
@@ -587,6 +609,9 @@ export function CheckStep({
   const markMissing = withMark && markRequired && !mark;
   return (
     <Frame headingId={HEADING} title="Preview">
+      {review.revisionRequest && (
+        <RevisionNote request={review.revisionRequest} />
+      )}
       {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
 
       <ul className="flex flex-col gap-2">
@@ -627,7 +652,12 @@ export function CheckStep({
                   {pinsFor && <PinsRead pins={pinsFor(question.id)} linkless />}
                   {missing && (
                     <span className="mt-1.5 block">
-                      <Badge size="sm">Needed</Badge>
+                      <Badge size="sm">
+                        {/* Words are in and the rating beside them is what is left. */}
+                        {waitingForRating(question, onRecord(question))
+                          ? "Needs a rating"
+                          : "Needed"}
+                      </Badge>
                     </span>
                   )}
                 </button>

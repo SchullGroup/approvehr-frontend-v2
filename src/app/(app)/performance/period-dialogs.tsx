@@ -22,6 +22,10 @@ import {
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
 import {
+  CountsForField,
+  RatedByField,
+} from "@/components/performance/question-sides-fields";
+import {
   ManagerWordingField,
   ManagerWordingLine,
 } from "@/components/performance/manager-wording-field";
@@ -46,8 +50,21 @@ import {
   sameRows,
   scoringPatch,
 } from "@/lib/performance/question-scoring";
+import {
+  countsAtAll,
+  countsForOf,
+  countsForOffer,
+  ratedByOf,
+  ratedByOffer,
+  ratedByWithin,
+  sidesKnown,
+  sidesPatch,
+  sidesWords,
+} from "@/lib/performance/question-sides";
+import type { Who } from "@/lib/performance/question-groups";
 import type {
   ApiQuestion,
+  QuestionSides,
   ReviewAudience,
   ReviewQuestionKind,
   UpdateQuestionBody,
@@ -276,6 +293,9 @@ export function QuestionsDialog({
   const [allowCustom, setAllowCustom] = useState(false);
   /* The answer counts towards the score, as the box says; what is sent follows `counting`. */
   const [counts, setCounts] = useState(false);
+  /* Whose answer counts, for a question asked of both, and who rates a written answer. */
+  const [countsForValue, setCountsForValue] = useState<QuestionSides>("BOTH");
+  const [ratedByValue, setRatedByValue] = useState<QuestionSides>("NONE");
   /* The manager's own wording of the question, and whether it is in use. */
   const [managerWording, setManagerWording] = useState(false);
   const [managerPrompt, setManagerPrompt] = useState("");
@@ -323,6 +343,8 @@ export function QuestionsDialog({
     setRows(choiceRowsOf(question));
     setAllowCustom(question.allowCustom);
     setCounts(question.countsTowardsScore === true);
+    setCountsForValue(countsForOf(question));
+    setRatedByValue(ratedByOf(question));
     setManagerWording(savedManagerWording(question) !== null);
     setManagerPrompt(savedManagerWording(question) ?? "");
     setWordingTried(false);
@@ -342,6 +364,8 @@ export function QuestionsDialog({
     setRows(blankChoiceRows());
     setAllowCustom(false);
     setCounts(false);
+    setCountsForValue("BOTH");
+    setRatedByValue("NONE");
     setComments("follow");
     setTried(false);
     clearErrors();
@@ -375,6 +399,38 @@ export function QuestionsDialog({
     offer.state === "locked"
       ? editing?.countsTowardsScore === true
       : offer.state === "offered" && counts;
+  /* Who the question is put to, as the two choices below read it: both, the manager, or the employee. */
+  const askedWho: Who = (() => {
+    const self = !narrowed || audiences.includes("SELF");
+    const manager = !narrowed || audiences.includes("MANAGER");
+    return self && manager ? "BOTH" : manager ? "MANAGER" : "EMPLOYEE";
+  })();
+  const sidesOffer = countsForOffer({
+    switchState: offer.state,
+    who: askedWho,
+    started,
+    known: editing ? sidesKnown([editing]) : false,
+  });
+  const threeWay = sidesOffer.state === "switch" ? null : sidesOffer;
+  const ratedOffer = ratedByOffer({
+    written: kind === "TEXT",
+    filedUnderSection: typeof editing?.sectionId === "string",
+    who: askedWho,
+    started,
+    known: editing ? sidesKnown([editing]) : false,
+  });
+  /* Shut, a choice shows what is saved. */
+  const ratedBy =
+    ratedOffer.state === "locked" && editing
+      ? ratedByOf(editing)
+      : ratedByWithin(ratedByValue, ratedOffer);
+  const countsFor: QuestionSides = !counting
+    ? "NONE"
+    : askedWho === "BOTH"
+      ? threeWay?.state === "locked" && editing
+        ? countsForOf(editing)
+        : countsForValue
+      : "BOTH";
   const choiceProblems: ChoiceProblem[] =
     kind === "CHOICE" ? choiceRowProblems(rows, counting) : [];
   /* Whether its own say on comments is drawn, and whether it can still change. */
@@ -455,6 +511,17 @@ export function QuestionsDialog({
         ...(patch.countsTowardsScore !== undefined
           ? { countsTowardsScore: patch.countsTowardsScore }
           : {}),
+        /* Whose answer counts and who rates a written answer: only what moved, and nothing once the
+           period has started. */
+        ...(started
+          ? {}
+          : sidesPatch({
+              initial: editing,
+              who: askedWho,
+              countsFor,
+              ratedBy,
+              kind,
+            })),
         ...(commentsMoved ? { allowComment: commentChoiceBody(comments) } : {}),
         ...(kind === "CHOICE"
           ? counting
@@ -593,12 +660,37 @@ export function QuestionsDialog({
           />
         )}
 
-        {offer.state !== "hidden" && (
-          <CountsField
-            offer={offer}
-            checked={counting}
+        {/* A written answer somebody can rate has no switch of its own to show: its reason would say the
+            words have no score, which is true and not the point beside "Rated by". */}
+        {offer.state !== "hidden" &&
+          !(kind === "TEXT" && ratedOffer.state !== "hidden") &&
+          (threeWay ? (
+            <CountsForField
+              offer={threeWay}
+              value={countsFor}
+              disabled={saving}
+              onChange={(next) => {
+                setCountsForValue(next);
+                setCounts(countsAtAll(next));
+              }}
+            />
+          ) : (
+            <CountsField
+              offer={offer}
+              checked={counting}
+              disabled={saving}
+              onChange={(next) => {
+                setCounts(next);
+                setCountsForValue(next ? "BOTH" : "NONE");
+              }}
+            />
+          ))}
+        {ratedOffer.state !== "hidden" && (
+          <RatedByField
+            offer={ratedOffer}
+            value={ratedBy}
             disabled={saving}
-            onChange={setCounts}
+            onChange={setRatedByValue}
           />
         )}
         {audienceProblem && (
@@ -689,6 +781,8 @@ export function QuestionsDialog({
         inAudienceOrder(editing.askedOf),
       ) ||
       counting !== (editing.countsTowardsScore === true) ||
+      (threeWay?.state === "offered" && countsFor !== countsForOf(editing)) ||
+      (ratedOffer.state === "offered" && ratedBy !== ratedByOf(editing)) ||
       commentsMoved ||
       (kind === "CHOICE" &&
         ((!counting && allowCustom !== editing.allowCustom) ||
@@ -834,6 +928,9 @@ function QuestionSummary({
       <span className="mt-0.5 block text-meta text-muted">
         {whoIsAsked(question.askedOf)}
         {question.countsTowardsScore === true ? ` · ${COUNTS_LABEL}` : ""}
+        {sidesWords(question)
+          .map((words) => ` · ${words}`)
+          .join("")}
         {/* Only an override that differs from the period: a list that says the same on every row is noise. */}
         {commentsTag(question, periodSays)
           ? ` · ${commentsTag(question, periodSays)}`

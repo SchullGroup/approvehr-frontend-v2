@@ -15853,3 +15853,310 @@ hundred questions; and the whole web suite in one run (`vitest` is not in CI, so
   none is drawn.
 - **Phases A, B, D and E** are not touched: the send-back to the employee, comments with answers, a rating on a typed answer and
   tiers.
+
+---
+
+# HR can send a manager's appraisal to the employee, and it comes back to HR
+
+Phase A of the 2 December 2026 review-form work (the agreed spec is section 15.1 of the Performance PRD),
+web half. The backend is `approvehr-backend` branch `feat/send-to-employee-20261202`, whose note is
+`docs/backend/send-to-employee-handover.md`: **merge it first.** Against a server that predates it every new field
+is absent, `GET /reviews/:id/rounds` answers 404, and the web draws none of it: no **Send to employee** button, no
+**Sent to employee** or **From HR** tab, no row on Overview and no box in Settings.
+
+A round is one trip to the person a manager's appraisal is about. HR opens a manager's review that has been sent and
+is not final, presses **Send to employee** and writes a note. The person answers with a comment and up to two files.
+It comes back to **HR**, not to the manager. HR then forwards it to the manager (the review opens again, unsent), sends
+it to the person again (until the company's limit) or closes it. **It is beside the old Send back, not instead of it**:
+the lead asked for "replace" and it is not confirmed, so the old route and its menu item are untouched.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| `/performance/reviews/{id}`, header (`rounds-panel.tsx`, `SendToEmployeeButton`) | **Send to employee**, drawn only where the server says HR may (`rounds.can.send === true`). A dialog: **Your note to {name}** (10 to 1,000 characters, counted), **Show {name} the manager's rating** and **Hold the score while it is with {name}**, both off, then **Send to {name}**. The rating choice is not offered when the review carries none. |
+| The same page, tab **Sent to employee** (HR) or **From HR** (the manager who wrote it) | A card for each round: its number and reference, who sent it and when, HR's note, whether the rating was shown, the server's hold sentence, the person's response and files, and what HR decided. On the open round, **Forward to the manager**, **Send to {name} again** and **Close this request**, each only where the server says so, each a dialog that stays open on a refusal. A step above the tabs says **{name} has responded** to HR and **HR returned this review to you** to the manager. |
+| `/performance/review-rounds/{id}` (`round-screen.tsx`) | The person's page: **From HR** (the note, and the manager's rating in the company's words only if HR chose to show it), then **Your response**: a comment (4,000, counted), **Attach a file** (two at most, uploaded when attached), **Send your response**, a confirmation. After it, the response is read back, read only, with **It cannot be changed.** HR and the manager who open this address are sent to the appraisal. |
+| Overview, **Waiting on you** (`now.tsx`) | One row for each request: **HR asked you about your appraisal**, with the period, its reference and day in the line under it, **Respond**. It counts in what is waiting, and **Nothing needs you** is not said while the requests have not answered. |
+| Settings, Appraisal scoring, Records (`review-rounds-card.tsx`) | **Times HR can send an appraisal to the employee**: a whole number from 1 to 5, two for a company that has chosen nothing, **Save** only when there is something valid to save. |
+| `lib/api/review-rounds.ts`, `lib/store/review-rounds.ts` | The wire (normalisers that pick fields by name), the limits and the words, and the hooks. `reviewRoundLimit` joins the features store as `number | null`. |
+
+## Decisions not to undo
+
+1. **The server decides what may be done, and the screen draws exactly that.** HR's buttons come from `rounds.can`, the
+   person's from `detail.can`, and neither is worked out here. `can` is about the review's current open round, so a card
+   offers buttons only on the round `openRoundId` names. A server that sends no `can` offers nothing.
+2. **Every sentence about a rule is the server's.** `sendBlockedBy` is drawn only when Send again is closed and the
+   person has answered, and nowhere else; a refusal is shown under what was typed, in the server's words, with the dialog
+   still open. The web writes only the names of controls and what pressing one does. The two limits of a note are
+   mirrored from the API (`ROUND_NOTE_MIN`, `ROUND_NOTE_MAX`) because a counter needs them before a request; the comment's
+   limit is read from the round (`limits.commentMax`) and falls back to the constant only where the server sent none.
+3. **A length is counted and never cut.** A note or comment over its limit shows the server's sentence and keeps the
+   words, and the button is shut; a `maxLength` would drop a paste without a word.
+4. **Each dialog is a new form every time it opens** (`useOpenSession`), and none can be closed while its request is out,
+   so an answer is never lost behind a dialog that has gone and a note written about one person is never on the form for
+   another. HR chooses the two switches each time: both start off on a second send too.
+5. **A file is a draft the person alone sees until they send it, and an open is a click.** It is uploaded when attached
+   (so the server holds it before the response goes), refused in the server's own words if it is not a PDF, a JPEG, a PNG
+   or a Word document, and fetched only from a click handler, because the server writes an audit entry before it serves
+   the bytes and serves nothing if it cannot. A file's name is drawn in the file list and nowhere else: no toast, no
+   message, no title.
+6. **Absent is not none, and none is not zero.** `toRound` reads each field by name and leaves an absent one absent: the
+   rating the person was shown is `null` (never 0), `holdScore` and `holdSentence` are `null` for a reader the server did
+   not send them to, `can` is `null` for everybody but HR, and a list of waiting requests that cannot be read is `null`
+   (never an empty list standing in for it). Overview does not say **Nothing needs you** while that read is out.
+7. **The person reads only HR's note and, if HR chose, the manager's rating.** Not the manager's answers or closing
+   note, not whether the score is held, not what HR does next. The manager reads only what HR forwarded, and the response
+   and files only if HR chose to show them. HR's note to the person is never drawn to the manager.
+8. **`reviewRoundLimit` is three-state in the store** (a number, or `null` for a server that has not said, which is not
+   two), and the card says which of loading, could not be read, server behind and no server it is, and offers a box for
+   none of them. There is no "none chosen": a limit of one is how a company says once.
+9. **No demo mode, and a production build could not have one.** A round is HR's note about a named person, that person's
+   own words and files that are evidence in a dispute about a rating, all kept on the server. Every hook asks the API,
+   every write refuses without one in the sentence `DEMO_ROUND_HEADING` and `DEMO_ROUND_REASON` say, and reads go through
+   `useFetched` so nothing outlives the screen that showed it.
+10. **There is no Make it final under an open round, for HR.** The server refuses it, so for a reader who knows
+    there is a round (`rounds.reader === "HR"` with an `openRoundId`) the button is not drawn: **Waiting for {name}** stands
+    in its place while the person has the request, **{name} has responded** once they have answered. HR also waits for the
+    rounds to be read before the button is drawn, so it is not drawn and then taken away. **The manager who wrote the
+    review does not wait and is not told**: the button stays on their page, and the server's refusal says only
+    "This rating cannot be made final right now. Ask HR.", with no round, no person and no reference. A refusal that said
+    "it is with {name} for a response" would tell the manager what HR has chosen not to yet.
+11. **The manager reads HR's note first.** On their own unsent review, **HR returned this review to you** comes before
+    **Not sent yet**, and the card in **From HR** puts HR's note to them above the response it is about. The step is
+    drawn only while the review is unsent: once they have sent it again, HR's note is history and the tab is its record.
+12. **A sentence never offers what is not on offer.** Back with HR at the company's limit, the server's sentence is
+    "Forward it to the manager or close it", not "send it to {name} again", and the web draws it beside the closed
+    button. A period's own name is never followed by a word it already ends in: the Overview row is **HR asked you about
+    your appraisal**, with the period in the line under it (the same defect as "Study leave leave").
+13. **The hold is shown where it is explained.** HR reads the server's hold sentence on the round. The period's Scores tab
+    and the people table read the review as not yet sent, because the register does, and carry no sentence of their own:
+    `held` on a register row is typed by the server and is not drawn by the web (below).
+
+## Found, and not changed
+
+- **The register's `held` sentence is not drawn.** The API sends it on every row of a held score, and the web reads it
+  on the round only. A person looking at the Scores tab sees the review as not yet sent without the reason beside it. It
+  needs a place on the people table, the person's page and the appraisers tab, and is its own change.
+- **First focus in a dialog is on its Close button, not on its first field.** `use-focus-trap` does it for every `Modal`;
+  one Tab reaches the note. Shared, found before, not changed here.
+- **There is no reminder when a person does not answer, and no due date on a round.** HR can see it is open and close it.
+  The backend note says the same.
+
+## Verified
+
+Run, and what it showed. Everything below was against a scratch Postgres and a scratch API built from the backend
+branch, never the development database or the QA site.
+
+- **A browser walk**, with real sign-ins as the HR manager, the administrator, a line manager, three employees (two of
+  whom lead nobody) and, at 375px with a touch pointer, HR and an employee. Desktop and phone: HR sends with the rating
+  shown and the score not held; the person reads it, is refused a text file in the server's words, attaches a PDF and
+  sends; HR reads the response, downloads the file (the bytes are the PDF), forwards it with the response shown; the
+  manager reads HR's note and the response and downloads the file; a colleague who leads nobody gets the record's own
+  "not here". A second loop: the score held (the register read the review as not yet sent, `held` carried the server's
+  sentence, the manager's rating was an absence and not a zero, and the line manager reading the same person saw the
+  score as it was and no `held`), sent again with the hold off (the score back as it was), a file alone as an answer, the
+  company's limit reached and said without offering a send, forwarded, and read by the manager in the right order. The
+  company's limit changed to 3 and back to 2 in Settings. At 375px: no sideways scroll, no text under 14px, the note and
+  comment boxes at 16px, the dialogs inside the screen. Pictures: `out/sendback-walk-2026-12-02/shots/` (not committed).
+- **The walk, and reading what it showed, found nine things, all fixed**: Make it final offered under an open round; the manager's steps in the wrong
+  order and HR's note below the response it is about; a "Waiting for" step missing for HR; the request row on Overview
+  reading "H2 2026 Appraisal appraisal" (and a test that asserted it); a file name broken into three-letter lines on a
+  phone; the limit's label wrapping and its box a field wide; "They wrote no comment" where HR knows the name; the
+  at-limit sentence offering a send it refused; and the finalise refusal telling the manager about the round.
+- **`npm run check` exit 0 once**, at `06bcdb7b`, with `APPROVEHR_BACKEND_DIR` at the backend branch. The only change
+  since is `tests/rounds-panel.test.tsx` (`990fc35d`), which ESLint and Prettier checked by hand and nothing else.
+- **The related web tests** (316 files, 4,329 tests) ran once, at the middle of the work: 10 failed. Seven are not mine
+  (`applications-queue` x3 and `completed-team` time out under load, as this file already records; `sidebar-drilldown`
+  x2 and `set-up-attendance` fail on plain `dev`). Three were: two of my own tests (HR lacked the records permission, so
+  the button's absence proved nothing) and an existing test in `review-screen-recommendation` that my gate on
+  `rounds.loading` broke for the manager who wrote the review. All three were fixed, and **none of the three files was
+  re-run afterwards**, except that my own eight test files ran again once (150 passed, 1 failed, the failure fixed in
+  `990fc35d` and not re-run).
+- **Tests written**: `review-rounds-api`, `round-dialogs`, `rounds-panel`, `review-record-rounds`, `review-round-screen`,
+  `review-rounds-card`, `overview-round-row` and `features-review-round-limit`.
+- **Deliberate breaks on the web: none have been run.** The 86 are written (one exact replacement in one source file
+  each) in the author's scratchpad (`sb/fe-breaks.json`, driver `sb/breaks.py`), and every target was checked to match
+  exactly once. The backend's 67, and the nine re-runs, are in the backend note.
+
+Two things the web tests taught, which are rules rather than incidents. **A test of a thing's absence proves nothing
+until the thing could have been present**: the "no Make it final" tests passed for the wrong reason until HR was given
+the permission that makes the button appear. **A test that asserts the doubled word asserts the defect**: "appraisal
+appraisal" was in a test.
+
+## Not exercised
+
+Not run, and so not known: the web deliberate breaks (above); `npm run docs -- --check` and `npm run page-index` after the
+last commits (no export was added or removed since they were last run, and both inventories were current then); the
+walk again after the last five fixes (the request row, the file row on a phone, HR waiting only when she may be HR, the
+neutral refusal as a manager sees it in the toast, and the no-comment line), each of which has a test and none of which
+has been seen; demo mode (there is none for this); Safari or any real device; email (not configured on the scratch
+stack); and the whole web suite in one run.
+
+## Deliberately not done
+
+- **Removing the old Send back.** Beside, not instead of, until the owner confirms.
+- **A demo version.** See decision 9.
+- **The register's `held` sentence** on the Scores tab and the people table (above).
+
+---
+
+# A written answer can be rated, and "Counts towards the score" is three choices
+
+Phase D of the review-form work (2 December 2026), the web half of the backend's `feat/typed-answer-rating-20261202` (its own note is `docs/backend/typed-answer-rating-handover.md`; the migration is `20261202210000_typed_answer_rating`). Two things, both off for every company until somebody turns them on, so no score moves on deploy:
+
+1. **A written question can be rated.** When it is written, HR chooses **Rated by**: **Nobody** (every question that exists), **The manager** or **Both**. A rated written question shows a rating beside the words, on the company's five rating names. **The rating counts and the words never do.** The employee's rating feeds Self appraisal, the manager's feeds Manager appraisal, under the section the question is filed under, by the same path every counting question already takes. A rated question with no rating is left out of the score and never counted as nought (ADR 0003).
+2. **A question asked of both can count for both, for the manager only, or not at all.** Until now it was a switch. For a question asked of one side it is still the switch. "Manager only" means the employee is asked it too and their answer is read and not scored.
+
+**Merge the backend first.** Against a server that predates it every new field is absent: no **Rated by** and no three-way choice is drawn, the answer page draws no rating beside a written box, and every screen reads as it did. The marker for "this server knows" is `questionSides: true` on the period, because a period with no question yet has nothing else to say it.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| Add questions (`questions-wizard.tsx`), the Questions dialog (`period-dialogs.tsx`), one shared pair of fields (`components/performance/question-sides-fields.tsx`) | **Rated by** for a written answer filed under a section and asked of the manager, with the API's sentence once somebody is chosen. **Counts towards the score** becomes a three-way select (**Both**, **Manager only**, **Not at all**) for a question asked of both, and stays the switch for one side. After Start both are shut, showing what is saved, with the API's own reason. |
+| The answer page (`focus-question.tsx`, `focus-steps.tsx`, `review-parts.tsx`) | A written question that this form rates carries a rating group, **Your rating of this answer**, under the box. Words without a rating say what is left and hold **Next**. The Preview marks the row **Needs a rating**, then reads it back as _Rating: Exceeds Expectations_. |
+| The review record, the side-by-side comparison | Both people's words, each with its rating under it (_Rating: Below Expectations_), or **Not rated**. |
+| What counts towards the score (`scoring-preview.tsx`) | A rated written question is listed as **Written answer, rated**, and the server's `note` is drawn under it as it came, on its own line. A manager-only question is listed under Manager appraisal alone, with the server's words. |
+| `lib/performance/question-sides.ts` | The words and the rules: what is offered when (`ratedByOffer`, `countsForOffer`), what a new question sends (`sidesOfNew`), what an edit sends (`sidesPatch`). Pure. |
+
+## Decisions worth not undoing
+
+1. **Drawn only where the server says so, and shut and not hidden after Start.** `sidesKnown` is true when any question carries `countsFor` or `ratedBy`, or the period carries `questionSides`. A server that sends none gets the switch it always had. After Start the controls stay on screen with what is saved and the API's reason beside them, because a consequence that vanishes is a rule nobody can see.
+2. **A written answer that somebody can rate has no "Counts towards the score" switch of its own.** Its locked reason says "a question answered in words cannot count, because those answers have no score". True, and the opposite of the point beside **Rated by**, which says the rating counts. Where **Rated by** is drawn the switch is not; where nobody can rate it (asked of the employee alone) the switch and its reason are as they were. Found by looking at the form, pinned in `questions-wizard-sides` and `questions-dialog-sides`.
+3. **A rating beside words is held and sent as one answer.** `answerBodyFor` sends `ratingValue` together with `textValue` only where the server says the form takes a rating (`takesRating`), and a question nobody rates sends words alone, as it always did.
+4. **A required rated question is not finished until it has its rating.** `filled` needs words and a rating, so the Preview and the progress line agree with what Send will accept. Choosing a rating does not move the page on: the words come first. Words are saved when a person moves on, as for every question, so a rated question's words wait for its rating (seen in the walk: nothing was on the server until **Next**).
+5. **`countsHere`, not `countsTowardsScore`, decides the badge.** A manager-only question does not count on the employee's form, so the form says nothing about counting there.
+6. **Absent is not "Nobody".** A rated question's rating is `Not rated` and never `0`; a server that sends no `ratedBy` draws no control; an absent `countsFor` is the switch. Every sentence about how a score is made is the server's, drawn as it came.
+7. **`countsFor` is sent beside the old flag.** A question that counts for the manager only is sent as `countsFor: "MANAGER"` together with `countsTowardsScore: true`, so a server that reads only the flag still counts it.
+8. **The person's own rating is read beside the manager's on the review record, and not on the manager's answering page.** The API's `selfAnswer` is for a subsection's or a section's own answer; for a written question the comparison on `/performance/reviews/[id]` (Answers) is where both ratings sit side by side.
+
+## Found, and not changed
+
+- **"Rated by: Both" next to "Who answers: Both" reads as one word twice.** The server's sentence under the field says what a rating is worth and the scoring preview says who rates what, so the meaning is on screen, but a clearer third option ("The employee and the manager") is a change to the words every screen uses for `BOTH`.
+- **A rated question's words are saved when somebody moves on.** A person who types words, picks no rating and closes the page loses the words. That is how every question works (the form saves on Next), now with one more reason for a question to be unfinished.
+- **The Next.js development overlay is a round "N" over the bottom-left of every page in `next dev`** and covers the Back button's label. It is not in a production build; the walk's phone and desktop pictures from the dev server show it.
+
+## Verified
+
+Written on 3 December 2026, when verification was paused so that every phase could be built before any was tested. Claimed only where it ran.
+
+**Run, and what it showed:**
+
+- `npx tsc --noEmit`: exit 0. ESLint over the changed source and test files: exit 0. Prettier over them: clean (the two tests added last for the hidden switch were checked too).
+- The five new web test files (`question-sides`, `questions-wizard-sides`, `questions-dialog-sides`, `written-rating-answer-flow`, `scoring-preview-written-rating`): 95 tests passed. `vitest related` over every changed source file: 378 files, 373 passed and 5 failed (8 tests): `applications-queue`, `applications-queue-bulk` and `completed-team` time out under load, `set-up-attendance` and `sidebar-drilldown` fail on plain `dev` too; none imports a file this changes. No existing test file was edited.
+- A development build of this branch (`NEXT_PUBLIC_DEMO=off`) against the backend branch's API on a real Postgres, as the administrator, a line manager, two employees and the HR manager, 13 steps and 84 checks, none failed in the last of six runs (the walk script and its pictures are in `out/typedrating-walk-2026-12-02/`, not committed): the three questions' controls written in Add questions (Rated by, the three-way choice, and neither for a question asked of the employee alone), edited, and shut with the API's reasons in the Questions dialog once the period had started; the preview card and the explanation carrying the server's words; an employee answering a rated written question (rating under the words, **Next** held until it has one, the Preview reading _Rating: Exceeds Expectations_), a manager rating both written questions, the review record's Answers tab showing both people's words with their ratings, and the register working Core out to **6,250 from two ratings on Self appraisal and 6,250 from four on Manager appraisal**, the figures worked by hand; and, at 375px with touch, no sideways scroll, a 16px writing box, nothing under 14px and 44px rating buttons. The browser reported only cancelled requests and the 403 that `GET /setup/checklist` gives an account without Manage settings; no page error, no 5xx.
+
+**Not run, and still to do:** a production build and `verify-demo` against it (the walk was on `next dev`); `npm run check` in full (typecheck, lint and format ran on their own; the other 20 `verify-*` gates did not, and CI runs them); the walk against the production build; the 23 deliberate breaks of the web half (the specs W1 to W23 are written, in the author's scratchpad and not in the repository; none has run); `npm run docs` after the last commit (the components inventory's snapshot line names an earlier commit); and every backend item in `docs/backend/typed-answer-rating-handover.md` under "Verification status".
+
+
+---
+
+# A form HR sent back says why, on the form, and Settings names Performance's notices in plain words
+
+The web half of the Performance notifications work: the backend note is `docs/backend/performance-notifications-handover.md` in
+`approvehr-backend` (branch `feat/performance-notifications-20261203`), which holds the table of every notice with its exact
+copy. **The backend goes first.** Against a server that predates it `revisionRequest` is absent and nothing new is drawn, and
+Settings lists whatever rules that server has, by the prettified key as before.
+
+## Why
+
+The audit of 3 December 2026 found that HR sending a review back told nobody and that the reason was readable only on the
+period page. The notice that now tells the author deliberately carries **no reason**: it is HR's feedback on somebody's work,
+and a bell row, a push and an email are copies beyond the sign-in. So the reason has to be on the form. That is the whole of
+this change on the web, plus the names in Settings.
+
+## What changed
+
+- **One plain line at the top of a form that was sent back**, and again on the Preview beside **Send it**
+  (`RevisionNote` in `answer/focus-steps.tsx`): the API's own sentence, `HR sent this back on 5 Dec 2026. Their reason:`,
+  then what HR wrote, as written (`whitespace-pre-line`, so a paragraph break survives). It is text, not a banner and not
+  a button. The server sends it (`ApiReviewDetail.revisionRequest`, absent when the form was not sent back) **only to the
+  author of an unsent form**, and only for the form that was reopened, so a person's other appraisers do not read it on forms
+  HR never touched. The web works out none of that.
+- **Settings, Notifications names each Performance notice in plain words** (`lib/performance/notice-labels.ts`, read by
+  `humanizeEvent`): "Objective sent to be agreed", "Rating made final", "Forms still to send", and so on, one per rule the API
+  writes: 35, which includes Phase A's four ("Appraisal sent to the employee", "Employee replied", "Reply forwarded to the
+  manager", "Request closed"). No "round", "KPI", "goal" or "mark" in a label. An event that is not in the table falls back to the prettified key, so
+  a rule a newer API writes is listed and switchable the day it ships. The API's `recipients` sentence beside each rule is
+  drawn as it comes.
+
+## Decisions worth not undoing
+
+- **Absent is not "HR gave no reason".** No `revisionRequest` draws nothing, on a form that was not sent back and on a server
+  that predates the field.
+- **The sentence and the reason are two things.** The sentence ends in a colon and the reason follows it; the web joins them
+  with a space and writes neither. The date is the server's, through its `dayLabel`.
+- **Both places Send is pressed carry it** (the first page and the Preview), as `SendClosed` does, because a person who comes
+  back to a half-answered form lands on a later page.
+- **Phase A's four notices are named like the rest.** "Round" is the code's word and is in no label; the four read as what
+  happened, in the company's words. Their sentences, links and rules are the backend's (`notices.ts`), and the web writes none
+  of them.
+
+## Verified, and what was not
+
+`tests/review-revision-note.test.tsx` (shown at the top, shown on the Preview, line breaks kept, plain words, nothing when absent)
+and `tests/notice-labels.test.ts` (known and unknown events, Phase A's four named, one word per idea, no two events with one name
+and, with the backend branch checked out beside this repo, a label for every event the API writes a rule for) pass after `origin/dev`
+(phases A and D) was merged in: 2 files, 11 tests, run against `APPROVEHR_BACKEND_DIR` pointing at the merged backend branch, so
+that scan ran, and found a label for every one of its 35 events. `tests/review-send-blocked.test.tsx` was run before the merge and
+not after. Not run: `tsc` and ESLint over this branch, `npm run check`, the production build, a browser, and the regenerated
+inventories (`lib/performance/notice-labels.ts` is a new file, so `npm run docs` is owed). The line itself has not been seen on a
+screen at 375px or at desktop width.
+
+---
+
+# A shut "Counts towards the score" switch was the answer type, and the next question forgot it
+
+A tester on the QA site reported that **Counts towards the score** could be switched for the first question in Add questions and
+not for the ones after it. The switch was never broken.
+
+## What it was
+
+A written answer cannot count (the server refuses it: those answers have no score), so `countsOffer` shuts the switch for one and
+says why beside it. Every new question started on **A written answer** (`answer: "TEXT"` in `QuestionForm`), and the form is made
+again for each question. So a person who changed the first question to a rating, switched it and added it opened the second on a
+written answer again: a shut switch showing off, with a reason in small muted text about words that did not say what to do. The code
+on `test`, which is what the QA site runs, is the same in this respect. `tests/questions-wizard-remembers-answer.test.tsx` follows
+that flow, and 5 of its 14 tests failed on `dev` before the change, each one a step of it.
+
+## What changed
+
+- **The wizard remembers the answer type of the last question the server took** and starts the next question on it, on the same
+  page and on the next section's page (`lastAnswer` in `QuestionsWizard`, which outlives a page: each page is made again). The first
+  question still starts on a written answer.
+- **A shut switch on a new question says how to open it**, on a line of its own under the API's reason: _Under Answer type, choose
+  "A rating from 1 to 5", "Yes or no" or "Pick from a list" to make it count._ (`COUNTS_CHOOSE_ANSWER`, built from `ANSWER_LABEL` so
+  it cannot name an option the field does not have). A saved question does not say it, because its answer type cannot change.
+- `Switch`'s `description` may now be more than a string. That is a type change only: nothing a caller passes today is read differently.
+
+## Decisions worth not undoing
+
+- **Remembered only once the server has taken the question.** A question that was cancelled, refused or only changed does not count
+  as added, each with a test. Remembering on the select instead would carry a choice the person walked away from.
+- **The line is the form's own and sits apart from the reason.** The reasons in `question-scoring.ts` are the API's sentences word for
+  word; joining ours to one would blur which is which, and the test that finds the reason by exact text would stop finding it.
+- **The first question still starts on a written answer.** Whether a section's page should start on a rating (a section is where
+  answers count, so it is the likelier first choice) is a product call and was not made here.
+
+## Found, and not changed
+
+- **The tester's own words do not match the code.** They wrote that the switch could be turned on "if I choose written answers"; for a
+  written answer it is shut and cannot be turned on, here or on `test`. I read it as the first question having been changed to
+  another type; the tester was not asked.
+- **Against a server that speaks of "Rated by" a written answer shows no switch at all** (see the typed answer rating), so the line
+  above is seen only against an older server, which the QA backend is today.
+- **The Questions dialog of a started period** also starts on a written answer, but its switch is shut because the period has
+  started, and there is nothing to open.
+- **The QA site gets this with the next `dev` into `test` promotion.** Until then, changing **Answer type** on each new question is
+  the way to a working switch.
+
+## Verified, and what was not
+
+`tests/questions-wizard-remembers-answer.test.tsx` (14 tests) passes; 5 of them failed before the change. The 16 test files around
+the wizard, the Questions dialog and the scoring rules (239 tests) pass. Ten deliberate breaks, each one exact replacement in one
+source file with the tree restored by `git checkout`, were all caught: nothing remembered, remembered before the server answered,
+the start type ignored, a changed question remembered, the line said for a saved question, never said, said when the switch is open,
+joined to the API's reason, naming the wrong type, and dropped when the person moves to the next page. Not run: the whole-project
+typecheck, ESLint and `npm run check` (this pull request's check is the first), and a browser: the new form has not been seen on a
+screen at 375px or at desktop width.
