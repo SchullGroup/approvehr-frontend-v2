@@ -15473,7 +15473,11 @@ The owner's words (2 December 2026): the wording is set **for each question**; i
 `manager-wording-wizard` (the Add questions step), `manager-wording-dialog` (the Questions dialog of a started period) and
 `review-form-card-wordings` (the Answers tab). They assert what a person sees and what is sent, including what is **not** sent,
 the server's sentences word for word, that a server which sends none of the field draws none of the controls, and that a save
-whose answer comes back without the key says so. They run beside the existing comparison and card tests, which pass unchanged.
+whose answer comes back without the key says so. They run beside the existing comparison and card tests, which pass unchanged: the seven files that bear on this (the four new ones and the three existing comparison and card ones) run 135 tests, all passing.
+
+**The gate.** `npm run check` exited 0 (typecheck, lint, format and every `verify-*`, with the backend branch checked out beside
+this one so the cross-repo gates compared and did not skip) on the tree before the last two test commits and this entry. After
+those, the changed test files were run through `vitest` (135 passing); the full gate was left to the pull request's CI.
 
 **Deliberate breaks, 28.** One exact replacement in one source file, the tree committed first and checked clean after each
 (`breaks.py`): the switch offered for a manager's own question, for everybody and for a server that did not say; the minimum
@@ -15483,7 +15487,7 @@ dialog; the quiet line missing from both lists; an empty wording sent to the ser
 the wording; the switch offered with nobody chosen; an unsaved wording not counted as unsaved; the card never seeing two
 wordings, the shared label kept over both, and the person's column not saying its own. **27 were caught the first time. One
 was not**: removing the guard that keeps a section's own question out of the comparison, because no test had a section
-question whose two prompts differed. A test was added for it and the break was run again.
+question whose two prompts differed. A test was added for it and the break was run again, and caught (28 of 28).
 
 **Browser, against the real backend branch.** A scratch API on a real Postgres (`feat/question-manager-wording-20261202`)
 and a production build of this branch with `NEXT_PUBLIC_DEMO=off`, signed in for real as an administrator, an HR manager, a
