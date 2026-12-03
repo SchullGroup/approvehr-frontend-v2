@@ -451,6 +451,12 @@ describe("making the rating final, under a round", () => {
   const makeFinal = () =>
     screen.queryByRole("button", { name: "Make it final" });
 
+  /* HR as the seeded HR manager is: she holds both, and the records permission is what lets her make a
+     rating final. Without it the button is never drawn, and a test that it is not drawn proves nothing. */
+  beforeEach(() => {
+    state.permissions = new Set(["MANAGE_SETTINGS", "EDIT_RECORDS"]);
+  });
+
   it("is offered to HR when no round is open", () => {
     state.canFinalise = true;
     state.rounds = forHr();
