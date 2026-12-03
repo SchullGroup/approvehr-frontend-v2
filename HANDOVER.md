@@ -15615,3 +15615,149 @@ a trial `git merge-tree` of the two has no text conflicts, but nothing was run o
 - **A tier cannot be emptied on purpose** (backend rule): choose nobody and the reporting line refills it. To take a
   tier out of a score, leave it out of the split.
 - **Demo mode has none of this**, by the rule for everything that changes a score.
+
+---
+
+# A comment can sit beside an answer, for a period that allows them, and it is never scored
+
+Phase B of the five requests agreed on 2 December 2026 (the PRD's section 15.2, "Comments with answers"). The owner's words: a
+period setting, **Allow commenting with answers**, on or off for every question, with an override on each question, for both
+the employee and the manager, about 1,000 characters, never scored. The backend half is `approvehr-backend`'s
+`feat/answer-comments-20261202` (its note is `docs/backend/answer-comments-handover.md`; migration
+`20261202190000_answer_comments`). **Merge the backend first.** Against a server that predates it every new field is absent
+and every screen below reads as it did: no setting, no override, no box.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| The period's **Settings** tab (`periods/[id]/period-screen.tsx`) | **Allow commenting with answers**, a box beside **Let managers add their own questions**, with one line: _A comment is read by people and never counts towards the score._ Saved the moment it is ticked. Once the period has started it is a shut switch reading as saved, with _Fixed when the period started._ |
+| Making a period (`start-period.tsx`) | One more question, **Allow commenting with answers?** (Yes or No), after the one about managers' questions. Nothing is sent for a No (off is the server's default). |
+| **Add questions** (`questions-wizard.tsx`) and the **Questions** dialog (`period-dialogs.tsx`) | **Comments on this question**: **Follow the period**, **Allow comments**, **No comments** (`question-comments-field.tsx`), the last field of the form, below who answers and what is required, because it is a rarely used override of the period. The list tags only an override that differs from the period (**Comments on** / **No comments**). In the dialog, which is for a started period, it is shut with the reason as text beside it. |
+| The answer flow (`(focus)/.../answer/`) | Under the answer of a question the server says takes one, a plain line **Add a comment** opens a box labelled **Comment** (`answer-comment.tsx`). The comment is saved **with its answer**, in the same request. |
+| The **Preview**, the record, the side-by-side card, and the manager's form | The comment is read back in full, with its paragraphs, under the answer it sits on (`ReadAnswerBody`), in that person's column of the card. A manager sees the person's comment in the panel beside their own answer (and as _Their comment: …_ under the muted line for a subsection). |
+| `lib/performance/answer-comments.ts` | The limit, the counter, what is sent, the question's three choices, when the control is drawn, and the tag. |
+
+## Decisions worth not undoing
+
+1. **The server decides, the screen draws.** The box is drawn only where the server says `commentsAllowed` on that question for
+   that form (`takesComment`); absent is "did not say", never "takes one". The web restates one thing, which kinds the
+   override control is drawn for (rating, yes or no, pick), because a question being written has no server answer yet; the server
+   refuses the rest in its own sentence.
+2. **A comment is saved with its answer and never alone**, because the API refuses one alone. A comment typed before the question
+   is answered waits on the page, and the line under the box says so: _Saved once you answer the question._ It is not kept in this
+   browser (unlike the overall rating and the closing note), and the page does not claim "Saved" about it.
+3. **Picking an answer does not move on by itself on a question that takes a comment**, so there is time to write one under the
+   answer just picked. Next, or Enter outside the box, goes on. The hint says so. A question that takes none moves on as it always did.
+4. **The box never cuts a paste.** No `maxLength`: it keeps what was pasted, counts from 900, says _Keep it to 1000 characters._
+   (the server's sentence, mirrored once as `ANSWER_COMMENT_TOO_LONG`) in red, saves the answer **without** the comment, and the page
+   does not go on until it is shorter. The preview and the send cannot be reached with one: the only page that can hold it is the one that
+   does not let the person leave.
+5. **Typing and attaching start from what is held** (`patch` in `focus-form.tsx`): they used to start from the draft alone, so a
+   comment typed first would have hidden the saved rating behind a draft that held only the comment. Picking keeps the comment.
+6. **A manager's comment is read by the language check** with their written answers; the person's own never is.
+7. **Three states for the setting** (`commentsSettingOf`): on, off, not said. The Start step is asked only where the server sends
+   the setting on some period (`asksComments`); a company with no period yet is not asked and sets it on the period's own page.
+8. **A subsection's or a section's own question has no override control.** The API takes `allowComment` on `PATCH /questions/:id` for
+   them; no screen offers it, so they follow the period.
+
+
+## Found while walking it, and not changed
+
+- **The over-limit page has no way on, and that is the existing rule for a blocked page.** `footerAction` returns nothing for a blocked
+  page (a required question nobody has answered does the same), so while a comment is over there is no **Next** or **Skip**, only the red
+  sentence. It is consistent and the sentence says why; it is also the one place a person could look for a button and find none.
+- **A comment typed under a question nobody has answered is dropped if they press Skip.** It cannot be saved alone (the API refuses it),
+  the line under the box says so (_Saved once you answer the question._), and the primary button reads **Skip**. Holding the page back
+  for a comment with no answer would be a new rule for every optional question; it is not built.
+- **The "How the score is made up" card on a period's Settings tab reads Results 100%, Manager appraisal 0%, Self appraisal 0%** while
+  `GET /cycles/:id` returns `weights.values` of 40/25/20/15 for the four parts the company has. Seen on the scratch company (its
+  scoring structure is the company's own); not this change's and not looked into.
+- **The form for a self-review rewrites "they" to "you" in a question's wording** (_Did you hit the deadline?_), and the record page and
+  the side-by-side card show the stored wording (_Did they hit the deadline?_). Pre-existing; it only matters to a walk that looks for a
+  heading by its text.
+- **A page resumes where the person left it, so a re-run lands on a later question.** The local draft keeps the position. A walk (or a
+  person) that reopens a half-answered review finds Question 3, not Question 1; **Back** walks to it.
+
+
+## Verified
+
+**Backend** (`approvehr-backend`, branch `feat/answer-comments-20261202`, two commits on `origin/staging` at `bb43248`).
+`tests/answer-comments-rule.test.ts` (16) and `tests/answer-comments.test.ts` (34), 50 passing, written first against the rule and
+then the service: every kind, audience, override and period setting; each refusal word for word; the clear, the trim, 1,000 against
+1,001; the lock at Start and at sent; the copy; the pooled feedback and the audit row and notification never carrying a comment; tenancy;
+and a golden score that is identical with, without and after clearing comments. **33 deliberate breaks, 33 caught** (one exact replacement in
+one source file each, the tree checked clean after each restore), among them the privacy ones: a comment leaking into an audit row
+(B32) and into the pooled feedback (B33). The first 40 of the 82 existing performance, scoring, appraiser, defensibility, report and
+tenancy test files, 938 tests, pass unchanged.
+
+**Web** (this branch). 94 tests in seven new files, one per surface: `answer-comments-lib` (20: the limit, the counter, what is
+sent, the three choices, the tag), `answer-comment-flow` (29: a comment travels with its answer, a pick keeps it, a question that
+takes one does not move on by itself, over the limit holds the page back and sends the answer without it, typing leaves the page's
+keys alone, the language check reads a manager's comment and never a person's own), `answer-comment-read` (7: the preview, the
+record, the card, the manager's panel), `answer-comment-period-settings` (8), `answer-comment-start-dialog` (5),
+`answer-comment-question-forms` (17) and `answer-comment-questions-dialog` (8). **31 deliberate breaks** on the web source, queued
+with the rest of the web gates behind other sessions on the shared lock when this was written: see the line at the end of this
+section.
+
+**In a browser, against the real backend.** A scratch API built from the backend branch on a real Postgres made for the job
+and a production build of this branch with `NEXT_PUBLIC_DEMO=off`, signed in for real as the administrator, an employee, the
+line manager and the HR manager, on fresh periods:
+
+- **Desktop, 65 checks, none failed.** The setting on the draft's Settings tab (off, one line under it, ticked, saved at once with
+  only that field sent, on after a reload); the question's own setting (the control, what following the period means, `allowComment:
+  false` sent and saved, the list tagging only the override that differs, no control on a written question); a period with the
+  setting off and one question saying it takes comments; the Start dialog asking the question and sending `allowAnswerComments: true`;
+  the employee's answers (the reveal under a rating and a pick, none under a yes or no whose own setting is off or under a written
+  answer; a comment saved with its answer with its paragraphs; picking does not move on; Enter moves on; over 1,000 the server's
+  sentence and no way on until shortened; the preview reading the comments back); the manager's form (the person's answer and comment
+  beside hers, her own comment, the language check flagging a phrase in it); the card HR reads (both comments in their columns);
+  the person reading the manager's comment once final; the period with comments off (no box, the override's reveal); and, once
+  started, the setting and the override shut with the reason as text, and the API's own 409 for a change.
+- **375px with touch, 23 checks, none failed.** The box and its counter, 16px text, nothing under 14px, no sideways scroll on any page
+  including with 1,001 characters in the box, the reveal 44px high, the manager's panel, and the settings card.
+- **The browser's own events**: no page error and no 5xx. The console held, besides cancelled route prefetches, one 401 on `GET
+  /auth/me` at the first load of each saved session (the token refreshing), one 404 on `GET /cycles/:id/review-flags/:employeeId` when HR
+  opens a record of somebody with no flag row (`staging`'s behaviour), and `GET /setup/checklist` answering 403 to the employee and the
+  manager (older than this change; the web asks without the permission). None is from comments.
+
+Found while testing and fixed: the reveal was a 23px target on a phone (44px on a touch screen now); the override was the first
+field of the form and is the last, because it is a rarely used override of the period; the reason a started period's field is shut
+was behind a help mark and is text beside it now; one test passed `undefined` to a default argument that replaced it (the test, not
+the code). The final walks ran on a rebuild made after those fixes, on fresh periods.
+
+**Web gates.** On the branch as it was built, `tsc --noEmit` exit 0 on the source before the tests were added, and ESLint and Prettier
+clean on every file this change touches. After `dev` (which by then held the ready-made questions and the appraiser tiers) was merged in,
+the seven comment test files were run together with the tiers' and the ready-made questions' test files: 19 files, 239 tests, all passing.
+The whole `npm run check` is GitHub's `check` on the pull request.
+
+**The 31 deliberate breaks were written and have not been run.** The job that runs them (and the rest of the web gates, with the backend
+checked out beside it) has been queued behind other sessions on the shared lock since it was written, so there is no result to record.
+Until it has run, the tests listed above are known to pass, and nobody has shown that each one fails when its rule is broken.
+
+## Not exercised
+
+The QA site; iOS Safari or any real device, and any browser but Chromium; demo mode in a browser (these screens need the API, and a
+production build has none); a question that answers a **subsection or a section** in a browser (its comment is covered by tests and by
+the backend's, not by a walk: the scratch company has no sections); a review **sent back** for revision keeping its comment; colleague
+feedback (the server never says it takes one, and the backend tests prove it); an assigned appraiser reading a person's comment; and a
+company with real data.
+
+## Not done, on purpose
+
+- **A comment is not scored, and nothing here reads it as a rating.** A rating on a typed answer is Phase A and a different thing.
+- **No comment on colleague feedback**, a written answer or a file. The server refuses each in its own sentence; the screen draws none.
+- **No override control for a subsection's or a section's own question.** The API takes `allowComment` on `PATCH /questions/:id` for them;
+  no screen sets it, so they follow the period (their questions cannot be edited in this form).
+- **A manager's own question has no override.** The API takes none on `POST /cycles/:id/questions/mine`, so
+  `manager-question.tsx` draws no control: it follows the period. The Questions dialog (a started period) edits and removes and has
+  no Add form, so the override is only ever chosen in the Add questions step.
+- **A comment is not kept in this browser.** The overall rating and the closing note are; a comment is saved with its answer or not at
+  all, and the page says so beside the box.
+
+## Order
+
+Backend first (`approvehr-backend` `feat/answer-comments-20261202`, migration `20261202190000_answer_comments`). Against a server that
+predates it every field is absent and nothing new is drawn. Merge `dev` into whichever of this and the other open Performance branches
+merges second: this one changes `period-screen.tsx`, `period-dialogs.tsx`, `questions-wizard.tsx`, `review-parts.tsx`, `focus-form.tsx`,
+`focus-steps.tsx` and `lib/api/performance.ts`, and appends one HANDOVER entry.
