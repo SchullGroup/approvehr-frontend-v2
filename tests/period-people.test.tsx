@@ -48,7 +48,15 @@ const ROWS = [
 describe("the people tab", () => {
   it("opens on a card for each department that still has people waiting", async () => {
     const user = userEvent.setup();
-    render(<PeriodPeople rows={ROWS} />);
+    render(
+      <PeriodPeople
+        rows={ROWS}
+        cycleId="c1"
+        periodName="H2 2026"
+        register={null}
+        canExport={false}
+      />,
+    );
     expect(
       screen.getByRole("button", { name: /Engineering/ }),
     ).toBeInTheDocument();
@@ -59,7 +67,15 @@ describe("the people tab", () => {
 
   it("shows a person once, with the reviewers under them once opened", async () => {
     const user = userEvent.setup();
-    render(<PeriodPeople rows={ROWS} />);
+    render(
+      <PeriodPeople
+        rows={ROWS}
+        cycleId="c1"
+        periodName="H2 2026"
+        register={null}
+        canExport={false}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: /Engineering/ }));
     expect(screen.getAllByText("Grace Effiong")).toHaveLength(1);
     expect(screen.queryByText("Their own review")).toBeNull();
@@ -86,7 +102,15 @@ describe("the people tab", () => {
 
   it("finds a person across departments, and has no reminder button of its own", async () => {
     const user = userEvent.setup();
-    render(<PeriodPeople rows={ROWS} />);
+    render(
+      <PeriodPeople
+        rows={ROWS}
+        cycleId="c1"
+        periodName="H2 2026"
+        register={null}
+        canExport={false}
+      />,
+    );
     expect(
       screen.queryByRole("button", { name: "Send a reminder" }),
     ).toBeNull();
@@ -100,12 +124,65 @@ describe("the people tab", () => {
 
   it("has no search and no switch inside an open department, and shows everyone in it", async () => {
     const user = userEvent.setup();
-    render(<PeriodPeople rows={ROWS} />);
+    render(
+      <PeriodPeople
+        rows={ROWS}
+        cycleId="c1"
+        periodName="H2 2026"
+        register={null}
+        canExport={false}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: /Engineering/ }));
     expect(screen.queryByLabelText("Find a person")).toBeNull();
     expect(screen.queryByRole("group", { name: "Who to show" })).toBeNull();
     expect(screen.getByText("Grace Effiong")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /All departments/ }));
     expect(screen.getByLabelText("Find a person")).toBeInTheDocument();
+  });
+});
+
+describe("the table view", () => {
+  const mount = (rows = ROWS) =>
+    render(
+      <PeriodPeople
+        rows={rows}
+        cycleId="c1"
+        periodName="H2 2026"
+        register={null}
+        canExport={false}
+      />,
+    );
+
+  it("opens on the cards, with a switch to the table", () => {
+    mount();
+    expect(screen.getByRole("radio", { name: "Cards" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Table" })).not.toBeChecked();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("switches to one table of everybody, and back to the cards", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("radio", { name: "Table" }));
+    const table = screen.getByRole("table");
+    expect(
+      within(table).getByRole("link", { name: "Grace Effiong" }),
+    ).toHaveAttribute("href", "/performance/periods/c1/people/Grace Effiong");
+    expect(
+      within(table).getByRole("link", { name: "Musa Ibrahim" }),
+    ).toBeInTheDocument();
+    /* Everybody, not only the people still waiting: the table is the whole list. */
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    await user.click(screen.getByRole("radio", { name: "Cards" }));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Engineering/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("is not offered for a period with nobody in it", () => {
+    mount([]);
+    expect(screen.queryByRole("radio", { name: "Table" })).toBeNull();
   });
 });

@@ -15367,3 +15367,796 @@ start) before saying a backend change is on QA.
 
 **Verified.** Tests: `section-pages` (4 new), `period-questions-wizard` (1), `questions-tab-subsections` (3, one rewritten), six
 files and 90 tests passing; five deliberate breaks, each caught.
+
+---
+
+# One person in one period, the people as a table, who appraised whom, and a ring of how the score is split
+
+The owner asked, after a period was finalised, where the company owner or HR can read the performance appraisals as a list or a
+table, and then for the gaps in what the period page showed. This is the web half; the backend half is `approvehr-backend`
+`feat/period-export-audit-20261202`, pull request #347 (its own note is `docs/backend/period-table-export-handover.md`). **Merge the backend first.**
+Only the **Export** buttons depend on it, and they fail closed: against a server without the route they show the server's refusal
+and make no file.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| `/performance/periods/[id]/people/[employeeId]` (`person-period-screen.tsx`, `lib/performance/person-period.ts`) | One person's appraisal in one period on one page: their forms, who wrote each, where each stands, the score and its parts, objectives and sign-off. The Scores table's names lead here (they led to the person's whole history before). |
+| The period's **People** tab (`period-people-table.tsx`, `lib/performance/period-table.ts`) | The same people as a table you can search, filter and sort, with **Export**. The cards stay; the table is a second layout of the same list. |
+| The report's **Appraisers** tab (`report/appraisers-tab.tsx`, `lib/performance/appraiser-table.ts`) | One row for each appraiser: how many people, how many forms sent, the average rating they gave, with search, sort and **Export**. |
+| Settings, **Sections**, the editor (`components/performance/section-share-chart.tsx`, `section-share.ts`) | A ring of how the score is split between sections, drawn beside the weights. |
+| The answer flow, a manager's form (`(focus)/.../answer/self-beside.tsx`, `lib/store/person-reviews.ts`) | The person's own answer beside the manager's control for each question asked of both, and a drawer with the whole self-appraisal. |
+| `lib/csv-safe.ts`, `lib/api/exports.ts` | `neutraliseCell` and `periodTableExported`. |
+
+## Decisions worth not undoing
+
+- **Absent is not zero (ADR 0003), in the table and the export.** A person with no score reads **Not recorded**, sorts last in either
+  direction and exports as an empty cell, never `0.0`. Server figures are never recomputed in the browser: the appraisers table only
+  takes plain means of figures the server sent, over reviews that were sent and over people who have a score, to one decimal, and a
+  mean over nothing is empty, not 0.
+- **The export is built in the browser from the rows on screen, and the server is told first.** `POST /exports/performance-period/exported`
+  carries the table name and the row count and nothing else; the web **fails closed** (makes no file) if that call is refused or the
+  route is missing, which is the order of every other download in the product. It records an intention, not a file: no names, no scores,
+  no filter.
+- **The people table sorts and filters the rows the server sent.** "Still to send" counts a waiting self review as owed; a dispute beats
+  an acknowledgement in the sign-off column; a search also matches the appraiser's name.
+- **A manager's self-answers are matched by question id, and a blank self answer draws nothing.** Not "No answer", which would read as a
+  gap somebody left. The manager's form carries the person's answer only for a directly rated subsection (`selfAnswer`); every other
+  question's answer is on the **self review**, so that is where it is read. The manager may read the self-appraisal for any of the
+  appraisers' forms they are on. A peer's feedback is counted, never named.
+- **`neutraliseCell` is a fourth local copy of the formula-injection rule** (`=`, `+`, `-`, `@`, tab, return at the start of a cell). The
+  other three are in `store/payments.ts` and the two hiring exports (the doc comment in `csv-safe.ts` names them). `csvCell` is not one of
+  them on purpose: it also writes the importers' own files, and changing a value on the way out of a file that is read back in would
+  corrupt it. Unifying the four is a change of its own and was not made here.
+- **The ring's source is an assumption.** The brief said "convert the analysis at the end of this page to a chart" from a screenshot that
+  had no such section; the split of the score between sections was taken to be what was meant. If the report's own tables were meant,
+  convert those instead.
+
+## Found, and not changed
+
+- `GET /setup/checklist` answers 403 to an account without `MANAGE_SETTINGS` on the current backend, and the web still asks for it on
+  every page (seen in a walk as Tunde; not confirmed against a second account).
+- `src/lib/page-index.generated.ts` was missing `/borrow` on `dev`; regenerating it with `npm run page-index` added it, so this change's
+  diff touches that file for a reason that is not its own.
+- `tests/sidebar-drilldown.test.tsx` has two failing cases on `dev` (it expects nine doors under Payroll and there are ten since
+  **Borrow**), and `tests/set-up-attendance.test.tsx` one (an earlier entry records it failing on `dev`). This change touches none
+  of those tests nor the sidebar, so they fail here for the same reason.
+
+## Verified
+
+`npm run check` exit 0 on this branch (the last of three whole runs; `dev` at `368700f7` was already in it), run with `APPROVEHR_BACKEND_DIR` at the backend branch so all four cross-repo gates (payroll, template, rating scale, signature wording) compared and did not print `skip`. ESLint 0 errors and 38 warnings, none in a file this change touches. One earlier whole run stopped at the format step on `period-people.tsx`. I could not reproduce it: Prettier on that file alone passed and so did two later whole-tree runs. I do not know what caused it.
+
+Tests: 14 new files, about 143 cases (`period-table-model`, `period-people-table`, `appraiser-table-model`, `appraisers-tab`, `report-appraisers-tab-wiring`, `person-period-model`, `person-period-screen`, `period-person-links`, `period-table-exported-api`, `section-share-slices`, `section-share-chart`, `sections-ring-wiring`, `self-beside-answer-flow`, `review-focus-self-review`). `vitest related` over the changed source: 406 files and 5,170 tests, 5,167 passed and 3 failed, in two files this change does not touch: `set-up-attendance` (one case) and `sidebar-drilldown` (two cases). I did not re-run either on plain `dev`; this entry's "Found, and not changed" explains the second, and an earlier entry records the first as failing on `dev`.
+
+In a browser, against a scratch API built from the backend branch and a production build of this one, signed in as the administrator and as two other seeded people: 37 checks, 35 passed, at desktop width and at 375px with touch. Seen: the People tab's cards and table, search, a department filter and its chip, sort announced to a screen reader (`aria-sort`), **Export** saving `h2-2026-appraisal-people.csv` with a header and one line for each of 9 people, a name leading to the person page and its four figures, the **Appraisers** tab with three rows, its drawer and its export, the **Sections** tab ending in the ring, no sideways scroll on any of those four at 375px, nothing under 14px on the table, an employee sent away from the period's company page, and the manager reading the person's answer beside their own, with Escape closing the drawer and not the form. The two checks that did not pass asked a rating question for the person's written words; it correctly shows their rating. Their written answer was read in the drawer, but I did not re-run those two checks. The console showed one 403 (`GET /setup/checklist` as Tunde, see above).
+
+**Not exercised:** the QA site, demo mode in a browser, Safari or a real device, the deliberate-break run (a driver of about forty
+breaks was written; it was killed twice before finishing and has no results), a period of several hundred people, the **Export**
+buttons against a server without #347 (they should refuse and make no file; reasoned, not run), and the whole vitest suite in one run.
+
+---
+
+# Challenges and Recommendations are ready-made written questions, and nothing else
+
+The owner's words, 2 December 2026: _"I need a way to introduce 'Challenges' and 'Recommendations'."_ Asked what that meant,
+the answer was **ready-made written questions HR can add to any section of a period, like the other questions**. So they are
+starting points on the Add questions page and not a new kind of question, a new section or a new field.
+
+## What it does
+
+On a **new** question, a row above the wording box says **Start from a ready-made question** with **Challenges** and
+**Recommendations**. Pressing one fills the box with its wording and sets **Answer type** to a written answer. It saves nothing,
+and it leaves the section, who answers and everything else exactly as the page had it; the cursor goes back to the wording box
+and the question is added with **Add question**. What is saved is an ordinary written question: it can be edited, moved and
+removed, and, being a written answer, it is read by people and never counts towards the score. **Nothing changed on the
+backend**: there is no marker on the question, so nothing for a server to know.
+
+| File | What |
+| ---- | ---- |
+| `lib/performance/ready-made-questions.ts` | The two questions (label, wording, always a written answer), `readyMadeWording` and `offersReadyMade`. Pure. |
+| `components/performance/ready-made-questions.tsx` | The row: a labelled group of two `type="button"` buttons, the chosen one `aria-pressed`. |
+| `periods/[id]/questions/questions-wizard.tsx` | One insertion above the Question field, a ref on its input and the handler. A new question only. |
+
+## Decisions not to undo
+
+- **The wording is a starting point and neutral about who answers.** _What challenges came up in this period, and how were they
+  handled?_ and _What would you recommend for the next period?_ were written here, not supplied. They are meant to be edited.
+- **Who answers is not set.** The first idea was Challenges for the employee and Recommendations for the manager. That is a
+  choice the owner can make in one click on the form, and guessing it would be a default somebody has to notice and undo.
+- **The row is drawn only while the box is empty or still holds one of the two wordings** (`offersReadyMade`). Once somebody has
+  typed their own words a press would replace them without a word, and a greyed button would be a control with no way to find
+  out why, so the row goes instead. It comes back if the box is emptied.
+- **It is not drawn when an existing question is changed**, because the Answer type of a saved question cannot change.
+- **A manager's closing note is already called "Your recommendations"** on the form. A question titled **Recommendations** on
+  the same form could read as a duplicate of it. If it does, rename this starter (for example **Recommendations for next
+  period**) before the closing note, which is a different field with a different job.
+
+## Verified
+
+`tests/ready-made-questions.test.ts` (10) and `tests/questions-wizard-ready-made.test.tsx` (14); with `questions-wizard-scoring` and
+`period-questions-wizard` that is 86 tests, all passing. The first run of the new component file had one failure, my own
+expectation of a field the form does not send for a written question (`options: []`), corrected.
+
+**Not exercised:** the deliberate-break run (a driver of 13 breaks was started and stopped before finishing because it was queued
+behind other test runs on the shared lock; the results are added to the pull request when it has run), a browser, demo mode, and
+the QA site. The same form is changed by two other branches in flight (manager wording, and comments with answers), so whichever
+merges second needs `dev` merged in and the insertion kept.
+
+---
+
+# A score can be split across tiers of appraiser, and an empty spot is a warning
+
+Phase E of the review-form work (2 December 2026), the web half; the backend is `approvehr-backend`'s
+`feat/appraiser-tiers-20261202` (its own note: `docs/backend/appraiser-tiers-handover.md`). **Merge the backend
+first.** Against a server that predates it every new field is absent and nothing below is drawn.
+
+A person can be appraised by up to three kinds of appraiser: their **manager**, the **team lead** of a team they
+belong to, and **management** (their manager's manager). A section carries a **split** (a share for each tier that
+counts, adding up to exactly 100%) and a question can carry one of its own. Each person's tiers come from the
+reporting line and are editable per person per period. **A period that uses no split is exactly what it was.**
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| Settings, **Appraisal scoring**, **Sections** (`components/performance/tier-split-control.tsx`, a row in `framework-editor.tsx`) | **Appraiser tiers** on each section asked of the manager: **Not split**, or the split in words. It opens a dialog (tick the tiers, give each a share, **Split evenly**, **Save split**, **Remove split**); the total has to be exactly 100%, said in the server's own sentence while typing. |
+| The Add questions step (`question-tier-split.tsx`) | A counting question's own split: _Appraiser tiers: The section's split: ..._ or _Its own split: ..._, with **Change** while the period is a draft. |
+| `/performance/appraisers` (`appraiser-tiers.tsx`, `appraiser-tiers-view.tsx`) | One row for each person, a column for each tier the period uses, who is in it and where they come from. **Change** opens **Tiers for <name>**. An empty spot is **Nobody** with a mark holding the server's reason. **The screen is the tiers page whether or not several appraisers per person is switched on**, which are two different decisions. |
+| The period's **Settings** tab (`tiers-link-card.tsx`) | A **Who appraises whom** card with **Review who appraises whom**, drawn while the period uses tiers, for a running period as well as a draft. It is the way from the period to the tiers: the sidebar's own entry belongs to the older switch. |
+| The period's **Get ready** list | Its **Who appraises whom** line carries the server's summary (who has an empty tier, never stopping Start). |
+| The record of a rating, history (`tier-notes.tsx`, in `rating-parts.tsx`) | **How the tiers counted**: the server's sentence for each section or question, and under it each tier's share, what it counted for once a silent tier dropped out, and how many answered. |
+
+## Decisions not to undo
+
+1. **The web works out no tier, no share and no score.** Who is in each tier, why a spot is empty, the sums and every
+   sentence are the server's, drawn as they came. The one rule written here is the sum of a split (`splitProblem`),
+   in the server's words, so a total is said while somebody is typing; the server checks it too.
+2. **Absent is not "not split" and absent is not "none".** A server with no tiers answers 404 and **nothing** is
+   drawn, not **Not split** and not an empty table. The splits read (`useTierSplits`) is one shared resource whose
+   value is the outcome, so a failed read is never read as "no section has a split".
+3. **Tiers are opt-in per period.** A period uses tiers exactly when a section or a question has a split. A period
+   that uses none says so in the server's words, and the weights editor is the screen it always was. The editor hands
+   a period that uses tiers to the tiers screen (`AppraiserMapTab`), because it would write rows that are in no tier.
+4. **A write publishes the server's own reply and then reads again.** `useAppraiserTiers.setTiers` puts the new row
+   into the table at once and re-reads the map, so the page never flashes a loading state and the warnings count
+   follows. The last complete map is held while a re-read is on its way.
+5. **The dialog sends only what changed**, `null` for a tier sent back to the reporting line, and is a new form on
+   every open. A tier cannot be saved empty here: it is the reporting line, or one to five people.
+6. **An empty tier is a mark beside the place, never a banner.** The one sentence for the whole period is plain text
+   above the table. Starting the period is never refused over it.
+7. **The table shows fifty people and asks for more**, with a search and **Only people with an empty tier**.
+8. **The split button wraps.** Its words are the whole split, a `Button` does not wrap, and on a 375px screen it ran
+   out of its card. It may wrap and may not be wider than its row (`h-auto max-w-full whitespace-normal`).
+
+## Found by looking, and not by a gate
+
+- **A draft's table dropped the manager after one tier was chosen** (backend, fixed there): the projection of a
+  person nobody is mapped to is empty once a row exists for them, so choosing Management for somebody read their
+  manager as **Nobody** and promoted the manager to team lead, while Start wrote the manager correctly. Seen as
+  "Nobody | Amara | Fatima" in the first walk; the backend reads the manager tier the way Start writes it now.
+- **The tiers were unreachable from the period** with the older switch off: a finished Get ready row has no link,
+  and the sidebar entry is that switch's. The Settings card above is the fix.
+- **The split button ran out of its card on a phone** (decision 8).
+- **"1 question has a split of their own"**: its own.
+- **A help icon and a button with nearly the same name.** In a test, `getByRole("button", { name: /appraiser tiers for
+  Core/ })` finds the help icon too ("About appraiser tiers for Core"); the helper picks the one whose name does not
+  begin with About.
+
+## Verified, and what was not
+
+**Backend** (`approvehr-backend`, `feat/appraiser-tiers-20261202`): the five tiers test files (units, explain, the
+integration file, scoring and section ratings), 76 tests, all passing, on their own database. Tenancy has six new cases in
+`tests/tenant-isolation.test.ts` (both halves: the bare read crosses tenants, the door closes it). The goldens are
+worked by hand in the tests: 7750 (30 / 30 / 40 with all three answering), 8929 (the team lead silent, the share
+spread), 8250 (a question's own 70 / 30), 6750, 8750, 5500 (one person in each tier, no split: unchanged from before),
+5000 and 10000. The parity set (every `performance*` file, the appraiser mapping, tenancy, reports, the projects
+regression and `work-assists-no-score`) is 74 of 75 files and 1,652 of 1,653 tests; the one failure is
+`work-assists-no-score` "has a score to move", which has no split in its data and was already failing before this
+work (recorded in the first stretch; not re-run on a staging checkout since). `tsc --noEmit`, the backend lint and
+`format:check`, and `verify-lockstep`, `-migrations-match-schema`, `-legacy-permissions`, `-staging-gate`,
+`-permission-queries`, `-permission-checks` and `-queries-isolation` were all run and exit 0; the last `tsc`, lint
+and `format:check` run, after the final commit, exit 0, 0 and 0.
+
+**Deliberate breaks, backend: 36.** Each one exact replacement in one source file, the named tests run, the file
+restored with `git checkout --`, the tree checked clean (a driver that refuses a dirty tree and runs the
+suite unbroken first). 30 were caught on the first run. Six were not: one was an **equivalent mutant**, a line in
+`combineByTier` that skipped an answer from a tier the split does not list and never changed a figure (everything
+after it reads only the split's own tiers), so it was removed and the break re-aimed at the filter that really does
+the work; five were genuine gaps and each got a test (the manager tier in use with no split naming it, somebody in
+two teams getting their own team's lead, a leaver put in a tier, a section with no weight being explained as if it
+counted, and `tierScoringFor` reading nothing for a period with no split). The second run caught all six.
+
+**Web**: ten test files, 121 tests (the API and its sums, the store, the screen and its dialog, the view, the split
+control, the question's own split, the notes, the weights-editor hand-off, the period's link and Get ready line), all
+passing. **27 breaks**, same procedure. 24 were caught first time. Three were not: the dialog sending a tier that did not
+change (no test had a person with a tier already chosen and a second tier changed), the dialog's guard against closing
+while the write is out (the first test looked straight after Escape, and a closing dialog stays in the page for its
+exit, so it could not tell the two apart: it now waits past the exit), and the Get ready line carrying the server's
+summary (no test at all). Each got a test and the third run caught all three. A fourth observation is about the tool:
+the first web break run stopped half way because **I had edited a test file while it ran**, which made the tree dirty,
+which its restore check refuses; commit before you start a driver, and do not touch the worktree under it.
+`npm run check` exit 0 (typecheck, lint with 0 errors and 38 warnings that were not compared with `dev`, format, and
+every `verify-*`), run with `APPROVEHR_BACKEND_DIR` at the backend worktree so the cross-repo gates compared and did not
+skip. `npm run docs -- --check --only frontend-pages,frontend-components` and `npm run page-index -- --check` are
+current. A production build (`next build`, demo off) exits 0. The last full `npm run check` ran before the final two test commits; after them `tsc --noEmit` over the whole
+project, and ESLint and Prettier on the two files they changed, exit 0 (the full check was not run again).
+
+**In a browser, against the real backend**: a scratch API on a real Postgres made for the job (the backend branch,
+migrated) and a production build of this branch, signed in for real as the administrator, the HR manager, a line
+manager, the team lead and an employee. Walked in parts (the administrator on a desktop, the people and the score,
+the roles, a draft with one tier chosen, the older switch off, the link from the period, and a 375px phone with
+touch): the section split dialog with its total said in the server's own sentence (90% says "Add 10%"), Core saved as
+30 / 30 / 40 and read back in words; a question's own 70 / 30; the tiers table with Chidi's three appraisers and where
+each comes from, Emeka's empty team lead as **Nobody**; changing Halima's Management to Fatima; the period started with
+a form for each tier appraiser; with the team lead silent Core scored **8929** and the page said so; once he answered
+it moved to **7750** and said every tier answered; the Behavioural question's own split held at **8250**; HR reading and
+changing the splits and the tiers; a line manager and an employee, who may read the splits (and are told they cannot
+change them) and are refused the period's tiers with a 403, and whose screens draw no table; the page with the older
+switch off; the link on the period's Settings tab. The phone run (three steps, 16 checks) all passed. The other parts were read as they ran;
+**no aggregate count of every check was kept**, because the results file is rewritten by each run. Thirty-five pictures
+are in `out/tiers-walk-2026-12-02/shots/` (not committed). The walk found three of the defects above and none of them
+was visible to a type, a lint rule or a test.
+
+**Not exercised:** the QA site; demo mode (there is none for this); iOS Safari or any real device; a published period; a
+company with hundreds of people in the tiers table (it pages at fifty and was tested with fixtures); several people in
+one tier answering in a browser (the backend tests cover the equal split); the hourly sweep on its own timer; the
+backend suite in one run (CI does that); and **the merge with the typed-answer rating branch** (`feat/typed-answer-rating-20261202`):
+a trial `git merge-tree` of the two has no text conflicts, but nothing was run on a merged tree.
+
+
+## Not done
+
+- **The sidebar's Who appraises whom is still behind the older switch.** The period's Settings card and the
+  address `/performance/appraisers` reach the tiers without it; making the entry itself follow the splits is a change
+  to the shared navigation and was not made.
+- **A finished Get ready row still offers no link.** Only the first undone row does.
+- **A question's own split dialog starts empty.** It could start from the section's split.
+- **A tier cannot be emptied on purpose** (backend rule): choose nobody and the reporting line refills it. To take a
+  tier out of a score, leave it out of the split.
+- **Demo mode has none of this**, by the rule for everything that changes a score.
+
+---
+
+# A comment can sit beside an answer, for a period that allows them, and it is never scored
+
+Phase B of the five requests agreed on 2 December 2026 (the PRD's section 15.2, "Comments with answers"). The owner's words: a
+period setting, **Allow commenting with answers**, on or off for every question, with an override on each question, for both
+the employee and the manager, about 1,000 characters, never scored. The backend half is `approvehr-backend`'s
+`feat/answer-comments-20261202` (its note is `docs/backend/answer-comments-handover.md`; migration
+`20261202190000_answer_comments`). **Merge the backend first.** Against a server that predates it every new field is absent
+and every screen below reads as it did: no setting, no override, no box.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| The period's **Settings** tab (`periods/[id]/period-screen.tsx`) | **Allow commenting with answers**, a box beside **Let managers add their own questions**, with one line: _A comment is read by people and never counts towards the score._ Saved the moment it is ticked. Once the period has started it is a shut switch reading as saved, with _Fixed when the period started._ |
+| Making a period (`start-period.tsx`) | One more question, **Allow commenting with answers?** (Yes or No), after the one about managers' questions. Nothing is sent for a No (off is the server's default). |
+| **Add questions** (`questions-wizard.tsx`) and the **Questions** dialog (`period-dialogs.tsx`) | **Comments on this question**: **Follow the period**, **Allow comments**, **No comments** (`question-comments-field.tsx`), the last field of the form, below who answers and what is required, because it is a rarely used override of the period. The list tags only an override that differs from the period (**Comments on** / **No comments**). In the dialog, which is for a started period, it is shut with the reason as text beside it. |
+| The answer flow (`(focus)/.../answer/`) | Under the answer of a question the server says takes one, a plain line **Add a comment** opens a box labelled **Comment** (`answer-comment.tsx`). The comment is saved **with its answer**, in the same request. |
+| The **Preview**, the record, the side-by-side card, and the manager's form | The comment is read back in full, with its paragraphs, under the answer it sits on (`ReadAnswerBody`), in that person's column of the card. A manager sees the person's comment in the panel beside their own answer (and as _Their comment: …_ under the muted line for a subsection). |
+| `lib/performance/answer-comments.ts` | The limit, the counter, what is sent, the question's three choices, when the control is drawn, and the tag. |
+
+## Decisions worth not undoing
+
+1. **The server decides, the screen draws.** The box is drawn only where the server says `commentsAllowed` on that question for
+   that form (`takesComment`); absent is "did not say", never "takes one". The web restates one thing, which kinds the
+   override control is drawn for (rating, yes or no, pick), because a question being written has no server answer yet; the server
+   refuses the rest in its own sentence.
+2. **A comment is saved with its answer and never alone**, because the API refuses one alone. A comment typed before the question
+   is answered waits on the page, and the line under the box says so: _Saved once you answer the question._ It is not kept in this
+   browser (unlike the overall rating and the closing note), and the page does not claim "Saved" about it.
+3. **Picking an answer does not move on by itself on a question that takes a comment**, so there is time to write one under the
+   answer just picked. Next, or Enter outside the box, goes on. The hint says so. A question that takes none moves on as it always did.
+4. **The box never cuts a paste.** No `maxLength`: it keeps what was pasted, counts from 900, says _Keep it to 1000 characters._
+   (the server's sentence, mirrored once as `ANSWER_COMMENT_TOO_LONG`) in red, saves the answer **without** the comment, and the page
+   does not go on until it is shorter. The preview and the send cannot be reached with one: the only page that can hold it is the one that
+   does not let the person leave.
+5. **Typing and attaching start from what is held** (`patch` in `focus-form.tsx`): they used to start from the draft alone, so a
+   comment typed first would have hidden the saved rating behind a draft that held only the comment. Picking keeps the comment.
+6. **A manager's comment is read by the language check** with their written answers; the person's own never is.
+7. **Three states for the setting** (`commentsSettingOf`): on, off, not said. The Start step is asked only where the server sends
+   the setting on some period (`asksComments`); a company with no period yet is not asked and sets it on the period's own page.
+8. **A subsection's or a section's own question has no override control.** The API takes `allowComment` on `PATCH /questions/:id` for
+   them; no screen offers it, so they follow the period.
+
+
+## Found while walking it, and not changed
+
+- **The over-limit page has no way on, and that is the existing rule for a blocked page.** `footerAction` returns nothing for a blocked
+  page (a required question nobody has answered does the same), so while a comment is over there is no **Next** or **Skip**, only the red
+  sentence. It is consistent and the sentence says why; it is also the one place a person could look for a button and find none.
+- **A comment typed under a question nobody has answered is dropped if they press Skip.** It cannot be saved alone (the API refuses it),
+  the line under the box says so (_Saved once you answer the question._), and the primary button reads **Skip**. Holding the page back
+  for a comment with no answer would be a new rule for every optional question; it is not built.
+- **The "How the score is made up" card on a period's Settings tab reads Results 100%, Manager appraisal 0%, Self appraisal 0%** while
+  `GET /cycles/:id` returns `weights.values` of 40/25/20/15 for the four parts the company has. Seen on the scratch company (its
+  scoring structure is the company's own); not this change's and not looked into.
+- **The form for a self-review rewrites "they" to "you" in a question's wording** (_Did you hit the deadline?_), and the record page and
+  the side-by-side card show the stored wording (_Did they hit the deadline?_). Pre-existing; it only matters to a walk that looks for a
+  heading by its text.
+- **A page resumes where the person left it, so a re-run lands on a later question.** The local draft keeps the position. A walk (or a
+  person) that reopens a half-answered review finds Question 3, not Question 1; **Back** walks to it.
+
+
+## Verified
+
+**Backend** (`approvehr-backend`, branch `feat/answer-comments-20261202`, two commits on `origin/staging` at `bb43248`).
+`tests/answer-comments-rule.test.ts` (16) and `tests/answer-comments.test.ts` (34), 50 passing, written first against the rule and
+then the service: every kind, audience, override and period setting; each refusal word for word; the clear, the trim, 1,000 against
+1,001; the lock at Start and at sent; the copy; the pooled feedback and the audit row and notification never carrying a comment; tenancy;
+and a golden score that is identical with, without and after clearing comments. **33 deliberate breaks, 33 caught** (one exact replacement in
+one source file each, the tree checked clean after each restore), among them the privacy ones: a comment leaking into an audit row
+(B32) and into the pooled feedback (B33). The first 40 of the 82 existing performance, scoring, appraiser, defensibility, report and
+tenancy test files, 938 tests, pass unchanged.
+
+**Web** (this branch). 94 tests in seven new files, one per surface: `answer-comments-lib` (20: the limit, the counter, what is
+sent, the three choices, the tag), `answer-comment-flow` (29: a comment travels with its answer, a pick keeps it, a question that
+takes one does not move on by itself, over the limit holds the page back and sends the answer without it, typing leaves the page's
+keys alone, the language check reads a manager's comment and never a person's own), `answer-comment-read` (7: the preview, the
+record, the card, the manager's panel), `answer-comment-period-settings` (8), `answer-comment-start-dialog` (5),
+`answer-comment-question-forms` (17) and `answer-comment-questions-dialog` (8). **31 deliberate breaks** on the web source, queued
+with the rest of the web gates behind other sessions on the shared lock when this was written: see the line at the end of this
+section.
+
+**In a browser, against the real backend.** A scratch API built from the backend branch on a real Postgres made for the job
+and a production build of this branch with `NEXT_PUBLIC_DEMO=off`, signed in for real as the administrator, an employee, the
+line manager and the HR manager, on fresh periods:
+
+- **Desktop, 65 checks, none failed.** The setting on the draft's Settings tab (off, one line under it, ticked, saved at once with
+  only that field sent, on after a reload); the question's own setting (the control, what following the period means, `allowComment:
+  false` sent and saved, the list tagging only the override that differs, no control on a written question); a period with the
+  setting off and one question saying it takes comments; the Start dialog asking the question and sending `allowAnswerComments: true`;
+  the employee's answers (the reveal under a rating and a pick, none under a yes or no whose own setting is off or under a written
+  answer; a comment saved with its answer with its paragraphs; picking does not move on; Enter moves on; over 1,000 the server's
+  sentence and no way on until shortened; the preview reading the comments back); the manager's form (the person's answer and comment
+  beside hers, her own comment, the language check flagging a phrase in it); the card HR reads (both comments in their columns);
+  the person reading the manager's comment once final; the period with comments off (no box, the override's reveal); and, once
+  started, the setting and the override shut with the reason as text, and the API's own 409 for a change.
+- **375px with touch, 23 checks, none failed.** The box and its counter, 16px text, nothing under 14px, no sideways scroll on any page
+  including with 1,001 characters in the box, the reveal 44px high, the manager's panel, and the settings card.
+- **The browser's own events**: no page error and no 5xx. The console held, besides cancelled route prefetches, one 401 on `GET
+  /auth/me` at the first load of each saved session (the token refreshing), one 404 on `GET /cycles/:id/review-flags/:employeeId` when HR
+  opens a record of somebody with no flag row (`staging`'s behaviour), and `GET /setup/checklist` answering 403 to the employee and the
+  manager (older than this change; the web asks without the permission). None is from comments.
+
+Found while testing and fixed: the reveal was a 23px target on a phone (44px on a touch screen now); the override was the first
+field of the form and is the last, because it is a rarely used override of the period; the reason a started period's field is shut
+was behind a help mark and is text beside it now; one test passed `undefined` to a default argument that replaced it (the test, not
+the code). The final walks ran on a rebuild made after those fixes, on fresh periods.
+
+**Web gates.** On the branch as it was built, `tsc --noEmit` exit 0 on the source before the tests were added, and ESLint and Prettier
+clean on every file this change touches. After `dev` (which by then held the ready-made questions and the appraiser tiers) was merged in,
+the seven comment test files were run together with the tiers' and the ready-made questions' test files: 19 files, 239 tests, all passing.
+The whole `npm run check` is GitHub's `check` on the pull request.
+
+**The 31 deliberate breaks were written and have not been run.** The job that runs them (and the rest of the web gates, with the backend
+checked out beside it) has been queued behind other sessions on the shared lock since it was written, so there is no result to record.
+Until it has run, the tests listed above are known to pass, and nobody has shown that each one fails when its rule is broken.
+
+## Not exercised
+
+The QA site; iOS Safari or any real device, and any browser but Chromium; demo mode in a browser (these screens need the API, and a
+production build has none); a question that answers a **subsection or a section** in a browser (its comment is covered by tests and by
+the backend's, not by a walk: the scratch company has no sections); a review **sent back** for revision keeping its comment; colleague
+feedback (the server never says it takes one, and the backend tests prove it); an assigned appraiser reading a person's comment; and a
+company with real data.
+
+## Not done, on purpose
+
+- **A comment is not scored, and nothing here reads it as a rating.** A rating on a typed answer is Phase A and a different thing.
+- **No comment on colleague feedback**, a written answer or a file. The server refuses each in its own sentence; the screen draws none.
+- **No override control for a subsection's or a section's own question.** The API takes `allowComment` on `PATCH /questions/:id` for them;
+  no screen sets it, so they follow the period (their questions cannot be edited in this form).
+- **A manager's own question has no override.** The API takes none on `POST /cycles/:id/questions/mine`, so
+  `manager-question.tsx` draws no control: it follows the period. The Questions dialog (a started period) edits and removes and has
+  no Add form, so the override is only ever chosen in the Add questions step.
+- **A comment is not kept in this browser.** The overall rating and the closing note are; a comment is saved with its answer or not at
+  all, and the page says so beside the box.
+
+## Order
+
+Backend first (`approvehr-backend` `feat/answer-comments-20261202`, migration `20261202190000_answer_comments`). Against a server that
+predates it every field is absent and nothing new is drawn. Merge `dev` into whichever of this and the other open Performance branches
+merges second: this one changes `period-screen.tsx`, `period-dialogs.tsx`, `questions-wizard.tsx`, `review-parts.tsx`, `focus-form.tsx`,
+`focus-steps.tsx` and `lib/api/performance.ts`, and appends one HANDOVER entry.
+
+---
+
+# A question can read one way to the employee and another to the manager
+
+Phase C of the 2 December 2026 review-form work, the web half of `approvehr-backend`'s `feat/question-manager-wording-20261202` (its own note is `docs/backend/question-manager-wording-handover.md`). **Merge the backend first.** Against a server that predates it every new field is absent and every screen below reads as it did: no switch is drawn, no quiet line, and the Answers tab has one label over both columns as before.
+
+The owner's words (2 December 2026): the wording is set **for each question**; if the statement used to ask the employee is not suitable for the manager, there is another option to add another text for the manager. That text is shown to just the manager, and the original to just the employee.
+
+## What it does
+
+| Where                                                                                    | What                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Add questions** (`questions-wizard.tsx`), under **Who answers**                         | **Use different wording for the manager**, a switch, drawn only where the manager and somebody else answer (**Both**). On, a second box, **Wording for the manager**, appears and the first box is renamed **Wording for the employee** (it is **Question** otherwise). Changing **Who answers** so it is no longer **Both** hides the second box, and a saved wording is taken off in the same save.                              |
+| The **Questions** dialog of a period that has started (`period-dialogs.tsx`)              | The same switch and boxes, under **Who is asked**, for **Everyone on the form** or any ticked set that holds the manager and another. Nothing is offered while **Only certain people** has nobody ticked.                                                                                                                                                                                                                          |
+| Every list of a period's questions (the step, the dialog, the Questions tab)              | A saved wording is a quiet line under the question, **For the manager: ...**. A question with one wording has no line: only the exception is tagged.                                                                                                                                                                                                                                                                              |
+| The Answers tab of a review (`review-form-card.tsx`, `review-comparison.ts`)              | Still **one row** for a question, matched by its id. Where both sides were asked and the two read differently, the row has **no label of its own** and each column carries what its own side was asked. A question that reads the same keeps its one label over both columns.                                                                                                                                                       |
+| The answer flow, the preview, the record page                                             | **No change.** The server resolves `prompt` for each review, so each form already reads its own wording.                                                                                                                                                                                                                                                                                                                         |
+| `lib/performance/manager-wording.ts`, `components/performance/manager-wording-field.tsx`  | The pure half (when the switch is offered, what a save sends, the server's sentences, whether the server kept what it was sent) and the switch with its box and the quiet line.                                                                                                                                                                                                                                                   |
+
+## Decisions not to undo
+
+1. **The server resolves which wording a form reads; the web works out nothing.** A review's `questions[].prompt` is the wording for that form, and `managerPrompt` is on HR's list of the period's questions and nowhere else. The one place the web compares two wordings is the Answers tab, where it compares the two strings the server sent and draws them.
+2. **A save sends the wording only when one is typed.** A new question sends `managerPrompt` only when the switch is offered, on and has words. A change sends only what moved: a new or changed wording, or **`null` to take a saved one off**, which is also sent when who answers no longer has two sides, because the server refuses a change to who is asked that would leave a wording behind (backend decision 2) and a hidden box must not be a dead end. Nothing is sent about it where there was none, so a server that does not know the field is never sent one.
+3. **Absent is not off, and a server that did not keep it says so.** `ApiQuestion.managerPrompt` is optional. No switch is drawn when the questions came back without it (`keepsWording`); with no question yet it is not known, so it is drawn. A save that sent a wording and got back a question with no such key does not claim it was kept: the page says _The question was saved, but this server has not been updated to keep a second wording for the manager, so that part was not saved._ (`wordingNotKept`). That check is silent when the caller returns no reply to read.
+4. **The switch is for what the server allows.** A question a manager wrote has one wording, so none is drawn for it; the server also refuses a question asked of the manager only, one the manager is not asked, and a subsection's or section's own question, in sentences that name the question and are shown as they come.
+5. **An empty second wording is refused on the form, in the server's sentence** (_Write the manager's wording out._, 5 to 300 characters, _Keep the manager's wording short enough to read on a phone._), and nothing is sent.
+6. **The same limit as the question's words, and the same lock.** Once anybody has answered, the server refuses a change to the manager's wording in the sentence it uses for the question's own words.
+
+## Found, and not changed
+
+- A question asked of colleagues and the manager that is edited in the Add questions step is read as **The manager** by `whoOf`, so a save narrows it to the manager alone; the step already did that before this work. It can only be reached on a draft period through the API, since the step writes **Employee**, **Manager** or **Both**.
+
+## Verified
+
+**Tests.** Four new files, one for each surface that reads or writes the wording: `manager-wording` (the pure half),
+`manager-wording-wizard` (the Add questions step), `manager-wording-dialog` (the Questions dialog of a started period) and
+`review-form-card-wordings` (the Answers tab). They assert what a person sees and what is sent, including what is **not** sent,
+the server's sentences word for word, that a server which sends none of the field draws none of the controls, and that a save
+whose answer comes back without the key says so. They run beside the existing comparison and card tests, which pass unchanged: the seven files that bear on this (the four new ones and the three existing comparison and card ones) run 135 tests, all passing.
+
+**The gate.** `npm run check` exited 0 (typecheck, lint, format and every `verify-*`, with the backend branch checked out beside
+this one so the cross-repo gates compared and did not skip) on the tree before the last two test commits and this entry. After
+those, the changed test files were run through `vitest` (135 passing); the full gate was left to the pull request's CI.
+
+**Deliberate breaks, 28.** One exact replacement in one source file, the tree committed first and checked clean after each
+(`breaks.py`): the switch offered for a manager's own question, for everybody and for a server that did not say; the minimum
+length; a saved wording never taken off, and an unchanged one sent again; a wording sent where it is not offered; the
+not-kept sentence missing on a new question, on a change and in the dialog; the first box not renamed, in the step and in the
+dialog; the quiet line missing from both lists; an empty wording sent to the server; a new question and a change never sending
+the wording; the switch offered with nobody chosen; an unsaved wording not counted as unsaved; the card never seeing two
+wordings, the shared label kept over both, and the person's column not saying its own. **27 were caught the first time. One
+was not**: removing the guard that keeps a section's own question out of the comparison, because no test had a section
+question whose two prompts differed. A test was added for it and the break was run again, and caught (28 of 28).
+
+**Browser, against the real backend branch.** A scratch API on a real Postgres (`feat/question-manager-wording-20261202`)
+and a production build of this branch with `NEXT_PUBLIC_DEMO=off`, signed in for real as an administrator, an HR manager, a
+line manager and an employee. Desktop width and 375px with a touch pointer. 51 checks passed:
+
+- **Add questions**: the switch is drawn for **Both** and starts off with one box called **Question**; on, a second box and the
+  first renamed **Wording for the employee**; the wording saved and held by the API; a question with none reads null; no switch
+  for **The manager** alone; **Edit** opens on with the saved text and narrowing who answers hides the box; **Cancel** leaves
+  the wording as saved.
+- **A server that did not keep it**, simulated by removing the key from one reply: the page says the question was saved and the
+  wording was not, in plain red words.
+- **A copied period** carries the wording, and its Questions tab shows the quiet line.
+- **The forms**: the employee reads the original and never the manager's text; the manager reads the manager's wording and not the
+  original; HR reads the person's own form in the person's words and the manager's in the manager's.
+- **The Answers tab**: one row for the question, each column carrying its own wording, each wording once, and a question that
+  reads the same keeping its one label. No sideways scroll at 375px, text fields 16px, nothing under 14px.
+- **The Questions dialog of a started period**: the switch opens on with the saved wording; a change is saved and shown; switching
+  it off takes it off (`null`); a question somebody has answered refuses a change, in the server's own sentence, on the form.
+
+The pictures are in `out/qwording-walk-2026-12-02/shots/` (not committed). Reviewed as a UI/UX engineer: nothing overlaps or is cut
+off, and no control is dead. Two things worth knowing that are not this work's: the review page logs a 404 for
+`review-flags/:employeeId` for a person with no flag (it did before), and the lock refusal in the dialog says "its wording and its
+choices are fixed" about the manager's wording, because it is the server's own sentence and is shown as it comes.
+
+## Not exercised
+
+The QA site; iOS Safari or any real device, and any browser but Chromium; demo mode (nothing here has one: the screens need the
+API); a server that predates the field in a browser (the missing key is covered by tests and by one reply with the key removed);
+**the dialog's not-kept sentence against a real older server** (tests only); a question asked of colleagues and the manager in
+the Add questions step (the step only writes **Employee**, **Manager** or **Both**, so it can only come from the API); several
+hundred questions; and the whole web suite in one run (`vitest` is not in CI, so the run is of the files that bear on this).
+
+## Not done
+
+- **A switch for a manager's own question.** The server refuses a second wording on one (backend decision 1, one constant), so
+  none is drawn.
+- **Phases A, B, D and E** are not touched: the send-back to the employee, comments with answers, a rating on a typed answer and
+  tiers.
+
+---
+
+# HR can send a manager's appraisal to the employee, and it comes back to HR
+
+Phase A of the 2 December 2026 review-form work (the agreed spec is section 15.1 of the Performance PRD),
+web half. The backend is `approvehr-backend` branch `feat/send-to-employee-20261202`, whose note is
+`docs/backend/send-to-employee-handover.md`: **merge it first.** Against a server that predates it every new field
+is absent, `GET /reviews/:id/rounds` answers 404, and the web draws none of it: no **Send to employee** button, no
+**Sent to employee** or **From HR** tab, no row on Overview and no box in Settings.
+
+A round is one trip to the person a manager's appraisal is about. HR opens a manager's review that has been sent and
+is not final, presses **Send to employee** and writes a note. The person answers with a comment and up to two files.
+It comes back to **HR**, not to the manager. HR then forwards it to the manager (the review opens again, unsent), sends
+it to the person again (until the company's limit) or closes it. **It is beside the old Send back, not instead of it**:
+the lead asked for "replace" and it is not confirmed, so the old route and its menu item are untouched.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| `/performance/reviews/{id}`, header (`rounds-panel.tsx`, `SendToEmployeeButton`) | **Send to employee**, drawn only where the server says HR may (`rounds.can.send === true`). A dialog: **Your note to {name}** (10 to 1,000 characters, counted), **Show {name} the manager's rating** and **Hold the score while it is with {name}**, both off, then **Send to {name}**. The rating choice is not offered when the review carries none. |
+| The same page, tab **Sent to employee** (HR) or **From HR** (the manager who wrote it) | A card for each round: its number and reference, who sent it and when, HR's note, whether the rating was shown, the server's hold sentence, the person's response and files, and what HR decided. On the open round, **Forward to the manager**, **Send to {name} again** and **Close this request**, each only where the server says so, each a dialog that stays open on a refusal. A step above the tabs says **{name} has responded** to HR and **HR returned this review to you** to the manager. |
+| `/performance/review-rounds/{id}` (`round-screen.tsx`) | The person's page: **From HR** (the note, and the manager's rating in the company's words only if HR chose to show it), then **Your response**: a comment (4,000, counted), **Attach a file** (two at most, uploaded when attached), **Send your response**, a confirmation. After it, the response is read back, read only, with **It cannot be changed.** HR and the manager who open this address are sent to the appraisal. |
+| Overview, **Waiting on you** (`now.tsx`) | One row for each request: **HR asked you about your appraisal**, with the period, its reference and day in the line under it, **Respond**. It counts in what is waiting, and **Nothing needs you** is not said while the requests have not answered. |
+| Settings, Appraisal scoring, Records (`review-rounds-card.tsx`) | **Times HR can send an appraisal to the employee**: a whole number from 1 to 5, two for a company that has chosen nothing, **Save** only when there is something valid to save. |
+| `lib/api/review-rounds.ts`, `lib/store/review-rounds.ts` | The wire (normalisers that pick fields by name), the limits and the words, and the hooks. `reviewRoundLimit` joins the features store as `number | null`. |
+
+## Decisions not to undo
+
+1. **The server decides what may be done, and the screen draws exactly that.** HR's buttons come from `rounds.can`, the
+   person's from `detail.can`, and neither is worked out here. `can` is about the review's current open round, so a card
+   offers buttons only on the round `openRoundId` names. A server that sends no `can` offers nothing.
+2. **Every sentence about a rule is the server's.** `sendBlockedBy` is drawn only when Send again is closed and the
+   person has answered, and nowhere else; a refusal is shown under what was typed, in the server's words, with the dialog
+   still open. The web writes only the names of controls and what pressing one does. The two limits of a note are
+   mirrored from the API (`ROUND_NOTE_MIN`, `ROUND_NOTE_MAX`) because a counter needs them before a request; the comment's
+   limit is read from the round (`limits.commentMax`) and falls back to the constant only where the server sent none.
+3. **A length is counted and never cut.** A note or comment over its limit shows the server's sentence and keeps the
+   words, and the button is shut; a `maxLength` would drop a paste without a word.
+4. **Each dialog is a new form every time it opens** (`useOpenSession`), and none can be closed while its request is out,
+   so an answer is never lost behind a dialog that has gone and a note written about one person is never on the form for
+   another. HR chooses the two switches each time: both start off on a second send too.
+5. **A file is a draft the person alone sees until they send it, and an open is a click.** It is uploaded when attached
+   (so the server holds it before the response goes), refused in the server's own words if it is not a PDF, a JPEG, a PNG
+   or a Word document, and fetched only from a click handler, because the server writes an audit entry before it serves
+   the bytes and serves nothing if it cannot. A file's name is drawn in the file list and nowhere else: no toast, no
+   message, no title.
+6. **Absent is not none, and none is not zero.** `toRound` reads each field by name and leaves an absent one absent: the
+   rating the person was shown is `null` (never 0), `holdScore` and `holdSentence` are `null` for a reader the server did
+   not send them to, `can` is `null` for everybody but HR, and a list of waiting requests that cannot be read is `null`
+   (never an empty list standing in for it). Overview does not say **Nothing needs you** while that read is out.
+7. **The person reads only HR's note and, if HR chose, the manager's rating.** Not the manager's answers or closing
+   note, not whether the score is held, not what HR does next. The manager reads only what HR forwarded, and the response
+   and files only if HR chose to show them. HR's note to the person is never drawn to the manager.
+8. **`reviewRoundLimit` is three-state in the store** (a number, or `null` for a server that has not said, which is not
+   two), and the card says which of loading, could not be read, server behind and no server it is, and offers a box for
+   none of them. There is no "none chosen": a limit of one is how a company says once.
+9. **No demo mode, and a production build could not have one.** A round is HR's note about a named person, that person's
+   own words and files that are evidence in a dispute about a rating, all kept on the server. Every hook asks the API,
+   every write refuses without one in the sentence `DEMO_ROUND_HEADING` and `DEMO_ROUND_REASON` say, and reads go through
+   `useFetched` so nothing outlives the screen that showed it.
+10. **There is no Make it final under an open round, for HR.** The server refuses it, so for a reader who knows
+    there is a round (`rounds.reader === "HR"` with an `openRoundId`) the button is not drawn: **Waiting for {name}** stands
+    in its place while the person has the request, **{name} has responded** once they have answered. HR also waits for the
+    rounds to be read before the button is drawn, so it is not drawn and then taken away. **The manager who wrote the
+    review does not wait and is not told**: the button stays on their page, and the server's refusal says only
+    "This rating cannot be made final right now. Ask HR.", with no round, no person and no reference. A refusal that said
+    "it is with {name} for a response" would tell the manager what HR has chosen not to yet.
+11. **The manager reads HR's note first.** On their own unsent review, **HR returned this review to you** comes before
+    **Not sent yet**, and the card in **From HR** puts HR's note to them above the response it is about. The step is
+    drawn only while the review is unsent: once they have sent it again, HR's note is history and the tab is its record.
+12. **A sentence never offers what is not on offer.** Back with HR at the company's limit, the server's sentence is
+    "Forward it to the manager or close it", not "send it to {name} again", and the web draws it beside the closed
+    button. A period's own name is never followed by a word it already ends in: the Overview row is **HR asked you about
+    your appraisal**, with the period in the line under it (the same defect as "Study leave leave").
+13. **The hold is shown where it is explained.** HR reads the server's hold sentence on the round. The period's Scores tab
+    and the people table read the review as not yet sent, because the register does, and carry no sentence of their own:
+    `held` on a register row is typed by the server and is not drawn by the web (below).
+
+## Found, and not changed
+
+- **The register's `held` sentence is not drawn.** The API sends it on every row of a held score, and the web reads it
+  on the round only. A person looking at the Scores tab sees the review as not yet sent without the reason beside it. It
+  needs a place on the people table, the person's page and the appraisers tab, and is its own change.
+- **First focus in a dialog is on its Close button, not on its first field.** `use-focus-trap` does it for every `Modal`;
+  one Tab reaches the note. Shared, found before, not changed here.
+- **There is no reminder when a person does not answer, and no due date on a round.** HR can see it is open and close it.
+  The backend note says the same.
+
+## Verified
+
+Run, and what it showed. Everything below was against a scratch Postgres and a scratch API built from the backend
+branch, never the development database or the QA site.
+
+- **A browser walk**, with real sign-ins as the HR manager, the administrator, a line manager, three employees (two of
+  whom lead nobody) and, at 375px with a touch pointer, HR and an employee. Desktop and phone: HR sends with the rating
+  shown and the score not held; the person reads it, is refused a text file in the server's words, attaches a PDF and
+  sends; HR reads the response, downloads the file (the bytes are the PDF), forwards it with the response shown; the
+  manager reads HR's note and the response and downloads the file; a colleague who leads nobody gets the record's own
+  "not here". A second loop: the score held (the register read the review as not yet sent, `held` carried the server's
+  sentence, the manager's rating was an absence and not a zero, and the line manager reading the same person saw the
+  score as it was and no `held`), sent again with the hold off (the score back as it was), a file alone as an answer, the
+  company's limit reached and said without offering a send, forwarded, and read by the manager in the right order. The
+  company's limit changed to 3 and back to 2 in Settings. At 375px: no sideways scroll, no text under 14px, the note and
+  comment boxes at 16px, the dialogs inside the screen. Pictures: `out/sendback-walk-2026-12-02/shots/` (not committed).
+- **The walk, and reading what it showed, found nine things, all fixed**: Make it final offered under an open round; the manager's steps in the wrong
+  order and HR's note below the response it is about; a "Waiting for" step missing for HR; the request row on Overview
+  reading "H2 2026 Appraisal appraisal" (and a test that asserted it); a file name broken into three-letter lines on a
+  phone; the limit's label wrapping and its box a field wide; "They wrote no comment" where HR knows the name; the
+  at-limit sentence offering a send it refused; and the finalise refusal telling the manager about the round.
+- **`npm run check` exit 0 once**, at `06bcdb7b`, with `APPROVEHR_BACKEND_DIR` at the backend branch. The only change
+  since is `tests/rounds-panel.test.tsx` (`990fc35d`), which ESLint and Prettier checked by hand and nothing else.
+- **The related web tests** (316 files, 4,329 tests) ran once, at the middle of the work: 10 failed. Seven are not mine
+  (`applications-queue` x3 and `completed-team` time out under load, as this file already records; `sidebar-drilldown`
+  x2 and `set-up-attendance` fail on plain `dev`). Three were: two of my own tests (HR lacked the records permission, so
+  the button's absence proved nothing) and an existing test in `review-screen-recommendation` that my gate on
+  `rounds.loading` broke for the manager who wrote the review. All three were fixed, and **none of the three files was
+  re-run afterwards**, except that my own eight test files ran again once (150 passed, 1 failed, the failure fixed in
+  `990fc35d` and not re-run).
+- **Tests written**: `review-rounds-api`, `round-dialogs`, `rounds-panel`, `review-record-rounds`, `review-round-screen`,
+  `review-rounds-card`, `overview-round-row` and `features-review-round-limit`.
+- **Deliberate breaks on the web: none have been run.** The 86 are written (one exact replacement in one source file
+  each) in the author's scratchpad (`sb/fe-breaks.json`, driver `sb/breaks.py`), and every target was checked to match
+  exactly once. The backend's 67, and the nine re-runs, are in the backend note.
+
+Two things the web tests taught, which are rules rather than incidents. **A test of a thing's absence proves nothing
+until the thing could have been present**: the "no Make it final" tests passed for the wrong reason until HR was given
+the permission that makes the button appear. **A test that asserts the doubled word asserts the defect**: "appraisal
+appraisal" was in a test.
+
+## Not exercised
+
+Not run, and so not known: the web deliberate breaks (above); `npm run docs -- --check` and `npm run page-index` after the
+last commits (no export was added or removed since they were last run, and both inventories were current then); the
+walk again after the last five fixes (the request row, the file row on a phone, HR waiting only when she may be HR, the
+neutral refusal as a manager sees it in the toast, and the no-comment line), each of which has a test and none of which
+has been seen; demo mode (there is none for this); Safari or any real device; email (not configured on the scratch
+stack); and the whole web suite in one run.
+
+## Deliberately not done
+
+- **Removing the old Send back.** Beside, not instead of, until the owner confirms.
+- **A demo version.** See decision 9.
+- **The register's `held` sentence** on the Scores tab and the people table (above).
+
+---
+
+# A written answer can be rated, and "Counts towards the score" is three choices
+
+Phase D of the review-form work (2 December 2026), the web half of the backend's `feat/typed-answer-rating-20261202` (its own note is `docs/backend/typed-answer-rating-handover.md`; the migration is `20261202210000_typed_answer_rating`). Two things, both off for every company until somebody turns them on, so no score moves on deploy:
+
+1. **A written question can be rated.** When it is written, HR chooses **Rated by**: **Nobody** (every question that exists), **The manager** or **Both**. A rated written question shows a rating beside the words, on the company's five rating names. **The rating counts and the words never do.** The employee's rating feeds Self appraisal, the manager's feeds Manager appraisal, under the section the question is filed under, by the same path every counting question already takes. A rated question with no rating is left out of the score and never counted as nought (ADR 0003).
+2. **A question asked of both can count for both, for the manager only, or not at all.** Until now it was a switch. For a question asked of one side it is still the switch. "Manager only" means the employee is asked it too and their answer is read and not scored.
+
+**Merge the backend first.** Against a server that predates it every new field is absent: no **Rated by** and no three-way choice is drawn, the answer page draws no rating beside a written box, and every screen reads as it did. The marker for "this server knows" is `questionSides: true` on the period, because a period with no question yet has nothing else to say it.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| Add questions (`questions-wizard.tsx`), the Questions dialog (`period-dialogs.tsx`), one shared pair of fields (`components/performance/question-sides-fields.tsx`) | **Rated by** for a written answer filed under a section and asked of the manager, with the API's sentence once somebody is chosen. **Counts towards the score** becomes a three-way select (**Both**, **Manager only**, **Not at all**) for a question asked of both, and stays the switch for one side. After Start both are shut, showing what is saved, with the API's own reason. |
+| The answer page (`focus-question.tsx`, `focus-steps.tsx`, `review-parts.tsx`) | A written question that this form rates carries a rating group, **Your rating of this answer**, under the box. Words without a rating say what is left and hold **Next**. The Preview marks the row **Needs a rating**, then reads it back as _Rating: Exceeds Expectations_. |
+| The review record, the side-by-side comparison | Both people's words, each with its rating under it (_Rating: Below Expectations_), or **Not rated**. |
+| What counts towards the score (`scoring-preview.tsx`) | A rated written question is listed as **Written answer, rated**, and the server's `note` is drawn under it as it came, on its own line. A manager-only question is listed under Manager appraisal alone, with the server's words. |
+| `lib/performance/question-sides.ts` | The words and the rules: what is offered when (`ratedByOffer`, `countsForOffer`), what a new question sends (`sidesOfNew`), what an edit sends (`sidesPatch`). Pure. |
+
+## Decisions worth not undoing
+
+1. **Drawn only where the server says so, and shut and not hidden after Start.** `sidesKnown` is true when any question carries `countsFor` or `ratedBy`, or the period carries `questionSides`. A server that sends none gets the switch it always had. After Start the controls stay on screen with what is saved and the API's reason beside them, because a consequence that vanishes is a rule nobody can see.
+2. **A written answer that somebody can rate has no "Counts towards the score" switch of its own.** Its locked reason says "a question answered in words cannot count, because those answers have no score". True, and the opposite of the point beside **Rated by**, which says the rating counts. Where **Rated by** is drawn the switch is not; where nobody can rate it (asked of the employee alone) the switch and its reason are as they were. Found by looking at the form, pinned in `questions-wizard-sides` and `questions-dialog-sides`.
+3. **A rating beside words is held and sent as one answer.** `answerBodyFor` sends `ratingValue` together with `textValue` only where the server says the form takes a rating (`takesRating`), and a question nobody rates sends words alone, as it always did.
+4. **A required rated question is not finished until it has its rating.** `filled` needs words and a rating, so the Preview and the progress line agree with what Send will accept. Choosing a rating does not move the page on: the words come first. Words are saved when a person moves on, as for every question, so a rated question's words wait for its rating (seen in the walk: nothing was on the server until **Next**).
+5. **`countsHere`, not `countsTowardsScore`, decides the badge.** A manager-only question does not count on the employee's form, so the form says nothing about counting there.
+6. **Absent is not "Nobody".** A rated question's rating is `Not rated` and never `0`; a server that sends no `ratedBy` draws no control; an absent `countsFor` is the switch. Every sentence about how a score is made is the server's, drawn as it came.
+7. **`countsFor` is sent beside the old flag.** A question that counts for the manager only is sent as `countsFor: "MANAGER"` together with `countsTowardsScore: true`, so a server that reads only the flag still counts it.
+8. **The person's own rating is read beside the manager's on the review record, and not on the manager's answering page.** The API's `selfAnswer` is for a subsection's or a section's own answer; for a written question the comparison on `/performance/reviews/[id]` (Answers) is where both ratings sit side by side.
+
+## Found, and not changed
+
+- **"Rated by: Both" next to "Who answers: Both" reads as one word twice.** The server's sentence under the field says what a rating is worth and the scoring preview says who rates what, so the meaning is on screen, but a clearer third option ("The employee and the manager") is a change to the words every screen uses for `BOTH`.
+- **A rated question's words are saved when somebody moves on.** A person who types words, picks no rating and closes the page loses the words. That is how every question works (the form saves on Next), now with one more reason for a question to be unfinished.
+- **The Next.js development overlay is a round "N" over the bottom-left of every page in `next dev`** and covers the Back button's label. It is not in a production build; the walk's phone and desktop pictures from the dev server show it.
+
+## Verified
+
+Written on 3 December 2026, when verification was paused so that every phase could be built before any was tested. Claimed only where it ran.
+
+**Run, and what it showed:**
+
+- `npx tsc --noEmit`: exit 0. ESLint over the changed source and test files: exit 0. Prettier over them: clean (the two tests added last for the hidden switch were checked too).
+- The five new web test files (`question-sides`, `questions-wizard-sides`, `questions-dialog-sides`, `written-rating-answer-flow`, `scoring-preview-written-rating`): 95 tests passed. `vitest related` over every changed source file: 378 files, 373 passed and 5 failed (8 tests): `applications-queue`, `applications-queue-bulk` and `completed-team` time out under load, `set-up-attendance` and `sidebar-drilldown` fail on plain `dev` too; none imports a file this changes. No existing test file was edited.
+- A development build of this branch (`NEXT_PUBLIC_DEMO=off`) against the backend branch's API on a real Postgres, as the administrator, a line manager, two employees and the HR manager, 13 steps and 84 checks, none failed in the last of six runs (the walk script and its pictures are in `out/typedrating-walk-2026-12-02/`, not committed): the three questions' controls written in Add questions (Rated by, the three-way choice, and neither for a question asked of the employee alone), edited, and shut with the API's reasons in the Questions dialog once the period had started; the preview card and the explanation carrying the server's words; an employee answering a rated written question (rating under the words, **Next** held until it has one, the Preview reading _Rating: Exceeds Expectations_), a manager rating both written questions, the review record's Answers tab showing both people's words with their ratings, and the register working Core out to **6,250 from two ratings on Self appraisal and 6,250 from four on Manager appraisal**, the figures worked by hand; and, at 375px with touch, no sideways scroll, a 16px writing box, nothing under 14px and 44px rating buttons. The browser reported only cancelled requests and the 403 that `GET /setup/checklist` gives an account without Manage settings; no page error, no 5xx.
+
+**Not run, and still to do:** a production build and `verify-demo` against it (the walk was on `next dev`); `npm run check` in full (typecheck, lint and format ran on their own; the other 20 `verify-*` gates did not, and CI runs them); the walk against the production build; the 23 deliberate breaks of the web half (the specs W1 to W23 are written, in the author's scratchpad and not in the repository; none has run); `npm run docs` after the last commit (the components inventory's snapshot line names an earlier commit); and every backend item in `docs/backend/typed-answer-rating-handover.md` under "Verification status".
+
+
+---
+
+# A form HR sent back says why, on the form, and Settings names Performance's notices in plain words
+
+The web half of the Performance notifications work: the backend note is `docs/backend/performance-notifications-handover.md` in
+`approvehr-backend` (branch `feat/performance-notifications-20261203`), which holds the table of every notice with its exact
+copy. **The backend goes first.** Against a server that predates it `revisionRequest` is absent and nothing new is drawn, and
+Settings lists whatever rules that server has, by the prettified key as before.
+
+## Why
+
+The audit of 3 December 2026 found that HR sending a review back told nobody and that the reason was readable only on the
+period page. The notice that now tells the author deliberately carries **no reason**: it is HR's feedback on somebody's work,
+and a bell row, a push and an email are copies beyond the sign-in. So the reason has to be on the form. That is the whole of
+this change on the web, plus the names in Settings.
+
+## What changed
+
+- **One plain line at the top of a form that was sent back**, and again on the Preview beside **Send it**
+  (`RevisionNote` in `answer/focus-steps.tsx`): the API's own sentence, `HR sent this back on 5 Dec 2026. Their reason:`,
+  then what HR wrote, as written (`whitespace-pre-line`, so a paragraph break survives). It is text, not a banner and not
+  a button. The server sends it (`ApiReviewDetail.revisionRequest`, absent when the form was not sent back) **only to the
+  author of an unsent form**, and only for the form that was reopened, so a person's other appraisers do not read it on forms
+  HR never touched. The web works out none of that.
+- **Settings, Notifications names each Performance notice in plain words** (`lib/performance/notice-labels.ts`, read by
+  `humanizeEvent`): "Objective sent to be agreed", "Rating made final", "Forms still to send", and so on, one per rule the API
+  writes: 35, which includes Phase A's four ("Appraisal sent to the employee", "Employee replied", "Reply forwarded to the
+  manager", "Request closed"). No "round", "KPI", "goal" or "mark" in a label. An event that is not in the table falls back to the prettified key, so
+  a rule a newer API writes is listed and switchable the day it ships. The API's `recipients` sentence beside each rule is
+  drawn as it comes.
+
+## Decisions worth not undoing
+
+- **Absent is not "HR gave no reason".** No `revisionRequest` draws nothing, on a form that was not sent back and on a server
+  that predates the field.
+- **The sentence and the reason are two things.** The sentence ends in a colon and the reason follows it; the web joins them
+  with a space and writes neither. The date is the server's, through its `dayLabel`.
+- **Both places Send is pressed carry it** (the first page and the Preview), as `SendClosed` does, because a person who comes
+  back to a half-answered form lands on a later page.
+- **Phase A's four notices are named like the rest.** "Round" is the code's word and is in no label; the four read as what
+  happened, in the company's words. Their sentences, links and rules are the backend's (`notices.ts`), and the web writes none
+  of them.
+
+## Verified, and what was not
+
+`tests/review-revision-note.test.tsx` (shown at the top, shown on the Preview, line breaks kept, plain words, nothing when absent)
+and `tests/notice-labels.test.ts` (known and unknown events, Phase A's four named, one word per idea, no two events with one name
+and, with the backend branch checked out beside this repo, a label for every event the API writes a rule for) pass after `origin/dev`
+(phases A and D) was merged in: 2 files, 11 tests, run against `APPROVEHR_BACKEND_DIR` pointing at the merged backend branch, so
+that scan ran, and found a label for every one of its 35 events. `tests/review-send-blocked.test.tsx` was run before the merge and
+not after. Not run: `tsc` and ESLint over this branch, `npm run check`, the production build, a browser, and the regenerated
+inventories (`lib/performance/notice-labels.ts` is a new file, so `npm run docs` is owed). The line itself has not been seen on a
+screen at 375px or at desktop width.
+
+---
+
+# A shut "Counts towards the score" switch was the answer type, and the next question forgot it
+
+A tester on the QA site reported that **Counts towards the score** could be switched for the first question in Add questions and
+not for the ones after it. The switch was never broken.
+
+## What it was
+
+A written answer cannot count (the server refuses it: those answers have no score), so `countsOffer` shuts the switch for one and
+says why beside it. Every new question started on **A written answer** (`answer: "TEXT"` in `QuestionForm`), and the form is made
+again for each question. So a person who changed the first question to a rating, switched it and added it opened the second on a
+written answer again: a shut switch showing off, with a reason in small muted text about words that did not say what to do. The code
+on `test`, which is what the QA site runs, is the same in this respect. `tests/questions-wizard-remembers-answer.test.tsx` follows
+that flow, and 5 of its 14 tests failed on `dev` before the change, each one a step of it.
+
+## What changed
+
+- **The wizard remembers the answer type of the last question the server took** and starts the next question on it, on the same
+  page and on the next section's page (`lastAnswer` in `QuestionsWizard`, which outlives a page: each page is made again). The first
+  question still starts on a written answer.
+- **A shut switch on a new question says how to open it**, on a line of its own under the API's reason: _Under Answer type, choose
+  "A rating from 1 to 5", "Yes or no" or "Pick from a list" to make it count._ (`COUNTS_CHOOSE_ANSWER`, built from `ANSWER_LABEL` so
+  it cannot name an option the field does not have). A saved question does not say it, because its answer type cannot change.
+- `Switch`'s `description` may now be more than a string. That is a type change only: nothing a caller passes today is read differently.
+
+## Decisions worth not undoing
+
+- **Remembered only once the server has taken the question.** A question that was cancelled, refused or only changed does not count
+  as added, each with a test. Remembering on the select instead would carry a choice the person walked away from.
+- **The line is the form's own and sits apart from the reason.** The reasons in `question-scoring.ts` are the API's sentences word for
+  word; joining ours to one would blur which is which, and the test that finds the reason by exact text would stop finding it.
+- **The first question still starts on a written answer.** Whether a section's page should start on a rating (a section is where
+  answers count, so it is the likelier first choice) is a product call and was not made here.
+
+## Found, and not changed
+
+- **The tester's own words do not match the code.** They wrote that the switch could be turned on "if I choose written answers"; for a
+  written answer it is shut and cannot be turned on, here or on `test`. I read it as the first question having been changed to
+  another type; the tester was not asked.
+- **Against a server that speaks of "Rated by" a written answer shows no switch at all** (see the typed answer rating), so the line
+  above is seen only against an older server, which the QA backend is today.
+- **The Questions dialog of a started period** also starts on a written answer, but its switch is shut because the period has
+  started, and there is nothing to open.
+- **The QA site gets this with the next `dev` into `test` promotion.** Until then, changing **Answer type** on each new question is
+  the way to a working switch.
+
+## Verified, and what was not
+
+`tests/questions-wizard-remembers-answer.test.tsx` (14 tests) passes; 5 of them failed before the change. The 16 test files around
+the wizard, the Questions dialog and the scoring rules (239 tests) pass. Ten deliberate breaks, each one exact replacement in one
+source file with the tree restored by `git checkout`, were all caught: nothing remembered, remembered before the server answered,
+the start type ignored, a changed question remembered, the line said for a saved question, never said, said when the switch is open,
+joined to the API's reason, naming the wrong type, and dropped when the person moves to the next page. Not run: the whole-project
+typecheck, ESLint and `npm run check` (this pull request's check is the first), and a browser: the new form has not been seen on a
+screen at 375px or at desktop width.

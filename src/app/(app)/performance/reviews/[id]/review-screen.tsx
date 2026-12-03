@@ -1,6 +1,5 @@
 "use client";
 
-import { sentenceOf } from "@/lib/api/department-weights";
 import { useState } from "react";
 import { FileQuestion, LineChart } from "lucide-react";
 import {
@@ -24,7 +23,6 @@ import {
   ratingWordsFrom,
   scoreWords,
   showsOverallMark,
-  weightsFromNote,
   type ApiEmployeeScore,
   type ApiReviewDetail,
 } from "@/lib/api/performance";
@@ -40,15 +38,16 @@ import {
   useSignOff,
   useSubjectSelfReview,
 } from "@/lib/store/performance";
+import { useReviewRounds } from "@/lib/store/review-rounds";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useWorkEvidence } from "@/lib/store/work-trackers";
 import { WorkEvidence } from "@/components/performance/work-evidence";
 import { WorkBehindTheMark } from "@/components/performance/kept-work";
 import {
-  ScoreParts,
-  partScoreWords,
-} from "@/components/performance/score-parts";
-import { SectionScores } from "@/components/performance/section-scores";
+  RoundsPanel,
+  SendToEmployeeButton,
+} from "@/components/performance/rounds/rounds-panel";
+import { RatingParts } from "@/components/performance/rating-parts";
 import { FinaliseDialog } from "./finalise-dialog";
 import { ReviewFormCard, hasAnswers } from "./review-form-card";
 import { SignOffDialog } from "./sign-off-dialog";
@@ -132,6 +131,7 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
   const { actingId } = useSession();
   const canSeeCompany = useCan("EDIT_RECORDS");
   const canSeeFairness = useCan("VIEW_FAIRNESS");
+  const canManageSettings = useCan("MANAGE_SETTINGS");
   const signOff = useSignOff();
   const toast = useToast();
   const projects = useProjectsGate();
@@ -168,6 +168,17 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       canSeeFairness &&
       !isSubject &&
       !review.mine,
+  );
+
+  /* What HR sent to the person this appraisal is about, and what came back. Asked only of the
+     readers it can be for: HR, and the author, who reads what HR forwarded to them. The server says
+     which of them the caller is, and what each may see and do. */
+  const rounds = useReviewRounds(
+    review?.id ?? null,
+    review !== null &&
+      review.kind === "MANAGER" &&
+      !isSubject &&
+      (canManageSettings || review.mine),
   );
 
   /* Whether there is work to read, so that the Work tab is there only when it
@@ -248,6 +259,13 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
     }
   };
 
+  /* HR knows there is a round open, and the server will not make the rating final under it, so the
+     button is not offered: a control whose only outcome is a refusal is not drawn. HR also waits for the
+     rounds to be read before it is, or it would be drawn and then taken away. The manager who wrote the
+     review is not told of a round, so for them it stays at once, and the refusal is neutral. */
+  const roundOpenForHr =
+    rounds.rounds?.reader === "HR" && rounds.rounds.openRoundId !== null;
+
   const mayFinalise =
     review.kind === "MANAGER" &&
     review.submitted &&
@@ -291,6 +309,19 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       : []),
     ...(hasWork ? [{ id: "work", label: "Work" }] : []),
     ...(record.flag ? [{ id: "hr", label: "HR" }] : []),
+    ...(rounds.rounds !== null &&
+    (rounds.rounds.reader === "HR" || rounds.rounds.reader === "MANAGER") &&
+    rounds.rounds.rounds.length > 0
+      ? [
+          {
+            id: "rounds",
+            label:
+              rounds.rounds.reader === "MANAGER"
+                ? "From HR"
+                : "Sent to employee",
+          },
+        ]
+      : []),
   ];
   /* Open on the rating once there is one to read, and on the answers while the
      form is still being written. */
@@ -316,6 +347,18 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       />
     ) : active === "work" ? (
       <WorkTab review={review} own={isSubject} />
+    ) : active === "rounds" && rounds.rounds !== null ? (
+      <RoundsPanel
+        rounds={rounds.rounds}
+        subjectName={review.subjectName}
+        ratingLabelNow={ratingWords(review.rating)}
+        ratingWords={ratingWords}
+        onChanged={() => {
+          reload();
+          rounds.reload();
+          score.reload();
+        }}
+      />
     ) : active === "hr" && record.flag ? (
       <Card>
         <CardBody>
@@ -391,6 +434,20 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
                   onAsked={() => undefined}
                 />
               )}
+            {/* HR sending it to the person it is about. Beside the old Send back on the period page,
+                which is not touched. Drawn only where the server says it is open. */}
+            {rounds.rounds?.can?.send === true && (
+              <SendToEmployeeButton
+                reviewId={review.id}
+                subjectName={review.subjectName}
+                ratingLabel={ratingWords(review.rating)}
+                onSent={() => {
+                  reload();
+                  rounds.reload();
+                  score.reload();
+                }}
+              />
+            )}
             <ButtonLink
               href={`/performance/history/${review.subjectId}`}
               variant="secondary"
@@ -426,6 +483,19 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
               </Button>
             </div>
           )}
+          {/* Only while the review is unsent: once the manager has sent it again, HR's note is history. */}
+          {rounds.rounds?.reader === "MANAGER" &&
+            rounds.rounds.rounds.length > 0 &&
+            filling && (
+              <NextStep
+                title="HR returned this review to you"
+                detail="Read HR's note, then appraise again."
+                action={{
+                  label: "Read HR's note",
+                  onClick: () => setChosen("rounds"),
+                }}
+              />
+            )}
           {filling && (
             <NextStep
               title="Not sent yet"
@@ -435,15 +505,39 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
               }}
             />
           )}
-          {mayFinalise && signOff.canFinalise && (
+          {roundOpenForHr && rounds.rounds?.can?.forward !== true && (
             <NextStep
-              title="Ready to make final"
+              title={`Waiting for ${review.subjectName.split(" ")[0] ?? review.subjectName}`}
+              detail="The rating can be made final once you close the request."
               action={{
-                label: "Make it final",
-                onClick: () => setFinalising(true),
+                label: "See the request",
+                onClick: () => setChosen("rounds"),
               }}
             />
           )}
+          {rounds.rounds?.reader === "HR" &&
+            rounds.rounds.can?.forward === true && (
+              <NextStep
+                title={`${review.subjectName.split(" ")[0] ?? review.subjectName} has responded`}
+                detail="Read the response, then forward it to the manager, send it again or close it."
+                action={{
+                  label: "Read the response",
+                  onClick: () => setChosen("rounds"),
+                }}
+              />
+            )}
+          {mayFinalise &&
+            signOff.canFinalise &&
+            !roundOpenForHr &&
+            !(canManageSettings && rounds.loading) && (
+              <NextStep
+                title="Ready to make final"
+                action={{
+                  label: "Make it final",
+                  onClick: () => setFinalising(true),
+                }}
+              />
+            )}
 
           {tabs.length > 1 ? (
             <Tabs items={tabs} value={active} onChange={setChosen}>
@@ -595,88 +689,6 @@ function RatingCard({
         {score && <RatingParts {...score} />}
       </CardBody>
     </Card>
-  );
-}
-
-/**
- * What the score is made of, on the record: the one list (`ScoreParts`) and, in
- * its one tooltip, the sentences that used to be a paragraph above it, a note
- * under each part, a line about ratings no part uses and a reveal below.
- *
- * Absent where there is nothing to say: no card saying there is no score. A
- * refusal ("your rating is not final yet") is a state the status badge already
- * names. A read that failed is a plain muted line, since that is the one thing
- * here somebody may need to know went wrong.
- */
-function RatingParts({
-  score,
-  loading,
-  message,
-  showTotal,
-}: {
-  score: ApiEmployeeScore | null;
-  loading: boolean;
-  message: string | undefined;
-  /** Before there is a rating of record, the score the parts add up to is the figure to read. */
-  showTotal: boolean;
-}) {
-  if (loading) {
-    return (
-      <p className="flex items-center gap-2 text-body-sm text-muted">
-        <Spinner size="sm" />
-        Loading the score
-      </p>
-    );
-  }
-  if (!score) {
-    return message ? (
-      <p className="text-body-sm text-muted">{message}</p>
-    ) : null;
-  }
-
-  return (
-    <>
-      <ScoreParts
-        components={score.components}
-        sectionParts={score.sectionParts}
-        appraisals={score.appraisals}
-        {...(showTotal && score.scoreBp !== null
-          ? {
-              total: {
-                scoreBp: score.scoreBp,
-                /* The headline's own words: the band and the figure where the API
-                   sent a band, the figure out of 5 where it did not. */
-                words: score.bandLabel
-                  ? (scoreWords(score) ?? "")
-                  : partScoreWords(score.scoreBp),
-              },
-            }
-          : {})}
-        notes={[
-          score.weightsFrom === "period"
-            ? weightsFromNote("period")
-            : score.weightsFrom === "current"
-              ? "Scored on the company's weights as they are today. This period never locked in its own set, so changing the company's weights would change this score, even though it has already been given."
-              : null,
-          score.unmappedRatings === 1
-            ? "1 rating belongs to a category that no part of the score uses, so it is not in the score."
-            : score.unmappedRatings > 1
-              ? `${String(score.unmappedRatings)} ratings belong to categories that no part of the score uses, so they are not in the score.`
-              : null,
-          ...score.exceptions.map((issue) => issue.message),
-        ]}
-      />
-      {/* Present only where this score was worked out on a department's weights that differ from the
-          company's: the server's sentence, as it came, in plain words. Never a comparison of ours. */}
-      {sentenceOf(score.departmentWeights?.sentence) !== null && (
-        <p className="text-body-sm text-muted">
-          {score.departmentWeights?.sentence}
-        </p>
-      )}
-      {/* A closer look at the parts above, display only: absent from a server
-          that does not send sections, and it moves no part of the mark. */}
-      <SectionScores sections={score.sections} />
-    </>
   );
 }
 

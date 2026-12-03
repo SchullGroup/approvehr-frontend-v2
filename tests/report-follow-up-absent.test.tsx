@@ -40,6 +40,9 @@ describe("the period report's follow-up", () => {
         register={null}
         tab="marks"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(screen.getByRole("tab", { name: /Scores/ })).toBeInTheDocument();
@@ -54,6 +57,9 @@ describe("the period report's follow-up", () => {
         register={null}
         tab="follow-up"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(screen.getByRole("tab", { name: /Scores/ })).toHaveAttribute(
@@ -69,6 +75,9 @@ describe("the period report's follow-up", () => {
         register={null}
         tab="follow-up"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(
@@ -88,6 +97,9 @@ describe("the period report's follow-up", () => {
         register={null}
         tab="marks"
         onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
       />,
     );
     expect(

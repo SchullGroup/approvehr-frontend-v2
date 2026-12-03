@@ -21,6 +21,7 @@ import { usePayrollSettings } from "@/lib/payroll/use-settings";
 import { useCompanySettings, useLiveCompanyProfile } from "@/lib/store/company";
 import { useEmployee, useEmployeeDirectory } from "@/lib/store/employees-api";
 import { usePayslipRecord } from "@/lib/store/payroll";
+import { EmailOnePayslip } from "./email-one";
 
 /**
  * The company identity block, live when connected.
@@ -46,10 +47,13 @@ import { usePayslipRecord } from "@/lib/store/payroll";
  * **Download PDF is back, because the renderer exists now** (`lib/pdf.ts` and
  * `modules/payroll/payslip-pdf.ts` on the API). It is connected-only: offline
  * there is no server to render it, and Print is right beside it as the honest
- * route to the same result. Emailing a payslip *as an attachment* is still not
- * offered — `Letter` carries no attachments and giving it some means raw MIME
- * for SES, which is a separate decision. The send that does exist is on the run,
- * and it carries the figure and a link to this page.
+ * route to the same result.
+ *
+ * **So is the email, for this one person.** The API emails a payslip as a PDF
+ * attachment (nothing to sign in to), and can send to one person on a run. The
+ * button here sends this payslip only; the run's "Send payslips" still reaches
+ * everybody who has not had theirs. It is connected-only, and absent until the
+ * run is approved and for anybody who may not run payroll.
  *
  * ## Where the identity block comes from
  *
@@ -185,6 +189,15 @@ export function PayslipView({ id }: { id: string }) {
           <ExportButton
             label="Download PDF"
             download={() => payslipPdf(slip.id)}
+          />
+        )}
+        {record.connected && (
+          <EmailOnePayslip
+            runId={run.id}
+            employeeId={slip.employeeId}
+            name={slip.name}
+            approved={run.status === "APPROVED" || run.status === "PAID"}
+            emailedAt={slip.emailedAt ?? null}
           />
         )}
       </div>

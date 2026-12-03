@@ -50,6 +50,7 @@ export function SectionsPanel({
       </Card>
       <FrameworkEditor
         showSubsections={showsSubsections(features.useSubsections)}
+        showShare
       />
     </div>
   );
