@@ -1892,6 +1892,15 @@ flowchart TD
 > the round, and after a forward it stays out until the manager sends the review again. It does not hide the
 > competency screens, which are a record and not a score.
 
+> 💡 **While a round is open there is no Make it final.** HR is offered **Waiting for {name}** in its place
+> while the person has the request, then **{name} has responded** once they have answered. Decide the round
+> first: forward it, send it again or close it. The manager who wrote the review is not told of a round, so
+> **Make it final** is still on their page, and the refusal they would get names no round and no person.
+
+> 💡 **The manager reads HR's note first.** On their own review, **HR returned this review to you** comes
+> before **Not sent yet**, and the **From HR** tab shows HR's note to them above the person's response. The
+> step goes once they have sent the review again; the tab stays as a record.
+
 > ⚠️ **What the person reads is only HR's note and, if HR chose, the manager's rating.** They do not read
 > the manager's answers or closing note, whether the score is held, or what HR does next. Their response is
 > frozen when they send it. Files are PDF, JPEG, PNG or Word, up to 10 MB each, kept on the server and never at a
