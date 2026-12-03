@@ -211,9 +211,9 @@ function Intro({ map, cycleName }: { map: ApiTierMap; cycleName: string }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-body-sm text-muted">
-        {cycleName} splits scores across tiers of appraiser. Each person's tiers
-        start from the reporting line, and you can choose different people for
-        one person at a time.
+        {cycleName} splits scores across tiers of appraiser. Each person&apos;s
+        tiers start from the reporting line, and you can choose different people
+        for one person at a time.
       </p>
       {map.splits.length > 0 && (
         <ul className="flex flex-col gap-1 text-body-sm text-ink">

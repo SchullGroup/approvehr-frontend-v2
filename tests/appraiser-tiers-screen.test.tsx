@@ -13,7 +13,6 @@ import {
   SUMMARY,
   WARNING_BO,
   adaRow,
-  boRow,
   mapView,
 } from "./appraiser-tiers-fixtures";
 
