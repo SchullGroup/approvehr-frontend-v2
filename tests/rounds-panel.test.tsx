@@ -414,14 +414,25 @@ describe("the files", () => {
     expect(name.className).toContain("basis-40");
   });
 
-  it("shows the server's sentence when a file cannot be opened", async () => {
+  it("shows the server's sentence when a file is refused, as it came", async () => {
     actions.fileContent.mockRejectedValue(
-      new ApiError(404, "not_found", "That file is not available to you."),
+      new ApiError(403, "forbidden", "That file is not available to you."),
     );
     mount(forRounds());
     await userEvent.click(screen.getByRole("button", { name: /Download/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /not available to you/,
+      "That file is not available to you.",
+    );
+  });
+
+  it("says a file that is not there any more is gone, in the web's own words for a missing record", async () => {
+    actions.fileContent.mockRejectedValue(
+      new ApiError(404, "not_found", "That file could not be found."),
+    );
+    mount(forRounds());
+    await userEvent.click(screen.getByRole("button", { name: /Download/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /not there any more/,
     );
   });
 });
