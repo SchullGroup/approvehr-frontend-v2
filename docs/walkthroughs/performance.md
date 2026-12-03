@@ -1166,6 +1166,16 @@ and cannot be cleared where the section or subsection is managers only (_Its sec
 so this one is too._). A refusal comes back in the server's own sentence and the form stays open with what was
 typed.
 
+**Start from a ready-made question** is a row above the wording box on a new question: **Challenges** and
+**Recommendations**. Pressing one puts its wording in the box (_What challenges came up in this period, and how
+were they handled?_, _What would you recommend for the next period?_) and sets **Answer type** to a written answer.
+It saves nothing and changes nothing else: the section, **Who answers** and the rest stay as they were, the cursor
+goes back to the wording box, and the question is added with **Add question** like any other. It is an ordinary
+written question afterwards, so it can be edited, moved and removed, and being a written answer it is read by
+people and never counts towards the score. The row is drawn only while the box is empty or still holds one of the
+two wordings, so it never replaces words somebody has written, and it is not drawn when an existing question is
+changed.
+
 **Counts towards the score** makes the answer a figure for its section. It is a switch for a rating, a yes or
 no, or a pick filed under a section, and it **starts on for a new question** (a saved question keeps what it has, and
 the questions that existed before it are off). A pick question that starts on needs a score for each choice, so
