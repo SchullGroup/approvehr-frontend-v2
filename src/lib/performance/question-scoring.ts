@@ -15,6 +15,7 @@ import {
   type ChoiceProblem,
 } from "@/lib/performance/answer-kind";
 import { MAX_CHOICES } from "@/lib/performance/question-limits";
+import { ANSWER_LABEL } from "@/lib/performance/question-groups";
 
 /**
  * Which questions count towards the score, and what each choice of a pick question is worth.
@@ -40,6 +41,14 @@ export const COUNTS_LABEL = "Counts towards the score";
 
 export const COUNTS_WRITTEN_OR_FILE =
   "A question answered in words or with a file cannot count towards the score, because those answers have no score.";
+
+/**
+ * What to do about that: the answer type is the way out. It is the form's own sentence and the API never
+ * says it, so it is shown on a line of its own under the API's reason and never joined to it. It names
+ * the options as the Answer type field does, and only a form that still has that field says it (a saved
+ * question keeps its kind).
+ */
+export const COUNTS_CHOOSE_ANSWER = `Under Answer type, choose "${ANSWER_LABEL.RATING}", "${ANSWER_LABEL.BOOLEAN}" or "${ANSWER_LABEL.CHOICE}" to make it count.`;
 
 export const COUNTS_NO_SECTION =
   "A question filed under no section cannot count towards the score. File it under a section first.";

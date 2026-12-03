@@ -81,6 +81,7 @@ import {
   blankChoiceRows,
   choiceRowProblems,
   choiceRowsOf,
+  COUNTS_CHOOSE_ANSWER,
   countsOffer,
   scoringPatch,
 } from "@/lib/performance/question-scoring";
@@ -191,6 +192,10 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
 
   const [step, setStep] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
+  /* The answer type of the last question added, so the next one starts on it. Every new question used to
+     start on a written answer, which cannot count, so after a rating the next form opened with a shut
+     switch. Held here and not in a page, which is made again for each section. */
+  const [lastAnswer, setLastAnswer] = useState<Answer>("TEXT");
 
   const pages = pagesOf(sections);
   const total = BEFORE + pages.length + 1;
@@ -260,6 +265,8 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
                 : undefined
             }
             cycleId={cycleId}
+            lastAnswer={lastAnswer}
+            onAnswerAdded={setLastAnswer}
             sections={sections}
             competencies={competencies.filter(
               (one) => !one.archived && one.active,
@@ -322,6 +329,8 @@ function PageStep({
   hasDepartments,
   known,
   periodSays,
+  lastAnswer,
+  onAnswerAdded,
   reload,
   onError,
   onMoved,
@@ -343,6 +352,9 @@ function PageStep({
   known: readonly DepartmentChoice[] | null;
   /** The period's comment setting as the server says it, or undefined when it does not. */
   periodSays: boolean | undefined;
+  /** The answer type of the last question added: what a new one starts on. */
+  lastAnswer: Answer;
+  onAnswerAdded: (answer: Answer) => void;
   reload: () => void;
   onError: (message: string | null) => void;
   onMoved: (pageKey: string) => void;
@@ -394,6 +406,8 @@ function PageStep({
     /* Whether this server keeps a second wording at all: read from the questions it sent. */
     keepsWording: keepsWording(all),
     periodSays,
+    /* A new question starts on the type of the last one added; a saved one keeps its own. */
+    defaultAnswer: lastAnswer,
   };
 
   return (
@@ -600,6 +614,8 @@ function PageStep({
               }),
             };
             const reply = await mutations.addQuestion(cycleId, body);
+            /* Only once the server has taken it: a question that was refused or cancelled changes nothing. */
+            onAnswerAdded(value.answer);
             setAdding(false);
             reload();
             if (wordingNotKept(body, reply)) onError(MANAGER_WORDING_NOT_SAVED);
@@ -661,6 +677,7 @@ function QuestionForm({
   sides,
   keepsWording: serverKeepsWording,
   periodSays,
+  defaultAnswer,
   initial,
   submitLabel,
   onCancel,
@@ -679,6 +696,8 @@ function QuestionForm({
   keepsWording: boolean;
   /** The period's comment setting as the server says it, or undefined when it does not. */
   periodSays: boolean | undefined;
+  /** The answer type a new question starts on. A saved question ignores it. */
+  defaultAnswer: Answer;
   initial?: ApiQuestion;
   submitLabel: string;
   onCancel: () => void;
@@ -686,7 +705,7 @@ function QuestionForm({
 }) {
   const [value, setValue] = useState<FormValue>({
     prompt: initial?.prompt ?? "",
-    answer: initial ? answerOf(initial.kind) : "TEXT",
+    answer: initial ? answerOf(initial.kind) : defaultAnswer,
     who: initial
       ? whoOf(initial.askedOf)
       : defaultWhoFor(whoChoicesFor(page.section, null)),
@@ -930,6 +949,8 @@ function QuestionForm({
           <CountsField
             offer={offer}
             checked={counting}
+            /* Only a new question can still change its answer type, which is the way out of a shut switch. */
+            {...(initial ? {} : { wayOut: COUNTS_CHOOSE_ANSWER })}
             onChange={(next) =>
               setValue({
                 ...value,
