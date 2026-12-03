@@ -2019,6 +2019,13 @@ else's review moves.
 | **Click**      | **Send back** → choose **Manager review** or **Self-appraisal** → **Why**                           |
 | **You'll see** | The row reads _Sent back, waiting for them to send it again_, and the reason is shown to the person |
 
+> 💡 **The person is told, and reads why on the form.** Whoever owes the form gets a notice, in the bell and by
+> email: _"HR sent your self-review back"_, or _"HR sent your review of Ada Obi back"_ for a manager's, with
+> _"H2 2026. Open it to see what to change, then send it again."_ It opens that form. **The notice does not carry
+> your reason.** The reason is one plain line at the top of the form, and again on the **Preview** where **Send it**
+> is: _"HR sent this back on 5 Dec 2026. Their reason:"_ and then what you wrote, as you wrote it. Only the person who
+> owes that form sees it: a person's other appraisers, whose forms were not sent back, do not.
+
 > 💡 **It asks which review rather than guessing.** Self-appraisal and manager review are two
 > different documents by two different people. Reopening the wrong one would send the wrong person
 > back to work.

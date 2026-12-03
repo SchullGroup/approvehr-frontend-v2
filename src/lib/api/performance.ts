@@ -1369,6 +1369,18 @@ export type ApiReviewDetail = ApiReview & {
    */
   sendBlockedBy?: string | null;
   /**
+   * HR sent this form back, and why. Only on the author's own form while it is waiting to be sent again.
+   *
+   * `sentence` is the API's own words ("HR sent this back on 5 Dec 2026. Their reason:") and `reason` is
+   * what HR wrote, drawn beneath it as it was written. The notification that tells the author to open the
+   * form never carries the reason: it is feedback on somebody's work, so it is read here, behind the
+   * sign-in.
+   *
+   * **Absent when the form was not sent back, and from a server that predates it**, which a screen reads
+   * as nothing to say, never as "HR had no reason".
+   */
+  revisionRequest?: { sentence: string; reason: string; requestedAt: string };
+  /**
    * What HR recommended when this rating was made final, or `null`. Read by
    * whoever may read the review, the person it is about included once the rating
    * is theirs to read, so it is part of what they are told. **Absent from a server

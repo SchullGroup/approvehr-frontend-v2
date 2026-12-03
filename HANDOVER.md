@@ -16049,3 +16049,57 @@ Written on 3 December 2026, when verification was paused so that every phase cou
 
 **Not run, and still to do:** a production build and `verify-demo` against it (the walk was on `next dev`); `npm run check` in full (typecheck, lint and format ran on their own; the other 20 `verify-*` gates did not, and CI runs them); the walk against the production build; the 23 deliberate breaks of the web half (the specs W1 to W23 are written, in the author's scratchpad and not in the repository; none has run); `npm run docs` after the last commit (the components inventory's snapshot line names an earlier commit); and every backend item in `docs/backend/typed-answer-rating-handover.md` under "Verification status".
 
+
+---
+
+# A form HR sent back says why, on the form, and Settings names Performance's notices in plain words
+
+The web half of the Performance notifications work: the backend note is `docs/backend/performance-notifications-handover.md` in
+`approvehr-backend` (branch `feat/performance-notifications-20261203`), which holds the table of every notice with its exact
+copy. **The backend goes first.** Against a server that predates it `revisionRequest` is absent and nothing new is drawn, and
+Settings lists whatever rules that server has, by the prettified key as before.
+
+## Why
+
+The audit of 3 December 2026 found that HR sending a review back told nobody and that the reason was readable only on the
+period page. The notice that now tells the author deliberately carries **no reason**: it is HR's feedback on somebody's work,
+and a bell row, a push and an email are copies beyond the sign-in. So the reason has to be on the form. That is the whole of
+this change on the web, plus the names in Settings.
+
+## What changed
+
+- **One plain line at the top of a form that was sent back**, and again on the Preview beside **Send it**
+  (`RevisionNote` in `answer/focus-steps.tsx`): the API's own sentence, `HR sent this back on 5 Dec 2026. Their reason:`,
+  then what HR wrote, as written (`whitespace-pre-line`, so a paragraph break survives). It is text, not a banner and not
+  a button. The server sends it (`ApiReviewDetail.revisionRequest`, absent when the form was not sent back) **only to the
+  author of an unsent form**, and only for the form that was reopened, so a person's other appraisers do not read it on forms
+  HR never touched. The web works out none of that.
+- **Settings, Notifications names each Performance notice in plain words** (`lib/performance/notice-labels.ts`, read by
+  `humanizeEvent`): "Objective sent to be agreed", "Rating made final", "Forms still to send", and so on, one per rule the API
+  writes: 35, which includes Phase A's four ("Appraisal sent to the employee", "Employee replied", "Reply forwarded to the
+  manager", "Request closed"). No "round", "KPI", "goal" or "mark" in a label. An event that is not in the table falls back to the prettified key, so
+  a rule a newer API writes is listed and switchable the day it ships. The API's `recipients` sentence beside each rule is
+  drawn as it comes.
+
+## Decisions worth not undoing
+
+- **Absent is not "HR gave no reason".** No `revisionRequest` draws nothing, on a form that was not sent back and on a server
+  that predates the field.
+- **The sentence and the reason are two things.** The sentence ends in a colon and the reason follows it; the web joins them
+  with a space and writes neither. The date is the server's, through its `dayLabel`.
+- **Both places Send is pressed carry it** (the first page and the Preview), as `SendClosed` does, because a person who comes
+  back to a half-answered form lands on a later page.
+- **Phase A's four notices are named like the rest.** "Round" is the code's word and is in no label; the four read as what
+  happened, in the company's words. Their sentences, links and rules are the backend's (`notices.ts`), and the web writes none
+  of them.
+
+## Verified, and what was not
+
+`tests/review-revision-note.test.tsx` (shown at the top, shown on the Preview, line breaks kept, plain words, nothing when absent)
+and `tests/notice-labels.test.ts` (known and unknown events, Phase A's four named, one word per idea, no two events with one name
+and, with the backend branch checked out beside this repo, a label for every event the API writes a rule for) pass after `origin/dev`
+(phases A and D) was merged in: 2 files, 11 tests, run against `APPROVEHR_BACKEND_DIR` pointing at the merged backend branch, so
+that scan ran, and found a label for every one of its 35 events. `tests/review-send-blocked.test.tsx` was run before the merge and
+not after. Not run: `tsc` and ESLint over this branch, `npm run check`, the production build, a browser, and the regenerated
+inventories (`lib/performance/notice-labels.ts` is a new file, so `npm run docs` is owed). The line itself has not been seen on a
+screen at 375px or at desktop width.
