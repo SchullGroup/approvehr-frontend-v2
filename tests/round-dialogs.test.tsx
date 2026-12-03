@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import {
   CloseRoundDialog,
   ForwardRoundDialog,
@@ -231,7 +231,9 @@ describe("sending a manager's appraisal to the person", () => {
 });
 
 describe("forwarding what came back to the manager", () => {
-  const forward = (onForward = vi.fn(async () => null)) => {
+  const forward = (
+    onForward: Mock<() => Promise<string | null>> = vi.fn(async () => null),
+  ) => {
     render(
       <ForwardRoundDialog
         open
@@ -292,7 +294,10 @@ describe("forwarding what came back to the manager", () => {
 });
 
 describe("closing it", () => {
-  const close = (answered: boolean, onCloseRound = vi.fn(async () => null)) => {
+  const close = (
+    answered: boolean,
+    onCloseRound: Mock<() => Promise<string | null>> = vi.fn(async () => null),
+  ) => {
     render(
       <CloseRoundDialog
         open
