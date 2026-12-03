@@ -33,7 +33,10 @@ export type ApprovalKind =
   /* A public holiday the API suggested, or an announcement it read. Like a
      confirmation, nobody requested it: the sweep raises it and somebody with
      the settings permission decides. */
-  | "holiday";
+  | "holiday"
+  /* An employee's own account of what a day's attendance should say, waiting
+     for somebody with HR access. Never the requester: nobody decides their own. */
+  | "attendance_correction";
 
 export type ApprovalItem = {
   id: string;
@@ -77,6 +80,7 @@ export const APPROVAL_LABEL: Record<ApprovalKind, string> = {
   loan: "Loan",
   loan_application: "Loan application",
   holiday: "Public holiday",
+  attendance_correction: "Attendance correction",
 };
 
 /**

@@ -238,6 +238,9 @@ const MODULE_OF: Record<ApprovalKind, ApprovalModule> = {
   requisition: "hiring",
   confirmation: "people",
   employment_change: "people",
+  /* Filed under Leave, as the API's `moduleWhere` does: days away and days
+     worked are the same place's business. */
+  attendance_correction: "leave",
 };
 
 export const moduleOf = (
@@ -264,6 +267,9 @@ const HREF: Record<ApprovalKind, string> = {
   loan: "/payroll/loans",
   loan_application: "/borrow",
   holiday: "/settings/leave",
+  /* The company's day-by-day calendar, where HR's own correction form is. The
+     row has no date of its own to open on, only its summary. */
+  attendance_correction: "/people/attendance/history",
 };
 
 /** A seed or derived row, in the shape the screen renders. */

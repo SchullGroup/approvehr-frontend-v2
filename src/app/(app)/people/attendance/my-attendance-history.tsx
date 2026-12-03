@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarSearch, Pencil } from "lucide-react";
+import { CalendarSearch, Pencil, Undo2 } from "lucide-react";
 import {
   Badge,
   Button,
@@ -28,7 +28,12 @@ import {
   type AppliedFilter,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import type { ApiHistoryRow, HistoryStatusFilter } from "@/lib/api/attendance";
+import { cn } from "@/lib/cn";
+import type {
+  ApiCorrectionRequest,
+  ApiHistoryRow,
+  HistoryStatusFilter,
+} from "@/lib/api/attendance";
 import {
   STATUS_LABEL,
   STATUS_TONE,
@@ -36,6 +41,7 @@ import {
   useCorrectionActions,
   useMyCorrections,
 } from "@/lib/store/attendance";
+import { useCan } from "@/lib/permissions";
 import { shortDate } from "@/lib/today";
 
 const HISTORY_STATUS_LABEL: Record<HistoryStatusFilter, string> = {
@@ -44,8 +50,18 @@ const HISTORY_STATUS_LABEL: Record<HistoryStatusFilter, string> = {
 };
 
 /**
- * A plain employee's own day-by-day attendance, with a way to flag one that
- * looks wrong.
+ * An employee's own day-by-day attendance, with a way to flag one that looks
+ * wrong, and to see how it came out.
+ *
+ * Shown to everybody with a staff record, a manager or somebody in HR as well as
+ * a plain employee: they are staff too, and their own days go wrong the same
+ * way. Whoever holds the records permission cannot decide their own request (the
+ * API refuses it), so for them the dialog says somebody else has to.
+ *
+ * Each day carries the **latest** request about it. Waiting, it can be
+ * withdrawn. Decided, it says how it came out and, for a refusal, why, which is
+ * the reason the approver was asked for and told you would read. The same words
+ * arrive as a notice when it is decided.
  *
  * Before this there was nowhere to see it at all — `MyAttendanceSummary`
  * above this gives the aggregate, and the company's day-by-day calendar
@@ -61,6 +77,10 @@ export function MyAttendanceHistoryPanel() {
   const [to, setTo] = useState("");
   const [status, setStatus] = useState<HistoryStatusFilter | "">("");
   const [correcting, setCorrecting] = useState<ApiHistoryRow | null>(null);
+  const [withdrawing, setWithdrawing] = useState<string | null>(null);
+  const actions = useCorrectionActions();
+  /* Holds the records permission, so somebody else has to decide their request. */
+  const decidesOthers = useCan("EDIT_RECORDS");
 
   const history = useAttendanceHistory({
     ...(from ? { from } : {}),
@@ -74,11 +94,88 @@ export function MyAttendanceHistoryPanel() {
   const answered = useHasAnswered(history.loading);
   const ready = answered && !history.error;
 
-  /** A pending request against a given day, if there is one. */
-  const pendingFor = (date: string) =>
-    corrections.requests.find(
-      (request) => request.workDate === date && request.status === "PENDING",
+  /**
+   * The newest request against a given day, whatever became of it.
+   *
+   * The API sends them newest first, and a day can only have one waiting, so the
+   * first one found is the one to show: a withdrawn one the day also has is older.
+   */
+  const latestFor = (date: string) =>
+    corrections.requests.find((request) => request.workDate === date);
+
+  const withdraw = async (request: ApiCorrectionRequest) => {
+    setWithdrawing(request.id);
+    try {
+      await actions.withdrawCorrection(request.id);
+      toast.push({
+        title: "Request withdrawn",
+        tone: "info",
+        detail: "Your record has not changed.",
+      });
+    } catch (caught) {
+      /* A refusal here is nearly always "somebody decided it a moment ago", so the
+         list is asked again and shows what it became. */
+      corrections.reload();
+      toast.push({
+        title: "Could not withdraw that",
+        tone: "danger",
+        detail:
+          caught instanceof ApiError
+            ? caught.message
+            : "Something went wrong. Try again.",
+      });
+    } finally {
+      setWithdrawing(null);
+    }
+  };
+
+  /** What goes in a day's last cell, desktop and phone alike. */
+  const correctionCell = (row: ApiHistoryRow, align: "start" | "end") => {
+    const latest = latestFor(row.date);
+    const waiting = latest?.status === "PENDING" ? latest : undefined;
+    const settled = latest && !waiting ? latest : undefined;
+    const mayAsk =
+      row.status === "PRESENT" ||
+      row.status === "LATE" ||
+      row.status === "ABSENT";
+    return (
+      <div
+        className={cn(
+          "flex flex-col gap-1.5",
+          align === "end" ? "items-end text-right" : "items-start",
+        )}
+      >
+        {settled && <CorrectionOutcome request={settled} />}
+        {waiting ? (
+          <>
+            <span className="text-meta text-muted">Correction pending</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={withdrawing === waiting.id}
+              disabled={withdrawing !== null}
+              onClick={() => void withdraw(waiting)}
+              aria-label={`Withdraw your correction for ${shortDate(row.date)}`}
+            >
+              <Undo2 aria-hidden="true" className="size-3.5" />
+              Withdraw
+            </Button>
+          </>
+        ) : (
+          mayAsk && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCorrecting(row)}
+            >
+              <Pencil aria-hidden="true" className="size-3.5" />
+              Something wrong?
+            </Button>
+          )
+        )}
+      </div>
     );
+  };
 
   const applied: AppliedFilter[] = [
     ...(from || to
@@ -193,7 +290,6 @@ export function MyAttendanceHistoryPanel() {
                   </THead>
                   <TBody>
                     {history.rows.map((row) => {
-                      const pending = pendingFor(row.date);
                       return (
                         <TR key={row.date}>
                           <TD>{shortDate(row.date)}</TD>
@@ -211,29 +307,7 @@ export function MyAttendanceHistoryPanel() {
                           </TD>
                           <TD>{row.clockIn ?? "—"}</TD>
                           <TD>{row.clockOut ?? "—"}</TD>
-                          <TD align="right">
-                            {pending ? (
-                              <span className="text-meta text-muted">
-                                Correction pending
-                              </span>
-                            ) : (
-                              (row.status === "PRESENT" ||
-                                row.status === "LATE" ||
-                                row.status === "ABSENT") && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setCorrecting(row)}
-                                >
-                                  <Pencil
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                  />
-                                  Something wrong?
-                                </Button>
-                              )
-                            )}
-                          </TD>
+                          <TD align="right">{correctionCell(row, "end")}</TD>
                         </TR>
                       );
                     })}
@@ -243,7 +317,6 @@ export function MyAttendanceHistoryPanel() {
 
               <ul className="divide-y divide-line sm:hidden">
                 {history.rows.map((row) => {
-                  const pending = pendingFor(row.date);
                   return (
                     <li key={row.date} className="flex flex-col gap-2 p-4">
                       <div className="flex items-center justify-between gap-3">
@@ -267,25 +340,7 @@ export function MyAttendanceHistoryPanel() {
                           Out {row.clockOut ?? "—"}
                         </span>
                       </div>
-                      {pending ? (
-                        <p className="text-meta text-muted">
-                          Correction pending
-                        </p>
-                      ) : (
-                        (row.status === "PRESENT" ||
-                          row.status === "LATE" ||
-                          row.status === "ABSENT") && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="self-start"
-                            onClick={() => setCorrecting(row)}
-                          >
-                            <Pencil aria-hidden="true" className="size-3.5" />
-                            Something wrong?
-                          </Button>
-                        )
-                      )}
+                      {correctionCell(row, "start")}
                     </li>
                   );
                 })}
@@ -301,12 +356,14 @@ export function MyAttendanceHistoryPanel() {
              rather than deriving state from props during render. */
           key={correcting.date}
           row={correcting}
+          decidedBySomeoneElse={decidesOthers}
           onClose={() => setCorrecting(null)}
           onSent={() => {
+            /* No reload here: sending announces on the clock bus, which is what
+               refreshes this list without it going blank while it asks again. */
             setCorrecting(null);
-            corrections.reload();
             toast.push({
-              title: "Sent to HR",
+              title: decidesOthers ? "Sent for approval" : "Sent to HR",
               tone: "success",
               detail: "You'll see it here once it's decided.",
             });
@@ -314,6 +371,41 @@ export function MyAttendanceHistoryPanel() {
         />
       )}
     </Card>
+  );
+}
+
+/**
+ * How a request about a day came out, in a line or two.
+ *
+ * The approver's own words only: a refusal always has some (the inbox will not
+ * take a decline without one), and an approval sometimes does. A request the
+ * person took back says so and nothing more, because the note on it is a line
+ * the server wrote, not something to read out as if somebody had said it.
+ */
+export function CorrectionOutcome({
+  request,
+}: {
+  request: Pick<ApiCorrectionRequest, "status" | "decisionNote">;
+}) {
+  if (request.status === "PENDING") return null;
+  if (request.status === "WITHDRAWN") {
+    return (
+      <span className="text-meta text-muted">You withdrew this request.</span>
+    );
+  }
+  const approved = request.status === "APPROVED";
+  return (
+    <>
+      <Badge tone={approved ? "success" : "warning"} size="sm">
+        {approved ? "Correction approved" : "Correction declined"}
+      </Badge>
+      {request.decisionNote && (
+        <span className="max-w-xs text-meta break-words text-muted">
+          {approved ? "Note: " : "Reason: "}
+          {request.decisionNote}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -332,10 +424,16 @@ export function MyAttendanceHistoryPanel() {
  */
 export function RequestCorrectionDialog({
   row,
+  decidedBySomeoneElse = false,
   onClose,
   onSent,
 }: {
   row: Pick<ApiHistoryRow, "date" | "clockIn" | "clockOut">;
+  /**
+   * The person asking can decide corrections themselves, so for this one somebody
+   * else has to. Only changes what the dialog says: the server is what refuses.
+   */
+  decidedBySomeoneElse?: boolean;
   onClose: () => void;
   onSent: () => void;
 }) {
@@ -352,6 +450,17 @@ export function RequestCorrectionDialog({
       clockOut && clockOut !== row.clockOut ? clockOut : undefined;
     if (!changedIn && !changedOut) {
       setError("Change the clock-in or the clock-out time first.");
+      return;
+    }
+    /* What the day would say once it is changed: each side as typed, or as it
+       stands where nothing was asked. The server refuses the same thing, and says
+       so here first so nobody sends it to find out. */
+    const resultingIn = changedIn ?? row.clockIn;
+    const resultingOut = changedOut ?? row.clockOut;
+    if (resultingIn && resultingOut && resultingOut < resultingIn) {
+      setError(
+        `The clock-out (${resultingOut}) is earlier than the clock-in (${resultingIn}). Check the times.`,
+      );
       return;
     }
     if (reason.trim().length < 10) {
@@ -382,7 +491,11 @@ export function RequestCorrectionDialog({
       open
       onClose={onClose}
       title={`${shortDate(row.date)} · something wrong?`}
-      description="Say what it should say instead. HR sees this and decides; nothing changes until they agree."
+      description={
+        decidedBySomeoneElse
+          ? "Say what it should say instead. Somebody else in HR decides; nothing changes until they agree."
+          : "Say what it should say instead. HR sees this and decides; nothing changes until they agree."
+      }
       size="sm"
       footer={
         <>
@@ -390,7 +503,7 @@ export function RequestCorrectionDialog({
             Cancel
           </Button>
           <Button variant="accent" loading={saving} onClick={() => void send()}>
-            Send to HR
+            {decidedBySomeoneElse ? "Send" : "Send to HR"}
           </Button>
         </>
       }

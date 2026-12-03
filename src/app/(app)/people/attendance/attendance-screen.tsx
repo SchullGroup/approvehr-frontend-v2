@@ -133,7 +133,8 @@ export function attendanceViews(canEditRecords: boolean): {
  * this screen — and everything below it, the company roster and the 15-day
  * timesheet alike, renders only for those two. Someone without either sees their
  * own recent attendance instead of everyone's, which is now the same row the API
- * itself scopes them to.
+ * itself scopes them to. Those two see their own day-by-day record as well,
+ * below the roster, with the same way to say a day is wrong: they are staff too.
  */
 export function AttendanceScreen() {
   const session = useSession();
@@ -279,6 +280,15 @@ export function AttendanceScreen() {
                 <MyAttendanceHistoryPanel />
               </>
             )}
+
+            {/* A manager or somebody in HR is staff too, and their own days go
+                wrong the same way. This used to be the plain employee's panel
+                alone, so the people who run the roster could see everyone's day
+                but had no way to say their own was wrong. Needs a staff record
+                to be about: an account with none has no days. A request from
+                somebody who can decide corrections is decided by somebody else,
+                and the API refuses their own hand. */}
+            {canSeeRoster && session.employeeId && <MyAttendanceHistoryPanel />}
           </>
         )}
       </PageBody>

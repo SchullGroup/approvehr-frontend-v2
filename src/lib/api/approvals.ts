@@ -91,7 +91,8 @@ type WireKind =
   | "LOAN_APPLICATION"
   | "CONFIRMATION"
   | "EMPLOYMENT_CHANGE"
-  | "HOLIDAY";
+  | "HOLIDAY"
+  | "ATTENDANCE_CORRECTION";
 
 /**
  * The facts a person deciding leave needs, on a leave row (U22, SELF-6).
@@ -233,6 +234,7 @@ const KIND: Record<WireKind, ApprovalKind> = {
   CONFIRMATION: "confirmation",
   EMPLOYMENT_CHANGE: "employment_change",
   HOLIDAY: "holiday",
+  ATTENDANCE_CORRECTION: "attendance_correction",
 };
 
 /** `PAYROLL_RUN` → `Payroll run`. Only used for a kind we have no word for. */
@@ -283,6 +285,7 @@ const LABEL: Record<ApprovalKind, string> = {
   confirmation: "Confirmation",
   employment_change: "Promotion or transfer",
   holiday: "Public holiday",
+  attendance_correction: "Attendance correction",
 };
 
 function toSummary(wire: WireSummary): ApprovalSummary {

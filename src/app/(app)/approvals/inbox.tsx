@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Check,
   ClipboardList,
+  ClockAlert,
   FileText,
   Receipt,
   Undo2,
@@ -98,6 +99,7 @@ const ICON: Record<ApprovalKind, React.ReactNode> = {
   confirmation: <CalendarClock aria-hidden="true" />,
   employment_change: <TrendingUp aria-hidden="true" />,
   holiday: <CalendarCheck aria-hidden="true" />,
+  attendance_correction: <ClockAlert aria-hidden="true" />,
 };
 
 /* Every kind reads the same: colour is for something that needs attention, and
@@ -114,6 +116,7 @@ const TONE: Record<ApprovalKind, BadgeTone> = {
   confirmation: "neutral",
   employment_change: "neutral",
   holiday: "neutral",
+  attendance_correction: "neutral",
 };
 
 /** Holiday rows were raised by the API, not a person, so they get their own copy. */
@@ -128,6 +131,17 @@ function decidedCopy(
           detail: "It is under Settings, Leave, Public holidays.",
         }
       : { title: "Declined", detail: "Your reason is kept with the decision." };
+  }
+  if (item.kind === "attendance_correction") {
+    return decision === "approved"
+      ? {
+          title: `${item.title} approved`,
+          detail: "The day's record is changed, and they are told.",
+        }
+      : {
+          title: `${item.title} declined`,
+          detail: "Your reason goes to them.",
+        };
   }
   return decision === "approved"
     ? {
@@ -403,16 +417,20 @@ export function ApprovalInbox() {
                           {item.title}
                         </span>
                         {/* Undo matters here: these decisions reach the record,
-                          so a mis-click is not something a refresh fixes. */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void undo(item)}
-                          aria-label={`Undo the decision on ${item.title}`}
-                        >
-                          <Undo2 aria-hidden="true" className="size-3.5" />
-                          Undo
-                        </Button>
+                          so a mis-click is not something a refresh fixes. Not for
+                          an attendance correction: the record has already moved
+                          and the server refuses to put it back to pending. */}
+                        {item.kind !== "attendance_correction" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void undo(item)}
+                            aria-label={`Undo the decision on ${item.title}`}
+                          >
+                            <Undo2 aria-hidden="true" className="size-3.5" />
+                            Undo
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>

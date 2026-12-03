@@ -1061,7 +1061,14 @@ export function useMyCorrections(): CorrectionsState {
   };
 }
 
-/** Raising a correction request. No demo simulation — see `CORRECTIONS_OFFLINE`. */
+/**
+ * Raising a correction request, and taking one back. No demo simulation for
+ * either — see `CORRECTIONS_OFFLINE`.
+ *
+ * Both announce on the clock bus once the server has accepted them, so every
+ * other panel that reads your corrections (the clock card's "You did not clock
+ * out" notice is one) shows the new state without a reload.
+ */
 export function useCorrectionActions() {
   const { isConnected } = useSession();
 
@@ -1070,7 +1077,18 @@ export function useCorrectionActions() {
     requestCorrection: useCallback(
       async (body: RequestCorrectionBody): Promise<ApiCorrectionRequest> => {
         if (!isConnected) offline(CORRECTIONS_OFFLINE);
-        return attendanceApi.requestCorrection(body);
+        const sent = await attendanceApi.requestCorrection(body);
+        announceClock();
+        return sent;
+      },
+      [isConnected],
+    ),
+    withdrawCorrection: useCallback(
+      async (id: string): Promise<ApiCorrectionRequest> => {
+        if (!isConnected) offline(CORRECTIONS_OFFLINE);
+        const withdrawn = await attendanceApi.withdrawCorrection(id);
+        announceClock();
+        return withdrawn;
       },
       [isConnected],
     ),

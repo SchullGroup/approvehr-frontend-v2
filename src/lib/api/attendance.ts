@@ -749,7 +749,11 @@ export type ApiHistory = {
  * `EmployeeChangeRequest` uses for a bank account: held until somebody with
  * `EDIT_RECORDS` agrees, and only then applied through the very function an
  * HR-typed correction uses. `status` other than `PENDING` means it is
- * settled; `WITHDRAWN` means a newer request for the same day replaced it.
+ * settled. `WITHDRAWN` means the person took it back, or a newer request for
+ * the same day replaced it (`decisionNote` says which).
+ *
+ * `decisionNote` is what the approver wrote, and is the reason a request was
+ * declined. For `WITHDRAWN` it is a line the server wrote, not a person's words.
  */
 export type ApiCorrectionRequest = {
   id: string;
@@ -1439,6 +1443,16 @@ export const attendanceApi = {
     request<ApiCorrectionRequest>("/attendance/corrections", {
       method: "POST",
       body,
+    }),
+
+  /**
+   * Take your own request back while nobody has decided it. The inbox entry
+   * closes with it and the record is not touched. A 409 means somebody decided
+   * it first, and its message says how.
+   */
+  withdrawCorrection: (id: string) =>
+    request<ApiCorrectionRequest>(`/attendance/corrections/${id}/withdraw`, {
+      method: "POST",
     }),
 
   /* ------------------------------------------------ schedules, special days */
