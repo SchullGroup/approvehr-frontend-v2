@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Generated from_ `src/**/*.{ts,tsx}` (tests and type declarations excluded)
 
-_Snapshot:_ commit `2a1ed6d8` (2026-12-03) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `3c8952c9` (2026-12-03) · regenerate with `npm run docs`, never by hand
 
 Every exported symbol, grouped by what it is for. **Components** render; **hooks** start with `use` and
 hold state or data; **functions** are plain callables. Constants and types are counted rather than listed —
@@ -17,7 +17,7 @@ component, and so does a symbol exported through an `export { … }` list.
 | [Design system — `src/components/ui`](#design-system--srccomponentsui)                             |       45 |        104 |       7 |        15 |
 | [App chrome — `src/components/portal`](#app-chrome--srccomponentsportal)                           |       47 |         46 |       1 |        21 |
 | [Marketing components — `src/components/marketing`](#marketing-components--srccomponentsmarketing) |       23 |         51 |       0 |         6 |
-| [Module components — `src/components/*`](#module-components--srccomponents)                        |      196 |        289 |      12 |        63 |
+| [Module components — `src/components/*`](#module-components--srccomponents)                        |      197 |        290 |      12 |        63 |
 | [API wrappers — `src/lib/api`](#api-wrappers--srclibapi)                                           |       84 |          0 |       0 |       329 |
 | [Data hooks — `src/lib/store`](#data-hooks--srclibstore)                                           |      114 |          0 |     407 |       103 |
 | [Seed data — `src/lib/mock`](#seed-data--srclibmock)                                               |       10 |          0 |       0 |        21 |
@@ -38,7 +38,7 @@ component, and so does a symbol exported through an `export { … }` list.
 | [Screens — full-window, `(focus)`](#screens--full-window-focus)                                    |       10 |         16 |       0 |        22 |
 | [Screens — public site, auth and setup](#screens--public-site-auth-and-setup)                      |       49 |         53 |       0 |         9 |
 | [Everything else](#everything-else)                                                                |        1 |          0 |       0 |         1 |
-| **Total**                                                                                          | **1513** |   **1254** | **502** |  **2058** |
+| **Total**                                                                                          | **1514** |   **1255** | **502** |  **2058** |
 
 ---
 
@@ -326,6 +326,7 @@ Shared pieces owned by one module but used from more than one screen.
 | `src/components/performance/team-appraisals.tsx`           | `TeamAppraisals`                                                                                                                        | —                                 | `personOf`, `groupedByDepartment`                                                                                    | 1 const · 2 types |
 | `src/components/performance/tier-notes.tsx`                | `TierNotes`                                                                                                                             | —                                 | —                                                                                                                    | —                 |
 | `src/components/performance/tier-split-control.tsx`        | `TierSplitControl`, `TierSplitRow`, `TierSplitDialog`                                                                                   | —                                 | —                                                                                                                    | —                 |
+| `src/components/performance/tiers-link-card.tsx`           | `TiersLinkCard`                                                                                                                         | —                                 | —                                                                                                                    | —                 |
 | `src/components/performance/weights-pie.tsx`               | `WeightsPie`                                                                                                                            | —                                 | `sliceColour`                                                                                                        | 1 type            |
 | `src/components/performance/wizard-shell.tsx`              | `WizardShell`, `BigChoice`, `WizardLink`                                                                                                | —                                 | —                                                                                                                    | —                 |
 | `src/components/performance/work-evidence.tsx`             | `WorkEvidence`                                                                                                                          | —                                 | —                                                                                                                    | —                 |

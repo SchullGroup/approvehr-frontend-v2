@@ -1344,8 +1344,11 @@ exited, tells them in the app, and the period can never be deleted again.
 
 > 🧭 **Tiers are set up per person, and an empty spot is a warning.** For a company that splits a score across
 > tiers (step 3b), **Get ready** on the period page says in its **Who appraises whom** line how many people have a
-> tier with nobody in it and names the first few, ending _This never stops the period from starting._ **Review**
-> opens `/performance/appraisers?period=…`, which shows the period's tiers whether or not several appraisers per
+> tier with nobody in it and names the first few, ending _This never stops the period from starting._ The way to
+> the tiers is the **Who appraises whom** card on the period's **Settings** tab, with **Review who appraises whom**
+> (drawn while the period uses tiers, for a running period as well as a draft; the sidebar's own entry belongs to the
+> switch for several appraisers per person, so with that off it is the card that gets you there). It opens
+> `/performance/appraisers?period=…`, which shows the period's tiers whether or not several appraisers per
 > person is switched on: one row for each person with a column for each tier the period uses (**Manager**,
 > **Team lead**, **Management**), each cell naming who is in it, where they come from (_From the reporting line_, _From
 > their team_, _From the department head_, _Chosen_) and _· Sent_ once their review is in. A tier with nobody in it
