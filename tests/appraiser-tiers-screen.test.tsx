@@ -299,6 +299,7 @@ describe("changing a person's tiers", () => {
     await userEvent.click(
       within(group).getByRole("checkbox", { name: "Gus Test, Analyst" }),
     );
+    expect(within(group).getByText("Chosen: Gus Test")).toBeInTheDocument();
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Save tiers" }),
     );

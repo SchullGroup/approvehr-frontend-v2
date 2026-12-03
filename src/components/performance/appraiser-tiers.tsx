@@ -483,7 +483,7 @@ function ChangeTiersForm({
                 <div className="flex flex-col gap-2">
                   {current.ids.length > 0 && (
                     <p className="text-body-sm text-ink">
-                      {current.ids.map(nameOf).join(", ")}
+                      Chosen: {current.ids.map(nameOf).join(", ")}
                     </p>
                   )}
                   <Input
