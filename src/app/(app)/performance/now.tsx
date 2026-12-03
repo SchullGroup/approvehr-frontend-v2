@@ -672,8 +672,8 @@ export function WhatNeedsYouTab({
                   <TaskRow
                     key={round.id}
                     icon={<MessageSquare aria-hidden="true" />}
-                    title={`HR asked you about your ${round.cycleName} appraisal`}
-                    detail={`Reference ${round.reference}${round.sentAt ? `, sent ${dayOf(round.sentAt)}` : ""}.`}
+                    title="HR asked you about your appraisal"
+                    detail={`${round.cycleName}. Reference ${round.reference}${round.sentAt ? `, sent ${dayOf(round.sentAt)}` : ""}.`}
                     href={`/performance/review-rounds/${round.id}`}
                     action="Respond"
                   />

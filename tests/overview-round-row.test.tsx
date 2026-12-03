@@ -114,12 +114,17 @@ describe("a request from HR on the Overview", () => {
   it("is a row with the period and the reference, and a button to the page that answers it", async () => {
     state.rounds = [waiting];
     await mount();
+    /* The period's own name is in the line under, so a name that already ends in "appraisal" is not
+       followed by another one. */
     expect(
-      screen.getByText("HR asked you about your H2 2026 Appraisal appraisal"),
+      screen.getByText("HR asked you about your appraisal"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Reference RR-4F2A91, sent 2 Dec 2026."),
+      screen.getByText(
+        "H2 2026 Appraisal. Reference RR-4F2A91, sent 2 Dec 2026.",
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/appraisal appraisal/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Respond" })).toHaveAttribute(
       "href",
       "/performance/review-rounds/round-1",
