@@ -27,19 +27,26 @@ import {
  * "Counts towards the score", a switch that starts on for a new question. Nothing when the question
  * is general (it sits in no section, which the Section it is filed under already says). Shut, with
  * the reason beside it, when it cannot change: the period has started, or the answer is words or a
- * file. It shows what is saved when it is shut.
+ * file. It shows what is saved when it is shut. Where the form can still change the answer it also
+ * says how to open it (`wayOut`), on a line of its own under the reason.
  */
 export function CountsField({
   offer,
   checked,
   onChange,
   disabled = false,
+  wayOut,
 }: {
   offer: CountsOffer;
   checked: boolean;
   onChange: (next: boolean) => void;
   /** A save is under way. */
   disabled?: boolean;
+  /**
+   * What to do about a switch that is shut, on a line of its own under the reason, which stays the API's
+   * own sentence. Only for a form that can still change the answer.
+   */
+  wayOut?: string;
 }) {
   if (offer.state === "hidden") return null;
   const locked = offer.state === "locked";
@@ -48,7 +55,16 @@ export function CountsField({
       label={COUNTS_LABEL}
       checked={checked}
       disabled={locked || disabled}
-      {...(locked ? { description: offer.reason } : {})}
+      {...(locked
+        ? {
+            description: (
+              <>
+                {offer.reason}
+                {wayOut ? <span className="mt-0.5 block">{wayOut}</span> : null}
+              </>
+            ),
+          }
+        : {})}
       onChange={(event) => onChange(event.target.checked)}
     />
   );
