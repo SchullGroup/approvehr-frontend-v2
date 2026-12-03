@@ -22,12 +22,17 @@ import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
+import {
+  CountsForField,
+  RatedByField,
+} from "@/components/performance/question-sides-fields";
 import { WizardLink, WizardShell } from "@/components/performance/wizard-shell";
 import { actionMessage } from "@/lib/use-action";
 import type {
   ApiCompetency,
   ApiQuestion,
   ApiSection,
+  QuestionSides,
   UpdateQuestionBody,
 } from "@/lib/api/performance";
 import {
@@ -54,6 +59,17 @@ import {
   countsOffer,
   scoringPatch,
 } from "@/lib/performance/question-scoring";
+import {
+  countsAtAll,
+  countsForOf,
+  countsForOffer,
+  ratedByOf,
+  ratedByOffer,
+  ratedByWithin,
+  sidesKnown,
+  sidesPatch,
+  sidesWords,
+} from "@/lib/performance/question-sides";
 import {
   GENERAL_PAGE,
   createQuestionBody,
@@ -210,6 +226,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
             editable={editable}
             questions={onPage(page)}
             all={questions}
+            sides={sidesKnown(questions, period)}
             nothingCounts={
               /* Only once the section has a question: an empty page is somebody about to write one, and a
                  warning there says nothing they do not already know. */
@@ -270,6 +287,7 @@ function PageStep({
   editable,
   questions,
   all,
+  sides,
   nothingCounts,
   cycleId,
   sections,
@@ -286,6 +304,8 @@ function PageStep({
   editable: boolean;
   questions: ApiQuestion[];
   all: ApiQuestion[];
+  /** The server speaks of whose answer counts and who rates a written answer: see `sidesKnown`. */
+  sides: boolean;
   /** The server's sentences for this section having a weight and nothing counting towards it. */
   nothingCounts: readonly string[] | undefined;
   cycleId: string;
@@ -339,6 +359,9 @@ function PageStep({
     showSubsections,
     hasDepartments,
     known,
+    /* Whether the server speaks of whose answer counts and who rates a written answer: an older one does
+       not, and then neither control is drawn. */
+    sides,
   };
 
   return (
@@ -377,6 +400,7 @@ function PageStep({
                     question.required ? "Must be answered" : "Optional",
                     question.managersOnly === true ? "Managers only" : null,
                     question.countsTowardsScore === true ? COUNTS_LABEL : null,
+                    ...sidesWords(question),
                     askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
                     question.answersSection === true
@@ -473,6 +497,14 @@ function PageStep({
                 counts: value.counts,
                 rows: editing.kind === "CHOICE" ? value.choices : null,
               }),
+              /* Whose answer counts, and who rates a written answer: only what moved. */
+              ...sidesPatch({
+                initial: editing,
+                who: value.who,
+                countsFor: value.countsFor,
+                ratedBy: value.ratedBy,
+                kind: editing.kind,
+              }),
             };
             await mutations.updateQuestion(editing.id, body);
             setEditing(null);
@@ -501,6 +533,8 @@ function PageStep({
                 departmentIds: value.departmentIds,
                 counts: value.counts,
                 choices: value.choices,
+                countsFor: value.countsFor,
+                ratedBy: value.ratedBy,
               }),
             );
             setAdding(false);
@@ -540,6 +574,10 @@ type FormValue = {
   counts: boolean;
   /** The choices of a pick question, with a score beside each where it counts. */
   choices: ChoiceDraft[];
+  /** Whose answer counts, for a question asked of both: `BOTH`, `MANAGER` or `NONE`. Follows `counts`. */
+  countsFor: QuestionSides;
+  /** Who rates a written answer. Already `NONE` where it cannot be: see `ratedByOffer`. */
+  ratedBy: QuestionSides;
 };
 
 function QuestionForm({
@@ -550,6 +588,7 @@ function QuestionForm({
   showSubsections,
   hasDepartments,
   known,
+  sides,
   initial,
   submitLabel,
   onCancel,
@@ -562,6 +601,8 @@ function QuestionForm({
   showSubsections: boolean;
   hasDepartments: boolean;
   known: readonly DepartmentChoice[] | null;
+  /** The server speaks of whose answer counts and who rates a written answer. */
+  sides: boolean;
   initial?: ApiQuestion;
   submitLabel: string;
   onCancel: () => void;
@@ -582,6 +623,8 @@ function QuestionForm({
        effect where the switch is offered: a general question, or one answered in words, never counts. */
     counts: initial ? initial.countsTowardsScore === true : true,
     choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
+    countsFor: initial ? countsForOf(initial) : "BOTH",
+    ratedBy: initial ? ratedByOf(initial) : "NONE",
   });
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -621,6 +664,28 @@ function QuestionForm({
     started: false,
   });
   const counting = offer.state === "offered" && value.counts;
+  /* Whose answer counts, for a question asked of both, as three choices; and who rates a written answer. */
+  const sidesOffer = countsForOffer({
+    switchState: offer.state,
+    who,
+    started: false,
+    known: sides,
+  });
+  const threeWay = sidesOffer.state === "offered" ? sidesOffer : null;
+  const ratedOffer = ratedByOffer({
+    written: kind === "TEXT",
+    filedUnderSection: value.sectionKey !== GENERAL_PAGE,
+    who,
+    started: false,
+    known: sides,
+  });
+  const ratedBy = ratedByWithin(value.ratedBy, ratedOffer);
+  /* "Manager only" only means something while the question is asked of both. */
+  const countsFor: QuestionSides = !counting
+    ? "NONE"
+    : who === "BOTH"
+      ? value.countsFor
+      : "BOTH";
   const choiceProblems = isPick
     ? choiceRowProblems(value.choices, counting)
     : [];
@@ -640,6 +705,8 @@ function QuestionForm({
         who,
         managersOnly,
         counts: counting,
+        countsFor,
+        ratedBy,
         competencyId: subsection ? subsection.id : "",
       });
     } catch (caught) {
@@ -744,13 +811,31 @@ function QuestionForm({
           </Select>
         </Field>
       )}
-      {offer.state !== "hidden" && (
-        <CountsField
-          offer={offer}
-          checked={counting}
-          onChange={(next) => setValue({ ...value, counts: next })}
-        />
-      )}
+      {/* A written answer that somebody can rate has no switch of its own to show: its reason would say
+          the words have no score, which is true and not the point beside "Rated by". */}
+      {offer.state !== "hidden" &&
+        !(kind === "TEXT" && ratedOffer.state !== "hidden") &&
+        (threeWay ? (
+          <CountsForField
+            offer={threeWay}
+            value={countsFor}
+            onChange={(next) =>
+              setValue({ ...value, counts: countsAtAll(next), countsFor: next })
+            }
+          />
+        ) : (
+          <CountsField
+            offer={offer}
+            checked={counting}
+            onChange={(next) =>
+              setValue({
+                ...value,
+                counts: next,
+                countsFor: next ? "BOTH" : "NONE",
+              })
+            }
+          />
+        ))}
       {isPick && (
         <QuestionChoices
           rows={value.choices}
@@ -773,6 +858,13 @@ function QuestionForm({
           ))}
         </Select>
       </Field>
+      {ratedOffer.state !== "hidden" && (
+        <RatedByField
+          offer={ratedOffer}
+          value={ratedBy}
+          onChange={(next) => setValue({ ...value, ratedBy: next })}
+        />
+      )}
       {departmentScope !== null && (
         <div className="flex flex-col gap-1 text-body-sm text-ink">
           <DepartmentScope

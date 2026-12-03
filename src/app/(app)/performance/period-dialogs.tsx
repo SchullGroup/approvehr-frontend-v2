@@ -21,6 +21,10 @@ import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
+import {
+  CountsForField,
+  RatedByField,
+} from "@/components/performance/question-sides-fields";
 import type { ChoiceDraft, ChoiceProblem } from "@/lib/performance/answer-kind";
 import {
   COUNTS_LABEL,
@@ -34,8 +38,21 @@ import {
   sameRows,
   scoringPatch,
 } from "@/lib/performance/question-scoring";
+import {
+  countsAtAll,
+  countsForOf,
+  countsForOffer,
+  ratedByOf,
+  ratedByOffer,
+  ratedByWithin,
+  sidesKnown,
+  sidesPatch,
+  sidesWords,
+} from "@/lib/performance/question-sides";
+import type { Who } from "@/lib/performance/question-groups";
 import type {
   ApiQuestion,
+  QuestionSides,
   ReviewAudience,
   ReviewQuestionKind,
   UpdateQuestionBody,
@@ -240,6 +257,9 @@ export function QuestionsDialog({
   const [allowCustom, setAllowCustom] = useState(false);
   /* The answer counts towards the score, as the box says; what is sent follows `counting`. */
   const [counts, setCounts] = useState(false);
+  /* Whose answer counts, for a question asked of both, and who rates a written answer. */
+  const [countsForValue, setCountsForValue] = useState<QuestionSides>("BOTH");
+  const [ratedByValue, setRatedByValue] = useState<QuestionSides>("NONE");
   const [tried, setTried] = useState(false);
   /**
    * Field errors and form errors, kept apart: a refusal about the audience is
@@ -279,6 +299,8 @@ export function QuestionsDialog({
     setRows(choiceRowsOf(question));
     setAllowCustom(question.allowCustom);
     setCounts(question.countsTowardsScore === true);
+    setCountsForValue(countsForOf(question));
+    setRatedByValue(ratedByOf(question));
     setTried(false);
     clearErrors();
   };
@@ -293,6 +315,8 @@ export function QuestionsDialog({
     setRows(blankChoiceRows());
     setAllowCustom(false);
     setCounts(false);
+    setCountsForValue("BOTH");
+    setRatedByValue("NONE");
     setTried(false);
     clearErrors();
   };
@@ -311,6 +335,38 @@ export function QuestionsDialog({
     offer.state === "locked"
       ? editing?.countsTowardsScore === true
       : offer.state === "offered" && counts;
+  /* Who the question is put to, as the two choices below read it: both, the manager, or the employee. */
+  const askedWho: Who = (() => {
+    const self = !narrowed || audiences.includes("SELF");
+    const manager = !narrowed || audiences.includes("MANAGER");
+    return self && manager ? "BOTH" : manager ? "MANAGER" : "EMPLOYEE";
+  })();
+  const sidesOffer = countsForOffer({
+    switchState: offer.state,
+    who: askedWho,
+    started,
+    known: editing ? sidesKnown([editing]) : false,
+  });
+  const threeWay = sidesOffer.state === "switch" ? null : sidesOffer;
+  const ratedOffer = ratedByOffer({
+    written: kind === "TEXT",
+    filedUnderSection: typeof editing?.sectionId === "string",
+    who: askedWho,
+    started,
+    known: editing ? sidesKnown([editing]) : false,
+  });
+  /* Shut, a choice shows what is saved. */
+  const ratedBy =
+    ratedOffer.state === "locked" && editing
+      ? ratedByOf(editing)
+      : ratedByWithin(ratedByValue, ratedOffer);
+  const countsFor: QuestionSides = !counting
+    ? "NONE"
+    : askedWho === "BOTH"
+      ? threeWay?.state === "locked" && editing
+        ? countsForOf(editing)
+        : countsForValue
+      : "BOTH";
   const choiceProblems: ChoiceProblem[] =
     kind === "CHOICE" ? choiceRowProblems(rows, counting) : [];
   /* A question that counts is asked of the person or their manager, never only of colleagues. */
@@ -366,6 +422,17 @@ export function QuestionsDialog({
         ...(patch.countsTowardsScore !== undefined
           ? { countsTowardsScore: patch.countsTowardsScore }
           : {}),
+        /* Whose answer counts and who rates a written answer: only what moved, and nothing once the
+           period has started. */
+        ...(started
+          ? {}
+          : sidesPatch({
+              initial: editing,
+              who: askedWho,
+              countsFor,
+              ratedBy,
+              kind,
+            })),
         ...(kind === "CHOICE"
           ? counting
             ? {
@@ -487,12 +554,37 @@ export function QuestionsDialog({
           </NoticeLine>
         )}
 
-        {offer.state !== "hidden" && (
-          <CountsField
-            offer={offer}
-            checked={counting}
+        {/* A written answer somebody can rate has no switch of its own to show: its reason would say the
+            words have no score, which is true and not the point beside "Rated by". */}
+        {offer.state !== "hidden" &&
+          !(kind === "TEXT" && ratedOffer.state !== "hidden") &&
+          (threeWay ? (
+            <CountsForField
+              offer={threeWay}
+              value={countsFor}
+              disabled={saving}
+              onChange={(next) => {
+                setCountsForValue(next);
+                setCounts(countsAtAll(next));
+              }}
+            />
+          ) : (
+            <CountsField
+              offer={offer}
+              checked={counting}
+              disabled={saving}
+              onChange={(next) => {
+                setCounts(next);
+                setCountsForValue(next ? "BOTH" : "NONE");
+              }}
+            />
+          ))}
+        {ratedOffer.state !== "hidden" && (
+          <RatedByField
+            offer={ratedOffer}
+            value={ratedBy}
             disabled={saving}
-            onChange={setCounts}
+            onChange={setRatedByValue}
           />
         )}
         {audienceProblem && (
@@ -570,6 +662,8 @@ export function QuestionsDialog({
         inAudienceOrder(editing.askedOf),
       ) ||
       counting !== (editing.countsTowardsScore === true) ||
+      (threeWay?.state === "offered" && countsFor !== countsForOf(editing)) ||
+      (ratedOffer.state === "offered" && ratedBy !== ratedByOf(editing)) ||
       (kind === "CHOICE" &&
         ((!counting && allowCustom !== editing.allowCustom) ||
           !sameRows(
@@ -702,6 +796,9 @@ function QuestionSummary({ question }: { question: ApiQuestion }) {
       <span className="mt-0.5 block text-meta text-muted">
         {whoIsAsked(question.askedOf)}
         {question.countsTowardsScore === true ? ` · ${COUNTS_LABEL}` : ""}
+        {sidesWords(question)
+          .map((words) => ` · ${words}`)
+          .join("")}
       </span>
     </span>
   );
