@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import {
@@ -17,6 +17,8 @@ import { NoticeLine } from "@/components/portal/notice-line";
 import { NOTHING_COUNTS_WAY_OUT } from "@/lib/performance/nothing-counts";
 import { useCan } from "@/lib/permissions";
 import { DepartmentScope } from "@/components/performance/department-scope";
+import { QuestionTierSplit } from "@/components/performance/question-tier-split";
+import { ReadyMadeQuestions } from "@/components/performance/ready-made-questions";
 import {
   ManagerWordingField,
   ManagerWordingLine,
@@ -25,6 +27,14 @@ import {
   CountsField,
   QuestionChoices,
 } from "@/components/performance/question-scoring-fields";
+import { CommentsField } from "@/components/performance/question-comments-field";
+import {
+  commentChoiceBody,
+  commentChoiceOf,
+  commentsOffer,
+  commentsTag,
+  type CommentChoice,
+} from "@/lib/performance/answer-comments";
 import { WizardLink, WizardShell } from "@/components/performance/wizard-shell";
 import { actionMessage } from "@/lib/use-action";
 import type {
@@ -240,6 +250,7 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
             showSubsections={showSubsections}
             hasDepartments={hasDepartments}
             known={known}
+            periodSays={period?.allowAnswerComments}
             reload={reload}
             onError={setFailed}
             onMoved={(key) => {
@@ -292,6 +303,7 @@ function PageStep({
   showSubsections,
   hasDepartments,
   known,
+  periodSays,
   reload,
   onError,
   onMoved,
@@ -309,6 +321,8 @@ function PageStep({
   showSubsections: boolean;
   hasDepartments: boolean;
   known: readonly DepartmentChoice[] | null;
+  /** The period's comment setting as the server says it, or undefined when it does not. */
+  periodSays: boolean | undefined;
   reload: () => void;
   onError: (message: string | null) => void;
   onMoved: (pageKey: string) => void;
@@ -356,6 +370,7 @@ function PageStep({
     known,
     /* Whether this server keeps a second wording at all: read from the questions it sent. */
     keepsWording: keepsWording(all),
+    periodSays,
   };
 
   return (
@@ -395,6 +410,7 @@ function PageStep({
                     question.required ? "Must be answered" : "Optional",
                     question.managersOnly === true ? "Managers only" : null,
                     question.countsTowardsScore === true ? COUNTS_LABEL : null,
+                    commentsTag(question, periodSays),
                     askedOfDepartmentsWords(question.departmentIds, known),
                     question.competencyName ?? null,
                     question.answersSection === true
@@ -404,6 +420,11 @@ function PageStep({
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                <QuestionTierSplit
+                  question={question}
+                  editable={editable}
+                  onChanged={reload}
+                />
               </div>
               {editable &&
                 !question.answersSubsection &&
@@ -500,6 +521,10 @@ function PageStep({
                 counts: value.counts,
                 rows: editing.kind === "CHOICE" ? value.choices : null,
               }),
+              /* Only a change to its own say on comments. */
+              ...(value.comments !== commentChoiceOf(editing)
+                ? { allowComment: commentChoiceBody(value.comments) }
+                : {}),
             };
             const reply = await mutations.updateQuestion(editing.id, body);
             setEditing(null);
@@ -531,6 +556,7 @@ function PageStep({
                 departmentIds: value.departmentIds,
                 counts: value.counts,
                 choices: value.choices,
+                comments: value.comments,
               }),
               /* A second wording for the manager, only when one is typed. */
               ...managerPromptOfNew({
@@ -582,6 +608,8 @@ type FormValue = {
   managerWording: boolean;
   /** The manager's wording as typed, kept while the switch is off so flipping it back loses nothing. */
   managerPrompt: string;
+  /** Its own say on comments with answers; follow the period unless it says otherwise. */
+  comments: CommentChoice;
 };
 
 function QuestionForm({
@@ -593,6 +621,7 @@ function QuestionForm({
   hasDepartments,
   known,
   keepsWording: serverKeepsWording,
+  periodSays,
   initial,
   submitLabel,
   onCancel,
@@ -607,6 +636,8 @@ function QuestionForm({
   known: readonly DepartmentChoice[] | null;
   /** The server has a place to keep a second wording: see `keepsWording`. */
   keepsWording: boolean;
+  /** The period's comment setting as the server says it, or undefined when it does not. */
+  periodSays: boolean | undefined;
   initial?: ApiQuestion;
   submitLabel: string;
   onCancel: () => void;
@@ -629,12 +660,14 @@ function QuestionForm({
     choices: initial ? choiceRowsOf(initial) : blankChoiceRows(),
     managerWording: savedManagerWording(initial) !== null,
     managerPrompt: savedManagerWording(initial) ?? "",
+    comments: initial ? commentChoiceOf(initial) : "follow",
   });
   const [tried, setTried] = useState(false);
   const [wordingTried, setWordingTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const counter = questionCounter(value.prompt);
+  const promptRef = useRef<HTMLInputElement>(null);
 
   /* What the chosen section and subsection allow, read on every render so changing either narrows the
      rest at once: a value that is no longer open falls back to what is. */
@@ -682,6 +715,13 @@ function QuestionForm({
   const choiceProblems = isPick
     ? choiceRowProblems(value.choices, counting)
     : [];
+  /* Whether its own say on comments is drawn: a kind that takes one, and a server that says so. */
+  const commentsFor = commentsOffer({
+    kind,
+    periodSays,
+    questionSays: initial?.allowComment,
+    started: false,
+  });
 
   const submit = async () => {
     const wording = questionWordingProblem(value.prompt);
@@ -758,12 +798,25 @@ function QuestionForm({
           </Select>
         </Field>
       )}
+      {/* Ready-made written questions (Challenges, Recommendations): they only fill the box below and
+          set a written answer, so a new question only, and the cursor goes back to the words. */}
+      {!initial && (
+        <ReadyMadeQuestions
+          prompt={value.prompt}
+          onPick={(ready) => {
+            setValue({ ...value, prompt: ready.prompt, answer: ready.answer });
+            setProblem(null);
+            promptRef.current?.focus();
+          }}
+        />
+      )}
       <Field
         label={useWording ? EMPLOYEE_WORDING_LABEL : "Question"}
         {...(counter ? { help: counter } : {})}
         {...(problem ? { error: problem } : {})}
       >
         <Input
+          ref={promptRef}
           value={value.prompt}
           onChange={(event) =>
             setValue({ ...value, prompt: event.target.value })
@@ -879,6 +932,13 @@ function QuestionForm({
         onChange={(event) =>
           setValue({ ...value, required: event.target.checked })
         }
+      />
+      {/* Last: a rarely used override of the period, below who answers and what is required. */}
+      <CommentsField
+        offer={commentsFor}
+        choice={value.comments}
+        periodSays={periodSays}
+        onChange={(comments) => setValue({ ...value, comments })}
       />
       <div className="flex gap-2">
         <Button

@@ -25,6 +25,14 @@ import {
   ManagerWordingField,
   ManagerWordingLine,
 } from "@/components/performance/manager-wording-field";
+import { CommentsField } from "@/components/performance/question-comments-field";
+import {
+  commentChoiceBody,
+  commentChoiceOf,
+  commentsOffer,
+  commentsTag,
+  type CommentChoice,
+} from "@/lib/performance/answer-comments";
 import type { ChoiceDraft, ChoiceProblem } from "@/lib/performance/answer-kind";
 import {
   COUNTS_LABEL,
@@ -150,6 +158,7 @@ export function QuestionsDialog({
   onRemove,
   onReorder,
   started = true,
+  periodSays,
 }: {
   open: boolean;
   cycleId: string;
@@ -175,6 +184,11 @@ export function QuestionsDialog({
    * change) is stated where it is applied.
    */
   started?: boolean;
+  /**
+   * The period's comment setting as the server says it, or absent when it does not. It is what a question
+   * that follows the period follows, and what a tag on a row is measured against.
+   */
+  periodSays?: boolean | undefined;
 }) {
   const { questions, loading, reload } = useCycleQuestions(cycleId);
   /* Only the period's own questions. The competencies it asks are rated on
@@ -268,6 +282,8 @@ export function QuestionsDialog({
   const [wordingTried, setWordingTried] = useState(false);
   /* What a save said about the second wording, where the question was kept and the wording was not. */
   const [notice, setNotice] = useState<string | null>(null);
+  /* Its own say on comments with answers. Shut once the period has started, so it reads as saved. */
+  const [comments, setComments] = useState<CommentChoice>("follow");
   const [tried, setTried] = useState(false);
   /**
    * Field errors and form errors, kept apart: a refusal about the audience is
@@ -311,6 +327,7 @@ export function QuestionsDialog({
     setManagerPrompt(savedManagerWording(question) ?? "");
     setWordingTried(false);
     setNotice(null);
+    setComments(commentChoiceOf(question));
     setTried(false);
     clearErrors();
   };
@@ -325,6 +342,7 @@ export function QuestionsDialog({
     setRows(blankChoiceRows());
     setAllowCustom(false);
     setCounts(false);
+    setComments("follow");
     setTried(false);
     clearErrors();
   };
@@ -359,6 +377,19 @@ export function QuestionsDialog({
       : offer.state === "offered" && counts;
   const choiceProblems: ChoiceProblem[] =
     kind === "CHOICE" ? choiceRowProblems(rows, counting) : [];
+  /* Whether its own say on comments is drawn, and whether it can still change. */
+  const commentsFor = editing
+    ? commentsOffer({
+        kind,
+        periodSays,
+        questionSays: editing.allowComment,
+        started,
+      })
+    : ({ state: "hidden" } as const);
+  const commentsMoved =
+    editing !== null &&
+    commentsFor.state === "offered" &&
+    comments !== commentChoiceOf(editing);
   /* A question that counts is asked of the person or their manager, never only of colleagues. */
   const audienceProblem = counting
     ? countsAudienceRefusal(narrowed ? audiences : [])
@@ -424,6 +455,7 @@ export function QuestionsDialog({
         ...(patch.countsTowardsScore !== undefined
           ? { countsTowardsScore: patch.countsTowardsScore }
           : {}),
+        ...(commentsMoved ? { allowComment: commentChoiceBody(comments) } : {}),
         ...(kind === "CHOICE"
           ? counting
             ? {
@@ -593,6 +625,15 @@ export function QuestionsDialog({
           onChange={(event) => setRequired(event.target.checked)}
         />
 
+        {/* Last: a rarely used override of the period, below who answers and what is required. */}
+        <CommentsField
+          offer={commentsFor}
+          choice={comments}
+          periodSays={periodSays}
+          disabled={saving}
+          onChange={setComments}
+        />
+
         <div className="flex gap-2">
           <Button variant="accent" loading={saving} onClick={() => void save()}>
             Save
@@ -618,6 +659,7 @@ export function QuestionsDialog({
     ) : (
       <QuestionRow
         question={question}
+        periodSays={periodSays}
         {...(handle ? { handle } : {})}
         disabled={saving}
         error={rowErrors[question.id] ?? null}
@@ -647,6 +689,7 @@ export function QuestionsDialog({
         inAudienceOrder(editing.askedOf),
       ) ||
       counting !== (editing.countsTowardsScore === true) ||
+      commentsMoved ||
       (kind === "CHOICE" &&
         ((!counting && allowCustom !== editing.allowCustom) ||
           !sameRows(
@@ -773,7 +816,13 @@ export function QuestionsDialog({
  * Nothing else: how it is answered and whether it is required are in the form
  * behind the pencil.
  */
-function QuestionSummary({ question }: { question: ApiQuestion }) {
+function QuestionSummary({
+  question,
+  periodSays,
+}: {
+  question: ApiQuestion;
+  periodSays: boolean | undefined;
+}) {
   return (
     /* A basis of its own, so on a phone the pencil and the bin drop under the
        question instead of squeezing it into a strip a few words wide. */
@@ -785,6 +834,10 @@ function QuestionSummary({ question }: { question: ApiQuestion }) {
       <span className="mt-0.5 block text-meta text-muted">
         {whoIsAsked(question.askedOf)}
         {question.countsTowardsScore === true ? ` · ${COUNTS_LABEL}` : ""}
+        {/* Only an override that differs from the period: a list that says the same on every row is noise. */}
+        {commentsTag(question, periodSays)
+          ? ` · ${commentsTag(question, periodSays)}`
+          : ""}
       </span>
     </span>
   );
@@ -798,6 +851,7 @@ function QuestionSummary({ question }: { question: ApiQuestion }) {
  */
 function QuestionRow({
   question,
+  periodSays,
   handle,
   disabled,
   error,
@@ -805,6 +859,8 @@ function QuestionRow({
   onRemove,
 }: {
   question: ApiQuestion;
+  /** The period's comment setting as the server says it, or undefined when it does not. */
+  periodSays: boolean | undefined;
   /** The drag handle, while the period can still be rearranged. */
   handle?: React.ReactNode;
   disabled: boolean;
@@ -816,7 +872,7 @@ function QuestionRow({
     <div className="flex flex-col gap-2 rounded-md border border-line p-3">
       <div className="flex flex-wrap items-start gap-3">
         {handle}
-        <QuestionSummary question={question} />
+        <QuestionSummary question={question} periodSays={periodSays} />
         <QuestionRowActions
           question={question}
           disabled={disabled}
