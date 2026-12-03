@@ -16103,3 +16103,60 @@ that scan ran, and found a label for every one of its 35 events. `tests/review-s
 not after. Not run: `tsc` and ESLint over this branch, `npm run check`, the production build, a browser, and the regenerated
 inventories (`lib/performance/notice-labels.ts` is a new file, so `npm run docs` is owed). The line itself has not been seen on a
 screen at 375px or at desktop width.
+
+---
+
+# A shut "Counts towards the score" switch was the answer type, and the next question forgot it
+
+A tester on the QA site reported that **Counts towards the score** could be switched for the first question in Add questions and
+not for the ones after it. The switch was never broken.
+
+## What it was
+
+A written answer cannot count (the server refuses it: those answers have no score), so `countsOffer` shuts the switch for one and
+says why beside it. Every new question started on **A written answer** (`answer: "TEXT"` in `QuestionForm`), and the form is made
+again for each question. So a person who changed the first question to a rating, switched it and added it opened the second on a
+written answer again: a shut switch showing off, with a reason in small muted text about words that did not say what to do. The code
+on `test`, which is what the QA site runs, is the same in this respect. `tests/questions-wizard-remembers-answer.test.tsx` follows
+that flow, and 5 of its 14 tests failed on `dev` before the change, each one a step of it.
+
+## What changed
+
+- **The wizard remembers the answer type of the last question the server took** and starts the next question on it, on the same
+  page and on the next section's page (`lastAnswer` in `QuestionsWizard`, which outlives a page: each page is made again). The first
+  question still starts on a written answer.
+- **A shut switch on a new question says how to open it**, on a line of its own under the API's reason: _Under Answer type, choose
+  "A rating from 1 to 5", "Yes or no" or "Pick from a list" to make it count._ (`COUNTS_CHOOSE_ANSWER`, built from `ANSWER_LABEL` so
+  it cannot name an option the field does not have). A saved question does not say it, because its answer type cannot change.
+- `Switch`'s `description` may now be more than a string. That is a type change only: nothing a caller passes today is read differently.
+
+## Decisions worth not undoing
+
+- **Remembered only once the server has taken the question.** A question that was cancelled, refused or only changed does not count
+  as added, each with a test. Remembering on the select instead would carry a choice the person walked away from.
+- **The line is the form's own and sits apart from the reason.** The reasons in `question-scoring.ts` are the API's sentences word for
+  word; joining ours to one would blur which is which, and the test that finds the reason by exact text would stop finding it.
+- **The first question still starts on a written answer.** Whether a section's page should start on a rating (a section is where
+  answers count, so it is the likelier first choice) is a product call and was not made here.
+
+## Found, and not changed
+
+- **The tester's own words do not match the code.** They wrote that the switch could be turned on "if I choose written answers"; for a
+  written answer it is shut and cannot be turned on, here or on `test`. I read it as the first question having been changed to
+  another type; the tester was not asked.
+- **Against a server that speaks of "Rated by" a written answer shows no switch at all** (see the typed answer rating), so the line
+  above is seen only against an older server, which the QA backend is today.
+- **The Questions dialog of a started period** also starts on a written answer, but its switch is shut because the period has
+  started, and there is nothing to open.
+- **The QA site gets this with the next `dev` into `test` promotion.** Until then, changing **Answer type** on each new question is
+  the way to a working switch.
+
+## Verified, and what was not
+
+`tests/questions-wizard-remembers-answer.test.tsx` (14 tests) passes; 5 of them failed before the change. The 16 test files around
+the wizard, the Questions dialog and the scoring rules (239 tests) pass. Ten deliberate breaks, each one exact replacement in one
+source file with the tree restored by `git checkout`, were all caught: nothing remembered, remembered before the server answered,
+the start type ignored, a changed question remembered, the line said for a saved question, never said, said when the switch is open,
+joined to the API's reason, naming the wrong type, and dropped when the person moves to the next page. Not run: the whole-project
+typecheck, ESLint and `npm run check` (this pull request's check is the first), and a browser: the new form has not been seen on a
+screen at 375px or at desktop width.
