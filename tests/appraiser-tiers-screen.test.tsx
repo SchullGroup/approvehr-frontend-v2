@@ -353,6 +353,9 @@ describe("changing a person's tiers", () => {
       within(dialog).getByRole("button", { name: "Cancel" }),
     ).toBeDisabled();
     await userEvent.keyboard("{Escape}");
+    /* A dialog told to close stays in the page for its exit, so a test that looks at once cannot tell a dialog
+       that was kept open from one that is on its way out. Wait past the exit. */
+    await new Promise((resolve) => setTimeout(resolve, 450));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     finish({
       subjectId: IDS.ada,

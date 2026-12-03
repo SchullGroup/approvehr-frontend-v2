@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiTierMap } from "@/lib/api/appraiser-tiers";
@@ -175,6 +175,48 @@ beforeEach(() => {
   canManage = true;
   tiers = { map: mapView() };
   asked.length = 0;
+});
+
+const whoAppraisesStep = async () => {
+  render(
+    <ToastProvider>
+      <PeriodScreen cycleId="cycle-1" />
+    </ToastProvider>,
+  );
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: /Get ready: .* ready/ }));
+  return within(
+    screen.getByText("Who appraises whom").closest("li") as HTMLElement,
+  );
+};
+
+describe("the Get ready list", () => {
+  it("says what the server says about an empty tier, where the period uses tiers", async () => {
+    const step = await whoAppraisesStep();
+    expect(
+      step.getByText(/Bo Test has nobody in a tier\. A tier with nobody in it/),
+    ).toBeInTheDocument();
+  });
+
+  it("says the tiers come from the reporting line when the server has no empty tier to name", async () => {
+    tiers = { map: mapView({ summary: null }) };
+    const step = await whoAppraisesStep();
+    expect(
+      step.getByText(
+        "By tier, from the reporting line. Change anyone if you like.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps its older line for a period that uses no tiers, or where the server has none", async () => {
+    tiers = { map: mapView({ inUse: false }) };
+    const step = await whoAppraisesStep();
+    expect(
+      step.getByText("From the reporting line. Change anyone if you like."),
+    ).toBeInTheDocument();
+    expect(step.queryByText(/has nobody in a tier/)).toBeNull();
+  });
 });
 
 describe("the period's Settings tab", () => {
