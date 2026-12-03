@@ -26,6 +26,21 @@ describe("the plain names of Performance's notices", () => {
     expect(performanceNoticeLabel("leave.requested")).toBeNull();
   });
 
+  it("names the four notices about sending an appraisal to the person it is about", () => {
+    expect(performanceNoticeLabel("performance.round.sent")).toBe(
+      "Appraisal sent to the employee",
+    );
+    expect(performanceNoticeLabel("performance.round.returned")).toBe(
+      "Employee replied",
+    );
+    expect(performanceNoticeLabel("performance.round.forwarded")).toBe(
+      "Reply forwarded to the manager",
+    );
+    expect(performanceNoticeLabel("performance.round.closed")).toBe(
+      "Request closed",
+    );
+  });
+
   it("uses one word per idea: no round, KPI, goal or measure, and no 'mark' for a score", () => {
     for (const label of Object.values(PERFORMANCE_NOTICE_LABELS)) {
       expect(label).not.toMatch(

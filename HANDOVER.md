@@ -16076,7 +16076,8 @@ this change on the web, plus the names in Settings.
   HR never touched. The web works out none of that.
 - **Settings, Notifications names each Performance notice in plain words** (`lib/performance/notice-labels.ts`, read by
   `humanizeEvent`): "Objective sent to be agreed", "Rating made final", "Forms still to send", and so on, one per rule the API
-  writes. No "round", "KPI", "goal" or "mark" in a label. An event that is not in the table falls back to the prettified key, so
+  writes: 35, which includes Phase A's four ("Appraisal sent to the employee", "Employee replied", "Reply forwarded to the
+  manager", "Request closed"). No "round", "KPI", "goal" or "mark" in a label. An event that is not in the table falls back to the prettified key, so
   a rule a newer API writes is listed and switchable the day it ships. The API's `recipients` sentence beside each rule is
   drawn as it comes.
 
@@ -16088,13 +16089,17 @@ this change on the web, plus the names in Settings.
   with a space and writes neither. The date is the server's, through its `dayLabel`.
 - **Both places Send is pressed carry it** (the first page and the Preview), as `SendClosed` does, because a person who comes
   back to a half-answered form lands on a later page.
-- **Phase A's four labels are not here.** They wait for that branch.
+- **Phase A's four notices are named like the rest.** "Round" is the code's word and is in no label; the four read as what
+  happened, in the company's words. Their sentences, links and rules are the backend's (`notices.ts`), and the web writes none
+  of them.
 
 ## Verified, and what was not
 
 `tests/review-revision-note.test.tsx` (shown at the top, shown on the Preview, line breaks kept, plain words, nothing when absent)
-and `tests/notice-labels.test.ts` (known and unknown events, one word per idea, no two events with one name and, with the backend
-branch checked out beside this repo, a label for every event the API writes a rule for) pass, with `tests/review-send-blocked.test.tsx`
-beside them: 3 files, 14 tests, run against `APPROVEHR_BACKEND_DIR` pointing at the backend branch. Not run: `tsc` and ESLint over
-this branch, `npm run check`, the production build, a browser, and the regenerated inventories (`lib/performance/notice-labels.ts` is
-a new file, so `npm run docs` is owed). The line itself has not been seen on a screen at 375px or at desktop width.
+and `tests/notice-labels.test.ts` (known and unknown events, Phase A's four named, one word per idea, no two events with one name
+and, with the backend branch checked out beside this repo, a label for every event the API writes a rule for) pass after `origin/dev`
+(phases A and D) was merged in: 2 files, 11 tests, run against `APPROVEHR_BACKEND_DIR` pointing at the merged backend branch, so
+that scan ran, and found a label for every one of its 35 events. `tests/review-send-blocked.test.tsx` was run before the merge and
+not after. Not run: `tsc` and ESLint over this branch, `npm run check`, the production build, a browser, and the regenerated
+inventories (`lib/performance/notice-labels.ts` is a new file, so `npm run docs` is owed). The line itself has not been seen on a
+screen at 375px or at desktop width.

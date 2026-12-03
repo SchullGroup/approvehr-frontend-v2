@@ -48,6 +48,11 @@ export const PERFORMANCE_NOTICE_LABELS: Readonly<Record<string, string>> = {
   "performance.rating.acknowledged": "Rating seen",
   "performance.rating.disputed": "Rating disputed",
   "performance.period.published": "Review ready to read",
+  /* Sending an appraisal to the person it is about, and what comes back */
+  "performance.round.sent": "Appraisal sent to the employee",
+  "performance.round.returned": "Employee replied",
+  "performance.round.forwarded": "Reply forwarded to the manager",
+  "performance.round.closed": "Request closed",
 };
 
 /** The plain name of a Performance notice, or null for an event that is not one of them. */
