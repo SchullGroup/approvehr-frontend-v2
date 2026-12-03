@@ -17,6 +17,7 @@ import { NoticeLine } from "@/components/portal/notice-line";
 import { NOTHING_COUNTS_WAY_OUT } from "@/lib/performance/nothing-counts";
 import { useCan } from "@/lib/permissions";
 import { DepartmentScope } from "@/components/performance/department-scope";
+import { QuestionTierSplit } from "@/components/performance/question-tier-split";
 import { ReadyMadeQuestions } from "@/components/performance/ready-made-questions";
 import {
   CountsField,
@@ -386,6 +387,11 @@ function PageStep({
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                <QuestionTierSplit
+                  question={question}
+                  editable={editable}
+                  onChanged={reload}
+                />
               </div>
               {editable &&
                 !question.answersSubsection &&
