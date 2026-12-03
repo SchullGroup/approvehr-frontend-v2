@@ -1254,7 +1254,7 @@ the questions that existed before it are off). A pick question that starts on ne
 switch it off if the choices are only to be read. It is not drawn for a
 general question (one filed under no section is never scored, which the **Section** already says). For a written
 answer it is shut with the server's reason beside it (_A question answered in words or with a file cannot count towards the score, because those
-answers have no score._). A **pick from a list** has two choices to start with and **Add a
+answers have no score._). On a new question that is followed by a line of the form's own saying how to open it (_Under Answer type, choose "A rating from 1 to 5", "Yes or no" or "Pick from a list" to make it count._); a saved question's answer type cannot change, so it has no such line. A new question starts on the answer type of the last one added, on this page and on the next section's page (the first starts on **A written answer**, which cannot count, so its switch is shut until the type is changed); a question that was cancelled, refused or only changed does not count as added. A **pick from a list** has two choices to start with and **Add a
 choice** up to ten (_Ten is the most a question can have._); once it counts, each choice has a **Score** in
 percent beside it, 0 to 100 with up to two decimals, and the box says _People answering see the choices and never
 the scores._ A score that is not one is refused on its row (it is never made into 100 or into 0), a repeated
