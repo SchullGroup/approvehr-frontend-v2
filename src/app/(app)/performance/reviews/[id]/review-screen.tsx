@@ -260,8 +260,9 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
   };
 
   /* HR knows there is a round open, and the server will not make the rating final under it, so the
-     button is not offered: a control whose only outcome is a refusal is not drawn. The manager who
-     wrote the review is not told of a round, so for them it stays, and the refusal is neutral. */
+     button is not offered: a control whose only outcome is a refusal is not drawn. HR also waits for the
+     rounds to be read before it is, or it would be drawn and then taken away. The manager who wrote the
+     review is not told of a round, so for them it stays at once, and the refusal is neutral. */
   const roundOpenForHr =
     rounds.rounds?.reader === "HR" && rounds.rounds.openRoundId !== null;
 
@@ -528,7 +529,7 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
           {mayFinalise &&
             signOff.canFinalise &&
             !roundOpenForHr &&
-            !rounds.loading && (
+            !(canManageSettings && rounds.loading) && (
               <NextStep
                 title="Ready to make final"
                 action={{

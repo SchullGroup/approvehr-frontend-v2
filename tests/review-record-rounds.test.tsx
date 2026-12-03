@@ -530,6 +530,16 @@ describe("making the rating final, under a round", () => {
     expect(makeFinal()).not.toBeInTheDocument();
   });
 
+  it("is not held back for the manager who wrote it while the rounds are read: they are never told of one", () => {
+    state.permissions = new Set();
+    state.canFinalise = true;
+    state.roundsLoading = true;
+    state.review = review({ mine: true });
+    state.rounds = null;
+    mount();
+    expect(makeFinal()).toBeInTheDocument();
+  });
+
   it("is still offered to the manager who wrote it, who is not told of a round", () => {
     state.permissions = new Set();
     state.canFinalise = true;
