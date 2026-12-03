@@ -15804,8 +15804,9 @@ this change on the web, plus the names in Settings.
 
 ## Verified, and what was not
 
-Written and committed before anything was type-checked or run. `tests/review-revision-note.test.tsx` (shown at the top, shown on
-the Preview, line breaks kept, plain words, nothing when absent) and `tests/notice-labels.test.ts` (known and unknown events, one
-word per idea, no two events with one name, and — with a backend checked out beside this repo — a label for every event the API
-writes a rule for) are written and have not been run. Not exercised: a browser, the production build, `npm run check`, the
-regenerated inventories (`lib/performance/notice-labels.ts` is a new file).
+`tests/review-revision-note.test.tsx` (shown at the top, shown on the Preview, line breaks kept, plain words, nothing when absent)
+and `tests/notice-labels.test.ts` (known and unknown events, one word per idea, no two events with one name and, with the backend
+branch checked out beside this repo, a label for every event the API writes a rule for) pass, with `tests/review-send-blocked.test.tsx`
+beside them: 3 files, 14 tests, run against `APPROVEHR_BACKEND_DIR` pointing at the backend branch. Not run: `tsc` and ESLint over
+this branch, `npm run check`, the production build, a browser, and the regenerated inventories (`lib/performance/notice-labels.ts` is
+a new file, so `npm run docs` is owed). The line itself has not been seen on a screen at 375px or at desktop width.
