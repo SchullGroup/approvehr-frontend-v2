@@ -128,6 +128,16 @@ type State = {
    */
   workAssists: boolean | null;
   /**
+   * How many times HR may send one manager review to the person it is about for a response. A real
+   * number, two for every company that has chosen nothing, so there is no "none chosen": **null means
+   * the server has not said** (an API one deploy behind, or demo mode, which has nowhere to send a
+   * review to a person). Null is not two, because a control is offered only for a setting the server
+   * actually has.
+   *
+   * Not in `flags`: it hides no screen, and its control is in Appraisal scoring, under Records.
+   */
+  reviewRoundLimit: number | null;
+  /**
    * Whether the company uses subsections under its sections. **Null when the server has not said**,
    * for the reason `workInAnswers` gives: an API one deploy behind, or demo mode, which has no company
    * setting to carry. Null is not "off", because a switch is offered only for a setting the server
@@ -308,6 +318,7 @@ const LOADING: State = {
   workEvidenceMonths: undefined,
   workInAnswers: null,
   workAssists: null,
+  reviewRoundLimit: null,
   useSubsections: null,
   weightSubsections: null,
   keepStartingDepartmentWeights: null,
@@ -883,6 +894,9 @@ function fromApi(features: ApiFeatures): State {
     /* Absent from an API one deploy behind, and kept as null rather than read as off, for the same
        reason: that server has no such setting, so no switch is offered for it. */
     workAssists: features.workAssists ?? null,
+    /* Absent from an API one deploy behind, and kept as null rather than read as two, for the same
+       reason: that server has no such setting, so no control is offered for it. */
+    reviewRoundLimit: features.reviewRoundLimit ?? null,
     /* Absent from an API one deploy behind, and kept as null rather than read as off, as
        `overallMark` is: that server has no such setting, so no switch is offered for it, and
        subsections are not hidden on the strength of a server that cannot say. */
@@ -973,6 +987,8 @@ function fromDemo(demo: DemoState): State {
     /* Nothing is closed as won't do, accepted, hinted or pre-filled in a browser: those need the
        server, and a switch for them would describe no record anywhere. */
     workAssists: null,
+    /* Nothing is sent to a person in a browser, so there is no limit on how often to send it. */
+    reviewRoundLimit: null,
     /* The demo has no sections to set out or ask of anybody, for the reason the overall mark
        gives: a switch for it would describe no appraisal anywhere. */
     useSubsections: null,
@@ -1145,6 +1161,7 @@ export function useFeatureSettings() {
     | "workEvidenceRetentionMonths"
     | "workInAnswers"
     | "workAssists"
+    | "reviewRoundLimit"
     | "useSubsections"
     | "weightSubsections"
     | "keepStartingDepartmentWeights"
@@ -1164,6 +1181,7 @@ export function useFeatureSettings() {
         | "workEvidenceRetentionMonths"
         | "workInAnswers"
         | "workAssists"
+        | "reviewRoundLimit"
         | "useSubsections"
         | "weightSubsections"
         | "keepStartingDepartmentWeights"
@@ -1302,6 +1320,17 @@ export function useFeatureSettings() {
      */
     setWorkAssists: useCallback(
       (workAssists: boolean) => save({ workAssists }, "workAssists"),
+      [save],
+    ),
+    /** See `State.reviewRoundLimit`. */
+    reviewRoundLimit: state.reviewRoundLimit,
+    /**
+     * How many times HR may send one manager review to the person it is about for a response. It moves
+     * no round already sent.
+     */
+    setReviewRoundLimit: useCallback(
+      (reviewRoundLimit: number) =>
+        save({ reviewRoundLimit }, "reviewRoundLimit"),
       [save],
     ),
     /** See `State.useSubsections`. */

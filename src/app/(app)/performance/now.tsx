@@ -8,6 +8,7 @@ import {
   CheckCheck,
   ClipboardList,
   Clock,
+  MessageSquare,
   ShieldCheck,
 } from "lucide-react";
 import {
@@ -46,6 +47,7 @@ import { useCan } from "@/lib/permissions";
 import { useHeadedDepartmentIds } from "@/lib/store/departments";
 import { useFeatures } from "@/lib/store/features";
 import { useSession } from "@/lib/store/session";
+import { useMyRounds } from "@/lib/store/review-rounds";
 import {
   useAppraisals,
   useKpis,
@@ -295,12 +297,17 @@ export function WhatNeedsYouTab({
 
   const queue = approvals.queue;
   const owedNow = scored ? owed : [];
+  /* Requests HR sent about the person's own appraisal, waiting on their response. `null` until the
+     server has answered and when it cannot be asked, which draws nothing and is never "none". */
+  const myRounds = useMyRounds(isConnected);
+  const roundsWaiting = myRounds.rounds ?? [];
   const waitingOnMe =
     owedNow.length +
     (scored ? owesAnswer.length : 0) +
     finaliseNow.length +
     queue.length +
-    toSend.length;
+    toSend.length +
+    roundsWaiting.length;
   const waitingOnOthers =
     sentForApproval.length +
     awaitingAnswer.length +
@@ -603,7 +610,9 @@ export function WhatNeedsYouTab({
         {sectionTab === "waiting-on-you" && (
           <Card>
             <CardHeader title="Waiting on you" />
-            {appraisals.loading ? (
+            {/* Not "Nothing needs you" while the requests from HR have not answered: they are
+                what that sentence would be wrong about. */}
+            {appraisals.loading || myRounds.loading ? (
               <LoadState
                 loading
                 error={null}
@@ -616,7 +625,8 @@ export function WhatNeedsYouTab({
                 0 &&
               finaliseNow.length === 0 &&
               queue.length === 0 &&
-              toSend.length === 0 ? (
+              toSend.length === 0 &&
+              roundsWaiting.length === 0 ? (
               <EmptyState
                 compact
                 icon={<CheckCheck aria-hidden="true" />}
@@ -655,6 +665,19 @@ export function WhatNeedsYouTab({
                     action="Open your objectives"
                   />
                 )}
+
+                {/* A request from HR about the person's own appraisal: one row each, because each has
+                    its own note to read and its own response to write. */}
+                {roundsWaiting.map((round) => (
+                  <TaskRow
+                    key={round.id}
+                    icon={<MessageSquare aria-hidden="true" />}
+                    title="HR asked you about your appraisal"
+                    detail={`${round.cycleName}. Reference ${round.reference}${round.sentAt ? `, sent ${dayOf(round.sentAt)}` : ""}.`}
+                    href={`/performance/review-rounds/${round.id}`}
+                    action="Respond"
+                  />
+                ))}
 
                 {owedNow.map((review) => (
                   <ReviewRow

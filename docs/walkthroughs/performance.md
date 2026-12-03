@@ -2027,6 +2027,62 @@ else's review moves.
 > rating, so the form opens on the mark it already holds (step 17) and Send is not held up for a score that is
 > already there.
 
+#### 30b. _Optional_ — send a manager's appraisal to the employee for a response
+
+HR hands a manager's appraisal to the person it is about, to add a comment, more information or files,
+and it comes back to **HR**, not to the manager. Then HR decides what happens next. It sits **beside**
+step 30 and does not replace it.
+
+|                |                                                                                                                                                                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/reviews/{id}` — the manager's review, then the **Sent to employee** tab. The person opens **Respond** from Overview > **Waiting on you** (or the notice), which is `/performance/review-rounds/{id}`                                                                                                                                       |
+| **Who**        | HR (anybody who manages settings), then the person the review is about, then HR again                                                                                                                                                                                                                                                                  |
+| **Click**      | **Send to employee** → **Your note to {name}** (10 to 1,000 characters) → optionally **Show {name} the manager's rating** and **Hold the score while it is with {name}** (both start off) → **Send to {name}**. The person: **Your comment**, **Attach a file** (two at most) → **Send your response** → **Send it**. HR, on the tab: **Forward to the manager**, **Send to {name} again** or **Close this request** |
+| **You'll see** | HR: a **Round 1** card with the status **With the employee**, then **Back with HR** when they answer, with their response and files. The person: **A request about your appraisal**, HR's note and, only if HR chose, the manager's rating in your company's words. After sending, their response read only, and **Once you send it, it cannot be changed** before the press |
+
+```mermaid
+flowchart TD
+  S["The manager has sent the review, and it is not final<br/>HR presses Send to employee"]
+  S --> W["With the employee<br/>they are told. The manager is not.<br/>The score is held only if HR chose to"]
+  W --> R["Back with HR<br/>their comment and files"]
+  W -. "HR changes their mind" .-> C
+  R --> F["Forward to the manager<br/>the review opens again, unsent"]
+  R --> A["Send to the employee again<br/>a new round, up to the company's limit"]
+  R --> C["Close this request<br/>the appraisal stays as it was written"]
+```
+
+> 💡 **The manager is told nothing until HR forwards it.** Sending and closing tell the manager nothing.
+> **Forward to the manager** reopens their review (unsent, exactly as step 30 does) and tells them,
+> and HR chooses each time whether they also read the employee's response and files. They read HR's note
+> to them, and the response only if HR chose, in the **From HR** tab of their own review.
+
+> 💡 **Holding the score is a choice, made each time, and off by default.** On, the score reads the manager's
+> review as not yet sent while it is with the person: the Manager appraisal part has nothing from it, its share
+> goes to the other parts of that appraisal, and it is never counted as nought. The server writes the sentence
+> that says so, and the web draws it on the round, in the **Sent to employee** tab. The period's Scores tab and
+> the people table only read the review as not yet sent, and do not carry that sentence. It ends when HR closes
+> the round, and after a forward it stays out until the manager sends the review again. It does not hide the
+> competency screens, which are a record and not a score.
+
+> 💡 **While a round is open there is no Make it final.** HR is offered **Waiting for {name}** in its place
+> while the person has the request, then **{name} has responded** once they have answered. Decide the round
+> first: forward it, send it again or close it. The manager who wrote the review is not told of a round, so
+> **Make it final** is still on their page, and the refusal they would get names no round and no person.
+
+> 💡 **The manager reads HR's note first.** On their own review, **HR returned this review to you** comes
+> before **Not sent yet**, and the **From HR** tab shows HR's note to them above the person's response. The
+> step goes once they have sent the review again; the tab stays as a record.
+
+> ⚠️ **What the person reads is only HR's note and, if HR chose, the manager's rating.** They do not read
+> the manager's answers or closing note, whether the score is held, or what HR does next. Their response is
+> frozen when they send it. Files are PDF, JPEG, PNG or Word, up to 10 MB each, kept on the server and never at a
+> public address, and every time somebody opens one it is written to the audit trail first.
+
+> ⚠️ **How many times is the company's setting.** Settings > Appraisal scoring > **Records** > **Times HR can send an
+> appraisal to the employee** (1 to 5, two to begin with), counted for each appraisal across its whole life.
+> While a round is open the rating cannot be made final, the review cannot be sent back the old way and the period
+> cannot be published; the server says so, naming the round.
+
 ### Phase G — close it out: publish, then read what the period actually said
 
 #### 31. Publish the results

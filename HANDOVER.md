@@ -15856,6 +15856,151 @@ hundred questions; and the whole web suite in one run (`vitest` is not in CI, so
 
 ---
 
+# HR can send a manager's appraisal to the employee, and it comes back to HR
+
+Phase A of the 2 December 2026 review-form work (the agreed spec is section 15.1 of the Performance PRD),
+web half. The backend is `approvehr-backend` branch `feat/send-to-employee-20261202`, whose note is
+`docs/backend/send-to-employee-handover.md`: **merge it first.** Against a server that predates it every new field
+is absent, `GET /reviews/:id/rounds` answers 404, and the web draws none of it: no **Send to employee** button, no
+**Sent to employee** or **From HR** tab, no row on Overview and no box in Settings.
+
+A round is one trip to the person a manager's appraisal is about. HR opens a manager's review that has been sent and
+is not final, presses **Send to employee** and writes a note. The person answers with a comment and up to two files.
+It comes back to **HR**, not to the manager. HR then forwards it to the manager (the review opens again, unsent), sends
+it to the person again (until the company's limit) or closes it. **It is beside the old Send back, not instead of it**:
+the lead asked for "replace" and it is not confirmed, so the old route and its menu item are untouched.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| `/performance/reviews/{id}`, header (`rounds-panel.tsx`, `SendToEmployeeButton`) | **Send to employee**, drawn only where the server says HR may (`rounds.can.send === true`). A dialog: **Your note to {name}** (10 to 1,000 characters, counted), **Show {name} the manager's rating** and **Hold the score while it is with {name}**, both off, then **Send to {name}**. The rating choice is not offered when the review carries none. |
+| The same page, tab **Sent to employee** (HR) or **From HR** (the manager who wrote it) | A card for each round: its number and reference, who sent it and when, HR's note, whether the rating was shown, the server's hold sentence, the person's response and files, and what HR decided. On the open round, **Forward to the manager**, **Send to {name} again** and **Close this request**, each only where the server says so, each a dialog that stays open on a refusal. A step above the tabs says **{name} has responded** to HR and **HR returned this review to you** to the manager. |
+| `/performance/review-rounds/{id}` (`round-screen.tsx`) | The person's page: **From HR** (the note, and the manager's rating in the company's words only if HR chose to show it), then **Your response**: a comment (4,000, counted), **Attach a file** (two at most, uploaded when attached), **Send your response**, a confirmation. After it, the response is read back, read only, with **It cannot be changed.** HR and the manager who open this address are sent to the appraisal. |
+| Overview, **Waiting on you** (`now.tsx`) | One row for each request: **HR asked you about your appraisal**, with the period, its reference and day in the line under it, **Respond**. It counts in what is waiting, and **Nothing needs you** is not said while the requests have not answered. |
+| Settings, Appraisal scoring, Records (`review-rounds-card.tsx`) | **Times HR can send an appraisal to the employee**: a whole number from 1 to 5, two for a company that has chosen nothing, **Save** only when there is something valid to save. |
+| `lib/api/review-rounds.ts`, `lib/store/review-rounds.ts` | The wire (normalisers that pick fields by name), the limits and the words, and the hooks. `reviewRoundLimit` joins the features store as `number | null`. |
+
+## Decisions not to undo
+
+1. **The server decides what may be done, and the screen draws exactly that.** HR's buttons come from `rounds.can`, the
+   person's from `detail.can`, and neither is worked out here. `can` is about the review's current open round, so a card
+   offers buttons only on the round `openRoundId` names. A server that sends no `can` offers nothing.
+2. **Every sentence about a rule is the server's.** `sendBlockedBy` is drawn only when Send again is closed and the
+   person has answered, and nowhere else; a refusal is shown under what was typed, in the server's words, with the dialog
+   still open. The web writes only the names of controls and what pressing one does. The two limits of a note are
+   mirrored from the API (`ROUND_NOTE_MIN`, `ROUND_NOTE_MAX`) because a counter needs them before a request; the comment's
+   limit is read from the round (`limits.commentMax`) and falls back to the constant only where the server sent none.
+3. **A length is counted and never cut.** A note or comment over its limit shows the server's sentence and keeps the
+   words, and the button is shut; a `maxLength` would drop a paste without a word.
+4. **Each dialog is a new form every time it opens** (`useOpenSession`), and none can be closed while its request is out,
+   so an answer is never lost behind a dialog that has gone and a note written about one person is never on the form for
+   another. HR chooses the two switches each time: both start off on a second send too.
+5. **A file is a draft the person alone sees until they send it, and an open is a click.** It is uploaded when attached
+   (so the server holds it before the response goes), refused in the server's own words if it is not a PDF, a JPEG, a PNG
+   or a Word document, and fetched only from a click handler, because the server writes an audit entry before it serves
+   the bytes and serves nothing if it cannot. A file's name is drawn in the file list and nowhere else: no toast, no
+   message, no title.
+6. **Absent is not none, and none is not zero.** `toRound` reads each field by name and leaves an absent one absent: the
+   rating the person was shown is `null` (never 0), `holdScore` and `holdSentence` are `null` for a reader the server did
+   not send them to, `can` is `null` for everybody but HR, and a list of waiting requests that cannot be read is `null`
+   (never an empty list standing in for it). Overview does not say **Nothing needs you** while that read is out.
+7. **The person reads only HR's note and, if HR chose, the manager's rating.** Not the manager's answers or closing
+   note, not whether the score is held, not what HR does next. The manager reads only what HR forwarded, and the response
+   and files only if HR chose to show them. HR's note to the person is never drawn to the manager.
+8. **`reviewRoundLimit` is three-state in the store** (a number, or `null` for a server that has not said, which is not
+   two), and the card says which of loading, could not be read, server behind and no server it is, and offers a box for
+   none of them. There is no "none chosen": a limit of one is how a company says once.
+9. **No demo mode, and a production build could not have one.** A round is HR's note about a named person, that person's
+   own words and files that are evidence in a dispute about a rating, all kept on the server. Every hook asks the API,
+   every write refuses without one in the sentence `DEMO_ROUND_HEADING` and `DEMO_ROUND_REASON` say, and reads go through
+   `useFetched` so nothing outlives the screen that showed it.
+10. **There is no Make it final under an open round, for HR.** The server refuses it, so for a reader who knows
+    there is a round (`rounds.reader === "HR"` with an `openRoundId`) the button is not drawn: **Waiting for {name}** stands
+    in its place while the person has the request, **{name} has responded** once they have answered. HR also waits for the
+    rounds to be read before the button is drawn, so it is not drawn and then taken away. **The manager who wrote the
+    review does not wait and is not told**: the button stays on their page, and the server's refusal says only
+    "This rating cannot be made final right now. Ask HR.", with no round, no person and no reference. A refusal that said
+    "it is with {name} for a response" would tell the manager what HR has chosen not to yet.
+11. **The manager reads HR's note first.** On their own unsent review, **HR returned this review to you** comes before
+    **Not sent yet**, and the card in **From HR** puts HR's note to them above the response it is about. The step is
+    drawn only while the review is unsent: once they have sent it again, HR's note is history and the tab is its record.
+12. **A sentence never offers what is not on offer.** Back with HR at the company's limit, the server's sentence is
+    "Forward it to the manager or close it", not "send it to {name} again", and the web draws it beside the closed
+    button. A period's own name is never followed by a word it already ends in: the Overview row is **HR asked you about
+    your appraisal**, with the period in the line under it (the same defect as "Study leave leave").
+13. **The hold is shown where it is explained.** HR reads the server's hold sentence on the round. The period's Scores tab
+    and the people table read the review as not yet sent, because the register does, and carry no sentence of their own:
+    `held` on a register row is typed by the server and is not drawn by the web (below).
+
+## Found, and not changed
+
+- **The register's `held` sentence is not drawn.** The API sends it on every row of a held score, and the web reads it
+  on the round only. A person looking at the Scores tab sees the review as not yet sent without the reason beside it. It
+  needs a place on the people table, the person's page and the appraisers tab, and is its own change.
+- **First focus in a dialog is on its Close button, not on its first field.** `use-focus-trap` does it for every `Modal`;
+  one Tab reaches the note. Shared, found before, not changed here.
+- **There is no reminder when a person does not answer, and no due date on a round.** HR can see it is open and close it.
+  The backend note says the same.
+
+## Verified
+
+Run, and what it showed. Everything below was against a scratch Postgres and a scratch API built from the backend
+branch, never the development database or the QA site.
+
+- **A browser walk**, with real sign-ins as the HR manager, the administrator, a line manager, three employees (two of
+  whom lead nobody) and, at 375px with a touch pointer, HR and an employee. Desktop and phone: HR sends with the rating
+  shown and the score not held; the person reads it, is refused a text file in the server's words, attaches a PDF and
+  sends; HR reads the response, downloads the file (the bytes are the PDF), forwards it with the response shown; the
+  manager reads HR's note and the response and downloads the file; a colleague who leads nobody gets the record's own
+  "not here". A second loop: the score held (the register read the review as not yet sent, `held` carried the server's
+  sentence, the manager's rating was an absence and not a zero, and the line manager reading the same person saw the
+  score as it was and no `held`), sent again with the hold off (the score back as it was), a file alone as an answer, the
+  company's limit reached and said without offering a send, forwarded, and read by the manager in the right order. The
+  company's limit changed to 3 and back to 2 in Settings. At 375px: no sideways scroll, no text under 14px, the note and
+  comment boxes at 16px, the dialogs inside the screen. Pictures: `out/sendback-walk-2026-12-02/shots/` (not committed).
+- **The walk, and reading what it showed, found nine things, all fixed**: Make it final offered under an open round; the manager's steps in the wrong
+  order and HR's note below the response it is about; a "Waiting for" step missing for HR; the request row on Overview
+  reading "H2 2026 Appraisal appraisal" (and a test that asserted it); a file name broken into three-letter lines on a
+  phone; the limit's label wrapping and its box a field wide; "They wrote no comment" where HR knows the name; the
+  at-limit sentence offering a send it refused; and the finalise refusal telling the manager about the round.
+- **`npm run check` exit 0 once**, at `06bcdb7b`, with `APPROVEHR_BACKEND_DIR` at the backend branch. The only change
+  since is `tests/rounds-panel.test.tsx` (`990fc35d`), which ESLint and Prettier checked by hand and nothing else.
+- **The related web tests** (316 files, 4,329 tests) ran once, at the middle of the work: 10 failed. Seven are not mine
+  (`applications-queue` x3 and `completed-team` time out under load, as this file already records; `sidebar-drilldown`
+  x2 and `set-up-attendance` fail on plain `dev`). Three were: two of my own tests (HR lacked the records permission, so
+  the button's absence proved nothing) and an existing test in `review-screen-recommendation` that my gate on
+  `rounds.loading` broke for the manager who wrote the review. All three were fixed, and **none of the three files was
+  re-run afterwards**, except that my own eight test files ran again once (150 passed, 1 failed, the failure fixed in
+  `990fc35d` and not re-run).
+- **Tests written**: `review-rounds-api`, `round-dialogs`, `rounds-panel`, `review-record-rounds`, `review-round-screen`,
+  `review-rounds-card`, `overview-round-row` and `features-review-round-limit`.
+- **Deliberate breaks on the web: none have been run.** The 86 are written (one exact replacement in one source file
+  each) in the author's scratchpad (`sb/fe-breaks.json`, driver `sb/breaks.py`), and every target was checked to match
+  exactly once. The backend's 67, and the nine re-runs, are in the backend note.
+
+Two things the web tests taught, which are rules rather than incidents. **A test of a thing's absence proves nothing
+until the thing could have been present**: the "no Make it final" tests passed for the wrong reason until HR was given
+the permission that makes the button appear. **A test that asserts the doubled word asserts the defect**: "appraisal
+appraisal" was in a test.
+
+## Not exercised
+
+Not run, and so not known: the web deliberate breaks (above); `npm run docs -- --check` and `npm run page-index` after the
+last commits (no export was added or removed since they were last run, and both inventories were current then); the
+walk again after the last five fixes (the request row, the file row on a phone, HR waiting only when she may be HR, the
+neutral refusal as a manager sees it in the toast, and the no-comment line), each of which has a test and none of which
+has been seen; demo mode (there is none for this); Safari or any real device; email (not configured on the scratch
+stack); and the whole web suite in one run.
+
+## Deliberately not done
+
+- **Removing the old Send back.** Beside, not instead of, until the owner confirms.
+- **A demo version.** See decision 9.
+- **The register's `held` sentence** on the Scores tab and the people table (above).
+
+---
+
 # A written answer can be rated, and "Counts towards the score" is three choices
 
 Phase D of the review-form work (2 December 2026), the web half of the backend's `feat/typed-answer-rating-20261202` (its own note is `docs/backend/typed-answer-rating-handover.md`; the migration is `20261202210000_typed_answer_rating`). Two things, both off for every company until somebody turns them on, so no score moves on deploy:
