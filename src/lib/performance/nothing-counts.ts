@@ -44,13 +44,14 @@ export function sameNothingCounts(
 
 /**
  * A short stamp of what the questions say about counting. It changes whenever a question is added,
- * removed, filed under another section or has its "Counts towards the score" switch moved, and not
+ * removed, filed under another section, has its "Counts towards the score" switch moved, or has whose
+ * answer counts or who rates it changed (a rated written question counts through its rating), and not
  * for anything else (not for their order, not for their wording), so the preview is read again exactly then.
  */
 export function countingStamp(
   questions: readonly Pick<
     ApiQuestion,
-    "id" | "sectionId" | "countsTowardsScore"
+    "id" | "sectionId" | "countsTowardsScore" | "countsFor" | "ratedBy"
   >[],
 ): string {
   /* FNV-1a over the three facts that decide it: a 32-bit stamp is plenty to tell one list from the next. */
@@ -61,7 +62,7 @@ export function countingStamp(
       (one) =>
         `${one.id}:${typeof one.sectionId === "string" ? one.sectionId : "-"}:${
           one.countsTowardsScore === true ? "1" : "0"
-        }`,
+        }:${one.countsFor ?? "-"}:${one.ratedBy ?? "-"}`,
     )
     .sort()
     .join("|");

@@ -258,7 +258,19 @@ function QuestionList({ questions }: { questions: ApiPreviewQuestion[] }) {
           <span className="min-w-0 break-words text-body">
             {question.prompt}
           </span>
-          <span className="text-muted">{ANSWER_LABEL[question.kind]}</span>
+          <span className="text-muted">
+            {/* A written question here is rated: it counts through its rating, never its words. */}
+            {question.kind === "TEXT"
+              ? `${ANSWER_LABEL.TEXT}, rated`
+              : ANSWER_LABEL[question.kind]}
+          </span>
+          {/* The server's words about how this one counts: who rates it, or that the manager's answer
+              alone counts. Drawn as they came, on their own line. */}
+          {question.note ? (
+            <span className="basis-full break-words text-muted">
+              {question.note}
+            </span>
+          ) : null}
         </li>
       ))}
     </ul>

@@ -865,7 +865,10 @@ Writing them, in either view:
   lose a choice, and a label can still be corrected (until anybody has answered it). A question that counts takes
   no typed answer, and the box for one says why (_A question that counts cannot also take a typed answer,
   because a typed answer has no score._). A pick question that does not count is edited as it always was. The
-  list says **Counts towards the score** under a question that does.
+  list says **Counts towards the score** under a question that does. The two choices of step 11b, **Counts towards
+  the score** as **Both**, **Manager only** or **Not at all** for a question asked of both, and **Rated by** for a
+  written answer, are in that form for a question the server sent them for, shut once the period has started with
+  the server's reason; the list adds **Manager's answer only**, **Rated by the manager** or **Rated by both**.
 - The **bin**, on a very light red, asks on the row first: it turns into a red **Remove** with the bin on it,
   in the same place. Press it and the question is removed. To leave the question alone, press anywhere else,
   tab away or press Escape; the first Escape only puts the bin back and leaves the dialog open. **Remove**
@@ -1268,6 +1271,31 @@ screen) and remove work on a row without moving the wizard on. **Use the default
 progress bar carries on from the period's five questions. Once the period has started the screens are read
 only and say so in one line. The period page's Questions tab has the same wizard behind **Add questions**.
 
+**Whose answer counts, for a question asked of both.** Where the server keeps it, a question asked of both the
+employee and the manager that can count (a rating, a yes or no, or a pick, filed under a section) swaps its
+**Counts towards the score** switch for a choice of three: **Both** (the employee's answer feeds Self appraisal
+and the manager's feeds Manager appraisal, which is what a question that counts has always done), **Manager
+only**, or **Not at all**. **Manager only** says, in the server's words, _Only the manager's answer counts. The
+employee is asked it too, and their answer is read and not scored._ and the list adds **Manager's answer only** to
+the row. A question asked of one side keeps its switch. Once the period has started the choice is shut, showing
+what is saved, with _This period has started, so whose answer counts towards the score can no longer change._
+
+**A written answer can be rated.** A written question filed under a section and asked of the manager has **Rated
+by**: **Nobody** (to start with: the words are read and never scored), **The manager**, or **Both** (the employee
+rates their own answer too, which needs both asked). Choosing one says, in the server's words, _The words are
+never scored: the rating is. An answer with no rating is left out, never counted as nought._ A rating on the
+company's five rating names then sits under the words on each form that rates it (steps 17 and 21), and it is the
+rating that counts, on the side of whoever gave it, in the section the question is filed under. **Rated by** is not
+drawn for another answer type, for a general question, or while the question is asked of the employee alone, and if
+**Who answers** is changed to leave a choice behind (**Both** when only the manager answers) it falls back to the
+nearest that is open. The list adds **Rated by the manager** or **Rated by both** to the row. Beside **Rated by**
+there is no **Counts towards the score** switch (its reason would say the words have no score, which is true and not
+the point): the rating is how a written question counts. Where nobody can rate it (it is asked of the employee
+alone) the switch and its reason are as they were. Once the period has started
+**Rated by** is shut, showing what is saved, with _This period has started, so who rates a written question can no
+longer change._ A period whose Start would leave a weighted appraisal with nothing counting towards it is refused
+exactly as before, and a rated written question counts as something that does.
+
 A question that counts can carry **a split of its own**, which replaces its section's for that question only (step 3b).
 One line under it says which applies: _Appraiser tiers: Not split_, _Appraiser tiers: The section's split: Manager
 30%, Team lead 30% and Management 40%_ or _Appraiser tiers: Its own split: Manager 70% and Management 30%_, and
@@ -1522,6 +1550,18 @@ the module, so it is worth walking properly.
   question: it is needed if the question is, a box of spaces is not an answer (_This one needs an answer
   before you can go on._), it is saved as you go, and the **Preview** reads it back in full with its
   paragraphs, under the subsection's name.
+- **A written answer that is rated has a rating under the box.** Where the period rates it for the person filling
+  the form in (step 11b), **Your rating** sits under the words: the company's five rating names, numbered, picked
+  with the mouse or the arrow keys (the digit keys belong to the words, so typing a 4 in the box rates nothing).
+  Choosing one does not move the page on, because the words may still be coming. A rating is sent with the words
+  as one answer, and one picked before there are words is held and sent once there are some. A required question
+  is not finished until it has both: with words and no rating the page says _Give it a rating as well as your
+  words to go on._ and **Next** is not offered, and the **Preview** reads **Needs a rating** where it would say
+  **Needed**. An optional one can go on with words alone, and an answer with no rating is left out of the score,
+  never counted as nought. The **Preview** and the record read the words and, under them, **Rating:** and the
+  company's word for the level, or **Not rated**. The small _Counts towards the score_ beside **Needed** follows the
+  form, not the question: it shows on a written question this form rates, and not on the employee's form of a
+  question that counts the manager's answer only.
 - **The leadership question is only on a form about somebody who leads others** — people report to
   them, they lead a team, or they head a department. A form about somebody who leads nobody never
   carries it, whether they fill it in themselves or their manager or a colleague does, so an
@@ -1656,6 +1696,13 @@ answer.
 > link named for them, _Grace's self review_, opens everything they wrote, read only, in a drawer beside the
 > form: every answer under its heading and their closing note. Escape closes the drawer and not the form, and
 > the form's keys are not for the form while it is open. There is no link until they have sent it.
+
+> 💡 **A written question the manager rates.** Where a question is rated by the manager or by both (step 11b), its
+> box has **Your rating** under it, exactly as on the person's form (step 17), and a required one is not finished
+> until it has words and a rating. The person's own rating is not drawn on this page: it is read beside yours on the
+> review's **Answers** tab, where both people's words sit side by side, each with **Rating:** and the company's word
+> for the level; where the question is rated by the manager alone, the person's side is the words only. Several
+> appraisers' ratings combine by each one's share, as any answer that counts does.
 
 > 💡 **The language check — worth demonstrating.** Press Send and the product reads what you wrote
 > first. It flags language describing a _person_ rather than their _work_, absolutes, comparisons to

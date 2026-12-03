@@ -23,6 +23,7 @@ import {
   PeriodFraming,
   ReadAnswer,
   SelfAnswerLine,
+  waitingForRating,
   filled,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
@@ -357,7 +358,7 @@ export function QuestionStep({
           )}
           {/* Said plainly, never what a choice is worth: the form is shown what counts, and a
               person answering decides which description fits, not which figure they want. */}
-          {question.countsTowardsScore === true && (
+          {(question.countsHere ?? question.countsTowardsScore) === true && (
             <Badge size="sm" className="font-normal">
               {COUNTS_LABEL}
             </Badge>
@@ -627,7 +628,12 @@ export function CheckStep({
                   {pinsFor && <PinsRead pins={pinsFor(question.id)} linkless />}
                   {missing && (
                     <span className="mt-1.5 block">
-                      <Badge size="sm">Needed</Badge>
+                      <Badge size="sm">
+                        {/* Words are in and the rating beside them is what is left. */}
+                        {waitingForRating(question, onRecord(question))
+                          ? "Needs a rating"
+                          : "Needed"}
+                      </Badge>
                     </span>
                   )}
                 </button>

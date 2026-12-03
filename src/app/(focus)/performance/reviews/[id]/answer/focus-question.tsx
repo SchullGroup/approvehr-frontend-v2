@@ -5,6 +5,7 @@ import { FileField, RadioCard, RatingScale } from "@/components/ui";
 import type { ApiFormQuestion, ApiRatingScale } from "@/lib/api/performance";
 import {
   AttachedEvidence,
+  waitingForRating,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import { isScoredPick } from "@/lib/performance/scored-pick";
@@ -348,11 +349,69 @@ export function FocusQuestion({
     );
   }
 
-  return (
+  const box = (
     <WriteBox
       value={held.text ?? ""}
       onChange={(text) => onChange({ text })}
       labelledBy={headingId}
     />
+  );
+  /* A written question this form rates carries a rating on the five rating names beside the words. */
+  if (question.kind !== "TEXT" || question.takesRating !== true) return box;
+  return (
+    <div className="flex flex-col gap-6">
+      {box}
+      <RatingBesideWords
+        question={question}
+        held={held}
+        scale={scale}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
+/**
+ * The rating that goes with a written answer: the company's own rating names, numbered, under the words.
+ *
+ * A change here is a change to the draft like typing is and not a pick: the page does not move on when a
+ * rating is chosen, because the words may still be coming. A required question says what is left once
+ * there are words and no rating, in the same plain way a missing answer is said.
+ */
+function RatingBesideWords({
+  question,
+  held,
+  scale,
+  onChange,
+}: {
+  question: ApiFormQuestion;
+  held: Draft;
+  scale: ApiRatingScale;
+  onChange: (next: Draft) => void;
+}) {
+  const levels = ratingOptions(scale).map((option) => ({
+    level: option.level as number,
+    label: option.label,
+  }));
+  const needed = waitingForRating(question, held) && question.required;
+  return (
+    <section
+      aria-label="Your rating of this answer"
+      className="flex flex-col gap-2"
+    >
+      <p className="text-meta font-medium text-muted">Your rating</p>
+      <RatingScale
+        name={`question-${question.id}-rating`}
+        label="Your rating of this answer"
+        levels={levels}
+        value={held.rating === undefined ? null : Number(held.rating)}
+        onChange={(level) => onChange({ rating: String(level) })}
+      />
+      {needed && (
+        <p className="text-meta text-muted">
+          Give it a rating as well as your words to go on.
+        </p>
+      )}
+    </section>
   );
 }
