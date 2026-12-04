@@ -16160,3 +16160,75 @@ the start type ignored, a changed question remembered, the line said for a saved
 joined to the API's reason, naming the wrong type, and dropped when the person moves to the next page. Not run: the whole-project
 typecheck, ESLint and `npm run check` (this pull request's check is the first), and a browser: the new form has not been seen on a
 screen at 375px or at desktop width.
+
+---
+
+# The Performance walkthrough is rewritten from the source, against the product as of 3 December
+
+`docs/walkthroughs/performance.md` was last written before Phases 4a to 4e and the Performance work of 2 and 3 December reached `dev`. Since web `f576f8e7` and backend `74f9080`, the point the last film was made at, **96 web commits, 71 backend commits and 7 migrations** have landed, and the product the document now describes is web `dev` `77e74053` and backend `staging` `1262bed`. Patching it would have left the old structure standing under new facts. It was rewritten from the source one phase at a time, by six writers who each read the screens and the server for their phase, then assembled and checked. This change is the document, the index row that describes it and one README line. No code moved.
+
+## What it says now
+
+The shape is the one the index asks for: nine sections, Phases A to G, and numbered steps on the **Where / Who / Click / You'll see** grammar. **62 step headings** (the 34 numbered steps and 28 sub-steps), 79 tables, 286 references from one step to another. The score is the one the product makes now: Results, Manager appraisal and Self appraisal, each section with its own weight, the weights adding up to 100%, and the stage called **score review**. Phase E is headed "score review"; the document says HR teams call it calibration and the server still does.
+
+**New steps:** 3d (the Records tab), 3e (Performance's 35 notice kinds, also set out in section 7), 4c (a period's own page), 4d (Advanced settings), 6b (a new version of a competency whose answer type is locked), 8b (who appraises whom, tiers), 9b, 11c (confirming a done-or-not-done target), 12b, 15b, 16b (what Start leaves open, and who stands in), 17b (comments), 17c (work pinned to an answer), 21b (the person's answers beside yours), 21c (a review HR returned), 22b (rating a whole section), 28b and 28c (the two reviews side by side, what the score is made of), 30c (responding to a request about your appraisal), 32d (how each appraiser did) and 33b (where finished work is read, now that the work record page is gone). Old 11b moved to 4b. Step 18 stays as one short "Gone" step.
+
+**Dropped because it is no longer true,** so nobody goes looking for it: everybody always has an appraiser ("manager, else department head or the one above, else HR"); "Nothing sends email" and the toast "No emails are sent from here"; "Make it final only at calibration" and "Move to calibration"; a Calibration column and a Calibration moves tab; the Start dialog with five collapsed sections; the weekly "Log a task" line with its 300-character box; the History **Work record** tab and `/performance/work-record`; the language check's "Send anyway"; "skill" and "Your skills"; the seeded sign-in accounts and the demo labels.
+
+## How it was checked
+
+- **Every label.** `labelcheck.py` (it lives in the author's scratchpad, not in the repository) looks up every bold span and every quoted sentence of the document in the web and backend source, and every route in `src/app`. On the final document: **1,260 labels, 61 not found, 2 found only in a different case.** All 61 are wording the screens build at run time from a name, a number or a date ("Give Operations its own weights", "2 colleagues will be asked", "Manager appraisal is 45% of the score and nothing counts towards it."). I traced the whole sentences among them to their templates, and the rest are the same kind. **That script is the gate this repository does not have for walkthroughs; it is worth committing.**
+- **Structure.** `assemble.py` refuses the document unless the title, sections 1 to 9 and Phases A to G appear once and in order, steps 1 to 34 are all there, every step reference and anchor resolves, tables and code fences are closed, and none of the retired words (KPI, weekly task, skill, key result, heatmap, demo mode, QA site) is in prose.
+- **Prettier** on the document, the index and the README. `tests/manager-appraisal-stale-claims.test.ts` reads this file and forbids one sentence; it is not in the new text (checked by grep, the test was not run).
+- **A browser.** The flows were run in a browser by the film harness (`out/performance-video-2026-12-02/`, not in the repository): a production build of `dev` at `77e74053` against `staging` at `1262bed`, 35 chapters, signed in as the five people of a made-up company (Amara, HR / Owner; Adaeze, a line manager; Chidi, Emeka and Ngozi, employees), each chapter run on the database the one before it left. Each chapter tags its narration with the step it shows. **52 of the 62 steps are walked**: 44 carry their own tag, and eight more are walked inside a neighbouring chapter (3d in part, 7, 8b, 9b, 12b, 15b, 28b and 28c). **Ten are not walked in a browser:** 4b (Add questions), 5 (the assistant, which needs a key), 6b, 11c, 16b, 17c (which needs Projects and the work-in-answers switch), 18 (gone), 21b, 21c and 22b. Those ten rest on the source and the label check alone. Where the film's text ran into the product the chapters were corrected, and the document where it was the document that was wrong (next section).
+
+## What the browser found that reading did not
+
+- **Step 3c was wrong for any department that is never asked a section.** Giving Operations its own weights starts from the company's set, and Operations is not asked Leadership, so that section starts at nothing and the sections left under Manager appraisal add up to 70%: **Save stays shut** until they are shared out to 100%. The step said Save opens with nothing changed. It says now when it does and when it does not.
+- **The new-period wizard asks one more question from the second period on:** "Allow commenting with answers?" (step 4, item 6). A company's first period is not asked.
+- **A name in the report opens the person's page for that period, not the history.** History is one link further, **Appraisal history** (step 33).
+- **The amber line "Manager appraisal is 45% of the score and nothing counts towards it."** shows on a department that has its own weights until something that counts has been set up. It is true at that point and it does not stop **Save**. Step 3c says so.
+
+## Found in the product, and not changed
+
+Each item was read from the source by the writer of the phase, on the commits above, and nothing in this list was seen in a browser by them. I re-read the ones marked (checked).
+
+**The product says one thing and the server does another**
+- The web says HR appraises a person who has no manager or department head ("so HR appraises them": `lib/performance/appraiser-default.ts:184-185` (checked), `lib/store/performance.ts:3913`, `lib/api/performance.ts:1489`, `appraiser-map.tsx:688,715`). The backend gives nobody, and so no form (`service.ts:13873-13955`, `departmentHeadsFor` at `14375`; `HR_FALLBACK` is not in the schema enum, `schema.prisma:11746`). This is the same finding as F20 of the 25 November walkthrough.
+- The web climbs the department tree for a head (`appraiser-default.ts:44`); the backend looks at the person's own department only (`service.ts:14360`).
+- `period-screen.tsx:358` reads `viaFallback`; the backend sends `viaDepartmentHead` (`service.ts:6899`), so a department head standing in at Start is never reported.
+- `period-screen.tsx:1003` says the questions "cannot be changed once it starts"; the server refuses only adding one (`service.ts:7487`, checked).
+- `manager-question.tsx:126,159` says a manager's question is "asked only of your own team"; it is not narrowed (`structure.ts:502`, `tests/performance-department-scope.test.ts:393`).
+- The fairness permission reads "Group averages only, never one person's" (`lib/store/permissions.ts:334`, backend `permissions/service.ts:574`), yet **People to review** names people with their scores.
+- `finalise-dialog.tsx` says "This cannot be changed.", and HR can send a final rating back until it is published (`period-screen.tsx:852`; `requestRevision`, `service.ts` ~8290, clears Final and Acknowledged without a word). `calibrateScore` (`service.ts:8126`) has no guard against a final rating.
+- `settings/notifications/settings.tsx:461` says email goes to the address on the employee's record; the server uses the account's (`notifications/service.ts:299`). The **In app** switch does nothing alone while **Email** is on (`notifications/service.ts:490-495,518`) and the screen says nothing (`settings.tsx:361`).
+- `objective-wizard.tsx:1095`, **Add it later**, promises a figure "somebody states by hand" that no screen offers.
+
+**Controls and notices nothing can reach**
+- **"Ask everyone to set objectives" and "Set objectives" are never drawn.** `period-screen.tsx:496-516` gives them to the row that is done once objectives exist, and `components/ui/next-step.tsx:378-385` draws an action only on the current or a not-done row (checked).
+- "Waiting for their self review" and **Nudge** in Record a level cannot occur: `rateCompetency` never waits, only Send does (`rating-dialog.tsx:51,381,433`; `service.ts:11118`). A refused Nudge still reads "Reminded" (`rating-dialog.tsx:441-446`, `.catch(() => setNudged(true))`, checked). **Remind** (`components/performance/team-appraisals.tsx:199`) and Nudge are one act with two names.
+- Beside Due, Appraisal period and Supports, **Change** does nothing in Add another mode (`objective-wizard.tsx:120,1319,1325,1336`). `deleteBlocker` holds the reason Delete is missing and nothing shows it (`kpis.tsx:1909`, `goal-dialogs.tsx:774-790`). `to-agree.tsx`'s `AGREE_RULE` is never drawn and **Clear the filters** is unreachable. A department head with nobody reporting to them is a server approver but is not offered **To agree** (`store/performance.ts:1903` against `service.ts:1937-1943`).
+- "Rating disputed", "Rating waiting for sign-off" (nothing sets `hrSignOff`), "Task graded" and "Objective not agreed" have no sender in the UI and are still listed in Settings. Backend `notices.ts:648` and `now.tsx:484` say HR can record a dispute; that call is no longer made (`lib/api/performance.ts:1221`, checked).
+- `useTaskSuggestions` (`lib/store/work-assists.ts:62`) has no caller and `lib/performance/weekly-line.ts` is unused, yet Settings still offers "task suggestions"; the weekly-line suggestions no screen draws (`work-assists-card.tsx`, `schema.prisma:6196-6210`, `task-suggestions.ts`, `router.ts:653`).
+- The web never calls `GET` or `PUT /performance/appraiser-map` (`router.ts:1346,1360`), so a standing exception has no screen. `review-screen.tsx:424` offers **Ask colleagues** to any appraiser while the server wants the recorded manager (`isManagerOf`).
+- The **Filters** panel on a period's People tab puts a transparent layer over the whole page that takes every click, and Escape does not close it; a click anywhere does.
+- Some saves (who is asked, managers only, departments) show no toast.
+
+**Setting up a company**
+- **A fresh company's weights are converted silently.** Opening Settings, Appraisal scoring reads `GET /performance/scoring-structure` (origin "default", 40 / 40 / 20) and then `GET /performance/scoring-parts`, which (`ensureOwnParts`) creates the four legacy parts; the next structure read is "converted", Results 100 / Manager appraisal 0 / Self appraisal 0. `weights-form.tsx:173` calls `useScoringParts()` unconditionally. A saved structure is unaffected.
+- After that conversion **Get ready** says "Delivery is 40% of the score" while the period's own page says Results 30%.
+- Get ready's **Review** and the period menu open "One appraiser per person, today" for a company on the default. Anybody with Edit people can pick an appraiser there, but saving needs Change company settings. The `PeriodToggle` comment says the server refuses these settings after Start; `updateCycle` (`service.ts:6574`) does not.
+
+**Words that are still the old ones**
+- Backend sentences still say "mark", "cycle", "calibration", "self-appraisal" and "overall mark" (`review-flags.ts:988-995`, `service.ts:8113-8124,11126,12020`, `schemas.ts:638,939-946`, `scoring.ts:3135,3143`), and `scoring.ts:409` still names the tasks part "Weekly tasks" (the web works around it, `setup-choices.ts:43`).
+- "Below their record" (`fairness/people-to-review.tsx:104`) against "Below the evidence" (`components/performance/record-check.tsx:27`); **Self-appraisal** in the revision dialog (`revision-dialog.tsx:141`); "1 events are silent" (`settings/notifications/settings.tsx:289`); "shared goals" (`features.ts:390,600`); "cycle" (`work-record-card.tsx:64`); "goals" in the draft wizard (`draft-wizard.tsx:185`) and "goals ladder" in `goal-dialogs.tsx:785-787`; the import heading "Measure" (`lib/imports/objectives.ts:155`); "That goal is somebody else's" (backend `service.ts:1000`). The calibration dialog takes a percent while every table reads out of 5 (`calibrate-dialog.tsx:179-194`).
+- `now.tsx:304-310` counts ratings owed an answer under **Waiting on you**, but its empty check (`624-630`) leaves them out, so "Nothing needs you" can sit under a count.
+
+## Not exercised
+
+Email delivery (no mail transport was read, so the document says where a notice goes and never that an email arrives); the order of section 9's demo script end to end (each label in it was traced alone); a role change reaching people "at their next refresh" (read from a comment in `permissions/service.ts`; `tokens.ts` was not read); demo mode; the QA site, which is behind until the backend deploys; iOS Safari or any real device; and the screens no film chapter reaches.
+
+## Deliberately not done
+
+- **The film** (`out/performance-video-2026-12-02/`, not in the repository) is its own piece of work.
+- **The labels the server builds from parts** are not enumerated by any gate. A change to one of those templates will not fail anything; it will make a quoted example in the document wrong.
