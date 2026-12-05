@@ -139,7 +139,7 @@ export function rosterFor({
       const locationName = locationById(entry?.locationId)?.name;
 
       const worked = entry?.clockIn
-        ? `Clocked in at ${entry.clockIn} regardless`
+        ? `Clocked in at ${entry.clockIn}`
         : undefined;
 
       if (isHoliday(date)) {
