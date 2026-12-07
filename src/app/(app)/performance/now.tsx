@@ -479,10 +479,8 @@ export function WhatNeedsYouTab({
           forbid for a warning. */}
       {scored && owesAnswer.length > 0 && (
         <Card>
-          <CardHeader
-            title="Your rating is final"
-            description="Read it, then acknowledge that you have seen it. If you do not accept it, tell HR, because only they can record a formal dispute. Acknowledging is not agreeing."
-            action={
+          <CardBody className="flex flex-col gap-2">
+            <div>
               <Badge
                 tone="accent"
                 size="sm"
@@ -492,9 +490,7 @@ export function WhatNeedsYouTab({
                   ? "1 to answer"
                   : `${owesAnswer.length} to answer`}
               </Badge>
-            }
-          />
-          <CardBody className="flex flex-col gap-2">
+            </div>
             {owesAnswer.map((review) => (
               <FinalRatingRow key={review.id} review={review} />
             ))}

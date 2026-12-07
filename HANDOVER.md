@@ -16301,3 +16301,41 @@ The owner asked for three things in one message (7 December 2026): admins should
 - **A way to see an archived period's people in the history of somebody who was scored in it**: that already works, because nothing in their history reads the archive.
 - **Listing Results by section.** Results lists the parts the report lists. A company whose sections have no old part sees the same parts the report shows.
 
+
+# The period bar follows the work, the evidence is a chart, and the Overview says less
+
+Four requests from UAT on 7 December 2026, all in the Performance module and all frontend only. The owner's words for the bar were "I have to move it to Manager appraisal before it moves". Nothing here needs the backend: it reads what the period's report already sends.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| A period's page and each running period's card on **Periods** | The **Progress** bar has four sections (Self, Manager, Final, Acknowledged), and each fills by what has been done in it. The percentage is the average of the four. The stage is still the bold word under it. |
+| A review's HR tab, **How the evidence figure is worked out** | A small bar chart on a scale of 100%, one bar for each source that has a figure (Objectives, Peer feedback, Previous periods). A source with none is left out, and with none at all the section is not there. |
+| A review's title | No **Can't tell** badge when the evidence cannot say. |
+| **Overview**, the card for a rating that is final | A count ("1 to answer") and one row for each rating. No heading and no paragraph above them. |
+
+## Decisions not to undo
+
+1. **The stage is a decision HR makes; the work is something people do.** The bar was drawn from the stage alone (Self a quarter, Manager a half), so it stood still while forms came in and moved when a button was pressed. It shows the work now, and the stage stays as the word. Pressing a move no longer jumps the percentage.
+2. **Each stage is a quarter and fills by its own "done of how many".** Self-reviews in out of the forms there are. Manager reviews in out of the manager reviews there are, which is reviews and not people: somebody with two appraisers is two reviews. Ratings made final out of the people in the period. Ratings answered out of the ones made final, because you can only answer a rating you have been told. All of it is `lib/performance/stage-fill.ts`.
+3. **Nothing to count is empty, and never full.** "0 of 0" is not a finished stage, a figure that is not a number is empty, and a stage cannot be more than full. A period that has not started is drawn as not started whatever it is handed.
+4. **Absent is not nothing done.** With no report (a reader who may not see the company's figures, a server that sends none, a report still on its way) `countsFromReport` is `null` and the bar is drawn from the stage alone, as it always was. It is never four zeros. The period page only draws the bar for somebody who may see the company's figures anyway.
+5. **A card asks for the report only for a running period, and only for a reader who may see it.** A draft has nothing to count and a published period is a record. Nothing is requested that would be refused.
+6. **The page reads the report again whenever it reads the rest** (`reloadAll`), End early and Publish included, so the bar and the stage word cannot disagree after a move.
+7. **The report on `staging` does not send a `progress` set today** (a search of its performance module found none), so the live path is the one worked out from `forms` and `marks`. The web uses `progress` where an API sends it, so that every screen can say the same "x of y".
+8. **A source with no figure is left out of the evidence chart, not drawn as nought.** Peer feedback with fewer than three answers has no average and is a source with none. The scale is fixed at 100% (`scaleMax`, which the Results page also uses), so 30% is not drawn as a bar that reads 60%.
+9. **The final-rating card lost its heading and its sentence at the owner's request, and that took one pointer with it.** The sentence said "If you do not accept it, tell HR, because only they can record a formal dispute." It is no longer on the Overview. The notice still says "If you disagree, talk to HR, who can record it.", and the review has the icon "This records that you saw it, not that you agree." The card with no heading is a count and rows, which reads as unlabelled if a person arrives at it cold. If the owner wants the pointer back, it is one line.
+
+## Found, and not changed
+
+- **Each running period's card on Periods makes its own report request** for a reader who may see the company's figures. A company has one or two periods running, so this is a handful of requests. If that ever grows, the report could come with the list.
+- The walkthrough said the move to score review makes "Progress read 75%". It no longer does, and the walkthrough is corrected, along with the evidence section and the final-rating card.
+
+## Verified
+
+- **Tests.** Four test files hold it: `stage-progress-follows-work` (14), `record-check-evidence-chart` (7), `period-card-follows-work` (7) and `period-end-and-archive` (34, three new). `vitest related` over the six changed source files is 48 files and 397 tests, all passing. Seven existing files that mock the performance store (`periods-archived-tab`, `period-end-and-archive`, `period-nudge-confirm`, `period-page-reads-only-what-it-may`, `period-rename`, `period-screen-simplified`, `period-stage-move`) needed a stub for `useCycleReport`, because the card and the page now read it. Five of them failed with 42 tests on the first related run, which is how it was found: **vitest is not in CI, so `check` was green with them red.** Any new read added to a screen needs the same sweep of the files that mock its store.
+- **Deliberate breaks: 21, 20 caught and one equivalent.** Each is one exact replacement in one source file, the file restored and compared byte for byte. The arithmetic (the API's counts ignored, a stage with nothing to count drawn full, a stage over-full, no report read as nothing done, the average over three and not four), the bar (progress drawn for a period not started, the percentage from the stage, the track coloured while following the work), the evidence (the badge back, no fixed scale, an empty section drawn, a source charted as nought), the card's heading, and the wiring (a draft or a reader without figures asking, the bar ignoring the report on the card and on the page, the page or End early not reading again). Two did not fail at first and each earned a test: the track's colour (a quarter-done section would have looked full) and the period page's report being asked for a reader who may not see it (the mock ignored `enabled`). The one equivalent break was drawing counts on a card for a period that is not running, which changes nothing because the hook returns no report when it is switched off.
+- **Gates.** `npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch, so the four cross-repo gates compared instead of printing `skip`. See the pull request for the run.
+
+**Not exercised:** a browser. The bar, the evidence chart and the card were not looked at on a running page for this change, so how the partly filled sections read at 375px and in the dark theme has not been seen. Also not run: the QA site, demo mode in a browser, iOS Safari or a real device, and the whole vitest suite in one run.

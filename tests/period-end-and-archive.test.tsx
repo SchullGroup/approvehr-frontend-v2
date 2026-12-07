@@ -2,7 +2,10 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ApiError } from "@/lib/api/client";
-import type { ApiCycleParticipants } from "@/lib/api/performance";
+import type {
+  ApiCycleParticipants,
+  ApiCycleReport,
+} from "@/lib/api/performance";
 
 /**
  * Ending a period early, putting one away and getting it back, from the period's own page.
@@ -22,6 +25,10 @@ let stage: Stage;
 let archivedAt: string | null | undefined;
 let permissions: Record<string, boolean>;
 let owing: number | null;
+/* The period's report, which the bar follows, and the two reads End early has to ask again. */
+let report: ApiCycleReport | null;
+let reportReload: Mock<() => void>;
+let registerReload: Mock<() => void>;
 
 const stageLabel: Record<Stage, string> = {
   DRAFT: "draft",
@@ -55,6 +62,15 @@ vi.mock("@/lib/permissions", () => ({
   usePermissions: () => ({ loading: false }),
 }));
 vi.mock("@/lib/store/performance", () => ({
+  /* The bar follows the work, so the cards and the period page read the report. These tests are not
+     about it, so there is none and the bar is the stage alone. */
+  useCycleReport: (_id: string, enabled: boolean) => ({
+    cycle: null,
+    report: enabled ? report : null,
+    loading: false,
+    error: null,
+    reload: () => reportReload(),
+  }),
   useKpis: () => ({
     goals: [],
     cascade: [],
@@ -102,7 +118,7 @@ vi.mock("@/lib/store/performance", () => ({
     refusal: null,
     loading: false,
     error: null,
-    reload: vi.fn(),
+    reload: () => registerReload(),
   }),
   useFrameworkActions: () => ({}),
   useCycleMutations: () => ({
@@ -156,6 +172,9 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
 const item = (name: string) => screen.queryByRole("menuitem", { name });
 
 beforeEach(() => {
+  report = null;
+  reportReload = vi.fn();
+  registerReload = vi.fn();
   publish = vi.fn().mockResolvedValue({ unscored: [] });
   archive = vi.fn().mockResolvedValue({});
   restore = vi.fn().mockResolvedValue({});
@@ -168,6 +187,48 @@ beforeEach(() => {
     VIEW_FAIRNESS: false,
     EXPORT_DATA: false,
   };
+});
+
+describe("the bar on the period's page", () => {
+  const withProgress = (self: { done: number; of: number }) =>
+    ({
+      progress: {
+        self,
+        manager: { done: 0, of: 0 },
+        finalised: { done: 0, of: 0 },
+        acknowledged: { done: 0, of: 0 },
+      },
+    }) as unknown as ApiCycleReport;
+
+  it("follows the work, with the stage still at self-review", () => {
+    report = withProgress({ done: 3, of: 4 });
+    mount();
+    expect(
+      screen.getByRole("progressbar", { name: "H2 2026 Appraisal progress" }),
+    ).toHaveAttribute("aria-valuenow", "19");
+  });
+
+  it("is the stage alone while there is no report to follow", () => {
+    mount();
+    expect(
+      screen.getByRole("progressbar", { name: "H2 2026 Appraisal progress" }),
+    ).toHaveAttribute("aria-valuemax", "4");
+  });
+
+  it("is read again when the period is ended early, so the bar and the page agree", async () => {
+    const user = userEvent.setup();
+    mount();
+    await openMenu(user);
+    await user.click(item("End early")!);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "End and publish",
+      }),
+    );
+    await screen.findByText("H2 2026 Appraisal ended and published");
+    expect(reportReload).toHaveBeenCalled();
+    expect(registerReload).toHaveBeenCalled();
+  });
 });
 
 describe("End early", () => {

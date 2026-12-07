@@ -9,7 +9,12 @@ import { cn } from "@/lib/cn";
 import { dayLabel, type ApiCycle } from "@/lib/api/performance";
 import { ARCHIVED_EMPTY } from "@/lib/performance/period-end";
 import { useCan } from "@/lib/permissions";
-import { useAppraisals, useArchivedPeriods } from "@/lib/store/performance";
+import { countsFromReport } from "@/lib/performance/stage-fill";
+import {
+  useAppraisals,
+  useArchivedPeriods,
+  useCycleReport,
+} from "@/lib/store/performance";
 import { departmentTone } from "@/components/ui/department-card";
 import { periodWords } from "./review-parts";
 
@@ -141,6 +146,12 @@ export function PeriodCard({
      is easy to tell apart at a glance and the same period is the same colour on
      the Overview and here. */
   const tone = departmentTone(period.name);
+  /* A running period's bar follows the work, so a form coming in moves it. A draft has none to
+     count and a published one is a record, so neither asks for the report. Somebody who may not
+     see the company's figures gets the stage-only bar. */
+  const canSeeCompany = useCan("EDIT_RECORDS");
+  const running = period.stage !== "DRAFT" && period.stage !== "PUBLISHED";
+  const { report } = useCycleReport(period.id, canSeeCompany && running);
 
   return (
     <Link
@@ -170,7 +181,12 @@ export function PeriodCard({
       </div>
 
       <div className="mt-auto flex flex-col gap-3">
-        <StageProgress stage={period.stage} tone={tone} label={period.name} />
+        <StageProgress
+          stage={period.stage}
+          counts={running ? countsFromReport(report) : null}
+          tone={tone}
+          label={period.name}
+        />
         {period.dueDate && (
           <p className="flex items-center gap-1.5 text-meta text-muted">
             <CalendarClock aria-hidden="true" className="size-3.5" />
