@@ -119,6 +119,25 @@ describe("the bar", () => {
     expect(screen.getByText("31%")).toBeInTheDocument();
   });
 
+  it("leaves each section's track plain when it follows the work, so a part-filled section is not drawn full", () => {
+    const tracks = () =>
+      Array.from(bar().children).map(
+        (segment) => (segment as HTMLElement).style.background,
+      );
+    const { unmount } = render(
+      <StageProgress
+        stage="SELF"
+        counts={counts({ self: { done: 1, of: 4 } })}
+      />,
+    );
+    expect(tracks()).toEqual(["", "", "", ""]);
+    unmount();
+    /* The control: from the stage alone, the sections it has reached are coloured whole. */
+    render(<StageProgress stage="SELF" />);
+    expect(tracks()[0]).not.toBe("");
+    expect(tracks().slice(1)).toEqual(["", "", ""]);
+  });
+
   it("is drawn from the stage alone where there are no counts, as it always was", () => {
     render(<StageProgress stage="MANAGER" />);
     expect(screen.getByText("50%")).toBeInTheDocument();
