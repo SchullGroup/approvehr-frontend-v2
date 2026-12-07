@@ -1,5 +1,10 @@
 import { cn } from "@/lib/cn";
 import type { ReviewCycleStage } from "@/lib/api/performance";
+import {
+  overallShare,
+  stageFills,
+  type StageCounts,
+} from "@/lib/performance/stage-fill";
 
 /**
  * How far along a period is, as one bar cut into its four stages.
@@ -14,6 +19,14 @@ import type { ReviewCycleStage } from "@/lib/api/performance";
  *
  * A period that has not started is about to be at Self, so Self is the current
  * stage and is drawn as a soft tint, with no percentage: nothing claims progress.
+ *
+ * ## Where the fill comes from
+ *
+ * Given `counts`, each section fills by its own "done of how many" and the
+ * percentage is the average of the four, so the bar moves as people answer, not
+ * when somebody moves the stage. The stage is still the word that is bold. With no
+ * counts (a reader who may not see the company's figures, or a server that sends
+ * none) it is drawn from the stage alone, as it always was.
  */
 
 /** The stages a period walks, in order, after it starts. */
@@ -47,9 +60,15 @@ export function StageProgress({
   stage,
   tone,
   label = "Progress",
+  counts,
   className,
 }: {
   stage: ReviewCycleStage;
+  /**
+   * The work done, so the bar follows it. Absent is "not known", which is the
+   * stage-only bar, and never an empty one.
+   */
+  counts?: StageCounts | null;
   /** The fill colour. The period's own on its card; the accent where there is none. */
   tone?: string;
   /** The word on the left of the header. A period's name makes a better one for a screen reader. */
@@ -63,6 +82,10 @@ export function StageProgress({
   const fill = tone ?? "var(--color-accent)";
   const soft = `color-mix(in srgb, ${fill} 30%, var(--color-sunken))`;
   const word = STAGE_WORDS[current] ?? STAGE_WORDS[0];
+  const fills = started && counts ? stageFills(counts) : null;
+  const percent = fills
+    ? Math.round(overallShare(counts as StageCounts) * 100)
+    : Math.round(stageShare(stage) * 100);
 
   return (
     <div className={cn("@container flex flex-col gap-3", className)}>
@@ -70,7 +93,7 @@ export function StageProgress({
         <span className="text-body-sm text-muted">Progress</span>
         {started && (
           <span className="tabular text-h3 font-semibold text-ink">
-            {Math.round(stageShare(stage) * 100)}%
+            {percent}%
           </span>
         )}
       </div>
@@ -80,29 +103,46 @@ export function StageProgress({
           role="progressbar"
           aria-label={`${label} progress`}
           aria-valuemin={0}
-          aria-valuemax={STAGES.length}
-          aria-valuenow={reached}
+          aria-valuemax={fills ? 100 : STAGES.length}
+          aria-valuenow={fills ? percent : reached}
           aria-valuetext={
-            started
-              ? `${word}, stage ${String(reached)} of ${String(STAGES.length)}`
-              : "Not started"
+            !started
+              ? "Not started"
+              : fills
+                ? `${word}, ${String(percent)}% of the work done`
+                : `${word}, stage ${String(reached)} of ${String(STAGES.length)}`
           }
           className="grid grid-cols-4 gap-1.5"
         >
-          {STAGE_WORDS.map((name, index) => (
-            <span
-              key={name}
-              aria-hidden="true"
-              className="h-2 rounded-full bg-sunken transition-colors duration-300 motion-reduce:transition-none"
-              style={
-                index < reached
-                  ? { background: fill }
-                  : !started && index === 0
-                    ? { background: soft }
-                    : undefined
-              }
-            />
-          ))}
+          {STAGE_WORDS.map((name, index) => {
+            const share = fills?.[index] ?? 0;
+            return (
+              <span
+                key={name}
+                aria-hidden="true"
+                className="h-2 overflow-hidden rounded-full bg-sunken transition-colors duration-300 motion-reduce:transition-none"
+                style={
+                  fills
+                    ? undefined
+                    : index < reached
+                      ? { background: fill }
+                      : !started && index === 0
+                        ? { background: soft }
+                        : undefined
+                }
+              >
+                {share > 0 && (
+                  <span
+                    className="block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
+                    style={{
+                      width: `${String(share * 100)}%`,
+                      background: fill,
+                    }}
+                  />
+                )}
+              </span>
+            );
+          })}
         </div>
 
         {/* The word under each section. Where the bar is narrow (a phone, a small
