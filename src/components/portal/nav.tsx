@@ -9,6 +9,7 @@ import {
   CalendarDays,
   CalendarRange,
   CalendarSearch,
+  ChartColumn,
   ChartNoAxesColumn,
   ClipboardCheck,
   ListChecks,
@@ -1102,6 +1103,17 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       icon: <FairnessIcon aria-hidden="true" />,
       feature: "appraisals",
       permission: "VIEW_FAIRNESS",
+      needsPeriod: true,
+    },
+    {
+      /* How the whole company came out in a period, on one screen: its average, the average of each
+         part and of each department. The page reads every person's score, so it is for the people
+         who may see every record, which is what the period's own report asks for too. */
+      href: "/performance/results",
+      label: "Results",
+      icon: <ChartColumn aria-hidden="true" />,
+      feature: "appraisals",
+      permission: "EDIT_RECORDS",
       needsPeriod: true,
     },
   ],

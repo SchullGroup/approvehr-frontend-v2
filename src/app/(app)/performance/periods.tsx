@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CalendarClock, CalendarRange } from "lucide-react";
+import { Archive, CalendarClock, CalendarRange } from "lucide-react";
 import { StageProgress } from "@/components/performance/stage-progress";
 import { EmptyState, LoadState, Tabs } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { dayLabel, type ApiCycle } from "@/lib/api/performance";
-import { useAppraisals } from "@/lib/store/performance";
+import { ARCHIVED_EMPTY } from "@/lib/performance/period-end";
+import { useCan } from "@/lib/permissions";
+import { useAppraisals, useArchivedPeriods } from "@/lib/store/performance";
 import { departmentTone } from "@/components/ui/department-card";
 import { periodWords } from "./review-parts";
 
@@ -25,10 +27,17 @@ import { periodWords } from "./review-parts";
  * is about the calendar, wearing the face of a figure about the work. A period
  * that has not started says so in words and draws no bar, so it no longer looks
  * like an open one.
+ *
+ * **Archived** is a third tab for the people who can archive, and it asks the server only while it
+ * is open. The first two lists never contain an archived period (the server leaves them out), so
+ * putting one away takes it out of both.
  */
+type PeriodsTabId = "open" | "history" | "archived";
+
 export function PeriodsTab() {
   const appraisals = useAppraisals();
-  const [tab, setTab] = useState<"open" | "history">("open");
+  const canManage = useCan("MANAGE_SETTINGS");
+  const [tab, setTab] = useState<PeriodsTabId>("open");
 
   const periods = appraisals.cycles;
   const open = periods.filter((period) => period.stage !== "PUBLISHED");
@@ -48,11 +57,14 @@ export function PeriodsTab() {
         items={[
           { id: "open", label: "Open", count: open.length },
           { id: "history", label: "History", count: history.length },
+          ...(canManage ? [{ id: "archived", label: "Archived" }] : []),
         ]}
         value={tab}
-        onChange={(id) => setTab(id as "open" | "history")}
+        onChange={(id) => setTab(id as PeriodsTabId)}
       >
-        {shown.length === 0 ? (
+        {tab === "archived" ? (
+          <ArchivedPeriods />
+        ) : shown.length === 0 ? (
           <EmptyState
             compact
             icon={<CalendarRange aria-hidden="true" />}
@@ -72,6 +84,40 @@ export function PeriodsTab() {
           </ul>
         )}
       </Tabs>
+    </LoadState>
+  );
+}
+
+/**
+ * The periods that have been put away. Mounted only while its tab is open, so the request is made
+ * then and not before, and read again each time the tab is opened.
+ */
+function ArchivedPeriods() {
+  const archived = useArchivedPeriods(true);
+  return (
+    <LoadState
+      loading={archived.loading}
+      error={archived.error}
+      subject="the archived periods"
+      onRetry={archived.reload}
+      hasData={archived.periods.length > 0}
+      skeleton="list"
+    >
+      {archived.periods.length === 0 ? (
+        <EmptyState
+          compact
+          icon={<Archive aria-hidden="true" />}
+          title={ARCHIVED_EMPTY}
+        />
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2">
+          {archived.periods.map((period) => (
+            <li key={period.id}>
+              <PeriodCard period={period} />
+            </li>
+          ))}
+        </ul>
+      )}
     </LoadState>
   );
 }
