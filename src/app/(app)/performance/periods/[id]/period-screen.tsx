@@ -97,8 +97,10 @@ import { useCan, usePermissions } from "@/lib/permissions";
 import { useAdvancedSettings } from "@/lib/store/advanced-settings";
 import { TiersLinkCard } from "@/components/performance/tiers-link-card";
 import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
+import { countsFromReport } from "@/lib/performance/stage-fill";
 import {
   useCycleMutations,
+  useCycleReport,
   useCycleRegister,
   useKpis,
   useReviewFlags,
@@ -233,6 +235,13 @@ export function PeriodScreen({
   const canExport = useCan("EXPORT_DATA");
   const review = useReviewFlags(cycleId, canSeeFairness);
   const detail = useCycleRegister(cycleId, canSeeCompany, canManage);
+  /* The bar follows the work, so it needs the counts the period's report has. The report is read
+     again with the rest of the page: a form coming in moves the bar without anybody moving the stage. */
+  const counts = useCycleReport(cycleId, canSeeCompany);
+  const reloadAll = () => {
+    detail.reload();
+    counts.reload();
+  };
   /* One read for the button, the three weights and the popup. A server without it sends nothing and
      draws none of the three. */
   const advanced = useAdvancedSettings(cycleId);
@@ -391,7 +400,7 @@ export function PeriodScreen({
         fallback: fallbackCountLine(result.viaFallback),
         nobody: result.withoutAppraiser.length,
       });
-      detail.reload();
+      reloadAll();
       /* The settings are fixed from now on: what the popup reads is no longer a draft's. */
       advanced.reload();
     } catch (error) {
@@ -460,7 +469,7 @@ export function PeriodScreen({
         tone: "success",
         detail: moveWords.done.detail,
       });
-      detail.reload();
+      reloadAll();
     } catch (error) {
       failed(error);
     } finally {
@@ -481,7 +490,7 @@ export function PeriodScreen({
             ? `${result.unscored.length} ${result.unscored.length === 1 ? "person finishes" : "people finish"} with no score: ${result.unscored.join(", ")}.`
             : "People can now read what their manager wrote about them.",
       });
-      detail.reload();
+      reloadAll();
     } catch (error) {
       failed(error);
     } finally {
@@ -504,7 +513,7 @@ export function PeriodScreen({
       const result = await periods.publish(cycleId);
       const words = endedWords(period.name, result.unscored);
       toast.push({ title: words.title, tone: "success", detail: words.detail });
-      detail.reload();
+      reloadAll();
     } catch (error) {
       const said = serverSentence(error);
       if (said !== null) {
@@ -577,7 +586,7 @@ export function PeriodScreen({
             }
           : {}),
       });
-      detail.reload();
+      reloadAll();
     } catch (error) {
       failed(error);
     } finally {
@@ -904,6 +913,7 @@ export function PeriodScreen({
             <div className="flex flex-col gap-4">
               <StageProgress
                 stage={period.stage}
+                counts={countsFromReport(counts.report)}
                 tone={departmentTone(period.name)}
                 label={period.name}
               />
@@ -946,7 +956,7 @@ export function PeriodScreen({
             <LoadFailure
               subject="this appraisal period"
               error={detail.error}
-              onRetry={detail.reload}
+              onRetry={reloadAll}
             />
           )}
 
@@ -981,7 +991,7 @@ export function PeriodScreen({
                   draft={draft}
                   onEdit={() => setQuestionsOpen(true)}
                   onChanged={() => {
-                    detail.reload();
+                    reloadAll();
                     advanced.reload();
                   }}
                 />
@@ -1001,7 +1011,7 @@ export function PeriodScreen({
                       canRequestRevision={running && canManage}
                       revisionRequests={detail.revisionRequests}
                       revisionsUnavailable={detail.revisionsUnavailable}
-                      onAsked={() => detail.reload()}
+                      onAsked={() => reloadAll()}
                     />
                     {/* Only when a score has been moved: with none, there is
                         nothing to audit and no reason to read the fairness
@@ -1017,7 +1027,7 @@ export function PeriodScreen({
                 <PeriodSettings
                   period={period}
                   draft={draft}
-                  onChanged={() => detail.reload()}
+                  onChanged={() => reloadAll()}
                   advanced={advanced}
                   onOpenAdvanced={() => setAdvancedOpen(true)}
                   tiers={tiers.map}
@@ -1045,7 +1055,7 @@ export function PeriodScreen({
               period={period}
               open={renaming}
               onClose={() => setRenaming(false)}
-              onRenamed={() => detail.reload()}
+              onRenamed={() => reloadAll()}
             />
           )}
 
@@ -1061,7 +1071,7 @@ export function PeriodScreen({
               cycleId={cycleId}
               onClose={() => {
                 setQuestionsOpen(false);
-                detail.reload();
+                reloadAll();
               }}
               onUpdate={(id, body) => periods.updateQuestion(id, body)}
               onRemove={(id) => periods.removeQuestion(id).then(() => {})}

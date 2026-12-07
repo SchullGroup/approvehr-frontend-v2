@@ -1549,16 +1549,20 @@ often call this calibration, and the server still does; on screen the stage is c
 The move is the point where the period stops being about writing and starts being about reading. Make it when the
 managers have sent their reviews, or when the ones still missing can be left to catch up.
 
-|                |                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Where**      | `/performance/periods/{id}`, the card under the progress bar                                                       |
-| **Who**        | HR / Owner. "Edit people" opens the page and "Change company settings" moves it                                    |
-| **Click**      | **Move to score review**, then **Move it**                                                                         |
-| **You'll see** | A toast saying the period moved to score review. **Progress** reads 75% and the **Final** section of the bar fills |
+|                |                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`, the card under the progress bar                                                                  |
+| **Who**        | HR / Owner. "Edit people" opens the page and "Change company settings" moves it                                               |
+| **Click**      | **Move to score review**, then **Move it**                                                                                    |
+| **You'll see** | A toast saying the period moved to score review. The word **Final** turns bold. The percentage follows the work, not the move |
 
 1. Open **Overview**, the **This period** tab, and press **Who is outstanding**. The period opens on its **People**
    tab.
-2. Read the card under the **Progress** bar. While somebody still owes a form it says _"... still to send"_ and
+2. Read the card under the **Progress** bar. The bar has four sections (**Self**, **Manager**, **Final**, **Acknowledged**), and
+   each fills by what has been done in it: self-reviews in out of the forms there are, manager reviews in out of the manager
+   reviews there are, ratings made final out of the people in the period, and ratings answered out of the ones made final. The
+   percentage is the average of the four, so a form coming in moves it and pressing the move does not. A stage with nothing to
+   count yet is empty, never drawn full. Somebody who may not see the company's figures sees the bar by stage alone. While somebody still owes a form it says _"... still to send"_ and
    offers **Remind**, and the move waits in the **More for this period** menu. When nobody owes anything it says
    _"Everyone has finished this stage"_ and offers **Move to score review**.
 3. Press **Move to score review**. The question **Move to score review?** says what the move does. Press **Move it**.
@@ -1607,7 +1611,10 @@ change anything.
   phone, a **Jump to a person** menu), and **Previous** and **Next** walk the list. A person shows their score, the
   evidence figure and the gap, a **Summary** written by the assistant where one is switched on (otherwise
   _"No summary available."_), the decision, and **See what this is based on**, which opens **Patterns that apply**,
-  **What each side wrote** and **How the evidence figure is worked out**.
+  **What each side wrote** and **How the evidence figure is worked out**. The last is a small bar chart with one bar for each
+  source that has a figure (**Objectives**, **Peer feedback**, **Previous periods**) and no bar and no line for a source that
+  has none; with none at all the section is not there, because the headline already says "not enough evidence". A review
+  with nothing to compare against carries no **Can't tell** badge beside its title.
 - The decision is one of three. **Score stands** asks for an optional note, **Why it stands (optional)**.
   **Change the score** opens the dialog of step 26. **Send back**, in the **More for Chidi** menu, asks the manager to
   add the work or reconsider, starting from
@@ -1836,23 +1843,23 @@ manager's **Waiting on somebody else**.
 
 |                |                                                                                                                                                               |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Where**      | `/performance/reviews/{id}`, from the notice, or from **Overview**, the **Your rating is final** card, **Read it and answer**                                 |
+| **Where**      | `/performance/reviews/{id}`, from the notice, or from **Overview**, the card above the tabs, **Read it and answer**                                           |
 | **Who**        | The person the rating is about                                                                                                                                |
 | **Click**      | **I have seen this**, then **I have seen this** again in the **Acknowledge this rating** window. The comment is optional                                      |
 | **You'll see** | The window closes and a toast reads **Acknowledged**. The header badge reads **Acknowledged**, and the line under the rating adds "acknowledged" and the date |
 
 1. The notice, _"Your rating is final"_, says
    _"Open it to read your rating and mark that you have seen it. If you disagree, talk to HR, who can record it."_
-   On **Overview** the same fact is a card above the tabs, **Your rating is final**, with a count such as "1 to answer"
-   and one row for each rating: the period and the rating, "Final on 5 Dec 2026 · from Adaeze Okonkwo", and
+   On **Overview** the same fact is a card above the tabs with a count such as "1 to answer" and one row for each
+   rating, with no heading and no sentence of its own: the period and the rating, "Final on 5 Dec 2026 · from Adaeze Okonkwo", and
    **Read it and answer**.
 2. On the review a line reads _"Your rating is final"_, with a small icon that explains
    _"This records that you saw it, not that you agree."_ and the button **I have seen this**.
 3. The window **Acknowledge this rating** has one field, **Anything to add (optional)**, and **I have seen this**
    records it. **Cancel** leaves the rating unanswered.
 
-> ⚠️ There is no button to dispute, for anybody. The **Your rating is final** card says what to do instead:
-> _"If you do not accept it, tell HR, because only they can record a formal dispute."_ The server will record a dispute
+> ⚠️ There is no button to dispute, for anybody. The notice says what to do instead (_"If you disagree, talk to HR, who can
+> record it."_); the card on **Overview** no longer says it. The server will record a dispute
 > from somebody who holds "Edit people", but nothing in the product sends one, so today that can only happen over the
 > API. A review disputed before the button was removed still shows **Disputed**, with the person's words.
 
@@ -2237,7 +2244,7 @@ Sees **Overview**, **Objectives** and, while appraisals are on, **Competency rat
 1. Write your own objectives on **Objectives** and press **Send to be agreed** (steps 9 to 14).
 2. When a period starts, your form is under **Waiting on you**. Press **Fill it in**, or **Start** or **Continue** on the **Your appraisal** card. Answer, read the **Preview** and press **Send it** (step 17).
 3. If HR sends your manager's appraisal to you, it shows as **HR asked you about your appraisal** with **Respond** (step 30b).
-4. When your rating is final, the card **Your rating is final** appears above the tabs. Read it, then press **I have seen this** (step 29). There is no button to dispute it: the card says to tell HR.
+4. When your rating is final, a card with a count such as "1 to answer" appears above the tabs. Read it, then press **I have seen this** (step 29). There is no button to dispute it: the notice says to talk to HR.
 5. Later, read what was said about you under **What was said about you**, and your scores over time under **My appraisal history** on your record (step 33).
 
 > 💡 Everything you owe is on the Overview. **Waiting on you** reads _"Nothing needs you"_ when nothing is waiting there, but a final rating you have not answered is the card above the tabs, so look for that card too.
@@ -2303,7 +2310,7 @@ Every one of these is deliberate. If you are demonstrating the product, several 
 | The Owner and the HR manager get no form.                       | Both are off on every new period, each with its own tick box on a draft's **Settings** tab. The Owner reports to nobody, and the HR manager would be marking themselves against the questions they wrote. Neither is let off anything else: both still appraise their own teams. The tooltip says _"Off for both by default. Whoever is left out still appraises their own team. They just do not get a form of their own, so they are not left with no score."_ (step 8). |
 | A person can be left with nobody to appraise them.              | Somebody's appraiser is the manager recorded on their record, else the head of their department, else nobody, and the period names who is left (_2 people have nobody to appraise them yet. Set a department head._). An appraiser recorded after the period started is picked up on its own, within the hour or when somebody opens **Who appraises whom**, and is told.                                                                                                  |
 | An administrator's Overview has no **Waiting on you**.          | For somebody who holds **Change company settings** the Overview is the period cards (**Open** and **History**) and **New appraisal period**. **Waiting on you** and **Waiting on somebody else** are for everybody else. An administrator finds their own objectives to agree under **To agree**, their own form on the **Your appraisal** card, and a rating of theirs to answer through the notice _Your rating is final_, which opens the review.                       |
-| A person has no button to dispute a rating.                     | The Overview says _"If you do not accept it, tell HR, because only they can record a formal dispute. Acknowledging is not agreeing."_ No screen in the product records a dispute for HR either, so a rating disputed earlier still reads **Disputed** and nothing new can be added on screen.                                                                                                                                                                              |
+| A person has no button to dispute a rating.                     | The notice says _"If you disagree, talk to HR, who can record it."_ The card on the Overview carries no sentence about it. No screen in the product records a dispute for HR either, so a rating disputed earlier still reads **Disputed** and nothing new can be added on screen.                                                                                                                                                                                         |
 | The language check never stops a review being sent.             | On a manager's **Your recommendations** page a muted line says _"One phrase here is worth a second look"_ with **See** to read the quoted words. It runs in the browser, and **Send it** still sends on the first press.                                                                                                                                                                                                                                                   |
 
 ---
@@ -2425,7 +2432,7 @@ If you have one sitting and an audience, this is the sequence. It skips everythi
 | 10  | Line manager: under **Your team** press **Start** beside Chidi Nwosu. On the last page, **Your recommendations**, type _Chidi is quite disorganised_.                                                                                  | A muted line says _"One phrase here is worth a second look"_ and **See** quotes the phrase back. It never blocks: **Send it** still sends on the first press, and the check runs in the browser. **Send it** is open because Chidi has sent his own review.                                  |
 | 11  | HR / Owner: press **Move to score review**, then **Move it**. On the **Scores** tab open the row menu (**More for** and the name), choose **Change the score**, set a **New score**, give a reason under **Why** and press **Save**.   | The score keeps both figures: where the answers put it and where it was moved to, with who moved it and why (step 26).                                                                                                                                                                       |
 | 12  | Line manager: on **Waiting on you** the row _Chidi Nwosu's rating is written and not final_ has **Open it**. On the review press **Make it final**, and read the question aloud before you press **Make it final** again.              | The dialog ends _"... This cannot be changed."_ This is the one-way door, and the moment Chidi is told.                                                                                                                                                                                      |
-| 13  | Employee: on the card **Your rating is final** press **Read it and answer**, then **I have seen this**, and **I have seen this** again in the dialog.                                                                                  | The icon beside **Your rating is final** says _"This records that you saw it, not that you agree."_ One answer, once. There is no button to dispute: the card says _"Acknowledging is not agreeing."_                                                                                        |
+| 13  | Employee: on the card above the tabs press **Read it and answer**, then **I have seen this**, and **I have seen this** again in the dialog.                                                                                            | The icon beside **Your rating is final** on the review says _"This records that you saw it, not that you agree."_ One answer, once. There is no button to dispute: the notice says to talk to HR.                                                                                            |
 | 14  | HR / Owner: on the period page press **Publish**, then **Publish** in the question. Then **More for this period**, **Report**. Finish on **Scores**, **Parts of the score** and **To follow up**.                                      | The report names everybody who has no score, no final rating or no answer yet, and every figure says who it is the average of (step 32).                                                                                                                                                     |
 
 ---
