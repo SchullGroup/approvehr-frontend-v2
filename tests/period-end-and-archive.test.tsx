@@ -64,9 +64,9 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/store/performance", () => ({
   /* The bar follows the work, so the cards and the period page read the report. These tests are not
      about it, so there is none and the bar is the stage alone. */
-  useCycleReport: () => ({
+  useCycleReport: (_id: string, enabled: boolean) => ({
     cycle: null,
-    report,
+    report: enabled ? report : null,
     loading: false,
     error: null,
     reload: () => reportReload(),
