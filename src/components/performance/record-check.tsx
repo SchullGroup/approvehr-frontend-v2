@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, Disclosure, Spinner } from "@/components/ui";
+import { Badge, BarChart, Disclosure, Spinner } from "@/components/ui";
+import type { Point } from "@/components/ui/chart";
 import { SuggestButton } from "@/components/performance/suggestions";
 import type {
   ApiClaim,
@@ -44,6 +45,11 @@ export const STATUS: Record<
 };
 
 export function StatusBadge({ status }: { status: ApiReviewStatus }) {
+  /* "Can't tell" is the absence of a verdict, and a badge beside the title for
+     an absence is noise on every review of a company that has little to compare
+     against. The Evidence line on the HR tab already says "not enough evidence"
+     for anybody who goes looking. */
+  if (status === "unclear") return null;
   return (
     <Badge tone={STATUS[status].tone} size="sm" dot>
       {STATUS[status].label}
@@ -99,6 +105,29 @@ export function RecordCheck({
   );
   const claims = given === undefined ? fetched.claims : given;
   const { objectives, peers, history } = flag.evidence;
+  const candidates: (Point | null)[] = [
+    objectives.scoreBp === null
+      ? null
+      : {
+          label: `Objectives, ${String(objectives.agreed)} agreed`,
+          value: objectives.scoreBp,
+        },
+    peers?.averageBp == null
+      ? null
+      : {
+          label: `Peer feedback, ${String(peers.responses)} colleagues`,
+          value: peers.averageBp,
+        },
+    history
+      ? {
+          label: `Previous periods, ${String(history.periods)}`,
+          value: history.averageBp,
+        }
+      : null,
+  ];
+  const sources = candidates.filter(
+    (source): source is Point => source !== null,
+  );
   const flagged = flag.status === "below" || flag.status === "above";
   const note = useAutoReviewNote(cycleId, flag.employeeId, active && flagged);
   const failed =
@@ -173,34 +202,26 @@ export function RecordCheck({
             <ClaimsView claims={claims} />
           </Disclosure>
         )}
-        <Disclosure
-          key={evidenceOpen ? "open" : "closed"}
-          title="How the evidence figure is worked out"
-          dense
-          region={false}
-          defaultOpen={evidenceOpen}
-        >
-          <ul className="space-y-1 text-body-sm text-body">
-            <li>
-              Objectives:{" "}
-              {objectives.scoreBp === null
-                ? "none agreed for this period"
-                : `${String(objectives.agreed)} agreed, ${String(objectives.measured)} measured by key results, ${exactPct(objectives.scoreBp)} achieved`}
-            </li>
-            <li>
-              Peer feedback:{" "}
-              {peers?.averageBp != null
-                ? `${exactPct(peers.averageBp)} from ${String(peers.responses)} colleagues`
-                : "fewer than 3 colleagues answered"}
-            </li>
-            <li>
-              Previous periods:{" "}
-              {history
-                ? `${exactPct(history.averageBp)} over ${String(history.periods)}`
-                : "none on record"}
-            </li>
-          </ul>
-        </Disclosure>
+        {/* Only the sources that have a figure, as bars. A source with none is
+            left out, not drawn as an empty bar or a line saying "none": the
+            headline above already says "not enough evidence" when there is
+            nothing to chart, and then there is no section at all. */}
+        {sources.length > 0 && (
+          <Disclosure
+            key={evidenceOpen ? "open" : "closed"}
+            title="How the evidence figure is worked out"
+            dense
+            region={false}
+            defaultOpen={evidenceOpen}
+          >
+            <BarChart
+              points={sources}
+              format={exactPct}
+              scaleMax={10000}
+              caption="Where the evidence figure comes from"
+            />
+          </Disclosure>
+        )}
       </div>
     </div>
   );

@@ -107,7 +107,7 @@ company has made its first appraisal period.
 
 What the **Overview** shows depends on the seat:
 
-- For HR and owners (anybody who holds **Change company settings**): the appraisal periods as large cards under two tabs, **Open** and **History**, then their own appraisal. A link, **Change how scores are made up**, reopens the set-up questions of step 3, and the header button **New appraisal period** starts a period (step 4). A company that has set nothing up yet sees a single card, **Set up appraisals**, with the button **Get started**.
+- For HR and owners (anybody who holds **Change company settings**): the appraisal periods as large cards under the tabs **Open** and **History** and, for somebody who can change company settings, **Archived** (step 31c), then their own appraisal. A link, **Change how scores are made up**, reopens the set-up questions of step 3, and the header button **New appraisal period** starts a period (step 4). A company that has set nothing up yet sees a single card, **Set up appraisals**, with the button **Get started**.
 - For somebody who holds **Edit people** but not **Change company settings**: the same period cards, with the four tabs below them.
 - For everybody else: four tabs, **This period**, **Waiting on you**, **Waiting on somebody else** and **How a score is made**, with a count on the two that wait. The first and last are there only while Appraisals is on.
 
@@ -120,6 +120,7 @@ More screens exist that have no door, because you reach them from something spec
 | `/performance/periods/{id}/questions`           | **Add questions**, one group at a time (step 4b)                                    | Straight after a period is made, and the **Add questions** link on a period that has not started           |
 | `/performance/periods/{id}/people/{employeeId}` | One person's appraisal in one period (step 32b)                                     | A person's row on the period page or in the report                                                         |
 | `/performance/periods/{id}/report`              | The period's results (step 32)                                                      | **Report**, in the **More for this period** menu of a period                                               |
+| `/performance/results`                          | How the whole company came out in one period, on one page (step 32e)                | **Results**, in the sidebar under Performance, for anybody who holds **Edit people**                       |
 | `/performance/periods/{id}/nine-box`            | **Talent map**, the nine-box (step 27)                                              | The same menu                                                                                              |
 | `/performance/periods/{id}/fairness`            | The fairness check for one period (step 25)                                         | The same menu, or an icon beside it while any score is flagged                                             |
 | `/performance/kpis/new`                         | The New objective wizard (Phase C)                                                  | **New objective** on Objectives                                                                            |
@@ -509,7 +510,7 @@ A period has one page. A draft's is where you get it ready: a short list of what
 The walk:
 
 1. The title is the period's name. A pencil beside it, **Rename this period**, is there until the period is published. Under the title: the dates ("1 Oct – 31 Dec 2026"), **Due** and the date, and "2 departments" where the period is scoped.
-2. The buttons: **Advanced settings** (step 4d), the **Get ready** ring, **Start period** (step 16), and a menu, **More for this period**. The menu holds **Who appraises whom** (step 8b), **Delete period** (a draft only) and, once the period has started, **Talent map**, **Report** and **Fairness check** (the last only for somebody who may see it).
+2. The buttons: **Advanced settings** (step 4d), the **Get ready** ring, **Start period** (step 16), and a menu, **More for this period**. The menu holds **Who appraises whom** (step 8b), **End early** (while the period is at self-review or manager review, step 31b), **Archive period** (a draft or a published period, step 31c), **Delete period** (a draft only) and, once the period has started, **Talent map**, **Report** and **Fairness check** (the last only for somebody who may see it).
 3. Press the ring, which reads like "2 of 4". A window titled **Get ready** lists four rows, the next one highlighted, each with what it is set to and a button:
 
 | Row                          | Counts as done when                                                                                                                                                              | Button                                                                       |
@@ -522,7 +523,7 @@ The walk:
 4. **Start period** stays shut while a needed row is not done. Hover it and it says _"Finish the steps first"_.
 5. The **Settings** tab holds, top to bottom, a card for each of these. **Dates**: **Period starts**, **Period ends**, **Answers due**, **Save dates**, and under them **Covers people in**. **Message to staff**: **Message**, **Link to the company's guide (optional)** and **Save message**. **Reminder**: **Remind them** (**Not at all**, or 1, 2, 3, 5, 7 or 14 days before the due date). **How the score is made up** (step 4d). **Who appraises whom**, only where the period uses tiers (step 8b). Then the boxes of steps 7, 7b and 8.
 6. Rename: the pencil opens **Rename this period** with one box, **Period name**, and **Save name**, which stays shut until the name differs. Enter saves too. A name is 3 to 80 characters (_"Use at least 3 characters."_ and _"Keep it to 80 characters."_). A name another period has comes back as the server's sentence under the box. The toast reads **Renamed to** and the new name.
-7. Delete: **More for this period**, **Delete period**, then the question **Delete this period?** and **Delete it**.
+7. Delete: **More for this period**, **Delete period**, then the question **Delete this period?** and **Delete it**. A draft can be put away instead, without deleting it, with **Archive period** (step 31c).
 
 > 💡 The **Message to staff** card says where it is read: _"Shown above the first question of each person's own self-review. It is not shown on a manager's form or on feedback about a colleague."_ It is not on everybody's form, whatever step 4 first suggested.
 
@@ -1548,16 +1549,20 @@ often call this calibration, and the server still does; on screen the stage is c
 The move is the point where the period stops being about writing and starts being about reading. Make it when the
 managers have sent their reviews, or when the ones still missing can be left to catch up.
 
-|                |                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Where**      | `/performance/periods/{id}`, the card under the progress bar                                                       |
-| **Who**        | HR / Owner. "Edit people" opens the page and "Change company settings" moves it                                    |
-| **Click**      | **Move to score review**, then **Move it**                                                                         |
-| **You'll see** | A toast saying the period moved to score review. **Progress** reads 75% and the **Final** section of the bar fills |
+|                |                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`, the card under the progress bar                                                                  |
+| **Who**        | HR / Owner. "Edit people" opens the page and "Change company settings" moves it                                               |
+| **Click**      | **Move to score review**, then **Move it**                                                                                    |
+| **You'll see** | A toast saying the period moved to score review. The word **Final** turns bold. The percentage follows the work, not the move |
 
 1. Open **Overview**, the **This period** tab, and press **Who is outstanding**. The period opens on its **People**
    tab.
-2. Read the card under the **Progress** bar. While somebody still owes a form it says _"... still to send"_ and
+2. Read the card under the **Progress** bar. The bar has four sections (**Self**, **Manager**, **Final**, **Acknowledged**), and
+   each fills by what has been done in it: self-reviews in out of the forms there are, manager reviews in out of the manager
+   reviews there are, ratings made final out of the people in the period, and ratings answered out of the ones made final. The
+   percentage is the average of the four, so a form coming in moves it and pressing the move does not. A stage with nothing to
+   count yet is empty, never drawn full. Somebody who may not see the company's figures sees the bar by stage alone. While somebody still owes a form it says _"... still to send"_ and
    offers **Remind**, and the move waits in the **More for this period** menu. When nobody owes anything it says
    _"Everyone has finished this stage"_ and offers **Move to score review**.
 3. Press **Move to score review**. The question **Move to score review?** says what the move does. Press **Move it**.
@@ -1606,7 +1611,10 @@ change anything.
   phone, a **Jump to a person** menu), and **Previous** and **Next** walk the list. A person shows their score, the
   evidence figure and the gap, a **Summary** written by the assistant where one is switched on (otherwise
   _"No summary available."_), the decision, and **See what this is based on**, which opens **Patterns that apply**,
-  **What each side wrote** and **How the evidence figure is worked out**.
+  **What each side wrote** and **How the evidence figure is worked out**. The last is a small bar chart with one bar for each
+  source that has a figure (**Objectives**, **Peer feedback**, **Previous periods**) and no bar and no line for a source that
+  has none; with none at all the section is not there, because the headline already says "not enough evidence". A review
+  with nothing to compare against carries no **Can't tell** badge beside its title.
 - The decision is one of three. **Score stands** asks for an optional note, **Why it stands (optional)**.
   **Change the score** opens the dialog of step 26. **Send back**, in the **More for Chidi** menu, asks the manager to
   add the work or reconsider, starting from
@@ -1835,23 +1843,23 @@ manager's **Waiting on somebody else**.
 
 |                |                                                                                                                                                               |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Where**      | `/performance/reviews/{id}`, from the notice, or from **Overview**, the **Your rating is final** card, **Read it and answer**                                 |
+| **Where**      | `/performance/reviews/{id}`, from the notice, or from **Overview**, the card above the tabs, **Read it and answer**                                           |
 | **Who**        | The person the rating is about                                                                                                                                |
 | **Click**      | **I have seen this**, then **I have seen this** again in the **Acknowledge this rating** window. The comment is optional                                      |
 | **You'll see** | The window closes and a toast reads **Acknowledged**. The header badge reads **Acknowledged**, and the line under the rating adds "acknowledged" and the date |
 
 1. The notice, _"Your rating is final"_, says
    _"Open it to read your rating and mark that you have seen it. If you disagree, talk to HR, who can record it."_
-   On **Overview** the same fact is a card above the tabs, **Your rating is final**, with a count such as "1 to answer"
-   and one row for each rating: the period and the rating, "Final on 5 Dec 2026 · from Adaeze Okonkwo", and
+   On **Overview** the same fact is a card above the tabs with a count such as "1 to answer" and one row for each
+   rating, with no heading and no sentence of its own: the period and the rating, "Final on 5 Dec 2026 · from Adaeze Okonkwo", and
    **Read it and answer**.
 2. On the review a line reads _"Your rating is final"_, with a small icon that explains
    _"This records that you saw it, not that you agree."_ and the button **I have seen this**.
 3. The window **Acknowledge this rating** has one field, **Anything to add (optional)**, and **I have seen this**
    records it. **Cancel** leaves the rating unanswered.
 
-> ⚠️ There is no button to dispute, for anybody. The **Your rating is final** card says what to do instead:
-> _"If you do not accept it, tell HR, because only they can record a formal dispute."_ The server will record a dispute
+> ⚠️ There is no button to dispute, for anybody. The notice says what to do instead (_"If you disagree, talk to HR, who can
+> record it."_); the card on **Overview** no longer says it. The server will record a dispute
 > from somebody who holds "Edit people", but nothing in the product sends one, so today that can only happen over the
 > API. A review disputed before the button was removed still shows **Disputed**, with the person's words.
 
@@ -2012,6 +2020,42 @@ Publishing is HR's last act on a period. It lets every person read the manager r
 
 > 🛑 The stage cannot move back. After publishing, the **Settings** tab and the rename pencil are gone from the period, and no stage move is offered. The period's questions, weights and appraisers stay as they were, as a record.
 
+#### 31b. Optional: end a period before score review
+
+Publishing is offered at **Score review** and nowhere earlier. **End early** is the same act reached sooner, for a period that has to end now: it publishes from what has been sent and leaves out what has not.
+
+|                |                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`                                                                         |
+| **Who**        | HR / Owner (Change company settings)                                                                |
+| **Click**      | **More for this period**, then **End early**, then **End and publish**                              |
+| **You'll see** | The question _"End ... now?"_, then a toast headed with the period's name and "ended and published" |
+
+1. **End early** is in the menu while the period is at **Self-review** or **Manager review**. At **Score review** the step is **Publish** (step 31). Before the start and after the end there is nothing to end.
+2. The question says what it does. First: _"This publishes the results now, from what has been sent. It cannot be undone."_ Then who has not sent everything, for example _"3 people have not sent everything they owe. Their forms that are not sent are left out. Nobody can fill them in after this, and they count towards nobody's score."_ A reader who cannot see who owes what is told that any form not sent by now is left out, and no number is given. Last: _"Everybody whose manager has sent a review is told it is ready to read. Anybody with no score finishes with none."_
+3. **End and publish** publishes. It is the same act as **Publish**, so everything in step 31 is true of it: the same notices, the same toast naming who finishes with no score, and no way back.
+4. The server can refuse, and its sentence appears in red inside the question, which stays open. A flagged score nobody has decided on stops it before score review: _"The fairness check flagged 2 marks. Move the period to calibration and decide on each one before publishing."_ Decide those (step 25), or move the period on (step 24), then end it.
+
+> ⚠️ A form nobody sent is left out, never deleted. It stays on record as not sent, counts towards nobody's score, and drops out of everybody's list of things to do, because nobody can send it once the period is published. The people who owed it get no reminder either.
+
+#### 31c. Optional: archive a period, and get it back
+
+An archived period leaves the list of periods and nothing else changes. It is for an old period, or a draft that was started for a test and dropped.
+
+|                |                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`. The list of them is the **Archived** tab of the periods on `/performance`     |
+| **Who**        | HR / Owner (Change company settings)                                                                       |
+| **Click**      | **More for this period**, then **Archive period**, then **Archive**                                        |
+| **You'll see** | A toast _"... archived"_, and on the period an **Archived** word, the date and a **Restore period** button |
+
+1. **Archive period** is offered for a draft that was never started and for a period that has been published. A running period is not offered it: end it first (step 31b), then archive it. The server says the same to anything that asks: _"... is still running, so it cannot be archived. End it first (publish its results), then archive it."_
+2. The question says what it does: _"It leaves the list of periods and nothing else changes. Its forms and scores are kept, a link to it still opens it, and you can restore it from Archived on the Periods tab."_
+3. After it, the period is gone from **Open** and **History** and from the picker on **Results** (step 32e). It is under **Archived**, a third tab for people who can change company settings. Anybody else does not see the tab.
+4. A link to it still works: its page, its report, and each person's own history, which still counts it. Only the list changes.
+5. **Restore period** is a button on the period. It brings it back at once, with no question, and the toast reads _"... is back in the list"_.
+6. An archived draft cannot be started until it is restored (_"... is archived. Restore it before you start it."_) and has no **Delete period**. Its name stays taken: making or renaming another period to that name is refused with _"... already exists in the archive. Restore that period, or choose another name."_
+
 #### 32. Read the period report
 
 The report answers "how did the period come out". It is one page for the whole company, read afterwards by somebody who has to explain a decision.
@@ -2106,6 +2150,25 @@ Read this table to see how many reviews each appraiser has sent, what they gave,
 
 > ⚠️ The two averages are two different figures and neither is a verdict on the appraiser. **Average overall rating** is the mean of the overall ratings the appraiser sent. **Their people's average score** is the mean of the scores of the people they appraise who have one. A team that scores high is not proof of a generous manager.
 
+#### 32e. Read how the whole company came out, on one page
+
+|                |                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/results`                                                                                                    |
+| **Who**        | HR / Owner (Edit people). Anybody else sees _"This page covers the whole company"_ and a button **Your own rating**       |
+| **Click**      | **Results**, in the sidebar under Performance                                                                             |
+| **You'll see** | **Results**, a picker for the period, **Full report**, three figures, then **By part of the score** and **By department** |
+
+1. It opens on the latest period whose results have been shared, or on the newest running one when none has. The picker beside the title offers every period that has started and is not archived, and a link ending `?period=` opens on the one it names. A company with nothing started reads _"No results yet"_.
+2. Three figures. **Company average**, out of 5, with how many people it is over. **People with a score**, for example _3 of 4_, with how many have none. **Where the period stands**. A period nobody has a score in reads _No score yet_, never an average of nothing.
+3. A running period carries one line: _"This period is still running, so these averages move as reviews are sent and made final."_
+4. **By part of the score** is a bar for each part that carries a weight, out of 5, with how many people it counted for, for example _Delivery (12 of 14)_. A part that counted for nobody reads _Nothing recorded_ on an empty dashed track, never a bar at 0.
+5. **By department** is a bar for each department, A to Z, with how many of its people have a score, for example _Finance (2 of 3)_. Nobody is ranked above another. A department where nobody has a score reads _Nothing recorded_. People with no department are listed last as _No department_.
+6. **Each part of the score, by department** is closed until opened. It is a table of every part against every department, with an **Overall** column. A cell where nothing counted is a dash.
+7. **Full report** goes to the period's own report (step 32), which has the same figures in more detail, and the names.
+
+> 💡 Every average is of scores the server already worked out, over the people who have one. Nothing here scores anybody, and a person with no score is counted as having none and left out of every average. Where some department's weights differ from the company's, one plain sentence in the server's words says the averages are less comparable across those departments.
+
 #### 33. Read one person across every period
 
 The history is one person's appraisals across every period, newest first, as one card each. It is what makes appraisal more than a form once a year.
@@ -2181,7 +2244,7 @@ Sees **Overview**, **Objectives** and, while appraisals are on, **Competency rat
 1. Write your own objectives on **Objectives** and press **Send to be agreed** (steps 9 to 14).
 2. When a period starts, your form is under **Waiting on you**. Press **Fill it in**, or **Start** or **Continue** on the **Your appraisal** card. Answer, read the **Preview** and press **Send it** (step 17).
 3. If HR sends your manager's appraisal to you, it shows as **HR asked you about your appraisal** with **Respond** (step 30b).
-4. When your rating is final, the card **Your rating is final** appears above the tabs. Read it, then press **I have seen this** (step 29). There is no button to dispute it: the card says to tell HR.
+4. When your rating is final, a card with a count such as "1 to answer" appears above the tabs. Read it, then press **I have seen this** (step 29). There is no button to dispute it: the notice says to talk to HR.
 5. Later, read what was said about you under **What was said about you**, and your scores over time under **My appraisal history** on your record (step 33).
 
 > 💡 Everything you owe is on the Overview. **Waiting on you** reads _"Nothing needs you"_ when nothing is waiting there, but a final rating you have not answered is the card above the tabs, so look for that card too.
@@ -2247,7 +2310,7 @@ Every one of these is deliberate. If you are demonstrating the product, several 
 | The Owner and the HR manager get no form.                       | Both are off on every new period, each with its own tick box on a draft's **Settings** tab. The Owner reports to nobody, and the HR manager would be marking themselves against the questions they wrote. Neither is let off anything else: both still appraise their own teams. The tooltip says _"Off for both by default. Whoever is left out still appraises their own team. They just do not get a form of their own, so they are not left with no score."_ (step 8). |
 | A person can be left with nobody to appraise them.              | Somebody's appraiser is the manager recorded on their record, else the head of their department, else nobody, and the period names who is left (_2 people have nobody to appraise them yet. Set a department head._). An appraiser recorded after the period started is picked up on its own, within the hour or when somebody opens **Who appraises whom**, and is told.                                                                                                  |
 | An administrator's Overview has no **Waiting on you**.          | For somebody who holds **Change company settings** the Overview is the period cards (**Open** and **History**) and **New appraisal period**. **Waiting on you** and **Waiting on somebody else** are for everybody else. An administrator finds their own objectives to agree under **To agree**, their own form on the **Your appraisal** card, and a rating of theirs to answer through the notice _Your rating is final_, which opens the review.                       |
-| A person has no button to dispute a rating.                     | The Overview says _"If you do not accept it, tell HR, because only they can record a formal dispute. Acknowledging is not agreeing."_ No screen in the product records a dispute for HR either, so a rating disputed earlier still reads **Disputed** and nothing new can be added on screen.                                                                                                                                                                              |
+| A person has no button to dispute a rating.                     | The notice says _"If you disagree, talk to HR, who can record it."_ The card on the Overview carries no sentence about it. No screen in the product records a dispute for HR either, so a rating disputed earlier still reads **Disputed** and nothing new can be added on screen.                                                                                                                                                                                         |
 | The language check never stops a review being sent.             | On a manager's **Your recommendations** page a muted line says _"One phrase here is worth a second look"_ with **See** to read the quoted words. It runs in the browser, and **Send it** still sends on the first press.                                                                                                                                                                                                                                                   |
 
 ---
@@ -2369,7 +2432,7 @@ If you have one sitting and an audience, this is the sequence. It skips everythi
 | 10  | Line manager: under **Your team** press **Start** beside Chidi Nwosu. On the last page, **Your recommendations**, type _Chidi is quite disorganised_.                                                                                  | A muted line says _"One phrase here is worth a second look"_ and **See** quotes the phrase back. It never blocks: **Send it** still sends on the first press, and the check runs in the browser. **Send it** is open because Chidi has sent his own review.                                  |
 | 11  | HR / Owner: press **Move to score review**, then **Move it**. On the **Scores** tab open the row menu (**More for** and the name), choose **Change the score**, set a **New score**, give a reason under **Why** and press **Save**.   | The score keeps both figures: where the answers put it and where it was moved to, with who moved it and why (step 26).                                                                                                                                                                       |
 | 12  | Line manager: on **Waiting on you** the row _Chidi Nwosu's rating is written and not final_ has **Open it**. On the review press **Make it final**, and read the question aloud before you press **Make it final** again.              | The dialog ends _"... This cannot be changed."_ This is the one-way door, and the moment Chidi is told.                                                                                                                                                                                      |
-| 13  | Employee: on the card **Your rating is final** press **Read it and answer**, then **I have seen this**, and **I have seen this** again in the dialog.                                                                                  | The icon beside **Your rating is final** says _"This records that you saw it, not that you agree."_ One answer, once. There is no button to dispute: the card says _"Acknowledging is not agreeing."_                                                                                        |
+| 13  | Employee: on the card above the tabs press **Read it and answer**, then **I have seen this**, and **I have seen this** again in the dialog.                                                                                            | The icon beside **Your rating is final** on the review says _"This records that you saw it, not that you agree."_ One answer, once. There is no button to dispute: the notice says to talk to HR.                                                                                            |
 | 14  | HR / Owner: on the period page press **Publish**, then **Publish** in the question. Then **More for this period**, **Report**. Finish on **Scores**, **Parts of the score** and **To follow up**.                                      | The report names everybody who has no score, no final rating or no answer yet, and every figure says who it is the average of (step 32).                                                                                                                                                     |
 
 ---

@@ -2,26 +2,47 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CalendarClock, CalendarRange } from "lucide-react";
+import { Archive, CalendarClock, CalendarRange } from "lucide-react";
 import { StageProgress } from "@/components/performance/stage-progress";
 import { EmptyState, LoadState, Tabs } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { dayLabel, type ApiCycle } from "@/lib/api/performance";
-import { useAppraisals } from "@/lib/store/performance";
+import { ARCHIVED_EMPTY } from "@/lib/performance/period-end";
+import { useCan } from "@/lib/permissions";
+import { countsFromReport } from "@/lib/performance/stage-fill";
+import {
+  useAppraisals,
+  useArchivedPeriods,
+  useCycleReport,
+} from "@/lib/store/performance";
 import { departmentTone } from "@/components/ui/department-card";
 import { periodWords } from "./review-parts";
 
 /**
  * The appraisal periods, as large cards.
  *
- * A card says three things: the name, the dates, and how far along it is. No
- * status word, no counts and no button, because the whole card is the way in and
- * what to do next is the period page's job. Running periods are under **Open**;
- * published ones, which are a record, are under **History**.
+ * A card says three things: the name, the dates, and which stage it is at. No
+ * counts and no button, because the whole card is the way in and what to do next
+ * is the period page's job. Running periods are under **Open**; published ones,
+ * which are a record, are under **History**.
+ *
+ * It names the stage and does **not** draw a percentage. The old card filled a
+ * bar by the share of stages passed, so a period read "25%" with nothing sent
+ * and "100%" once published with self-reviews still outstanding: a figure that
+ * is about the calendar, wearing the face of a figure about the work. A period
+ * that has not started says so in words and draws no bar, so it no longer looks
+ * like an open one.
+ *
+ * **Archived** is a third tab for the people who can archive, and it asks the server only while it
+ * is open. The first two lists never contain an archived period (the server leaves them out), so
+ * putting one away takes it out of both.
  */
+type PeriodsTabId = "open" | "history" | "archived";
+
 export function PeriodsTab() {
   const appraisals = useAppraisals();
-  const [tab, setTab] = useState<"open" | "history">("open");
+  const canManage = useCan("MANAGE_SETTINGS");
+  const [tab, setTab] = useState<PeriodsTabId>("open");
 
   const periods = appraisals.cycles;
   const open = periods.filter((period) => period.stage !== "PUBLISHED");
@@ -41,11 +62,14 @@ export function PeriodsTab() {
         items={[
           { id: "open", label: "Open", count: open.length },
           { id: "history", label: "History", count: history.length },
+          ...(canManage ? [{ id: "archived", label: "Archived" }] : []),
         ]}
         value={tab}
-        onChange={(id) => setTab(id as "open" | "history")}
+        onChange={(id) => setTab(id as PeriodsTabId)}
       >
-        {shown.length === 0 ? (
+        {tab === "archived" ? (
+          <ArchivedPeriods />
+        ) : shown.length === 0 ? (
           <EmptyState
             compact
             icon={<CalendarRange aria-hidden="true" />}
@@ -69,6 +93,40 @@ export function PeriodsTab() {
   );
 }
 
+/**
+ * The periods that have been put away. Mounted only while its tab is open, so the request is made
+ * then and not before, and read again each time the tab is opened.
+ */
+function ArchivedPeriods() {
+  const archived = useArchivedPeriods(true);
+  return (
+    <LoadState
+      loading={archived.loading}
+      error={archived.error}
+      subject="the archived periods"
+      onRetry={archived.reload}
+      hasData={archived.periods.length > 0}
+      skeleton="list"
+    >
+      {archived.periods.length === 0 ? (
+        <EmptyState
+          compact
+          icon={<Archive aria-hidden="true" />}
+          title={ARCHIVED_EMPTY}
+        />
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2">
+          {archived.periods.map((period) => (
+            <li key={period.id}>
+              <PeriodCard period={period} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </LoadState>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -88,6 +146,12 @@ export function PeriodCard({
      is easy to tell apart at a glance and the same period is the same colour on
      the Overview and here. */
   const tone = departmentTone(period.name);
+  /* A running period's bar follows the work, so a form coming in moves it. A draft has none to
+     count and a published one is a record, so neither asks for the report. Somebody who may not
+     see the company's figures gets the stage-only bar. */
+  const canSeeCompany = useCan("EDIT_RECORDS");
+  const running = period.stage !== "DRAFT" && period.stage !== "PUBLISHED";
+  const { report } = useCycleReport(period.id, canSeeCompany && running);
 
   return (
     <Link
@@ -117,7 +181,12 @@ export function PeriodCard({
       </div>
 
       <div className="mt-auto flex flex-col gap-3">
-        <StageProgress stage={period.stage} tone={tone} label={period.name} />
+        <StageProgress
+          stage={period.stage}
+          counts={running ? countsFromReport(report) : null}
+          tone={tone}
+          label={period.name}
+        />
         {period.dueDate && (
           <p className="flex items-center gap-1.5 text-meta text-muted">
             <CalendarClock aria-hidden="true" className="size-3.5" />
