@@ -9,6 +9,7 @@ import { PAGE_ICONS } from "@/components/portal/nav-icons";
 const FairnessIcon = PAGE_ICONS["/performance/fairness"]!;
 import {
   AttentionMark,
+  Badge,
   Button,
   IconButton,
   Card,
@@ -46,6 +47,22 @@ import { fallbackCountLine } from "@/lib/performance/appraiser-fill";
 import { ADVANCED_BUTTON } from "@/lib/performance/advanced-settings-wording";
 import { periodWeightsLine } from "@/lib/performance/score-wording";
 import {
+  ARCHIVE_BODY,
+  ARCHIVE_CONFIRM,
+  ARCHIVE_LABEL,
+  END_EARLY_CONFIRM,
+  END_EARLY_LABEL,
+  RESTORE_LABEL,
+  archiveOffer,
+  archiveTitle,
+  archivedToast,
+  canEndEarly,
+  endEarlyBody,
+  endEarlyTitle,
+  endedWords,
+  restoredToast,
+} from "@/lib/performance/period-end";
+import {
   COMMENTS_SETTING,
   COMMENTS_SETTING_FIXED,
   COMMENT_NEVER_SCORED,
@@ -62,6 +79,7 @@ import { ApiError } from "@/lib/api/client";
 import { serverSentence } from "@/lib/api/failure";
 import {
   dayLabel,
+  dayOf,
   outOf5FromBp,
   outOf5Label,
   scoreLabel,
@@ -236,6 +254,15 @@ export function PeriodScreen({
   const [renaming, setRenaming] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  /* Ending a period early, and putting one away. The refusals stay in their question, in the
+     server's words, like Start's: they say what to fix, and a toast is gone in six seconds. */
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [endRefusal, setEndRefusal] = useState<string | null>(null);
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [archiveRefusal, setArchiveRefusal] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [chosenTab, setPeriodTab] = useState<PeriodTabId | null>(
     initialTab ?? null,
   );
@@ -264,6 +291,12 @@ export function PeriodScreen({
      tiers can still be changed while it runs. A server without tiers answers 404 and says nothing. */
   const tiers = useAppraiserTiers(canManage && !published ? cycleId : null);
   const running = period !== null && !draft && !published;
+  /* Whether the server has an archive, and where this period stands in it: `archive` for a draft or
+     a published period, `restore` for one that has been put away, null for a running one and for a
+     server with no archive. */
+  const archiveAs = period ? archiveOffer(period) : null;
+  const archived = archiveAs === "restore";
+  const endable = canManage && running && canEndEarly(period?.stage);
 
   /* The page covers the whole company, and somebody who may not see that has
      nothing here to read: their own review and objectives are on their
@@ -456,6 +489,75 @@ export function PeriodScreen({
     }
   };
 
+  /**
+   * End a running period before the score review: publish it now, from what has been sent.
+   * The same one-way act as Publish (`POST /cycles/:id/close`), reached from the stages before the
+   * last. A refusal (an undecided fairness flag, a review with its subject for a response) is the
+   * server's sentence and stays in the question.
+   */
+  const endEarly = async () => {
+    if (!period) return;
+    setEnding(true);
+    setEndRefusal(null);
+    let refused = false;
+    try {
+      const result = await periods.publish(cycleId);
+      const words = endedWords(period.name, result.unscored);
+      toast.push({ title: words.title, tone: "success", detail: words.detail });
+      detail.reload();
+    } catch (error) {
+      const said = serverSentence(error);
+      if (said !== null) {
+        refused = true;
+        setEndRefusal(said);
+      } else {
+        failed(error);
+      }
+    } finally {
+      setEnding(false);
+      if (!refused) setConfirmingEnd(false);
+    }
+  };
+
+  const archive = async () => {
+    if (!period) return;
+    setArchiving(true);
+    setArchiveRefusal(null);
+    let refused = false;
+    try {
+      await periods.archive(cycleId);
+      const words = archivedToast(period.name);
+      toast.push({ title: words.title, tone: "success", detail: words.detail });
+      detail.reload();
+    } catch (error) {
+      const said = serverSentence(error);
+      if (said !== null) {
+        refused = true;
+        setArchiveRefusal(said);
+      } else {
+        failed(error);
+      }
+    } finally {
+      setArchiving(false);
+      if (!refused) setConfirmingArchive(false);
+    }
+  };
+
+  /* Reversible and harmless, so it does not ask. */
+  const restore = async () => {
+    if (!period) return;
+    setRestoring(true);
+    try {
+      await periods.restore(cycleId);
+      toast.push({ title: restoredToast(period.name), tone: "success" });
+      detail.reload();
+    } catch (error) {
+      failed(error);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   const chase = async () => {
     setChasing(true);
     try {
@@ -617,14 +719,23 @@ export function PeriodScreen({
         breadcrumb={[{ href: "/performance", label: "Performance" }]}
         title={period?.name ?? "Appraisal period"}
         meta={
-          canManage && period && !published ? (
-            <IconButton
-              label="Rename this period"
-              className="size-8 rounded-md"
-              onClick={() => setRenaming(true)}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-            </IconButton>
+          archived || (canManage && period && !published) ? (
+            <>
+              {archived && (
+                <Badge tone="neutral" size="sm">
+                  Archived
+                </Badge>
+              )}
+              {canManage && period && !published && (
+                <IconButton
+                  label="Rename this period"
+                  className="size-8 rounded-md"
+                  onClick={() => setRenaming(true)}
+                >
+                  <Pencil aria-hidden="true" className="size-4" />
+                </IconButton>
+              )}
+            </>
           ) : undefined
         }
         subline={
@@ -634,6 +745,9 @@ export function PeriodScreen({
                 <span>{periodWords(period.periodStart, period.periodEnd)}</span>
               )}
               {period.dueDate && <span>Due {dayLabel(period.dueDate)}</span>}
+              {typeof period.archivedAt === "string" && (
+                <span>Archived {dayLabel(dayOf(period.archivedAt))}</span>
+              )}
               {period.departmentIds.length > 0 && (
                 <span>
                   {period.departmentIds.length === 1
@@ -663,7 +777,17 @@ export function PeriodScreen({
                   {ADVANCED_BUTTON}
                 </Button>
               )}
-            {canManage && draft && period && (
+            {canManage && archived && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={restoring}
+                onClick={() => void restore()}
+              >
+                {RESTORE_LABEL}
+              </Button>
+            )}
+            {canManage && draft && period && !archived && (
               <>
                 <ReadyChip steps={readySteps} />
                 <Button
@@ -701,6 +825,17 @@ export function PeriodScreen({
                         },
                       ]
                     : []),
+                  ...(endable
+                    ? [
+                        {
+                          label: END_EARLY_LABEL,
+                          onSelect: () => {
+                            setEndRefusal(null);
+                            setConfirmingEnd(true);
+                          },
+                        },
+                      ]
+                    : []),
                   ...(canSeeCompany
                     ? [
                         {
@@ -729,9 +864,23 @@ export function PeriodScreen({
                         },
                       ]
                     : []),
-                  ...(canManage && draft
+                  ...(canManage && archiveAs === "archive"
                     ? [
                         "separator" as const,
+                        {
+                          label: ARCHIVE_LABEL,
+                          onSelect: () => {
+                            setArchiveRefusal(null);
+                            setConfirmingArchive(true);
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(canManage && draft && !archived
+                    ? [
+                        ...(archiveAs === "archive"
+                          ? []
+                          : ["separator" as const]),
                         {
                           label: "Delete period",
                           tone: "danger" as const,
@@ -1006,6 +1155,62 @@ export function PeriodScreen({
                   {startRefusal !== null && (
                     <p role="alert" className="text-danger-text">
                       {startRefusal}
+                    </p>
+                  )}
+                </div>
+              }
+            />
+          )}
+
+          {/* Ends the period before the score review. One-way, and it says what happens to a
+              form that was not sent: left out, never deleted. */}
+          {confirmingEnd && period && (
+            <ConfirmDialog
+              open
+              onClose={() => {
+                setConfirmingEnd(false);
+                setEndRefusal(null);
+              }}
+              onConfirm={() => void endEarly()}
+              loading={ending}
+              title={endEarlyTitle(period.name)}
+              confirmLabel={END_EARLY_CONFIRM}
+              tone="primary"
+              body={
+                <div className="flex flex-col gap-3">
+                  {endEarlyBody(nudging ? nudging.names.length : null).map(
+                    (line) => (
+                      <p key={line}>{line}</p>
+                    ),
+                  )}
+                  {endRefusal !== null && (
+                    <p role="alert" className="text-danger-text">
+                      {endRefusal}
+                    </p>
+                  )}
+                </div>
+              }
+            />
+          )}
+
+          {confirmingArchive && period && (
+            <ConfirmDialog
+              open
+              onClose={() => {
+                setConfirmingArchive(false);
+                setArchiveRefusal(null);
+              }}
+              onConfirm={() => void archive()}
+              loading={archiving}
+              title={archiveTitle(period.name)}
+              confirmLabel={ARCHIVE_CONFIRM}
+              tone="primary"
+              body={
+                <div className="flex flex-col gap-3">
+                  <p>{ARCHIVE_BODY}</p>
+                  {archiveRefusal !== null && (
+                    <p role="alert" className="text-danger-text">
+                      {archiveRefusal}
                     </p>
                   )}
                 </div>

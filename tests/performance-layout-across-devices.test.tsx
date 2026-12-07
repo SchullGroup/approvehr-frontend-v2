@@ -90,6 +90,30 @@ describe("BarChart", () => {
   });
 });
 
+describe("BarChart labels", () => {
+  it("wrap instead of ending in an ellipsis, because a label carries the basis of its figure", () => {
+    /* "Core competencies (0 of 9)" is a part and how many people it counted
+       for. On a phone `truncate` cut it to "Core competencies (…" and the
+       figure beside it had no stated basis. */
+    const { container } = render(
+      <BarChart
+        points={[{ label: "Behavioural competencies (0 of 9)", value: 4000 }]}
+        caption="One part"
+      />,
+    );
+    /* The chart's data table repeats the label for a screen reader; the one
+       that can be cut off is the drawn one, in the list hidden from it. */
+    const label = container.querySelector<HTMLElement>(
+      "ul[aria-hidden='true'] li span",
+    );
+    expect(label?.textContent).toBe("Behavioural competencies (0 of 9)");
+    if (!label) return;
+    expect(classes(label)).not.toContain("truncate");
+    expect(classes(label)).toContain("break-words");
+    expect(classes(label)).toContain("min-w-0");
+  });
+});
+
 describe("the talent map", () => {
   const map = source(
     "src/app/(app)/performance/periods/[id]/nine-box/nine-box-screen.tsx",

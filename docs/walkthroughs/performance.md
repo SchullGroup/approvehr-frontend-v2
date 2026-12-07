@@ -107,7 +107,7 @@ company has made its first appraisal period.
 
 What the **Overview** shows depends on the seat:
 
-- For HR and owners (anybody who holds **Change company settings**): the appraisal periods as large cards under two tabs, **Open** and **History**, then their own appraisal. A link, **Change how scores are made up**, reopens the set-up questions of step 3, and the header button **New appraisal period** starts a period (step 4). A company that has set nothing up yet sees a single card, **Set up appraisals**, with the button **Get started**.
+- For HR and owners (anybody who holds **Change company settings**): the appraisal periods as large cards under the tabs **Open** and **History** and, for somebody who can change company settings, **Archived** (step 31c), then their own appraisal. A link, **Change how scores are made up**, reopens the set-up questions of step 3, and the header button **New appraisal period** starts a period (step 4). A company that has set nothing up yet sees a single card, **Set up appraisals**, with the button **Get started**.
 - For somebody who holds **Edit people** but not **Change company settings**: the same period cards, with the four tabs below them.
 - For everybody else: four tabs, **This period**, **Waiting on you**, **Waiting on somebody else** and **How a score is made**, with a count on the two that wait. The first and last are there only while Appraisals is on.
 
@@ -120,6 +120,7 @@ More screens exist that have no door, because you reach them from something spec
 | `/performance/periods/{id}/questions`           | **Add questions**, one group at a time (step 4b)                                    | Straight after a period is made, and the **Add questions** link on a period that has not started           |
 | `/performance/periods/{id}/people/{employeeId}` | One person's appraisal in one period (step 32b)                                     | A person's row on the period page or in the report                                                         |
 | `/performance/periods/{id}/report`              | The period's results (step 32)                                                      | **Report**, in the **More for this period** menu of a period                                               |
+| `/performance/results`                          | How the whole company came out in one period, on one page (step 32e)                | **Results**, in the sidebar under Performance, for anybody who holds **Edit people**                       |
 | `/performance/periods/{id}/nine-box`            | **Talent map**, the nine-box (step 27)                                              | The same menu                                                                                              |
 | `/performance/periods/{id}/fairness`            | The fairness check for one period (step 25)                                         | The same menu, or an icon beside it while any score is flagged                                             |
 | `/performance/kpis/new`                         | The New objective wizard (Phase C)                                                  | **New objective** on Objectives                                                                            |
@@ -509,7 +510,7 @@ A period has one page. A draft's is where you get it ready: a short list of what
 The walk:
 
 1. The title is the period's name. A pencil beside it, **Rename this period**, is there until the period is published. Under the title: the dates ("1 Oct – 31 Dec 2026"), **Due** and the date, and "2 departments" where the period is scoped.
-2. The buttons: **Advanced settings** (step 4d), the **Get ready** ring, **Start period** (step 16), and a menu, **More for this period**. The menu holds **Who appraises whom** (step 8b), **Delete period** (a draft only) and, once the period has started, **Talent map**, **Report** and **Fairness check** (the last only for somebody who may see it).
+2. The buttons: **Advanced settings** (step 4d), the **Get ready** ring, **Start period** (step 16), and a menu, **More for this period**. The menu holds **Who appraises whom** (step 8b), **End early** (while the period is at self-review or manager review, step 31b), **Archive period** (a draft or a published period, step 31c), **Delete period** (a draft only) and, once the period has started, **Talent map**, **Report** and **Fairness check** (the last only for somebody who may see it).
 3. Press the ring, which reads like "2 of 4". A window titled **Get ready** lists four rows, the next one highlighted, each with what it is set to and a button:
 
 | Row                          | Counts as done when                                                                                                                                                              | Button                                                                       |
@@ -522,7 +523,7 @@ The walk:
 4. **Start period** stays shut while a needed row is not done. Hover it and it says _"Finish the steps first"_.
 5. The **Settings** tab holds, top to bottom, a card for each of these. **Dates**: **Period starts**, **Period ends**, **Answers due**, **Save dates**, and under them **Covers people in**. **Message to staff**: **Message**, **Link to the company's guide (optional)** and **Save message**. **Reminder**: **Remind them** (**Not at all**, or 1, 2, 3, 5, 7 or 14 days before the due date). **How the score is made up** (step 4d). **Who appraises whom**, only where the period uses tiers (step 8b). Then the boxes of steps 7, 7b and 8.
 6. Rename: the pencil opens **Rename this period** with one box, **Period name**, and **Save name**, which stays shut until the name differs. Enter saves too. A name is 3 to 80 characters (_"Use at least 3 characters."_ and _"Keep it to 80 characters."_). A name another period has comes back as the server's sentence under the box. The toast reads **Renamed to** and the new name.
-7. Delete: **More for this period**, **Delete period**, then the question **Delete this period?** and **Delete it**.
+7. Delete: **More for this period**, **Delete period**, then the question **Delete this period?** and **Delete it**. A draft can be put away instead, without deleting it, with **Archive period** (step 31c).
 
 > 💡 The **Message to staff** card says where it is read: _"Shown above the first question of each person's own self-review. It is not shown on a manager's form or on feedback about a colleague."_ It is not on everybody's form, whatever step 4 first suggested.
 
@@ -2012,6 +2013,42 @@ Publishing is HR's last act on a period. It lets every person read the manager r
 
 > 🛑 The stage cannot move back. After publishing, the **Settings** tab and the rename pencil are gone from the period, and no stage move is offered. The period's questions, weights and appraisers stay as they were, as a record.
 
+#### 31b. Optional: end a period before score review
+
+Publishing is offered at **Score review** and nowhere earlier. **End early** is the same act reached sooner, for a period that has to end now: it publishes from what has been sent and leaves out what has not.
+
+|                |                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`                                                                         |
+| **Who**        | HR / Owner (Change company settings)                                                                |
+| **Click**      | **More for this period**, then **End early**, then **End and publish**                              |
+| **You'll see** | The question _"End ... now?"_, then a toast headed with the period's name and "ended and published" |
+
+1. **End early** is in the menu while the period is at **Self-review** or **Manager review**. At **Score review** the step is **Publish** (step 31). Before the start and after the end there is nothing to end.
+2. The question says what it does. First: _"This publishes the results now, from what has been sent. It cannot be undone."_ Then who has not sent everything, for example _"3 people have not sent everything they owe. Their forms that are not sent are left out. Nobody can fill them in after this, and they count towards nobody's score."_ A reader who cannot see who owes what is told that any form not sent by now is left out, and no number is given. Last: _"Everybody whose manager has sent a review is told it is ready to read. Anybody with no score finishes with none."_
+3. **End and publish** publishes. It is the same act as **Publish**, so everything in step 31 is true of it: the same notices, the same toast naming who finishes with no score, and no way back.
+4. The server can refuse, and its sentence appears in red inside the question, which stays open. A flagged score nobody has decided on stops it before score review: _"The fairness check flagged 2 marks. Move the period to calibration and decide on each one before publishing."_ Decide those (step 25), or move the period on (step 24), then end it.
+
+> ⚠️ A form nobody sent is left out, never deleted. It stays on record as not sent, counts towards nobody's score, and drops out of everybody's list of things to do, because nobody can send it once the period is published. The people who owed it get no reminder either.
+
+#### 31c. Optional: archive a period, and get it back
+
+An archived period leaves the list of periods and nothing else changes. It is for an old period, or a draft that was started for a test and dropped.
+
+|                |                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`. The list of them is the **Archived** tab of the periods on `/performance`     |
+| **Who**        | HR / Owner (Change company settings)                                                                       |
+| **Click**      | **More for this period**, then **Archive period**, then **Archive**                                        |
+| **You'll see** | A toast _"... archived"_, and on the period an **Archived** word, the date and a **Restore period** button |
+
+1. **Archive period** is offered for a draft that was never started and for a period that has been published. A running period is not offered it: end it first (step 31b), then archive it. The server says the same to anything that asks: _"... is still running, so it cannot be archived. End it first (publish its results), then archive it."_
+2. The question says what it does: _"It leaves the list of periods and nothing else changes. Its forms and scores are kept, a link to it still opens it, and you can restore it from Archived on the Periods tab."_
+3. After it, the period is gone from **Open** and **History** and from the picker on **Results** (step 32e). It is under **Archived**, a third tab for people who can change company settings. Anybody else does not see the tab.
+4. A link to it still works: its page, its report, and each person's own history, which still counts it. Only the list changes.
+5. **Restore period** is a button on the period. It brings it back at once, with no question, and the toast reads _"... is back in the list"_.
+6. An archived draft cannot be started until it is restored (_"... is archived. Restore it before you start it."_) and has no **Delete period**. Its name stays taken: making or renaming another period to that name is refused with _"... already exists in the archive. Restore that period, or choose another name."_
+
 #### 32. Read the period report
 
 The report answers "how did the period come out". It is one page for the whole company, read afterwards by somebody who has to explain a decision.
@@ -2105,6 +2142,25 @@ Read this table to see how many reviews each appraiser has sent, what they gave,
 - **Export** saves the table as searched and sorted, with the columns Appraiser, Job title, People, Reviews sent, Reviews final, Average overall rating and Average score out of 5. The file is named for the period (`h2-2026-appraisal-appraisers.csv`) and follows the same rule as step 32c: the server is told first.
 
 > ⚠️ The two averages are two different figures and neither is a verdict on the appraiser. **Average overall rating** is the mean of the overall ratings the appraiser sent. **Their people's average score** is the mean of the scores of the people they appraise who have one. A team that scores high is not proof of a generous manager.
+
+#### 32e. Read how the whole company came out, on one page
+
+|                |                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/results`                                                                                                    |
+| **Who**        | HR / Owner (Edit people). Anybody else sees _"This page covers the whole company"_ and a button **Your own rating**       |
+| **Click**      | **Results**, in the sidebar under Performance                                                                             |
+| **You'll see** | **Results**, a picker for the period, **Full report**, three figures, then **By part of the score** and **By department** |
+
+1. It opens on the latest period whose results have been shared, or on the newest running one when none has. The picker beside the title offers every period that has started and is not archived, and a link ending `?period=` opens on the one it names. A company with nothing started reads _"No results yet"_.
+2. Three figures. **Company average**, out of 5, with how many people it is over. **People with a score**, for example _3 of 4_, with how many have none. **Where the period stands**. A period nobody has a score in reads _No score yet_, never an average of nothing.
+3. A running period carries one line: _"This period is still running, so these averages move as reviews are sent and made final."_
+4. **By part of the score** is a bar for each part that carries a weight, out of 5, with how many people it counted for, for example _Delivery (12 of 14)_. A part that counted for nobody reads _Nothing recorded_ on an empty dashed track, never a bar at 0.
+5. **By department** is a bar for each department, A to Z, with how many of its people have a score, for example _Finance (2 of 3)_. Nobody is ranked above another. A department where nobody has a score reads _Nothing recorded_. People with no department are listed last as _No department_.
+6. **Each part of the score, by department** is closed until opened. It is a table of every part against every department, with an **Overall** column. A cell where nothing counted is a dash.
+7. **Full report** goes to the period's own report (step 32), which has the same figures in more detail, and the names.
+
+> 💡 Every average is of scores the server already worked out, over the people who have one. Nothing here scores anybody, and a person with no score is counted as having none and left out of every average. Where some department's weights differ from the company's, one plain sentence in the server's words says the averages are less comparable across those departments.
 
 #### 33. Read one person across every period
 
