@@ -37,16 +37,8 @@ import { visibleStrings } from "./support/visible-strings";
 const ROOTS = ["app/(app)/projects", "components/projects"];
 const SRC = path.resolve(import.meta.dirname, "../src");
 
-const PENDING = new Set([
-  "components/projects/issue-drawer.tsx",
-  "components/projects/finish-marks.tsx",
-  "components/projects/issue-card.tsx",
-  "app/(app)/projects/[id]/issues-view.tsx",
-  "app/(app)/projects/[id]/settings-view.tsx",
-  "app/(app)/projects/programs/[id]/settings-view.tsx",
-  "app/(app)/projects/[id]/delete-project-dialog.tsx",
-  "app/(app)/projects/[id]/workflow-editor.tsx",
-]);
+/* Everything in the module is held to the rules now; nothing is exempt. */
+const PENDING = new Set<string>();
 
 const CLASS_BANS: { re: RegExp; why: string }[] = [
   { re: /\bbg-danger(?![\w-])/, why: "a red fill; use ochre, indigo or grey" },
