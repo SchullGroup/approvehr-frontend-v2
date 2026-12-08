@@ -248,9 +248,7 @@ describe("WRITE: works the tasks, not the project", () => {
     /* Making a cycle is open to anybody who can work in the project (the API's
        door is "write"); starting, completing, editing and deleting one are the
        lead's. */
-    expect(names.some((n) => /start cycle|complete cycle/i.test(n))).toBe(
-      false,
-    );
+    expect(names.some((n) => /start cycle|more for/i.test(n))).toBe(false);
     expect(names.some((n) => /^new cycle/i.test(n))).toBe(true);
   });
 });
@@ -264,7 +262,7 @@ describe("MANAGE: has it all", () => {
       </ProjectProvider>,
     );
     const names = controls(container).map((c) => c.name);
-    expect(names.some((n) => /start cycle|complete cycle/i.test(n))).toBe(true);
+    expect(names.some((n) => /start cycle|more for/i.test(n))).toBe(true);
   });
 });
 
