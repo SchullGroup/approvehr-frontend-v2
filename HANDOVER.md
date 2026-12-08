@@ -16339,3 +16339,89 @@ Four requests from UAT on 7 December 2026, all in the Performance module and all
 - **Gates.** `npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch, so the four cross-repo gates compared instead of printing `skip`. See the pull request for the run.
 
 **Not exercised:** a browser. The bar, the evidence chart and the card were not looked at on a running page for this change, so how the partly filled sections read at 375px and in the dark theme has not been seen. Also not run: the QA site, demo mode in a browser, iOS Safari or a real device, and the whole vitest suite in one run.
+
+---
+
+# A refused read says when to come back, and the API's ceiling is 3000 in fifteen minutes
+
+The report: `{"error":{"code":"rate_limited","message":"Too many requests. Slow down and try again shortly."}}`,
+"happening too many times". That sentence is the global limiter in the backend (`src/app.ts`), and the QA
+API answers `RateLimit-Policy: 300;w=900`: 300 requests per session in a fixed window of fifteen minutes. One
+screen is 10 to 13 requests in production (about twice that in development), coming back to the window
+refetches every read on it, and a few screens poll, so a working morning reached it and every panel said the
+same sentence at once. The backend half raises the default to 3000 and is `fix/rate-limit-headroom-20261208`
+in `approvehr-backend` (its note is `docs/backend/rate-limit-headroom-handover.md`). Either side can merge
+first. This is the web half, branch `fix/throttled-wait-20261208`.
+
+## What changed
+
+- **`ApiError.retryAfterSeconds`**, read by `retryAfterSeconds(response)` in `lib/api/client.ts` from
+  `Retry-After`. Whole seconds only; a date, a blank, a negative or a fraction is "does not say".
+- **A `GET` refused with a 429 that says the wait is 8 seconds or less is sent again once**
+  (`readAfterThrottle`, `MAX_RETRY_WAIT_SECONDS`), after the wait plus up to 600 ms so a screen's worth of
+  refused reads do not return in one instant. `request` and `requestPaged` both do it, and the resend after a
+  token refresh goes through it too. A screen that unmounts during the wait cuts it short (`AbortError`, no
+  second request).
+- **The wait is in the sentence** where the server said it: a failed read (`LoadFailure`, `failureMessage`) and
+  a failed save (`actionMessage`) now read "Too many requests at once. Try again in about 12 minutes." The
+  words are `lib/wait-words.ts` (`waitWords`), the accessor is `retryAfterOf` in `lib/api/failure.ts`, which
+  stays free of wording. Where the server did not say, the sentence is the one it was.
+
+## Decisions not to undo
+
+- **Only a read, only once, only a short wait.** The window is fixed at fifteen minutes, so most refusals say
+  a wait of minutes, and waiting through one would put a screen on a spinner that reads as hung. The retry
+  exists for the case the person cannot see coming: a burst that crossed the line near the end of a window.
+  Do not raise `MAX_RETRY_WAIT_SECONDS` to "fix" a lockout; the sentence is the answer there.
+- **A write is never retried by the client, however short the wait.** A refused write did nothing, but this
+  layer cannot know which writes a person would rather decide about, and the cost of being wrong is a
+  duplicate objective or a second bonus. `requestStream` and the file downloads are not wrapped either.
+- **A header the browser cannot read is "does not say".** It makes no retry and gives the old sentence. That
+  is the behaviour against any server that does not list `retry-after` in CORS `exposedHeaders`, which is every
+  server from before the backend half.
+- **It rounds up and says "about", and never counts down.** Somebody told "12 minutes" who comes back at 11 is
+  refused again; a countdown invites a press on the last tick.
+
+## Found, and not changed
+
+- **The API sent `Retry-After` all along and a browser could not read it.** I told the user the server "already
+  sends `Retry-After`", which was true on the wire and not usable: it is not a CORS-safelisted header and
+  `exposedHeaders` did not list it. Seen in a real browser against a scratch API from a page on another
+  origin: the first 429 read `retry-after: 900` with the backend change and `null` without it. A header the
+  server sends is not a header a page can read; check the cross-origin read before building on one.
+- **A made-up bearer token gets its own budget** (measured on the backend, see its note), so the global limiter
+  does not bound a caller who sends a new token each time. Existing behaviour, not changed.
+- **`/people/leave` still asks `leave/requests` four times and `employees` three** (the earlier entry on
+  duplicate reads). This change raises the ceiling and softens the failure; it does not cut requests.
+- **The window.** A one-minute window would let a locked-out session recover in under a minute. That changes
+  what the number means for every environment and is the owner's call.
+
+## Verified
+
+- `tests/throttled-read-wait.test.tsx`, 49 tests, with a stubbed `fetch` and fake timers: a refused read is sent
+  again once after the wait and the second answer is the answer; a second refusal is thrown with its own wait
+  and is not sent a third time; the cap (8 seconds passes, 9 does not); a long wait, an absent header and a
+  date are not retried and the error carries what it was told; an abort during the wait sends nothing more; a
+  list is retried; `POST`, `PATCH`, `PUT` and `DELETE` are never retried; a 503 with a `Retry-After` carries no
+  wait; the header parser, `retryAfterOf`, `waitWords` (including rounding up) and the four sentences, and the
+  card a person sees. With the existing `load-state` file: 67 passing.
+- **Fourteen deliberate breaks, all caught** (one exact replacement in one source file, the test run, the
+  file restored with `git checkout`, the tree checked clean after each): a write retried; a long wait waited
+  for; a retry with no wait given; the wait not put on the error; the pause ignoring an abort; a list not
+  retried; a date read as seconds; rounding down; a minute called "less than a minute"; zero read as a wait;
+  a wait on a 500; the read sentence and the save sentence each ignoring the wait; the cap raised to 900.
+- `vitest related` over the five changed source files: 726 test files and 9,643 tests, 9,640 passing. The 3
+  that fail are `sidebar-drilldown` (2) and `set-up-attendance` (1), and the same 3 fail with the four changed
+  source files put back as on `origin/dev`, so they are not from this change.
+- `npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch, so the cross-repo gates compared
+  and did not print `skip`. ESLint 0 errors; the 38 warnings are not in a changed file.
+- **In a real browser**, the half no unit test can see: Chromium on a page at `localhost:5173` calling the
+  backend branch's API at `localhost:8911` with the limit set to 6. The first 429 read `retry-after: 900` with
+  the backend change and `null` with the old CORS line put back.
+- `docs/components/frontend-v2.md` re-derived with `npm run docs -- --only frontend-components`; only this
+  change's three exports moved.
+
+**Not exercised:** the app itself in a browser under a real 429 (the sentence a person reads is covered by a
+render test, not walked), Safari or any real device, `npm run verify-demo:build` (CI runs it after the build),
+the QA site, and any deployed backend. Until the backend half is deployed nothing changes for a person:
+no wait is readable, so no retry happens and the sentence is the one it was.
