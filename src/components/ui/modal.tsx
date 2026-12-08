@@ -404,7 +404,7 @@ export function ConfirmDialog({
       {notice && (
         <p
           role="alert"
-          className="mt-4 rounded-md border border-warning-line bg-warning-soft px-3 py-2.5 text-body-sm text-warning-text"
+          className="mt-4 text-body-sm font-medium text-warning-text"
         >
           {notice}
         </p>
