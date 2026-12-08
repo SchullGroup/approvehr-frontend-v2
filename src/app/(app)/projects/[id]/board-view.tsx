@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import {
+  AttentionMark,
   Button,
   ButtonLink,
   EmptyState,
@@ -62,7 +63,7 @@ import { shortDate } from "@/lib/today";
  * The board: a Scrum project's active sprint, or a Kanban project's flow.
  *
  * Columns are the project's statuses in order; each shows how many issues it
- * holds, against its WIP limit if it has one (red once over — advisory, nothing
+ * holds, against its WIP limit if it has one (marked once over, advisory: nothing
  * blocks). Swimlanes split the same columns by assignee or by epic, and dropping
  * a card into another lane changes that field too.
  *
@@ -74,7 +75,7 @@ import { shortDate } from "@/lib/today";
 const CATEGORY_RULE: Record<StatusCategory, string> = {
   TODO: "border-t-line-strong",
   IN_PROGRESS: "border-t-accent",
-  DONE: "border-t-success-strong",
+  DONE: "border-t-accent-text",
 };
 
 const COLUMN_WIDTH = "17.5rem";
@@ -380,9 +381,9 @@ export function BoardView() {
         />
       ) : (
         <div>
-          <h2 className="text-h4 text-ink">Kanban board</h2>
+          <h2 className="text-h4 text-ink">Simple board</h2>
           <p className="mt-1 text-body-sm text-muted">
-            Continuous flow. Done work drops off after 14 days.
+            Done work drops off after 14 days.
             {hiddenDone > 0 && (
               <>
                 {" "}
@@ -469,6 +470,11 @@ export function BoardView() {
                       {status.wipLimit !== null ? `/${status.wipLimit}` : ""}
                     </span>
                   </span>
+                  {state === "over" && (
+                    <AttentionMark
+                      text={`Over the ${LIMIT.one} of ${status.wipLimit}`}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -614,7 +620,11 @@ export function BoardView() {
           </span>
           {project.type === "KANBAN" ? (
             canWork && (
-              <Button size="sm" onClick={() => openCreate()}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => openCreate()}
+              >
                 <Plus aria-hidden="true" className="size-4" />
                 Create the first one
               </Button>

@@ -295,7 +295,7 @@ describe("dragging a card", () => {
   });
 });
 
-describe("a Kanban board", () => {
+describe("a simple board", () => {
   it("drops finished work older than fourteen days and keeps the rest", () => {
     const data = sampleData();
     const kanban: ProjectData = {
@@ -305,7 +305,7 @@ describe("a Kanban board", () => {
     };
     renderBoard(kanban);
     expect(
-      screen.getByRole("heading", { name: "Kanban board" }),
+      screen.getByRole("heading", { name: "Simple board" }),
     ).toBeInTheDocument();
     /* CHK-5 finished 25 days ago, CHK-13 two days ago. */
     expect(

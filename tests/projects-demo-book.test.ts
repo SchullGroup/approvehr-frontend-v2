@@ -535,7 +535,7 @@ describe("sprints", () => {
     );
     expect(
       refusal(() => createSprintInBook(b, project.id, { name: "x" }, ctx())),
-    ).toMatch(/Kanban/);
+    ).toMatch(/simple board/);
   });
 });
 

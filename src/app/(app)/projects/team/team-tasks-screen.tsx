@@ -44,7 +44,7 @@ import { CompletedTeam } from "./completed-view";
  * `/projects/team`: what the people you lead have on, as load rather than cards.
  *
  * Each person is one row: who they are, one strip of their open work split into
- * overdue, due this week and the rest (overdue is the only red on the page), and
+ * overdue, due this week and the rest (overdue is the only ochre on the page), and
  * the counts written out. The strip has a text equivalent for a screen reader.
  * A row with overdue work opens by itself; the rest stay closed until asked.
  *
@@ -90,6 +90,8 @@ export function TeamTasksScreen() {
 }
 
 type View = "open" | "completed";
+/** The one control: three cuts of open work, and what people have finished. */
+type Show = TeamFilter | "completed";
 
 /**
  * Open work, or what people have finished. Kept in the address.
@@ -111,14 +113,21 @@ function Team() {
     : asked === "open" || asked === "completed"
       ? asked
       : home;
+  const [filter, setFilter] = useState<TeamFilter>("open");
   const switcher =
     scope.everyone && scope.leads !== true ? null : (
-      <SegmentedControl<View>
-        label="View"
-        value={view}
-        onChange={(next) => setAsked(next === home ? null : next)}
+      <SegmentedControl<Show>
+        label="Show"
+        value={view === "completed" ? "completed" : filter}
+        onChange={(next) => {
+          const nextView: View = next === "completed" ? "completed" : "open";
+          if (next !== "completed") setFilter(next);
+          setAsked(nextView === home ? null : nextView);
+        }}
         options={[
-          { value: "open", label: "Open work" },
+          { value: "overdue", label: "Overdue" },
+          { value: "due-week", label: "Due this week" },
+          { value: "open", label: "All open" },
           { value: "completed", label: "Completed" },
         ]}
       />
@@ -133,23 +142,28 @@ function Team() {
             : {
                 description: "Everyone you manage or whose department you run.",
               })}
+          action={switcher}
         />
         <PageBody className="space-y-4">
-          {switcher}
           <CompletedTeam everyone={scope.everyone} leads={scope.leads} />
         </PageBody>
       </>
     );
   }
-  return <OpenWork switcher={switcher} />;
+  return <OpenWork switcher={switcher} filter={filter} />;
 }
 
-function OpenWork({ switcher }: { switcher: React.ReactNode }) {
+function OpenWork({
+  switcher,
+  filter,
+}: {
+  switcher: React.ReactNode;
+  filter: TeamFilter;
+}) {
   const toast = useToast();
   const { isConnected } = useSession();
   const router = useRouter();
   const timeZone = useOrgTimezone();
-  const [filter, setFilter] = useState<TeamFilter>("open");
   /* The demo has no server to ask, so it works its people out of the demo book. */
   const demoPeople = useDemoTeamOpen(filter);
   /* A department id, `none`, or "" for everybody. */
@@ -289,21 +303,9 @@ function OpenWork({ switcher }: { switcher: React.ReactNode }) {
       <PageHeader
         title="Team tasks"
         description="Everyone you manage or whose department you run."
-        action={
-          <SegmentedControl<TeamFilter>
-            label="Show"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "overdue", label: "Overdue" },
-              { value: "due-week", label: "Due this week" },
-              { value: "open", label: "All open" },
-            ]}
-          />
-        }
+        action={switcher}
       />
       <PageBody className="space-y-4">
-        {switcher}
         {departments.length > 1 && (
           <div className="w-full sm:w-64">
             <Field label="Department" help="By the person's department">
@@ -476,7 +478,7 @@ function PersonRow({
           <span
             className={
               counts.overdue > 0
-                ? "tabular font-medium text-danger-text"
+                ? "tabular font-medium text-warning-text"
                 : "tabular"
             }
           >
@@ -551,7 +553,7 @@ function LoadStrip({
         className="flex h-full"
         style={{ width: `${(counts.open / maxOpen) * 100}%` }}
       >
-        <span className="bg-danger" style={seg(counts.overdue)} />
+        <span className="bg-warning" style={seg(counts.overdue)} />
         <span className="bg-accent" style={seg(counts.dueThisWeek)} />
         <span className="bg-line-strong" style={seg(counts.laterOrNoDate)} />
       </div>
@@ -590,11 +592,7 @@ function TaskLine({
         {task.dueDate ? (
           <>
             <span>{dueLabel(task, todayIn(timeZone))}</span>
-            {task.overdue && (
-              <Badge tone="danger" size="sm">
-                Overdue
-              </Badge>
-            )}
+            {task.overdue && <Badge size="sm">Overdue</Badge>}
           </>
         ) : (
           <span>No date</span>

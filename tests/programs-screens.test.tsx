@@ -624,11 +624,15 @@ describe("People & access", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says what each level can do, in one plain sentence each", () => {
+  it("says what each level can do, in one plain sentence each", async () => {
     open();
-    expect(screen.getByText("What each level can do")).toBeInTheDocument();
+    /* One quiet line and an info tooltip; the sentences are in its text. */
+    const info = screen.getByRole("button", {
+      name: "What each level can do",
+    });
+    await userEvent.click(info);
     expect(
-      screen.getByText(
+      await screen.findByText(
         /Can see every project, task and comment in it\. Cannot change anything\./,
       ),
     ).toBeInTheDocument();

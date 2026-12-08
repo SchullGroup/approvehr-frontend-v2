@@ -111,8 +111,7 @@ export function ReportsView() {
       <div>
         <h2 className="text-h4 text-ink">{TAB_LABEL.reports}</h2>
         <p className="mt-1 text-body-sm text-muted">
-          Progress and load for {project.name}. Every figure comes from the
-          project&rsquo;s own tasks.
+          Progress and load for {project.name}.
         </p>
       </div>
 
@@ -141,8 +140,7 @@ export function ReportsView() {
         </div>
       ) : (
         <p className="text-body-sm text-muted">
-          Cycle progress and pace measure {CYCLE.many}, and a Kanban project has
-          none.
+          Cycle progress and pace appear on a board with {CYCLE.many}.
         </p>
       )}
 
