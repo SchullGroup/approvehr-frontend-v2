@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react";
 import { useToast } from "@/components/ui";
-import { kindOf, serverSentence } from "@/lib/api/failure";
+import { kindOf, retryAfterOf, serverSentence } from "@/lib/api/failure";
+import { waitWords } from "@/lib/wait-words";
 
 /**
  * A write that failed, turned into a sentence — the counterpart to
@@ -60,8 +61,12 @@ export function actionMessage(error: unknown, subject?: string): string {
         "The server took too long to answer, so it is not clear whether " +
         `${it} saved. Reload the page to check before trying again.`
       );
-    case "throttled":
-      return "Too many requests at once. Wait a moment, then try again.";
+    case "throttled": {
+      const wait = waitWords(retryAfterOf(error));
+      return wait === null
+        ? "Too many requests at once. Wait a moment, then try again."
+        : `Too many requests at once. Try again in ${wait}.`;
+    }
     case "server":
       return (
         `Something went wrong on our side, so ${it} was not saved. Try again ` +

@@ -73,6 +73,22 @@ export function kindOf(error: unknown): FailureKind {
 }
 
 /**
+ * Seconds the server said to wait, on a refusal for going too fast, or `null`.
+ *
+ * Only a 429 carries one, and only where the server sent it and the browser was
+ * allowed to read it. `null` is "does not say", never "no wait": the caller keeps
+ * the sentence it had before it knew, and does not invent a figure. The wording
+ * for it is `lib/wait-words.ts`, so this file stays free of sentences.
+ */
+export function retryAfterOf(error: unknown): number | null {
+  const api = asApiError(error);
+  if (!api || kindOf(api) !== "throttled") return null;
+  return typeof api.retryAfterSeconds === "number"
+    ? api.retryAfterSeconds
+    : null;
+}
+
+/**
  * The API's own sentence, when the API wrote one **about this refusal**.
  *
  * This is the rule that must never be duplicated, because it is the one this
