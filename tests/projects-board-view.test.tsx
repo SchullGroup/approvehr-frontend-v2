@@ -92,7 +92,7 @@ describe("the sprint board", () => {
     expect(head("In Progress")).toHaveTextContent("2 tasks");
   });
 
-  it("shows sub-tasks only inside their parent: no card of their own, a count on the parent's", () => {
+  it("shows sub-tasks only inside their parent: no card of their own, and no tally on the parent's face", () => {
     const data = sampleData();
     const sprint = data.sprints.find((sp) => sp.state === "ACTIVE")!;
     const subs = data.issues.filter(
@@ -114,11 +114,13 @@ describe("the sprint board", () => {
         .filter((st) => st.category === "DONE")
         .map((st) => st.id),
     );
-    const done = kids.filter((k) => doneIds.has(k.statusId)).length;
+    void doneIds;
     const card = screen
       .getByRole("button", { name: (name) => name.includes(parent.title) })
       .closest("article")!;
-    expect(card).toHaveTextContent(`${done}/${kids.length} subtasks done`);
+    /* The tally is in the drawer: the card face carries no count of its sub-tasks. */
+    expect(kids.length).toBeGreaterThan(0);
+    expect(card).not.toHaveTextContent(/subtasks done/);
   });
 
   it("says a column is over its limit in words, not only in colour", () => {
