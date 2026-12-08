@@ -24,6 +24,11 @@
  *
  * 4. **Aborting.** Every request accepts a signal, so a screen that unmounts
  *    mid-load does not resolve into a dead component.
+ *
+ * 5. **A refused read waits, briefly, once.** A 429 on a `GET` that says it
+ *    will clear within `MAX_RETRY_WAIT_SECONDS` is sent again after that wait,
+ *    so a burst that tipped the limiter over at the end of its window does not
+ *    show as an error. Nothing else is retried: see `readAfterThrottle`.
  */
 
 const BASE_URL = (
@@ -41,6 +46,12 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly details?: ApiErrorDetail[] | Record<string, unknown>,
+    /**
+     * Seconds until the server will answer again, on a 429 that said so.
+     * Absent when it did not, which is not the same as "no wait": an older
+     * server, or one whose CORS does not expose `Retry-After`, says nothing.
+     */
+    readonly retryAfterSeconds?: number | undefined,
   ) {
     super(message);
     this.name = "ApiError";
@@ -291,7 +302,98 @@ async function toApiError(response: Response): Promise<ApiError> {
     /* A non-JSON body — a gateway error page, most likely. Keep the fallback. */
   }
 
-  return new ApiError(response.status, code, message, details);
+  const wait = response.status === 429 ? retryAfterSeconds(response) : null;
+  return new ApiError(
+    response.status,
+    code,
+    message,
+    details,
+    wait ?? undefined,
+  );
+}
+
+/**
+ * The seconds a refused request says to wait, or `null`.
+ *
+ * Whole seconds only, which is the one form this API sends (`Retry-After` from the
+ * rate limiter). The other form HTTP allows, a date, is read as "does not say",
+ * because guessing at it against the browser's clock would turn a header into a
+ * claim about time this side cannot check.
+ *
+ * A browser can read this header only where the API lists it in CORS
+ * `exposedHeaders`. Where it does not, `get` returns `null` and everything below
+ * behaves as it did before this existed: no retry, no wait in the sentence.
+ */
+export function retryAfterSeconds(response: Response): number | null {
+  const raw = response.headers.get("retry-after");
+  if (raw === null || !/^\d{1,6}$/.test(raw.trim())) return null;
+  return Number(raw.trim());
+}
+
+/**
+ * The longest a refused read is held before it is sent again. Past this the
+ * answer is not "wait a moment" any more, and a screen that sat on a spinner for
+ * a minute would read as hung. Short enough to be a pause, long enough to cross
+ * the end of a window that was nearly over.
+ */
+export const MAX_RETRY_WAIT_SECONDS = 8;
+
+/** Added to the wait, so a screen's worth of refused reads do not all return in one instant. */
+const RETRY_SPREAD_MS = 600;
+
+/** A pause that a screen unmounting can cut short, the way a request is. */
+function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Sends a read, and sends it once more if it was refused for going too fast and
+ * the refusal says the wait is short.
+ *
+ * ## Why only a read, only once, only a short wait
+ *
+ * - **Only a `GET`.** A read that was refused did nothing, so sending it again
+ *   cannot do it twice. A write that was refused did nothing too, but this
+ *   function does not know which writes a person would rather decide about, and
+ *   the cost of being wrong is a duplicate objective or a second bonus.
+ * - **Only once.** A second refusal is the answer. Looping would turn a limiter
+ *   into a queue the whole screen stands in.
+ * - **Only if the wait is short.** The limiter's window is fifteen minutes and
+ *   fixed, so a refusal early in it can mean a wait of fourteen. Sitting through
+ *   that is not an improvement on telling the person, so it is not attempted: the
+ *   error carries the wait and the sentence says it.
+ *
+ * What it cannot do is make the budget bigger. It helps the case where a burst
+ * crossed the line near the end of a window, which is the case the person cannot
+ * see coming and cannot do anything about.
+ */
+async function readAfterThrottle(
+  send: () => Promise<Response>,
+  method: string,
+  signal: AbortSignal | undefined,
+): Promise<Response> {
+  const first = await send();
+  if (first.status !== 429 || method !== "GET") return first;
+
+  const wait = retryAfterSeconds(first);
+  if (wait === null || wait > MAX_RETRY_WAIT_SECONDS) return first;
+
+  await pause(wait * 1000 + Math.random() * RETRY_SPREAD_MS, signal);
+  return send();
 }
 
 /** The single entry point. Every typed helper below goes through this. */
@@ -318,7 +420,7 @@ export async function request<T>(
 
   let response: Response;
   try {
-    response = await send();
+    response = await readAfterThrottle(send, method, signal);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError")
       throw error;
@@ -348,7 +450,7 @@ export async function request<T>(
       tokens.clear();
       throw new SessionExpiredError();
     }
-    response = await send();
+    response = await readAfterThrottle(send, method, signal);
     if (response.status === 401) {
       tokens.clear();
       throw new SessionExpiredError();
@@ -469,7 +571,7 @@ export async function requestPaged<T, Extra = unknown>(
 
   let response: Response;
   try {
-    response = await send();
+    response = await readAfterThrottle(send, method, signal);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError")
       throw error;
@@ -487,7 +589,7 @@ export async function requestPaged<T, Extra = unknown>(
       tokens.clear();
       throw new SessionExpiredError();
     }
-    response = await send();
+    response = await readAfterThrottle(send, method, signal);
     if (response.status === 401) {
       tokens.clear();
       throw new SessionExpiredError();
