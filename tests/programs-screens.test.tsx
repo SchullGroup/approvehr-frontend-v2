@@ -756,9 +756,7 @@ describe("Program settings", () => {
 
   it("says the department link grants nothing", () => {
     open();
-    expect(
-      screen.getByText(/It gives nobody access by itself/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/It gives nobody access;/)).toBeInTheDocument();
   });
 
   it("asks before archiving, and says everybody keeps their access", async () => {
