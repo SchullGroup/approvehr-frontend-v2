@@ -127,7 +127,7 @@ describe("what the drawer shows", () => {
     expect(details.getByLabelText("Effort")).toHaveValue(8);
     expect(screen.getByText("1 of 3 done")).toBeInTheDocument();
     expect(
-      screen.getByRole("progressbar", { name: "Subtask progress" }),
+      screen.getByRole("progressbar", { name: "Progress" }),
     ).toHaveAttribute("aria-valuenow", "1");
   });
 
@@ -441,12 +441,22 @@ describe("saving the description", () => {
   });
 });
 
+/* Delete is one row of the drawer's "More for this task" menu, and asks in a dialog. */
+const askToDelete = async () => {
+  await userEvent.click(
+    screen.getByRole("button", { name: "More for this task" }),
+  );
+  await userEvent.click(
+    screen.getByRole("menuitem", { name: "Delete this task" }),
+  );
+};
+
 describe("deleting", () => {
   it("says what goes with the issue before it goes, then deletes and closes", async () => {
     const { actions, onClose, issue } = renderDrawer();
-    await userEvent.click(screen.getByLabelText("Delete this task"));
-    const confirm = screen.getByRole("alertdialog", { name: "Delete CHK-10" });
-    expect(confirm).toHaveTextContent("and its 3 subtasks");
+    await askToDelete();
+    const confirm = screen.getByRole("dialog", { name: "Delete CHK-10?" });
+    expect(confirm).toHaveTextContent("Its 3 subtasks go with it");
     expect(confirm).toHaveTextContent("cannot be undone");
     await userEvent.click(
       within(confirm).getByRole("button", { name: "Delete" }),
@@ -457,24 +467,30 @@ describe("deleting", () => {
 
   it("can be called off", async () => {
     const { actions } = renderDrawer();
-    await userEvent.click(screen.getByLabelText("Delete this task"));
+    await askToDelete();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: /^Delete / }),
+      ).not.toBeInTheDocument(),
+    );
     expect(actions.deleteIssue).not.toHaveBeenCalled();
   });
 
   it("says an epic's stories stay, rather than going with it", async () => {
     renderDrawer("CHK-1");
-    await userEvent.click(screen.getByLabelText("Delete this task"));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+    await askToDelete();
+    expect(screen.getByRole("dialog", { name: /^Delete / })).toHaveTextContent(
       "tasks stay, without an initiative",
     );
   });
 
   it("does not mention sub-tasks when there are none", async () => {
     renderDrawer("CHK-14");
-    await userEvent.click(screen.getByLabelText("Delete this task"));
-    expect(screen.getByRole("alertdialog")).not.toHaveTextContent("sub-task");
+    await askToDelete();
+    expect(
+      screen.getByRole("dialog", { name: /^Delete / }),
+    ).not.toHaveTextContent("sub-task");
   });
 });
 

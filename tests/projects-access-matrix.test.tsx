@@ -222,7 +222,7 @@ describe("WRITE: works the tasks, not the project", () => {
     expect(screen.getByLabelText("Add a comment")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Follow" })).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Delete this task" }),
+      screen.getByRole("button", { name: "More for this task" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Add subtask" }),
