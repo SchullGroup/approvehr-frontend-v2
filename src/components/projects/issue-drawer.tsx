@@ -2,15 +2,20 @@
 
 import { DueTimeInput } from "@/components/projects/due-time-input";
 import { useId, useMemo, useState } from "react";
-import { Link2, Trash2 } from "lucide-react";
+import { Link2 } from "lucide-react";
 import {
   Button,
   Checkbox,
+  ConfirmDialog,
+  Disclosure,
   Drawer,
   IconButton,
   Input,
+  ProgressMeter,
+  RowActions,
   Select,
   useToast,
+  type RowActionItem,
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { openSprints } from "@/lib/projects/board";
@@ -71,7 +76,7 @@ import { TaskFiles } from "./task-files";
 import { Watchers } from "./watchers";
 import { AssigneeList, AssigneeMenu, AssigneeStack } from "./assignees";
 import { SubtaskComposer } from "./subtask-composer";
-import { FinishMarks } from "./finish-marks";
+import { useFinishMarks } from "./finish-marks";
 import { assigneesOf, isOn } from "@/lib/projects/assignees";
 import type { NewIssueInput } from "@/lib/projects/types";
 
@@ -326,6 +331,35 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
     [thread.watchers, thread.watching],
   );
 
+  /* How it finished: the words go under the title, the acts into the one menu, the dialog where it
+     was. Nothing for a task with no mark and nothing to offer; the server's refusal is shown as it
+     wrote it, and the task is read again whether the write worked or not. */
+  const finish = useFinishMarks(
+    {
+      issue,
+      canMarkWontDo: connected && thread.canMarkWontDo === true,
+      canAccept: connected && thread.canAccept === true,
+      onSettled: () => {
+        void actions.refreshIssue(issue);
+        reloadThread();
+      },
+    },
+    true,
+  );
+  const menuItems: RowActionItem[] = [
+    ...finish.items,
+    ...(finish.items.length > 0 && canWork ? (["separator"] as const) : []),
+    ...(canWork
+      ? [
+          {
+            label: "Delete this task",
+            tone: "danger" as const,
+            onSelect: () => setConfirming(true),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
@@ -373,44 +407,27 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
             <Link2 className="size-4" />
           </IconButton>
         )}
-        {canWork && (
-          <IconButton
-            label="Delete this task"
-            size="sm"
-            onClick={() => setConfirming(true)}
-          >
-            <Trash2 className="size-4" />
-          </IconButton>
-        )}
+        <RowActions label="More for this task" items={menuItems} />
       </div>
 
-      {confirming && (
-        <div
-          role="alertdialog"
-          aria-label={`Delete ${issue.key}`}
-          className="flex flex-wrap items-center gap-3 rounded-md border border-line px-4 py-3 text-body-sm text-danger-text"
-        >
-          <span className="min-w-0 flex-1">
-            Delete <strong>{issue.key}</strong>
-            {isEpic && kids.length > 0
-              ? `? Its ${kids.length} ${kids.length === 1 ? `${TASK.one} stays` : `${TASK.many} stay`}, without an ${INITIATIVE.one}.`
-              : kids.length > 0
-                ? ` and its ${kids.length} ${kids.length === 1 ? SUBTASK.one : SUBTASK.many}?`
-                : "?"}{" "}
-            This cannot be undone.
-          </span>
-          <Button size="sm" variant="danger" onClick={() => void remove()}>
-            Delete
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setConfirming(false)}
-          >
-            Cancel
-          </Button>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void remove();
+        }}
+        title={`Delete ${issue.key}?`}
+        confirmLabel="Delete"
+        tone="danger"
+        body={`${
+          isEpic && kids.length > 0
+            ? `Its ${kids.length} ${kids.length === 1 ? `${TASK.one} stays` : `${TASK.many} stay`}, without an ${INITIATIVE.one}.`
+            : kids.length > 0
+              ? `Its ${kids.length} ${kids.length === 1 ? SUBTASK.one : SUBTASK.many} go with it.`
+              : ""
+        } This cannot be undone.`.trim()}
+      />
 
       <DraftHeading
         value={issue.title}
@@ -421,21 +438,11 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
         buttons
       />
 
-      {/* How it finished: won't do and acceptance, for the reader the server says may make them.
-          Draws nothing for a task with no mark and nothing to offer. The server's refusal is shown
-          as it wrote it, and the task is read again whether the write worked or not. */}
-      <FinishMarks
-        issue={issue}
-        canMarkWontDo={connected && thread.canMarkWontDo === true}
-        canAccept={connected && thread.canAccept === true}
-        onSettled={() => {
-          void actions.refreshIssue(issue);
-          reloadThread();
-        }}
-      />
+      {finish.lines}
+      {finish.dialog}
 
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="order-last min-w-0 space-y-6 md:order-first">
+        <div className="min-w-0 space-y-6">
           <section aria-labelledby={`${base}-desc`}>
             <h3
               id={`${base}-desc`}
@@ -493,23 +500,12 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
                 )}
               </div>
               {kids.length > 0 && (
-                <div
-                  role="progressbar"
-                  aria-label={
-                    isEpic
-                      ? `${INITIATIVE.One} progress`
-                      : `${SUBTASK.One} progress`
-                  }
-                  aria-valuemin={0}
-                  aria-valuemax={progress.total}
-                  aria-valuenow={progress.done}
-                  className="mb-3 h-1.5 overflow-hidden rounded-full bg-sunken"
-                >
-                  <div
-                    className="h-full rounded-full bg-success-strong transition-[width] duration-300 motion-reduce:transition-none"
-                    style={{ width: `${progress.ratio * 100}%` }}
-                  />
-                </div>
+                <ProgressMeter
+                  value={progress.done}
+                  max={progress.total}
+                  size="sm"
+                  className="mb-3"
+                />
               )}
               {/* Not `overflow-hidden`: it would clip each row's people menu. */}
               <ul className="divide-y divide-line rounded-md border border-line">
@@ -721,7 +717,7 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
 
         <aside
           aria-label="Details"
-          className="order-first space-y-3.5 self-start rounded-lg border border-line bg-canvas p-4 md:order-last"
+          className="space-y-3.5 self-start rounded-lg border border-line bg-canvas p-4"
         >
           <Row
             label={STAGE.One}
@@ -744,19 +740,6 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
               <Value>{status.name}</Value>
             )}
           </Row>
-
-          {personal && (
-            <Row label="List">
-              <span className="text-body-sm text-ink">Personal</span>
-            </Row>
-          )}
-          {personal?.setByName && (
-            <Row label="Set by">
-              <span className="text-body-sm text-ink">
-                {personal.setByName}
-              </span>
-            </Row>
-          )}
 
           {(!personal || canWork) && (
             <Row label="Assignees">
@@ -789,51 +772,29 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
                 </Button>
               </div>
             )}
-          <IssueObjectiveLink
-            issue={
-              thread.canLinkObjective === undefined
-                ? issue
-                : { ...issue, canLinkObjective: thread.canLinkObjective }
-            }
-          />
-
-          {!personal && (
-            <Row label="Reporter">
-              <PersonName people={people} id={issue.reporterId} />
-            </Row>
-          )}
-
-          <Row
-            label="Type"
-            htmlFor={
-              isEpic || isSubtask || personal || !canWork
-                ? undefined
-                : `${base}-type`
-            }
-          >
-            {/* A personal task is never an initiative: there is no timeline to put one on. */}
-            {isEpic || isSubtask || personal || !canWork ? (
-              <span className="text-body-sm text-ink">
-                {TYPE_LABEL[issue.type]}
-              </span>
-            ) : (
-              <Select
-                id={`${base}-type`}
-                value={displayType(issue.type)}
+          <Row label="Due" htmlFor={canEditDetails ? `${base}-due` : undefined}>
+            {canEditDetails ? (
+              <Input
+                id={`${base}-due`}
+                type="date"
+                value={issue.dueDate ?? ""}
                 onChange={(event) =>
-                  save({ type: event.target.value as Issue["type"] })
+                  save({ dueDate: event.target.value || null })
                 }
                 className="h-9"
-              >
-                {WORK_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {TYPE_LABEL[type]}
-                  </option>
-                ))}
-              </Select>
+              />
+            ) : (
+              <Value>
+                {issue.dueDate
+                  ? dueLabel(
+                      { dueDate: issue.dueDate, dueTime: issue.dueTime },
+                      today,
+                      "card",
+                    )
+                  : null}
+              </Value>
             )}
           </Row>
-
           <Row
             label="Priority"
             htmlFor={canWork ? `${base}-priority` : undefined}
@@ -858,203 +819,258 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
             )}
           </Row>
 
-          {/* A simple board has no effort (U104), but a figure a task already
-              carries is still shown and can be cleared. */}
-          {!isEpic &&
-            (!isSimpleBoard(project.type) || issue.points !== null) && (
+          <IssueObjectiveLink
+            issue={
+              thread.canLinkObjective === undefined
+                ? issue
+                : { ...issue, canLinkObjective: thread.canLinkObjective }
+            }
+          />
+
+          <Disclosure
+            title="More details"
+            meta={
+              <span className="text-meta font-normal text-muted">
+                Type, labels, dates
+              </span>
+            }
+            level={4}
+            dense
+            keepMounted
+            className="bg-surface"
+            panelClassName="space-y-3.5"
+          >
+            {personal && (
+              <Row label="List">
+                <span className="text-body-sm text-ink">Personal</span>
+              </Row>
+            )}
+            {personal?.setByName && (
+              <Row label="Set by">
+                <span className="text-body-sm text-ink">
+                  {personal.setByName}
+                </span>
+              </Row>
+            )}
+
+            {!personal && (
+              <Row label="Set by">
+                <PersonName people={people} id={issue.reporterId} />
+              </Row>
+            )}
+
+            <Row
+              label="Type"
+              htmlFor={
+                isEpic || isSubtask || personal || !canWork
+                  ? undefined
+                  : `${base}-type`
+              }
+            >
+              {/* A personal task is never an initiative: there is no timeline to put one on. */}
+              {isEpic || isSubtask || personal || !canWork ? (
+                <span className="text-body-sm text-ink">
+                  {TYPE_LABEL[issue.type]}
+                </span>
+              ) : (
+                <Select
+                  id={`${base}-type`}
+                  value={displayType(issue.type)}
+                  onChange={(event) =>
+                    save({ type: event.target.value as Issue["type"] })
+                  }
+                  className="h-9"
+                >
+                  {WORK_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {TYPE_LABEL[type]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Row>
+
+            {/* A simple board has no effort (U104), but a figure a task already
+                carries is still shown and can be cleared. */}
+            {!isEpic &&
+              (!isSimpleBoard(project.type) || issue.points !== null) && (
+                <Row
+                  label={EFFORT.One}
+                  htmlFor={canWork ? `${base}-points` : undefined}
+                >
+                  {canWork ? (
+                    <DraftInput
+                      id={`${base}-points`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      placeholder="None"
+                      value={issue.points === null ? "" : String(issue.points)}
+                      clean={(draft) => {
+                        if (draft.trim() === "") return "";
+                        const points = parsePoints(draft);
+                        return points === null ? null : String(points);
+                      }}
+                      onCommit={(next) => save({ points: parsePoints(next) })}
+                      className="h-9"
+                    />
+                  ) : (
+                    <Value>{issue.points === null ? null : issue.points}</Value>
+                  )}
+                </Row>
+              )}
+
+            {project.type === "SCRUM" && !isEpic && !isSubtask && (
               <Row
-                label={EFFORT.One}
-                htmlFor={canWork ? `${base}-points` : undefined}
+                label={CYCLE.One}
+                htmlFor={canWork ? `${base}-sprint` : undefined}
               >
                 {canWork ? (
-                  <DraftInput
-                    id={`${base}-points`}
-                    type="number"
-                    min={0}
-                    step={1}
-                    inputMode="numeric"
-                    placeholder="None"
-                    value={issue.points === null ? "" : String(issue.points)}
-                    clean={(draft) => {
-                      if (draft.trim() === "") return "";
-                      const points = parsePoints(draft);
-                      return points === null ? null : String(points);
-                    }}
-                    onCommit={(next) => save({ points: parsePoints(next) })}
+                  <Select
+                    id={`${base}-sprint`}
+                    value={issue.sprintId ?? ""}
+                    onChange={(event) =>
+                      save({ sprintId: event.target.value || null })
+                    }
                     className="h-9"
-                  />
+                  >
+                    <option value="">{LATER}</option>
+                    {sprintChoices.map((sprint) => (
+                      <option key={sprint.id} value={sprint.id}>
+                        {sprint.name}
+                        {sprint.state === "ACTIVE"
+                          ? " (active)"
+                          : sprint.state === "CLOSED"
+                            ? " (closed)"
+                            : ""}
+                      </option>
+                    ))}
+                  </Select>
                 ) : (
-                  <Value>{issue.points === null ? null : issue.points}</Value>
+                  <Value>{currentSprint ? currentSprint.name : LATER}</Value>
                 )}
               </Row>
             )}
 
-          {project.type === "SCRUM" && !isEpic && !isSubtask && (
-            <Row
-              label={CYCLE.One}
-              htmlFor={canWork ? `${base}-sprint` : undefined}
-            >
-              {canWork ? (
-                <Select
-                  id={`${base}-sprint`}
-                  value={issue.sprintId ?? ""}
-                  onChange={(event) =>
-                    save({ sprintId: event.target.value || null })
-                  }
-                  className="h-9"
-                >
-                  <option value="">{LATER}</option>
-                  {sprintChoices.map((sprint) => (
-                    <option key={sprint.id} value={sprint.id}>
-                      {sprint.name}
-                      {sprint.state === "ACTIVE"
-                        ? " (active)"
-                        : sprint.state === "CLOSED"
-                          ? " (closed)"
-                          : ""}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
-                <Value>{currentSprint ? currentSprint.name : LATER}</Value>
-              )}
-            </Row>
-          )}
-
-          {!personal && !isEpic && !isSubtask && (
-            <Row
-              label={INITIATIVE.One}
-              htmlFor={canWork ? `${base}-epic` : undefined}
-            >
-              {canWork ? (
-                <Select
-                  id={`${base}-epic`}
-                  value={issue.epicId ?? ""}
-                  onChange={(event) =>
-                    save({ epicId: event.target.value || null })
-                  }
-                  className="h-9"
-                >
-                  <option value="">None</option>
-                  {epics.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.key} {e.title}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
-                <Value>{epic ? `${epic.key} ${epic.title}` : null}</Value>
-              )}
-            </Row>
-          )}
-
-          <Row label="Labels" htmlFor={canWork ? `${base}-labels` : undefined}>
-            {canWork ? (
-              <DraftInput
-                id={`${base}-labels`}
-                placeholder="Comma separated"
-                value={issue.labels.join(", ")}
-                clean={(draft) => parseLabels(draft).join(", ")}
-                onCommit={(next) => save({ labels: parseLabels(next) })}
-                className="h-9"
-              />
-            ) : (
-              <Value>{issue.labels.join(", ")}</Value>
+            {!personal && !isEpic && !isSubtask && (
+              <Row
+                label={INITIATIVE.One}
+                htmlFor={canWork ? `${base}-epic` : undefined}
+              >
+                {canWork ? (
+                  <Select
+                    id={`${base}-epic`}
+                    value={issue.epicId ?? ""}
+                    onChange={(event) =>
+                      save({ epicId: event.target.value || null })
+                    }
+                    className="h-9"
+                  >
+                    <option value="">None</option>
+                    {epics.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.key} {e.title}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Value>{epic ? `${epic.key} ${epic.title}` : null}</Value>
+                )}
+              </Row>
             )}
-          </Row>
 
-          {isEpic && (
-            <Row label="Start" htmlFor={canWork ? `${base}-start` : undefined}>
+            <Row
+              label="Labels"
+              htmlFor={canWork ? `${base}-labels` : undefined}
+            >
               {canWork ? (
-                <Input
-                  id={`${base}-start`}
-                  type="date"
-                  value={issue.startDate ?? ""}
-                  onChange={(event) =>
-                    save({ startDate: event.target.value || null })
-                  }
+                <DraftInput
+                  id={`${base}-labels`}
+                  placeholder="Comma separated"
+                  value={issue.labels.join(", ")}
+                  clean={(draft) => parseLabels(draft).join(", ")}
+                  onCommit={(next) => save({ labels: parseLabels(next) })}
                   className="h-9"
                 />
               ) : (
-                <Value>
-                  {issue.startDate
-                    ? dueLabel({ dueDate: issue.startDate }, today, "card")
-                    : null}
-                </Value>
+                <Value>{issue.labels.join(", ")}</Value>
               )}
             </Row>
-          )}
-          <Row label="Due" htmlFor={canEditDetails ? `${base}-due` : undefined}>
-            {canEditDetails ? (
-              <Input
-                id={`${base}-due`}
-                type="date"
-                value={issue.dueDate ?? ""}
-                onChange={(event) =>
-                  save({ dueDate: event.target.value || null })
-                }
-                className="h-9"
-              />
-            ) : (
-              <Value>
-                {issue.dueDate
-                  ? dueLabel(
-                      { dueDate: issue.dueDate, dueTime: issue.dueTime },
-                      today,
-                      "card",
-                    )
-                  : null}
-              </Value>
-            )}
-          </Row>
-          {canEditDetails && (
-            <Row label="Time" htmlFor={`${base}-due-time`}>
-              <DueTimeInput
-                id={`${base}-due-time`}
-                date={issue.dueDate}
-                value={issue.dueTime}
-                onChange={(next) => save({ dueTime: next })}
-              />
-            </Row>
-          )}
 
-          <dl
-            className={cn(
-              "space-y-1 border-t border-line pt-3 text-meta text-muted",
+            {isEpic && (
+              <Row
+                label="Start"
+                htmlFor={canWork ? `${base}-start` : undefined}
+              >
+                {canWork ? (
+                  <Input
+                    id={`${base}-start`}
+                    type="date"
+                    value={issue.startDate ?? ""}
+                    onChange={(event) =>
+                      save({ startDate: event.target.value || null })
+                    }
+                    className="h-9"
+                  />
+                ) : (
+                  <Value>
+                    {issue.startDate
+                      ? dueLabel({ dueDate: issue.startDate }, today, "card")
+                      : null}
+                  </Value>
+                )}
+              </Row>
             )}
-          >
-            <div className="flex justify-between gap-3">
-              <dt>Created</dt>
-              <dd className="tabular text-right">
-                {formatDateTimeShort(issue.createdAt, timeZone)}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt>Updated</dt>
-              <dd className="tabular text-right">
-                {formatDateTimeShort(issue.updatedAt, timeZone)}
-              </dd>
-            </div>
-            {issue.wontDo ? (
-              /* In a Done column and not finished: the row says what is true, and when it was closed,
-                 and does not call it Done. */
+            {canEditDetails && (
+              <Row label="Time" htmlFor={`${base}-due-time`}>
+                <DueTimeInput
+                  id={`${base}-due-time`}
+                  date={issue.dueDate}
+                  value={issue.dueTime}
+                  onChange={(next) => save({ dueTime: next })}
+                />
+              </Row>
+            )}
+
+            <dl
+              className={cn(
+                "space-y-1 border-t border-line pt-3 text-meta text-muted",
+              )}
+            >
               <div className="flex justify-between gap-3">
-                <dt>Won&apos;t do</dt>
+                <dt>Created</dt>
                 <dd className="tabular text-right">
-                  {formatDateTimeShort(issue.wontDo.at, timeZone)}
+                  {formatDateTimeShort(issue.createdAt, timeZone)}
                 </dd>
               </div>
-            ) : (
-              issue.doneAt && (
+              <div className="flex justify-between gap-3">
+                <dt>Updated</dt>
+                <dd className="tabular text-right">
+                  {formatDateTimeShort(issue.updatedAt, timeZone)}
+                </dd>
+              </div>
+              {issue.wontDo ? (
+                /* In a Done column and not finished: the row says what is true, and when it was closed,
+                   and does not call it Done. */
                 <div className="flex justify-between gap-3">
-                  <dt>Done</dt>
+                  <dt>Won&apos;t do</dt>
                   <dd className="tabular text-right">
-                    {formatDateTimeShort(issue.doneAt, timeZone)}
+                    {formatDateTimeShort(issue.wontDo.at, timeZone)}
                   </dd>
                 </div>
-              )
-            )}
-          </dl>
+              ) : (
+                issue.doneAt && (
+                  <div className="flex justify-between gap-3">
+                    <dt>Done</dt>
+                    <dd className="tabular text-right">
+                      {formatDateTimeShort(issue.doneAt, timeZone)}
+                    </dd>
+                  </div>
+                )
+              )}
+            </dl>
+          </Disclosure>
         </aside>
       </div>
     </div>
