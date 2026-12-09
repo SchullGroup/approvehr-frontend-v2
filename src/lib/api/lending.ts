@@ -53,6 +53,8 @@ export type ApiLenderOption = {
   name: string;
   terms: ApiLenderTerms;
   eligibility: ApiEligibility;
+  /** Written by the platform admin per lender. Null until published. */
+  borrowerTerms: string | null;
 };
 
 export type ApiOfferSlot = {
@@ -94,6 +96,14 @@ export type ApiApplication = {
   termMonths: number;
   status: ApiApplicationStatus;
   declineReason: string | null;
+  appliedAt: string;
+  /** The pay the limit was worked out from, as it stood when they applied. */
+  salaryUsed: {
+    netPayKobo: number;
+    existingMonthlyDeductionsKobo: number;
+    limitKobo: number;
+    monthsOnPayroll: number;
+  } | null;
   offers: ApiOffer[];
 };
 
@@ -111,19 +121,25 @@ export type ApiInstalment = {
   dueDate: string;
   amountKobo: number;
   deductedKobo: number;
+  /** The day payroll took it, or null while it is still to come. */
+  deductedAt: string | null;
   status:
     "SCHEDULED" | "DEDUCTED" | "REMITTED" | "PARTIAL" | "MISSED" | "WAIVED";
 };
 
 export type ApiLoan = {
   id: string;
+  applicationId: string;
   lender: string;
   status: ApiLoanStatus;
   principalKobo: number;
   netPayoutKobo: number;
   totalRepayableKobo: number;
   outstandingKobo: number;
+  /** What payroll has taken so far, in kobo. */
+  paidKobo: number;
   paidOutAt: string | null;
+  closedAt: string | null;
   instalments: ApiInstalment[];
 };
 
