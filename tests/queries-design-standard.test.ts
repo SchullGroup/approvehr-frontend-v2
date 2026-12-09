@@ -52,10 +52,7 @@ const FILES = [
 ];
 
 /* Emptied after the detail-page branch merges. See the note above. */
-const PENDING = new Set<string>([
-  /* The bg-sunken "wording as it stood" box, being turned into a plain quoted line. */
-  "src/app/(app)/people/queries/[id]/cited-records.tsx",
-]);
+const PENDING = new Set<string>();
 
 const code = (path: string): string =>
   readFileSync(join(ROOT, path), "utf8")
