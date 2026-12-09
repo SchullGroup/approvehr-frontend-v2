@@ -70,11 +70,11 @@ describe("Letters from HR, on the person's own profile", () => {
     render(<LettersFromHr />);
     expect(screen.getByText("Letters from HR")).toBeInTheDocument();
     expect(screen.getByText("Letter Q-2026-014")).toBeInTheDocument();
-    expect(screen.getByText(/Issued, reply by/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open it" })).toHaveAttribute(
-      "href",
-      "/people/queries/q-1",
-    );
+    expect(screen.getByText(/Reply by/)).toBeInTheDocument();
+    /* The whole row is the link. */
+    expect(
+      screen.getByRole("link", { name: /Letter Q-2026-014/ }),
+    ).toHaveAttribute("href", "/people/queries/q-1");
     expect(document.body.textContent).not.toContain(SUBJECT_LINE);
     expect(document.body.textContent ?? "").not.toMatch(/absence|query/i);
   });
@@ -100,7 +100,7 @@ describe("Letters from HR, on the person's own profile", () => {
     );
     mineState = { data: page(six, 0) };
     render(<LettersFromHr />);
-    expect(screen.getAllByRole("link", { name: "Open it" })).toHaveLength(5);
+    expect(screen.getAllByRole("link", { name: /^Letter / })).toHaveLength(5);
     expect(
       screen.getByRole("link", { name: "All your letters" }),
     ).toHaveAttribute("href", "/people/queries");

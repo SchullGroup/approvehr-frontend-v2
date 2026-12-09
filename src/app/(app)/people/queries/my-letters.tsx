@@ -107,7 +107,7 @@ export function MyLetters({ alongside = false }: { alongside?: boolean }) {
           <EmptyState
             mood="all-clear"
             title="Nothing has been sent to you"
-            description="A letter from HR that asks you to explain something is listed here when it is sent to you. You are told in your notifications as well."
+            description="A letter from HR is listed here when it is sent to you."
           />
         ) : (
           <>
