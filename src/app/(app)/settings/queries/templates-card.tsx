@@ -3,17 +3,16 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import {
-  Badge,
   Button,
   Card,
   CardBody,
   CardHeader,
-  Checkbox,
   EmptyState,
   Field,
   Input,
   LoadState,
   Modal,
+  SegmentedControl,
   Textarea,
   useToast,
 } from "@/components/ui";
@@ -41,8 +40,8 @@ import { useOpenSession } from "@/lib/use-open-session";
  * ## What a template is
  *
  * A subject line and, if the company wishes, what happened, the rules relied on and the question.
- * `{{employee_name}}` and the other merge fields (the server's list, shown as it came) are filled
- * from the person **when a draft is started**, and the draft is then ordinary text the issuer
+ * The merge fields (the server's list; each is shown by its own readable label and inserted as its
+ * stored `{{token}}`) are filled from the person **when a draft is started**, and the draft is then ordinary text the issuer
  * edits: changing a template changes no draft that already exists. A template is archived and
  * never deleted, and an archived name is free again.
  *
@@ -50,7 +49,10 @@ import { useOpenSession } from "@/lib/use-open-session";
  * the dialog that edits it.
  */
 export function TemplatesCard({ editable }: { editable: boolean }) {
-  const [showArchived, setShowArchived] = useState(false);
+  /* Active shows the live ones; Archived shows only the archived. The list is read with the
+     archived ones included in the second case and narrowed here. */
+  const [view, setView] = useState<"active" | "archived">("active");
+  const showArchived = view === "archived";
   const templates = useQueryTemplates(showArchived);
   const toast = useToast();
   const actions = useQueryActions();
@@ -83,7 +85,9 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
     }
   }
 
-  const rows = templates.data?.rows ?? [];
+  const rows = (templates.data?.rows ?? []).filter(
+    (row) => row.archived === showArchived,
+  );
   const mergeFields = templates.data?.mergeFields ?? [];
 
   return (
@@ -92,7 +96,8 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
         <CardHeader
           title="Letter templates"
           level={2}
-          description="Your company's own starting points for a letter. Start a draft from one and the person's name and number are filled in; the issuer then edits it like any draft."
+          description="Your company's own starting points for a letter."
+          info="Start a draft from one and the person's name and number are filled in; the issuer then edits it like any draft. Changing a template changes no draft already started."
           action={
             editable ? (
               <Button
@@ -111,6 +116,17 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
             {templates.data?.note ??
               "These are your company's own words. Have counsel read them before they are used."}
           </p>
+          {editable && (
+            <SegmentedControl
+              label="Which templates"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "active", label: "Active" },
+                { value: "archived", label: "Archived" },
+              ]}
+            />
+          )}
 
           <LoadState
             loading={templates.loading}
@@ -123,26 +139,21 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
             {rows.length === 0 ? (
               <EmptyState
                 plain
-                title="No templates yet"
-                description="Nothing is pre-written. Without a template a draft starts blank, which is how it works now."
+                title={
+                  showArchived ? "No archived templates" : "No templates yet"
+                }
+                description="Nothing is pre-written. Without a template a draft starts blank."
               />
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="flex flex-col divide-y divide-line">
                 {rows.map((row) => (
                   <li
                     key={row.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-3"
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-2">
-                        <span className="break-words text-body-sm font-medium text-ink">
-                          {row.name}
-                        </span>
-                        {row.archived && (
-                          <Badge tone="neutral" size="sm">
-                            Archived
-                          </Badge>
-                        )}
+                      <p className="break-words text-body-sm font-medium text-ink">
+                        {row.name}
                       </p>
                       <p className="break-words text-meta text-muted">
                         {row.subjectLine}
@@ -175,22 +186,9 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
             )}
           </LoadState>
 
-          {editable && (
-            <Checkbox
-              label="Show archived"
-              checked={showArchived}
-              onChange={(event) => setShowArchived(event.target.checked)}
-            />
-          )}
           {problem && (
             <p role="alert" className="text-body-sm text-danger-text">
               {problem}
-            </p>
-          )}
-          {!editable && (
-            <p className="text-body-sm text-muted">
-              Read-only: changing templates needs the Manage settings
-              permission.
             </p>
           )}
         </CardBody>
@@ -208,6 +206,8 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
     </>
   );
 }
+
+type Target = "subjectLine" | "whatHappened" | "rulesRelied" | "question";
 
 function TemplateDialog(props: {
   open: boolean;
@@ -244,6 +244,19 @@ function TemplateForm({
   const [question, setQuestion] = useState(template?.question ?? "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /* The box a chip writes into: the last one the person was in. */
+  const [target, setTarget] = useState<Target>("whatHappened");
+
+  /* A chip inserts the stored token, and the form keeps showing the token in the box: it is the
+     text the server fills in when a draft is started, and the chip is only a readable way to type
+     it. */
+  function insert(token: string) {
+    const add = (value: string) => `${value}${token}`;
+    if (target === "subjectLine") setSubjectLine(add);
+    else if (target === "rulesRelied") setRulesRelied(add);
+    else if (target === "question") setQuestion(add);
+    else setWhatHappened(add);
+  }
 
   const L = TEMPLATE_LIMITS;
   const within = (value: string, min: number, max: number) =>
@@ -305,18 +318,27 @@ function TemplateForm({
       <div className="flex flex-col gap-4">
         <p className="text-body-sm text-body">
           Write it in your company&apos;s own words. Have counsel read it before
-          it is used with real staff. A draft started from it is ordinary text
-          that the issuer edits, and changing a template later changes no draft
-          that already exists.
+          it is used with real staff.
         </p>
         {mergeFields.length > 0 && (
-          <p className="text-body-sm text-muted">
-            Fields filled in from the person when a draft is started:{" "}
-            {mergeFields
-              .map((field) => `${field.token} (${field.label})`)
-              .join(", ")}
-            .
-          </p>
+          <div
+            role="group"
+            aria-label="Fill in from the person"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <span className="text-body-sm text-muted">Insert:</span>
+            {mergeFields.map((field) => (
+              <Button
+                key={field.token}
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => insert(field.token)}
+              >
+                {field.label}
+              </Button>
+            ))}
+          </div>
         )}
         <Field
           label="Template name"
@@ -331,6 +353,7 @@ function TemplateForm({
         <Field label="Subject line" required>
           <Input
             value={subjectLine}
+            onFocus={() => setTarget("subjectLine")}
             onChange={(event) => setSubjectLine(event.target.value)}
           />
         </Field>
@@ -338,6 +361,7 @@ function TemplateForm({
           <Textarea
             rows={5}
             value={whatHappened}
+            onFocus={() => setTarget("whatHappened")}
             onChange={(event) => setWhatHappened(event.target.value)}
           />
           <CounterLine value={whatHappened} max={L.whatHappened.max} />
@@ -346,6 +370,7 @@ function TemplateForm({
           <Textarea
             rows={3}
             value={rulesRelied}
+            onFocus={() => setTarget("rulesRelied")}
             onChange={(event) => setRulesRelied(event.target.value)}
           />
           <CounterLine value={rulesRelied} max={L.rulesRelied.max} />
@@ -354,6 +379,7 @@ function TemplateForm({
           <Textarea
             rows={3}
             value={question}
+            onFocus={() => setTarget("question")}
             onChange={(event) => setQuestion(event.target.value)}
           />
           <CounterLine value={question} max={L.question.max} />

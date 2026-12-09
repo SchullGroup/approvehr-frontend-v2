@@ -7,11 +7,11 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ConfirmDialog,
   Field,
   FieldRow,
   Input,
   LoadState,
-  Modal,
   Switch,
   TextLink,
   useToast,
@@ -35,10 +35,10 @@ import { TemplatesCard } from "./templates-card";
  *
  * Off for every company. Turning it **on** opens a confirmation that says what changes, what never
  * does, and ends with the two things nobody should skip: tell staff first, and have counsel review
- * the letter wording and the privacy line before it is used with real staff. Turning it **off** is
- * one press and deletes nothing: the server refuses every query route while it is off and keeps
- * every record. A modal with its own footer rather than a plain confirm, so Cancel and Escape do
- * nothing while the save is out and an answer is never lost behind a closed dialog.
+ * the letter wording and the privacy line before it is used with real staff. Turning it **off**
+ * asks as well, in one line, and deletes nothing: the server keeps every record. Both are a
+ * `ConfirmDialog`, and the handlers ignore Cancel and Escape while the save is out, so an answer is
+ * never lost behind a closed dialog.
  *
  * ## Three states that are not "off"
  *
@@ -67,6 +67,11 @@ export function QueriesSettingsScreen() {
 
   return (
     <div className="flex flex-col gap-6">
+      {!switchState.editable && (
+        <p className="text-body-sm text-muted">
+          Read-only: changing these needs the Manage settings permission.
+        </p>
+      )}
       <SwitchCard />
       <LoadState
         loading={settings.loading}
@@ -101,6 +106,7 @@ function SwitchCard() {
   const features = useFeatureSettings();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
+  const [askingOff, setAskingOff] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const on = features.flags.queries === true;
@@ -113,12 +119,16 @@ function SwitchCard() {
   function close() {
     if (!saving) setAsking(false);
   }
+  function closeOff() {
+    if (!saving) setAskingOff(false);
+  }
 
   async function save(next: boolean) {
     setProblem(null);
     try {
       await features.setFeature("queries", next);
       setAsking(false);
+      setAskingOff(false);
       toast.push({
         tone: next ? "success" : "info",
         title: next ? "Queries are on" : "Queries are off",
@@ -129,6 +139,7 @@ function SwitchCard() {
     } catch (error) {
       setProblem(actionMessage(error, "that setting"));
       setAsking(false);
+      setAskingOff(false);
     }
   }
 
@@ -136,24 +147,25 @@ function SwitchCard() {
     <>
       <Card>
         <CardHeader
-          title="Queries"
+          title="Use queries"
           level={2}
-          description="A query is a written letter asking one person to explain something by a stated time, with their one written reply and the outcome on the same record. It changes no pay, no status and no exit."
+          description="Off until somebody turns it on."
+          info="A query is a written letter asking one person to explain something by a stated time, with their one written reply and the outcome on the same record."
         />
         <CardBody className="flex flex-col gap-4">
           {reading ? (
-            <p className="text-body-sm text-muted">Reading the setting</p>
+            <p className="text-body-sm text-muted">Loading</p>
           ) : connected && said ? (
             <>
               <Switch
                 label="Use queries in this company"
-                description="Off for every company until somebody turns it on. Off, nobody sees the register and the server refuses every query request. Turning it off deletes nothing."
+                description="Off, nobody sees the register. Turning it off deletes nothing."
                 checked={on}
                 disabled={!features.editable || saving}
                 onChange={(event) => {
-                  /* On asks first. Off is one press, and deletes nothing. */
+                  /* Both directions ask first. */
                   if (event.target.checked) setAsking(true);
-                  else void save(false);
+                  else setAskingOff(true);
                 }}
               />
               {problem && (
@@ -161,87 +173,81 @@ function SwitchCard() {
                   {problem}
                 </p>
               )}
-              {!features.editable && (
-                <p className="text-body-sm text-muted">
-                  Read-only: changing this needs the Manage settings permission.
-                </p>
-              )}
               <p className="text-body-sm text-muted">
-                Who may write and who may decide queries is set on{" "}
-                <TextLink href="/settings/roles">Roles</TextLink>, as Issue
-                queries and Decide queries.
+                Who may write and decide queries is set on{" "}
+                <TextLink href="/settings/roles">Roles</TextLink>: Issue queries
+                and Decide queries.
               </p>
             </>
           ) : failed ? (
             <p className="text-body-sm text-muted">
-              The setting could not be read, so no switch is shown rather than a
-              guess. Reload the page to try again.
+              This setting could not be loaded. Reload the page to try again.
             </p>
           ) : (
             <p className="text-body-sm text-muted">
               {connected
-                ? "This server has not been updated to offer queries yet, so there is no switch to show until it is."
-                : "Whether queries are on is a company setting kept on the server, so there is nothing to switch here."}
+                ? "This setting is not available yet."
+                : "This setting is not available here."}
             </p>
           )}
         </CardBody>
       </Card>
 
-      <Modal
+      <ConfirmDialog
         open={asking}
         onClose={close}
+        onConfirm={() => void save(true)}
         title="Turn queries on?"
-        size="sm"
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={close}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              loading={saving}
-              onClick={() => void save(true)}
-            >
-              Switch it on
-            </Button>
-          </>
+        confirmLabel="Switch it on"
+        tone="primary"
+        loading={saving}
+        body={
+          <div className="flex flex-col gap-3">
+            <p>
+              From now on, people who hold Issue queries can write a query to a
+              member of staff, and that person can read it and send one written
+              reply. One outcome, with written reasons, closes it.
+            </p>
+            <ul className="list-disc pl-5">
+              <li>
+                Nothing reaches anybody until a query is issued. A notification
+                or an email says only that a letter from HR is waiting for them
+                and when to reply by, never what it is about.
+              </li>
+              <li>
+                A query changes no pay, no employment status and no exit.
+                Whatever follows is a separate decision, made by a person.
+              </li>
+              <li>
+                The person who issued a query cannot decide it, unless nobody
+                else could.
+              </li>
+              <li>Turning it off later deletes nothing.</li>
+            </ul>
+            <p className="font-medium text-ink">
+              Tell your staff before you use it, and have your counsel review
+              the letter wording and the privacy line before this is switched on
+              for real staff.
+            </p>
+          </div>
         }
-      >
-        <div className="flex flex-col gap-3 text-body-sm leading-relaxed text-body">
+      />
+
+      <ConfirmDialog
+        open={askingOff}
+        onClose={closeOff}
+        onConfirm={() => void save(false)}
+        title="Turn queries off?"
+        confirmLabel="Switch it off"
+        tone="primary"
+        loading={saving}
+        body={
           <p>
-            From now on, people who hold Issue queries can write a query to a
-            member of staff, and that person can read it and send one written
-            reply. One outcome, with written reasons, closes it.
+            Nobody will see Queries. Nothing is deleted, and you can switch it
+            back on any time.
           </p>
-          <ul className="list-disc pl-5">
-            <li>
-              Nothing reaches anybody until a query is issued. A notification or
-              an email says only that a letter from HR is waiting for them and
-              when to reply by, never what it is about.
-            </li>
-            <li>
-              A query changes no pay, no employment status and no exit. Whatever
-              follows is a separate decision, made by a person.
-            </li>
-            <li>
-              The person who issued a query cannot decide it, unless nobody else
-              could.
-            </li>
-            <li>Turning it off later deletes nothing.</li>
-          </ul>
-          <p className="font-medium text-ink">
-            Tell your staff before you use it, and have your counsel review the
-            letter wording and the privacy line before this is switched on for
-            real staff.
-          </p>
-        </div>
-      </Modal>
+        }
+      />
     </>
   );
 }
@@ -311,15 +317,16 @@ function RulesCard({
   return (
     <Card>
       <CardHeader
-        title="The rules around queries"
+        title="Rules"
         level={2}
-        description="They apply to the next query somebody drafts, and work whether or not queries are switched on."
+        description="How long to reply, and who may decide."
+        info="They apply to the next query somebody drafts, and work whether or not queries are switched on."
       />
       <CardBody className="flex flex-col gap-5">
         <FieldRow>
           <Field
             label="Usual time to reply (hours)"
-            help="A new query starts with a reply-by time this many hours ahead. The issuer can change it on each one."
+            help="Each new query starts this far ahead. The issuer can change it."
           >
             <Input
               inputMode="numeric"
@@ -330,7 +337,7 @@ function RulesCard({
           </Field>
           <Field
             label="Warn below (hours)"
-            help="A query given less time than this shows a warning to its issuer. It never stops one."
+            help="A query given less time shows its issuer a warning. It never stops one."
           >
             <Input
               inputMode="numeric"
@@ -353,7 +360,7 @@ function RulesCard({
 
         <Switch
           label="The person who issued a query may decide it if nobody else can"
-          description="Whoever issued a query cannot record its outcome, unless nobody else holds Decide queries and could. The server counts that when the outcome is recorded. Off, a second person has to be given the permission first."
+          description="Off, a second person has to be given Decide queries first."
           checked={issuerMayDecide}
           disabled={!editable}
           onChange={(event) => setIssuerMayDecide(event.target.checked)}
@@ -371,7 +378,7 @@ function RulesCard({
             {problem}
           </p>
         )}
-        {editable ? (
+        {editable && (
           <div>
             <Button
               onClick={() => void save()}
@@ -381,10 +388,6 @@ function RulesCard({
               Save the rules
             </Button>
           </div>
-        ) : (
-          <p className="text-body-sm text-muted">
-            Read-only: changing these needs the Manage settings permission.
-          </p>
         )}
       </CardBody>
     </Card>
@@ -456,21 +459,21 @@ function ManagersCard({
     <>
       <Card>
         <CardHeader
-          title="Managers drafting"
+          title="Managers"
           level={2}
-          description="Whether a line manager may write the letter of a query about somebody who reports to them, for HR to review and issue."
+          description="Whether line managers may draft a query for HR to issue."
+          info="A line manager may write the letter of a query about somebody who reports to them, for HR to review and issue. Turning it off cuts every manager off at once and deletes nothing."
         />
         <CardBody className="flex flex-col gap-4">
           {settings.managersMayDraft === null ? (
             <p className="text-body-sm text-muted">
-              This server has not been updated to offer manager drafting yet, so
-              there is no switch to show until it is.
+              This setting is not available yet.
             </p>
           ) : (
             <>
               <Switch
                 label="Let managers draft queries"
-                description="Off for every company. A manager writes the letter and nothing else: they cannot issue, extend, decide or withdraw it, cite a record or attach a file, and they never see a query once it is issued. Turning it off cuts every manager off at once and deletes nothing."
+                description="Off, nobody can draft as a manager. Drafts already written are kept."
                 checked={on}
                 disabled={!editable || busy}
                 onChange={(event) => {
@@ -483,14 +486,9 @@ function ManagersCard({
                   {problem}
                 </p>
               )}
-              {!editable && (
-                <p className="text-body-sm text-muted">
-                  Read-only: changing this needs the Manage settings permission.
-                </p>
-              )}
               <p className="text-body-sm text-muted">
                 Who may draft is set on{" "}
-                <TextLink href="/settings/roles">Roles</TextLink>, as Draft
+                <TextLink href="/settings/roles">Roles</TextLink>: Draft
                 queries. Nobody holds it until you give it to them.
               </p>
             </>
@@ -498,58 +496,42 @@ function ManagersCard({
         </CardBody>
       </Card>
 
-      <Modal
+      <ConfirmDialog
         open={asking}
         onClose={close}
+        onConfirm={() => void save(true)}
         title="Let managers draft queries?"
-        size="sm"
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={close}
-              disabled={busy}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              loading={busy}
-              onClick={() => void save(true)}
-            >
-              Switch it on
-            </Button>
-          </>
+        confirmLabel="Switch it on"
+        tone="primary"
+        loading={busy}
+        body={
+          <div className="flex flex-col gap-3">
+            <p>
+              Managers you give Draft queries to can write the letter of a query
+              about somebody who reports to them. HR reviews it and issues it.
+            </p>
+            <ul className="list-disc pl-5">
+              <li>
+                A manager sees only their own drafts about their own reports,
+                and never a query once it has been issued or withdrawn.
+              </li>
+              <li>
+                They cannot issue, extend, decide or withdraw one, cite a
+                record, attach a file or ask for a document.
+              </li>
+              <li>
+                The moment the person stops reporting to them, or you switch
+                this off, they lose the draft.
+              </li>
+              <li>Nobody holds Draft queries until you give it on Roles.</li>
+            </ul>
+            <p className="font-medium text-ink">
+              Tell your managers what they may and may not do before you use it,
+              and have your counsel review it.
+            </p>
+          </div>
         }
-      >
-        <div className="flex flex-col gap-3 text-body-sm leading-relaxed text-body">
-          <p>
-            Managers you give Draft queries to can write the letter of a query
-            about somebody who reports to them. HR reviews it and issues it.
-          </p>
-          <ul className="list-disc pl-5">
-            <li>
-              A manager sees only their own drafts about their own reports, and
-              never a query once it has been issued or withdrawn.
-            </li>
-            <li>
-              They cannot issue, extend, decide or withdraw one, cite a record,
-              attach a file or ask for a document.
-            </li>
-            <li>
-              The moment the person stops reporting to them, or you switch this
-              off, they lose the draft.
-            </li>
-            <li>Nobody holds Draft queries until you give it on Roles.</li>
-          </ul>
-          <p className="font-medium text-ink">
-            Tell your managers what they may and may not do before you use it,
-            and have your counsel review it.
-          </p>
-        </div>
-      </Modal>
+      />
     </>
   );
 }
