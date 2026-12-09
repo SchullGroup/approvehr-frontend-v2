@@ -264,7 +264,7 @@ describe("the counts", () => {
     const status = screen.getByRole("table", { name: "Where they stand now" });
     const rows = within(status).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([
-      "Issued, not yet replied to5",
+      "Waiting for a reply5",
       "RepliedWithheld",
       "Closed4",
       "WithdrawnWithheld",
