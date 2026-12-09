@@ -118,7 +118,11 @@ export function BorrowScreen() {
               <Tabs
                 items={[
                   { id: "borrow", label: "Borrow" },
-                  { id: "history", label: "History", count: data.applications.length },
+                  {
+                    id: "history",
+                    label: "History",
+                    count: data.applications.length,
+                  },
                 ]}
                 value={view}
                 onChange={(id) => setView(id as "borrow" | "history")}
@@ -146,7 +150,10 @@ export function BorrowScreen() {
                   ) : null}
                 </>
               ) : (
-                <HistoryCard applications={data.applications} loans={data.loans} />
+                <HistoryCard
+                  applications={data.applications}
+                  loans={data.loans}
+                />
               )}
 
               <RemittancesCard />
@@ -255,7 +262,6 @@ function PartnerCard({
           <dd>{(terms.maxLoanFeeBp / 100).toFixed(2)}%</dd>
         </div>
       </dl>
-
 
       {!eligibility.eligible ? (
         <ul className="list-disc pl-5 text-sm text-[var(--muted)]">
@@ -673,15 +679,23 @@ function HistoryCard({
             </thead>
             <tbody>
               {applications.map((application) => {
-                const loan = loans.find((l) => l.applicationId === application.id);
+                const loan = loans.find(
+                  (l) => l.applicationId === application.id,
+                );
                 const open = openId === application.id;
                 return (
                   <Fragment key={application.id}>
                     <tr className="border-t border-[var(--border)]">
-                      <td className="py-2 pr-4">{dateText(application.appliedAt)}</td>
+                      <td className="py-2 pr-4">
+                        {dateText(application.appliedAt)}
+                      </td>
                       <td className="py-2 pr-4">{application.lender}</td>
                       <td className="py-2 pr-4">
-                        {formatNaira(loan ? loan.principalKobo : application.requestedAmountKobo)}
+                        {formatNaira(
+                          loan
+                            ? loan.principalKobo
+                            : application.requestedAmountKobo,
+                        )}
                       </td>
                       <td className="py-2 pr-4">
                         {loan
@@ -701,7 +715,9 @@ function HistoryCard({
                           type="button"
                           className="text-sm text-[var(--accent,#2f3a8f)] underline"
                           aria-expanded={open}
-                          onClick={() => setOpenId(open ? null : application.id)}
+                          onClick={() =>
+                            setOpenId(open ? null : application.id)
+                          }
                         >
                           {open ? "Hide details" : "View details"}
                         </button>
@@ -710,7 +726,10 @@ function HistoryCard({
                     {open ? (
                       <tr>
                         <td colSpan={7} className="pb-6 pt-2">
-                          <HistoryDetails application={application} loan={loan} />
+                          <HistoryDetails
+                            application={application}
+                            loan={loan}
+                          />
                         </td>
                       </tr>
                     ) : null}
@@ -766,7 +785,9 @@ function HistoryDetails({
             </div>
           </dl>
         ) : (
-          <p className="text-[var(--muted)]">No salary was recorded for this application.</p>
+          <p className="text-[var(--muted)]">
+            No salary was recorded for this application.
+          </p>
         )}
       </section>
 
@@ -790,11 +811,16 @@ function HistoryDetails({
               </thead>
               <tbody>
                 {loan.instalments.map((i) => (
-                  <tr key={i.sequence} className="border-t border-[var(--border)]">
+                  <tr
+                    key={i.sequence}
+                    className="border-t border-[var(--border)]"
+                  >
                     <td className="py-1 pr-4">{monthText(i.dueDate)}</td>
                     <td className="py-1 pr-4">{formatNaira(i.amountKobo)}</td>
                     <td className="py-1 pr-4">{formatNaira(i.deductedKobo)}</td>
-                    <td className="py-1 pr-4">{i.deductedAt ? dateText(i.deductedAt) : "—"}</td>
+                    <td className="py-1 pr-4">
+                      {i.deductedAt ? dateText(i.deductedAt) : "—"}
+                    </td>
                     <td className="py-1">{INSTALMENT_LABELS[i.status]}</td>
                   </tr>
                 ))}
@@ -820,7 +846,10 @@ function HistoryDetails({
 }
 
 function monthText(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  });
 }
 
 function dateText(iso: string): string {
