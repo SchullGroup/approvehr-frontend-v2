@@ -42,6 +42,15 @@ vi.mock("@/lib/permissions", () => ({
   usePermissions: () => ({ loading: false }),
 }));
 vi.mock("@/lib/store/performance", () => ({
+  /* The bar follows the work, so the page reads the report. These tests are not about it, so there is
+     none and the bar is the stage alone. */
+  useCycleReport: () => ({
+    cycle: null,
+    report: null,
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
   useKpis: () => ({
     goals: [],
     cascade: [],

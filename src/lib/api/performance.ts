@@ -627,6 +627,14 @@ export type ApiCycle = {
   stage: ReviewCycleStage;
   /** The API's own wording for the stage. Use it rather than a second copy. */
   stageLabel: string;
+  /**
+   * When an administrator put this period away, or `null` while it is in the lists.
+   *
+   * **Optional, and absent means the server did not say**, never "not archived": a server that
+   * predates the archive sends no such field, and then no archive control is drawn for it. `null`
+   * is the server saying it is not archived.
+   */
+  archivedAt?: string | null;
   dueDate: string | null;
   /**
    * What the period covers. Both dates or neither — the API refuses half of a
@@ -3216,6 +3224,13 @@ export type CycleListParams = {
   sort?: "name" | "createdAt" | "dueDate";
   order?: "asc" | "desc";
   stage?: ReviewCycleStage;
+  /**
+   * Which periods as to the archive: `exclude` is the server's default and leaves archived ones out,
+   * `only` is the archive, `include` is both. A server that predates the archive ignores it and
+   * answers with every period, so a caller that asks for `only` keeps just the rows that say they
+   * are archived.
+   */
+  archived?: "exclude" | "only" | "include";
 };
 
 /**
@@ -4012,6 +4027,18 @@ export const performanceApi = {
     request<ApiCyclePublished>(`/performance/cycles/${id}/close`, {
       method: "POST",
     }),
+
+  /**
+   * Put a period away so it leaves the period list. Nothing else changes: the forms and scores stay,
+   * a link to it still opens it. Only a period nobody is running (a draft, or a published one) can be
+   * archived; the API refuses a running one and says to end it first.
+   */
+  archiveCycle: (id: string) =>
+    request<ApiCycle>(`/performance/cycles/${id}/archive`, { method: "POST" }),
+
+  /** Take a period back out of the archive. It is exactly the period it was. */
+  restoreCycle: (id: string) =>
+    request<ApiCycle>(`/performance/cycles/${id}/restore`, { method: "POST" }),
 
   /** Notifications inside the app, not email. See the note in the store. */
   remindCycle: (id: string) =>

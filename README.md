@@ -41,7 +41,7 @@ one that admits it. The API lives in
 For anybody who has to _use_ ApproveHR rather than change it — a PM, a new joiner, somebody running
 a demo — there are click-by-click walkthroughs in [`docs/walkthroughs/`](docs/walkthroughs/index.md):
 **[`performance.md`](docs/walkthroughs/performance.md)** (thirty-four numbered steps from setting the
-scoring up to publishing the marks, a relay diagram of who hands what to whom, a card per role, and a
+scoring up to publishing the scores, a relay diagram of who hands what to whom, a card per role, and a
 twenty-minute demo script) and **[`approvals.md`](docs/walkthroughs/approvals.md)** (the inbox, its
 filters, Approve, Reject, Archive and Approve routine). Every button label in them is quoted from the
 screen rather than paraphrased, so the two cannot drift apart. If a label there stops matching the
