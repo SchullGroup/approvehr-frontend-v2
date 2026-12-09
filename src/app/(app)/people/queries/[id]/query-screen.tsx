@@ -2,10 +2,27 @@
 
 import { GoHomeWhenOff } from "@/components/portal/go-home-when-off";
 import { useCallback, useState } from "react";
+import { flushSync } from "react-dom";
 import { MessageSquareText } from "lucide-react";
-import { Callout, EmptyState, LoadState, TextLink } from "@/components/ui";
+import {
+  Callout,
+  Card,
+  CardBody,
+  EmptyState,
+  LoadState,
+  NextStep,
+  Tabs,
+  TextLink,
+  type TabItem,
+} from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { isModuleOff, queriesApi, type IssueResult } from "@/lib/api/queries";
+import {
+  ONCE_SENT,
+  isModuleOff,
+  queriesApi,
+  type ApiQueryDetail,
+  type IssueResult,
+} from "@/lib/api/queries";
 import { useCan } from "@/lib/permissions";
 import {
   DEMO_QUERY_HEADING,
@@ -16,13 +33,34 @@ import { useSession } from "@/lib/store/session";
 import { CitedRecords } from "./cited-records";
 import { DocumentsAsked } from "./documents-asked";
 import { DraftEditor } from "./draft-editor";
-import { StatusCard, Timeline } from "./facts";
+import { StatusCard, Timeline, historyEvents } from "./facts";
 import { LetterDocument } from "./letter-document";
 import { LetterView } from "./letter-view";
 import { LinkedRecords } from "./linked-records";
 import { OutcomeCard } from "./outcome-card";
 import { ReplyCard } from "./reply-card";
 import { StaffActions } from "./staff-actions";
+import { StepProvider, useStepRegistry } from "./step";
+
+type TabId = "letter" | "reply" | "refs" | "history";
+type StepKind = "issue" | "reply" | "paper" | "outcome";
+
+/**
+ * What is needed of this reader now, if anything: the one next step of the page, whose button is
+ * its one primary. It is read from `can` (the server's word for what this reader may do) and
+ * never from a permission, so a step is never offered that would be refused. Deciding comes before
+ * entering a paper reply when both are open (a reply-by time that has passed on somebody with no
+ * sign-in): the paper form then keeps a quiet button of its own.
+ */
+function stepKind(detail: ApiQueryDetail, isSubject: boolean): StepKind | null {
+  const sent = detail.reply?.sent === true;
+  if (detail.status === "DRAFT")
+    return detail.can.edit && detail.can.issue ? "issue" : null;
+  if (isSubject) return detail.can.reply && !sent ? "reply" : null;
+  if (detail.can.decide && detail.outcome === null) return "outcome";
+  if (detail.can.enterPaperReply && !sent) return "paper";
+  return null;
+}
 
 /**
  * One query, for whoever the API says may read it.
@@ -61,6 +99,10 @@ export function QueryScreen({ id }: { id: string }) {
   const { employeeId, user } = useSession();
   const canDecide = useCan("DECIDE_QUERIES");
   const canSettings = useCan("MANAGE_SETTINGS");
+  const registry = useStepRegistry();
+  /* Which tab is open. Chosen once, on arrival, as the one the next step points at, and kept from
+     then on: sending a reply must not throw the reader to another tab. */
+  const [chosen, setChosen] = useState<TabId | null>(null);
 
   /* A file write answers with the file, not the query, so the page reads the query again and
      shows the server's own answer with no loading flash. */
@@ -76,6 +118,13 @@ export function QueryScreen({ id }: { id: string }) {
   const isSubject =
     detail !== null && employeeId !== null && detail.subject.id === employeeId;
   const isStaff = detail !== null && !isSubject;
+  const kind = detail ? stepKind(detail, isSubject) : null;
+  if (detail && chosen === null)
+    setChosen(
+      kind === "reply" || kind === "paper" || kind === "outcome"
+        ? "reply"
+        : "letter",
+    );
   const title = isSubject
     ? "A letter from HR"
     : (detail?.reference ?? (detail ? "Draft query" : "Letter"));
@@ -144,29 +193,180 @@ export function QueryScreen({ id }: { id: string }) {
             skeleton="page"
           >
             {detail && (
-              <div className="flex flex-col gap-4">
-                <StatusCard
+              <QueryBody
+                detail={detail}
+                isSubject={isSubject}
+                kind={kind}
+                tab={chosen ?? "letter"}
+                onTab={setChosen}
+                registry={registry}
+                publish={publish}
+                refresh={refresh}
+                reread={reread}
+                changed={changed}
+                onIssued={keepChanged}
+                holdsDecide={isStaff && canDecide}
+                issuedByMe={
+                  detail.issuedById !== null &&
+                  user !== null &&
+                  detail.issuedById === user.id
+                }
+              />
+            )}
+          </LoadState>
+        </div>
+        {detail && isStaff && detail.status !== "DRAFT" && (
+          <LetterDocument detail={detail} />
+        )}
+      </PageBody>
+    </>
+  );
+}
+
+function QueryBody({
+  detail,
+  isSubject,
+  kind,
+  tab,
+  onTab,
+  registry,
+  publish,
+  refresh,
+  reread,
+  changed,
+  onIssued,
+  holdsDecide,
+  issuedByMe,
+}: {
+  detail: ApiQueryDetail;
+  isSubject: boolean;
+  kind: StepKind | null;
+  tab: TabId;
+  onTab: (tab: TabId) => void;
+  registry: ReturnType<typeof useStepRegistry>;
+  publish: (detail: ApiQueryDetail) => void;
+  refresh: () => Promise<void>;
+  reread: () => Promise<ApiQueryDetail>;
+  changed: ReadonlySet<string>;
+  onIssued: (result: IssueResult) => void;
+  holdsDecide: boolean;
+  issuedByMe: boolean;
+}) {
+  const isStaff = !isSubject;
+  const sent = detail.reply?.sent === true;
+
+  /* A tab that would be empty is not offered. The letter is always there. */
+  const hasReplyTab =
+    detail.status !== "DRAFT" &&
+    (isStaff || sent || detail.can.reply || detail.outcome !== null);
+  const hasRefsTab =
+    detail.citations.length > 0 ||
+    detail.can.cite ||
+    detail.documentRequests.length > 0 ||
+    detail.can.askForDocument ||
+    (isStaff && (detail.leads ?? []).length > 0);
+  const hasHistoryTab = historyEvents(detail, isSubject).length > 0;
+
+  const items: TabItem[] = [
+    { id: "letter", label: "Letter" },
+    ...(hasReplyTab
+      ? [
+          {
+            id: "reply",
+            label: isSubject ? "Reply" : "Reply and outcome",
+          },
+        ]
+      : []),
+    ...(hasRefsTab ? [{ id: "refs", label: "References and documents" }] : []),
+    ...(hasHistoryTab ? [{ id: "history", label: "History" }] : []),
+  ];
+  const active = items.some((item) => item.id === tab) ? tab : "letter";
+
+  const step = nextStep(detail, kind, registry.note);
+  function press() {
+    /* The form lives in a tab: open it first, so a form that is not ready can take focus. */
+    flushSync(() => onTab(kind === "issue" ? "letter" : "reply"));
+    registry.press();
+  }
+
+  const panel = (id: TabId, children: React.ReactNode) => (
+    /* Every offered tab stays mounted and the others are hidden, so what was typed into the reply
+       or the outcome survives a look at the letter. */
+    <div key={id} hidden={active !== id}>
+      <Card>
+        <CardBody className="flex flex-col gap-6 [&>section+section]:border-t [&>section+section]:border-line [&>section+section]:pt-6">
+          {children}
+        </CardBody>
+      </Card>
+    </div>
+  );
+
+  return (
+    <StepProvider value={registry}>
+      <div className="flex flex-col gap-4">
+        {step && (
+          <NextStep
+            title={step.title}
+            detail={step.detail}
+            action={{ label: step.label, onClick: press }}
+          />
+        )}
+
+        <StatusCard
+          detail={detail}
+          isSubject={isSubject}
+          publish={publish}
+          actions={
+            isStaff ? (
+              <StaffActions detail={detail} publish={publish} />
+            ) : undefined
+          }
+        />
+
+        <Tabs
+          items={items}
+          value={active}
+          onChange={(id) => onTab(id as TabId)}
+        >
+          {panel(
+            "letter",
+            detail.can.edit ? (
+              <DraftEditor
+                key={detail.id}
+                detail={detail}
+                publish={publish}
+                refresh={refresh}
+                reread={reread}
+                onIssued={onIssued}
+              />
+            ) : (
+              <LetterView detail={detail} refresh={refresh} />
+            ),
+          )}
+          {hasReplyTab &&
+            panel(
+              "reply",
+              <>
+                <ReplyCard
                   detail={detail}
                   isSubject={isSubject}
                   publish={publish}
+                  refresh={refresh}
+                  ownsStep={kind === "paper" || kind === "reply"}
                 />
-
-                {detail.can.edit ? (
-                  <DraftEditor
-                    key={detail.id}
-                    detail={detail}
-                    publish={publish}
-                    refresh={refresh}
-                    reread={reread}
-                    onIssued={keepChanged}
-                  />
-                ) : (
-                  <LetterView detail={detail} refresh={refresh} />
-                )}
-
-                {/* Each draws nothing when it has nothing to say and no control to offer, so a
-                    letter with no references, no documents asked for and no leads reads as
-                    it did before. They sit beside the letter and above the reply. */}
+                <OutcomeCard
+                  detail={detail}
+                  holdsDecide={holdsDecide}
+                  issuedByMe={issuedByMe}
+                  publish={publish}
+                />
+              </>,
+            )}
+          {hasRefsTab &&
+            panel(
+              "refs",
+              <>
+                {/* Each draws nothing when it has nothing to say and no control to offer. */}
                 <CitedRecords
                   detail={detail}
                   refresh={refresh}
@@ -178,36 +378,59 @@ export function QueryScreen({ id }: { id: string }) {
                   refresh={refresh}
                 />
                 {isStaff && <LinkedRecords detail={detail} />}
-
-                <ReplyCard
-                  detail={detail}
-                  isSubject={isSubject}
-                  publish={publish}
-                  refresh={refresh}
-                />
-
-                <OutcomeCard
-                  detail={detail}
-                  holdsDecide={isStaff && canDecide}
-                  issuedByMe={
-                    detail.issuedById !== null &&
-                    user !== null &&
-                    detail.issuedById === user.id
-                  }
-                  publish={publish}
-                />
-
-                {isStaff && <StaffActions detail={detail} publish={publish} />}
-
-                <Timeline detail={detail} isSubject={isSubject} />
-              </div>
+              </>,
             )}
-          </LoadState>
-        </div>
-        {detail && isStaff && detail.status !== "DRAFT" && (
-          <LetterDocument detail={detail} />
-        )}
-      </PageBody>
-    </>
+          {hasHistoryTab &&
+            panel(
+              "history",
+              <Timeline detail={detail} isSubject={isSubject} />,
+            )}
+        </Tabs>
+      </div>
+    </StepProvider>
   );
+}
+
+/**
+ * The words of the next step: what is needed, one quiet line beside the button, and the button.
+ * "Once sent, a reply cannot be changed" is said here, beside the one button that sends it, and
+ * nowhere else on the page.
+ */
+function nextStep(
+  detail: ApiQueryDetail,
+  kind: StepKind | null,
+  note: string | null,
+): { title: string; detail: string; label: string } | null {
+  switch (kind) {
+    case "issue":
+      return {
+        title: "Issue the query when the letter is ready",
+        detail: note ?? "Nothing is sent until you issue it.",
+        label: "Issue the query",
+      };
+    case "reply":
+      return {
+        title: "Your reply is needed",
+        detail: ONCE_SENT,
+        label: "Send your reply",
+      };
+    case "paper":
+      return {
+        title: "This person cannot reply here: enter their reply from paper",
+        detail:
+          "Once entered, the reply cannot be changed. The record says it came from paper and who entered it.",
+        label: "Enter the reply",
+      };
+    case "outcome":
+      return {
+        title:
+          detail.reply?.sent === true
+            ? "They have replied: record the outcome"
+            : "The reply-by time has passed: record the outcome",
+        detail: "Recording the outcome closes the query.",
+        label: "Record the outcome",
+      };
+    default:
+      return null;
+  }
 }
