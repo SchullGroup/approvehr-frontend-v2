@@ -120,7 +120,7 @@ More screens exist that have no door, because you reach them from something spec
 | `/performance/periods/{id}/questions`           | **Add questions**, one group at a time (step 4b)                                    | Straight after a period is made, and the **Add questions** link on a period that has not started           |
 | `/performance/periods/{id}/people/{employeeId}` | One person's appraisal in one period (step 32b)                                     | A person's row on the period page or in the report                                                         |
 | `/performance/periods/{id}/report`              | The period's results (step 32)                                                      | **Report**, in the **More for this period** menu of a period                                               |
-| `/performance/results`                          | How the whole company came out in one period, on one page (step 32e)                | **Results**, in the sidebar under Performance, for anybody who holds **Edit people**                       |
+| `/performance/results`                          | How the whole company came out in one period, on one page (step 32e)                | **Results**, in the sidebar or on a period's page, for **Edit people**                                     |
 | `/performance/periods/{id}/nine-box`            | **Talent map**, the nine-box (step 27)                                              | The same menu                                                                                              |
 | `/performance/periods/{id}/fairness`            | The fairness check for one period (step 25)                                         | The same menu, or an icon beside it while any score is flagged                                             |
 | `/performance/kpis/new`                         | The New objective wizard (Phase C)                                                  | **New objective** on Objectives                                                                            |
@@ -510,7 +510,7 @@ A period has one page. A draft's is where you get it ready: a short list of what
 The walk:
 
 1. The title is the period's name. A pencil beside it, **Rename this period**, is there until the period is published. Under the title: the dates ("1 Oct – 31 Dec 2026"), **Due** and the date, and "2 departments" where the period is scoped.
-2. The buttons: **Advanced settings** (step 4d), the **Get ready** ring, **Start period** (step 16), and a menu, **More for this period**. The menu holds **Who appraises whom** (step 8b), **End early** (while the period is at self-review or manager review, step 31b), **Archive period** (a draft or a published period, step 31c), **Delete period** (a draft only) and, once the period has started, **Talent map**, **Report** and **Fairness check** (the last only for somebody who may see it).
+2. The buttons: **Advanced settings** (step 4d), **Results** (step 32e, once the period has started), the **Get ready** ring, **Start period** (step 16), and a menu, **More for this period**. The menu holds **Who appraises whom** (step 8b), **End early** (while the period is at self-review or manager review, step 31b), **Archive period** (a draft or a published period, step 31c), **Delete period** (a draft only) and, once the period has started, **Talent map**, **Report** and **Fairness check** (the last only for somebody who may see it).
 3. Press the ring, which reads like "2 of 4". A window titled **Get ready** lists four rows, the next one highlighted, each with what it is set to and a button:
 
 | Row                          | Counts as done when                                                                                                                                                              | Button                                                                       |
@@ -2156,7 +2156,7 @@ Read this table to see how many reviews each appraiser has sent, what they gave,
 | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Where**      | `/performance/results`                                                                                                    |
 | **Who**        | HR / Owner (Edit people). Anybody else sees _"This page covers the whole company"_ and a button **Your own rating**       |
-| **Click**      | **Results**, in the sidebar under Performance                                                                             |
+| **Click**      | **Results**, in the sidebar under Performance, or **Results** in the header of a period (below)                           |
 | **You'll see** | **Results**, a picker for the period, **Full report**, three figures, then **By part of the score** and **By department** |
 
 1. It opens on the latest period whose results have been shared, or on the newest running one when none has. The picker beside the title offers every period that has started and is not archived, and a link ending `?period=` opens on the one it names. A company with nothing started reads _"No results yet"_.
@@ -2166,6 +2166,7 @@ Read this table to see how many reviews each appraiser has sent, what they gave,
 5. **By department** is a bar for each department, A to Z, with how many of its people have a score, for example _Finance (2 of 3)_. Nobody is ranked above another. A department where nobody has a score reads _Nothing recorded_. People with no department are listed last as _No department_.
 6. **Each part of the score, by department** is closed until opened. It is a table of every part against every department, with an **Overall** column. A cell where nothing counted is a dash.
 7. **Full report** goes to the period's own report (step 32), which has the same figures in more detail, and the names.
+8. From a period: open it from **Open** or **History** on the Performance page, then press **Results** in its header. The page opens on that period, with it already chosen in the picker. The button is there once the period has started, for anybody who holds **Edit people**, and it is not there for a draft, which has no scores, or for a period that has been archived. Those two are left out of the picker, so a link to them would open on a different period under this one's name. A period that has been archived keeps its report, in **More for this period**.
 
 > 💡 Every average is of scores the server already worked out, over the people who have one. Nothing here scores anybody, and a person with no score is counted as having none and left out of every average. Where some department's weights differ from the company's, one plain sentence in the server's words says the averages are less comparable across those departments.
 

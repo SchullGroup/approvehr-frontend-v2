@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ApiCycle } from "@/lib/api/performance";
 import {
   chooseResultsPeriod,
+  resultsHrefFor,
   resultsPeriods,
 } from "@/lib/performance/results-period";
 
@@ -50,5 +51,46 @@ describe("which period it opens on", () => {
   it("has nothing to open on when there is no period", () => {
     expect(chooseResultsPeriod([], null)).toBeNull();
     expect(chooseResultsPeriod([], "anything")).toBeNull();
+  });
+});
+
+describe("the way to the Results page for one period", () => {
+  it("names the period, so the page opens on it", () => {
+    expect(resultsHrefFor(cycle("p-1", "SELF"), false)).toBe(
+      "/performance/results?period=p-1",
+    );
+    expect(resultsHrefFor(cycle("p-2", "PUBLISHED"), false)).toBe(
+      "/performance/results?period=p-2",
+    );
+  });
+
+  it("is none for a draft, which has no scores, so the page would open on another period", () => {
+    expect(resultsHrefFor(cycle("d", "DRAFT"), false)).toBeNull();
+  });
+
+  it("is none for a period that has been put away: the page's list leaves it out and would open on another", () => {
+    expect(resultsHrefFor(cycle("a", "PUBLISHED"), true)).toBeNull();
+  });
+
+  it("agrees with which periods the page offers, for every stage", () => {
+    const stages = [
+      "DRAFT",
+      "SELF",
+      "MANAGER",
+      "CALIBRATION",
+      "PUBLISHED",
+    ] as const;
+    for (const stage of stages) {
+      const one = cycle("x", stage);
+      expect(resultsHrefFor(one, false) !== null).toBe(
+        resultsPeriods([one]).length === 1,
+      );
+    }
+  });
+
+  it("encodes the id, so an odd one cannot add a parameter", () => {
+    expect(resultsHrefFor(cycle("a&b=c", "SELF"), false)).toBe(
+      "/performance/results?period=a%26b%3Dc",
+    );
   });
 });

@@ -13,7 +13,28 @@ import type { ApiCycle } from "@/lib/api/performance";
  * (`?period=`) opens on it.
  */
 export function resultsPeriods(cycles: readonly ApiCycle[]): ApiCycle[] {
-  return cycles.filter((cycle) => cycle.stage !== "DRAFT");
+  return cycles.filter(hasResults);
+}
+
+/** A draft has no scores, so the page has nothing to show for it. Every other stage has something. */
+function hasResults(cycle: Pick<ApiCycle, "stage">): boolean {
+  return cycle.stage !== "DRAFT";
+}
+
+/**
+ * The way to the Results page for one period, or null where it would not open on that period.
+ *
+ * The page opens on a period named by `?period=` only if it is one of `resultsPeriods`, and otherwise
+ * quietly opens on another, so a link to a draft, or to a period that has been put away (the list the
+ * page reads leaves those out), would show somebody another period's figures under this period's name.
+ * Where the page cannot open on the period there is no link, rather than a link that goes somewhere else.
+ */
+export function resultsHrefFor(
+  cycle: Pick<ApiCycle, "id" | "stage">,
+  archived: boolean,
+): string | null {
+  if (archived || !hasResults(cycle)) return null;
+  return `/performance/results?period=${encodeURIComponent(cycle.id)}`;
 }
 
 /** The id to show: the one asked for if it is on offer, else the default above, or null for none. */
