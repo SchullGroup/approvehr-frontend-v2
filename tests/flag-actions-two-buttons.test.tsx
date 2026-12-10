@@ -47,9 +47,7 @@ const draw = () =>
 describe("deciding a flagged score", () => {
   it("has two buttons, no heading and no sentence about publishing", () => {
     draw();
-    expect(
-      screen.getByRole("button", { name: "Approve" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Change the score" }),
     ).toBeInTheDocument();
