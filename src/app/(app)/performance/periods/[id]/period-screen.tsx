@@ -798,9 +798,15 @@ export function PeriodScreen({
             {/* This period's results, one press from here: the company's average, each part and each
                 department. Only where the page will really open on this period, so not for a draft and
                 not for one that has been put away (see `resultsHrefFor`). The full report stays in the
-                menu. */}
-            {canSeeCompany && resultsHref !== null && (
-              <ButtonLink href={resultsHref} size="sm" variant="secondary">
+                menu. The sidebar has a link named Results too, which opens on whichever period the page
+                chooses, so this one says which period it is for, starting with the words shown. */}
+            {canSeeCompany && period && resultsHref !== null && (
+              <ButtonLink
+                href={resultsHref}
+                size="sm"
+                variant="secondary"
+                aria-label={`Results for ${period.name}`}
+              >
                 <ChartColumn aria-hidden="true" className="size-3.5" />
                 Results
               </ButtonLink>

@@ -560,7 +560,9 @@ describe("a period that is not archived says nothing of it", () => {
  * another period's figures under this period's name.
  */
 describe("the link to this period's results", () => {
-  const resultsLink = () => screen.queryByRole("link", { name: "Results" });
+  /* The sidebar has a link named Results as well, so this one is named for its period. */
+  const resultsLink = () =>
+    screen.queryByRole("link", { name: "Results for H2 2026 Appraisal" });
 
   it("is a button in the header of a running period, naming the period", () => {
     mount();
@@ -596,6 +598,12 @@ describe("the link to this period's results", () => {
     permissions = { EDIT_RECORDS: true };
     mount();
     expect(resultsLink()).toBeInTheDocument();
+  });
+
+  it("says which period it is for, and starts with the words it shows", () => {
+    mount();
+    expect(resultsLink()).toHaveAccessibleName(/^Results/);
+    expect(resultsLink()).toHaveTextContent(/^Results$/);
   });
 
   it("is still offered on a server that has no archive", () => {
