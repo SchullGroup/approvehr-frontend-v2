@@ -33,7 +33,7 @@ export function OfferCard({
       <div className="flex flex-col gap-3">
         <div>
           <p className="text-meta text-muted">You receive</p>
-          <Money amount={nairaOf(offer.netPayoutKobo)} size="xl" decimals />
+          <Money amount={nairaOf(offer.netPayoutKobo)} size="xl" />
         </div>
         {first ? (
           <p className="text-body-sm text-ink">
