@@ -182,7 +182,6 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <MyLetters alongside />
       {subjectId && (
         <p className="text-body-sm text-body">
           Showing the queries about one person.{" "}
