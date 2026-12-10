@@ -33,7 +33,8 @@ export function PartnersView({
         <PartnerCard
           key={lender.lenderId}
           lender={lender}
-          canApply={canApply}
+          /* With one partner the next step is the only door in. */
+          canApply={canApply && lenders.length > 1}
           onApply={onApply}
         />
       ))}
