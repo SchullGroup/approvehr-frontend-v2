@@ -37,7 +37,7 @@ describe("the project key chip", () => {
   it("draws the key in that colour", () => {
     render(<ProjectKeyChip project={{ key: "OFC", color: "#B0780A" }} />);
     const chip = screen.getByText("OFC");
-    expect(chip.style.color).toBe("rgb(26, 24, 21)");
+    expect(chip.style.color).toBe("rgb(255, 255, 255)");
     expect(chip.style.backgroundColor).toBe("rgb(176, 120, 10)");
   });
 });
