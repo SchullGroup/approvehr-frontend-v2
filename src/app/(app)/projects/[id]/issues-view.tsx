@@ -1,12 +1,13 @@
 "use client";
 
 import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import {
   Button,
   Checkbox,
   EmptyState,
+  RowActions,
   SortableTH,
   TBody,
   TD,
@@ -47,9 +48,7 @@ import {
   CYCLE,
   EFFORT,
   EMPTY,
-  INITIATIVE,
   NEW_TASK,
-  PROBLEM,
   STAGE,
   TAB_LABEL,
   TASK,
@@ -59,6 +58,22 @@ import {
 import { PRIORITY_LABEL } from "@/lib/projects/types";
 import { effectiveStatus, isDone } from "@/lib/projects/workflow";
 import { formatDateShort } from "@/lib/time";
+
+/** Which of the three optional columns are on. Off by default; remembered on this device. */
+const COLUMNS_KEY = "ahr.projects.list-columns";
+type Extra = "points" | "sprint" | "updated";
+const EXTRAS: readonly Extra[] = ["points", "sprint", "updated"];
+
+function readExtras(raw: string | null): Extra[] {
+  try {
+    const parsed: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(parsed)
+      ? EXTRAS.filter((extra) => parsed.includes(extra))
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * All issues: every issue of the project in one sortable table, epics and
@@ -83,8 +98,43 @@ export function IssuesView() {
   /* A simple board has no effort and no cycles (U104), so neither column, unless
      a task already carries one: a value somebody set is not hidden. */
   const simple = isSimpleBoard(project.type);
-  const effortColumn = !simple || issues.some((i) => i.points !== null);
-  const cycleColumn = !simple || issues.some((i) => i.sprintId !== null);
+  const effortAvailable = !simple || issues.some((i) => i.points !== null);
+  const cycleAvailable = !simple || issues.some((i) => i.sprintId !== null);
+  /* Six columns by default; Effort, Cycle and Updated are one menu away. */
+  const [extras, setExtras] = useState<Extra[]>([]);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read after mount to match the server render
+      setExtras(readExtras(localStorage.getItem(COLUMNS_KEY)));
+    } catch {
+      /* storage unavailable: the six */
+    }
+  }, []);
+  const toggleExtra = (extra: Extra) => {
+    const next = extras.includes(extra)
+      ? extras.filter((e) => e !== extra)
+      : [...extras, extra];
+    setExtras(next);
+    try {
+      localStorage.setItem(COLUMNS_KEY, JSON.stringify(next));
+    } catch {
+      /* not remembered */
+    }
+  };
+  const effortColumn = effortAvailable && extras.includes("points");
+  const cycleColumn = cycleAvailable && extras.includes("sprint");
+  const updatedColumn = extras.includes("updated");
+  const columnItems = (
+    [
+      ["points", EFFORT.One, effortAvailable],
+      ["sprint", CYCLE.One, cycleAvailable],
+      ["updated", "Updated", true],
+    ] as const
+  ).map(([extra, name, available]) => ({
+    label: `${extras.includes(extra) ? "Hide" : "Show"} ${name.toLowerCase()}`,
+    available,
+    onSelect: () => toggleExtra(extra),
+  }));
   const mayLink = useMayLinkIssue();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [linking, setLinking] = useState(false);
@@ -170,7 +220,7 @@ export function IssuesView() {
     return (
       <EmptyState
         title={EMPTY.noTasks}
-        description={`${TASK.Many} are the work in a project: plain ${TASK.many}, ${PROBLEM.many} and ${INITIATIVE.many}. Create the first one and it shows up here and on the board.`}
+        description="Create the first one and it shows here and on the board."
         {...(canWork
           ? {
               action: (
@@ -187,17 +237,24 @@ export function IssuesView() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-h4 text-ink focus:outline-none"
-        >
-          {TAB_LABEL.issues}
-        </h2>
-        <p className="tabular mt-1 text-body-sm text-muted">
-          {rows.length} of {countNoun(issues.length, "task")}
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-h4 text-ink focus:outline-none"
+          >
+            {TAB_LABEL.issues}
+          </h2>
+          <p className="tabular mt-1 text-body-sm text-muted">
+            {rows.length} of {countNoun(issues.length, "task")}
+          </p>
+        </div>
+        <RowActions
+          label="Columns in this list"
+          triggerText="Columns"
+          items={columnItems}
+        />
       </div>
 
       <IssueFilterBar />
@@ -246,15 +303,15 @@ export function IssuesView() {
           <TH className="w-10">
             <span className="sr-only">Type</span>
           </TH>
-          {th("key", "Key")}
-          {th("title", "Summary")}
+          {th("key", "Task number")}
+          {th("title", "Title")}
           {th("status", STAGE.One)}
           {th("assignee", "Assignee")}
           {th("priority", "Priority")}
           {effortColumn && th("points", EFFORT.One, "right")}
           {cycleColumn && th("sprint", CYCLE.One)}
           {th("due", "Due")}
-          {th("updated", "Updated")}
+          {updatedColumn && th("updated", "Updated")}
         </THead>
         <TBody>
           {rows.map((issue) => {
@@ -344,9 +401,11 @@ export function IssuesView() {
                 >
                   {issue.dueDate ? dueLabel(issue, today, "card") : ""}
                 </TD>
-                <TD className="tabular whitespace-nowrap text-muted">
-                  {formatDateShort(issue.updatedAt, timeZone)}
-                </TD>
+                {updatedColumn && (
+                  <TD className="tabular whitespace-nowrap text-muted">
+                    {formatDateShort(issue.updatedAt, timeZone)}
+                  </TD>
+                )}
               </TR>
             );
           })}
@@ -354,9 +413,10 @@ export function IssuesView() {
             <TR>
               <TD
                 colSpan={
-                  (selectable ? 11 : 10) -
-                  (effortColumn ? 0 : 1) -
-                  (cycleColumn ? 0 : 1)
+                  (selectable ? 8 : 7) +
+                  (effortColumn ? 1 : 0) +
+                  (cycleColumn ? 1 : 0) +
+                  (updatedColumn ? 1 : 0)
                 }
                 className="py-8 text-center text-muted"
               >

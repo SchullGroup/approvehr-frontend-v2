@@ -40,13 +40,13 @@ const TYPE_ICON: Record<IssueType, typeof Zap> = {
   SUBTASK: ListTree,
 };
 
-/* A tinted tile with a coloured glyph rather than a white glyph on a solid fill:
-   it holds up in dark mode, where the category colours lighten and white on
-   them would not. */
+/* A quiet tile with a muted glyph: the type is told by its shape and its
+   label, not by a hue. Only a problem keeps ochre, because it is the one type
+   somebody should notice. */
 const TYPE_TONE: Record<IssueType, string> = {
-  EPIC: "bg-cat-4/15 text-cat-4",
-  STORY: "bg-info-soft text-info-text",
-  TASK: "bg-info-soft text-info-text",
+  EPIC: "bg-sunken text-muted",
+  STORY: "bg-sunken text-muted",
+  TASK: "bg-sunken text-muted",
   BUG: "bg-warning-soft text-warning-text",
   SUBTASK: "bg-sunken text-muted",
 };
@@ -202,11 +202,11 @@ export function EpicChip({
     <span
       title={title}
       className={cn(
-        "inline-flex max-w-[11rem] items-center gap-1 rounded-sm bg-cat-4/12 px-1.5 py-0.5 text-meta font-medium text-ink",
+        "inline-flex max-w-[11rem] items-center gap-1 rounded-sm bg-sunken px-1.5 py-0.5 text-meta font-medium text-ink",
         className,
       )}
     >
-      <Zap aria-hidden="true" className="size-3 shrink-0 text-cat-4" />
+      <Zap aria-hidden="true" className="size-3 shrink-0 text-muted" />
       <span className="truncate">{title}</span>
     </span>
   );

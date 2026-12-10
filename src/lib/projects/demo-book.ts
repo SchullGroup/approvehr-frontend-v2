@@ -531,7 +531,7 @@ export function createSprintInBook(
 ): { book: DemoBook; sprint: Sprint } {
   const d = data(book, projectId);
   if (d.project.type === "KANBAN") {
-    throw new ProjectRuleError(`Kanban projects do not use ${CYCLE.many}.`);
+    throw new ProjectRuleError(`A simple board does not use ${CYCLE.many}.`);
   }
   const sprint: Sprint = {
     id: ctx.makeId(),

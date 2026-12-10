@@ -271,7 +271,10 @@ describe("the header", () => {
     view = ready(data);
     render(<ProjectScreen id="pj-chk" />);
     expect(screen.queryByText("Board with cycles")).not.toBeInTheDocument();
-    expect(screen.queryByText("Simple board")).not.toBeInTheDocument();
+    /* The board's own heading says it; the header carries no badge for it. */
+    expect(
+      screen.queryAllByText("Simple board").every((el) => el.tagName === "H2"),
+    ).toBe(true);
   });
 
   it("starts New task in the running cycle, so it lands on the board", async () => {
@@ -298,82 +301,27 @@ describe("the header", () => {
   });
 });
 
-describe("the note on a project moved to a simple board", () => {
-  const switched = (daysAgo: number) => {
+describe("a project moved to a simple board", () => {
+  /* The boxed "now uses a simple board" note is no longer drawn: a note with
+     a close button and a stored dismissal is more than the header earns. */
+  it("shows no note about the switch", async () => {
     const data = sampleData();
     data.project = {
       ...data.project,
       type: "KANBAN",
-      boardSwitchedAt: new Date(
-        Date.now() - daysAgo * 24 * 60 * 60 * 1000,
-      ).toISOString(),
+      boardSwitchedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     };
-    return ready(data);
-  };
-  const NOTE =
-    "This project now uses a simple board. You can switch back in Settings.";
-
-  beforeEach(() => localStorage.clear());
-
-  it("says so for 30 days, until it is closed, and remembers the close", async () => {
-    view = switched(3);
-    const first = render(<ProjectScreen id="pj-chk" />);
-    expect(await screen.findByText(NOTE)).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Dismiss this note" }),
-    );
-    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    view = ready(data);
+    render(<ProjectScreen id="pj-chk" />);
+    await act(async () => {});
     expect(
-      localStorage.getItem(
-        `projects.boardSwitchedNote.${view.data!.project.id}`,
+      screen.queryByText(
+        "This project now uses a simple board. You can switch back in Settings.",
       ),
-    ).not.toBeNull();
-    first.unmount();
-    render(<ProjectScreen id="pj-chk" />);
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { level: 1, name: "Checkout Revamp" }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
-  });
-
-  it("says nothing once 30 days have passed", async () => {
-    view = switched(31);
-    render(<ProjectScreen id="pj-chk" />);
-    await act(async () => {});
-    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
-  });
-
-  it("says nothing on a project that was never switched", async () => {
-    render(<ProjectScreen id="pj-chk" />);
-    await act(async () => {});
-    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
-  });
-
-  it("still shows, and closes for now, when storage cannot be used", async () => {
-    view = switched(1);
-    const get = vi
-      .spyOn(Storage.prototype, "getItem")
-      .mockImplementation(() => {
-        throw new Error("blocked");
-      });
-    const set = vi
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw new Error("blocked");
-      });
-    try {
-      render(<ProjectScreen id="pj-chk" />);
-      expect(await screen.findByText(NOTE)).toBeInTheDocument();
-      await userEvent.click(
-        screen.getByRole("button", { name: "Dismiss this note" }),
-      );
-      expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
-    } finally {
-      get.mockRestore();
-      set.mockRestore();
-    }
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Dismiss this note" }),
+    ).not.toBeInTheDocument();
   });
 });
 

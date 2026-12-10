@@ -52,7 +52,7 @@ import type { ProjectStatus, StatusCategory } from "@/lib/projects/types";
 const CATEGORY_RULE: Record<StatusCategory, string> = {
   TODO: "border-t-line-strong",
   IN_PROGRESS: "border-t-accent",
-  DONE: "border-t-success-strong",
+  DONE: "border-t-accent-text",
 };
 
 type Columns = { statuses: ProjectStatus[]; readOnly: boolean };
