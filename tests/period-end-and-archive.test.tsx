@@ -552,3 +552,65 @@ describe("a period that is not archived says nothing of it", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+/**
+ * The way from a period to its results. A link to the Results page is offered only where that page
+ * opens on this period: it quietly opens on another one for a draft, which has no scores, and for a
+ * period that has been put away, which its list leaves out. A link that goes somewhere else would show
+ * another period's figures under this period's name.
+ */
+describe("the link to this period's results", () => {
+  const resultsLink = () => screen.queryByRole("link", { name: "Results" });
+
+  it("is a button in the header of a running period, naming the period", () => {
+    mount();
+    expect(resultsLink()).toHaveAttribute(
+      "href",
+      "/performance/results?period=cycle-1",
+    );
+  });
+
+  it("is there for a period whose results were shared", () => {
+    stage = "PUBLISHED";
+    mount();
+    expect(resultsLink()).toHaveAttribute(
+      "href",
+      "/performance/results?period=cycle-1",
+    );
+  });
+
+  it("is left out of a draft, which has no scores", () => {
+    stage = "DRAFT";
+    mount();
+    expect(resultsLink()).toBeNull();
+  });
+
+  it("is left out of a period that has been put away", () => {
+    stage = "PUBLISHED";
+    archivedAt = "2026-12-07T10:00:00.000Z";
+    mount();
+    expect(resultsLink()).toBeNull();
+  });
+
+  it("does not need the permission to manage settings: it reads the company's figures, it changes nothing", () => {
+    permissions = { EDIT_RECORDS: true };
+    mount();
+    expect(resultsLink()).toBeInTheDocument();
+  });
+
+  it("is still offered on a server that has no archive", () => {
+    archivedAt = undefined;
+    mount();
+    expect(resultsLink()).toBeInTheDocument();
+  });
+
+  it("leaves the full report in the menu, as it was", async () => {
+    const user = userEvent.setup();
+    mount();
+    await openMenu(user);
+    expect(item("Report")).toHaveAttribute(
+      "href",
+      "/performance/periods/cycle-1/report",
+    );
+  });
+});
