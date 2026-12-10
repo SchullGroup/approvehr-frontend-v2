@@ -76,6 +76,8 @@ export type ApiOffer = {
   /** A fraction: 0.5964 is 59.64%. */
   apr: number;
   schedule: ApiOfferSlot[];
+  /** The last moment she can accept it. */
+  expiresAt?: string;
 };
 
 export type ApiApplicationStatus =
@@ -104,6 +106,9 @@ export type ApiApplication = {
     limitKobo: number;
     monthsOnPayroll: number;
   } | null;
+  /** When the lender's offer ends, or ended. Null before there is one. */
+  offerExpiresAt?: string | null;
+  /** Offers she can still accept: a lapsed or accepted one is not in here. */
   offers: ApiOffer[];
 };
 
@@ -140,6 +145,10 @@ export type ApiLoan = {
   paidKobo: number;
   paidOutAt: string | null;
   closedAt: string | null;
+  /** The day she accepted the offer. */
+  acceptedAt?: string | null;
+  /** The words she agreed to. Null when they cannot be shown exactly as they were. */
+  consentText?: string | null;
   instalments: ApiInstalment[];
 };
 

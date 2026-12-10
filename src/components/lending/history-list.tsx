@@ -115,6 +115,11 @@ function Details({ entry }: { entry: Entry }) {
         <p className="text-body-sm text-ink">
           {stateWord(application, loan)}
           {loan?.closedAt ? `, ${dateText(loan.closedAt)}` : ""}
+          {!loan &&
+          application.status === "EXPIRED" &&
+          application.offerExpiresAt
+            ? `, ${dateText(application.offerExpiresAt)}`
+            : ""}
         </p>
         {!loan ? (
           <p className="mt-1 text-body-sm text-muted">
@@ -141,6 +146,12 @@ function Details({ entry }: { entry: Entry }) {
       {loan ? (
         <DrawerSection title="Terms">
           <LoanFacts loan={loan} application={null} />
+        </DrawerSection>
+      ) : null}
+
+      {loan?.consentText ? (
+        <DrawerSection title="What you agreed to">
+          <p className="text-body-sm text-body">{loan.consentText}</p>
         </DrawerSection>
       ) : null}
 

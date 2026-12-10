@@ -19,7 +19,7 @@ import {
   InstalmentTimeline,
   RepaymentView,
 } from "@/components/lending/repayment-view";
-import { lendingApi, type ApiMyLending } from "@/lib/api/lending";
+import { lendingApi, type ApiLoan, type ApiMyLending } from "@/lib/api/lending";
 import {
   applyableLenders,
   borrowStage,
@@ -257,6 +257,9 @@ function nextStep(
     case "offer":
       return {
         title: `${stage.application.lender} has made you an offer`,
+        ...(stage.offer.expiresAt
+          ? { detail: `Open until ${dateText(stage.offer.expiresAt)}` }
+          : {}),
         action: { label: "Accept this loan", onClick: on.accept },
       };
     case "payout":
@@ -278,9 +281,15 @@ function nextStep(
     case "closed": {
       const lender = stage.application?.lender ?? stage.loan?.lender ?? "";
       const reason = stage.application?.declineReason ?? null;
+      const ended =
+        stage.application?.status === "EXPIRED" &&
+        stage.application.offerExpiresAt
+          ? `Ended ${dateText(stage.application.offerExpiresAt)}`
+          : null;
+      const detail = reason ?? ended;
       return {
         title: `${lender}: ${stateWord(stage.application, stage.loan)}`,
-        ...(reason ? { detail: reason } : {}),
+        ...(detail ? { detail } : {}),
         ...(stage.canApply
           ? { action: { label: "Apply again", onClick: on.apply } }
           : {}),
@@ -352,7 +361,7 @@ function StageBody({
     case "payout":
       return (
         <div className="flex flex-col gap-5">
-          {agreedText ? <Accepted text={agreedText} /> : null}
+          <Accepted loan={stage.loan} justNow={agreedText} />
           <InstalmentTimeline loan={stage.loan} />
         </div>
       );
@@ -360,7 +369,7 @@ function StageBody({
     case "arrears":
       return (
         <div className="flex flex-col gap-5">
-          {agreedText ? <Accepted text={agreedText} /> : null}
+          <Accepted loan={stage.loan} justNow={agreedText} />
           <RepaymentView
             loan={stage.loan}
             application={applicationOf(stage.loan.applicationId)}
@@ -370,10 +379,30 @@ function StageBody({
   }
 }
 
-/** The API's own consent text, kept in view after accepting. */
-function Accepted({ text }: { text: string }) {
+/**
+ * The words she agreed to, from the API. Open straight after accepting, so she reads what she
+ * just agreed to; after that they are on the loan itself and sit behind a click.
+ */
+function Accepted({
+  loan,
+  justNow,
+}: {
+  loan: ApiLoan;
+  justNow: string | null;
+}) {
+  const text = justNow ?? loan.consentText ?? null;
+  if (!text) return null;
   return (
-    <Disclosure title="Loan accepted" level={3} dense defaultOpen>
+    <Disclosure
+      title={
+        loan.acceptedAt
+          ? `Loan accepted ${dateText(loan.acceptedAt)}`
+          : "Loan accepted"
+      }
+      level={3}
+      dense
+      defaultOpen={justNow !== null}
+    >
       <p className="text-body-sm text-body">{text}</p>
     </Disclosure>
   );

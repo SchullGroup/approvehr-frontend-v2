@@ -96,14 +96,17 @@ export function LoanFacts({
     { term: "Borrowed", value: nairaText(loan.principalKobo) },
     { term: "You received", value: nairaText(loan.netPayoutKobo) },
     { term: "You repay in total", value: nairaText(loan.totalRepayableKobo) },
-    ...(loan.paidOutAt
-      ? [{ term: "Paid out", value: dateText(loan.paidOutAt) }]
-      : []),
     ...(application
       ? [
           { term: "Applied", value: dateText(application.appliedAt) },
           { term: "Repaid over", value: monthsText(application.termMonths) },
         ]
+      : []),
+    ...(loan.acceptedAt
+      ? [{ term: "Accepted", value: dateText(loan.acceptedAt) }]
+      : []),
+    ...(loan.paidOutAt
+      ? [{ term: "Paid out", value: dateText(loan.paidOutAt) }]
       : []),
     ...(salary
       ? [

@@ -256,6 +256,111 @@ describe("Borrow stages", () => {
   });
 });
 
+describe("What the API now keeps", () => {
+  it("offer: says when it ends", async () => {
+    await show(
+      my({
+        applications: [
+          application({
+            status: "OFFERED",
+            offers: [offer({ expiresAt: "2026-12-17T12:00:00Z" })],
+          }),
+        ],
+      }),
+    );
+    expect(
+      await screen.findByText("Open until 17 Dec 2026"),
+    ).toBeInTheDocument();
+  });
+
+  it("offer: says nothing about an end date the API did not give", async () => {
+    await show(
+      my({
+        applications: [application({ status: "OFFERED", offers: [offer()] })],
+      }),
+    );
+    expect(await screen.findByText("You receive")).toBeInTheDocument();
+    expect(screen.queryByText(/Open until/)).toBeNull();
+  });
+
+  it("repaying after a reload: the accepted date and her words are on the loan, behind a click", async () => {
+    await show(
+      my({
+        applications: [application({ status: "ACCEPTED" })],
+        loans: [
+          loan({
+            acceptedAt: "2026-11-03T12:00:00Z",
+            consentText: "I agree to borrow ₦100,000 from Acme Credit.",
+          }),
+        ],
+      }),
+    );
+    const toggle = await screen.findByRole("button", {
+      name: "Loan accepted 3 Nov 2026",
+    });
+    expect(
+      screen.queryByText("I agree to borrow ₦100,000 from Acme Credit."),
+    ).toBeNull();
+    await userEvent.click(toggle);
+    expect(
+      screen.getByText("I agree to borrow ₦100,000 from Acme Credit."),
+    ).toBeInTheDocument();
+  });
+
+  it("a loan with no words to show gets no Loan accepted block", async () => {
+    await show(
+      my({
+        applications: [application({ status: "ACCEPTED" })],
+        loans: [
+          loan({ acceptedAt: "2026-11-03T12:00:00Z", consentText: null }),
+        ],
+      }),
+    );
+    expect(await screen.findByText(/of ₦113,500 repaid/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Loan accepted/ })).toBeNull();
+  });
+
+  it("closed: an expired offer says when it ended", async () => {
+    await show(
+      my({
+        applications: [
+          application({
+            status: "EXPIRED",
+            offerExpiresAt: "2026-11-08T12:00:00Z",
+          }),
+        ],
+      }),
+    );
+    expect(
+      await screen.findByText("Acme Credit: Offer expired"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ended 8 Nov 2026")).toBeInTheDocument();
+  });
+
+  it("Loan details holds the accepted date and what she agreed to", async () => {
+    await show(
+      my({
+        applications: [application({ status: "ACCEPTED" })],
+        loans: [
+          loan({
+            status: "SETTLED",
+            acceptedAt: "2026-11-03T12:00:00Z",
+            consentText: "I agree to borrow ₦100,000 from Acme Credit.",
+          }),
+        ],
+      }),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "History" }));
+    await userEvent.click(screen.getByRole("button", { name: /Acme Credit/ }));
+    const drawer = await screen.findByRole("dialog", { name: "Loan details" });
+    expect(within(drawer).getByText("What you agreed to")).toBeInTheDocument();
+    expect(
+      within(drawer).getByText("I agree to borrow ₦100,000 from Acme Credit."),
+    ).toBeInTheDocument();
+    expect(within(drawer).getByText("3 Nov 2026")).toBeInTheDocument();
+  });
+});
+
 describe("Apply", () => {
   it("two steps, word-for-word consent, BVN first, fresh idempotency key", async () => {
     apply.mockResolvedValue(application());
