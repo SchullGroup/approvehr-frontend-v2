@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   Badge,
   Button,
@@ -14,6 +14,7 @@ import {
   Input,
   LoadState,
   Money,
+  Tabs,
   useToast,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
@@ -25,6 +26,7 @@ import {
   lendingApi,
   nairaOf,
   type ApiApplication,
+  type ApiInstalment,
   type ApiLenderOption,
   type ApiLoan,
   type ApiMyLending,
@@ -56,6 +58,7 @@ export function BorrowScreen() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [acceptedText, setAcceptedText] = useState<string | null>(null);
+  const [view, setView] = useState<"borrow" | "history">("borrow");
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -112,26 +115,46 @@ export function BorrowScreen() {
                 </Callout>
               ) : null}
 
-              <PartnersCard
-                lenders={data.lenders}
-                applications={data.applications}
-                consented={data.consented}
-                consentVersion={data.consentVersion}
-                onChanged={reload}
+              <Tabs
+                items={[
+                  { id: "borrow", label: "Borrow" },
+                  {
+                    id: "history",
+                    label: "History",
+                    count: data.applications.length,
+                  },
+                ]}
+                value={view}
+                onChange={(id) => setView(id as "borrow" | "history")}
               />
 
-              {data.applications.length > 0 ? (
-                <ApplicationsCard
-                  applications={data.applications}
-                  onAccepted={(text) => {
-                    setAcceptedText(text);
-                    reload();
-                  }}
-                  onRefresh={reload}
-                />
-              ) : null}
+              {view === "borrow" ? (
+                <>
+                  <PartnersCard
+                    lenders={data.lenders}
+                    applications={data.applications}
+                    consented={data.consented}
+                    consentVersion={data.consentVersion}
+                    onChanged={reload}
+                  />
 
-              {data.loans.length > 0 ? <LoansCard loans={data.loans} /> : null}
+                  {data.applications.length > 0 ? (
+                    <ApplicationsCard
+                      applications={data.applications}
+                      onAccepted={(text) => {
+                        setAcceptedText(text);
+                        reload();
+                      }}
+                      onRefresh={reload}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <HistoryCard
+                  applications={data.applications}
+                  loans={data.loans}
+                />
+              )}
 
               <RemittancesCard />
               <CompanyLendingPanel />
@@ -240,28 +263,6 @@ function PartnerCard({
         </div>
       </dl>
 
-      <details className="text-sm">
-        <summary className="cursor-pointer">
-          Terms and what you agree to
-        </summary>
-        <div className="mt-2 flex flex-col gap-2 text-[var(--muted)]">
-          <p>
-            If you accept an offer from {lender.name}, you agree to repay the
-            amount and fee in monthly instalments. Each instalment is taken from
-            your payslip and sent to {lender.name}.
-          </p>
-          <p>
-            The figures on the offer are the ones that apply: the interest rate,
-            the yearly rate (APR), the fee and the schedule. The rates above are
-            the most {lender.name} may offer.
-          </p>
-          <p>
-            {lender.name} decides whether to lend and how much. It may offer
-            less than you ask.
-          </p>
-        </div>
-      </details>
-
       {!eligibility.eligible ? (
         <ul className="list-disc pl-5 text-sm text-[var(--muted)]">
           {eligibility.reasons.map((reason) => (
@@ -270,7 +271,14 @@ function PartnerCard({
         </ul>
       ) : null}
 
-      {eligibility.eligible && !open ? (
+      {eligibility.eligible && !lender.borrowerTerms ? (
+        <p className="text-sm text-[var(--muted)]">
+          {lender.name} has not published its terms yet, so you cannot apply
+          with it for now.
+        </p>
+      ) : null}
+
+      {eligibility.eligible && lender.borrowerTerms && !open ? (
         <div>
           <Button
             variant="accent"
@@ -288,7 +296,7 @@ function PartnerCard({
         </div>
       ) : null}
 
-      {eligibility.eligible && open ? (
+      {eligibility.eligible && lender.borrowerTerms && open ? (
         <ApplyForm
           lender={lender}
           consented={consented}
@@ -390,6 +398,17 @@ function ApplyForm({
         <Money amount={IN_NAIRA(eligibility.limit.limitKobo)} /> from{" "}
         {lender.name}.
       </p>
+      <div className="flex flex-col gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface)] p-4 text-sm">
+        <p className="font-semibold">Terms from {lender.name}</p>
+        {(lender.borrowerTerms ?? "")
+          .split(/\n\s*\n/)
+          .filter((paragraph) => paragraph.trim() !== "")
+          .map((paragraph, index) => (
+            <p key={index} className="whitespace-pre-line text-[var(--muted)]">
+              {paragraph.trim()}
+            </p>
+          ))}
+      </div>
       <Checkbox
         label={`I have read these terms and agree to send my details to ${lender.name} for an eligibility check.`}
         checked={agreed}
@@ -628,45 +647,217 @@ function Fact({ label, kobo }: { label: string; kobo: number }) {
   );
 }
 
-function LoansCard({ loans }: { loans: ApiLoan[] }) {
+/**
+ * Every application, newest first. "View details" opens the salary the limit was
+ * worked out from, the loan's terms, and each instalment with the day payroll took it.
+ */
+function HistoryCard({
+  applications,
+  loans,
+}: {
+  applications: ApiApplication[];
+  loans: ApiLoan[];
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  if (applications.length === 0) return null;
   return (
     <Card>
-      <CardHeader level={2} title="Your loans" />
+      <CardHeader level={2} title="Loan history" />
       <CardBody>
-        <div className="flex flex-col gap-6">
-          {loans.map((loan) => (
-            <section key={loan.id} className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold">
-                  {loan.lender}: {formatNaira(loan.principalKobo)}
-                </h3>
-                <Badge>{LOAN_LABELS[loan.status]}</Badge>
-              </div>
-              <p className="text-sm text-[var(--muted)]">
-                Still to repay:{" "}
-                <Money amount={IN_NAIRA(loan.outstandingKobo)} />
-              </p>
-              <ul className="flex flex-col gap-1 text-sm">
-                {loan.instalments.map((instalment) => (
-                  <li key={instalment.sequence}>
-                    {formatMonth(instalment.dueDate)}:{" "}
-                    <Money amount={IN_NAIRA(instalment.amountKobo)} />
-                    {" · "}
-                    {instalment.status === "DEDUCTED" ||
-                    instalment.status === "REMITTED"
-                      ? "taken from your payslip"
-                      : instalment.status === "WAIVED"
-                        ? "waived"
-                        : "to come"}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead className="text-left text-[var(--muted)]">
+              <tr>
+                <th className="py-2 pr-4 font-normal">Applied</th>
+                <th className="py-2 pr-4 font-normal">Lender</th>
+                <th className="py-2 pr-4 font-normal">Borrowed</th>
+                <th className="py-2 pr-4 font-normal">Repaid so far</th>
+                <th className="py-2 pr-4 font-normal">Closed</th>
+                <th className="py-2 pr-4 font-normal">Status</th>
+                <th className="py-2 font-normal" />
+              </tr>
+            </thead>
+            <tbody>
+              {applications.map((application) => {
+                const loan = loans.find(
+                  (l) => l.applicationId === application.id,
+                );
+                const open = openId === application.id;
+                return (
+                  <Fragment key={application.id}>
+                    <tr className="border-t border-[var(--border)]">
+                      <td className="py-2 pr-4">
+                        {dateText(application.appliedAt)}
+                      </td>
+                      <td className="py-2 pr-4">{application.lender}</td>
+                      <td className="py-2 pr-4">
+                        {formatNaira(
+                          loan
+                            ? loan.principalKobo
+                            : application.requestedAmountKobo,
+                        )}
+                      </td>
+                      <td className="py-2 pr-4">
+                        {loan
+                          ? `${formatNaira(loan.paidKobo)} of ${formatNaira(loan.totalRepayableKobo)}`
+                          : "—"}
+                      </td>
+                      <td className="py-2 pr-4">
+                        {loan?.closedAt ? dateText(loan.closedAt) : "—"}
+                      </td>
+                      <td className="py-2 pr-4">
+                        {loan
+                          ? LOAN_LABELS[loan.status]
+                          : APPLICATION_LABELS[application.status]}
+                      </td>
+                      <td className="py-2 text-right">
+                        <button
+                          type="button"
+                          className="text-sm text-[var(--accent,#2f3a8f)] underline"
+                          aria-expanded={open}
+                          onClick={() =>
+                            setOpenId(open ? null : application.id)
+                          }
+                        >
+                          {open ? "Hide details" : "View details"}
+                        </button>
+                      </td>
+                    </tr>
+                    {open ? (
+                      <tr>
+                        <td colSpan={7} className="pb-6 pt-2">
+                          <HistoryDetails
+                            application={application}
+                            loan={loan}
+                          />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </CardBody>
     </Card>
   );
+}
+
+const INSTALMENT_LABELS: Record<ApiInstalment["status"], string> = {
+  SCHEDULED: "To come",
+  DEDUCTED: "Taken from payslip",
+  REMITTED: "Paid to the lender",
+  PARTIAL: "Part taken from payslip",
+  MISSED: "Not taken this month",
+  WAIVED: "Waived",
+};
+
+function HistoryDetails({
+  application,
+  loan,
+}: {
+  application: ApiApplication;
+  loan: ApiLoan | undefined;
+}) {
+  const salary = application.salaryUsed;
+  return (
+    <div className="flex flex-col gap-5 rounded-[var(--radius-md)] bg-[var(--color-surface)] p-4 text-sm">
+      <section className="flex flex-col gap-2">
+        <h3 className="font-semibold">Salary this loan was worked out from</h3>
+        {salary ? (
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+            <div>
+              <dt className="text-[var(--muted)]">Net pay a month</dt>
+              <dd>{formatNaira(salary.netPayKobo)}</dd>
+            </div>
+            <div>
+              <dt className="text-[var(--muted)]">Already taken each month</dt>
+              <dd>{formatNaira(salary.existingMonthlyDeductionsKobo)}</dd>
+            </div>
+            <div>
+              <dt className="text-[var(--muted)]">Most a month could repay</dt>
+              <dd>{formatNaira(salary.limitKobo)}</dd>
+            </div>
+            <div>
+              <dt className="text-[var(--muted)]">Months on payroll</dt>
+              <dd>{salary.monthsOnPayroll}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="text-[var(--muted)]">
+            No salary was recorded for this application.
+          </p>
+        )}
+      </section>
+
+      {application.status === "DECLINED" && application.declineReason ? (
+        <p>{application.declineReason}</p>
+      ) : null}
+
+      {loan ? (
+        <>
+          <section className="flex flex-col gap-2">
+            <h3 className="font-semibold">Repayment</h3>
+            <table className="w-full min-w-[560px]">
+              <thead className="text-left text-[var(--muted)]">
+                <tr>
+                  <th className="py-1 pr-4 font-normal">Month due</th>
+                  <th className="py-1 pr-4 font-normal">Instalment</th>
+                  <th className="py-1 pr-4 font-normal">Taken</th>
+                  <th className="py-1 pr-4 font-normal">Taken on</th>
+                  <th className="py-1 font-normal">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loan.instalments.map((i) => (
+                  <tr
+                    key={i.sequence}
+                    className="border-t border-[var(--border)]"
+                  >
+                    <td className="py-1 pr-4">{monthText(i.dueDate)}</td>
+                    <td className="py-1 pr-4">{formatNaira(i.amountKobo)}</td>
+                    <td className="py-1 pr-4">{formatNaira(i.deductedKobo)}</td>
+                    <td className="py-1 pr-4">
+                      {i.deductedAt ? dateText(i.deductedAt) : "—"}
+                    </td>
+                    <td className="py-1">{INSTALMENT_LABELS[i.status]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="text-[var(--muted)]">
+              Still to repay: {formatNaira(loan.outstandingKobo)}
+            </p>
+          </section>
+
+          <section className="flex flex-col gap-1">
+            <h3 className="font-semibold">Loan terms</h3>
+            <p>
+              Borrowed {formatNaira(loan.principalKobo)}. You receive{" "}
+              {formatNaira(loan.netPayoutKobo)} after the fee, and repay{" "}
+              {formatNaira(loan.totalRepayableKobo)} in total.
+            </p>
+          </section>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function monthText(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function dateText(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 function monthsText(count: number): string {
