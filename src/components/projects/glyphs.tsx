@@ -216,8 +216,10 @@ export function EpicChip({
  * White or near-black, whichever reads better on a project's colour.
  *
  * The colour is the project's own (the API picks one, and a person may too), so
- * a pale hue cannot be ruled out: white on `#B0780A` is 3.8:1, under the 4.5:1 a
- * small label needs. Returns white when it clears 4.5:1, else the dark ink.
+ * a pale hue cannot be ruled out. White is the look: it is used whenever it
+ * clears 3:1, the bar for bold large-ish text, because the key is three or four
+ * bold capitals and dark ink on a mid teal or green looked muddy. Only the
+ * genuinely pale hues (yellow, light amber) get the dark ink.
  */
 export function textOnColor(color: string): "#ffffff" | "#1a1815" {
   const match = /^#?([0-9a-f]{6})$/i.exec(color.trim());
@@ -232,7 +234,7 @@ export function textOnColor(color: string): "#ffffff" | "#1a1815" {
     0.7152 * channel((n >> 8) & 255) +
     0.0722 * channel(n & 255);
   const white = 1.05 / (luminance + 0.05);
-  return white >= 4.5 ? "#ffffff" : "#1a1815";
+  return white >= 3 ? "#ffffff" : "#1a1815";
 }
 
 /** The project's coloured key, in the colour that reads best on its hue. */

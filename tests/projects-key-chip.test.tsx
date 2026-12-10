@@ -19,9 +19,15 @@ describe("the project key chip", () => {
     }
   });
 
-  it("uses dark ink where white would be under 4.5:1, as on the API's own bronze", () => {
-    expect(textOnColor("#B0780A")).toBe("#1a1815");
+  it("keeps white on mid teals, greens and bronze, which dark ink made muddy", () => {
+    for (const color of ["#B0780A", "#3B8AA8", "#3F8F6B"]) {
+      expect(textOnColor(color)).toBe("#ffffff");
+    }
+  });
+
+  it("uses dark ink only where white would be under 3:1, on pale yellows", () => {
     expect(textOnColor("#FFD700")).toBe("#1a1815");
+    expect(textOnColor("#F5E27A")).toBe("#1a1815");
   });
 
   it("falls back to white for a colour it cannot read", () => {
