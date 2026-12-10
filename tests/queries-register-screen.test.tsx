@@ -118,14 +118,8 @@ describe("who may open it", () => {
     expect(screen.queryByText(SUBJECT_LINE)).not.toBeInTheDocument();
   });
 
-  it("shows a person who works queries their own letters above the register, only when there is one", () => {
+  it("keeps the register to the register: no letters card above it", () => {
     mineState = { ...mineState, data: page([summary()]) };
-    const { unmount } = mount();
-    expect(screen.getByText("Letters addressed to you")).toBeInTheDocument();
-    expect(screen.getByRole("table")).toBeInTheDocument();
-    unmount();
-
-    mineState = { ...mineState, data: page([]) };
     mount();
     expect(
       screen.queryByText("Letters addressed to you"),
