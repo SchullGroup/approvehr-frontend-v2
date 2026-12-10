@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FolderKanban } from "lucide-react";
 import {
   Card,
@@ -11,6 +10,7 @@ import {
   ProgressMeter,
   Skeleton,
 } from "@/components/ui";
+import { EntryCard } from "@/components/projects/entry-card";
 import { ProjectKeyChip } from "@/components/projects/glyphs";
 import { useProgram } from "@/components/projects/program-context";
 import { MetricTiles, WorkloadBars } from "@/components/projects/program-parts";
@@ -99,17 +99,20 @@ function ProgramOverview() {
             )}
           </section>
 
-          {data.workload.totalPeople > 0 && (
+          {(data.workload.totalPeople > 0 || data.workload.unassigned > 0) && (
             <Card>
               <CardHeader
                 title="Workload"
-                description="Open tasks by person, the busiest first."
+                description="Open tasks by person, the busiest first. A name opens that person's tasks."
               />
               <CardBody>
                 <WorkloadBars
                   people={data.workload.people}
-                  limit={5}
+                  others={data.workload.others}
                   unassigned={data.workload.unassigned}
+                  hrefFor={(id) =>
+                    `/projects/programs/${program.id}?view=tasks&assignee=${id}`
+                  }
                 />
               </CardBody>
             </Card>
@@ -123,10 +126,7 @@ function ProgramOverview() {
 function ProjectProgress({ row }: { row: ProjectRollupRow }) {
   const done = row.byCategory.DONE;
   return (
-    <Link
-      href={`/projects/${row.id}`}
-      className="group flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-5 transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-    >
+    <EntryCard href={`/projects/${row.id}`}>
       <span className="flex items-center gap-2">
         <ProjectKeyChip project={row} />
         <span className="min-w-0 truncate text-body-md font-semibold text-ink">
@@ -158,7 +158,7 @@ function ProjectProgress({ row }: { row: ProjectRollupRow }) {
         </span>
         {row.leadName && <span>Lead {row.leadName}</span>}
       </span>
-    </Link>
+    </EntryCard>
   );
 }
 

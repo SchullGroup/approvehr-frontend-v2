@@ -428,7 +428,7 @@ describe("a program's page", () => {
       name: "Operations sections",
     });
     expect(
-      within(named).getByRole("link", { name: "Board" }),
+      within(named).getByRole("link", { name: "Tasks" }),
     ).toBeInTheDocument();
     /* Every navigation on the page has a name. */
     for (const nav of screen.getAllByRole("navigation")) {
@@ -453,9 +453,7 @@ describe("a program's page", () => {
     expect(tabs()).toEqual([
       "Overview",
       "Projects",
-      "Board",
       "Tasks",
-      "Workload",
       "Timeline",
       "People & access",
       "Settings",
@@ -480,14 +478,7 @@ describe("a program's page", () => {
   it("gives read and write people the work tabs but not the management ones", () => {
     who = WHO.write;
     render(<ProgramScreen id="pg-ops" />);
-    expect(tabs()).toEqual([
-      "Overview",
-      "Projects",
-      "Board",
-      "Tasks",
-      "Workload",
-      "Timeline",
-    ]);
+    expect(tabs()).toEqual(["Overview", "Projects", "Tasks", "Timeline"]);
     expect(
       screen.queryByText(/but you can't change it/),
     ).not.toBeInTheDocument();

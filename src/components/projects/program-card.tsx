@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Inbox } from "lucide-react";
 import { Badge } from "@/components/ui";
+import { EntryCard } from "@/components/projects/entry-card";
 import { ProgramDot } from "@/components/projects/program-parts";
 import type { Program } from "@/lib/projects/programs";
 import { PROGRAM, UNASSIGNED, UNASSIGNED_ID } from "@/lib/projects/terms";
@@ -15,9 +15,6 @@ import { PROGRAM, UNASSIGNED, UNASSIGNED_ID } from "@/lib/projects/terms";
  * API gave one (to the people who see the list); open and overdue are of what the
  * person asking can open.
  */
-
-const cardClass =
-  "group flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-5 transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
 function Figure({
   value,
@@ -53,7 +50,7 @@ export function ProgramCard({
   overdue: number | null;
 }) {
   return (
-    <Link href={`/projects/programs/${program.id}`} className={cardClass}>
+    <EntryCard href={`/projects/programs/${program.id}`}>
       <span className="flex items-center gap-2">
         <ProgramDot color={program.color} className="size-3" />
         <span className="min-w-0 truncate text-body-md font-semibold text-ink">
@@ -92,7 +89,7 @@ export function ProgramCard({
         <Figure value={program.openTaskCount} label="open" />
         <Figure value={overdue} label="overdue" tone="warning" />
       </span>
-    </Link>
+    </EntryCard>
   );
 }
 
@@ -106,7 +103,7 @@ export function UnassignedCard({
   overdue: number | null;
 }) {
   return (
-    <Link href={`/projects/programs/${UNASSIGNED_ID}`} className={cardClass}>
+    <EntryCard href={`/projects/programs/${UNASSIGNED_ID}`}>
       <span className="flex items-center gap-2">
         <Inbox aria-hidden="true" className="size-4 text-muted" />
         <span className="text-body-md font-semibold text-ink">
@@ -125,6 +122,6 @@ export function UnassignedCard({
         <Figure value={open} label="open" />
         <Figure value={overdue} label="overdue" tone="warning" />
       </span>
-    </Link>
+    </EntryCard>
   );
 }

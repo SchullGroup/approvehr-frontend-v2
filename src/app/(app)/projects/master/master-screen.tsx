@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FolderTree, Users } from "lucide-react";
 import {
-  Badge,
   Card,
   CardBody,
   CardHeader,
@@ -12,8 +10,6 @@ import {
   LinkTabs,
   LoadState,
   Skeleton,
-  Stat,
-  StatGrid,
 } from "@/components/ui";
 import { RequirePermission } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
@@ -22,21 +18,15 @@ import {
   ProgramCard,
   UnassignedCard,
 } from "@/components/projects/program-card";
-import {
-  MetricTiles,
-  ProgramDot,
-  WorkloadBars,
-} from "@/components/projects/program-parts";
+import { MetricTiles, WorkloadBars } from "@/components/projects/program-parts";
 import { WorkTasks } from "@/components/projects/work-list";
 import { isModuleOff } from "@/lib/api/projects";
-import type { ProgramSummary, WorkloadPerson } from "@/lib/projects/programs";
+import type { WorkloadPerson } from "@/lib/projects/programs";
 import {
   MASTER_DESCRIPTION,
   MASTER_NAME,
   MASTER_TAB_LABEL,
   PROGRAM,
-  UNASSIGNED,
-  UNASSIGNED_ID,
   count,
   nounFor,
   type MasterViewId,
@@ -74,13 +64,15 @@ export function MasterScreen() {
   );
 }
 
-const VIEWS: MasterViewId[] = ["overview", "programs", "tasks", "workload"];
+const VIEWS: MasterViewId[] = ["overview", "tasks"];
 const CRUMBS = [{ href: "/projects", label: "Projects" }];
 
 function Master() {
   const params = useSearchParams();
+  /* The Programs and Workload tabs were folded into the Overview; their old
+     links are not in VIEWS, so they land there. */
   const asked = params.get("view") ?? "overview";
-  const view = (VIEWS as string[]).includes(asked)
+  const view: MasterViewId = (VIEWS as string[]).includes(asked)
     ? (asked as MasterViewId)
     : "overview";
   const hrefFor = (id: MasterViewId) =>
@@ -106,9 +98,7 @@ function Master() {
       />
       <PageBody className="space-y-6">
         {view === "overview" && <OverviewTab />}
-        {view === "programs" && <ProgramsTab />}
         {view === "tasks" && <WorkTasks showProgram />}
-        {view === "workload" && <WorkloadTab />}
       </PageBody>
     </>
   );
@@ -145,131 +135,17 @@ function OverviewTab() {
             metrics={data.totals}
             hrefFor={(bucket) => `/projects/master?view=tasks&bucket=${bucket}`}
           />
-          <section className="space-y-3" aria-labelledby="by-program">
-            <h2 id="by-program" className="text-body-md font-semibold text-ink">
-              By {PROGRAM.one}
-            </h2>
-            {data.programs.length === 0 && data.unassigned.projects === 0 ? (
-              <EmptyState
-                compact
-                icon={<FolderTree />}
-                title="Nothing to show yet"
-                description={`No ${PROGRAM.many} or projects have been started.`}
-              />
-            ) : (
-              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {data.programs.map((p) => (
-                  <li key={p.id} className="min-w-0">
-                    <ProgramTile program={p} />
-                  </li>
-                ))}
-                {data.unassigned.projects > 0 && (
-                  <li className="min-w-0">
-                    <UnassignedTile
-                      projects={data.unassigned.projects}
-                      open={data.unassigned.open}
-                      overdue={data.unassigned.overdue}
-                      done={data.unassigned.doneThisWeek}
-                    />
-                  </li>
-                )}
-              </ul>
-            )}
-          </section>
+          <ProgramsSection />
+          <WorkloadSection />
         </div>
       )}
     </LoadState>
   );
 }
 
-const tileClass =
-  "group flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-5 transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
-
-function Figures({
-  open,
-  overdue,
-  done,
-}: {
-  open: number;
-  overdue: number;
-  done: number;
-}) {
-  return (
-    <dl className="grid grid-cols-3 gap-2 text-center">
-      {[
-        ["Open", open, false],
-        ["Overdue", overdue, overdue > 0],
-        ["Done this week", done, false],
-      ].map(([label, value, warn]) => (
-        <div key={label as string} className="min-w-0">
-          <dd
-            className={
-              warn
-                ? "tabular text-title-sm font-semibold text-warning-text"
-                : "tabular text-title-sm font-semibold text-ink"
-            }
-          >
-            {value as number}
-          </dd>
-          <dt className="text-meta text-muted">{label as string}</dt>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function ProgramTile({ program }: { program: ProgramSummary }) {
-  return (
-    <Link href={`/projects/programs/${program.id}`} className={tileClass}>
-      <span className="flex items-center gap-2">
-        <ProgramDot color={program.color} className="size-3" />
-        <span className="min-w-0 truncate text-body-md font-semibold text-ink">
-          {program.name}
-        </span>
-        {program.archived && (
-          <Badge tone="neutral" size="sm">
-            Archived
-          </Badge>
-        )}
-      </span>
-      <Figures
-        open={program.open}
-        overdue={program.overdue}
-        done={program.doneThisWeek}
-      />
-      <span className="mt-auto text-meta text-muted">
-        {count(program.projects, "project")}
-        {program.leadName ? `, led by ${program.leadName}` : ""}
-      </span>
-    </Link>
-  );
-}
-
-function UnassignedTile({
-  projects,
-  open,
-  overdue,
-  done,
-}: {
-  projects: number;
-  open: number;
-  overdue: number;
-  done: number;
-}) {
-  return (
-    <Link href={`/projects/programs/${UNASSIGNED_ID}`} className={tileClass}>
-      <span className="text-body-md font-semibold text-ink">{UNASSIGNED}</span>
-      <Figures open={open} overdue={overdue} done={done} />
-      <span className="mt-auto text-meta text-muted">
-        {count(projects, "project")} in no {PROGRAM.one}
-      </span>
-    </Link>
-  );
-}
-
 /* ---------------------------------------------------------------- programs -- */
 
-function ProgramsTab() {
+function ProgramsSection() {
   const list = useProgramList(true);
   const rollup = useWorkRollup();
   const programs = list.data?.programs ?? [];
@@ -277,47 +153,52 @@ function ProgramsTab() {
     (rollup.data?.programs ?? []).map((p) => [p.id, p.overdue]),
   );
   return (
-    <LoadState
-      loading={list.status === "loading"}
-      error={list.status === "error" ? list.error : null}
-      subject="the programs"
-      onRetry={list.reload}
-      skeleton={
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((n) => (
-            <Skeleton key={n} className="h-44" />
-          ))}
-        </div>
-      }
-    >
-      {programs.length === 0 ? (
-        <EmptyState
-          icon={<FolderTree />}
-          title={`No ${PROGRAM.many} yet`}
-          description="Programs group projects by department or team. None has been started."
-        />
-      ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {programs.map((program) => (
-            <li key={program.id} className="min-w-0">
-              <ProgramCard
-                program={program}
-                overdue={overdueOf.get(program.id) ?? null}
-              />
-            </li>
-          ))}
-          {(rollup.data?.unassigned.projects ?? 0) > 0 && (
-            <li className="min-w-0">
-              <UnassignedCard
-                projects={rollup.data!.unassigned.projects}
-                open={rollup.data!.unassigned.open}
-                overdue={rollup.data!.unassigned.overdue}
-              />
-            </li>
-          )}
-        </ul>
-      )}
-    </LoadState>
+    <section className="space-y-3" aria-labelledby="by-program">
+      <h2 id="by-program" className="text-body-md font-semibold text-ink">
+        By {PROGRAM.one}
+      </h2>
+      <LoadState
+        loading={list.status === "loading"}
+        error={list.status === "error" ? list.error : null}
+        subject="the programs"
+        onRetry={list.reload}
+        skeleton={
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((n) => (
+              <Skeleton key={n} className="h-44" />
+            ))}
+          </div>
+        }
+      >
+        {programs.length === 0 ? (
+          <EmptyState
+            icon={<FolderTree />}
+            title={`No ${PROGRAM.many} yet`}
+            description="Programs group projects by department or team. None has been started."
+          />
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {programs.map((program) => (
+              <li key={program.id} className="min-w-0">
+                <ProgramCard
+                  program={program}
+                  overdue={overdueOf.get(program.id) ?? null}
+                />
+              </li>
+            ))}
+            {(rollup.data?.unassigned.projects ?? 0) > 0 && (
+              <li className="min-w-0">
+                <UnassignedCard
+                  projects={rollup.data!.unassigned.projects}
+                  open={rollup.data!.unassigned.open}
+                  overdue={rollup.data!.unassigned.overdue}
+                />
+              </li>
+            )}
+          </ul>
+        )}
+      </LoadState>
+    </section>
   );
 }
 
@@ -333,7 +214,7 @@ const WORKLOAD_PROGRAMS = 20;
 /** People drawn as bars; the rest are summed in one line. */
 const WORKLOAD_PEOPLE = 40;
 
-function WorkloadTab() {
+function WorkloadSection() {
   const list = useProgramList();
   const everyProgram = list.data?.programs ?? [];
   const busiest = [...everyProgram]
@@ -397,24 +278,6 @@ function WorkloadTab() {
       skeleton={<Skeleton className="h-64" />}
     >
       <div className="space-y-6">
-        {rollup.data && (
-          <StatGrid columns={3}>
-            <Stat
-              label="People listed"
-              value={<span className="tabular">{people.length}</span>}
-            />
-            <Stat
-              label="Open"
-              value={<span className="tabular">{rollup.data.totals.open}</span>}
-            />
-            <Stat
-              label="Overdue"
-              value={
-                <span className="tabular">{rollup.data.totals.overdue}</span>
-              }
-            />
-          </StatGrid>
-        )}
         <Card>
           <CardHeader
             title="Workload"
