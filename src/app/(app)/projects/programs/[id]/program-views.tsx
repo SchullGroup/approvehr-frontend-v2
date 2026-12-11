@@ -2,9 +2,7 @@
 
 import {
   CalendarRange,
-  ChartNoAxesColumn,
   FolderKanban,
-  Kanban,
   LayoutDashboard,
   Settings,
   Table2,
@@ -16,14 +14,12 @@ import {
   type ProgramViewId,
 } from "@/lib/projects/terms";
 import type { Program } from "@/lib/projects/programs";
-import { WorkBoardView } from "./board-view";
 import { OverviewView } from "./overview-view";
 import { PeopleView } from "./people-view";
 import { ProgramProjectsView } from "./projects-view";
 import { ProgramSettingsView } from "./settings-view";
 import { TasksView } from "./tasks-view";
 import { TimelineView } from "./timeline-view";
-import { WorkloadView } from "./workload-view";
 
 export type { ProgramViewId };
 
@@ -83,23 +79,10 @@ export const PROGRAM_VIEWS: readonly ProgramViewDef[] = [
     Component: ProgramProjectsView,
   },
   {
-    id: "board",
-    label: PROGRAM_TAB_LABEL.board,
-    icon: <Kanban />,
-    Component: WorkBoardView,
-  },
-  {
     id: "tasks",
     label: PROGRAM_TAB_LABEL.tasks,
     icon: <Table2 />,
     Component: TasksView,
-  },
-  {
-    id: "workload",
-    label: PROGRAM_TAB_LABEL.workload,
-    icon: <ChartNoAxesColumn />,
-    Component: WorkloadView,
-    when: notForUnassigned,
   },
   {
     id: "timeline",
@@ -129,12 +112,22 @@ export function viewsFor(program: Program, unassigned: boolean) {
   return PROGRAM_VIEWS.filter((v) => !v.when || v.when(program, unassigned));
 }
 
+/**
+ * Links made before the board and the workload moved: the board is a layout of
+ * Tasks now, and the workload sits on the Overview. Both still land somewhere.
+ */
+const MOVED: Record<string, ProgramViewId> = {
+  board: "tasks",
+  workload: "overview",
+};
+
 /** The view for an id the reader may have, else the default. */
 export function viewById(
-  id: string,
+  asked: string,
   program: Program,
   unassigned: boolean,
 ): ProgramViewDef {
+  const id = MOVED[asked] ?? asked;
   const offered = viewsFor(program, unassigned);
   return (
     offered.find((v) => v.id === id) ??

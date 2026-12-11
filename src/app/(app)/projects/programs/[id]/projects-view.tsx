@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FolderKanban, Plus } from "lucide-react";
+import { FolderKanban } from "lucide-react";
 import {
   Button,
   EmptyState,
@@ -70,13 +70,7 @@ export function ProgramProjectsView() {
       >
         {projects.length === 0 && (
           <EmptyState
-            mood={
-              unassigned
-                ? "all-clear"
-                : program.canCreateProject
-                  ? "start"
-                  : "nothing"
-            }
+            compact
             icon={<FolderKanban />}
             title={
               unassigned
@@ -85,21 +79,11 @@ export function ProgramProjectsView() {
             }
             description={
               program.canCreateProject
-                ? `A project holds a team's tasks and board. Start one here and the people with access to ${program.name} will see it.`
+                ? `Use ${NEW_PROJECT} above.`
                 : unassigned
-                  ? "Projects that are in no program show up here."
-                  : "Nothing has been started here, or none of it is yours to open."
+                  ? "Projects in no program show up here."
+                  : "Nothing here is yours to open."
             }
-            {...(program.canCreateProject
-              ? {
-                  action: (
-                    <Button variant="primary" onClick={() => setCreating(true)}>
-                      <Plus aria-hidden="true" className="size-4" />
-                      {NEW_PROJECT}
-                    </Button>
-                  ),
-                }
-              : {})}
           />
         )}
         {projects.length > 0 && shown.length === 0 && (

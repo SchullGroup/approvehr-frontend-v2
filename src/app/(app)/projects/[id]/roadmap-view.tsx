@@ -73,11 +73,11 @@ export function RoadmapView() {
     return (
       <EmptyState
         title={EMPTY.noInitiatives}
-        description={`${INITIATIVE.Many} group related ${TASK.many} into larger bodies of work. Create one with a start and due date and it appears on the timeline.`}
+        description={`Give an ${INITIATIVE.one} a start and due date to see it here.`}
         {...(canWork
           ? {
               action: (
-                <Button variant="primary" onClick={newEpic}>
+                <Button variant="secondary" onClick={newEpic}>
                   <Plus aria-hidden="true" className="size-4" />
                   {NEW_INITIATIVE}
                 </Button>
@@ -96,12 +96,11 @@ export function RoadmapView() {
         <div>
           <h2 className="text-h4 text-ink">{TAB_LABEL.roadmap}</h2>
           <p className="mt-1 text-body-sm text-muted">
-            {INITIATIVE.Many} on a timeline. Bars fill as their {TASK.many} get
-            done.
+            Bars fill as {TASK.many} get done.
           </p>
         </div>
         {canWork && (
-          <Button onClick={newEpic}>
+          <Button variant="secondary" onClick={newEpic}>
             <Plus aria-hidden="true" className="size-4" />
             {NEW_INITIATIVE}
           </Button>
@@ -209,8 +208,7 @@ export function RoadmapView() {
         </div>
       ) : (
         <p className="text-body-sm text-muted">
-          None of these {INITIATIVE.many} has both a start and a due date yet,
-          so there is nothing to draw. Open one to set them.
+          No {INITIATIVE.one} has a start and due date yet.
         </p>
       )}
 

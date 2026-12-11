@@ -1,24 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { QuerySection } from "@/components/queries/section";
 import {
   Button,
-  Card,
-  CardBody,
-  CardHeader,
+  ConfirmDialog,
   Field,
   FieldRow,
   FileField,
   Input,
-  Modal,
   Textarea,
   useToast,
 } from "@/components/ui";
-import {
-  ONCE_SENT,
-  QUERY_LIMITS,
-  type ApiQueryDetail,
-} from "@/lib/api/queries";
+import { QUERY_LIMITS, type ApiQueryDetail } from "@/lib/api/queries";
 import type { InlineFile } from "@/lib/api/uploads";
 import { counter } from "@/lib/queries/draft";
 import { dayLabel } from "@/lib/store/conduct";
@@ -27,6 +21,7 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
 import { actionMessage } from "@/lib/use-action";
 import { Typed } from "./letter-view";
+import { focusFirst, useStepHandle } from "./step";
 import { QUERY_FILE_ACCEPT, QueryFiles } from "./query-files";
 
 /**
@@ -34,15 +29,15 @@ import { QUERY_FILE_ACCEPT, QueryFiles } from "./query-files";
  *
  * ## One reply, and nothing edits it afterwards
  *
- * There is no route that changes a sent reply, so the button says what it is for and the sentence
- * that matters is **on the page before the button**, not behind a hover: *Once sent, a reply cannot
- * be changed.* Until it is sent the box is a draft only the person can read: staff are never shown
- * an unsent reply, and nothing here guesses at one.
+ * There is no route that changes a sent reply, so the sentence that matters (*Once sent, a reply
+ * cannot be changed.*) is **on the page beside the Send button**, in the next-step card, and is said
+ * once: not in this section and not again in the confirmation. Until it is sent the box is a draft
+ * only the person can read: staff are never shown an unsent reply, and nothing here guesses at one.
  *
  * ## A late reply is a reply
  *
- * It is accepted and labelled by the server (`replyStateLabel`). This card shows that sentence and
- * adds nothing: a late reply is never marked down, and a missing one is never described as a
+ * It is accepted and labelled by the server (`replyStateLabel`). This section shows that sentence
+ * and adds nothing: a late reply is never marked down, and a missing one is never described as a
  * refusal.
  *
  * ## A person with no sign-in replies on paper
@@ -50,17 +45,26 @@ import { QUERY_FILE_ACCEPT, QueryFiles } from "./query-files";
  * Staff type the words from the signed copy and attach the scan. The record says who entered it and
  * that it came from paper, and the server refuses it for anybody who has a sign-in: nobody replies
  * in ApproveHR in somebody else's name (`can.enterPaperReply` already says so).
+ *
+ * ## The button is not here
+ *
+ * The one primary button of the page is in the next-step card at the top (`step.tsx`): a form that
+ * owns the step registers what pressing it does. A form that does not own it (a decider who could
+ * also enter a paper reply) keeps a quiet button of its own.
  */
 export function ReplyCard({
   detail,
   isSubject,
   publish,
   refresh,
+  ownsStep,
 }: {
   detail: ApiQueryDetail;
   isSubject: boolean;
   publish: (detail: ApiQueryDetail) => void;
   refresh: () => Promise<void>;
+  /** Whether this form's action is the page's next step (the primary button). */
+  ownsStep: boolean;
 }) {
   const reply = detail.reply;
   const timeZone = useOrgTimezone();
@@ -72,38 +76,33 @@ export function ReplyCard({
 
   if (sent && reply) {
     return (
-      <Card>
-        <CardHeader
-          title={isSubject ? "Your reply" : "Their reply"}
-          description={
-            reply.source === "FROM_PAPER"
-              ? `Entered from paper${reply.enteredByName ? ` by ${reply.enteredByName}` : ""}${reply.receivedOn ? `, signed copy received on ${dayLabel(reply.receivedOn)}` : ""}.`
-              : reply.sentAt
-                ? `Sent in ApproveHR on ${formatDateTime(reply.sentAt, timeZone)}.`
-                : "Sent in ApproveHR."
-          }
-        />
-        <CardBody className="flex flex-col gap-4">
-          <Typed>{reply.body}</Typed>
-          {replyFiles.length > 0 && (
-            <QueryFiles
-              queryId={detail.id}
-              role="REPLY"
-              files={replyFiles}
-              canAdd={false}
-              canRemove={false}
-              onChanged={refresh}
-            />
-          )}
-          {/* The API's own sentence for how it stands against the reply-by time. */}
-          {detail.replyStateLabel && (
-            <p className="text-meta text-muted">{detail.replyStateLabel}</p>
-          )}
-          <p className="text-meta text-muted">
-            A sent reply is kept as it was written. It cannot be changed.
-          </p>
-        </CardBody>
-      </Card>
+      <QuerySection
+        title={isSubject ? "Your reply" : "Their reply"}
+        info="A sent reply is kept as it was written. It cannot be changed."
+        description={
+          reply.source === "FROM_PAPER"
+            ? `Entered from paper${reply.enteredByName ? ` by ${reply.enteredByName}` : ""}${reply.receivedOn ? `, signed copy received on ${dayLabel(reply.receivedOn)}` : ""}.`
+            : reply.sentAt
+              ? `Sent in ApproveHR on ${formatDateTime(reply.sentAt, timeZone)}.`
+              : "Sent in ApproveHR."
+        }
+      >
+        <Typed>{reply.body}</Typed>
+        {replyFiles.length > 0 && (
+          <QueryFiles
+            queryId={detail.id}
+            role="REPLY"
+            files={replyFiles}
+            canAdd={false}
+            canRemove={false}
+            onChanged={refresh}
+          />
+        )}
+        {/* The API's own sentence for how it stands against the reply-by time. */}
+        {detail.replyStateLabel && (
+          <p className="text-meta text-muted">{detail.replyStateLabel}</p>
+        )}
+      </QuerySection>
     );
   }
 
@@ -114,24 +113,29 @@ export function ReplyCard({
         detail={detail}
         publish={publish}
         refresh={refresh}
+        ownsStep={ownsStep}
       />
     );
   }
 
   if (!isSubject && detail.can.enterPaperReply) {
-    return <PaperReplyForm key={detail.id} detail={detail} publish={publish} />;
+    return (
+      <PaperReplyForm
+        key={detail.id}
+        detail={detail}
+        publish={publish}
+        ownsStep={ownsStep}
+      />
+    );
   }
 
   /* Nothing to say about a reply that has not been sent, beyond the fact. The clock is in the
-     status card, in the API's words. */
+     status strip, in the API's words. */
   if (isSubject) return null;
   return (
-    <Card>
-      <CardHeader title="Their reply" />
-      <CardBody>
-        <p className="text-body-sm text-muted">No reply has been sent yet.</p>
-      </CardBody>
-    </Card>
+    <QuerySection title="Their reply">
+      <p className="text-body-sm text-muted">No reply has been sent yet.</p>
+    </QuerySection>
   );
 }
 
@@ -139,13 +143,16 @@ function ReplyForm({
   detail,
   publish,
   refresh,
+  ownsStep,
 }: {
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
   refresh: () => Promise<void>;
+  ownsStep: boolean;
 }) {
   const toast = useToast();
   const actions = useQueryActions();
+  const box = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(detail.reply?.body ?? "");
   const [body, setBody] = useState(detail.reply?.body ?? "");
   const [busy, setBusy] = useState<"save" | "send" | null>(null);
@@ -157,6 +164,18 @@ function ReplyForm({
   const over = trimmed.length > QUERY_LIMITS.reply.max;
   const replyFiles = detail.files.filter((file) => file.role === "REPLY");
   const count = counter(body, QUERY_LIMITS.reply.max, 8000);
+  const ready = trimmed !== "" && !over;
+
+  useStepHandle(
+    ownsStep
+      ? {
+          press: () => {
+            if (ready && busy === null) setAsking(true);
+            else focusFirst(box.current);
+          },
+        }
+      : null,
+  );
 
   async function save(): Promise<boolean> {
     if (!dirty) return true;
@@ -199,12 +218,16 @@ function ReplyForm({
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Your reply"
-        description="Write it in your own words. Until you send it, only you can read it."
-      />
-      <CardBody className="flex flex-col gap-4">
+    <QuerySection
+      title="Your reply"
+      description="Write it in your own words. Until you send it, only you can read it."
+    >
+      <div ref={box} className="flex flex-col gap-4">
+        {problem && (
+          <p role="alert" className="text-body-sm text-danger-text">
+            {problem}
+          </p>
+        )}
         <Field label="Your reply" required>
           <Textarea
             rows={9}
@@ -237,16 +260,6 @@ function ReplyForm({
           />
         </div>
 
-        {/* On the page, before the button, and not behind an icon: it is the one fact the person
-            needs before they press it. */}
-        <p className="text-body-sm font-medium text-ink">{ONCE_SENT}</p>
-
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
-
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="secondary"
@@ -256,64 +269,44 @@ function ReplyForm({
           >
             Save as a draft
           </Button>
-          <Button
-            onClick={() => setAsking(true)}
-            disabled={trimmed === "" || over || busy !== null}
-          >
-            Send my reply
-          </Button>
         </div>
-      </CardBody>
+      </div>
 
-      <Modal
+      <ConfirmDialog
         open={asking}
         onClose={() => {
           if (busy !== "send") setAsking(false);
         }}
+        onConfirm={() => void send()}
         title="Send your reply?"
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => setAsking(false)}
-              disabled={busy === "send"}
-            >
-              Keep editing
-            </Button>
-            <Button onClick={() => void send()} loading={busy === "send"}>
-              Send it
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-3 text-body-sm text-body">
-          <p className="font-medium text-ink">{ONCE_SENT}</p>
-          <p>
-            A late reply is still accepted. If you need more time, ask the
-            person who issued the letter to extend the reply-by time.
-          </p>
-        </div>
-      </Modal>
-    </Card>
+        body="A late reply is still accepted. If you need more time, ask the person who issued the letter to extend the reply-by time."
+        confirmLabel="Send it"
+        cancelLabel="Keep editing"
+        tone="primary"
+        loading={busy === "send"}
+      />
+    </QuerySection>
   );
 }
 
 function PaperReplyForm({
   detail,
   publish,
+  ownsStep,
 }: {
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
+  ownsStep: boolean;
 }) {
   const toast = useToast();
   const actions = useQueryActions();
+  const box = useRef<HTMLDivElement>(null);
   const [body, setBody] = useState("");
   const [receivedOn, setReceivedOn] = useState("");
   const [files, setFiles] = useState<InlineFile[]>([]);
   const [picked, setPicked] = useState<InlineFile | null>(null);
   const [reading, setReading] = useState(false);
-  const [box, setBox] = useState(0);
+  const [fileBox, setFileBox] = useState(0);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -323,6 +316,17 @@ function PaperReplyForm({
     trimmed !== "" &&
     trimmed.length <= QUERY_LIMITS.reply.max &&
     receivedOn !== "";
+
+  useStepHandle(
+    ownsStep
+      ? {
+          press: () => {
+            if (ready && !busy) setAsking(true);
+            else focusFirst(box.current);
+          },
+        }
+      : null,
+  );
 
   async function send() {
     setBusy(true);
@@ -348,12 +352,16 @@ function PaperReplyForm({
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Enter a reply from paper"
-        description="This person has no sign-in, so they cannot reply here. Type what the signed copy says and attach the scan."
-      />
-      <CardBody className="flex flex-col gap-4">
+    <QuerySection
+      title="Enter a reply from paper"
+      description="This person has no sign-in, so they cannot reply here. Type what the signed copy says and attach the scan."
+    >
+      <div ref={box} className="flex flex-col gap-4">
+        {problem && (
+          <p role="alert" className="text-body-sm text-danger-text">
+            {problem}
+          </p>
+        )}
         <Field label="What the signed copy says" required>
           <Textarea
             rows={8}
@@ -384,7 +392,7 @@ function PaperReplyForm({
           {files.length < 5 && (
             <>
               <FileField
-                key={box}
+                key={fileBox}
                 label="Signed scan"
                 help="A PDF, a photo or a Word file, up to 10 MB. Up to five files."
                 accept={QUERY_FILE_ACCEPT}
@@ -401,7 +409,7 @@ function PaperReplyForm({
                     if (!picked) return;
                     setFiles((current) => [...current, picked]);
                     setPicked(null);
-                    setBox((n) => n + 1);
+                    setFileBox((n) => n + 1);
                   }}
                 >
                   Add it to the reply
@@ -411,50 +419,32 @@ function PaperReplyForm({
           )}
         </div>
 
-        <p className="text-body-sm font-medium text-ink">
-          Once entered, the reply cannot be changed. The record says it came
-          from paper and who entered it.
-        </p>
-
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
+        {!ownsStep && (
+          <div>
+            <Button
+              variant="secondary"
+              onClick={() => setAsking(true)}
+              disabled={!ready || busy}
+            >
+              Enter the reply
+            </Button>
+          </div>
         )}
-        <div>
-          <Button onClick={() => setAsking(true)} disabled={!ready || busy}>
-            Enter the reply
-          </Button>
-        </div>
-      </CardBody>
+      </div>
 
-      <Modal
+      <ConfirmDialog
         open={asking}
         onClose={() => {
           if (!busy) setAsking(false);
         }}
+        onConfirm={() => void send()}
         title="Enter this reply from paper?"
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => setAsking(false)}
-              disabled={busy}
-            >
-              Keep editing
-            </Button>
-            <Button onClick={() => void send()} loading={busy}>
-              Enter it
-            </Button>
-          </>
-        }
-      >
-        <p className="text-body-sm text-body">
-          Check it against the signed copy. A reply entered from paper is kept
-          exactly as typed and cannot be changed.
-        </p>
-      </Modal>
-    </Card>
+        body="Check it against the signed copy."
+        confirmLabel="Enter it"
+        cancelLabel="Keep editing"
+        tone="primary"
+        loading={busy}
+      />
+    </QuerySection>
   );
 }

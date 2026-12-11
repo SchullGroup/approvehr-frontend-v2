@@ -53,6 +53,8 @@ export type ApiLenderOption = {
   name: string;
   terms: ApiLenderTerms;
   eligibility: ApiEligibility;
+  /** Written by the platform admin per lender. Null until published. */
+  borrowerTerms: string | null;
 };
 
 export type ApiOfferSlot = {
@@ -74,6 +76,8 @@ export type ApiOffer = {
   /** A fraction: 0.5964 is 59.64%. */
   apr: number;
   schedule: ApiOfferSlot[];
+  /** The last moment she can accept it. */
+  expiresAt?: string;
 };
 
 export type ApiApplicationStatus =
@@ -94,6 +98,17 @@ export type ApiApplication = {
   termMonths: number;
   status: ApiApplicationStatus;
   declineReason: string | null;
+  appliedAt: string;
+  /** The pay the limit was worked out from, as it stood when they applied. */
+  salaryUsed: {
+    netPayKobo: number;
+    existingMonthlyDeductionsKobo: number;
+    limitKobo: number;
+    monthsOnPayroll: number;
+  } | null;
+  /** When the lender's offer ends, or ended. Null before there is one. */
+  offerExpiresAt?: string | null;
+  /** Offers she can still accept: a lapsed or accepted one is not in here. */
   offers: ApiOffer[];
 };
 
@@ -111,19 +126,29 @@ export type ApiInstalment = {
   dueDate: string;
   amountKobo: number;
   deductedKobo: number;
+  /** The day payroll took it, or null while it is still to come. */
+  deductedAt: string | null;
   status:
     "SCHEDULED" | "DEDUCTED" | "REMITTED" | "PARTIAL" | "MISSED" | "WAIVED";
 };
 
 export type ApiLoan = {
   id: string;
+  applicationId: string;
   lender: string;
   status: ApiLoanStatus;
   principalKobo: number;
   netPayoutKobo: number;
   totalRepayableKobo: number;
   outstandingKobo: number;
+  /** What payroll has taken so far, in kobo. */
+  paidKobo: number;
   paidOutAt: string | null;
+  closedAt: string | null;
+  /** The day she accepted the offer. */
+  acceptedAt?: string | null;
+  /** The words she agreed to. Null when they cannot be shown exactly as they were. */
+  consentText?: string | null;
   instalments: ApiInstalment[];
 };
 

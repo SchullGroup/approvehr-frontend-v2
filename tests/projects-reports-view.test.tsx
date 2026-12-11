@@ -409,7 +409,7 @@ describe("a Kanban project", () => {
     renderReports(kanban());
     expect(
       screen.getByText(
-        "Cycle progress and pace measure cycles, and a Kanban project has none.",
+        "Cycle progress and pace appear on a board with cycles.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Cycle progress")).not.toBeInTheDocument();

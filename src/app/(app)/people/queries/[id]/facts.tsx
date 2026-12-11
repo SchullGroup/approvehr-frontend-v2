@@ -2,18 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  Disclosure,
-  useToast,
-} from "@/components/ui";
+import { Badge, Button, Card, CardBody, useToast } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
 import {
   EVENT_LABEL,
   RECEIPT_IS_NOT_AGREEMENT,
-  STATUS_LABEL,
+  statePhrase,
   replyBadgeText,
   timeLeft,
   type ApiQueryDetail,
@@ -55,10 +49,13 @@ export function StatusCard({
   detail,
   isSubject,
   publish,
+  actions: menu,
 }: {
   detail: ApiQueryDetail;
   isSubject: boolean;
   publish: (detail: ApiQueryDetail) => void;
+  /** The header menu ("More for this query"), drawn at the right of the state. */
+  actions?: React.ReactNode;
 }) {
   const timeZone = useOrgTimezone();
   const now = useNow();
@@ -88,18 +85,23 @@ export function StatusCard({
 
   return (
     <Card>
-      <CardBody className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={detail.status === "WITHDRAWN" ? "neutral" : "accent"}>
-            {STATUS_LABEL[detail.status]}
-          </Badge>
-          {badge && detail.replyState !== "waiting" && (
-            <Badge tone="neutral">{badge}</Badge>
-          )}
-          {detail.archived && <Badge tone="neutral">Archived</Badge>}
+      <CardBody className="flex flex-col gap-3 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge tone={detail.status === "WITHDRAWN" ? "neutral" : "accent"}>
+              {statePhrase(detail.status)}
+            </Badge>
+            {/* The state has one name. A clock phrase beside it is only for the ones the state does
+                not already say ("Waiting for a reply" is the state, so it is not said twice). */}
+            {badge && badge !== statePhrase(detail.status) && (
+              <Badge tone="neutral">{badge}</Badge>
+            )}
+            {detail.archived && <Badge tone="neutral">Archived</Badge>}
+          </div>
+          {menu}
         </div>
 
-        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
           {!isSubject && (
             <Fact label="Person">
               <Link
@@ -108,7 +110,7 @@ export function StatusCard({
               >
                 {detail.subject.name}
               </Link>
-              <span className="block text-meta text-muted">
+              <span className="ml-2 text-meta text-muted">
                 {detail.subject.employeeNo}
               </span>
             </Fact>
@@ -117,8 +119,11 @@ export function StatusCard({
             <Fact label="Drafted by">
               {detail.draftedByName}
               {detail.status === "DRAFT" && (
-                <span className="block text-meta text-muted">
-                  A manager wrote this draft. HR reviews it and issues it.
+                <span className="ml-1 align-middle">
+                  <InfoTooltip
+                    text="A manager wrote this draft. HR reviews it and issues it."
+                    label="More about this draft"
+                  />
                 </span>
               )}
             </Fact>
@@ -161,19 +166,20 @@ export function StatusCard({
         </dl>
 
         {detail.can.confirmReceipt && (
-          <div className="flex flex-col gap-2 border-t border-line pt-4">
-            <p className="text-body-sm text-body">{RECEIPT_IS_NOT_AGREEMENT}</p>
-            <div>
-              <Button
-                variant="secondary"
-                onClick={() => void confirm()}
-                loading={busy}
-              >
-                I received this query
-              </Button>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void confirm()}
+              loading={busy}
+            >
+              I received this query
+            </Button>
+            <p className="min-w-0 flex-1 text-body-sm text-body">
+              {RECEIPT_IS_NOT_AGREEMENT}
+            </p>
             {problem && (
-              <p role="alert" className="text-body-sm text-danger-text">
+              <p role="alert" className="w-full text-body-sm text-danger-text">
                 {problem}
               </p>
             )}
@@ -185,7 +191,7 @@ export function StatusCard({
 }
 
 /**
- * What happened to the query, oldest first.
+ * What happened to the query, oldest first (the History tab).
  *
  * The server's list carries ids and counts and never a word of the letter, so there is nothing
  * here that could. A kind this build does not know is left out (a server a deploy ahead may add
@@ -199,27 +205,30 @@ export function Timeline({
   isSubject: boolean;
 }) {
   const timeZone = useOrgTimezone();
-  const events = detail.events.filter(
+  const events = historyEvents(detail, isSubject);
+  if (events.length === 0) return null;
+  return (
+    <ol className="flex flex-col divide-y divide-line rounded-lg border border-line">
+      {events.map((event, index) => (
+        <li
+          key={`${event.kind}-${event.at}-${String(index)}`}
+          className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-body-sm"
+        >
+          <span className="text-ink">{EVENT_LABEL[event.kind]}</span>
+          <span className="tabular-nums text-muted">
+            {formatDateTime(event.at, timeZone)}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The events this reader may see, in words: unknown kinds are left out, and the person is not shown a draft was started. */
+export function historyEvents(detail: ApiQueryDetail, isSubject: boolean) {
+  return detail.events.filter(
     (event) =>
       EVENT_LABEL[event.kind] !== undefined &&
       !(isSubject && event.kind === "DRAFTED"),
-  );
-  if (events.length === 0) return null;
-  return (
-    <Disclosure title="What has happened to it" level={3}>
-      <ol className="flex flex-col gap-2">
-        {events.map((event, index) => (
-          <li
-            key={`${event.kind}-${event.at}-${String(index)}`}
-            className="flex flex-wrap items-baseline justify-between gap-2 text-body-sm"
-          >
-            <span className="text-ink">{EVENT_LABEL[event.kind]}</span>
-            <span className="tabular-nums text-muted">
-              {formatDateTime(event.at, timeZone)}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Disclosure>
   );
 }

@@ -3349,6 +3349,26 @@ export function useCycleMutations() {
       [guard],
     ),
 
+    /**
+     * Put a period away, or take it back. Connected only: the archive is a column on the
+     * company's own period, and an archive kept in this browser would hide nothing from anybody else.
+     */
+    archive: useCallback(
+      async (id: string) => {
+        guard("Archiving a period needs the API.");
+        return performanceApi.archiveCycle(id);
+      },
+      [guard],
+    ),
+
+    restore: useCallback(
+      async (id: string) => {
+        guard("Restoring a period needs the API.");
+        return performanceApi.restoreCycle(id);
+      },
+      [guard],
+    ),
+
     /** Ask everybody to set their objectives. Connected only. */
     notifyObjectives: useCallback(
       async (id: string) => {
@@ -4625,6 +4645,79 @@ export function useCycleReport(
     error: isConnected ? fetched.error : null,
     available: isConnected && enabled,
     refusal: REPORT_OFFLINE,
+    reload: fetched.reload,
+  };
+}
+
+/**
+ * The periods that have been put away, newest first.
+ *
+ * Asked for only while the Archived tab is open (`enabled`), so nobody pays a request for a list
+ * they have not opened. **A row that does not say it is archived is dropped**: a server that predates
+ * the archive ignores the filter and answers with every period, and listing those under "Archived"
+ * would be a false statement about periods that are in the ordinary list.
+ */
+export function useArchivedPeriods(enabled: boolean): {
+  periods: ApiCycle[];
+  loading: boolean;
+  error: ApiError | null;
+  reload: () => void;
+} {
+  const { isConnected } = useSession();
+  const load = useCallback(async (signal: AbortSignal) => {
+    const page = await performanceApi.cycles(
+      { pageSize: 100, sort: "createdAt", order: "desc", archived: "only" },
+      signal,
+    );
+    return page.data.filter(
+      (period) =>
+        typeof period.archivedAt === "string" && period.archivedAt.length > 0,
+    );
+  }, []);
+  const fetched = useFetched<ApiCycle[]>(
+    "archived-periods",
+    enabled && isConnected,
+    load,
+  );
+  return {
+    periods: fetched.data ?? [],
+    loading: fetched.loading,
+    error: fetched.error,
+    reload: fetched.reload,
+  };
+}
+
+/**
+ * One period's scores, a row per person, and nothing else.
+ *
+ * `useCycleRegister` reads four things at once for the period page, which needs them all; the Results
+ * page needs only the scores, so it asks for only those. `enabled` is `EDIT_RECORDS`, asked by the
+ * screen. Connected only: a score is the server's, and there is none to read in this browser.
+ */
+export function useCycleScores(
+  cycleId: string | null,
+  enabled: boolean,
+): {
+  register: ApiScoreRegister | null;
+  loading: boolean;
+  error: ApiError | null;
+  reload: () => void;
+} {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      performanceApi.cycleScores(cycleId ?? "", {}, signal),
+    [cycleId],
+  );
+  const fetched = useFetched<ApiScoreRegister>(
+    `cycle-scores|${cycleId ?? "none"}`,
+    cycleId !== null && enabled && isConnected,
+    load,
+  );
+  return {
+    register: isConnected ? fetched.data : null,
+    loading: isConnected ? fetched.loading : false,
+    error: isConnected ? fetched.error : null,
     reload: fetched.reload,
   };
 }

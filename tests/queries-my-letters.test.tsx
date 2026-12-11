@@ -109,11 +109,10 @@ describe("the person a letter was issued to", () => {
     render(<MyLetters />);
     expect(screen.getByText("Letters addressed to you")).toBeInTheDocument();
     expect(screen.getByText("Letter Q-2026-014")).toBeInTheDocument();
-    expect(screen.getByText(/Issued, reply by/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open it" })).toHaveAttribute(
-      "href",
-      "/people/queries/q-1",
-    );
+    expect(screen.getByText(/Reply by/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Letter Q-2026-014/ }),
+    ).toHaveAttribute("href", "/people/queries/q-1");
     expect(
       screen.getByText("One is waiting for your reply."),
     ).toBeInTheDocument();
@@ -121,9 +120,9 @@ describe("the person a letter was issued to", () => {
 
   it("has a link big enough to press with a finger", () => {
     render(<MyLetters />);
-    expect(screen.getByRole("link", { name: "Open it" }).className).toContain(
-      "pointer-coarse:min-h-11",
-    );
+    expect(
+      screen.getByRole("link", { name: /Letter Q-2026-014/ }).className,
+    ).toContain("min-h-11");
   });
 
   it("is told nothing about what a letter is about, or who it is addressed to, in the list", () => {
@@ -143,7 +142,7 @@ describe("the person a letter was issued to", () => {
       ),
     };
     render(<MyLetters />);
-    expect(screen.getAllByRole("link", { name: "Open it" })).toHaveLength(8);
+    expect(screen.getAllByRole("link", { name: /^Letter / })).toHaveLength(8);
   });
 
   it("does not show a reply-by time for a letter that has been answered", () => {
@@ -173,7 +172,9 @@ describe("a list with nothing in it", () => {
     expect(
       screen.getByText("Nothing has been sent to you"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/in your notifications/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/is listed here when it is sent to you/),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("Letters addressed to you"),
     ).not.toBeInTheDocument();

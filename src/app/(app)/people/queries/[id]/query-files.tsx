@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download, Paperclip, Trash2 } from "lucide-react";
+import { QueryRow, QueryRows } from "@/components/queries/list-row";
 import { Button, FileField, IconButton, useToast } from "@/components/ui";
 import { downloadBlob } from "@/lib/api/download";
 import {
@@ -122,47 +123,47 @@ export function QueryFiles({
   return (
     <div className="flex flex-col gap-3">
       {files.length > 0 && (
-        <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+        <QueryRows label="Files">
           {files.map((file) => (
-            <li
+            <QueryRow
               key={file.id}
-              className="flex items-center justify-between gap-3 px-3 py-2"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <Paperclip
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted"
-                />
-                <span className="min-w-0 break-words text-body-sm text-ink">
-                  {file.filename}
+              lead={
+                <span className="flex min-w-0 items-center gap-2">
+                  <Paperclip
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted"
+                  />
+                  <span className="min-w-0 break-words">{file.filename}</span>
+                  <span className="shrink-0 text-meta text-muted">
+                    {fileSize(file.sizeBytes)}
+                  </span>
                 </span>
-                <span className="shrink-0 text-meta text-muted">
-                  {fileSize(file.sizeBytes)}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  loading={opening === file.id}
-                  onClick={() => void open(file)}
-                >
-                  <Download aria-hidden="true" className="size-4" />
-                  <span>Download</span>
-                </Button>
-                {canRemove && (
-                  <IconButton
-                    label={`Remove ${file.filename}`}
-                    disabled={removing === file.id}
-                    onClick={() => void remove(file)}
+              }
+              trailing={
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={opening === file.id}
+                    onClick={() => void open(file)}
                   >
-                    <Trash2 aria-hidden="true" className="size-4" />
-                  </IconButton>
-                )}
-              </span>
-            </li>
+                    <Download aria-hidden="true" className="size-4" />
+                    <span>Download</span>
+                  </Button>
+                  {canRemove && (
+                    <IconButton
+                      label={`Remove ${file.filename}`}
+                      disabled={removing === file.id}
+                      onClick={() => void remove(file)}
+                    >
+                      <Trash2 aria-hidden="true" className="size-4" />
+                    </IconButton>
+                  )}
+                </>
+              }
+            />
           ))}
-        </ul>
+        </QueryRows>
       )}
 
       {canAdd &&

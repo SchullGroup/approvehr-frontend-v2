@@ -327,13 +327,17 @@ describe("the templates card", () => {
         /Have counsel read it before it is used with real staff/,
       ),
     ).toBeInTheDocument();
+    /* A chip reads as the server's label and inserts the stored token. */
+    expect(within(dialog).queryByText(/\{\{employee_name\}\}/)).toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "The person's full name" }),
+    );
     expect(
-      within(dialog).getByText(
-        /\{\{employee_name\}\} \(The person's full name\)/,
-      ),
-    ).toBeInTheDocument();
+      within(dialog)
+        .getAllByRole("textbox")
+        .map((box) => (box as HTMLTextAreaElement).value),
+    ).toContain("{{employee_name}}");
     for (const box of within(dialog).getAllByRole("textbox")) {
-      expect(box).toHaveValue("");
       expect(box).not.toHaveAttribute("placeholder");
     }
   });
@@ -442,6 +446,7 @@ describe("the templates card", () => {
       expect(actions.archiveTemplate).toHaveBeenCalledWith("t-1"),
     );
     expect(await screen.findByText(/Nothing was deleted/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Archived" }));
     await userEvent.click(screen.getByRole("button", { name: "Restore" }));
     await waitFor(() =>
       expect(actions.restoreTemplate).toHaveBeenCalledWith("t-2"),
@@ -455,9 +460,7 @@ describe("the templates card", () => {
     expect(screen.queryByRole("button", { name: /Add a template/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
     expect(
-      screen.getByText(
-        /changing templates needs the Manage settings permission/,
-      ),
+      screen.getByText(/changing these needs the Manage settings permission/),
     ).toBeInTheDocument();
   });
 });
@@ -514,7 +517,7 @@ describe("managers drafting", () => {
     mount();
     expect(screen.queryByRole("switch", { name: SWITCH })).toBeNull();
     expect(
-      screen.getByText(/has not been updated to offer manager drafting/),
+      screen.getByText("This setting is not available yet."),
     ).toBeInTheDocument();
   });
 

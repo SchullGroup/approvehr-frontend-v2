@@ -16103,3 +16103,325 @@ that scan ran, and found a label for every one of its 35 events. `tests/review-s
 not after. Not run: `tsc` and ESLint over this branch, `npm run check`, the production build, a browser, and the regenerated
 inventories (`lib/performance/notice-labels.ts` is a new file, so `npm run docs` is owed). The line itself has not been seen on a
 screen at 375px or at desktop width.
+
+---
+
+# A shut "Counts towards the score" switch was the answer type, and the next question forgot it
+
+A tester on the QA site reported that **Counts towards the score** could be switched for the first question in Add questions and
+not for the ones after it. The switch was never broken.
+
+## What it was
+
+A written answer cannot count (the server refuses it: those answers have no score), so `countsOffer` shuts the switch for one and
+says why beside it. Every new question started on **A written answer** (`answer: "TEXT"` in `QuestionForm`), and the form is made
+again for each question. So a person who changed the first question to a rating, switched it and added it opened the second on a
+written answer again: a shut switch showing off, with a reason in small muted text about words that did not say what to do. The code
+on `test`, which is what the QA site runs, is the same in this respect. `tests/questions-wizard-remembers-answer.test.tsx` follows
+that flow, and 5 of its 14 tests failed on `dev` before the change, each one a step of it.
+
+## What changed
+
+- **The wizard remembers the answer type of the last question the server took** and starts the next question on it, on the same
+  page and on the next section's page (`lastAnswer` in `QuestionsWizard`, which outlives a page: each page is made again). The first
+  question still starts on a written answer.
+- **A shut switch on a new question says how to open it**, on a line of its own under the API's reason: _Under Answer type, choose
+  "A rating from 1 to 5", "Yes or no" or "Pick from a list" to make it count._ (`COUNTS_CHOOSE_ANSWER`, built from `ANSWER_LABEL` so
+  it cannot name an option the field does not have). A saved question does not say it, because its answer type cannot change.
+- `Switch`'s `description` may now be more than a string. That is a type change only: nothing a caller passes today is read differently.
+
+## Decisions worth not undoing
+
+- **Remembered only once the server has taken the question.** A question that was cancelled, refused or only changed does not count
+  as added, each with a test. Remembering on the select instead would carry a choice the person walked away from.
+- **The line is the form's own and sits apart from the reason.** The reasons in `question-scoring.ts` are the API's sentences word for
+  word; joining ours to one would blur which is which, and the test that finds the reason by exact text would stop finding it.
+- **The first question still starts on a written answer.** Whether a section's page should start on a rating (a section is where
+  answers count, so it is the likelier first choice) is a product call and was not made here.
+
+## Found, and not changed
+
+- **The tester's own words do not match the code.** They wrote that the switch could be turned on "if I choose written answers"; for a
+  written answer it is shut and cannot be turned on, here or on `test`. I read it as the first question having been changed to
+  another type; the tester was not asked.
+- **Against a server that speaks of "Rated by" a written answer shows no switch at all** (see the typed answer rating), so the line
+  above is seen only against an older server, which the QA backend is today.
+- **The Questions dialog of a started period** also starts on a written answer, but its switch is shut because the period has
+  started, and there is nothing to open.
+- **The QA site gets this with the next `dev` into `test` promotion.** Until then, changing **Answer type** on each new question is
+  the way to a working switch.
+
+## Verified, and what was not
+
+`tests/questions-wizard-remembers-answer.test.tsx` (14 tests) passes; 5 of them failed before the change. The 16 test files around
+the wizard, the Questions dialog and the scoring rules (239 tests) pass. Ten deliberate breaks, each one exact replacement in one
+source file with the tree restored by `git checkout`, were all caught: nothing remembered, remembered before the server answered,
+the start type ignored, a changed question remembered, the line said for a saved question, never said, said when the switch is open,
+joined to the API's reason, naming the wrong type, and dropped when the person moves to the next page. Not run: the whole-project
+typecheck, ESLint and `npm run check` (this pull request's check is the first), and a browser: the new form has not been seen on a
+screen at 375px or at desktop width.
+
+---
+
+# The Performance walkthrough is rewritten from the source, against the product as of 3 December
+
+`docs/walkthroughs/performance.md` was last written before Phases 4a to 4e and the Performance work of 2 and 3 December reached `dev`. Since web `f576f8e7` and backend `74f9080`, the point the last film was made at, **96 web commits, 71 backend commits and 7 migrations** have landed, and the product the document now describes is web `dev` `77e74053` and backend `staging` `1262bed`. Patching it would have left the old structure standing under new facts. It was rewritten from the source one phase at a time, by six writers who each read the screens and the server for their phase, then assembled and checked. This change is the document, the index row that describes it and one README line. No code moved.
+
+## What it says now
+
+The shape is the one the index asks for: nine sections, Phases A to G, and numbered steps on the **Where / Who / Click / You'll see** grammar. **62 step headings** (the 34 numbered steps and 28 sub-steps), 79 tables, 286 references from one step to another. The score is the one the product makes now: Results, Manager appraisal and Self appraisal, each section with its own weight, the weights adding up to 100%, and the stage called **score review**. Phase E is headed "score review"; the document says HR teams call it calibration and the server still does.
+
+**New steps:** 3d (the Records tab), 3e (Performance's 35 notice kinds, also set out in section 7), 4c (a period's own page), 4d (Advanced settings), 6b (a new version of a competency whose answer type is locked), 8b (who appraises whom, tiers), 9b, 11c (confirming a done-or-not-done target), 12b, 15b, 16b (what Start leaves open, and who stands in), 17b (comments), 17c (work pinned to an answer), 21b (the person's answers beside yours), 21c (a review HR returned), 22b (rating a whole section), 28b and 28c (the two reviews side by side, what the score is made of), 30c (responding to a request about your appraisal), 32d (how each appraiser did) and 33b (where finished work is read, now that the work record page is gone). Old 11b moved to 4b. Step 18 stays as one short "Gone" step.
+
+**Dropped because it is no longer true,** so nobody goes looking for it: everybody always has an appraiser ("manager, else department head or the one above, else HR"); "Nothing sends email" and the toast "No emails are sent from here"; "Make it final only at calibration" and "Move to calibration"; a Calibration column and a Calibration moves tab; the Start dialog with five collapsed sections; the weekly "Log a task" line with its 300-character box; the History **Work record** tab and `/performance/work-record`; the language check's "Send anyway"; "skill" and "Your skills"; the seeded sign-in accounts and the demo labels.
+
+## How it was checked
+
+- **Every label.** `labelcheck.py` (it lives in the author's scratchpad, not in the repository) looks up every bold span and every quoted sentence of the document in the web and backend source, and every route in `src/app`. On the final document: **1,260 labels, 61 not found, 2 found only in a different case.** All 61 are wording the screens build at run time from a name, a number or a date ("Give Operations its own weights", "2 colleagues will be asked", "Manager appraisal is 45% of the score and nothing counts towards it."). I traced the whole sentences among them to their templates, and the rest are the same kind. **That script is the gate this repository does not have for walkthroughs; it is worth committing.**
+- **Structure.** `assemble.py` refuses the document unless the title, sections 1 to 9 and Phases A to G appear once and in order, steps 1 to 34 are all there, every step reference and anchor resolves, tables and code fences are closed, and none of the retired words (KPI, weekly task, skill, key result, heatmap, demo mode, QA site) is in prose.
+- **Prettier** on the document, the index and the README. `tests/manager-appraisal-stale-claims.test.ts` reads this file and forbids one sentence; it is not in the new text (checked by grep, the test was not run).
+- **A browser.** The flows were run in a browser by the film harness (`out/performance-video-2026-12-02/`, not in the repository): a production build of `dev` at `77e74053` against `staging` at `1262bed`, 35 chapters, signed in as the five people of a made-up company (Amara, HR / Owner; Adaeze, a line manager; Chidi, Emeka and Ngozi, employees), each chapter run on the database the one before it left. Each chapter tags its narration with the step it shows. **52 of the 62 steps are walked**: 44 carry their own tag, and eight more are walked inside a neighbouring chapter (3d in part, 7, 8b, 9b, 12b, 15b, 28b and 28c). **Ten are not walked in a browser:** 4b (Add questions), 5 (the assistant, which needs a key), 6b, 11c, 16b, 17c (which needs Projects and the work-in-answers switch), 18 (gone), 21b, 21c and 22b. Those ten rest on the source and the label check alone. Where the film's text ran into the product the chapters were corrected, and the document where it was the document that was wrong (next section).
+
+## What the browser found that reading did not
+
+- **Step 3c was wrong for any department that is never asked a section.** Giving Operations its own weights starts from the company's set, and Operations is not asked Leadership, so that section starts at nothing and the sections left under Manager appraisal add up to 70%: **Save stays shut** until they are shared out to 100%. The step said Save opens with nothing changed. It says now when it does and when it does not.
+- **The new-period wizard asks one more question from the second period on:** "Allow commenting with answers?" (step 4, item 6). A company's first period is not asked.
+- **A name in the report opens the person's page for that period, not the history.** History is one link further, **Appraisal history** (step 33).
+- **The amber line "Manager appraisal is 45% of the score and nothing counts towards it."** shows on a department that has its own weights until something that counts has been set up. It is true at that point and it does not stop **Save**. Step 3c says so.
+
+## Found in the product, and not changed
+
+Each item was read from the source by the writer of the phase, on the commits above, and nothing in this list was seen in a browser by them. I re-read the ones marked (checked).
+
+**The product says one thing and the server does another**
+- The web says HR appraises a person who has no manager or department head ("so HR appraises them": `lib/performance/appraiser-default.ts:184-185` (checked), `lib/store/performance.ts:3913`, `lib/api/performance.ts:1489`, `appraiser-map.tsx:688,715`). The backend gives nobody, and so no form (`service.ts:13873-13955`, `departmentHeadsFor` at `14375`; `HR_FALLBACK` is not in the schema enum, `schema.prisma:11746`). This is the same finding as F20 of the 25 November walkthrough.
+- The web climbs the department tree for a head (`appraiser-default.ts:44`); the backend looks at the person's own department only (`service.ts:14360`).
+- `period-screen.tsx:358` reads `viaFallback`; the backend sends `viaDepartmentHead` (`service.ts:6899`), so a department head standing in at Start is never reported.
+- `period-screen.tsx:1003` says the questions "cannot be changed once it starts"; the server refuses only adding one (`service.ts:7487`, checked).
+- `manager-question.tsx:126,159` says a manager's question is "asked only of your own team"; it is not narrowed (`structure.ts:502`, `tests/performance-department-scope.test.ts:393`).
+- The fairness permission reads "Group averages only, never one person's" (`lib/store/permissions.ts:334`, backend `permissions/service.ts:574`), yet **People to review** names people with their scores.
+- `finalise-dialog.tsx` says "This cannot be changed.", and HR can send a final rating back until it is published (`period-screen.tsx:852`; `requestRevision`, `service.ts` ~8290, clears Final and Acknowledged without a word). `calibrateScore` (`service.ts:8126`) has no guard against a final rating.
+- `settings/notifications/settings.tsx:461` says email goes to the address on the employee's record; the server uses the account's (`notifications/service.ts:299`). The **In app** switch does nothing alone while **Email** is on (`notifications/service.ts:490-495,518`) and the screen says nothing (`settings.tsx:361`).
+- `objective-wizard.tsx:1095`, **Add it later**, promises a figure "somebody states by hand" that no screen offers.
+
+**Controls and notices nothing can reach**
+- **"Ask everyone to set objectives" and "Set objectives" are never drawn.** `period-screen.tsx:496-516` gives them to the row that is done once objectives exist, and `components/ui/next-step.tsx:378-385` draws an action only on the current or a not-done row (checked).
+- "Waiting for their self review" and **Nudge** in Record a level cannot occur: `rateCompetency` never waits, only Send does (`rating-dialog.tsx:51,381,433`; `service.ts:11118`). A refused Nudge still reads "Reminded" (`rating-dialog.tsx:441-446`, `.catch(() => setNudged(true))`, checked). **Remind** (`components/performance/team-appraisals.tsx:199`) and Nudge are one act with two names.
+- Beside Due, Appraisal period and Supports, **Change** does nothing in Add another mode (`objective-wizard.tsx:120,1319,1325,1336`). `deleteBlocker` holds the reason Delete is missing and nothing shows it (`kpis.tsx:1909`, `goal-dialogs.tsx:774-790`). `to-agree.tsx`'s `AGREE_RULE` is never drawn and **Clear the filters** is unreachable. A department head with nobody reporting to them is a server approver but is not offered **To agree** (`store/performance.ts:1903` against `service.ts:1937-1943`).
+- "Rating disputed", "Rating waiting for sign-off" (nothing sets `hrSignOff`), "Task graded" and "Objective not agreed" have no sender in the UI and are still listed in Settings. Backend `notices.ts:648` and `now.tsx:484` say HR can record a dispute; that call is no longer made (`lib/api/performance.ts:1221`, checked).
+- `useTaskSuggestions` (`lib/store/work-assists.ts:62`) has no caller and `lib/performance/weekly-line.ts` is unused, yet Settings still offers "task suggestions"; the weekly-line suggestions no screen draws (`work-assists-card.tsx`, `schema.prisma:6196-6210`, `task-suggestions.ts`, `router.ts:653`).
+- The web never calls `GET` or `PUT /performance/appraiser-map` (`router.ts:1346,1360`), so a standing exception has no screen. `review-screen.tsx:424` offers **Ask colleagues** to any appraiser while the server wants the recorded manager (`isManagerOf`).
+- The **Filters** panel on a period's People tab puts a transparent layer over the whole page that takes every click, and Escape does not close it; a click anywhere does.
+- Some saves (who is asked, managers only, departments) show no toast.
+
+**Setting up a company**
+- **A fresh company's weights are converted silently.** Opening Settings, Appraisal scoring reads `GET /performance/scoring-structure` (origin "default", 40 / 40 / 20) and then `GET /performance/scoring-parts`, which (`ensureOwnParts`) creates the four legacy parts; the next structure read is "converted", Results 100 / Manager appraisal 0 / Self appraisal 0. `weights-form.tsx:173` calls `useScoringParts()` unconditionally. A saved structure is unaffected.
+- After that conversion **Get ready** says "Delivery is 40% of the score" while the period's own page says Results 30%.
+- Get ready's **Review** and the period menu open "One appraiser per person, today" for a company on the default. Anybody with Edit people can pick an appraiser there, but saving needs Change company settings. The `PeriodToggle` comment says the server refuses these settings after Start; `updateCycle` (`service.ts:6574`) does not.
+
+**Words that are still the old ones**
+- Backend sentences still say "mark", "cycle", "calibration", "self-appraisal" and "overall mark" (`review-flags.ts:988-995`, `service.ts:8113-8124,11126,12020`, `schemas.ts:638,939-946`, `scoring.ts:3135,3143`), and `scoring.ts:409` still names the tasks part "Weekly tasks" (the web works around it, `setup-choices.ts:43`).
+- "Below their record" (`fairness/people-to-review.tsx:104`) against "Below the evidence" (`components/performance/record-check.tsx:27`); **Self-appraisal** in the revision dialog (`revision-dialog.tsx:141`); "1 events are silent" (`settings/notifications/settings.tsx:289`); "shared goals" (`features.ts:390,600`); "cycle" (`work-record-card.tsx:64`); "goals" in the draft wizard (`draft-wizard.tsx:185`) and "goals ladder" in `goal-dialogs.tsx:785-787`; the import heading "Measure" (`lib/imports/objectives.ts:155`); "That goal is somebody else's" (backend `service.ts:1000`). The calibration dialog takes a percent while every table reads out of 5 (`calibrate-dialog.tsx:179-194`).
+- `now.tsx:304-310` counts ratings owed an answer under **Waiting on you**, but its empty check (`624-630`) leaves them out, so "Nothing needs you" can sit under a count.
+
+## Not exercised
+
+Email delivery (no mail transport was read, so the document says where a notice goes and never that an email arrives); the order of section 9's demo script end to end (each label in it was traced alone); a role change reaching people "at their next refresh" (read from a comment in `permissions/service.ts`; `tokens.ts` was not read); demo mode; the QA site, which is behind until the backend deploys; iOS Safari or any real device; and the screens no film chapter reaches.
+
+## Deliberately not done
+
+- **The film** (`out/performance-video-2026-12-02/`, not in the repository) is its own piece of work.
+- **The labels the server builds from parts** are not enumerated by any gate. A change to one of those templates will not fail anything; it will make a quoted example in the document wrong.
+
+---
+
+# A period can be ended early or put away, and the whole company's results are on one page
+
+The owner asked for three things in one message (7 December 2026): admins should be able to **end** an appraisal or **archive** it, and there should be a **results page** showing the average result of everyone in the company at a glance. The backend half of archiving is `approvehr-backend` branch `feat/period-archive-20261207` (note: `docs/backend/period-archive-handover.md` there). **Merge the backend first.** Against a server without it the web reads a missing `archivedAt` as "this server does not say" and draws no archive control, and the Archived tab lists nothing. End early and Results need no backend change.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| The period page, menu **More for this period** | **End early**, while the period is at self-review or manager review. **Archive period**, for a draft or a published period. A button **Restore period** on a period that has been put away, with an **Archived** word and the date. |
+| `/performance`, Periods | A third tab, **Archived**, for people who can change company settings. It asks the server only while it is open. |
+| `/performance/results` | **Results**: the company average, who it rests on, each part's average and each department's average, with every part by department behind a disclosure. For people who hold **Edit people**, in the sidebar under Performance. |
+
+## Decisions not to undo
+
+1. **End early is Publish, reached sooner, and it needed no backend change.** `POST /performance/cycles/:id/close` already publishes from any running stage and reports the forms nobody sent instead of refusing them. The web only offered it at score review. There is no separate "ended" state: a period that has ended is a published one. The question says what it does and a refusal (an undecided fairness flag, a review out with its person) stays in the question in the server's words.
+2. **A form nobody sent is left out, never deleted.** The owner said "discarding unsubmitted ones" and left the scores to our judgement. What is kept is what was sent: those scores are published as they stand. A form not sent stays on record as not sent, counts towards nobody's score and drops out of everybody's list of things to do (the work list already leaves a published period's unsent forms out, and the reminder sweeps only run on running periods). Nothing here claims a deletion the database does not make.
+3. **Archiving changes one column and hides the period from one list.** Only `GET /performance/cycles` reads it (default `archived=exclude`). A link to the period, its report and a person's own history all still work: tidying a list is not a retraction, and somebody's trend would lose a point they were scored on. A running period cannot be archived (end it first), so nothing in flight is hidden. A period that has been put away cannot be started, and its name stays taken.
+4. **Restore does not ask.** It is harmless and reversible. Archive and End early ask, because End early is one-way and Archive moves a period out of the list people know.
+5. **An absent `archivedAt` is a server that has no archive.** `null` is "not archived". `archiveOffer` is the one rule: absent draws nothing, a string offers Restore, null offers Archive only for a draft or a published period. The Archived tab keeps only rows that say they are archived, because a server without the filter answers with every period.
+6. **Results adds up scores the server already worked out, and nothing else.** Company average is the server's own figure, a part's average is the report's, a department's is the same reduction the report's own department table makes (grouped by the name on the row, so the two screens cannot give one department two averages). A person with no score is counted and left out of every average; a department, or a part within one, nobody has a score for has no figure and is drawn as such, never as an empty bar that reads as a low result.
+7. **No department is ranked.** Departments are listed A to Z, with the people with none last. Departments differ in size and in weights, and a league table of them would say more than a mean of a handful of scores can. Where some department is scored on weights of its own, the server's own sentence says the averages are less comparable.
+8. **Results opens on the latest period whose results were shared**, not the one in play: the question is how the company came out, and an unfinished period is only a provisional answer. A running period carries one line saying the averages still move. The picker reaches every other period that has started and is not archived.
+9. **The report and Results list the same parts.** `listedParts` moved out of the report's Parts table into `lib/performance/results.ts`, so the two cannot be given different parts.
+10. **`BarChart` takes a fixed top of scale** (`scaleMax`), so a 3.7 reads as 3.7 out of 5 and not as a full bar. It is the same two lines as the progress-bar fix's, so the two branches merge cleanly.
+11. **`BarChart` labels wrap instead of ending in an ellipsis.** This is a change to a shared component. A label often carries the basis of its figure ("Core competencies (0 of 9)"), and at 375px `truncate` cut it to "Core competencies (…", leaving a figure with no stated basis. Found by looking at the phone screenshot, not by any check. The label is `min-w-0 break-words`, so a long one takes a second line and the figure stays in its column. The other screens that draw a `BarChart` (dashboard widgets, the company report, the help and hiring screens, queries counts) were not looked at in a browser; their tests pass (21 files, 310 tests).
+12. **The headline stage starts with a capital.** The API's stage labels are written to sit inside a sentence ("published", "manager review"), so "Where the period stands" read "published" as a headline value. `headlineWords` in `lib/performance/results.ts` capitalises it for that card only; the sentences elsewhere keep the API's words.
+
+## Found, and not changed
+
+- **`useCycleScores` is a one-request hook.** `useCycleRegister` makes four requests for the period page, which needs them all; Results needs the scores only.
+- **The components inventory moved by more than this change.** `npm run docs` re-derived the whole file, and it was already behind `dev`.
+- **A department's average here is not shown as a rank, and the report's own table still sorts by average.** They agree on the figure and disagree on the order, on purpose.
+
+## Verified
+
+**Backend** (`feat/period-archive-20261207`, commit `dc73eeb`, pushed and meant to go into `staging` as one pull request, based on `aa1c4bd`). `tests/performance-cycle-archive.test.ts` has 21 tests: the default list, `archived=exclude|only|include`, 409 for a running period and for a period that is already archived or not archived, `409` on starting an archived period, the unique name across archived rows, the permission, the audit entry, a conditional write that two presses at once cannot both win, and tenant isolation. With the four neighbouring files (`performance`, `performance-walkthrough`, `performance-defensibility`, `tenant-isolation`) that is 5 files and 291 tests, all passing. **Eleven deliberate breaks, all caught**, each one exact replacement in one source file, restored and compared with `cmp`. `tsc --noEmit` exit 0 (it needs `NODE_OPTIONS=--max-old-space-size=8192`; the default heap runs out), ESLint (1,203 files), Prettier on every file Prettier can read (it has no parser for `schema.prisma`, which `prisma validate` accepts instead), `verify-lockstep`, `verify-migrations-match-schema` (replaying every migration gives exactly the schema), `verify-legacy-permissions`, `verify-staging-gate`, `verify-permission-queries`, `verify-permission-checks` and `verify-queries-isolation` exit 0. The whole backend suite was not run in one go (CI does).
+
+**Frontend** (`feat/period-archive-results-20261207`, meant to go into `dev` as one pull request, based on `f2c661bc`).
+
+- **Tests.** Eight new files, 124 tests (`period-archive-api`, `period-end-and-archive`, `period-end-words`, `periods-archived-tab`, `results-model`, `results-nav`, `results-period`, `results-screen`), and one case added to `performance-layout-across-devices` (133 in those nine files, all passing). `vitest related` over the 12 changed source files did not finish in one run: it passes everything except the two failures below and recruitment tests that time out under load (`applications-queue`, `applications-queue-bulk`, `pipeline-board`, `completed-team`), which fail the same way on `dev` and pass on their own. Run in pieces: 81 files and 981 tests pass with only `sidebar-drilldown` failing, and the tests for every other screen that draws a `BarChart` or a report (21 files, 310 tests) pass. **`tests/sidebar-drilldown.test.tsx` fails 2 of 83 on `dev` itself**: it expects nine doors under Payroll and there are ten since **Borrow** was added. Not from this change.
+- **Deliberate breaks: 41, all caught**, each one exact replacement in one source file, refused unless the old text matched exactly once, restored and compared with `cmp` after each. An earlier run missed two (no department listed first, and the bars following the largest bar); the tests were strengthened and they are caught now. The last two to run (the two bar-scale breaks) had to be re-aimed after Prettier and the `rating-scale-prose` comments moved their text, and were run again on their own.
+- **Gates.** `npm run check`: exit 0 on the final tree (typecheck, ESLint with 0 errors and 38 warnings, all in 14 files this change does not touch, Prettier, and every `verify-*`: payroll 62 assertions, template 81, adjustment sheet 37, review language 59, linked text 57, 91 screens on the load rule), run with `APPROVEHR_BACKEND_DIR` pointing at the backend branch, so the four cross-repo gates (the payroll tax schedules, the four import mirrors, the rating scale and the signature wording) compared against it and did not print `skip`. Both generated inventories are current (`npm run docs -- --check --only frontend-pages,frontend-components`; the components one was re-derived after `headlineWords` was added, and only its row moved) and so is the page index.
+- **A production build** (`NEXT_PUBLIC_DEMO=off`) exit 0, run on the tree before the two last small changes above (the chart label and the headline capital). Typecheck, lint and format were run again on the final tree by `npm run check`; the production build was not.
+- **The gate that caught a real mistake.** `verify-rating-scale` refused six "out of 5" sentences in `results-screen.tsx`. They are prose about an average, which has no single word to read back in, so each carries the gate's own `rating-scale-prose` comment, with the reason. Nothing visible changed except that the company-average sentence is now a constant so the comment can sit above it.
+
+**In a browser**, against a scratch API on a real Postgres (the backend branch, port 8841) and a production build of the frontend branch (port 3341), signed in for real as the administrator, the HR manager, a line manager and an employee, and on a 375px phone with touch. Two walks. The first ran 10 steps: 57 checks passed, 4 failed and one threw, all in three steps (S1, S4 and S8) and all faults of the walk's own script, set out below. The second reran those three steps with the right premises (25 checks, all passing).
+
+- **Archive.** The Archived tab (empty, then with a draft), Archive period on a draft with its question, the toast, the Archived word and **Restore period**, no **Start period** on an archived draft, the server holding the date and refusing a start over the API, the draft leaving Open and returning on Restore, a link to an archived period still opening it.
+- **End early.** Offered on a running period and not Archive; its question names what it does and says the forms not sent are left out, never deleted, and that it cannot be undone; Cancel ended nothing; pressing **End and publish** published it (the toast named the four people who finish with no score), after which the menu offers Archive and no End early.
+- **After the end.** Archiving the ended period took it out of the list and out of Results, and left its report (HTTP 200 and the page), a person's own history and every link to it working; it is under Archived; Restore brought it back.
+- **Results.** Company average, who it rests on, each part's average and each department's: compared with the API's own report and rows, **every figure on the page matched**, department by department, part by part and, once opened, cell by cell in the matrix. Departments A to Z; a department nobody has a score for reads "Nothing recorded" and never a low bar; no cell reads 0 for an absence; the parts listed are exactly the parts that carry a weight; a running period carries the line that the averages still move and a published one does not; the full-report link goes to the same period; the picker leaves out an archived period.
+- **Who is offered what.** A line manager is refused the archive by the server in its own words (403, "You need the following to do that: Change company settings.") and is offered no menu, no Archive, no End early and no Restore; the Results page tells a line manager and an employee that it covers the whole company, shows them no figure and has no sidebar row, and the browser did not ask for the company's report or scores.
+- **Phone.** No sideways scroll on Results, Periods or a period's page (`scrollWidth` equals `clientWidth` at 375px).
+- **What the walk got wrong.** It assumed the seeded HR manager lacks `MANAGE_SETTINGS`; she holds it, and the web agrees with the API (Archive offered, the API accepts). Its S4 locator matched the hint "…across 5 people with a score" as well as the label and threw before any figure was compared, which is why the figures were rerun. Both were faults of the script and not of the product.
+- **What the pictures found.** Two things, both fixed (decisions 11 and 12).
+- Browser events in the second walk: 25 cancelled route prefetches and one 403 on `GET /setup/checklist` for the line manager (an account without Manage settings gets it on every page on `dev`; not this change's). No page error and no 5xx. The first walk's event log was overwritten by the second's and was not read.
+
+**Not exercised:** the QA site (the frontend needs the backend deployed first); iOS Safari or any real device, or any browser but Chromium; demo mode in a browser (a production build has none, and Results and Archive need the API); an **End early** that the server refuses (an undecided fairness flag, or a review out with its person) shown in the browser: the refusal staying in the question is covered by a test and the walk's period ended without one; the "No department" row and the server's sentence that some departments are scored on weights of their own (the walked company has five departments, none on its own weights and everybody in one); a company with many departments or hundreds of periods; the claim that a published period's unsent forms drop out of the work list and that reminder sweeps only run on running periods (read from the backend's code, not run); and the whole frontend and backend suites in one run.
+
+## Deliberately not done
+
+- **A separate "ended" state, or discarding a form.** The owner's wording was "discarding unsubmitted ones". Nothing is deleted: see decision 2.
+- **Archiving a running period.** It has to be ended first.
+- **A way to see an archived period's people in the history of somebody who was scored in it**: that already works, because nothing in their history reads the archive.
+- **Listing Results by section.** Results lists the parts the report lists. A company whose sections have no old part sees the same parts the report shows.
+
+
+# The period bar follows the work, the evidence is a chart, and the Overview says less
+
+Four requests from UAT on 7 December 2026, all in the Performance module and all frontend only. The owner's words for the bar were "I have to move it to Manager appraisal before it moves". Nothing here needs the backend: it reads what the period's report already sends.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| A period's page and each running period's card on **Periods** | The **Progress** bar has four sections (Self, Manager, Final, Acknowledged), and each fills by what has been done in it. The percentage is the average of the four. The stage is still the bold word under it. |
+| A review's HR tab, **How the evidence figure is worked out** | A small bar chart on a scale of 100%, one bar for each source that has a figure (Objectives, Peer feedback, Previous periods). A source with none is left out, and with none at all the section is not there. |
+| A review's title | No **Can't tell** badge when the evidence cannot say. |
+| **Overview**, the card for a rating that is final | A count ("1 to answer") and one row for each rating. No heading and no paragraph above them. |
+
+## Decisions not to undo
+
+1. **The stage is a decision HR makes; the work is something people do.** The bar was drawn from the stage alone (Self a quarter, Manager a half), so it stood still while forms came in and moved when a button was pressed. It shows the work now, and the stage stays as the word. Pressing a move no longer jumps the percentage.
+2. **Each stage is a quarter and fills by its own "done of how many".** Self-reviews in out of the forms there are. Manager reviews in out of the manager reviews there are, which is reviews and not people: somebody with two appraisers is two reviews. Ratings made final out of the people in the period. Ratings answered out of the ones made final, because you can only answer a rating you have been told. All of it is `lib/performance/stage-fill.ts`.
+3. **Nothing to count is empty, and never full.** "0 of 0" is not a finished stage, a figure that is not a number is empty, and a stage cannot be more than full. A period that has not started is drawn as not started whatever it is handed.
+4. **Absent is not nothing done.** With no report (a reader who may not see the company's figures, a server that sends none, a report still on its way) `countsFromReport` is `null` and the bar is drawn from the stage alone, as it always was. It is never four zeros. The period page only draws the bar for somebody who may see the company's figures anyway.
+5. **A card asks for the report only for a running period, and only for a reader who may see it.** A draft has nothing to count and a published period is a record. Nothing is requested that would be refused.
+6. **The page reads the report again whenever it reads the rest** (`reloadAll`), End early and Publish included, so the bar and the stage word cannot disagree after a move.
+7. **The report on `staging` does not send a `progress` set today** (a search of its performance module found none), so the live path is the one worked out from `forms` and `marks`. The web uses `progress` where an API sends it, so that every screen can say the same "x of y".
+8. **A source with no figure is left out of the evidence chart, not drawn as nought.** Peer feedback with fewer than three answers has no average and is a source with none. The scale is fixed at 100% (`scaleMax`, which the Results page also uses), so 30% is not drawn as a bar that reads 60%.
+9. **The final-rating card lost its heading and its sentence at the owner's request, and that took one pointer with it.** The sentence said "If you do not accept it, tell HR, because only they can record a formal dispute." It is no longer on the Overview. The notice still says "If you disagree, talk to HR, who can record it.", and the review has the icon "This records that you saw it, not that you agree." The card with no heading is a count and rows, which reads as unlabelled if a person arrives at it cold. If the owner wants the pointer back, it is one line.
+
+## Found, and not changed
+
+- **Each running period's card on Periods makes its own report request** for a reader who may see the company's figures. A company has one or two periods running, so this is a handful of requests. If that ever grows, the report could come with the list.
+- The walkthrough said the move to score review makes "Progress read 75%". It no longer does, and the walkthrough is corrected, along with the evidence section and the final-rating card.
+
+## Verified
+
+- **Tests.** Four test files hold it: `stage-progress-follows-work` (14), `record-check-evidence-chart` (7), `period-card-follows-work` (7) and `period-end-and-archive` (34, three new). `vitest related` over the six changed source files is 48 files and 397 tests, all passing. Seven existing files that mock the performance store (`periods-archived-tab`, `period-end-and-archive`, `period-nudge-confirm`, `period-page-reads-only-what-it-may`, `period-rename`, `period-screen-simplified`, `period-stage-move`) needed a stub for `useCycleReport`, because the card and the page now read it. Five of them failed with 42 tests on the first related run, which is how it was found: **vitest is not in CI, so `check` was green with them red.** Any new read added to a screen needs the same sweep of the files that mock its store.
+- **Deliberate breaks: 21, 20 caught and one equivalent.** Each is one exact replacement in one source file, the file restored and compared byte for byte. The arithmetic (the API's counts ignored, a stage with nothing to count drawn full, a stage over-full, no report read as nothing done, the average over three and not four), the bar (progress drawn for a period not started, the percentage from the stage, the track coloured while following the work), the evidence (the badge back, no fixed scale, an empty section drawn, a source charted as nought), the card's heading, and the wiring (a draft or a reader without figures asking, the bar ignoring the report on the card and on the page, the page or End early not reading again). Two did not fail at first and each earned a test: the track's colour (a quarter-done section would have looked full) and the period page's report being asked for a reader who may not see it (the mock ignored `enabled`). The one equivalent break was drawing counts on a card for a period that is not running, which changes nothing because the hook returns no report when it is switched off.
+- **Gates.** `npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch, so the four cross-repo gates compared instead of printing `skip`. See the pull request for the run.
+
+**Not exercised:** a browser. The bar, the evidence chart and the card were not looked at on a running page for this change, so how the partly filled sections read at 375px and in the dark theme has not been seen. Also not run: the QA site, demo mode in a browser, iOS Safari or a real device, and the whole vitest suite in one run.
+
+---
+
+# A refused read says when to come back, and the API's ceiling is 3000 in fifteen minutes
+
+The report: `{"error":{"code":"rate_limited","message":"Too many requests. Slow down and try again shortly."}}`,
+"happening too many times". That sentence is the global limiter in the backend (`src/app.ts`), and the QA
+API answers `RateLimit-Policy: 300;w=900`: 300 requests per session in a fixed window of fifteen minutes. One
+screen is 10 to 13 requests in production (about twice that in development), coming back to the window
+refetches every read on it, and a few screens poll, so a working morning reached it and every panel said the
+same sentence at once. The backend half raises the default to 3000 and is `fix/rate-limit-headroom-20261208`
+in `approvehr-backend` (its note is `docs/backend/rate-limit-headroom-handover.md`). Either side can merge
+first. This is the web half, branch `fix/throttled-wait-20261208`.
+
+## What changed
+
+- **`ApiError.retryAfterSeconds`**, read by `retryAfterSeconds(response)` in `lib/api/client.ts` from
+  `Retry-After`. Whole seconds only; a date, a blank, a negative or a fraction is "does not say".
+- **A `GET` refused with a 429 that says the wait is 8 seconds or less is sent again once**
+  (`readAfterThrottle`, `MAX_RETRY_WAIT_SECONDS`), after the wait plus up to 600 ms so a screen's worth of
+  refused reads do not return in one instant. `request` and `requestPaged` both do it, and the resend after a
+  token refresh goes through it too. A screen that unmounts during the wait cuts it short (`AbortError`, no
+  second request).
+- **The wait is in the sentence** where the server said it: a failed read (`LoadFailure`, `failureMessage`) and
+  a failed save (`actionMessage`) now read "Too many requests at once. Try again in about 12 minutes." The
+  words are `lib/wait-words.ts` (`waitWords`), the accessor is `retryAfterOf` in `lib/api/failure.ts`, which
+  stays free of wording. Where the server did not say, the sentence is the one it was.
+
+## Decisions not to undo
+
+- **Only a read, only once, only a short wait.** The window is fixed at fifteen minutes, so most refusals say
+  a wait of minutes, and waiting through one would put a screen on a spinner that reads as hung. The retry
+  exists for the case the person cannot see coming: a burst that crossed the line near the end of a window.
+  Do not raise `MAX_RETRY_WAIT_SECONDS` to "fix" a lockout; the sentence is the answer there.
+- **A write is never retried by the client, however short the wait.** A refused write did nothing, but this
+  layer cannot know which writes a person would rather decide about, and the cost of being wrong is a
+  duplicate objective or a second bonus. `requestStream` and the file downloads are not wrapped either.
+- **A header the browser cannot read is "does not say".** It makes no retry and gives the old sentence. That
+  is the behaviour against any server that does not list `retry-after` in CORS `exposedHeaders`, which is every
+  server from before the backend half.
+- **It rounds up and says "about", and never counts down.** Somebody told "12 minutes" who comes back at 11 is
+  refused again; a countdown invites a press on the last tick.
+
+## Found, and not changed
+
+- **The API sent `Retry-After` all along and a browser could not read it.** I told the user the server "already
+  sends `Retry-After`", which was true on the wire and not usable: it is not a CORS-safelisted header and
+  `exposedHeaders` did not list it. Seen in a real browser against a scratch API from a page on another
+  origin: the first 429 read `retry-after: 900` with the backend change and `null` without it. A header the
+  server sends is not a header a page can read; check the cross-origin read before building on one.
+- **A made-up bearer token gets its own budget** (measured on the backend, see its note), so the global limiter
+  does not bound a caller who sends a new token each time. Existing behaviour, not changed.
+- **`/people/leave` still asks `leave/requests` four times and `employees` three** (the earlier entry on
+  duplicate reads). This change raises the ceiling and softens the failure; it does not cut requests.
+- **The window.** A one-minute window would let a locked-out session recover in under a minute. That changes
+  what the number means for every environment and is the owner's call.
+
+## Verified
+
+- `tests/throttled-read-wait.test.tsx`, 49 tests, with a stubbed `fetch` and fake timers: a refused read is sent
+  again once after the wait and the second answer is the answer; a second refusal is thrown with its own wait
+  and is not sent a third time; the cap (8 seconds passes, 9 does not); a long wait, an absent header and a
+  date are not retried and the error carries what it was told; an abort during the wait sends nothing more; a
+  list is retried; `POST`, `PATCH`, `PUT` and `DELETE` are never retried; a 503 with a `Retry-After` carries no
+  wait; the header parser, `retryAfterOf`, `waitWords` (including rounding up) and the four sentences, and the
+  card a person sees. With the existing `load-state` file: 67 passing.
+- **Fourteen deliberate breaks, all caught** (one exact replacement in one source file, the test run, the
+  file restored with `git checkout`, the tree checked clean after each): a write retried; a long wait waited
+  for; a retry with no wait given; the wait not put on the error; the pause ignoring an abort; a list not
+  retried; a date read as seconds; rounding down; a minute called "less than a minute"; zero read as a wait;
+  a wait on a 500; the read sentence and the save sentence each ignoring the wait; the cap raised to 900.
+- `vitest related` over the five changed source files: 726 test files and 9,643 tests, 9,640 passing. The 3
+  that fail are `sidebar-drilldown` (2) and `set-up-attendance` (1), and the same 3 fail with the four changed
+  source files put back as on `origin/dev`, so they are not from this change.
+- `npm run check` exit 0 with `APPROVEHR_BACKEND_DIR` at the backend branch, so the cross-repo gates compared
+  and did not print `skip`. ESLint 0 errors; the 38 warnings are not in a changed file.
+- **In a real browser**, the half no unit test can see: Chromium on a page at `localhost:5173` calling the
+  backend branch's API at `localhost:8911` with the limit set to 6. The first 429 read `retry-after: 900` with
+  the backend change and `null` with the old CORS line put back.
+- `docs/components/frontend-v2.md` re-derived with `npm run docs -- --only frontend-components`; only this
+  change's three exports moved.
+
+**Not exercised:** the app itself in a browser under a real 429 (the sentence a person reads is covered by a
+render test, not walked), Safari or any real device, `npm run verify-demo:build` (CI runs it after the build),
+the QA site, and any deployed backend. Until the backend half is deployed nothing changes for a person:
+no wait is readable, so no retry happens and the sentence is the one it was.

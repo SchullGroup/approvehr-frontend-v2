@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { Card, CardBody, CardHeader, TextLink } from "@/components/ui";
-import { STATUS_LABEL, type ApiQuerySummary } from "@/lib/api/queries";
+import type { ApiQuerySummary } from "@/lib/api/queries";
 import { useCan } from "@/lib/permissions";
 import {
   useMyQueries,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/store/queries";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
+import { STATUS_WORD } from "./words";
 
 /**
  * What the heading of a person's own letters says about how many wait for a reply.
@@ -44,31 +46,49 @@ export function LetterList({
   rows: readonly ApiQuerySummary[];
   timeZone: string;
 }) {
+  /* A letter that is waiting for the person's reply comes first, under its own heading; the rest
+     are "Earlier". Headings are only drawn when there is more than one group to tell apart. */
+  const needs = rows.filter((row) => row.status === "ISSUED");
+  const earlier = rows.filter((row) => row.status !== "ISSUED");
+  const groups = [
+    { title: "Needs your reply", rows: needs },
+    { title: "Earlier", rows: earlier },
+  ].filter((group) => group.rows.length > 0);
   return (
-    <ul className="flex flex-col divide-y divide-line">
-      {rows.map((row) => (
-        <li
-          key={row.id}
-          className="flex flex-wrap items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-        >
-          <span className="min-w-0 text-body-sm text-ink">
-            {row.reference ? `Letter ${row.reference}` : "A letter"}
-            <span className="block text-meta text-muted">
-              {STATUS_LABEL[row.status]}
-              {row.status === "ISSUED" && row.replyBy
-                ? `, reply by ${formatDateTime(row.replyBy, timeZone)}`
-                : ""}
-            </span>
-          </span>
-          <Link
-            href={`/people/queries/${row.id}`}
-            className="inline-flex min-h-6 items-center text-body-sm font-medium text-accent-text underline underline-offset-2 hover:no-underline pointer-coarse:min-h-11"
-          >
-            Open it
-          </Link>
-        </li>
+    <div className="flex flex-col gap-4">
+      {groups.map((group) => (
+        <section key={group.title} aria-label={group.title}>
+          {groups.length > 1 && (
+            <h3 className="mb-1 text-meta font-semibold text-muted">
+              {group.title}
+            </h3>
+          )}
+          <ul className="flex flex-col divide-y divide-line">
+            {group.rows.map((row) => (
+              <li key={row.id}>
+                <Link
+                  href={`/people/queries/${row.id}`}
+                  className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-canvas"
+                >
+                  <span className="min-w-0 text-body-sm text-ink">
+                    {row.reference ? `Letter ${row.reference}` : "A letter"}
+                    <span className="block text-meta text-muted">
+                      {row.status === "ISSUED" && row.replyBy
+                        ? `Reply by ${formatDateTime(row.replyBy, timeZone)}`
+                        : STATUS_WORD[row.status]}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-faint"
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }
 

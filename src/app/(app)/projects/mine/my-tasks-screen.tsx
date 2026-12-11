@@ -3,7 +3,7 @@
 import { DueTimeInput } from "@/components/projects/due-time-input";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ListChecks } from "lucide-react";
+import { Columns3, List, ListChecks } from "lucide-react";
 import {
   Badge,
   Button,
@@ -215,17 +215,34 @@ function Tasks() {
       <PageHeader
         title="My tasks"
         action={
-          <SegmentedControl<Filter>
-            label="Show"
-            value={filter}
-            onChange={(next) => setShow(next)}
-            options={[
-              { value: "open", label: "Open" },
-              { value: "done", label: "Done" },
-              { value: "overdue", label: "Overdue" },
-              { value: "archive", label: "Archive" },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {/* How the same tasks are drawn is a switch, not a second row of
+                tabs: one control for what is shown, one button for how. */}
+            {boardable && (
+              <Button
+                variant="secondary"
+                onClick={() => setLayout(layout === "board" ? "list" : "board")}
+              >
+                {layout === "board" ? (
+                  <List aria-hidden="true" className="size-4" />
+                ) : (
+                  <Columns3 aria-hidden="true" className="size-4" />
+                )}
+                {layout === "board" ? "Show as list" : "Show as board"}
+              </Button>
+            )}
+            <SegmentedControl<Filter>
+              label="Show"
+              value={filter}
+              onChange={(next) => setShow(next)}
+              options={[
+                { value: "open", label: "Open" },
+                { value: "done", label: "Done" },
+                { value: "overdue", label: "Overdue" },
+                { value: "archive", label: "Archive" },
+              ]}
+            />
+          </div>
         }
       />
       <PageBody className="space-y-6">
@@ -273,20 +290,6 @@ function Tasks() {
             </Field>
           )}
         </FilterBar>
-
-        {boardable && (
-          <div className="flex justify-end">
-            <SegmentedControl<MyTasksLayout>
-              label="Layout"
-              value={layout}
-              onChange={setLayout}
-              options={[
-                { value: "list", label: "List" },
-                { value: "board", label: "Board" },
-              ]}
-            />
-          </div>
-        )}
 
         {refreshFailed && data.status === "ready" && (
           <p className="text-body-sm text-muted" role="status">

@@ -3,8 +3,14 @@
 import { useState } from "react";
 import { RotateCw } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { kindOf, retryCouldHelp, serverSentence } from "@/lib/api/failure";
+import {
+  kindOf,
+  retryAfterOf,
+  retryCouldHelp,
+  serverSentence,
+} from "@/lib/api/failure";
 import { cn } from "@/lib/cn";
+import { waitWords } from "@/lib/wait-words";
 import { Button } from "./button";
 import { Callout } from "./card";
 import { Skeleton } from "./feedback";
@@ -201,8 +207,12 @@ function adviceFor(
         : `${capitalise(subject)} is not here, it may have been removed.`;
     case "timeout":
       return `The server took too long to send ${subject}. Try again in a moment.`;
-    case "throttled":
-      return "Too many requests at once. Wait a moment, then try again.";
+    case "throttled": {
+      const wait = waitWords(retryAfterOf(error));
+      return wait === null
+        ? "Too many requests at once. Wait a moment, then try again."
+        : `Too many requests at once. Try again in ${wait}.`;
+    }
     case "server":
       return (
         `Something went wrong on our side, so ${subject} did not load. Try ` +

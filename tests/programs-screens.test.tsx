@@ -428,7 +428,7 @@ describe("a program's page", () => {
       name: "Operations sections",
     });
     expect(
-      within(named).getByRole("link", { name: "Board" }),
+      within(named).getByRole("link", { name: "Tasks" }),
     ).toBeInTheDocument();
     /* Every navigation on the page has a name. */
     for (const nav of screen.getAllByRole("navigation")) {
@@ -453,9 +453,7 @@ describe("a program's page", () => {
     expect(tabs()).toEqual([
       "Overview",
       "Projects",
-      "Board",
       "Tasks",
-      "Workload",
       "Timeline",
       "People & access",
       "Settings",
@@ -480,14 +478,7 @@ describe("a program's page", () => {
   it("gives read and write people the work tabs but not the management ones", () => {
     who = WHO.write;
     render(<ProgramScreen id="pg-ops" />);
-    expect(tabs()).toEqual([
-      "Overview",
-      "Projects",
-      "Board",
-      "Tasks",
-      "Workload",
-      "Timeline",
-    ]);
+    expect(tabs()).toEqual(["Overview", "Projects", "Tasks", "Timeline"]);
     expect(
       screen.queryByText(/but you can't change it/),
     ).not.toBeInTheDocument();
@@ -624,11 +615,15 @@ describe("People & access", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says what each level can do, in one plain sentence each", () => {
+  it("says what each level can do, in one plain sentence each", async () => {
     open();
-    expect(screen.getByText("What each level can do")).toBeInTheDocument();
+    /* One quiet line and an info tooltip; the sentences are in its text. */
+    const info = screen.getByRole("button", {
+      name: "What each level can do",
+    });
+    await userEvent.click(info);
     expect(
-      screen.getByText(
+      await screen.findByText(
         /Can see every project, task and comment in it\. Cannot change anything\./,
       ),
     ).toBeInTheDocument();
@@ -756,9 +751,7 @@ describe("Program settings", () => {
 
   it("says the department link grants nothing", () => {
     open();
-    expect(
-      screen.getByText(/It gives nobody access by itself/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/It gives nobody access;/)).toBeInTheDocument();
   });
 
   it("asks before archiving, and says everybody keeps their access", async () => {

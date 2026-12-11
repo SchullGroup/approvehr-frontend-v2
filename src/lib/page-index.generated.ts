@@ -357,6 +357,11 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "description": "Describe an appraisal period in a sentence or two and edit the goals and questions that come back. Nothing is created until the last screen."
   },
   {
+    "href": "/performance/results",
+    "title": "Results",
+    "description": "How the company came out in an appraisal period: the average score, the average of each part and the average of each department."
+  },
+  {
     "href": "/performance/skills",
     "title": "Competency ratings",
     "description": "Where people stand against the levels the company set."

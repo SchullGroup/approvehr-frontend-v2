@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Card, CardBody, CardHeader } from "@/components/ui";
+import { QueryRow, QueryRows } from "@/components/queries/list-row";
+import { QuerySection } from "@/components/queries/section";
 import { EXIT_KINDS } from "@/lib/api/offboarding";
 import type { ApiQueryDetail } from "@/lib/api/queries";
 import {
@@ -33,35 +34,35 @@ export function LinkedRecords({ detail }: { detail: ApiQueryDetail }) {
   const leads = detail.leads ?? [];
   if (leads.length === 0) return null;
   return (
-    <Card>
-      <CardHeader
-        title="Linked records"
-        description="Made in their own part of ApproveHR and noted as following this query. A query makes none of them."
-      />
-      <CardBody>
-        <ul className="flex flex-col gap-2">
-          {leads.map((lead) => (
-            <li
-              key={`${lead.kind}-${lead.id}`}
-              className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line p-3"
-            >
-              <span className="min-w-0 text-body-sm text-ink">
+    <QuerySection
+      title="Linked records"
+      description="Made in their own part of ApproveHR and noted as following this query."
+      info="A query makes none of them."
+    >
+      <QueryRows label="Linked records">
+        {leads.map((lead) => (
+          <QueryRow
+            key={`${lead.kind}-${lead.id}`}
+            lead={
+              <>
                 <span className="font-medium">{LEAD_KIND_WORD[lead.kind]}</span>
                 {leadWords(lead) && (
                   <span className="text-muted">, {leadWords(lead)}</span>
                 )}
-              </span>
+              </>
+            }
+            trailing={
               <Link
                 href={leadHref(lead, detail.subject.id)}
                 className="text-body-sm font-medium text-accent-text underline-offset-2 hover:underline"
               >
                 Open it
               </Link>
-            </li>
-          ))}
-        </ul>
-      </CardBody>
-    </Card>
+            }
+          />
+        ))}
+      </QueryRows>
+    </QuerySection>
   );
 }
 

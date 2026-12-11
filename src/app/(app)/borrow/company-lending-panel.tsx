@@ -113,7 +113,7 @@ function PartnersCard() {
       <CardHeader
         level={2}
         title="Lending partners"
-        description="Accept a partner's agreement, then switch it on for staff. Only people with the lending permission can see this."
+        info="Accept a partner's agreement, then switch it on for staff. Only people with the lending permission can see this."
       />
       <CardBody>
         {problem ? (
@@ -123,7 +123,7 @@ function PartnersCard() {
         ) : null}
 
         {partners && partners.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">
+          <p className="text-body-sm text-muted">
             No lending partner is set up yet. ApproveHR adds them.
           </p>
         ) : null}
@@ -132,12 +132,12 @@ function PartnersCard() {
           {(partners ?? []).map((partner) => (
             <li
               key={partner.lenderId}
-              className="flex flex-col gap-3 border-b border-[var(--border)] pb-5 last:border-b-0"
+              className="flex flex-col gap-3 border-b border-line pb-5 last:border-b-0"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-medium">{partner.name}</p>
-                  <p className="text-sm text-[var(--muted)]">
+                  <p className="text-body-sm text-muted">
                     {partner.lenderStatus === "SANDBOX"
                       ? "Sandbox, for testing"
                       : "Live"}{" "}
@@ -180,7 +180,7 @@ function PartnersCard() {
           <PolicyForm policy={company.policy} onSaved={reload} />
         ) : null}
         {company && !anyAvailable && partners && partners.length > 0 ? (
-          <p className="mt-4 text-sm text-[var(--muted)]">
+          <p className="mt-4 text-body-sm text-muted">
             Make a partner available to staff above before you set who may
             borrow.
           </p>

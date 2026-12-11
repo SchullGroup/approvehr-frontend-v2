@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, IconButton, useToast } from "@/components/ui";
+import { Badge, Button, RowActions, useToast } from "@/components/ui";
 import { DragGhost, useDragInto } from "@/components/ui/drag-into";
 import { cn } from "@/lib/cn";
 import { BacklogRow } from "@/components/projects/backlog-row";
@@ -34,6 +34,8 @@ import { nextSprintDraft, startBlocker } from "@/lib/projects/sprints";
 import {
   COMPLETE_CYCLE,
   CYCLE,
+  DELETE_CYCLE,
+  EDIT_CYCLE,
   EFFORT,
   EMPTY,
   LATER,
@@ -245,12 +247,16 @@ export function BacklogView() {
           <h2 className="text-h4 text-ink">{TAB_LABEL.backlog}</h2>
           <p className="mt-1 text-body-sm text-muted">
             {scrum
-              ? `Plan ${CYCLE.many} by dragging ${TASK.many} into them, or use Move to on a row. The top of each list comes first.`
-              : "Order the queue. The top of the list gets picked up first. Done work drops off after 14 days."}
+              ? `Drag ${TASK.many} into a ${CYCLE.one} to plan them.`
+              : "The top of the list is picked up first."}
           </p>
         </div>
         {canWork && scrum && !noSprintYet && (
-          <Button onClick={() => void createSprint()} loading={creating}>
+          <Button
+            variant="secondary"
+            onClick={() => void createSprint()}
+            loading={creating}
+          >
             <Plus aria-hidden="true" className="size-4" />
             {NEW_CYCLE}
           </Button>
@@ -269,13 +275,13 @@ export function BacklogView() {
             </p>
             <p className="mt-0.5 text-body-sm text-muted">
               {canWork
-                ? `Create one, then drag ${TASK.many} into it to plan the work.`
+                ? `Create one, then drag ${TASK.many} into it.`
                 : `A ${CYCLE.one} has not been planned yet.`}
             </p>
           </div>
           {canWork && (
             <Button
-              variant="primary"
+              variant="secondary"
               onClick={() => void createSprint()}
               loading={creating}
             >
@@ -394,7 +400,6 @@ function SprintBlock({
 }) {
   const { sprint, shown, count, points, done } = section;
   const active = sprint.state === "ACTIVE";
-  const hintId = `start-blocker-${sprint.id}`;
   const info = [
     ...(sprint.startDate && sprint.endDate
       ? [`${shortDate(sprint.startDate)} – ${shortDate(sprint.endDate)}`]
@@ -419,37 +424,41 @@ function SprintBlock({
       controls={
         canManage && (
           <>
-            {active ? (
-              <Button size="sm" onClick={onComplete}>
-                {COMPLETE_CYCLE}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant={blocker ? "secondary" : "primary"}
-                disabled={blocker !== null}
-                {...(blocker ? { "aria-describedby": hintId } : {})}
-                onClick={onStart}
-              >
+            {/* A start that cannot happen is absent; the reason is the line
+                under the header. */}
+            {!active && !blocker && (
+              <Button size="sm" variant="secondary" onClick={onStart}>
                 {START_CYCLE}
               </Button>
             )}
-            <IconButton
-              label={`Edit ${sprint.name}`}
-              size="sm"
-              onClick={onEdit}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-            </IconButton>
-            {!active && (
-              <IconButton
-                label={`Delete ${sprint.name}`}
-                size="sm"
-                onClick={onDelete}
-              >
-                <Trash2 aria-hidden="true" className="size-4" />
-              </IconButton>
-            )}
+            <RowActions
+              label={`More for ${sprint.name}`}
+              items={[
+                ...(active
+                  ? [
+                      {
+                        label: COMPLETE_CYCLE,
+                        onSelect: onComplete,
+                      },
+                    ]
+                  : []),
+                {
+                  label: EDIT_CYCLE,
+                  icon: <Pencil aria-hidden="true" className="size-4" />,
+                  onSelect: onEdit,
+                },
+                ...(active
+                  ? []
+                  : [
+                      {
+                        label: DELETE_CYCLE,
+                        icon: <Trash2 aria-hidden="true" className="size-4" />,
+                        tone: "danger" as const,
+                        onSelect: onDelete,
+                      },
+                    ]),
+              ]}
+            />
           </>
         )
       }
@@ -457,9 +466,7 @@ function SprintBlock({
         <>
           {sprint.goal && <p>Goal: {sprint.goal}</p>}
           {canManage && !active && blocker && (
-            <p id={hintId} className="text-muted">
-              {blocker}
-            </p>
+            <p className="text-muted">{blocker}</p>
           )}
         </>
       }

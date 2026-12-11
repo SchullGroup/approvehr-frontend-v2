@@ -24,7 +24,7 @@ import {
   filterProjects,
   resolveDepartment,
 } from "@/lib/projects/project-filter";
-import { PROJECTS_SUBTITLE, TASK, CYCLE } from "@/lib/projects/terms";
+import { PROJECTS_SUBTITLE } from "@/lib/projects/terms";
 import type { Project } from "@/lib/projects/types";
 import { useProjectList } from "@/lib/store/projects";
 import {
@@ -262,6 +262,7 @@ function List() {
 
         {list.status === "ready" && projects.length === 0 && (
           <EmptyState
+            compact
             icon={<FolderKanban />}
             title={
               scope === "all"
@@ -272,19 +273,9 @@ function List() {
             }
             description={
               canCreate
-                ? `A project holds a team's ${TASK.many}, ${CYCLE.many} and board. Create one, and add the people who work on it.`
-                : "Projects are started by people who lead a team or a department, and you see the ones you are added to. Ask whoever leads the work to add you."
+                ? "Use New project above."
+                : "Ask whoever leads the work to add you."
             }
-            {...(canCreate
-              ? {
-                  action: (
-                    <Button variant="primary" onClick={() => setCreating(true)}>
-                      <Plus aria-hidden="true" className="size-4" />
-                      New project
-                    </Button>
-                  ),
-                }
-              : {})}
           />
         )}
 

@@ -28,7 +28,6 @@ import {
   outOf5Label,
   scoreLabel,
   scoreWords,
-  weightedParts,
   weightLabel,
   type ApiBandCount,
   type ApiCycleReport,
@@ -36,7 +35,7 @@ import {
   type ApiScoreRegister,
   type ScoreBand,
 } from "@/lib/api/performance";
-import { APPRAISAL_ORDER } from "@/lib/performance/setup-structure";
+import { listedParts } from "@/lib/performance/results";
 import { sentenceOf } from "@/lib/api/department-weights";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useCan } from "@/lib/permissions";
@@ -642,33 +641,9 @@ function BandRow({ band, of }: { band: ApiBandCount; of: number }) {
  * the whole.
  */
 export function Parts({ report }: { report: ApiCycleReport }) {
-  const listed = [
-    ...weightedParts(report.components).map((part) => ({
-      ...part,
-      key: part.component as string,
-    })),
-    ...weightedParts(report.sectionParts ?? []).map((part) => ({
-      ...part,
-      key: `section:${part.sectionId}`,
-    })),
-  ];
-  /* Under the appraisal each sits in, in the order the appraisals are always listed, where the API says which
-     one for every row: a section of the company's own then sits with the manager's parts and not after
-     Self-assessment. Which appraisal is the API's (`weights` for a part, the row itself for a section); where
-     it does not say for every row, the order is the API's own. */
-  const appraisalOfPart = new Map(
-    (report.weights ?? []).map((one) => [
-      one.component as string,
-      one.appraisal,
-    ]),
-  );
-  const appraisalOf = (part: (typeof listed)[number]) =>
-    "sectionId" in part ? part.appraisal : appraisalOfPart.get(part.key);
-  const parts = listed.every((part) => appraisalOf(part) !== undefined)
-    ? APPRAISAL_ORDER.flatMap((appraisal) =>
-        listed.filter((part) => appraisalOf(part) === appraisal),
-      )
-    : listed;
+  /* The parts the period lists, under the appraisal each sits in: one list for this table and the Results
+     page, so the two never list different parts (`listedParts`). */
+  const parts = listedParts(report);
   return (
     <Card>
       <CardBody className="p-0">

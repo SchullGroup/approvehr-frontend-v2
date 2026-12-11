@@ -158,6 +158,8 @@ function EmployeeRecordReader({ id }: { id: string }) {
   const leave = useLeaveRequests({ employeeId: id });
   const balances = useEmployeeLeaveBalances(id);
   const [confirming, setConfirming] = useState(false);
+  /* Why the API refused the archive, kept in the dialog so it is read there. */
+  const [archiveBlock, setArchiveBlock] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [messaging, setMessaging] = useState(false);
   /* Messages are noticeboard posts, so they need what posting needs, and a
@@ -284,8 +286,7 @@ function EmployeeRecordReader({ id }: { id: string }) {
      somebody looking at a form that says nothing and saved nothing. */
   const save = async (patch: EmployeePatch) => {
     const saved = (await mutations.update(employee.id, patch)) as
-      | { invited?: ApiCreateInviteOutcome }
-      | undefined;
+      { invited?: ApiCreateInviteOutcome } | undefined;
     record.reload();
     const note = inviteWarningFrom(saved?.invited);
     if (saved?.invited && saved.invited.sent > 0) {
@@ -295,12 +296,17 @@ function EmployeeRecordReader({ id }: { id: string }) {
         detail: "They can set a password from the link in the email.",
       });
     } else if (note && saved?.invited?.noEmail === 0) {
-      toast.push({ title: "Saved, but not invited", tone: "info", detail: note });
+      toast.push({
+        title: "Saved, but not invited",
+        tone: "info",
+        detail: note,
+      });
     }
   };
 
   const archive = async () => {
     setBusy(true);
+    setArchiveBlock(null);
     try {
       await mutations.archive(employee.id);
       setConfirming(false);
@@ -312,8 +318,13 @@ function EmployeeRecordReader({ id }: { id: string }) {
       router.push("/people");
     } catch (error) {
       /* The API refuses while they are on an open run, and says which one.
-         That message is the useful part, so it goes straight through. */
-      report(`${name} was not archived`, error);
+         That sentence is the useful part: it stays in the dialog, where the
+         person who clicked is still looking, and not in a toast after it. */
+      if (error instanceof ApiError && error.status === 409) {
+        setArchiveBlock(error.message);
+      } else {
+        report(`${name} was not archived`, error);
+      }
     } finally {
       setBusy(false);
     }
@@ -449,9 +460,14 @@ function EmployeeRecordReader({ id }: { id: string }) {
 
       <ConfirmDialog
         open={confirming}
-        onClose={() => setConfirming(false)}
+        onClose={() => {
+          setConfirming(false);
+          setArchiveBlock(null);
+        }}
         onConfirm={() => void archive()}
         loading={busy}
+        notice={archiveBlock}
+        confirmDisabled={archiveBlock !== null}
         title={`Archive ${name}?`}
         confirmLabel="Archive record"
         tone="danger"

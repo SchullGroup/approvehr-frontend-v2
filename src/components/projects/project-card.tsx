@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { Badge } from "@/components/ui";
+import { EntryCard } from "@/components/projects/entry-card";
 import { ProgramDot } from "@/components/projects/program-parts";
 import { ProjectKeyChip } from "@/components/projects/glyphs";
 import type { Project } from "@/lib/projects/types";
@@ -26,10 +26,7 @@ export function ProjectCard({
   showProgram?: boolean;
 }) {
   return (
-    <Link
-      href={`/projects/${project.id}`}
-      className="group flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-5 transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-    >
+    <EntryCard href={`/projects/${project.id}`}>
       <span className="flex flex-wrap items-center gap-2">
         <ProjectKeyChip project={project} />
         {project.departmentName && (
@@ -69,6 +66,6 @@ export function ProjectCard({
           </span>
         )}
       </span>
-    </Link>
+    </EntryCard>
   );
 }

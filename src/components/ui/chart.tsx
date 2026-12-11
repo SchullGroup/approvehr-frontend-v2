@@ -280,6 +280,7 @@ export function BarChart({
   caption,
   colorBy = "single",
   tones,
+  scaleMax,
   className,
 }: {
   points: Point[];
@@ -289,9 +290,15 @@ export function BarChart({
   colorBy?: "single" | "series";
   /** Per-bar colour, by index, for bars that mean something (a score band, a severity). Wins over `colorBy`. */
   tones?: readonly string[];
+  /**
+   * A fixed top of the scale, for a figure that has a real ceiling (a
+   * percentage out of 100). Without it the scale follows the largest bar, so
+   * 66% would fill the track and read as full marks.
+   */
+  scaleMax?: number;
   className?: string;
 }) {
-  const max = niceCeiling(Math.max(...recorded(points)));
+  const max = scaleMax ?? niceCeiling(Math.max(...recorded(points)));
 
   return (
     <figure className={cn("min-w-0", className)}>
@@ -301,7 +308,12 @@ export function BarChart({
             key={p.label}
             className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1"
           >
-            <span className="truncate text-body-sm text-body">{p.label}</span>
+            {/* The label wraps. A label often carries the basis of its figure
+                ("Core competencies (0 of 9)"), and an ellipsis on a phone cut
+                exactly that off, leaving a figure with no stated basis. */}
+            <span className="min-w-0 break-words text-body-sm text-body">
+              {p.label}
+            </span>
             <span
               className={cn(
                 "text-body-sm",

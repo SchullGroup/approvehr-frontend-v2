@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Field, Modal, Textarea, useToast } from "@/components/ui";
+import {
+  Button,
+  Field,
+  Modal,
+  Textarea,
+  useToast,
+  type RowActionItem,
+} from "@/components/ui";
 import type { FinishRead } from "@/lib/api/projects";
 import { projectsApi } from "@/lib/api/projects";
 import {
@@ -67,12 +74,7 @@ import { actionMessage, useAction } from "@/lib/use-action";
  * section. Left on the page, the next key acts on whatever is behind the drawer. The same shape as
  * Stage 3's pins (`answer-pins.tsx`).
  */
-export function FinishMarks({
-  issue,
-  canMarkWontDo,
-  canAccept,
-  onSettled,
-}: {
+type FinishMarksProps = {
   issue: {
     id: string;
     key: string;
@@ -87,7 +89,18 @@ export function FinishMarks({
    * refused, so the screen holding the task can read it again either way.
    */
   onSettled?: (read: FinishRead | null) => void;
-}) {
+};
+
+/**
+ * The same state and writes as `FinishMarks`, handed back in pieces so the task drawer can put the
+ * words under the title, the acts in its one "More for this task" menu, and the dialog anywhere.
+ *
+ * `items` are what the reader may do, as menu rows: the single-press ones carry their one line as
+ * the row's hint instead of a paragraph on the page. Focus is the menu's to return (it hands it back
+ * to its own trigger), so no button is refocused here.
+ */
+export function useFinishMarks(props: FinishMarksProps, menu = false) {
+  const { issue, canMarkWontDo, canAccept, onSettled } = props;
   const timeZone = useOrgTimezone();
   const toast = useToast();
   const { run, pending } = useAction();
@@ -119,7 +132,7 @@ export function FinishMarks({
   if (answered && answered.base !== base) setAnswered(null);
 
   useEffect(() => {
-    if (refocus.tick === 0) return;
+    if (menu || refocus.tick === 0) return;
     const first = refocus.kind === "accept" ? acceptRef : wontDoRef;
     const second = refocus.kind === "accept" ? wontDoRef : acceptRef;
     (
@@ -127,7 +140,7 @@ export function FinishMarks({
         (button) => button && !button.disabled,
       ) ?? sectionRef.current
     )?.focus();
-  }, [refocus]);
+  }, [refocus, menu]);
 
   const shown =
     answered && answered.base === base
@@ -149,8 +162,6 @@ export function FinishMarks({
     !shown.accepted &&
     !shown.canMarkWontDo &&
     !shown.canAccept;
-  if (nothingToSay && !asking) return null;
-
   const day = (iso: string) => formatDateShort(iso, timeZone);
 
   /** Run one of the four writes: its words, its refusal in the server's sentence, and the re-read. */
@@ -166,7 +177,83 @@ export function FinishMarks({
     onSettled?.(outcome.ok ? outcome.value : null);
   }
 
-  const dialogFor = (
+  const items: RowActionItem[] = [];
+  if (shown.canMarkWontDo) {
+    items.push(
+      shown.wontDo
+        ? {
+            label: "Take back won't do",
+            hint: TAKE_BACK_WONT_DO_MEANS,
+            disabled: pending,
+            onSelect: () =>
+              void write(
+                "wontDo",
+                () => projectsApi.takeBackWontDo(issue.id),
+                `${issue.key} is finished work again`,
+                "that",
+              ),
+          }
+        : {
+            label: "Won't do…",
+            hint: "Closes it without it having been done. It stays in its column and is no longer counted as finished work.",
+            disabled: pending,
+            onSelect: () => setAsking(true),
+          },
+    );
+  }
+  if (shown.canAccept) {
+    items.push(
+      shown.accepted
+        ? {
+            label: "Take back acceptance",
+            hint: ACCEPTANCE_MEANS,
+            disabled: pending,
+            onSelect: () =>
+              void write(
+                "accept",
+                () => projectsApi.withdrawAcceptance(issue.id),
+                /* Not "your": the server lets any leader of the person it is credited to take an
+                   acceptance back, whoever gave it. */
+                `The acceptance of ${issue.key} is taken back`,
+                "that",
+              ),
+          }
+        : {
+            label: "Accept",
+            hint: ACCEPTANCE_MEANS,
+            disabled: pending,
+            onSelect: () =>
+              void write(
+                "accept",
+                () => projectsApi.acceptTask(issue.id),
+                `${issue.key} accepted`,
+                "that",
+              ),
+          },
+    );
+  }
+
+  /* What the task says about how it finished, in words. Nothing when there is no mark. */
+  const lines =
+    shown.wontDo || shown.accepted ? (
+      <div className="space-y-2 text-body-sm">
+        {shown.wontDo && (
+          <div>
+            <p className="text-ink">{wontDoLine(shown.wontDo, day)}</p>
+            {shown.wontDo.reason && (
+              <p className="mt-0.5 whitespace-pre-line break-words text-muted">
+                {shown.wontDo.reason}
+              </p>
+            )}
+          </div>
+        )}
+        {shown.accepted && (
+          <p className="text-ink">{acceptedLine(shown.accepted, day)}</p>
+        )}
+      </div>
+    ) : null;
+
+  const dialog = (
     <WontDoDialog
       open={asking}
       issueKey={issue.key}
@@ -190,6 +277,40 @@ export function FinishMarks({
       }}
     />
   );
+
+  return {
+    shown,
+    nothingToSay,
+    asking,
+    pending,
+    lines,
+    items,
+    dialog,
+    write,
+    setAsking,
+    wontDoRef,
+    acceptRef,
+    sectionRef,
+    day,
+  };
+}
+
+export function FinishMarks(props: FinishMarksProps) {
+  const {
+    shown,
+    nothingToSay,
+    asking,
+    pending,
+    dialog,
+    write,
+    setAsking,
+    wontDoRef,
+    acceptRef,
+    sectionRef,
+    day,
+  } = useFinishMarks(props);
+  const { issue } = props;
+  if (nothingToSay && !asking) return null;
 
   return (
     <section
@@ -294,7 +415,7 @@ export function FinishMarks({
         <p className="text-meta text-muted">{ACCEPTANCE_MEANS}</p>
       )}
 
-      {dialogFor}
+      {dialog}
     </section>
   );
 }

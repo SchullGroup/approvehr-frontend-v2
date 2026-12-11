@@ -154,7 +154,7 @@ describe("the lists", () => {
       issues: d.issues.map((i) => ({ ...i, sprintId: null })),
     });
     expect(
-      screen.getByText(/The top of the list gets picked up first/),
+      screen.getByText(/The top of the list is picked up first/),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New cycle" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Start cycle/ })).toBeNull();
@@ -409,22 +409,26 @@ describe("the quick row", () => {
   });
 });
 
+/** Edit, Delete and Complete live in the cycle's "More for …" menu. */
+async function chooseFromCycleMenu(cycle: string, item: string) {
+  await userEvent.click(
+    within(list(cycle)).getByRole("button", { name: `More for ${cycle}` }),
+  );
+  await userEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
 describe("starting a sprint", () => {
-  it("disables Start cycle with the reason while another sprint is running", () => {
+  it("leaves Start cycle out and says why while another sprint is running", () => {
     renderView();
-    const start = within(list("Cycle 4")).getByRole("button", {
-      name: "Start cycle",
-    });
-    expect(start).toBeDisabled();
+    expect(
+      within(list("Cycle 4")).queryByRole("button", { name: "Start cycle" }),
+    ).toBeNull();
     expect(
       within(list("Cycle 4")).getByText("Complete the active cycle first."),
     ).toBeInTheDocument();
-    expect(start).toHaveAccessibleDescription(
-      "Complete the active cycle first.",
-    );
   });
 
-  it("disables it for a sprint with nothing in it", () => {
+  it("leaves it out for a sprint with nothing in it", () => {
     const d = nothingRunning();
     renderView({
       ...d,
@@ -434,8 +438,8 @@ describe("starting a sprint", () => {
     });
     const sprint = list("Cycle 4");
     expect(
-      within(sprint).getByRole("button", { name: "Start cycle" }),
-    ).toBeDisabled();
+      within(sprint).queryByRole("button", { name: "Start cycle" }),
+    ).toBeNull();
     expect(within(sprint).getByText("Add tasks first.")).toBeInTheDocument();
   });
 
@@ -535,11 +539,7 @@ describe("starting a sprint", () => {
 
 describe("completing a sprint", () => {
   async function openComplete() {
-    await userEvent.click(
-      within(list("Cycle 3")).getByRole("button", {
-        name: "Complete cycle",
-      }),
-    );
+    await chooseFromCycleMenu("Cycle 3", "Complete cycle");
     return screen.findByRole("dialog", { name: "Complete Cycle 3" });
   }
 
@@ -733,7 +733,7 @@ describe("editing and deleting a sprint", () => {
   it("edits a sprint's name, dates and goal", async () => {
     const d = sampleData();
     const { actions } = renderView(d);
-    await userEvent.click(screen.getByRole("button", { name: "Edit Cycle 4" }));
+    await chooseFromCycleMenu("Cycle 4", "Edit cycle");
     const dialog = await screen.findByRole("dialog", { name: "Edit cycle" });
     const name = within(dialog).getByLabelText(/Cycle name/);
     expect(name).toHaveValue("Cycle 4");
@@ -750,9 +750,7 @@ describe("editing and deleting a sprint", () => {
   it("deletes a planned sprint after saying where its issues go", async () => {
     const d = sampleData();
     const { actions } = renderView(d);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Delete Cycle 4" }),
-    );
+    await chooseFromCycleMenu("Cycle 4", "Delete cycle");
     const dialog = await screen.findByRole("dialog", {
       name: "Delete Cycle 4?",
     });
@@ -768,11 +766,14 @@ describe("editing and deleting a sprint", () => {
     );
   });
 
-  it("offers no delete for the running sprint", () => {
+  it("offers no delete for the running sprint", async () => {
     renderView();
-    expect(screen.queryByRole("button", { name: "Delete Cycle 3" })).toBeNull();
+    await userEvent.click(
+      within(list("Cycle 3")).getByRole("button", { name: "More for Cycle 3" }),
+    );
+    expect(screen.queryByRole("menuitem", { name: "Delete cycle" })).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Edit Cycle 3" }),
+      screen.getByRole("menuitem", { name: "Edit cycle" }),
     ).toBeInTheDocument();
   });
 });
@@ -784,6 +785,7 @@ describe("who sees what", () => {
     expect(screen.queryByRole("button", { name: /Complete cycle/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^More for / })).toBeNull();
     /* Planning is theirs: the menu, the grip, the quick row, a new sprint. */
     expect(screen.getByLabelText("Move CHK-19 to…")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Move CHK-19\./)).toBeInTheDocument();
