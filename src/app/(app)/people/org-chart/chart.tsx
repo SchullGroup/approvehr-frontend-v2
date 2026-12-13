@@ -413,9 +413,9 @@ export function OrgChartScreen() {
                   className="col-span-12 sm:col-span-6 xl:col-span-3"
                   label="Not in a department"
                   value={model.unplaced.length.toLocaleString()}
-                  {...(model.unplaced.length > 0
-                    ? { hint: "they appear at the bottom" }
-                    : { hint: "everybody is placed" })}
+                  {...(model.unplaced.length === 0
+                    ? { hint: "everybody is placed" }
+                    : {})}
                 />
                 {/* Replaces "At the top — nobody above them", which read as 27 of
                   27 on a company that had simply not set anybody's manager.
@@ -425,7 +425,7 @@ export function OrgChartScreen() {
                   label="Without a manager"
                   value={model.withoutManager.toLocaleString()}
                   {...(model.withoutManager === model.people && model.people > 0
-                    ? { hint: "nobody has one set yet" }
+                    ? {}
                     : { hint: "set on their record" })}
                 />
               </div>
