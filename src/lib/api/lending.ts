@@ -110,6 +110,11 @@ export type ApiApplication = {
   offerExpiresAt?: string | null;
   /** Offers she can still accept: a lapsed or accepted one is not in here. */
   offers: ApiOffer[];
+  /**
+   * Whether she can take it back now: true until it is paid out. Absent from an API that predates
+   * withdrawing, so the screen offers nothing it cannot do.
+   */
+  canWithdraw?: boolean;
 };
 
 export type ApiLoanStatus =
@@ -120,6 +125,13 @@ export type ApiLoanStatus =
   | "OFF_PAYROLL"
   | "WRITTEN_OFF"
   | "CANCELLED";
+
+/** Her request to repay a loan early. It asks the lender for a figure and moves no money. */
+export type ApiEarlyRepayRequest = {
+  id: string;
+  askedAt: string;
+  status: "OPEN" | "CLOSED";
+};
 
 export type ApiInstalment = {
   sequence: number;
@@ -149,6 +161,11 @@ export type ApiLoan = {
   acceptedAt?: string | null;
   /** The words she agreed to. Null when they cannot be shown exactly as they were. */
   consentText?: string | null;
+  /**
+   * Her request to repay early. Null if she has not asked; absent from an API that predates it,
+   * which is how the screen knows not to offer it.
+   */
+  earlyRepayRequest?: ApiEarlyRepayRequest | null;
   instalments: ApiInstalment[];
 };
 
@@ -222,6 +239,13 @@ export type ApiAcceptedOffer = {
   consentText: string;
 };
 
+export type ApiWithdrawn = { id: string; status: ApiApplicationStatus };
+
+export type ApiAskedToRepayEarly = ApiEarlyRepayRequest & {
+  /** True when she had already asked: the earlier request comes back and nobody is told again. */
+  alreadyAsked: boolean;
+};
+
 export const APPLICATION_LABELS: Record<ApiApplicationStatus, string> = {
   SUBMITTED: "Sent to the lender",
   IN_REVIEW: "With the lender",
@@ -270,6 +294,20 @@ export const lendingApi = {
       method: "POST",
       body: {},
     }),
+
+  /** Takes an application back, until it is paid out. Repeating it is harmless. */
+  withdraw: (applicationId: string) =>
+    request<ApiWithdrawn>(`/lending/applications/${applicationId}/withdraw`, {
+      method: "POST",
+      body: {},
+    }),
+
+  /** Asks the lender what repaying in full would cost. Takes nothing from her pay. */
+  askToRepayEarly: (loanId: string, note?: string) =>
+    request<ApiAskedToRepayEarly>(
+      `/lending/loans/${loanId}/early-repay-request`,
+      { method: "POST", body: note ? { note } : {} },
+    ),
 
   lenders: () => request<ApiLendersOpen>("/lending/lenders"),
 

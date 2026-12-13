@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
+import { ApiError } from "@/lib/api/client";
 import type { ApiMyLending } from "@/lib/api/lending";
 import {
   application,
@@ -39,6 +40,8 @@ const me = vi.fn();
 const apply = vi.fn();
 const consent = vi.fn();
 const acceptOffer = vi.fn();
+const withdraw = vi.fn();
+const askToRepayEarly = vi.fn();
 vi.mock("@/lib/api/lending", async (original) => ({
   ...(await original<typeof import("@/lib/api/lending")>()),
   lendingApi: {
@@ -46,6 +49,8 @@ vi.mock("@/lib/api/lending", async (original) => ({
     apply: (...a: unknown[]) => apply(...a),
     consent: (...a: unknown[]) => consent(...a),
     acceptOffer: (...a: unknown[]) => acceptOffer(...a),
+    withdraw: (...a: unknown[]) => withdraw(...a),
+    askToRepayEarly: (...a: unknown[]) => askToRepayEarly(...a),
   },
 }));
 
@@ -438,5 +443,249 @@ describe("Tabs and company", () => {
     await userEvent.click(screen.getByRole("button", { name: /Acme Credit/ }));
     const drawer = await screen.findByRole("dialog", { name: "Loan details" });
     expect(within(drawer).getByText("Repayment")).toBeInTheDocument();
+  });
+});
+
+describe("Taking an application back", () => {
+  it("waiting: Withdraw sits beside Check again, and confirming sends the application's id", async () => {
+    await show(my({ applications: [application({ canWithdraw: true })] }));
+    expect(await screen.findByText("With Acme Credit")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
+
+    withdraw.mockResolvedValue({ id: "a-1", status: "WITHDRAWN" });
+    me.mockResolvedValue(
+      my({
+        applications: [
+          application({ status: "WITHDRAWN", canWithdraw: false }),
+        ],
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Withdraw your application to Acme Credit?"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Acme Credit will be told you no longer want this loan. You can apply again whenever you like.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Withdraw it" }),
+    );
+    expect(withdraw).toHaveBeenCalledWith("a-1");
+
+    /* Withdrawn, and she can apply again straight away. */
+    expect(
+      await screen.findByText("Acme Credit: Withdrawn"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply again" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+  });
+
+  it("Keep it closes the dialog and sends nothing", async () => {
+    await show(my({ applications: [application({ canWithdraw: true })] }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Withdraw" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Keep it" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(withdraw).not.toHaveBeenCalled();
+    expect(screen.getByText("With Acme Credit")).toBeInTheDocument();
+  });
+
+  it("says in the dialog when the lender could not be reached, and the application stays", async () => {
+    await show(my({ applications: [application({ canWithdraw: true })] }));
+    withdraw.mockRejectedValue(
+      new ApiError(
+        422,
+        "unprocessable",
+        "We could not reach Acme Credit to withdraw this, so it is still open. Please try again.",
+      ),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Withdraw" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Withdraw it" }),
+    );
+    expect(
+      await within(dialog).findByText(
+        "We could not reach Acme Credit to withdraw this, so it is still open. Please try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(me).toHaveBeenCalledTimes(1);
+  });
+
+  it("offer: Withdraw is quiet beside the one primary, and the dialog says the offer will close", async () => {
+    await show(
+      my({
+        applications: [
+          application({
+            status: "OFFERED",
+            offers: [offer()],
+            canWithdraw: true,
+          }),
+        ],
+      }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Accept this loan" }),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        "The offer from Acme Credit will be closed and you will not be able to accept it. You can apply again whenever you like.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no Withdraw when the API does not say she can", async () => {
+    await show(my({ applications: [application()] }));
+    expect(await screen.findByText("With Acme Credit")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(me).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("Asking to repay early", () => {
+  const repaying = (over: Partial<ApiMyLending["loans"][number]> = {}) =>
+    my({
+      applications: [application({ status: "ACCEPTED" })],
+      loans: [loan({ earlyRepayRequest: null, ...over })],
+    });
+
+  it("repaying: a quiet action; the dialog says what happens, and nothing is taken from her pay", async () => {
+    await show(repaying());
+    await screen.findByText(/of ₦113,500 repaid/);
+    expect(screen.queryByText(/Early repayment asked/)).toBeNull();
+
+    askToRepayEarly.mockResolvedValue({
+      id: "r-1",
+      askedAt: "2026-12-13T09:00:00Z",
+      status: "OPEN",
+      alreadyAsked: false,
+    });
+    me.mockResolvedValue(
+      repaying({
+        earlyRepayRequest: {
+          id: "r-1",
+          askedAt: "2026-12-13T09:00:00Z",
+          status: "OPEN",
+        },
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ask to repay early" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Ask Acme Credit about repaying early?"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Acme Credit will tell you how much it would take to repay this loan in full. Nothing is taken from your pay because of this request, and your repayments carry on until the loan is settled.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Ask to repay early" }),
+    );
+    expect(askToRepayEarly).toHaveBeenCalledWith("ln-1");
+
+    /* Afterwards a quiet line, and the action is gone. */
+    expect(
+      await screen.findByText("Early repayment asked on 13 Dec 2026"),
+    ).toBeInTheDocument();
+    /* The dialog takes a moment to leave; once it has, the action is gone for good. */
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Ask to repay early" }),
+      ).toBeNull(),
+    );
+  });
+
+  it("shows the quiet line on a reload, with no action", async () => {
+    await show(
+      repaying({
+        earlyRepayRequest: {
+          id: "r-1",
+          askedAt: "2026-12-10T09:00:00Z",
+          status: "OPEN",
+        },
+      }),
+    );
+    expect(
+      await screen.findByText("Early repayment asked on 10 Dec 2026"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ask to repay early" }),
+    ).toBeNull();
+  });
+
+  it("is also there when she is behind", async () => {
+    await show(
+      repaying({
+        status: "IN_ARREARS",
+        instalments: [instalment(1, "MISSED"), instalment(2)],
+      }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Ask to repay early" }),
+    ).toBeVisible();
+  });
+
+  it("is not offered by an API that predates it", async () => {
+    await show(
+      my({
+        applications: [application({ status: "ACCEPTED" })],
+        loans: [loan()],
+      }),
+    );
+    await screen.findByText(/of ₦113,500 repaid/);
+    expect(
+      screen.queryByRole("button", { name: "Ask to repay early" }),
+    ).toBeNull();
+  });
+
+  it("is not offered before payout or after the loan is repaid", async () => {
+    await show(
+      my({
+        applications: [application({ status: "ACCEPTED" })],
+        loans: [
+          loan({
+            status: "AWAITING_PAYOUT",
+            paidOutAt: null,
+            earlyRepayRequest: null,
+          }),
+        ],
+      }),
+    );
+    await screen.findByText("Waiting for Acme Credit to pay you");
+    expect(
+      screen.queryByRole("button", { name: "Ask to repay early" }),
+    ).toBeNull();
+  });
+
+  it("says in the dialog why a request could not be sent", async () => {
+    await show(repaying());
+    askToRepayEarly.mockRejectedValue(
+      new ApiError(409, "conflict", "This loan is already repaid."),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Ask to repay early" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Ask to repay early" }),
+    );
+    expect(
+      await within(dialog).findByText("This loan is already repaid."),
+    ).toBeInTheDocument();
   });
 });

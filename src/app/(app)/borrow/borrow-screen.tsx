@@ -12,6 +12,7 @@ import {
 import type { StepAction } from "@/components/ui/next-step";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApplyDialog } from "@/components/lending/apply-dialog";
+import { EarlyRepayDialog } from "@/components/lending/early-repay-dialog";
 import { HistoryList } from "@/components/lending/history-list";
 import { AcceptOfferDialog, OfferCard } from "@/components/lending/offer-card";
 import { PartnersView } from "@/components/lending/partners-view";
@@ -19,6 +20,7 @@ import {
   InstalmentTimeline,
   RepaymentView,
 } from "@/components/lending/repayment-view";
+import { WithdrawDialog } from "@/components/lending/withdraw-dialog";
 import { lendingApi, type ApiLoan, type ApiMyLending } from "@/lib/api/lending";
 import {
   applyableLenders,
@@ -114,6 +116,8 @@ function Body({
   const [applyOpen, setApplyOpen] = useState(false);
   const [applyLender, setApplyLender] = useState<string | undefined>();
   const [acceptOpen, setAcceptOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [earlyOpen, setEarlyOpen] = useState(false);
   const [agreedText, setAgreedText] = useState<string | null>(null);
 
   const lenders = applyableLenders(data);
@@ -138,6 +142,7 @@ function Body({
   const step = nextStep(stage, {
     apply: () => startApply(),
     accept: () => setAcceptOpen(true),
+    withdraw: () => setWithdrawOpen(true),
     refresh: reload,
     maxKobo: Math.max(
       0,
@@ -156,6 +161,7 @@ function Body({
         agreedText={agreedText}
         canApply={canApply}
         onApply={startApply}
+        onAskEarly={() => setEarlyOpen(true)}
       />
     </div>
   );
@@ -203,6 +209,27 @@ function Body({
         }}
       />
 
+      {stage.kind === "waiting" || stage.kind === "offer" ? (
+        <WithdrawDialog
+          open={withdrawOpen}
+          onClose={() => setWithdrawOpen(false)}
+          application={stage.application}
+          onWithdrawn={() => {
+            setTab("loan");
+            reload();
+          }}
+        />
+      ) : null}
+
+      {stage.kind === "repaying" || stage.kind === "arrears" ? (
+        <EarlyRepayDialog
+          open={earlyOpen}
+          onClose={() => setEarlyOpen(false)}
+          loan={stage.loan}
+          onAsked={reload}
+        />
+      ) : null}
+
       {stage.kind === "offer" ? (
         <AcceptOfferDialog
           open={acceptOpen}
@@ -223,6 +250,7 @@ function Body({
 type StepHandlers = {
   apply: () => void;
   accept: () => void;
+  withdraw: () => void;
   refresh: () => void;
   maxKobo: number;
 };
@@ -236,6 +264,7 @@ function nextStep(
   detail?: string;
   action?: StepAction;
   later?: StepAction;
+  also?: StepAction;
 } | null {
   switch (stage.kind) {
     case "ready":
@@ -253,12 +282,18 @@ function nextStep(
           stage.application.lender,
         ),
         later: { label: "Check again", onClick: on.refresh },
+        ...(stage.application.canWithdraw
+          ? { also: { label: "Withdraw", onClick: on.withdraw } }
+          : {}),
       };
     case "offer":
       return {
         title: `${stage.application.lender} has made you an offer`,
         ...(stage.offer.expiresAt
           ? { detail: `Open until ${dateText(stage.offer.expiresAt)}` }
+          : {}),
+        ...(stage.application.canWithdraw
+          ? { also: { label: "Withdraw", onClick: on.withdraw } }
           : {}),
         action: { label: "Accept this loan", onClick: on.accept },
       };
@@ -306,12 +341,14 @@ function StageBody({
   agreedText,
   canApply,
   onApply,
+  onAskEarly,
 }: {
   stage: BorrowStage;
   data: ApiMyLending;
   agreedText: string | null;
   canApply: boolean;
   onApply: (lenderId: string) => void;
+  onAskEarly: () => void;
 }) {
   const applicationOf = (id: string) =>
     data.applications.find((a) => a.id === id) ?? null;
@@ -373,6 +410,7 @@ function StageBody({
           <RepaymentView
             loan={stage.loan}
             application={applicationOf(stage.loan.applicationId)}
+            onAskEarly={onAskEarly}
           />
         </div>
       );
