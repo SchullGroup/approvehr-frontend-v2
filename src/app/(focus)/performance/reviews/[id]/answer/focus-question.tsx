@@ -8,6 +8,13 @@ import {
   waitingForRating,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
+import type { InlineFile } from "@/lib/api/uploads";
+import {
+  EVIDENCE_ASKING_HELP,
+  EVIDENCE_REPLACING_HELP,
+  keptFileOf,
+  sameFile,
+} from "@/lib/performance/evidence";
 import { isScoredPick } from "@/lib/performance/scored-pick";
 import {
   isSubsectionQuestion,
@@ -282,13 +289,71 @@ export function WriteBox({
   );
 }
 
+/**
+ * The answer to a question that asks for a file.
+ *
+ * Three states, and the screen says which one it is in:
+ *
+ * - **Chosen and not saved yet.** The name and size, a Remove, and the picker to choose another.
+ *   Saving follows the typing pause like every other answer, so this is a short window, and a file
+ *   taken back inside it is simply never sent.
+ * - **Saved.** On the record, in this visit or an earlier one: the name, the size, an Open, and the
+ *   picker to replace it. **No Remove**: nothing on the API takes a saved file off an answer (a file
+ *   replaces and is never deleted), and a button that only cleared the screen would leave the file where
+ *   it was and tell the person otherwise. The help line says so in words.
+ * - **Nothing.** The picker alone.
+ *
+ * What the server holds is the file saved in this visit if there is one, else the record the page loaded
+ * with, because the record is read once and is stale after a save.
+ */
+export function EvidenceAnswer({
+  question,
+  picked,
+  savedFile,
+  reviewId,
+  onAttached,
+  onBusyChange,
+}: {
+  question: ApiFormQuestion;
+  /** The file chosen in this visit, saved or not. */
+  picked: InlineFile | null;
+  /** The file this visit's last save sent, so a chosen file that is that one is known to be kept. */
+  savedFile: InlineFile | null;
+  reviewId: string;
+  onAttached: (file: InlineFile | null) => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
+  const kept = keptFileOf(savedFile, question.answer?.attachment);
+  const pending = picked !== null && !sameFile(picked, savedFile);
+  return (
+    <div className="flex flex-col gap-3">
+      <FileField
+        label="Attach a file"
+        help={kept ? EVIDENCE_REPLACING_HELP : EVIDENCE_ASKING_HELP}
+        restrictTypes
+        held={pending ? picked : null}
+        replacing={kept !== null}
+        onAttached={onAttached}
+        onBusyChange={onBusyChange}
+      />
+      {kept && !pending && (
+        <AttachedEvidence
+          reviewId={reviewId}
+          questionId={question.id}
+          attachment={kept}
+        />
+      )}
+    </div>
+  );
+}
+
 export function FocusQuestion({
   question,
   held,
   reviewId,
   headingId,
   scale,
-  editable,
+  onServer,
   onChange,
   onPick,
   onBusyChange,
@@ -298,8 +363,11 @@ export function FocusQuestion({
   reviewId: string;
   /** Read once by the form and handed down, not asked for again on every page. */
   scale: ApiRatingScale;
-  /** Whether an attached file can be opened from here. */
-  editable: boolean;
+  /**
+   * What the server holds for this question from a save in this visit, or nothing. The page loaded once,
+   * so its record is stale after a save: this is how a file saved a moment ago is known to be saved.
+   */
+  onServer?: Draft;
   /** The id of the heading that carries the prompt, for the field's label. */
   headingId: string;
   /** A change that is not a pick: typing, or a file. */
@@ -324,28 +392,15 @@ export function FocusQuestion({
   }
 
   if (question.kind === "FILE") {
-    const attached = question.answer?.attachment ?? null;
     return (
-      <div className="flex flex-col gap-3">
-        <FileField
-          label="Attach a file"
-          help={
-            attached
-              ? "Choosing another file replaces the one on this answer."
-              : "A report, a dashboard, a screenshot. PDFs, images and Office documents."
-          }
-          onAttached={(file) => onChange({ file: file ?? undefined })}
-          onBusyChange={onBusyChange}
-        />
-        {attached && !held.file && (
-          <AttachedEvidence
-            reviewId={reviewId}
-            questionId={question.id}
-            attachment={attached}
-            canOpen={editable}
-          />
-        )}
-      </div>
+      <EvidenceAnswer
+        question={question}
+        picked={held.file ?? null}
+        savedFile={onServer?.file ?? null}
+        reviewId={reviewId}
+        onAttached={(file) => onChange({ file: file ?? undefined })}
+        onBusyChange={onBusyChange}
+      />
     );
   }
 

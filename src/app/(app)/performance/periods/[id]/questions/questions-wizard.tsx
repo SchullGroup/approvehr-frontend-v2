@@ -40,6 +40,7 @@ import {
   type CommentChoice,
 } from "@/lib/performance/answer-comments";
 import { WizardLink, WizardShell } from "@/components/performance/wizard-shell";
+import { EVIDENCE_BUILDER_NOTE } from "@/lib/performance/evidence";
 import { actionMessage } from "@/lib/use-action";
 import type {
   ApiCompetency,
@@ -615,7 +616,8 @@ function PageStep({
             };
             const reply = await mutations.addQuestion(cycleId, body);
             /* Only once the server has taken it: a question that was refused or cancelled changes nothing. */
-            onAnswerAdded(value.answer);
+            /* A file is asked for once, not by every question after it, so it is not the next one's start. */
+            if (value.answer !== "FILE") onAnswerAdded(value.answer);
             setAdding(false);
             reload();
             if (wordingNotKept(body, reply)) onError(MANAGER_WORDING_NOT_SAVED);
@@ -918,7 +920,10 @@ function QuestionForm({
         />
       </Field>
       {!initial && (
-        <Field label="Answer type">
+        <Field
+          label="Answer type"
+          {...(kind === "FILE" ? { help: EVIDENCE_BUILDER_NOTE } : {})}
+        >
           <Select
             value={value.answer}
             onChange={(event) =>
@@ -932,6 +937,9 @@ function QuestionForm({
             ))}
           </Select>
         </Field>
+      )}
+      {initial && kind === "FILE" && (
+        <p className="text-meta text-muted">{EVIDENCE_BUILDER_NOTE}</p>
       )}
       {/* A written answer that somebody can rate has no switch of its own to show: its reason would say
           the words have no score, which is true and not the point beside "Rated by". */}
