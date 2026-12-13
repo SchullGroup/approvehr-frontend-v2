@@ -178,7 +178,7 @@ export function FocusForm({
 }) {
   const router = useRouter();
   const { save, send } = useReviewMutations();
-  const { scale, editable } = useRatingScale();
+  const { scale } = useRatingScale();
   const development = useDevelopmentSuggestions();
 
   /* Read once. See "The overall mark is the company's choice" above. */
@@ -843,7 +843,7 @@ export function FocusForm({
               held={value(current.question)}
               reviewId={review.id}
               scale={scale}
-              editable={editable}
+              onServer={saved(current.question)}
               savedStays={savedAnswerStands(
                 current.question,
                 draft[current.question.id],

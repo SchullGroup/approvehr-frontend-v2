@@ -82,6 +82,7 @@ import {
 } from "@/lib/api/performance";
 import { EMPLOYEES, employeeById } from "@/lib/mock/people";
 import { kindOf } from "@/lib/api/failure";
+import { downloadBlob } from "@/lib/api/download";
 import { fromWire, type Structure } from "@/lib/performance/structure";
 /* `lib/permissions` does not import this module, so this closes no cycle —
    unlike `lib/store/permissions`, which is why that one is reached through the
@@ -89,6 +90,11 @@ import { fromWire, type Structure } from "@/lib/performance/structure";
 import { useIsManager } from "@/lib/permissions";
 import { createPersistedState } from "./persisted";
 import { useSession } from "./session";
+import {
+  demoEvidenceFile,
+  hasDemoEvidence,
+  keepDemoEvidence,
+} from "@/lib/performance/demo-evidence";
 import { notSwitchedOn } from "@/lib/performance/notify-objectives";
 import { useFetched } from "@/lib/use-fetched";
 import { useHeld } from "@/lib/use-held";
@@ -2412,6 +2418,47 @@ export function useSubjectSelfReview(review: ApiReviewDetail | null): {
 }
 
 /**
+ * Opening the evidence somebody attached to an answer.
+ *
+ * Against the API this is the download route, which the API gates by whoever may read the review. In the
+ * demo there is no route: a file attached in this tab opens from memory (`demo-evidence.ts`), and one
+ * attached before a reload has its name and size on the answer and no Open, because its bytes were never
+ * stored. `canOpen` says which, so a screen draws a button only where it can work.
+ */
+export function useEvidenceFile(): {
+  canOpen: (reviewId: string, questionId: string) => boolean;
+  open: (
+    reviewId: string,
+    questionId: string,
+    filename: string,
+  ) => Promise<void>;
+} {
+  const { isConnected } = useSession();
+  return {
+    canOpen: useCallback(
+      (reviewId: string, questionId: string) =>
+        reviewId !== "" &&
+        (isConnected || hasDemoEvidence(reviewId, questionId)),
+      [isConnected],
+    ),
+    open: useCallback(
+      async (reviewId: string, questionId: string, filename: string) => {
+        if (isConnected) {
+          await performanceApi.saveEvidence(reviewId, questionId, filename);
+          return;
+        }
+        const file = demoEvidenceFile(reviewId, questionId);
+        if (!file) {
+          offline("That file was only kept while this tab was open.");
+        }
+        downloadBlob(filename, file.blob);
+      },
+      [isConnected],
+    ),
+  };
+}
+
+/**
  * Answering and sending a review.
  *
  * Both work in demo mode: this is a person writing about their own work, and
@@ -2430,6 +2477,10 @@ export function useReviewMutations() {
           const existing = state.answers[id] ?? {};
           const next: DemoAnswers = { ...existing };
           for (const answer of answers) {
+            /* The bytes stay in this tab's memory, never in the stored state: see `demo-evidence.ts`. */
+            if (answer.file) {
+              keepDemoEvidence(id, answer.questionId, answer.file);
+            }
             next[answer.questionId] = {
               ratingValue: answer.ratingValue ?? null,
               textValue: answer.textValue ?? null,

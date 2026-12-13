@@ -4862,11 +4862,17 @@ export const performanceApi = {
    * and it means the API checks the gate against the review the file belongs
    * to rather than against an id on its own.
    *
-   * Through `fetchBinary`, which carries the token, sets `no-store` and takes
-   * the filename from `Content-Disposition`, so the name in somebody's
-   * downloads folder is the one the API sent rather than one invented here.
+   * Through `fetchBinary`, which carries the token and sets `no-store`.
    * `response.text()` would corrupt it: a PDF decoded as UTF-8 loses every
    * byte above 0x7f and opens in nothing.
+   *
+   * **The name is the one the answer carries** (`attachment.filename`), not
+   * the one read back out of `Content-Disposition`. The API sends the real
+   * name percent-encoded in `filename*` and a plain ASCII stand-in in
+   * `filename`, and `filenameFrom` reads the first of the two, so a file called
+   * "Ọlá's report.pdf" would land in somebody's downloads as "Ola's report.pdf".
+   * The two are the same file; the record's own name is the one the person
+   * chose and the one the page showed them.
    *
    * There is deliberately no signed URL. A credential-free link to somebody's
    * appraisal evidence is forwardable to anybody — the same reason
@@ -4875,14 +4881,14 @@ export const performanceApi = {
   saveEvidence: async (
     reviewId: string,
     questionId: string,
-    fallbackName: string,
+    filename: string,
   ): Promise<void> => {
     const file = await fetchBinary(
       `/performance/reviews/${reviewId}/questions/${questionId}/attachment`,
-      fallbackName,
+      filename,
       "",
     );
-    downloadBlob(file.filename, file.blob);
+    downloadBlob(filename.trim() === "" ? file.filename : filename, file.blob);
   },
 
   /** Saves answers. Nothing is sent yet, and re-answering replaces. */

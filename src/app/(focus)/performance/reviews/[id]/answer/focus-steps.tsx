@@ -267,7 +267,7 @@ export function QuestionStep({
   held,
   reviewId,
   scale,
-  editable,
+  onServer,
   savedStays,
   pinning = null,
   onPinDialogChange,
@@ -281,7 +281,8 @@ export function QuestionStep({
   held: Draft;
   reviewId: string;
   scale: ApiRatingScale;
-  editable: boolean;
+  /** What the server holds for this question from a save in this visit: see `FocusQuestion`. */
+  onServer?: Draft;
   /** The box is empty, but an answer saved earlier will stand. */
   savedStays: boolean;
   /**
@@ -333,7 +334,7 @@ export function QuestionStep({
         reviewId={reviewId}
         headingId={HEADING}
         scale={scale}
-        editable={editable}
+        {...(onServer ? { onServer } : {})}
         onChange={onChange}
         onPick={onPick}
         onBusyChange={onBusyChange}

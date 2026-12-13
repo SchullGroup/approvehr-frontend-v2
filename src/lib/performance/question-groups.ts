@@ -57,7 +57,7 @@ export function groupsOf(
 }
 
 export type Who = "EMPLOYEE" | "MANAGER" | "BOTH";
-export type Answer = "RATING" | "BOOLEAN" | "CHOICE" | "TEXT";
+export type Answer = "RATING" | "BOOLEAN" | "CHOICE" | "TEXT" | "FILE";
 
 export const WHO_LABEL: Record<Who, string> = {
   EMPLOYEE: "The employee",
@@ -69,6 +69,8 @@ export const ANSWER_LABEL: Record<Answer, string> = {
   BOOLEAN: "Yes or no",
   CHOICE: "Pick from a list",
   TEXT: "Written answer",
+  /** Evidence: a report, a dashboard, a screenshot. Never counts, and is never asked of colleagues. */
+  FILE: "A file as evidence",
 };
 
 export function audienceOf(who: Who): ReviewAudience[] {
@@ -109,7 +111,10 @@ export const DEFAULT_WHO: Record<QuestionGroup, Who> = {
 };
 
 export function answerOf(kind: ReviewQuestionKind): Answer {
-  return kind === "RATING" || kind === "BOOLEAN" || kind === "CHOICE"
+  return kind === "RATING" ||
+    kind === "BOOLEAN" ||
+    kind === "CHOICE" ||
+    kind === "FILE"
     ? kind
     : "TEXT";
 }
