@@ -15,7 +15,7 @@ import type { ApprovalKind } from "@/lib/mock/workflows";
  * | The queue, ranked | `GET /approvals` |
  * | Header counts | `GET /approvals/summary` |
  * | Approve or send back | `POST /approvals/:id/decide` |
- * | Undo | `POST /approvals/:id/reopen` |
+ * | Undo | `POST /approvals/:id/reopen`, except leave: `POST /leave/requests/:id/reopen` |
  * | Approve the routine ones you were shown | `POST /approvals/approve-routine/selected` |
  * | Backfill missing rows | `POST /approvals/reconcile` |
  *

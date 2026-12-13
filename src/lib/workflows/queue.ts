@@ -187,6 +187,11 @@ export type QueueItem = {
   /** True once that deadline has gone past. */
   pastDeadline?: boolean;
   ref?: QueueRef;
+  /**
+   * The leave request behind an API row, when that is what it is about. Undo
+   * goes to the request, not to the row: see `reopen` in the approvals store.
+   */
+  leaveRequestId?: string;
   /** On a leave row the server described (U22): what the decider needs. */
   leave?: QueueLeave;
 };
@@ -347,6 +352,9 @@ export function queueItemFromApproval(
     ...(label ? { deadline: label } : {}),
     ...(isPastDeadline(row.deadlineAt) ? { pastDeadline: true } : {}),
     ref: { store: "approval", id: row.id },
+    ...(row.subjectType === "leave_requests"
+      ? { leaveRequestId: row.subjectId }
+      : {}),
     ...(row.leave
       ? {
           leave: {

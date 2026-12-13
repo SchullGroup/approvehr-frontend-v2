@@ -139,6 +139,41 @@ describe("the Waiting on a decision tile", () => {
     ).toEqual({ count: 1, oldestDays: null });
   });
 
+  describe("the reader's own request", () => {
+    /* Nobody can decide their own, so it is not waiting on them. */
+    const mixed = [
+      { status: "pending", requestedAt: "2026-10-08", employeeId: "emp-me" },
+      { status: "awaitingHr", requestedAt: "2026-10-01", employeeId: "emp-me" },
+      { status: "pending", requestedAt: "2026-10-07", employeeId: "emp-a" },
+      { status: "awaitingHr", requestedAt: "2026-10-05", employeeId: "emp-b" },
+      { status: "approved", requestedAt: "2026-09-01", employeeId: "emp-a" },
+    ] satisfies {
+      status: LeaveRowStatus;
+      requestedAt: string;
+      employeeId: string;
+    }[];
+
+    it("is left out of the count for somebody who decides", () => {
+      expect(waitingOnDecision(mixed, true, today, "emp-me").count).toBe(2);
+    });
+
+    it("is left out of the oldest too", () => {
+      /* Their own awaiting-HR one was raised 8 days ago and would have made it
+         8; without it the oldest is the 5 Oct one, 4 days. */
+      expect(waitingOnDecision(mixed, true, today, "emp-me").oldestDays).toBe(
+        4,
+      );
+    });
+
+    it("counts everything when the reader is not on the payroll", () => {
+      expect(waitingOnDecision(mixed, true, today, null).count).toBe(4);
+    });
+
+    it("is unchanged when no reader is given", () => {
+      expect(waitingOnDecision(mixed, true, today).count).toBe(4);
+    });
+  });
+
   it("never reports a negative age for a request dated after today", () => {
     expect(
       waitingOnDecision(

@@ -289,13 +289,14 @@ export function LeaveScreen() {
     .reduce((sum, r) => sum + r.days, 0);
 
   /* Waiting on *them*, which for somebody who decides is both steps: a
-     request with HR is as much theirs to do as a fresh one. Everybody else sees
+     request with HR is as much theirs to do as a fresh one, and their own
+     request is nobody's to decide, so it is not counted. Everybody else sees
      only their own requests and the figure is the one it always was.
 
      Below `monthAhead` rather than beside it: with this call first, the React
      Compiler reports `today` as possibly modified and gives up on that memo,
      which `npm run lint` fails on. */
-  const waiting = waitingOnDecision(requests, canDecide, today);
+  const waiting = waitingOnDecision(requests, canDecide, today, employeeId);
 
   /* The people this screen is actually showing, so the balances card is about
      them rather than about whoever happens to be first in the directory. */

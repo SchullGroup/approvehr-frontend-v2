@@ -359,6 +359,29 @@ describe("the Waiting on a decision tile", () => {
     expect(tile()).toHaveTextContent("5");
   });
 
+  it("does not count the reader's own open request, which nobody can decide for them", () => {
+    held = new Set<PermissionKey>(["APPROVE_LEAVE_ALL"]);
+    me = "emp-hr";
+    rows = [
+      ...queue(),
+      row("own1", "Fatima Bello", "pending", { employeeId: "emp-hr" }),
+      row("own2", "Fatima Bello", "awaitingHr", { employeeId: "emp-hr" }),
+    ];
+    render(<LeaveScreen />);
+
+    /* Five of everybody else's, not seven with theirs. */
+    expect(tile()).toHaveTextContent(/^Waiting on a decision5oldest /);
+  });
+
+  it("reads nothing waiting when the only open request is the reader's own", () => {
+    held = new Set<PermissionKey>(["APPROVE_LEAVE_ALL"]);
+    me = "emp-hr";
+    rows = [row("own", "Fatima Bello", "pending", { employeeId: "emp-hr" })];
+    render(<LeaveScreen />);
+
+    expect(tile()).toHaveTextContent(/^Waiting on a decision0$/);
+  });
+
   it("is not shown to somebody who cannot decide: their own figures are (UAT 23 Nov, U64)", () => {
     held = new Set();
     me = "emp-ada";
