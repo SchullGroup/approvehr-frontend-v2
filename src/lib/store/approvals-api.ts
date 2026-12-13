@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/client";
+import { leaveApi } from "@/lib/api/leave";
 import {
   approvalsApi,
   type ApprovalListParams,
@@ -31,6 +32,7 @@ import { announceApprovalChange, useApprovalGeneration } from "./approval-bus";
  * |---|---|---|
  * | The queue | `GET /approvals`, already ranked | `buildApprovalQueue`, derived from the leave requests |
  * | Deciding leave | `POST /approvals/:id/decide` → the API's leave service | `useLeaveStore().decide` |
+ * | Undoing leave | `POST /leave/requests/:id/reopen`, which mirrors the row back | `useLeaveStore().reopen` |
  * | Deciding anything else | the same endpoint, which records it on the row and says nothing moved | `useApprovalStore`, which does the same |
  * | Counts | `GET /approvals/summary` | counted from the queue |
  *
@@ -317,7 +319,16 @@ export function useApprovalQueue(
   const reopen = useCallback(
     async (item: QueueItem) => {
       if (item.ref?.store === "approval") {
-        await approvalsApi.reopen(item.ref.id);
+        /* A leave row is undone at the request. The row's own status is the
+           wrong thing to ask: a department head's first approval leaves it
+           pending so HR still finds it, and the approvals endpoint answers that
+           with 409 "That is already pending." The request knows which step it
+           is at and whose decision this is. It mirrors the row back itself. */
+        if (item.leaveRequestId) {
+          await leaveApi.reopen(item.leaveRequestId);
+        } else {
+          await approvalsApi.reopen(item.ref.id);
+        }
         setJustDecided((rows) => rows.filter((row) => row.item.id !== item.id));
         announceApprovalChange();
         return;
