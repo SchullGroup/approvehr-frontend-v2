@@ -396,9 +396,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="hidden flex-1 truncate text-left lg:block">
                 Search people, roles…
               </span>
-              <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-meta text-faint">
-                /
-              </kbd>
+              <kbd className="text-meta text-faint">/</kbd>
             </button>
           )}
 

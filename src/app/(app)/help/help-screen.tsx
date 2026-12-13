@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Inbox, LifeBuoy, Search, Send, UserPlus } from "lucide-react";
+import { Inbox, LifeBuoy, Send, UserPlus } from "lucide-react";
 import {
   Avatar,
   Badge,
@@ -15,6 +15,7 @@ import {
   Disclosure,
   EmptyState,
   Field,
+  FilterBar,
   Input,
   Modal,
   SegmentedControl,
@@ -96,6 +97,8 @@ export function HelpScreen() {
  * ("overdue, on my desk, sorted") and makes the reader assemble the question
  * they wanted.
  */
+const DEFAULT_QUEUE_VIEW = "queue:open";
+
 const QUEUE_VIEWS: { value: string; label: string }[] = [
   { value: "queue:open", label: "Everything open" },
   { value: "queue:overdue", label: "Not answered in time" },
@@ -106,7 +109,7 @@ const QUEUE_VIEWS: { value: string; label: string }[] = [
 
 function QueueView() {
   const search = useSearchParams();
-  const [choice, setChoice] = useState("queue:open");
+  const [choice, setChoice] = useState(DEFAULT_QUEUE_VIEW);
   const [q, setQ] = useState("");
   const [categoryId, setCategoryId] = useState("");
   /* Read once as the initial value — a notification carries `?ticket=<id>` and
@@ -205,47 +208,74 @@ function QueueView() {
         )}
 
         <Card>
-          <CardHeader
-            title="Queue"
-            action={
-              <SegmentedControl
-                label="Which requests"
-                options={QUEUE_VIEWS}
-                value={choice}
-                onChange={setChoice}
-              />
-            }
-          />
+          <CardHeader title="Queue" />
 
-          <div className="flex flex-wrap items-end gap-3 border-b border-line px-5 py-4">
-            <Field label="Search" className="min-w-[14rem] flex-1">
-              <Input
-                value={q}
-                placeholder="Subject, reference or wording"
-                icon={<Search aria-hidden="true" />}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setQ(value);
-                }}
-              />
-            </Field>
-            <Field label="Category" className="min-w-[12rem]">
-              <Select
-                value={categoryId}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setCategoryId(value);
-                }}
-              >
-                <option value="">Every category</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
+          {/* The five views and the category sit behind the filter icon beside
+              the search box, as on every other list. A view other than the
+              default shows as a chip, so a narrowed queue never looks like the
+              whole queue. */}
+          <CardBody>
+            <FilterBar
+              search={q}
+              onSearchChange={setQ}
+              searchPlaceholder="Subject, reference or wording"
+              searchLabel="Search the queue"
+              applied={[
+                ...(choice !== DEFAULT_QUEUE_VIEW
+                  ? [
+                      {
+                        label: "Show",
+                        value:
+                          QUEUE_VIEWS.find((entry) => entry.value === choice)
+                            ?.label ?? choice,
+                        onClear: () => setChoice(DEFAULT_QUEUE_VIEW),
+                      },
+                    ]
+                  : []),
+                ...(categoryId !== ""
+                  ? [
+                      {
+                        label: "Category",
+                        value:
+                          categories.find((entry) => entry.id === categoryId)
+                            ?.name ?? "One category",
+                        onClear: () => setCategoryId(""),
+                      },
+                    ]
+                  : []),
+              ]}
+              onClearAll={() => {
+                setChoice(DEFAULT_QUEUE_VIEW);
+                setCategoryId("");
+              }}
+            >
+              <Field label="Which requests">
+                <Select
+                  value={choice}
+                  onChange={(event) => setChoice(event.target.value)}
+                >
+                  {QUEUE_VIEWS.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Category">
+                <Select
+                  value={categoryId}
+                  onChange={(event) => setCategoryId(event.target.value)}
+                >
+                  <option value="">Every category</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </FilterBar>
+          </CardBody>
 
           <TicketTable
             tickets={list.tickets}
