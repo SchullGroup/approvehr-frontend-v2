@@ -1,6 +1,11 @@
 "use client";
 
-import { AttentionMark, Disclosure, ProgressMeter } from "@/components/ui";
+import {
+  AttentionMark,
+  Button,
+  Disclosure,
+  ProgressMeter,
+} from "@/components/ui";
 import type { ApiApplication, ApiInstalment, ApiLoan } from "@/lib/api/lending";
 import {
   dateText,
@@ -141,11 +146,18 @@ export function LoanFacts({
 export function RepaymentView({
   loan,
   application,
+  onAskEarly,
 }: {
   loan: ApiLoan;
   application: ApiApplication | null;
+  /** Opens the ask-to-repay-early confirmation. Left out, the action is not offered. */
+  onAskEarly?: () => void;
 }) {
   const next = nextInstalment(loan);
+  const asked = loan.earlyRepayRequest;
+  /* `null` is "has not asked"; `undefined` is an API that predates the request, so nothing is
+     offered that it could not take. */
+  const canAsk = onAskEarly !== undefined && asked === null;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -155,11 +167,29 @@ export function RepaymentView({
           label={`${nairaText(loan.paidKobo)} of ${nairaText(loan.totalRepayableKobo)} repaid`}
           showValue={false}
         />
-        {next ? (
-          <p className="text-body-sm text-muted">
-            Next: {monthText(next.dueDate)}, {nairaText(next.amountKobo)}
-          </p>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          {next ? (
+            <p className="text-body-sm text-muted">
+              Next: {monthText(next.dueDate)}, {nairaText(next.amountKobo)}
+            </p>
+          ) : (
+            <span />
+          )}
+          {asked?.status === "OPEN" ? (
+            <p className="text-body-sm text-muted">
+              Early repayment asked on {dateText(asked.askedAt)}
+            </p>
+          ) : canAsk ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onAskEarly}
+            >
+              Ask to repay early
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <InstalmentTimeline loan={loan} />
