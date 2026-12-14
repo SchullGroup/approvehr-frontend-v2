@@ -838,7 +838,6 @@ export function KpisTab({
               mood="search"
               icon={<Target aria-hidden="true" />}
               title="Nothing matches that"
-              description={`None of the ${String(pool.length)} objectives match your filters.`}
               action={
                 <Button variant="ghost" onClick={clearFilters}>
                   Clear the filters
@@ -850,7 +849,6 @@ export function KpisTab({
               plain
               icon={<Target aria-hidden="true" />}
               title="No objectives here yet"
-              description="Nothing in this department is filed as an objective yet."
             />
           ) : (
             /* A flat, even grid. An opened department is two sections: its

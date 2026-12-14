@@ -101,10 +101,7 @@ function ProgramOverview() {
 
           {(data.workload.totalPeople > 0 || data.workload.unassigned > 0) && (
             <Card>
-              <CardHeader
-                title="Workload"
-                description="Open tasks by person, the busiest first. A name opens that person's tasks."
-              />
+              <CardHeader title="Workload" />
               <CardBody>
                 <WorkloadBars
                   people={data.workload.people}
@@ -133,13 +130,16 @@ function ProjectProgress({ row }: { row: ProjectRollupRow }) {
           {row.name}
         </span>
       </span>
-      <ProgressMeter
-        value={done}
-        max={Math.max(row.total, 1)}
-        label="Done"
-        valueLabel={`${done} of ${count(row.total, "task")}`}
-        size="sm"
-      />
+      {/* Nothing to measure against with no tasks: not "0 of 0 tasks". */}
+      {row.total > 0 && (
+        <ProgressMeter
+          value={done}
+          max={row.total}
+          label="Done"
+          valueLabel={`${done} of ${count(row.total, "task")}`}
+          size="sm"
+        />
+      )}
       <span className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
         <span className="tabular">
           <strong className="font-semibold text-ink">{row.open}</strong> open
@@ -205,7 +205,6 @@ function UnassignedOverview() {
               compact
               icon={<FolderKanban />}
               title="Every project you can see has a program"
-              description="A project that is not in one shows up here, with a way to put it in the right place from its settings."
             />
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

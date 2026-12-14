@@ -38,7 +38,6 @@ export function ReminderDelivery() {
       <CardHeader
         level={2}
         title="How reminders reach you"
-        description="What to expect once they are saved."
         action={
           <SceneImage
             name="meditating"

@@ -100,7 +100,6 @@ function Index() {
       <PageHeader
         title="Programs"
         breadcrumb={[{ href: "/projects", label: "Projects" }]}
-        description={`A ${PROGRAM.one} holds the projects of a department or team, and who can see them.`}
         {...(canCreate
           ? {
               action: (

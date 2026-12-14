@@ -331,11 +331,7 @@ function OpenWork({
           skeleton="list"
         >
           {nobodyLed && (
-            <EmptyState
-              icon={<Users />}
-              title="Nobody reports to you yet"
-              description="When someone does, their tasks show here."
-            />
+            <EmptyState icon={<Users />} title="Nobody reports to you yet" />
           )}
 
           {data.status === "ready" &&

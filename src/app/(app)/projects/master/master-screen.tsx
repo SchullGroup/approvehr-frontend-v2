@@ -171,11 +171,7 @@ function ProgramsSection() {
         }
       >
         {programs.length === 0 ? (
-          <EmptyState
-            icon={<FolderTree />}
-            title={`No ${PROGRAM.many} yet`}
-            description="Programs group projects by department or team. None has been started."
-          />
+          <EmptyState icon={<FolderTree />} title={`No ${PROGRAM.many} yet`} />
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {programs.map((program) => (
@@ -279,10 +275,7 @@ function WorkloadSection() {
     >
       <div className="space-y-6">
         <Card>
-          <CardHeader
-            title="Workload"
-            description="Open tasks by person across every program, the busiest first. A name opens that person's tasks."
-          />
+          <CardHeader title="Workload" />
           <CardBody>
             {people.length === 0 && outsideLine ? (
               <p className="text-body-sm text-body">{outsideLine}</p>

@@ -596,7 +596,6 @@ function Lists({
         mood="all-clear"
         icon={<ListChecks />}
         title="Nothing overdue"
-        description="Everything on your list is on time."
       />
     ) : (
       <Group title="Overdue" count={overdue.length}>

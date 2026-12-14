@@ -139,15 +139,9 @@ describe("a card for each section", () => {
     }
   });
 
-  it("counts them above the list", () => {
+  it("does not count them above the list", () => {
     show();
-    expect(screen.getByText("2 sections")).toBeInTheDocument();
-  });
-
-  it("says 1 section for one", () => {
-    sections = [section({})];
-    show();
-    expect(screen.getByText("1 section")).toBeInTheDocument();
+    expect(screen.queryByText("2 sections")).not.toBeInTheDocument();
   });
 
   it("has its settings in the card: who is asked, managers only, and the rest", () => {

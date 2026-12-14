@@ -220,7 +220,6 @@ export function IssuesView() {
     return (
       <EmptyState
         title={EMPTY.noTasks}
-        description="Create the first one and it shows here and on the board."
         {...(canWork
           ? {
               action: (

@@ -668,13 +668,8 @@ export function FrameworkEditor({
           />
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-body-sm text-muted">
-                {sections.length === 1
-                  ? "1 section"
-                  : `${String(sections.length)} sections`}
-              </p>
-              {editable && (
+            {editable && (
+              <div className="flex justify-end">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -683,8 +678,8 @@ export function FrameworkEditor({
                   <Plus aria-hidden="true" className="size-3.5" />
                   Add a section
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
             <ul className="flex flex-col gap-4">
               {sections.map((section, index) => (
                 <li key={section.id}>

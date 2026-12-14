@@ -385,8 +385,11 @@ describe("the issue breakdown", () => {
     const data = sampleData();
     renderReports({ ...data, issues: [] });
     expect(
-      within(panel("Task breakdown")).getByText("No tasks yet"),
-    ).toBeInTheDocument();
+      within(panel("Task breakdown")).queryByText("No tasks yet"),
+    ).not.toBeInTheDocument();
+    /* Nothing to add up, so no strip of zeros above it either. */
+    expect(screen.queryByText("Overdue")).not.toBeInTheDocument();
+    expect(screen.queryByText("Done in 7 days")).not.toBeInTheDocument();
     expect(
       screen.getByText(
         "Create a task and its stage and type are counted here.",

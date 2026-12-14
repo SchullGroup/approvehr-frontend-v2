@@ -365,8 +365,8 @@ describe("the team", () => {
       await screen.findByText("Nobody logged tasks this week"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("There is nothing to show for this week."),
-    ).toBeInTheDocument();
+      screen.queryByText("There is nothing to show for this week."),
+    ).toBeNull();
     expect(screen.queryByText(/have not logged any yet/)).toBeNull();
     expect(screen.queryByText(/391/)).toBeNull();
   });
