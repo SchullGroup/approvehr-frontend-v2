@@ -108,11 +108,6 @@ export function JobRolesScreen() {
       <Card>
         <CardHeader
           title="The catalogue"
-          description={
-            live.length === 0
-              ? undefined
-              : `${live.length} ${live.length === 1 ? "role" : "roles"} in use.`
-          }
           action={
             <Can permission="MANAGE_SETTINGS">
               <Button

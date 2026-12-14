@@ -1816,7 +1816,7 @@ export function ApprovalWorkflow() {
     <Card>
       <CardHeader
         title="Approval workflow"
-        description="Who signs off a leave request, and in what order. This saves as you change it."
+        description="This saves as you change it."
       />
       <CardBody className="flex flex-col gap-3">
         <Switch

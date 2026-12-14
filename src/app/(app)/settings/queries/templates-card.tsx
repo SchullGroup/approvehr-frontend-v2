@@ -96,7 +96,6 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
         <CardHeader
           title="Letter templates"
           level={2}
-          description="Your company's own starting points for a letter."
           info="Start a draft from one and the person's name and number are filled in; the issuer then edits it like any draft. Changing a template changes no draft already started."
           action={
             editable ? (
@@ -142,7 +141,6 @@ export function TemplatesCard({ editable }: { editable: boolean }) {
                 title={
                   showArchived ? "No archived templates" : "No templates yet"
                 }
-                description="Nothing is pre-written. Without a template a draft starts blank."
               />
             ) : (
               <ul className="flex flex-col divide-y divide-line">
