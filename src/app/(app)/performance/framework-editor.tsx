@@ -725,10 +725,7 @@ export function FrameworkEditor({
                               {scoreShareWords(section.weightBp)}
                               {(section.weightBp === null ||
                                 section.weightBp <= 0) && (
-                                <AttentionMark
-                                  tone="info"
-                                  text="Its ratings are recorded and do not enter the score. Weights are set under Parts of the score."
-                                />
+                                <AttentionMark text="Its ratings are recorded and do not enter the score. Weights are set under Parts of the score." />
                               )}
                             </p>
                           </>

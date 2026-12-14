@@ -184,12 +184,7 @@ export function Callout({
       >
         <span className="min-w-0">{visible}</span>
         {detail.length > 0 && (
-          <InfoTooltip
-            id={quiet}
-            text={detail}
-            label="Read more"
-            tone={tone === "warning" ? "attention" : "info"}
-          />
+          <InfoTooltip id={quiet} text={detail} label="Read more" />
         )}
       </p>
     );

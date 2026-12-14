@@ -1013,10 +1013,7 @@ export function NewEmployeeForm() {
                 : ""}
               .
             </span>
-            <AttentionMark
-              tone="info"
-              text="Drafts live in this browser only: they are not on your other devices and clearing site data removes them."
-            />
+            <AttentionMark text="Drafts live in this browser only: they are not on your other devices and clearing site data removes them." />
             <span className="flex flex-wrap gap-2">
               <Button
                 type="button"

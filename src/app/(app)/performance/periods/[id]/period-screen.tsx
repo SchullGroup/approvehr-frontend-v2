@@ -1716,7 +1716,6 @@ export function RegisterRow({
               {/* Only where this row was worked out on a department's own weights: the server's
                   sentence, behind a small mark beside the score it is about. */}
               <AttentionMark
-                tone="info"
                 text={sentenceOf(row.departmentWeights?.sentence)}
               />
             </span>
@@ -1905,10 +1904,7 @@ function RegisterCard({
               {scoreWords(row)}
             </span>
           )}
-          <AttentionMark
-            tone="info"
-            text={sentenceOf(row.departmentWeights?.sentence)}
-          />
+          <AttentionMark text={sentenceOf(row.departmentWeights?.sentence)} />
           {(canAskPeers || canCalibrate || canRequestRevision) && (
             <MarkActions
               row={row}

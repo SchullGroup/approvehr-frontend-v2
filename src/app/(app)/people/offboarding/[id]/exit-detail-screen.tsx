@@ -240,10 +240,9 @@ export function ExitDetailScreen({
 
   /* What the status means, behind a mark beside it. A declined exit is the one
      somebody should look at; a withdrawn or closed one is explained. */
-  const statusNote: { tone: "attention" | "info"; text: string[] } | null =
+  const statusNote: { text: string[] } | null =
     exit.status === "DECLINED"
       ? {
-          tone: "attention",
           text: [
             "Not going ahead.",
             exit.declinedReason ?? "No reason recorded.",
@@ -251,7 +250,6 @@ export function ExitDetailScreen({
         }
       : exit.status === "CANCELLED"
         ? {
-            tone: "info",
             text: [
               "Exit request withdrawn.",
               `${exit.declinedReason ?? "The exit was cancelled."} Nothing was archived and nothing was closed: they are still on the payroll. If they change their mind again, start a new one.`,
@@ -259,7 +257,6 @@ export function ExitDetailScreen({
           }
         : exit.status === "COMPLETED"
           ? {
-              tone: "info",
               text: [
                 "Closed.",
                 `${firstName}\u2019s record is archived, not deleted. Past payslips still work. Their sign-in has been switched off.`,
@@ -277,9 +274,7 @@ export function ExitDetailScreen({
             <Badge tone={statusTone(exit.status)} size="sm">
               {exit.statusLabel}
             </Badge>
-            {statusNote && (
-              <AttentionMark tone={statusNote.tone} text={statusNote.text} />
-            )}
+            {statusNote && <AttentionMark text={statusNote.text} />}
             {DEMO_ENABLED && exitState.source === "demo" && (
               <Badge tone="warning" size="sm">
                 Demo · this browser only

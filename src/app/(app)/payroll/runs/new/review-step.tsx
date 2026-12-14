@@ -927,10 +927,7 @@ function Flags({
         !bare && "mt-1",
       )}
     >
-      <AttentionMark
-        tone="attention"
-        text={blockers.map((warning) => warning.message)}
-      />
+      <AttentionMark text={blockers.map((warning) => warning.message)} />
     </span>
   );
 }

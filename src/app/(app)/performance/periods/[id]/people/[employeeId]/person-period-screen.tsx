@@ -330,7 +330,6 @@ function PeerRow({ peers }: { peers: PeerSummary }) {
         <p className="flex items-center gap-1.5 text-body-sm text-muted">
           Colleagues are not named
           <AttentionMark
-            tone="info"
             label="About peer feedback"
             text="Peer feedback is anonymous. It is counted here, and nobody can see who wrote what."
           />

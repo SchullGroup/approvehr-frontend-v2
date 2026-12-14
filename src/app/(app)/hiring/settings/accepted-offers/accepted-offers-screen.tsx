@@ -116,7 +116,6 @@ export function AcceptedOffersScreen() {
             <NoticeLine tone="muted">
               <span>Accepting an offer makes the employee record</span>
               <AttentionMark
-                tone="info"
                 text={`This is how accepting an offer worked before the Hired list existed: the employee record is made at that moment. ${
                   settings.effective === "HIRED_LIST_ONLY"
                     ? "Your plan no longer includes Core HR, though, so for now accepting an offer only adds the person to the Hired list. "
@@ -130,10 +129,7 @@ export function AcceptedOffersScreen() {
           ) : (
             <NoticeLine tone="muted">
               <span>How accepting an offer works now</span>
-              <AttentionMark
-                tone="info"
-                text="Accepting an offer puts the person on the Hired list and stops there. Before the Hired list existed it also created the employee record straight away, and you can choose that again below. Offers accepted before the change are already on the list, and the people who became employees show as Employee created."
-              />
+              <AttentionMark text="Accepting an offer puts the person on the Hired list and stops there. Before the Hired list existed it also created the employee record straight away, and you can choose that again below. Offers accepted before the change are already on the list, and the people who became employees show as Employee created." />
               <Link className={NOTICE_LINK} href="/hiring/hired">
                 Open the Hired list
               </Link>

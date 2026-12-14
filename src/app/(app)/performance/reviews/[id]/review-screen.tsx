@@ -657,11 +657,7 @@ function RatingCard({
             {(line || strip.some(Boolean)) && (
               <p className="flex flex-wrap items-center gap-x-2 text-body-sm text-muted">
                 {line}
-                <AttentionMark
-                  tone="info"
-                  text={strip}
-                  label="About this appraiser"
-                />
+                <AttentionMark text={strip} label="About this appraiser" />
               </p>
             )}
           </div>

@@ -467,7 +467,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
             )}
             {loan.status === "SETTLED" && (
               <AttentionMark
-                tone="info"
                 text={[
                   "Fully repaid.",
                   loan.completedAt
@@ -766,7 +765,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
                             </Badge>
                             {facts.moved && (
                               <AttentionMark
-                                tone="info"
                                 text={facts.moved}
                                 className="ml-1.5"
                               />
@@ -854,7 +852,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
                         </Badge>
                         {facts.moved && (
                           <AttentionMark
-                            tone="info"
                             text={facts.moved}
                             className="ml-1.5"
                           />
