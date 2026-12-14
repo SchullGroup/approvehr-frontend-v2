@@ -163,8 +163,8 @@ function PartnersCard() {
                   label="Available to staff"
                   description={
                     partner.available
-                      ? "Staff can see this partner and apply to it."
-                      : "Hidden from staff. Loans already running are not affected."
+                      ? undefined
+                      : "Loans already running are not affected."
                   }
                   checked={partner.available}
                   onChange={(event) =>

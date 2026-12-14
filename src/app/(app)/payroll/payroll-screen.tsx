@@ -8,7 +8,6 @@ import { Ban, CalendarClock, Play, Receipt, ShieldAlert } from "lucide-react";
 import type { Point } from "@/components/ui";
 import {
   AreaChart,
-  Badge,
   ButtonLink,
   AttentionMark,
   ConfirmDialog,
@@ -357,7 +356,7 @@ export function PayrollScreen() {
               description={
                 skippedMonths > 0
                   ? `${String(skippedMonths)} ${skippedMonths === 1 ? "month has" : "months have"} no completed run and ${skippedMonths === 1 ? "is" : "are"} left blank rather than drawn as nothing paid.`
-                  : "Every month with a completed run."
+                  : undefined
               }
             />
             <CardBody>
@@ -373,14 +372,7 @@ export function PayrollScreen() {
 
         {runs.length > 0 && (
           <Card>
-            <CardHeader
-              title="Every run"
-              action={
-                <Badge tone="neutral" size="sm">
-                  {runs.length} {runs.length === 1 ? "period" : "periods"}
-                </Badge>
-              }
-            />
+            <CardHeader title="Every run" />
             <div className="hidden sm:block">
               <TableWrap className="rounded-none border-0">
                 <THead>

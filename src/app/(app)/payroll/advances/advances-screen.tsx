@@ -138,11 +138,6 @@ export function AdvancesScreen() {
       <PageHeader
         breadcrumb={[{ href: "/payroll", label: "Payroll" }]}
         title="Pay early"
-        meta={
-          <span className="text-meta text-faint">
-            Draw pay you have already earned, before payday.
-          </span>
-        }
         action={
           canSetPolicy && policy.available ? (
             <Button
@@ -371,7 +366,7 @@ function Waiting({
   if (read.data.length === 0) {
     return (
       <Callout tone="success" title="Nothing waiting on you">
-        No advance is waiting for a decision.
+        {null}
       </Callout>
     );
   }
@@ -506,7 +501,7 @@ function History({ read }: { read: ReturnType<typeof useAdvances> }) {
 
   return (
     <Card>
-      <CardHeader level={2} title="Advances" description="Newest first." />
+      <CardHeader level={2} title="Advances" />
       <CardBody className="flex flex-col gap-3">
         {read.data.map((advance) => (
           <div

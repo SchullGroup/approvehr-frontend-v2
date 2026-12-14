@@ -4,7 +4,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
-  Badge,
   ButtonLink,
   Card,
   CardBody,
@@ -19,9 +18,9 @@ import { useSetupChecklist } from "@/lib/store/setup-checklist";
  * ## Quiet when everything passes
  *
  * Five bordered cards, each with a tick, on every visit: the screen spent a
- * screenful saying "nothing to do". When every check passes this is now one line
- * with the count, and the five rows are behind it for anybody who wants to see
- * what was checked. A tick is not news.
+ * screenful saying "nothing to do". When every check passes this is now one line,
+ * and the five rows are behind it for anybody who wants to see what was
+ * checked. A tick is not news.
  *
  * ## Loud when something does not
  *
@@ -133,12 +132,6 @@ export function PreflightChecklist() {
             Everything is in place
           </span>
         }
-        meta={
-          <Badge tone="success" size="sm">
-            {rows.length} {rows.length === 1 ? "check" : "checks"} passed
-          </Badge>
-        }
-        hint="Nothing here would stop or surprise this payroll today."
       >
         <ul className="flex flex-col gap-2 px-3 pb-3">
           {passing.map((row) => (
@@ -153,7 +146,7 @@ export function PreflightChecklist() {
     <Card>
       <CardHeader
         title="Before you run this"
-        description={`${failing.length} ${failing.length === 1 ? "thing" : "things"} worth sorting first. None of this stops Calculate: whoever it is about is still named, on the next step, either way.`}
+        description="None of this stops Calculate: whoever it is about is still named, on the next step, either way."
       />
       <CardBody className="flex flex-col gap-3">
         <ul className="flex flex-col gap-2.5">
