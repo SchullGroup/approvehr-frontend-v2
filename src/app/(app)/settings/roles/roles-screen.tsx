@@ -268,7 +268,6 @@ export function RolesScreen({
             <Stat
               label="Can manage access"
               value={String(roles.counts.peopleWhoCanManageAccess)}
-              hint="people who can change this page"
               {...(roles.counts.peopleWhoCanManageAccess < 2
                 ? {
                     trend: {
@@ -708,7 +707,6 @@ export function InvitationsCard({
     <Card>
       <CardHeader
         title="Invitations"
-        description="Everybody invited to sign in who has not yet accepted."
         action={
           canInvite ? (
             <Button variant="secondary" size="sm" onClick={onInvite}>
@@ -734,7 +732,6 @@ export function InvitationsCard({
           plain
           icon={<Mail aria-hidden="true" />}
           title="No pending invitations"
-          description="Everybody entitled to sign in either already has an account, or has not been invited yet."
         />
       ) : (
         <CardBody className="flex flex-col gap-2">

@@ -149,7 +149,6 @@ function SwitchCard() {
         <CardHeader
           title="Use queries"
           level={2}
-          description="Off until somebody turns it on."
           info="A query is a written letter asking one person to explain something by a stated time, with their one written reply and the outcome on the same record."
         />
         <CardBody className="flex flex-col gap-4">
@@ -319,7 +318,6 @@ function RulesCard({
       <CardHeader
         title="Rules"
         level={2}
-        description="How long to reply, and who may decide."
         info="They apply to the next query somebody drafts, and work whether or not queries are switched on."
       />
       <CardBody className="flex flex-col gap-5">
@@ -461,7 +459,6 @@ function ManagersCard({
         <CardHeader
           title="Managers"
           level={2}
-          description="Whether line managers may draft a query for HR to issue."
           info="A line manager may write the letter of a query about somebody who reports to them, for HR to review and issue. Turning it off cuts every manager off at once and deletes nothing."
         />
         <CardBody className="flex flex-col gap-4">

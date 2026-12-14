@@ -163,13 +163,6 @@ export function FeaturesScreen({
     }
   };
 
-  const modulesOn = MODULE_FEATURE_KEYS.filter(
-    (key) => features.flags[key],
-  ).length;
-  const fieldsOn = RECORD_FIELD_KEYS.filter(
-    (key) => features.flags[key],
-  ).length;
-
   /**
    * What a switch depends on, and the sentence for when it is not met.
    *
@@ -317,7 +310,7 @@ export function FeaturesScreen({
             <Card>
               <CardHeader
                 title="Modules"
-                description={`${modulesOn} of ${MODULE_FEATURE_KEYS.length} on. Changes save as you make them.`}
+                description="Changes save as you make them."
                 level={2}
               />
               <CardBody className="flex flex-col divide-y divide-line py-0">
@@ -329,7 +322,7 @@ export function FeaturesScreen({
             <Card>
               <CardHeader
                 title="What an employee record asks for"
-                description={`${fieldsOn} of ${RECORD_FIELD_KEYS.length} on. These change the add-an-employee form, not the menu.`}
+                description="These change the add-an-employee form, not the menu."
                 level={2}
               />
               <CardBody className="flex flex-col gap-4">
@@ -352,7 +345,7 @@ export function FeaturesScreen({
             <Card>
               <CardHeader
                 title="For companies that need more detail"
-                description="Depth inside something you already have on. Leave these off unless you recognise the situation."
+                description="Leave these off unless you recognise the situation."
                 level={2}
               />
               <CardBody className="flex flex-col divide-y divide-line py-0">

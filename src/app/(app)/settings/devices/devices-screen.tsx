@@ -376,63 +376,55 @@ export function DevicesScreen() {
           </Callout>
         )}
 
-        <StatGrid columns={3}>
-          <Stat
-            label="Terminals"
-            value={!listAnswered ? "—" : String(live.length)}
-            /* "All of them are accepting deliveries" over a count of zero is a
-               vacuous truth reading as a reassurance. Same family as the "1
-               people" and "9 of 10 payslips" defects — a sentence under a
-               number has to be true of the number. */
-            hint={
-              live.length === 0
-                ? "None registered yet."
-                : listening.length === live.length
-                  ? "All of them are accepting deliveries."
-                  : `${live.length - listening.length} of them ${live.length - listening.length === 1 ? "is" : "are"} not accepting deliveries.`
-            }
-          />
-          <Stat
-            label="Nothing yet"
-            value={!listAnswered ? "—" : String(neverSeen.length)}
-            hint={
-              live.length === 0
-                ? "Nothing to wait on yet."
-                : neverSeen.length === 0
+        {listAnswered && live.length > 0 && (
+          <StatGrid columns={3}>
+            <Stat
+              label="Terminals"
+              value={String(live.length)}
+              /* A sentence under a number has to be true of the number. Said
+                 only when something is wrong: all accepting is the ordinary
+                 state. */
+              {...(listening.length < live.length
+                ? {
+                    hint: `${live.length - listening.length} of them ${live.length - listening.length === 1 ? "is" : "are"} not accepting deliveries.`,
+                  }
+                : {})}
+            />
+            <Stat
+              label="Nothing yet"
+              value={String(neverSeen.length)}
+              hint={
+                neverSeen.length === 0
                   ? "Every terminal has delivered at least once."
                   : "Registered, and nothing has arrived. Usually the agent has not been given the secret yet."
-            }
-          />
-          <Stat
-            label="Taps nobody is mapped to"
-            /* Absent, not zero: no tap can reach a browser, so a confident 0
-               would read as "everybody is mapped". */
-            value={!listAnswered || !unmappedKnown ? "—" : String(unmapped)}
-            hint={
-              !unmappedKnown
+              }
+            />
+            <Stat
+              label="Taps nobody is mapped to"
+              /* Absent, not zero: no tap can reach a browser, so a confident 0
+                 would read as "everybody is mapped". */
+              value={!unmappedKnown ? "—" : String(unmapped)}
+              {...(!unmappedKnown
                 ? /* True wherever it renders, rather than a sentence naming a
                      mode — `verify-demo` only checks this file mentions
                      DEMO_ENABLED somewhere, so the guard is the wording. */
-                  "A tap is delivered over the network, so this needs a server."
-                : live.length === 0
-                  ? "Nothing to map yet: no terminal has been registered."
-                  : unmapped === 0
-                    ? /* Not "every tap has somebody's name on it": over a terminal
-                       that has never delivered that is a vacuous truth reading as
-                       a reassurance, which is the defect the first stat's comment
-                       describes. State the nought. */
-                      "Nothing is waiting to be identified."
-                    : "Stored and waiting for somebody to say whose they are. Nothing is lost."
-            }
-          />
-        </StatGrid>
+                  {
+                    hint: "A tap is delivered over the network, so this needs a server.",
+                  }
+                : unmapped > 0
+                  ? {
+                      hint: "Stored and waiting for somebody to say whose they are. Nothing is lost.",
+                    }
+                  : {})}
+            />
+          </StatGrid>
+        )}
 
         <Card>
           <CardHeader
             className="flex-wrap"
             level={2}
             title="Registered terminals"
-            description="Each machine signs its deliveries with its own secret, so an unregistered box cannot write anybody's attendance."
             action={
               <ToggleFilter
                 label="Show switched-off terminals"
@@ -454,7 +446,6 @@ export function DevicesScreen() {
               <EmptyState
                 icon={<Cpu aria-hidden="true" />}
                 title="No terminals registered"
-                description="A clock-in from a browser is somebody saying where they are. A terminal on the wall is something they do not control, which is the only kind of attendance a dispute can be settled on."
                 action={
                   canManage ? (
                     <Button variant="accent" onClick={() => setAdding(true)}>
@@ -684,11 +675,7 @@ export function DevicesScreen() {
         </Card>
 
         <Card>
-          <CardHeader
-            level={2}
-            title="How a tap becomes a working day"
-            description="Worth reading once, because two of these surprise people."
-          />
+          <CardHeader level={2} title="How a tap becomes a working day" />
           <CardBody className="flex flex-col gap-2.5 text-body-sm text-body">
             <p>
               <strong className="text-ink">

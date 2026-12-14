@@ -453,7 +453,6 @@ export function PayrollSettingsForm() {
               </>
             )
           }
-          hint="Three questions. Each answer changes what the payroll engine works out, from the next run onwards."
           open={isOpen("deductions")}
           onToggle={() => toggle("deductions")}
           panelClassName="flex flex-col gap-5 p-5"
@@ -797,7 +796,6 @@ export function PayrollSettingsForm() {
               </Badge>
             </>
           }
-          hint="What stops a payroll, and what only warns."
           open={isOpen("checks")}
           onToggle={() => toggle("checks")}
           panelClassName="flex flex-col gap-5 p-5"

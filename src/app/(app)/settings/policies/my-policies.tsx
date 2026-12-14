@@ -87,15 +87,15 @@ export function MyPolicies({ className }: { className?: string }) {
         <CardHeader
           title="Company handbook"
           level={3}
-          description={
-            mine.counts.outstanding > 0
-              ? `${mine.counts.outstanding} ${
+          {...(mine.counts.outstanding > 0
+            ? {
+                description: `${mine.counts.outstanding} ${
                   mine.counts.outstanding === 1
                     ? "section needs"
                     : "sections need"
-                } your acceptance.`
-              : "Nothing waiting on you."
-          }
+                } your acceptance.`,
+              }
+            : {})}
           action={
             mine.counts.outstanding === 0 && mine.counts.accepted > 0 ? (
               <Badge

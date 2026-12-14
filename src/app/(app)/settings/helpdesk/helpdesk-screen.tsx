@@ -111,11 +111,6 @@ export function CategoriesAndSlaPanel() {
 
   return (
     <>
-      <p className="text-body-sm text-body">
-        What people can raise a request about, and how quickly you have promised
-        to answer.
-      </p>
-
       {error && (
         <LoadFailure
           subject="the help desk settings"
@@ -191,7 +186,7 @@ export function CategoriesAndSlaPanel() {
       <Card>
         <CardHeader
           title="Reply targets"
-          description="How long you have to answer, and to finish. Counted in working hours, so the clock stops overnight and on your holidays."
+          description="Counted in working hours, so the clock stops overnight and on your holidays."
           action={
             canManage ? (
               <Button

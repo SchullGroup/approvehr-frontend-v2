@@ -308,10 +308,10 @@ describe("starting a draft", () => {
 describe("the templates card", () => {
   const mount = () => wrap(<QueriesSettingsScreen />);
 
-  it("starts empty with no wording of ours, and says nothing is pre-written", () => {
+  it("starts empty with no wording of ours, and adds no line explaining the empty list", () => {
     mount();
     expect(screen.getByText("No templates yet")).toBeInTheDocument();
-    expect(screen.getByText(/Nothing is pre-written/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing is pre-written/)).toBeNull();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   });
