@@ -374,14 +374,18 @@ function OfferCard({
             columns={1}
             items={[
               { term: "Start date", value: formatDay(offer.startDate) },
-              {
-                term: "Interview average",
-                value: avg !== null ? `${avg.toFixed(1)} / 5` : "—",
-              },
-              {
-                term: "Scorecards in",
-                value: `${submitted.length} of ${card.scorecards.length}`,
-              },
+              ...(card.scorecards.length > 0
+                ? [
+                    {
+                      term: "Interview average",
+                      value: avg !== null ? `${avg.toFixed(1)} / 5` : "—",
+                    },
+                    {
+                      term: "Scorecards in",
+                      value: `${submitted.length} of ${card.scorecards.length}`,
+                    },
+                  ]
+                : []),
               {
                 term: "Notice period",
                 value: card.candidate.noticePeriodWeeks

@@ -37,10 +37,7 @@ export function RecordEmails({
 }) {
   return (
     <Card>
-      <CardHeader
-        title="Emails to them"
-        description="Every email somebody asked for on this application, and whether it was sent."
-      />
+      <CardHeader title="Emails to them" />
       <CardBody>
         {emails.length === 0 ? (
           <p className="text-body-sm text-muted">

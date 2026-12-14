@@ -1142,7 +1142,6 @@ function Pipeline({ card }: { card: PipelineCard }) {
             <SourceBadge live={false} />
           </>
         }
-        hint="What has happened to this application so far."
         panelClassName="p-5"
       >
         <Timeline entries={activity} />
