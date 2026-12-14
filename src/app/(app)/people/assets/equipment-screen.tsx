@@ -365,39 +365,43 @@ function Register() {
           <LoadFailure subject="the equipment register" error={loadError} />
         )}
 
-        <StatGrid>
-          {/* "Free to hand out" and the filter's "Nobody has it" are
+        {/* Nothing on the register is nothing to total: four zeroes and a ₦0
+            would sit above the empty state saying so. */}
+        {summary.counts.total > 0 && (
+          <StatGrid>
+            {/* "Free to hand out" and the filter's "Nobody has it" are
               deliberately different words, because they are different sets: this
               is `status = AVAILABLE`, and the filter is the API's `unassigned`,
               which also catches whatever is in the workshop or written off. Two
               numbers under one label would be the worse mistake. */}
-          <Stat
-            label="Free to hand out"
-            value={String(summary.counts.available)}
-            hint="in the store, working"
-          />
-          <Stat
-            label="With somebody"
-            value={String(summary.counts.assigned)}
-            hint={`${summary.counts.peopleHolding} ${
-              summary.counts.peopleHolding === 1 ? "person" : "people"
-            } holding something`}
-          />
-          <Stat
-            label="Being fixed"
-            value={String(summary.counts.inRepair)}
-            hint={`${summary.counts.openRepairs} ${
-              summary.counts.openRepairs === 1 ? "job" : "jobs"
-            } still open`}
-          />
-          <Stat
-            label="What it is all worth"
-            value={money(summary.totalValue)}
-            hint={`${summary.counts.total} ${
-              summary.counts.total === 1 ? "thing" : "things"
-            } on the register`}
-          />
-        </StatGrid>
+            <Stat
+              label="Free to hand out"
+              value={String(summary.counts.available)}
+              hint="in the store, working"
+            />
+            <Stat
+              label="With somebody"
+              value={String(summary.counts.assigned)}
+              hint={`${summary.counts.peopleHolding} ${
+                summary.counts.peopleHolding === 1 ? "person" : "people"
+              } holding something`}
+            />
+            <Stat
+              label="Being fixed"
+              value={String(summary.counts.inRepair)}
+              hint={`${summary.counts.openRepairs} ${
+                summary.counts.openRepairs === 1 ? "job" : "jobs"
+              } still open`}
+            />
+            <Stat
+              label="What it is all worth"
+              value={money(summary.totalValue)}
+              hint={`${summary.counts.total} ${
+                summary.counts.total === 1 ? "thing" : "things"
+              } on the register`}
+            />
+          </StatGrid>
+        )}
 
         {/*
           A callout naming lost items used to sit here, full width, on every
@@ -414,7 +418,6 @@ function Register() {
           {tab === "register" && (
             <RegisterTable
               title="The register"
-              description="Sorted by tag. Click any row for its history."
               items={register.items}
               loading={register.loading}
               /* Hand over, take back and bring back are on the item's own

@@ -490,10 +490,13 @@ function TodayView({
 
   return (
     <>
-      <StatGrid>
-        <Stat
-          label="In today"
-          /* Anybody with a clock-in, not `PRESENT + LATE`.
+      {/* Nobody on the roster is nothing to total: "0 of 0" and three zeroes
+          are not a summary. */}
+      {roster.rows.length > 0 && (
+        <StatGrid>
+          <Stat
+            label="In today"
+            /* Anybody with a clock-in, not `PRESENT + LATE`.
              `resolveDayStatus` returns REST_DAY and HOLIDAY *before* it looks
              at `clockIn` — correct, and shared with payroll's `unpaidDaysFor`,
              so the precedence must not change — but it means somebody who
@@ -501,31 +504,32 @@ function TodayView({
              The headline read "In today 0 of 11" on a table showing a
              09:05–17:30 beside it. The status column still says what the
              server said; only this derived figure changes. */
-          value={String(roster.rows.filter((row) => row.clockIn).length)}
-          hint={`of ${roster.rows.length} on the roster`}
-        />
-        <Stat
-          label="Late"
-          value={String(count("LATE"))}
-          icon={<Clock aria-hidden="true" />}
-          trend={
-            count("LATE") > 0 && roster.policy
-              ? {
-                  direction: "down",
-                  label: lateAfterLabel(roster.policy, roster.rows),
-                }
-              : undefined
-          }
-        />
-        <Stat label="On approved leave" value={String(count("ON_LEAVE"))} />
-        <Stat
-          label="Not clocked in"
-          value={String(unexplained)}
-          {...(restDays > 0
-            ? { hint: `${restDays} more off on the rota` }
-            : {})}
-        />
-      </StatGrid>
+            value={String(roster.rows.filter((row) => row.clockIn).length)}
+            hint={`of ${roster.rows.length} on the roster`}
+          />
+          <Stat
+            label="Late"
+            value={String(count("LATE"))}
+            icon={<Clock aria-hidden="true" />}
+            trend={
+              count("LATE") > 0 && roster.policy
+                ? {
+                    direction: "down",
+                    label: lateAfterLabel(roster.policy, roster.rows),
+                  }
+                : undefined
+            }
+          />
+          <Stat label="On approved leave" value={String(count("ON_LEAVE"))} />
+          <Stat
+            label="Not clocked in"
+            value={String(unexplained)}
+            {...(restDays > 0
+              ? { hint: `${restDays} more off on the rota` }
+              : {})}
+          />
+        </StatGrid>
+      )}
 
       <Card>
         <CardHeader title={`Roster · ${shortDate(roster.date)}`} />

@@ -288,14 +288,16 @@ export function ExitDetailScreen({
         {/* Next action. The reason somebody opened this page. */}
         <Card>
           <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <ProgressMeter
-              className="sm:max-w-xs"
-              value={readiness.progress.percent}
-              label={`${readiness.progress.done} of ${readiness.progress.total} done`}
-              tone={readiness.canComplete ? "success" : "accent"}
-            />
+            {readiness.progress.total > 0 && (
+              <ProgressMeter
+                className="sm:max-w-xs"
+                value={readiness.progress.percent}
+                label={`${readiness.progress.done} of ${readiness.progress.total} done`}
+                tone={readiness.canComplete ? "success" : "accent"}
+              />
+            )}
 
-            <div className="flex flex-col items-start gap-2 sm:items-end">
+            <div className="flex flex-col items-start gap-2 sm:ml-auto sm:items-end">
               <div className="flex flex-wrap items-center gap-2">
                 {exit.status === "AWAITING_MANAGER" &&
                   (canApproveAsManager ? (

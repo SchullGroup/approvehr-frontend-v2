@@ -140,8 +140,10 @@ export function ShiftsScreen({ initialTab }: { initialTab: ShiftTab }) {
   const catalogue = useShiftCatalogue();
   const grid = useRota({ from, to, includeUnrostered: everybody });
   /* The three figures count what the rota returned: nothing, both before it
-     answers and after it fails. A dash, not a 0. */
-  const gridReady = !grid.loading && !grid.error;
+     answers and after it fails. No strip at all until somebody is on the
+     rota: zeroes over "Nobody on this week" say it twice. */
+  const showFigures =
+    !grid.loading && !grid.error && (grid.rota?.totals.people ?? 0) > 0;
 
   const [opened, setOpened] = useState<{
     row: ApiRotaRow;
@@ -254,35 +256,31 @@ export function ShiftsScreen({ initialTab }: { initialTab: ShiftTab }) {
           <div className="flex flex-col gap-6">
             {tab === "rota" ? (
               <>
-                <StatGrid columns={3}>
-                  <Stat
-                    label="On the rota"
-                    value={
-                      gridReady ? String(grid.rota?.totals.people ?? 0) : "—"
-                    }
-                    hint={`${shortDay(from)} to ${shortDay(to)}`}
-                  />
-                  <Stat
-                    label="Rostered days"
-                    value={
-                      gridReady
-                        ? String(grid.rota?.totals.rosteredDays ?? 0)
-                        : "—"
-                    }
-                  />
-                  <Stat
-                    label="Days with nobody on"
-                    value={gridReady ? String(uncovered) : "—"}
-                    {...(uncovered > 0
-                      ? {
-                          trend: {
-                            direction: "down" as const,
-                            label: "Nobody rostered",
-                          },
-                        }
-                      : {})}
-                  />
-                </StatGrid>
+                {showFigures && (
+                  <StatGrid columns={3}>
+                    <Stat
+                      label="On the rota"
+                      value={String(grid.rota?.totals.people ?? 0)}
+                      hint={`${shortDay(from)} to ${shortDay(to)}`}
+                    />
+                    <Stat
+                      label="Rostered days"
+                      value={String(grid.rota?.totals.rosteredDays ?? 0)}
+                    />
+                    <Stat
+                      label="Days with nobody on"
+                      value={String(uncovered)}
+                      {...(uncovered > 0
+                        ? {
+                            trend: {
+                              direction: "down" as const,
+                              label: "Nobody rostered",
+                            },
+                          }
+                        : {})}
+                    />
+                  </StatGrid>
+                )}
 
                 <Card>
                   <CardHeader
