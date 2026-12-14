@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  AlertTriangle,
   CalendarDays,
   Eye,
   EyeOff,
@@ -28,7 +27,6 @@ import {
   Badge,
   Button,
   ButtonLink,
-  AttentionMark,
   Callout,
   Card,
   CardBody,
@@ -78,12 +76,7 @@ import { usePayPreview } from "@/lib/store/pay-components";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { formatDate } from "@/lib/time";
 import { PayrollStatusCard } from "@/components/people/payroll-status-card";
-import {
-  fullName,
-  genderWord,
-  payrollGapsFor,
-  type Employee,
-} from "@/lib/types";
+import { fullName, genderWord, type Employee } from "@/lib/types";
 import { shortDate } from "@/lib/today";
 import { EditableSection } from "@/components/people/editable-section";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
@@ -285,20 +278,7 @@ export function EmployeeRecord({
   /* Only honoured on the tab that owns the field, so a stale link cannot open an
      editor on a section the field does not belong to. */
   const urlFocusField = params.get("field") ?? undefined;
-  /**
-   * A same-page jump — clicking "Pension PIN" in the sidebar's own checklist
-   * switches `tab` via plain state, which never touches the URL `tab` was
-   * seeded from. Reading the URL alone would leave a click on that list doing
-   * nothing after the first paint, so a manual jump overrides it.
-   */
-  const [manualFocusField, setManualFocusField] = useState<string | undefined>(
-    undefined,
-  );
-  const focusField = manualFocusField ?? urlFocusField;
-  const jumpTo = (nextTab: string, field: string) => {
-    setTab(nextTab);
-    setManualFocusField(field);
-  };
+  const focusField = urlFocusField;
   const [fileOpen, setFileOpen] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
   /**
@@ -449,15 +429,6 @@ export function EmployeeRecord({
   const complete = tracked.filter(Boolean).length;
   const completeness = Math.round((complete / tracked.length) * 100);
 
-  /* What the run actually does versus what is merely unfilled — see
-     `payrollGapsFor`. Only a missing bank account can appear in `payrollBlocking`
-     today; kept as a filter rather than a single check so a future BLOCKER
-     needs no new branch here. */
-  const payrollGaps = payrollGapsFor(employee);
-  const payrollBlocking = payrollGaps.filter((g) => g.blocking);
-  const payrollAdvisory = payrollGaps.filter((g) => !g.blocking);
-  const firstBlocking = payrollBlocking[0];
-
   return (
     <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
       {/* Identity rail */}
@@ -514,40 +485,6 @@ export function EmployeeRecord({
             />
           </CardBody>
 
-          {/* What stops a payslip. It was a red banner over the whole record
-              with a button; it is the same list as the one below it, with the
-              mark that says why. Each is a way straight to its field. */}
-          {firstBlocking && (
-            <CardBody className="border-t border-line">
-              <p className="mb-2 flex items-center gap-1.5 text-meta font-medium text-muted">
-                {isSelf
-                  ? "Missing before you can be paid"
-                  : "Needed before payroll can run"}
-                <AttentionMark
-                  text={[
-                    `${payrollBlocking.length} field${payrollBlocking.length > 1 ? "s" : ""} missing before payroll can run.`,
-                    `${payrollBlocking.map((g) => g.label).join(", ")}.`,
-                    firstBlocking.consequence,
-                  ]}
-                />
-              </p>
-              <ul className="flex flex-col gap-1.5">
-                {payrollBlocking.map((g) => (
-                  <li key={g.field}>
-                    <button
-                      type="button"
-                      onClick={() => jumpTo("pay", g.field)}
-                      className="text-meta leading-relaxed text-body underline decoration-dotted underline-offset-2 hover:text-accent-text hover:decoration-solid"
-                      title={g.consequence}
-                    >
-                      {g.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </CardBody>
-          )}
-
           {/* Whether they can sign in, and where the invitation got to.
 
               The feedback asks for "Sent / Accepted / In Progress / Expired"
@@ -564,47 +501,6 @@ export function EmployeeRecord({
 
           {/* For the people who work queries: only that there are some, and the way to them. */}
           {!isSelf && <QueriesAboutPerson employeeId={employee.id} />}
-
-          {/* A small checklist, not the page's main focus. These never hold
-              back a payslip — `payrollGapsFor` says so in `consequence` — so a
-              red callout at the top of the record was claiming the same
-              urgency for a missing TIN as a missing bank account, which is
-              exactly the bug this split fixes. They still need a place that
-              is not nowhere; a sidebar item is that place. */}
-          {payrollAdvisory.length > 0 && (
-            <CardBody className="border-t border-line">
-              <p className="mb-2 text-meta font-medium text-muted">
-                {isSelf
-                  ? "Missing from your record"
-                  : "Worth adding, not pay-blocking"}
-              </p>
-              <ul className="flex flex-col gap-1.5">
-                {payrollAdvisory.map((g) => (
-                  <li key={g.field} className="flex items-start gap-2">
-                    <AlertTriangle
-                      aria-hidden="true"
-                      className="mt-0.5 size-3.5 shrink-0 text-warning-text"
-                    />
-                    {/* A click, not just a reason on hover: this used to be
-                        read-only, so fixing it meant landing on the record and
-                        hunting for the field by hand. Every one of these lives
-                        on Pay & statutory, so the tab is fixed rather than
-                        looked up. `title` still carries `consequence` — the
-                        reason it does not block still exists, one hover away
-                        instead of in a paragraph nobody asked to read. */}
-                    <button
-                      type="button"
-                      onClick={() => jumpTo("pay", g.field)}
-                      className="text-meta leading-relaxed text-body underline decoration-dotted underline-offset-2 hover:text-accent-text hover:decoration-solid"
-                      title={g.consequence}
-                    >
-                      {g.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </CardBody>
-          )}
         </Card>
 
         <Card>

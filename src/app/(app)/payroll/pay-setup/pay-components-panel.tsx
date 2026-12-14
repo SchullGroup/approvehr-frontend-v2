@@ -126,6 +126,14 @@ export function PayComponentsPanel({
   const deductionKobo =
     (totals?.preTaxDeductionKobo ?? 0) + (totals?.postTaxDeductionKobo ?? 0);
 
+  /* Four figures that all say "not yet" are a table of blanks, not a summary.
+     The strip is for somebody who has a salary or at least one line to add up;
+     until then the empty state below says what to do, and nothing else is
+     needed. Judged on the data rather than on `loading`, so it also does not
+     flash "Not set yet" for the second before a real salary arrives. */
+  const hasPayToSummarise =
+    data?.employee.grossMonthlyKobo != null || assignments.length > 0;
+
   const report = (error: unknown) =>
     toast.push({
       title: "That did not work",
@@ -172,63 +180,65 @@ export function PayComponentsPanel({
           </NoticeLine>
         )}
 
-        <div className="grid gap-4 rounded-lg border border-line bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Figure
-            label="Salary a month"
-            value={
-              data?.employee.grossMonthlyKobo == null
-                ? "Not set yet"
-                : money(data.employee.grossMonthlyKobo)
-            }
-            hint="before anything below"
-          />
-          <Figure
-            label="Added to pay"
-            value={totals ? signedMoney(totals.allowanceKobo) : "—"}
-            hint={lineCount(
-              assignments.filter((a) => a.kind === "ALLOWANCE").length,
-              "allowance",
-            )}
-          />
-          <Figure
-            label="Taken off"
-            value={totals ? signedMoney(-deductionKobo) : "—"}
-            hint={lineCount(
-              assignments.filter((a) => a.kind === "DEDUCTION").length,
-              "deduction",
-            )}
-          />
-          {/* "Needs the API" was on screen for all three of these and is a
+        {hasPayToSummarise && (
+          <div className="grid gap-4 rounded-lg border border-line bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Figure
+              label="Salary a month"
+              value={
+                data?.employee.grossMonthlyKobo == null
+                  ? "Not set yet"
+                  : money(data.employee.grossMonthlyKobo)
+              }
+              hint="before anything below"
+            />
+            <Figure
+              label="Added to pay"
+              value={totals ? signedMoney(totals.allowanceKobo) : "—"}
+              hint={lineCount(
+                assignments.filter((a) => a.kind === "ALLOWANCE").length,
+                "allowance",
+              )}
+            />
+            <Figure
+              label="Taken off"
+              value={totals ? signedMoney(-deductionKobo) : "—"}
+              hint={lineCount(
+                assignments.filter((a) => a.kind === "DEDUCTION").length,
+                "deduction",
+              )}
+            />
+            {/* "Needs the API" was on screen for all three of these and is a
               developer's sentence, not a reader's — and for the commonest one
               it was not even true. `takeHomeKobo` is null when the preview has
               no answer, and the usual reason is that this person has no monthly
               pay set, which the "Salary a month" figure to the left already
               says. The API being unreachable is a different fact, `available`
               is what reports it, and neither is "needs the API". */}
-          <Figure
-            label="Take-home this month"
-            value={
-              takeHomeKobo !== null
-                ? money(takeHomeKobo)
-                : baseline.loading
-                  ? "…"
-                  : data?.employee.grossMonthlyKobo == null
-                    ? "Not yet"
-                    : !baseline.available
-                      ? "Not available"
-                      : "Not worked out"
-            }
-            hint={
-              takeHomeKobo === null &&
-              !baseline.loading &&
-              data?.employee.grossMonthlyKobo == null
-                ? "once a monthly salary is set"
-                : "after PAYE, pension and NHF"
-            }
-          />
-        </div>
+            <Figure
+              label="Take-home this month"
+              value={
+                takeHomeKobo !== null
+                  ? money(takeHomeKobo)
+                  : baseline.loading
+                    ? "…"
+                    : data?.employee.grossMonthlyKobo == null
+                      ? "Not yet"
+                      : !baseline.available
+                        ? "Not available"
+                        : "Not worked out"
+              }
+              hint={
+                takeHomeKobo === null &&
+                !baseline.loading &&
+                data?.employee.grossMonthlyKobo == null
+                  ? "once a monthly salary is set"
+                  : "after PAYE, pension and NHF"
+              }
+            />
+          </div>
+        )}
 
-        {stale && (
+        {hasPayToSummarise && stale && (
           <p className="text-body-sm text-muted">
             Computed on the {baseline.data?.taxSchedule.citation} bands, which
             nobody has confirmed cover this period yet.
