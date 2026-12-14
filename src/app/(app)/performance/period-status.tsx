@@ -10,12 +10,12 @@ import {
 } from "@/components/performance/stage-progress";
 import {
   EXCEPTION_CODE_SUMMARY,
-  dayLabel,
   type ApiAppraiserException,
   type ApiCycle,
   type ApiCycleReport,
   type ReviewCycleStage,
 } from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
 import { useAppraiserMap, useCycleReport } from "@/lib/store/performance";
 
 /**
@@ -355,9 +355,7 @@ export function PeriodStatus({
       )}
 
       {showDue && cycle.dueDate && (
-        <p className="text-meta text-muted">
-          Answers due {dayLabel(cycle.dueDate)}
-        </p>
+        <p className="text-meta text-muted">Answers due {dueLabel(cycle)}</p>
       )}
     </div>
   );

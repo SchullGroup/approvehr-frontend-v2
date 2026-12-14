@@ -16425,3 +16425,59 @@ first. This is the web half, branch `fix/throttled-wait-20261208`.
 render test, not walked), Safari or any real device, `npm run verify-demo:build` (CI runs it after the build),
 the QA site, and any deployed backend. Until the backend half is deployed nothing changes for a person:
 no wait is readable, so no retry happens and the sentence is the one it was.
+
+---
+
+# A period is due at a time of day, and every place that shows the date shows the time
+
+Owner, 14 December 2026: _"when the performance end date is displayed, can it also display the time along with the
+end date"_, then _"build the due time with 11:59 pm default"_. The due date was a whole day on the server (`@db.Date`), so
+this needed the backend: branch `feat/performance-due-time-20261214` in `approvehr-backend` (its note is
+`docs/backend/due-time-handover.md`). **Merge the backend first.** Against a server without it `dueTime` is absent, the
+time field is not offered and every date reads as it did.
+
+## What it does
+
+- **A time is said wherever the date is**: the Overview card ("Answers due 14 Jan 2027, 5:00 pm"), a review row, the period
+  list, a period's page, the Dates card once the period is published, a person's score history and the record line.
+  `dueLabel` (`lib/performance/due-time.ts`) is the one place the phrase is written. It is the date alone for a server that
+  sent no time, and nothing for a period with no date.
+- **The time is the company's wall clock, for everybody.** "5:00 pm" is five where the company is, wherever it is read, so
+  the fields say **(company time)**. The server owns the default (11:59 pm, the end of the day) and the one rule that reads
+  the deadline (the manager's Send, released once it has passed); the web does neither.
+- **Where it is set**: **Due time (company time)** beside the due date in the Start a period dialog, **Answers due at (company
+  time)** in the assistant's draft wizard and on the period's **Dates** card. It is off until there is a date.
+
+## Decisions not to undo
+
+1. **Absent is not 11:59 pm.** `dueTime` is optional on the wire. `undefined` is a server that predates it: no field, no time
+   in any sentence. `null` is the server saying there is no due date. A period that has a date always carries a time from a
+   server that has the field.
+2. **The end of the day is not sent.** The dialog and the wizard send a time only with a date and only when it is not 23:59, so
+   a period that never chose one stores nothing (the server's null is the default, in one place).
+3. **The Dates card sends the time alone when only it changed**, `null` for an emptied box (back to 11:59 pm), and **never with
+   a cleared date**: the server clears the time with the date, and a time sent with no date is a refusal. A date set on a period
+   that had none shows 23:59 in the box, which is what the server will use.
+4. **`DueTimeField` is the control** (`components/performance/due-time-field.tsx`): a native `type="time"` through `Input`, so
+   the iOS rules in this file apply to it.
+
+## Not done
+
+- **Making a late self-review impossible.** The server accepts a form after the due time, as it always accepted one after the
+  due date. Only the manager's Send moved with the time.
+- **A company-wide default time.** 11:59 pm is a constant on the server.
+- **The demo.** Demo periods carry no time and read as the date alone.
+- **Not tested directly**: the assistant's draft wizard, the history line and the Overview rows are one-line swaps to `dueLabel`
+  (which is tested), and the store's `createCycle` is a pass-through of what the dialog sends.
+
+## Verified
+
+Frontend: `tests/due-time.test.tsx` (19: the words, where it is shown, the Dates card, making a period) with the Dates card test
+(38 together). Fifteen deliberate breaks, each caught by a test. One got through first (a time sent with a cleared date: the
+test cleared the date but did not change the time, so the rule was never reached) and the test was rewritten to change both.
+`vitest related` over the changed files: 405 files pass; six fail that are not from here (`applications-queue`,
+`applications-queue-bulk`, `hired-list` and `completed-team` time out under load, `set-up-attendance` and `sidebar-drilldown`
+fail on `dev`). `tsc` exit 0, ESLint and Prettier clean.
+
+**Not exercised:** a browser, the QA site, Safari or any real device, and a real server with the backend half (the wire shape is
+the backend's tests and this repository's).

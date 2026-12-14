@@ -13,7 +13,13 @@ import {
   useToast,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
+import { DueTimeField } from "@/components/performance/due-time-field";
 import { dayLabel, type ApiCycle } from "@/lib/api/performance";
+import {
+  DEFAULT_DUE_TIME,
+  dueLabel,
+  isDueTime,
+} from "@/lib/performance/due-time";
 import {
   datesProblem,
   guideLinkProblem,
@@ -89,22 +95,33 @@ export function PeriodDatesCard({
     start?: string;
     end?: string;
     due?: string;
+    time?: string;
   }>({});
 
+  /* A server that sends no due time is one that has none: the field is then not offered, and nothing is
+     sent for it. Where it does send one it is always there with a date (a period that chose none is due
+     at 23:59), so a box showing "11:59 PM" is the server's own word and not a default invented here. */
+  const timeOffered = period.dueTime !== undefined;
   const current = {
     start: day(period.periodStart),
     end: day(period.periodEnd),
     due: day(period.dueDate),
+    time: period.dueTime ?? "",
   };
+  const due = typed.due ?? current.due;
   const value = {
     start: typed.start ?? current.start,
     end: typed.end ?? current.end,
-    due: typed.due ?? current.due,
+    due,
+    /* A date with no time chosen shows the end of the day, which is what the server will use. */
+    time: typed.time ?? (current.time || (due ? DEFAULT_DUE_TIME : "")),
   };
+  const timeChanged = timeOffered && value.time !== current.time;
   const changed =
     value.start !== current.start ||
     value.end !== current.end ||
-    value.due !== current.due;
+    value.due !== current.due ||
+    timeChanged;
   const problem = datesProblem(value.start, value.end);
   const fixed = period.stage === "PUBLISHED";
 
@@ -130,6 +147,10 @@ export function PeriodDatesCard({
     if (value.start !== current.start) body.periodStart = value.start || null;
     if (value.end !== current.end) body.periodEnd = value.end || null;
     if (value.due !== current.due) body.dueDate = value.due || null;
+    /* The time goes only with a date that is staying: clearing the date clears the time on the server. An
+       emptied box puts it back to the end of the day. */
+    if (timeChanged && value.due)
+      body.dueTime = isDueTime(value.time) ? value.time : null;
     if (await save(period.id, body, "Dates saved")) setTyped({});
   };
 
@@ -149,7 +170,10 @@ export function PeriodDatesCard({
             />
             <Row
               label="Answers were due"
-              text={current.due ? dayLabel(current.due) : "No date"}
+              text={
+                dueLabel({ dueDate: current.due, dueTime: period.dueTime }) ??
+                "No date"
+              }
             />
           </dl>
         ) : (
@@ -160,7 +184,7 @@ export function PeriodDatesCard({
               void submit();
             }}
           >
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Period starts">
                 <Input
                   type="date"
@@ -182,6 +206,14 @@ export function PeriodDatesCard({
                   onChange={(event) => edit({ due: event.target.value })}
                 />
               </Field>
+              {timeOffered && (
+                <DueTimeField
+                  label="Answers due at"
+                  value={value.time}
+                  onChange={(time) => edit({ time })}
+                  disabled={!value.due}
+                />
+              )}
             </div>
             {(problem ?? error) && (
               <p role="alert" className="text-body-sm text-danger-text">
