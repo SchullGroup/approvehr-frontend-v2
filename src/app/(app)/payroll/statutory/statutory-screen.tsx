@@ -192,10 +192,7 @@ export function StatutoryScreen() {
             <SchedulesTable />
 
             <Card>
-              <CardHeader
-                title="What you file for"
-                description="Read from what this company actually deducts."
-              />
+              <CardHeader title="What you file for" />
               <CardBody className="flex flex-col gap-3">
                 {[...filesFor.map((group) => GROUP_LABEL[group]), "NSITF"].map(
                   (label) => (

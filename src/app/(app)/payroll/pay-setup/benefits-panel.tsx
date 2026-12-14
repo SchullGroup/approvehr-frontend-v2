@@ -149,13 +149,6 @@ export function BenefitsPanel() {
         )}
       </div>
 
-      {/* The sentence that was the page header's `meta`. It is the whole reason
-          two figures are shown separately below, so it stays with them. */}
-      <p className="mb-5 text-body-sm text-muted">
-        What the company gives beyond salary. The company&rsquo;s share and the
-        employee&rsquo;s are two different figures.
-      </p>
-
       <div>
         {!plans.available ? (
           <Callout tone="info" title="This needs the API">
@@ -693,7 +686,6 @@ function PlanDialog({
       open={open}
       onClose={onClose}
       title="Add a benefit"
-      description="What it costs the company, and what comes off the employee's pay."
       footer={
         <div className="flex items-center gap-2">
           <Button

@@ -752,7 +752,6 @@ function AddLineDialog({
       onClose={onClose}
       size="lg"
       title="Add to this person's pay"
-      description="Pick what it is, set the figure, and see what it does to their take-home before you save."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
