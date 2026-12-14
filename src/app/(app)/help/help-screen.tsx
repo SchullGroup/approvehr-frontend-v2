@@ -170,7 +170,7 @@ function QueueView() {
           <Card>
             <CardHeader
               title="What people are asking about"
-              description="Tickets raised in the last 30 days, most-asked first."
+              description="Tickets raised in the last 30 days."
             />
             <CardBody>
               <BarChart
@@ -314,10 +314,7 @@ function QueueView() {
             here rather than reimplemented, so raising, editing or switching
             off a category never means leaving the queue. */}
         {canManageCatalogue && (
-          <Disclosure
-            title="Categories & reply targets"
-            hint="What a request can be about, and how quickly you have promised to answer, switched on, off, or added to, without leaving the queue."
-          >
+          <Disclosure title="Categories & reply targets">
             <div className="flex flex-col gap-4">
               <CategoriesAndSlaPanel />
             </div>
@@ -418,7 +415,7 @@ function MyRequestsView() {
             }
             emptyDescription={
               view === "resolved"
-                ? "Closed requests appear here with how they were resolved."
+                ? undefined
                 : "Submit a request and it will be routed to the right team."
             }
             emptyAction={
@@ -487,7 +484,7 @@ function TicketTable({
   triage: boolean;
   onOpen: (id: string) => void;
   emptyTitle: string;
-  emptyDescription: string;
+  emptyDescription?: string;
   emptyAction?: React.ReactNode;
 }) {
   if (error) {

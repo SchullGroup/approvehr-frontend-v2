@@ -114,14 +114,7 @@ export function KbScreen() {
           </nav>
 
           <Card>
-            <CardHeader
-              title={selectedName ?? "Everything"}
-              description={
-                articles.total === 1
-                  ? "1 article"
-                  : `${articles.total} articles, most read first`
-              }
-            />
+            <CardHeader title={selectedName ?? "Everything"} />
 
             {articles.error && (
               <CardBody>
