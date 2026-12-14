@@ -275,8 +275,35 @@ describe("the reported faults heading", () => {
     expect(screen.queryByText(/Nothing is waiting\./)).not.toBeInTheDocument();
   });
 
-  it("says it once the read has answered with nothing open", async () => {
+  it("carries no caption once the read has answered with nothing open", async () => {
     await draw();
-    expect(screen.getByText(/Nothing is waiting\./)).toBeInTheDocument();
+    /* The empty state says it; the heading does not say it a second time. */
+    expect(screen.queryByText(/Nothing is waiting\./)).not.toBeInTheDocument();
+    expect(screen.getByText("Nothing is waiting")).toBeInTheDocument();
+  });
+
+  it("carries no count of what is open", async () => {
+    state.faults.requests = [
+      {
+        id: "f1",
+        assetId: "a1",
+        assetTag: "LAP-001",
+        assetName: "Laptop",
+        raisedById: "e1",
+        raisedByName: "Ada",
+        fault: "Screen flickers",
+        status: "REPORTED",
+        statusLabel: "Reported",
+        note: null,
+        raisedAt: "2026-12-01T09:00:00.000Z",
+        updatedAt: "2026-12-01T09:00:00.000Z",
+        returnedAt: null,
+        closedAt: null,
+        nextStatuses: [],
+      },
+    ];
+    await draw();
+    expect(screen.getByText("Screen flickers")).toBeInTheDocument();
+    expect(screen.queryByText(/still to deal with/)).not.toBeInTheDocument();
   });
 });

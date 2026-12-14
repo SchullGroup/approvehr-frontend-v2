@@ -210,7 +210,6 @@ export function MyAttendanceHistoryPanel() {
     <Card>
       <CardHeader
         title="Your day-by-day record"
-        description="The last 30 days by default. Narrow it to a range or a status below."
         /* On the header's own line rather than its own row below — the
            collapsed state is just a button and a count, and giving it a
            full row under the title left that row empty space for nothing. */

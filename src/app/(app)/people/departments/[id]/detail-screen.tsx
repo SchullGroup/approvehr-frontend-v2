@@ -163,11 +163,7 @@ export function DepartmentDetailScreen({ id }: { id: string }) {
               detail.childCount === 1 ? "sub-department" : "sub-departments"
             }
           />
-          <Stat
-            label="Led by"
-            value={detail.headName ?? "Nobody"}
-            {...(detail.headName ? {} : { hint: "no head assigned" })}
-          />
+          <Stat label="Led by" value={detail.headName ?? "Nobody"} />
         </div>
 
         <Card>

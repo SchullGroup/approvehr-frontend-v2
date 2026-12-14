@@ -70,7 +70,6 @@ export function KindsPanel({
       <Card>
         <CardHeader
           title="Kinds of equipment"
-          description="Whether it must be handed back when somebody leaves is decided here."
           action={
             <div className="flex flex-wrap items-center gap-4">
               <ToggleFilter
