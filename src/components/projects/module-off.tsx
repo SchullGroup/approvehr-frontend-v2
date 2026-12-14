@@ -27,8 +27,8 @@ export function ProjectsOff() {
           title="Projects is not switched on"
           description={
             canSwitch
-              ? "Your company has not turned Projects on yet, so there is nothing to show. You can switch it on in Settings."
-              : "Your company has not turned Projects on yet, so there is nothing to show. An administrator can switch it on in Settings, under Features."
+              ? "Your company has not turned Projects on yet. You can switch it on in Settings."
+              : "Your company has not turned Projects on yet. An administrator can switch it on in Settings, under Features."
           }
           {...(canSwitch
             ? {

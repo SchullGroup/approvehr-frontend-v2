@@ -185,7 +185,7 @@ function Details({ program }: { program: Program }) {
             <Field
               label="Department"
               required
-              help="A label for which department this belongs to. It gives nobody access by itself; use People & access to add its people."
+              help="Only a label. It gives nobody access; add people under People & access."
             >
               <Select
                 value={departmentId}

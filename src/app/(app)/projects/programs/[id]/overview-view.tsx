@@ -205,7 +205,7 @@ function UnassignedOverview() {
               compact
               icon={<FolderKanban />}
               title="Every project you can see has a program"
-              description="A project that is not in one shows up here, with a way to put it in the right place from its settings."
+              description="A project that is not in one shows up here. Open its settings to move it."
             />
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
