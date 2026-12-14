@@ -1651,11 +1651,6 @@ function AddLeaveTypeForm({
         <div className="flex flex-col gap-1.5">
           <Switch
             label="Ask for a reason"
-            description={
-              askReason
-                ? "People must say why when they ask for this leave."
-                : "People can ask for this leave without saying why."
-            }
             checked={askReason}
             onChange={(e) => setAskReason(e.target.checked)}
           />
@@ -1666,13 +1661,6 @@ function AddLeaveTypeForm({
           <div className="flex flex-col gap-1.5">
             <Switch
               label="Ask for a supporting file"
-              description={
-                noFiles
-                  ? FILES_UNAVAILABLE
-                  : fileOn
-                    ? "People must attach a file (a medical certificate, say) to ask for this leave."
-                    : "People can ask for this leave without attaching a file."
-              }
               checked={fileOn}
               disabled={noFiles}
               onChange={(e) => setAskFile(e.target.checked)}

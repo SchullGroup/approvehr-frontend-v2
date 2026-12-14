@@ -142,15 +142,16 @@ const MyQueue: WidgetComponent = ({ dashboard }) => {
          — the hint beside it says the same thing in words. A tinted chip on a
          permanent zero would teach people to stop reading the tint. */
       tone={me.waitingOnMe > 0 ? "accent" : "neutral"}
-      /* Drawn as zero deliberately: "nothing needs you" is a useful answer and
-         a true one, unlike a zero standing in for an absence. */
-      hint={
-        me.waitingOnMe === 0
-          ? "Nothing needs you"
-          : me.waitingOnMe === 1
-            ? "1 thing to decide"
-            : `${String(me.waitingOnMe)} things to decide`
-      }
+      /* Drawn as zero deliberately: a nil queue is a true answer, unlike a
+         zero standing in for an absence. It carries no sentence of its own. */
+      {...(me.waitingOnMe > 0
+        ? {
+            hint:
+              me.waitingOnMe === 1
+                ? "1 thing to decide"
+                : `${String(me.waitingOnMe)} things to decide`,
+          }
+        : {})}
     />
   );
 };
@@ -179,13 +180,13 @@ const StatApprovals: WidgetComponent = ({ dashboard }) =>
       label="Waiting for a decision"
       value={dashboard.approvals.waiting.toLocaleString()}
       tone={dashboard.approvals.overdue > 0 ? "warning" : "neutral"}
-      hint={
-        dashboard.approvals.overdue > 0
-          ? `${String(dashboard.approvals.overdue)} past their deadline`
-          : dashboard.approvals.oldestWaitingDays !== null
-            ? `Oldest has waited ${String(dashboard.approvals.oldestWaitingDays)} days`
-            : "Nothing waiting"
-      }
+      {...(dashboard.approvals.overdue > 0
+        ? { hint: `${String(dashboard.approvals.overdue)} past their deadline` }
+        : dashboard.approvals.oldestWaitingDays !== null
+          ? {
+              hint: `Oldest has waited ${String(dashboard.approvals.oldestWaitingDays)} days`,
+            }
+          : {})}
       icon={<BadgeCheck aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
@@ -199,14 +200,9 @@ const StatRecords: WidgetComponent = ({ dashboard }) => {
       label="Records to finish"
       value={headcount.incomplete.toLocaleString()}
       tone={headcount.incomplete > 0 ? "warning" : "neutral"}
-      hint={
-        headcount.incomplete > 0
-          ? "Missing a bank account or pension PIN"
-          : /* True of an empty set, and reassurance where none is warranted. */
-            headcount.active === 0
-            ? "Nobody added yet"
-            : "Everyone can be paid"
-      }
+      {...(headcount.incomplete > 0
+        ? { hint: "Missing a bank account or pension PIN" }
+        : {})}
       icon={<AlertTriangle aria-hidden="true" className="size-3.5" />}
     />
   );

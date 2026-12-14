@@ -568,13 +568,6 @@ export function AdjustDrawer({
               </p>
             </div>
           </div>
-
-          {editable && (
-            <p className="text-meta leading-relaxed text-muted">
-              Saving a change works the whole payroll out again. Nothing is paid
-              until you approve it.
-            </p>
-          )}
         </div>
       )}
 

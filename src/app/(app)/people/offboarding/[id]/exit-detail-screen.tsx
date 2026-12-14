@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Banknote,
-  CalendarClock,
-  CreditCard,
-  DoorOpen,
-  Laptop,
-} from "lucide-react";
+import { CalendarClock, CreditCard, DoorOpen, Laptop } from "lucide-react";
 import {
   Badge,
   Button,
@@ -739,7 +733,6 @@ function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
       <CardHeader
         title="Final pay"
         level={3}
-        description="The figure itself comes from the payroll run."
         action={
           <Badge tone={finalPay.agreed ? "success" : "warning"} size="sm">
             {finalPay.agreed ? "Agreed" : "Not agreed yet"}
@@ -764,12 +757,6 @@ function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
             </div>
           </div>
         ))}
-
-        <p className="flex items-start gap-2 text-body-sm text-muted">
-          <Banknote aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          The payroll run raises each of these again before anybody approves it,
-          from this same list.
-        </p>
       </CardBody>
     </Card>
   );

@@ -315,11 +315,6 @@ function Adverts() {
               <Stat
                 label="Waiting to screen"
                 value={String(totals.waiting)}
-                trend={
-                  totals.waiting > 0
-                    ? { direction: "down", label: "Nobody has looked" }
-                    : undefined
-                }
                 className="transition-colors group-hover:border-accent"
               />
             </Link>

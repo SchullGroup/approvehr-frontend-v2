@@ -166,11 +166,13 @@ describe("what an employee's own card says", () => {
     expect(screen.getByText("Annual")).toBeInTheDocument();
   });
 
-  it("draws zero for a queue, because 'nothing needs you' is a real answer", () => {
+  it("draws zero for a queue, and says nothing under it", () => {
     /* The one place a zero belongs on this card, and the distinction the whole
-       file is about: an absent figure and a nil figure are different claims. */
+       file is about: an absent figure and a nil figure are different claims.
+       The nil one needs no sentence to say so. */
     renderWidget("my-queue", base);
-    expect(screen.getByText("Nothing needs you")).toBeInTheDocument();
+    expect(screen.getByText("0")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing needs you")).toBeNull();
   });
 
   it("counts in words that agree with the number", () => {

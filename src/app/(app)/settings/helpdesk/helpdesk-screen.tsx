@@ -122,7 +122,6 @@ export function CategoriesAndSlaPanel() {
       <Card>
         <CardHeader
           title="Categories"
-          description="What a request can be about. Somebody raising one picks from this list, and the category decides who it lands with."
           action={
             canManage ? (
               <Button

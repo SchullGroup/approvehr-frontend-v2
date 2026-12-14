@@ -474,8 +474,8 @@ export function paymentOutcome(row: {
 }): {
   label: string;
   tone: "neutral" | "accent" | "warning" | "success" | "danger" | "info";
-  /** One line under the label. Says what a reader should do or believe. */
-  hint: string;
+  /** One line under the label, where there is something to do or believe. */
+  hint?: string;
   moved: "yes" | "no" | "elsewhere";
 } {
   switch (row.status) {
@@ -557,7 +557,6 @@ export function paymentOutcome(row: {
       return {
         label: "Not approved yet",
         tone: "warning",
-        hint: "Nothing leaves the account until somebody approves the batch.",
         moved: "no",
       };
   }

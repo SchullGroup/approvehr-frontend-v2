@@ -294,7 +294,6 @@ export function PayrollScreen() {
           <EmptyState
             icon={<CalendarClock aria-hidden="true" />}
             title={`No payroll run for ${periodLabel(currentPeriod)} yet`}
-            description="Running payroll works out everybody's pay and lists anything wrong with their records. It pays nobody, and you can do it as many times as you like."
             action={
               <ButtonLink href="/payroll/runs/new" variant="accent">
                 <Play aria-hidden="true" className="size-4" />

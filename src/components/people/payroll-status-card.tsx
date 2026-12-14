@@ -57,9 +57,6 @@ export function PayrollStatusCard({
 
   if (!canEdit && !notPaid) return null;
 
-  const they = self ? "you" : "they";
-  const them = self ? "you" : "them";
-
   const save = async (patch: EmployeePatch, done: string) => {
     setBusy(true);
     try {
@@ -94,7 +91,7 @@ export function PayrollStatusCard({
             <Field
               label={`Why ${self ? "are you" : "are they"} not paid through payroll?`}
               optional
-              help={`For example: Company administrator. Payroll leaves ${them} out of every run, and ${they} stop counting as staff on the payroll and as missing details.`}
+              help="For example: Company administrator."
             >
               <Input
                 value={reason}
@@ -140,9 +137,6 @@ export function PayrollStatusCard({
                   </span>
                 )}
               </div>
-              <p className="text-body-sm text-body">
-                {`Payroll leaves ${them} out of every run. ${self ? "You are" : "They are"} not counted as staff on the payroll, or as missing details.`}
-              </p>
             </div>
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2">

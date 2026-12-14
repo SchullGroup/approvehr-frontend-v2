@@ -116,13 +116,9 @@ export function ReleasePanel({
                 ? "Pay these people"
                 : status.label
           }
-          description={
-            batch.can.approve
-              ? "Nothing leaves the account until somebody approves it."
-              : batch.can.submit
-                ? undefined
-                : status.hint
-          }
+          {...(!batch.can.approve && !batch.can.submit && status.hint
+            ? { description: status.hint }
+            : {})}
         />
 
         <CardBody className="flex flex-col gap-4">

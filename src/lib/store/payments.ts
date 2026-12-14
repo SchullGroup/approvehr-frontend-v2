@@ -2475,7 +2475,7 @@ export const BATCH_STATUS: Record<
   AWAITING_APPROVAL: {
     label: "Ready to approve",
     tone: "warning",
-    hint: "Everything adds up. Nothing leaves the account until somebody approves it.",
+    hint: "Everything adds up.",
   },
   APPROVED: {
     label: "Approved (not yet paid)",

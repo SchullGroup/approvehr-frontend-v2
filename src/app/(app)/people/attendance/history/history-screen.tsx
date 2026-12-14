@@ -587,8 +587,7 @@ function DayTable({
                   {DEMO_ENABLED && source === "demo"
                     ? " in this browser"
                     : " here"}
-                  , so every day reads this way. Payroll withholds nothing for
-                  absence at a company that does not record attendance.
+                  , so every day reads this way.
                 </span>
               )}
             </span>
@@ -641,12 +640,7 @@ function DayTable({
 
     return (
       <Card>
-        <CardHeader
-          title={`${shortDate(roster.date)}, ${label}`}
-          {...(day.kind === "HOLIDAY"
-            ? { description: "Payroll withholds nothing." }
-            : {})}
-        />
+        <CardHeader title={`${shortDate(roster.date)}, ${label}`} />
         {cameInAnyway.length === 0 ? (
           <EmptyState
             compact

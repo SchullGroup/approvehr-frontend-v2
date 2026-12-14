@@ -175,14 +175,12 @@ export function BenefitsPanel() {
                   value={
                     <Money amount={cost.data.employerKobo / 100} decimals />
                   }
-                  hint="On top of salary. It does not reduce anyone's pay."
                 />
                 <Stat
                   label="Staff pay a month"
                   value={
                     <Money amount={cost.data.employeeKobo / 100} decimals />
                   }
-                  hint="Deducted on their payslips"
                 />
                 <Stat
                   label="People covered"
@@ -755,10 +753,7 @@ function PlanDialog({
           />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field
-            label="Company pays a month"
-            help="On top of salary. It does not reduce anyone's pay."
-          >
+          <Field label="Company pays a month">
             <Input
               inputMode="decimal"
               value={employer}

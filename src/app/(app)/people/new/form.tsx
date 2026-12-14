@@ -2023,27 +2023,6 @@ export function NewEmployeeForm() {
         {gross !== null && gross > 0 && (
           <FirstPayslip grossKobo={grossKobo} annualRentKobo={annualRentKobo} />
         )}
-
-        <Card>
-          <CardBody className="flex items-start gap-3">
-            <UserRoundPlus
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-faint"
-            />
-            {/* Was: "saving with a status of Onboarding adds them to the
-                onboarding checklist automatically." That promise is not true
-                while the onboarding tab is out of the nav, and a sentence
-                describing a screen nobody can reach is worse than none. */}
-            <p className="text-meta leading-relaxed text-muted">
-              They are added as{" "}
-              <Badge tone="success" size="sm">
-                Active
-              </Badge>
-              , so they appear in the directory and on the next payroll straight
-              away.
-            </p>
-          </CardBody>
-        </Card>
       </aside>
 
       {/* The success state. Named, iconed, and offering the only two things
@@ -2149,13 +2128,12 @@ export function NewEmployeeForm() {
                 )}
                 {added.advisory.length > 0 && (
                   <p className="rounded-md bg-canvas p-3 text-muted">
-                    Also worth adding: {added.advisory.join(", ")}. This does
-                    not hold their pay back,{" "}
+                    Also worth adding: {added.advisory.join(", ")}.{" "}
                     <Link
                       href={`/people/${added.id}`}
                       className="font-medium text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent"
                     >
-                      add {added.advisory.length > 1 ? "them" : "it"} now
+                      Add {added.advisory.length > 1 ? "them" : "it"} now
                     </Link>
                     .
                   </p>

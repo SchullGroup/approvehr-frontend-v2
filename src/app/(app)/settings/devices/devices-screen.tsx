@@ -393,11 +393,11 @@ export function DevicesScreen() {
             <Stat
               label="Nothing yet"
               value={String(neverSeen.length)}
-              hint={
-                neverSeen.length === 0
-                  ? "Every terminal has delivered at least once."
-                  : "Registered, and nothing has arrived. Usually the agent has not been given the secret yet."
-              }
+              {...(neverSeen.length > 0
+                ? {
+                    hint: "Registered, and nothing has arrived. Usually the agent has not been given the secret yet.",
+                  }
+                : {})}
             />
             <Stat
               label="Taps nobody is mapped to"

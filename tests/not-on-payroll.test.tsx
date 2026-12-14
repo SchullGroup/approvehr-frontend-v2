@@ -101,7 +101,10 @@ describe("the card", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Not paid through payroll" }),
     );
-    expect(screen.getByText(/stop counting as staff/)).toBeVisible();
+    expect(
+      screen.getByLabelText(/Why are they not paid through payroll/),
+    ).toBeVisible();
+    expect(screen.queryByText(/stop counting as staff/)).toBeNull();
 
     await userEvent.type(
       screen.getByRole("textbox"),
@@ -149,7 +152,7 @@ describe("the card", () => {
 
     expect(screen.getByText("Not paid through payroll")).toBeVisible();
     expect(screen.getByText("Company administrator")).toBeVisible();
-    expect(screen.getByText(/leaves them out of every run/i)).toBeVisible();
+    expect(screen.queryByText(/leaves them out of every run/i)).toBeNull();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Pay through payroll again" }),

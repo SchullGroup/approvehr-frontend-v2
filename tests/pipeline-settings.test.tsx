@@ -60,13 +60,12 @@ describe("pipeline templates", () => {
     ).toEqual(["Applied", "Interview", "Offer", "Hired", "Rejected"]);
   });
 
-  it("say, in a sentence, that a role copies one and later edits do not change it", async () => {
+  it("carry no sentence under the title about how roles copy them", async () => {
     renderInToasts(<TemplatesScreen />);
+    await screen.findByText("Quick hire");
     expect(
-      await screen.findByText(
-        /Roles copy it when they are created, so changing a template later does not change roles that are already open/,
-      ),
-    ).toBeInTheDocument();
+      screen.queryByText(/Roles copy it when they are created/),
+    ).toBeNull();
   });
 
   it("can be made the default, and only one is", async () => {

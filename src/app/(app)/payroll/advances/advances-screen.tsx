@@ -391,11 +391,7 @@ function Waiting({
 
   return (
     <Card>
-      <CardHeader
-        level={2}
-        title="Waiting on you"
-        description="Approving one moves the company's money before payday. It comes back off their payslip."
-      />
+      <CardHeader level={2} title="Waiting on you" />
       <CardBody className="flex flex-col gap-3">
         {read.data.map((advance) => (
           <div

@@ -96,7 +96,6 @@ export function AcceptedOffersScreen() {
     <HiringSettingsShell
       active="/hiring/settings/accepted-offers"
       title="Accepted offers"
-      description="What happens when somebody accepts an offer. Whichever you choose, they go on the Hired list."
     >
       {store.loading ? (
         <>
