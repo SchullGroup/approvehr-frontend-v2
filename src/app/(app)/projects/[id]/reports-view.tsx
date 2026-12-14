@@ -108,30 +108,27 @@ export function ReportsView() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-h4 text-ink">{TAB_LABEL.reports}</h2>
-        <p className="mt-1 text-body-sm text-muted">
-          Progress and load for {project.name}.
-        </p>
-      </div>
+      <h2 className="text-h4 text-ink">{TAB_LABEL.reports}</h2>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Stat
-          label={`Open ${TASK.many}`}
-          value={tiles.open.issues}
-          hint={`${effort(tiles.open.points)} left`}
-        />
-        <Stat
-          label="Done in 7 days"
-          value={tiles.doneInWeek.issues}
-          hint={`${effort(tiles.doneInWeek.points)} finished`}
-        />
-        <Stat
-          label="Overdue"
-          value={<Tone bad={tiles.overdue > 0}>{tiles.overdue}</Tone>}
-          hint="Past the due date"
-        />
-      </div>
+      {/* No tasks, nothing to add up: no strip of zeros. */}
+      {issues.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <Stat
+            label={`Open ${TASK.many}`}
+            value={tiles.open.issues}
+            hint={`${effort(tiles.open.points)} left`}
+          />
+          <Stat
+            label="Done in 7 days"
+            value={tiles.doneInWeek.issues}
+            hint={`${effort(tiles.doneInWeek.points)} finished`}
+          />
+          <Stat
+            label="Overdue"
+            value={<Tone bad={tiles.overdue > 0}>{tiles.overdue}</Tone>}
+          />
+        </div>
+      )}
 
       {scrum ? (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -168,11 +165,11 @@ export function ReportsView() {
         <Card>
           <CardHeader
             title={REPORT_TITLE.breakdown}
-            description={
-              byStatus.total === 0
-                ? "No tasks yet"
-                : `${countNoun(byStatus.total, "task")} in this project, ${INITIATIVE.many} not counted`
-            }
+            {...(byStatus.total === 0
+              ? {}
+              : {
+                  description: `${countNoun(byStatus.total, "task")} in this project, ${INITIATIVE.many} not counted`,
+                })}
           />
           <CardBody className="space-y-6">
             {byStatus.total === 0 ? (
@@ -250,7 +247,6 @@ function BurndownPanel() {
     <Card>
       <CardHeader
         title={REPORT_TITLE.cycleProgress}
-        description={`${EFFORT.One} left against an even pace`}
         action={
           list.length > 1 ? (
             <div className="w-full sm:w-56">

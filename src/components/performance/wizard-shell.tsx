@@ -116,7 +116,7 @@ export function WizardShell({
           <div
             className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out motion-reduce:transition-none"
             style={{
-              width: `${String(((done ? total : step + 1) / total) * 100)}%`,
+              width: `${String(total > 0 ? ((done ? total : step + 1) / total) * 100 : 100)}%`,
             }}
           />
         </div>

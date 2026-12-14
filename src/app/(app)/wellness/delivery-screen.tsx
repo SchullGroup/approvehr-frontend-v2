@@ -138,7 +138,7 @@ export function DeliveryScreen() {
       >
         {report.data && meta && (
           <>
-            <YourWeek me={meta.me} closed={meta.week.closed} />
+            <YourWeek me={meta.me} />
             {meta.scope !== null && (
               <Team
                 meta={meta}
@@ -222,13 +222,7 @@ function WeekBar({
 
 /* ---------------------------------------------------------------- your week */
 
-function YourWeek({
-  me,
-  closed,
-}: {
-  me: ApiDeliveryCounts | null;
-  closed: boolean;
-}) {
+function YourWeek({ me }: { me: ApiDeliveryCounts | null }) {
   return (
     <section aria-labelledby="delivery-yours" className="flex flex-col gap-3">
       <h2 id="delivery-yours" className="text-body-md font-semibold text-ink">
@@ -251,11 +245,6 @@ function YourWeek({
             className="py-6"
             art={<WellnessArt name="apple" mood="sleepy" size={80} />}
             title="Nothing logged this week"
-            description={
-              closed
-                ? "No tasks were logged for this week."
-                : "Tasks you log against your objectives show up here, with how they were graded."
-            }
           />
         </Card>
       ) : (
@@ -287,14 +276,13 @@ function Figures({
           value={counts.logged}
           {...(counts.ungraded > 0
             ? { hint: `${String(counts.ungraded)} waiting for review` }
-            : { hint: "All of them reviewed" })}
+            : {})}
         />
         <StatTile
           tone="green"
           icon={<CheckCheck />}
           label="Graded"
           value={graded}
-          {...(graded === 0 ? { hint: "Nothing reviewed yet" } : {})}
         />
         <StatTile
           tone="pink"
@@ -378,7 +366,8 @@ function Team({
         </p>
       </div>
 
-      {summary && (
+      {/* A week nobody logged in has nothing to add up: no strip of zeros. */}
+      {summary && summary.logged > 0 && (
         <StatGrid columns={4}>
           <Stat label="People who logged" value={summary.people} />
           <Stat
@@ -411,11 +400,11 @@ function Team({
             compact
             icon={<Users aria-hidden="true" />}
             title="Nobody logged tasks this week"
-            description={
-              silent
-                ? `${plural(silent, "person has", "people have")} not logged any yet.`
-                : "There is nothing to show for this week."
-            }
+            {...(silent
+              ? {
+                  description: `${plural(silent, "person has", "people have")} not logged any yet.`,
+                }
+              : {})}
           />
         </Card>
       ) : (

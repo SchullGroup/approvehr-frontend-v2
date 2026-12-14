@@ -24,7 +24,6 @@ import {
   filterProjects,
   resolveDepartment,
 } from "@/lib/projects/project-filter";
-import { PROJECTS_SUBTITLE } from "@/lib/projects/terms";
 import type { Project } from "@/lib/projects/types";
 import { useProjectList } from "@/lib/store/projects";
 import {
@@ -130,7 +129,6 @@ function List() {
     <>
       <PageHeader
         title="Projects"
-        description={PROJECTS_SUBTITLE}
         {...(canCreate
           ? {
               action: (

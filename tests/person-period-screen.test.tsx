@@ -185,7 +185,7 @@ describe("the page", () => {
     ).toBeInTheDocument();
   });
 
-  it("says Not recorded, with a reason, when there is no score", () => {
+  it("says Not recorded when there is no score", () => {
     state.score = {
       ...SCORE,
       scoreBp: null,
@@ -204,10 +204,42 @@ describe("the page", () => {
       .getByText("Score")
       .closest(".rounded-lg") as HTMLElement;
     expect(score).toHaveTextContent("Not recorded");
-    expect(score).toHaveTextContent("Nothing was recorded to score.");
+    expect(score).not.toHaveTextContent("Nothing was recorded to score.");
     expect(
       screen.getByText("Sign-off").closest(".rounded-lg"),
     ).toHaveTextContent("Nothing to sign off yet");
+  });
+
+  it("draws no four figures at all when every one of them would say nothing yet", () => {
+    state.score = {
+      ...SCORE,
+      scoreBp: null,
+      scoreOutOf5: null,
+      band: null,
+      bandLabel: null,
+      objectives: {
+        agreed: 0,
+        awaitingApproval: 0,
+        draft: 0,
+        needsRevision: 0,
+        measured: 0,
+      },
+      signOff: {
+        ...SCORE.signOff,
+        submitted: false,
+        finalised: false,
+        acknowledged: false,
+      },
+    };
+    state.reviews = [];
+    render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
+    expect(screen.queryByText("Score")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sign-off")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not recorded")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Nothing to sign off yet"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Not known yet")).not.toBeInTheDocument();
   });
 });
 

@@ -98,7 +98,6 @@ export function SettingsView() {
             {countNoun(project.statuses.length, "stage")}
           </span>
         }
-        hint="The board's columns, in order."
         keepMounted
         aside={
           <InfoTooltip

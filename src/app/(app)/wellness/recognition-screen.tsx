@@ -78,19 +78,10 @@ const KINDS: { value: RecognitionKind; label: string }[] = [
 /** The three lists, and for the people who manage settings a fourth. */
 type View = RecognitionKind | "reports";
 
-const EMPTY: Record<RecognitionKind, { title: string; description: string }> = {
-  feed: {
-    title: "No kudos yet",
-    description: "Thank somebody and it shows up here.",
-  },
-  received: {
-    title: "Nobody has thanked you yet",
-    description: "Private and shared thanks both show here.",
-  },
-  given: {
-    title: "You have not thanked anybody yet",
-    description: "What you send shows here, private ones too.",
-  },
+const EMPTY: Record<RecognitionKind, string> = {
+  feed: "No kudos yet",
+  received: "Nobody has thanked you yet",
+  given: "You have not thanked anybody yet",
 };
 
 export function RecognitionScreen() {
@@ -179,8 +170,7 @@ export function RecognitionScreen() {
             <Card>
               <EmptyState
                 art={<SceneImage name="ice-cream" size={140} />}
-                title={EMPTY[kind].title}
-                description={EMPTY[kind].description}
+                title={EMPTY[kind]}
                 compact
               />
             </Card>

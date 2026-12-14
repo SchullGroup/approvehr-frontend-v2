@@ -176,9 +176,6 @@ export function WhatNeedsYouTab({
   const owesAnswer = appraisals.mine.aboutMe.filter(
     (review) => review.finalised && !review.acknowledged && !review.disputed,
   );
-  const answered = appraisals.mine.aboutMe.filter(
-    (review) => review.acknowledged || review.disputed,
-  );
 
   const openPeriod = periodInPlay(appraisals.cycles);
 
@@ -627,7 +624,6 @@ export function WhatNeedsYouTab({
                 compact
                 icon={<CheckCheck aria-hidden="true" />}
                 title="Nothing needs you"
-                description="When a period starts, your form shows up here, along with any objectives you need to send or agree."
               />
             ) : (
               <CardBody className="flex flex-col gap-2">
@@ -715,7 +711,6 @@ export function WhatNeedsYouTab({
                 compact
                 icon={<Clock aria-hidden="true" />}
                 title="Nothing is waiting on anyone else"
-                description="Objectives you have sent to be agreed, final ratings still waiting for a reply, and reviews being written about you all show up here."
               />
             ) : (
               <CardBody className="flex flex-col gap-2">
@@ -803,10 +798,7 @@ export function WhatNeedsYouTab({
 
         {sectionTab === "score" && scored && (
           <Card>
-            <CardHeader
-              title="How a score is made"
-              description="How much each part counts for, and what each point on the scale means."
-            />
+            <CardHeader title="How a score is made" />
             <CardBody>
               <ScoringSettingsBody
                 canManage={canManagePeriods}
@@ -843,17 +835,12 @@ export function WhatNeedsYouTab({
               {record.length === 1 ? "1 review" : `${record.length} reviews`}
             </Badge>
           }
+          /* Said only when something does need you. "Nothing here needs you"
+             is the ordinary state and is not said. */
           hint={
             owesAnswer.length > 0
-              ? /* Before the two "nothing here needs you" wordings, because
-                   an unanswered final rating is precisely something that
-                   does. A closed reveal saying nothing needs you, over a
-                   mark waiting to be acknowledged, is the failure mode a
-                   reveal has. */
-                `${owesAnswer.length === 1 ? "1 is" : `${owesAnswer.length} are`} final and not answered yet.`
-              : answered.length > 0
-                ? `${answered.length === 1 ? "1 has" : `${answered.length} have`} been answered. Nothing here needs you.`
-                : "Yours to read. Nothing here needs you."
+              ? `${owesAnswer.length === 1 ? "1 is" : `${owesAnswer.length} are`} final and not answered yet.`
+              : undefined
           }
           level={2}
         >
@@ -889,7 +876,7 @@ export function WhatNeedsYouTab({
           }
           hint={
             toFinalise.length === 0
-              ? "All final. Yours to read."
+              ? undefined
               : toFinalise.length === 1
                 ? "1 is written and not final yet."
                 : `${toFinalise.length} are written and not final yet.`

@@ -644,8 +644,8 @@ describe("for somebody who leads nobody and found the page by its address", () =
     render(<CompletedTeam leads={false} />);
     expect(screen.getByText("Nobody reports to you yet")).toBeInTheDocument();
     expect(
-      screen.getByText("When someone does, what they finish shows here."),
-    ).toBeInTheDocument();
+      screen.queryByText("When someone does, what they finish shows here."),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/could not|couldn't|failed|error/i)).toBeNull();
   });
