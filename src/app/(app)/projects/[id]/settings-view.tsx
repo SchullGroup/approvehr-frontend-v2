@@ -61,7 +61,7 @@ export function SettingsView() {
       <Card>
         <CardHeader
           title="Workflow"
-          description={`The board's columns, in order. A ${STAGE.one}'s category decides whether a ${TASK.one} in it counts as done. A ${LIMIT.one} turns a column's count red when it has more than that many ${TASK.many}; nothing is blocked.`}
+          description={`The board's columns, in order. A ${STAGE.one}'s category decides whether a ${TASK.one} in it counts as done. A ${LIMIT.one} turns a column's count red when it has more than that many ${TASK.many}.`}
         />
         <CardBody>
           <WorkflowEditor editable={canManage} />
@@ -198,7 +198,7 @@ function DetailsCard({ editable }: { editable: boolean }) {
     <Card>
       <CardHeader
         title="Details"
-        description="How this project appears across ApproveHR. Changes save as you leave a field."
+        description="Changes save as you leave a field."
       />
       <CardBody className="space-y-5">
         <div className="grid gap-5 sm:grid-cols-2">
@@ -493,7 +493,7 @@ function ArchiveCard() {
         description={
           archived
             ? `Restoring brings ${project.name} and its ${TASK.many} back into the lists and lets it take new ${TASK.many}.`
-            : `An archived project leaves the lists, and its ${TASK.many} move to the Archive. It keeps everything and takes no new ${TASK.many}. You can restore it.`
+            : `An archived project leaves the lists, and its ${TASK.many} move to the Archive. It takes no new ${TASK.many}. You can restore it.`
         }
       />
       <CardBody>
