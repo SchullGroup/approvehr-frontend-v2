@@ -51,6 +51,7 @@ import type {
 } from "@/lib/api/performance";
 import {
   ANSWER_LABEL,
+  FILE_ANSWER_NOTE,
   WHO_LABEL,
   answerOf,
   audienceOf,
@@ -932,6 +933,9 @@ function QuestionForm({
             ))}
           </Select>
         </Field>
+      )}
+      {!initial && value.answer === "FILE" && (
+        <p className="text-body-sm text-muted">{FILE_ANSWER_NOTE}</p>
       )}
       {/* A written answer that somebody can rate has no switch of its own to show: its reason would say
           the words have no score, which is true and not the point beside "Rated by". */}
