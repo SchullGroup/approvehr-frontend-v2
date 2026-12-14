@@ -94,9 +94,10 @@ describe("the card", () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<PayrollStatusCard employee={person()} onSave={onSave} />);
 
-    expect(
-      screen.getByText(/Paid through payroll\. Payroll needs/),
-    ).toBeVisible();
+    /* Somebody who is paid through payroll is the ordinary case, and says
+       nothing about it: just the way to leave them off. */
+    expect(screen.queryByText(/Payroll needs/)).toBeNull();
+    expect(screen.queryByText(/count in the staff total/)).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "Not paid through payroll" }),
     );

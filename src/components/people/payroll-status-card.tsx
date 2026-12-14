@@ -59,7 +59,6 @@ export function PayrollStatusCard({
 
   const they = self ? "you" : "they";
   const them = self ? "you" : "them";
-  const their = self ? "your" : "their";
 
   const save = async (patch: EmployeePatch, done: string) => {
     setBusy(true);
@@ -167,16 +166,11 @@ export function PayrollStatusCard({
             )}
           </>
         ) : (
-          <>
-            <p className="text-body-sm text-body">
-              {`Paid through payroll. Payroll needs ${their} bank account, and ${they} count in the staff total.`}
-            </p>
-            <div>
-              <Button size="sm" variant="secondary" onClick={open}>
-                Not paid through payroll
-              </Button>
-            </div>
-          </>
+          <div>
+            <Button size="sm" variant="secondary" onClick={open}>
+              Not paid through payroll
+            </Button>
+          </div>
         )}
       </CardBody>
     </Card>

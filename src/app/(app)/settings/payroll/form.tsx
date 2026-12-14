@@ -122,9 +122,7 @@ const DEDUCTION_KEYS = [
  *
  * What must not be collapsed is anything that costs money. `validateSettings`
  * renders above all six, outside every reveal, and Save stays disabled while it
- * has anything in it. **So do the statutory notices**: a company that deducts no
- * PAYE has taken on something a reader must not have to open a section to find
- * out about. A section that will not validate also opens itself.
+ * has anything in it. A section that will not validate also opens itself.
  *
  * ## Only three of these settings actually reach the engine today
  *
@@ -169,7 +167,6 @@ export function PayrollSettingsForm() {
     error: settingsError,
     available,
     defaults,
-    notices,
   } = usePayrollSettings();
   /**
    * Keyed by the `settings` it was started from, not copied into state once at
@@ -420,43 +417,6 @@ export function PayrollSettingsForm() {
             whoever manages access if you need it.
           </Callout>
         )}
-
-        {/*
-          Outside the reveal, deliberately — `PARITY.md` Rule 5. A company that
-          deducts no PAYE has taken on an employer obligation, and somebody who
-          never opens a section must not be able to be surprised by it. The
-          switches themselves are inside; what they commit you to is out here.
-
-          One line, not the statute. `notice.message` is the API's full
-          paragraph — the Act it names, what a scheme becoming compulsory at
-          fifteen people means for this company today — and it still fires in
-          full where it actually has to be read before money moves: as a
-          WARNING on the payroll run itself. Here it would only ever be read
-          past, so this names the fact and links straight to the switch
-          rather than restating the law beside it.
-        */}
-        {notices.map((notice) => (
-          <Callout key={notice.code} tone="warning">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>
-                {DEDUCTION_COPY[notice.field].noun} is switched off for this
-                payroll.
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!available || switching !== null || !canManagePay}
-                loading={switching === notice.field}
-                onClick={() => {
-                  if (!isOpen("deductions")) toggle("deductions");
-                  void setDeduction(notice.field, true);
-                }}
-              >
-                Turn it on
-              </Button>
-            </div>
-          </Callout>
-        ))}
 
         <Disclosure
           className="bg-surface"

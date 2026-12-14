@@ -1128,11 +1128,12 @@ export function EmployeeRecord({
                 ? { openOnField: focusField }
                 : {})}
               title="Payment and statutory"
-              description={
-                isSelf
-                  ? "Where your salary is paid, and the numbers the company files against."
-                  : "Missing values block the run."
-              }
+              {...(isSelf
+                ? {
+                    description:
+                      "Where your salary is paid, and the numbers the company files against.",
+                  }
+                : {})}
               /* Eight fields, most of which are fine on any given record — the
                  reader is looking for the one that is not. Each closed line
                  names what is missing, so a record is six lines to scan rather
@@ -1813,7 +1814,6 @@ function Compensation({
     <Card>
       <CardHeader
         title="Compensation"
-        description="Split according to your company salary structure."
         action={
           canManagePay ? (
             <ButtonLink href="/settings/payroll" variant="ghost" size="sm">

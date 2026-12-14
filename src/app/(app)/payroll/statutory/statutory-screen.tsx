@@ -3,7 +3,6 @@
 import { BackHome } from "@/components/portal/require-permission";
 import { ShieldAlert } from "lucide-react";
 import {
-  AttentionMark,
   Card,
   CardBody,
   CardHeader,
@@ -12,8 +11,6 @@ import {
   Stat,
   StatGrid,
 } from "@/components/ui";
-import Link from "next/link";
-import { NOTICE_LINK, NoticeLine } from "@/components/portal/notice-line";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { SourceBadge } from "@/components/payroll/run-panels";
 import { useCan } from "@/lib/permissions";
@@ -85,7 +82,6 @@ const GROUP_LABEL: Record<Exclude<Group, "other">, string> = {
 export function StatutoryScreen() {
   const canView = useCan("VIEW_SALARIES");
   /* Same gate the settings screen itself uses. Absent, not disabled. */
-  const canManage = useCan("MANAGE_SETTINGS");
   const deductions = useDeductionSwitches();
   const stored = deductions.settings?.settings ?? null;
 
@@ -162,27 +158,6 @@ export function StatutoryScreen() {
           loading={deductions.loading}
           error={deductions.error ? { message: deductions.error } : null}
         />
-
-        {/*
-          Outside everything, because it is the one thing on this screen that
-          changes what somebody has to do next. The wording is the API's, from
-          `statutoryNotices` in the payroll engine, rendered verbatim.
-        */}
-        {deductions.notices.map((notice) => (
-          <NoticeLine key={notice.code} tone="warning">
-            <span>Nothing to file, and what that means.</span>
-            <AttentionMark text={notice.message} />
-            {/* `shortNoticeFor` states the convention out loud: that
-                `/settings/payroll` links here rather than repeating itself, and
-                the link only ever ran one way. The reader on this screen is a
-                payroll admin, which is exactly who changes it. */}
-            {canManage && (
-              <Link className={NOTICE_LINK} href="/settings/payroll">
-                Change what you deduct
-              </Link>
-            )}
-          </NoticeLine>
-        ))}
 
         {deductions.loading ? (
           <div className="flex flex-col gap-4">
