@@ -252,7 +252,6 @@ function Overview() {
             <Card>
               <CardHeader
                 title="Advertised roles"
-                description="Newest first. The count is everybody who applied through that advert."
                 action={
                   numbers.waiting > 0 ? (
                     <ButtonLink
