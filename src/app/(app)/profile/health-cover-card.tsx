@@ -79,7 +79,7 @@ function HealthCover({ data }: { data: ApiMyHealthCover }) {
       <CardHeader
         title="Your HMO"
         level={3}
-        description="What your company has set up for you. Ask your people team to change any of it."
+        description="Ask your people team to change any of it."
       />
       <CardBody className="flex flex-col gap-5">
         {nothing ? (

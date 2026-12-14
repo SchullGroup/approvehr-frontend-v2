@@ -330,8 +330,7 @@ export function ApprovalInbox() {
       {view === "decided" && (
         <>
           <p className="text-body-sm text-muted">
-            Decisions on approvals you can see, newest first. To undo one you
-            have just made, use Undo under Waiting on you.
+            To undo one you have just made, use Undo under Waiting on you.
           </p>
           <SegmentedControl
             label="Which decisions to show"
@@ -366,7 +365,6 @@ export function ApprovalInbox() {
                 <EmptyState
                   art={<Illustration name="hand-on-hip" />}
                   title="Nothing waiting on you"
-                  description="New requests show up here."
                 />
               </Card>
             ) : (
@@ -611,7 +609,6 @@ function DecidedApprovalsList({
           <EmptyState
             icon={<ClipboardList aria-hidden="true" />}
             title={`Nothing ${outcome} yet`}
-            description="Decisions on approvals you can see are listed here as they are made, newest first."
           />
         </Card>
       )}
