@@ -284,7 +284,6 @@ function AllOvertime() {
               plain
               icon={<AlarmClock aria-hidden="true" />}
               title="Overtime is switched off"
-              description="Nothing is worked out from the clock, and nothing reaches payroll."
               action={
                 permissions.has("MANAGE_SETTINGS") ? (
                   <ButtonLink variant="accent" href="/settings/overtime">
@@ -302,9 +301,7 @@ function AllOvertime() {
             description={
               overtime.loading ? (
                 "Reading the month…"
-              ) : overtime.error ? undefined : shown.count === 0 ? (
-                "Nothing worked out yet."
-              ) : (
+              ) : overtime.error || shown.count === 0 ? undefined : (
                 <>
                   {shown.count} {shown.count === 1 ? "day" : "days"} ·{" "}
                   {hoursLabel(shown.minutes)} ·{" "}
@@ -351,11 +348,9 @@ function AllOvertime() {
                     : `No ${(FILTERS.find((f) => f.value === status)?.label ?? "").toLowerCase()} overtime in ${monthLabel(period)}`
                 }
                 description={
-                  status !== "ALL"
-                    ? undefined
-                    : canWorkOut
-                      ? "Overtime comes from the clock. Work the month out to see what the clock-outs add up to."
-                      : "Somebody who runs payroll works the month out from attendance."
+                  status === "ALL" && !canWorkOut
+                    ? "Somebody who runs payroll works the month out from attendance."
+                    : undefined
                 }
                 action={
                   status !== "ALL" ? (

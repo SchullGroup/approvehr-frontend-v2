@@ -76,6 +76,26 @@ vi.mock("@/lib/store/leave-api", async (original) => {
       connected: true,
       reload: () => {},
     }),
+    /* Only the reader's own balance, which is what their page leads with. */
+    useLeaveBalancesFor: () => ({
+      of: (id: string) =>
+        id === "emp-ada"
+          ? {
+              leaveTypeId: "type-annual",
+              leaveType: "Annual",
+              year: 2026,
+              entitled: 20,
+              carriedIn: 0,
+              taken: 12,
+              pending: 0,
+              remaining: 8,
+            }
+          : undefined,
+      loading: false,
+      connected: true,
+      error: null,
+      reload: () => {},
+    }),
     useLeaveRequestDetail: (id: string | null) => {
       const request = rows.find((r) => r.id === id);
       return {

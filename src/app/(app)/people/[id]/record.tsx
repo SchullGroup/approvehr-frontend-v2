@@ -19,7 +19,6 @@ import {
   TrendingUp,
   UserMinus,
   UserRound,
-  Users,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
@@ -999,11 +998,7 @@ export function EmployeeRecord({
 
             {employee.salaryGradeId && (
               <Card>
-                <CardHeader
-                  level={4}
-                  title="Where this sits in the band"
-                  description="The grade is a range, not a figure: this person's own pay stays whatever is set above, anywhere in it or outside it."
-                />
+                <CardHeader level={4} title="Where this sits in the band" />
                 <CardBody>
                   <BandPosition
                     key={employee.salaryGradeId}
@@ -1084,10 +1079,6 @@ export function EmployeeRecord({
             <Card>
               <CardHeader title="Direct reports" />
               <CardBody>
-                <p className="mb-2 flex items-center gap-1.5 text-meta font-semibold text-muted">
-                  <Users aria-hidden="true" className="size-3.5" />
-                  {reports.length === 0 ? "None" : `${reports.length} in total`}
-                </p>
                 {reports.length === 0 ? (
                   <p className="text-body-sm text-muted">
                     Nobody reports to them yet.
@@ -1128,12 +1119,6 @@ export function EmployeeRecord({
                 ? { openOnField: focusField }
                 : {})}
               title="Payment and statutory"
-              {...(isSelf
-                ? {
-                    description:
-                      "Where your salary is paid, and the numbers the company files against.",
-                  }
-                : {})}
               /* Eight fields, most of which are fine on any given record — the
                  reader is looking for the one that is not. Each closed line
                  names what is missing, so a record is six lines to scan rather
@@ -1375,14 +1360,7 @@ export function EmployeeRecord({
         {tab === "leave" && (
           <div className="flex flex-col gap-5">
             <Card>
-              <CardHeader
-                title="Leave balances"
-                description={
-                  connected
-                    ? "Entitlement, taken and pending as the leave module computes them, the same figures a booking is checked against."
-                    : "Taken and pending are counted from their actual requests, so a decision made in the approvals inbox shows here immediately."
-                }
-              />
+              <CardHeader title="Leave balances" />
               {leaveLoading && balances.length === 0 ? (
                 <CardBody className="flex flex-col gap-2">
                   <Skeleton className="h-5 w-full" />
@@ -1719,7 +1697,7 @@ function AccessLine({ employee }: { employee: Employee }) {
     NONE: {
       tone: "neutral" as const,
       label: "No login",
-      detail: "They have not been invited to sign in.",
+      detail: null,
     },
     SENT: {
       tone: "info" as const,
@@ -1754,9 +1732,11 @@ function AccessLine({ employee }: { employee: Employee }) {
       <Badge tone={line.tone} size="sm">
         {line.label}
       </Badge>
-      <p className="mt-1.5 text-meta leading-relaxed text-muted">
-        {line.detail}
-      </p>
+      {line.detail && (
+        <p className="mt-1.5 text-meta leading-relaxed text-muted">
+          {line.detail}
+        </p>
+      )}
     </CardBody>
   );
 }

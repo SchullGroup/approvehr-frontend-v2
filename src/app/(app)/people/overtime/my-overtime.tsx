@@ -53,11 +53,7 @@ export function MyOvertime({
 
   return (
     <Card className={className}>
-      <CardHeader
-        title="My overtime"
-        description="Worked out from your clock-outs. There is nothing to file."
-        level={3}
-      />
+      <CardHeader title="My overtime" level={3} />
       <CardBody className="flex flex-col gap-4">
         {loading ? (
           <span className="flex items-center gap-2 text-body-sm text-muted">

@@ -174,5 +174,10 @@ describe("onboarding, from the open checklists", () => {
     expect(
       await screen.findByText("Nobody is onboarding right now"),
     ).toBeInTheDocument();
+    /* Nothing to summarise, so no strip of zero and "None yet", and no line
+       explaining how the list fills. */
+    expect(screen.queryByText("In onboarding")).toBeNull();
+    expect(screen.queryByText("Steps complete")).toBeNull();
+    expect(screen.queryByText(/A checklist opens for everybody/)).toBeNull();
   });
 });

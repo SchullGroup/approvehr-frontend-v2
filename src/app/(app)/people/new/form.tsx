@@ -155,20 +155,11 @@ const TAX_STATES = NIGERIAN_STATES;
 const BANKS = NIGERIAN_BANKS;
 const PFAS = PENSION_PROVIDERS;
 
-/** Titles and one-line purposes for the three opt-in groups. */
-const GROUP_COPY: Record<RecordFieldKey, { title: string; purpose: string }> = {
-  taxSetup: {
-    title: "Set up tax",
-    purpose: "Which state gets their PAYE, their TIN, and the rent they pay.",
-  },
-  pensionSetup: {
-    title: "Pension and NHF",
-    purpose: "Their RSA PIN, who manages it, and their NHF number.",
-  },
-  bankDetails: {
-    title: "Bank account",
-    purpose: "Where their salary is paid.",
-  },
+/** Titles for the three opt-in groups. */
+const GROUP_COPY: Record<RecordFieldKey, { title: string }> = {
+  taxSetup: { title: "Set up tax" },
+  pensionSetup: { title: "Pension and NHF" },
+  bankDetails: { title: "Bank account" },
 };
 
 /** Digits and one decimal point. What a money input is allowed to become. */
@@ -2240,7 +2231,9 @@ function OptionalGroup({
         </Badge>
       }
       hint={SKIP_CONSEQUENCE[id]}
-      openHint={copy.purpose}
+      /* Nothing under the title while open: the skip consequence is for a
+         closed group, and the fields are right there. */
+      openHint=""
     >
       {children}
     </Disclosure>
