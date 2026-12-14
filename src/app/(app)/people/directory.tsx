@@ -458,13 +458,14 @@ export function Directory({
                     ? "No matches"
                     : "Nothing here"
               }
-              description={
-                view === "archived"
-                  ? "Archived records stay resolvable so payroll history keeps working."
-                  : applied.length > 0
-                    ? "Clear a filter, or search for something else."
-                    : "Add somebody to get started."
-              }
+              {...(view === "archived"
+                ? {}
+                : {
+                    description:
+                      applied.length > 0
+                        ? "Clear a filter, or search for something else."
+                        : "Add somebody to get started.",
+                  })}
               action={
                 view !== "archived" ? (
                   <ButtonLink href="/people/new" variant="accent" size="sm">
@@ -764,18 +765,14 @@ export function Directory({
                 <>
                   Exports everyone matching the filters above, the whole set,
                   not just this page. Pay is included only if you are allowed to
-                  see it. Archived records are hidden from the directory and the
-                  payroll run, but stay resolvable so past payslips keep
-                  working.
+                  see it.
                 </>
               ) : (
                 <>
                   Exports the {rows.length} {rows.length === 1 ? "row" : "rows"}{" "}
                   shown below: this page, under whatever is filtered above, not
                   the whole company. With no server to ask, the file can only
-                  hold what this screen already has. Archived records are hidden
-                  from the directory and the payroll run, but stay resolvable so
-                  past payslips keep working.
+                  hold what this screen already has.
                 </>
               )}
             </p>

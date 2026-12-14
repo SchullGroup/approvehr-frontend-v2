@@ -58,19 +58,20 @@ export function ServerOnboarding() {
       hasData={rows.length > 0}
     >
       <div className="flex flex-col gap-6">
-        <StatGrid columns={2}>
-          <Stat label="In onboarding" value={String(rows.length)} />
-          <Stat
-            label="Steps complete"
-            value={total === 0 ? "None yet" : `${done} of ${total}`}
-          />
-        </StatGrid>
+        {rows.length > 0 && (
+          <StatGrid columns={2}>
+            <Stat label="In onboarding" value={String(rows.length)} />
+            <Stat
+              label="Steps complete"
+              value={total === 0 ? "None yet" : `${done} of ${total}`}
+            />
+          </StatGrid>
+        )}
         {rows.length === 0 ? (
           <Card>
             <EmptyState
               icon={<UserRoundPlus aria-hidden="true" />}
               title="Nobody is onboarding right now"
-              description="A checklist opens for everybody who starts, and leaves this list when it is finished."
             />
           </Card>
         ) : (

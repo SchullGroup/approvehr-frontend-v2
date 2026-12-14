@@ -122,11 +122,6 @@ export function ChangesScreen() {
       <Card>
         <CardHeader
           title="Waiting on a decision"
-          description={
-            waiting.length === 0
-              ? undefined
-              : `${waiting.length} proposed and not yet decided.`
-          }
           action={
             <Can permission="EDIT_RECORDS">
               <Button
