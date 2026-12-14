@@ -140,6 +140,34 @@ describe("onboarding, from the open checklists", () => {
     );
   });
 
+  it("shows no progress, and never NaN, for a checklist with no steps", async () => {
+    list.mockResolvedValue({
+      data: [
+        row({
+          progress: {
+            total: 0,
+            done: 0,
+            mandatory: 0,
+            mandatoryDone: 0,
+            percent: 0,
+          },
+          tasks: [],
+        }),
+      ],
+      meta: { total: 1 },
+    });
+    const { container } = view();
+    expect(await screen.findByText("Tobi Adeyemi")).toBeInTheDocument();
+    /* 0 of 0 is nothing to measure: no "0 of 0 done", no bar, no percentage. */
+    expect(screen.queryByText(/0 of 0 done/)).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(container.textContent).not.toMatch(/NaN/);
+    /* The way to close it is still there. */
+    expect(
+      screen.getByRole("button", { name: "Finish onboarding" }),
+    ).toBeInTheDocument();
+  });
+
   it("says nobody is onboarding when no checklist is open", async () => {
     list.mockResolvedValue({ data: [], meta: { total: 0 } });
     view();

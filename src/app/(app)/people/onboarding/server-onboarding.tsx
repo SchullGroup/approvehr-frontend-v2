@@ -155,13 +155,18 @@ function ChecklistCard({
           .join(" · ")}
       />
       <CardBody className="flex flex-col gap-4">
-        <ProgressMeter
-          value={progress.done}
-          max={progress.total}
-          label={`${progress.done} of ${progress.total} done`}
-          size="sm"
-          tone={progress.done === progress.total ? "success" : "accent"}
-        />
+        {/* A checklist with no steps has no progress to show: "0 of 0 done"
+            and a full bar say nothing. The card is then just who it is for
+            and the way to close it. */}
+        {progress.total > 0 && (
+          <ProgressMeter
+            value={progress.done}
+            max={progress.total}
+            label={`${progress.done} of ${progress.total} done`}
+            size="sm"
+            tone={progress.done === progress.total ? "success" : "accent"}
+          />
+        )}
         <ul className="flex flex-col gap-2">
           {[...row.tasks]
             .sort((a, b) => a.order - b.order)
