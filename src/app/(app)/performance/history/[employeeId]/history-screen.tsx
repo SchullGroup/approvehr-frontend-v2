@@ -10,11 +10,8 @@ import {
   stagesReached,
 } from "@/components/performance/stage-progress";
 import { ScoreParts, scorePartsOf } from "@/components/performance/score-parts";
-import {
-  dayLabel,
-  scoreWords,
-  type ApiHistoryPoint,
-} from "@/lib/api/performance";
+import { scoreWords, type ApiHistoryPoint } from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useScoreHistory } from "@/lib/store/performance";
 
@@ -139,7 +136,7 @@ export function ScoreHistoryScreen({ employeeId }: { employeeId: string }) {
 function stageLine(point: ApiHistoryPoint): string {
   const reached = stagesReached(point.stage);
   return [
-    point.dueDate ? `Due ${dayLabel(point.dueDate)}` : null,
+    point.dueDate ? `Due ${dueLabel(point)}` : null,
     reached > 0 ? STAGE_WORDS[reached - 1] : null,
   ]
     .filter(Boolean)

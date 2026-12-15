@@ -6,7 +6,8 @@ import { Archive, CalendarClock, CalendarRange } from "lucide-react";
 import { StageProgress } from "@/components/performance/stage-progress";
 import { EmptyState, LoadState, Tabs } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { dayLabel, type ApiCycle } from "@/lib/api/performance";
+import type { ApiCycle } from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
 import { ARCHIVED_EMPTY } from "@/lib/performance/period-end";
 import { useCan } from "@/lib/permissions";
 import { countsFromReport } from "@/lib/performance/stage-fill";
@@ -190,7 +191,7 @@ export function PeriodCard({
         {period.dueDate && (
           <p className="flex items-center gap-1.5 text-meta text-muted">
             <CalendarClock aria-hidden="true" className="size-3.5" />
-            Due {dayLabel(period.dueDate)}
+            Due {dueLabel(period)}
           </p>
         )}
       </div>
