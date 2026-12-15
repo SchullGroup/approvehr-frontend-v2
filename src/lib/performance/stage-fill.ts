@@ -1,4 +1,10 @@
-import type { ApiCycleReport, ApiProgressCount } from "@/lib/api/performance";
+import type {
+  ApiCycleReport,
+  ApiProgressCount,
+  ApiProgressStep,
+  ReviewCycleStage,
+} from "@/lib/api/performance";
+import { answeredIn } from "@/lib/performance/progress-words";
 
 /**
  * How full each of a period's four stages is, from the work that has actually
@@ -75,4 +81,40 @@ export function stageFills(
 /** The share of the whole way through, 0 to 1: each stage is a quarter. */
 export function overallShare(counts: StageCounts): number {
   return stageFills(counts).reduce((sum, fill) => sum + fill, 0) / 4;
+}
+
+/**
+ * One person's own bar while the period is in its self stage.
+ *
+ * The period's stage is HR's decision and does not change when somebody sends their form, so a bar drawn
+ * from it alone stood still: an employee who had answered everything and pressed Send saw the same quarter
+ * they saw before they began. For the reader's **own** appraisal the bar follows their own work. Self fills
+ * as questions are answered and is full once the form is sent, and the current stage becomes Manager, which
+ * is where their appraisal now is. The three stages after it are not theirs to measure (their manager's
+ * form is not shown to them until it is final), so they stay empty, never full.
+ *
+ * `mine` is null for somebody with no form in the period, and then there is no bar of their own to draw.
+ */
+export type OwnProgress = {
+  submitted: boolean;
+  steps: readonly ApiProgressStep[];
+};
+
+export function ownCounts(mine: OwnProgress): StageCounts {
+  const { answered, total } = answeredIn(mine.steps);
+  const nothing: ApiProgressCount = { done: 0, of: 0 };
+  return {
+    self: mine.submitted ? { done: 1, of: 1 } : { done: answered, of: total },
+    manager: nothing,
+    finalised: nothing,
+    acknowledged: nothing,
+  };
+}
+
+/** The stage a person's own appraisal is at: Manager once their self form is sent. */
+export function ownStage(
+  stage: ReviewCycleStage,
+  mine: Pick<OwnProgress, "submitted">,
+): ReviewCycleStage {
+  return stage === "SELF" && mine.submitted ? "MANAGER" : stage;
 }

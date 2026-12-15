@@ -18,6 +18,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from "@/components/ui";
+import { DueTimeField } from "@/components/performance/due-time-field";
 import { BigChoice, WizardShell } from "@/components/performance/wizard-shell";
 import {
   PRESETS,
@@ -26,9 +27,12 @@ import {
   presetName,
   type PresetId,
 } from "@/lib/performance/period-presets";
+import { DEFAULT_DUE_TIME, isDueTime } from "@/lib/performance/due-time";
 import { actionMessage } from "@/lib/use-action";
 import { useCan } from "@/lib/permissions";
+import { groupOf } from "@/lib/performance/period-group";
 import { useDepartments } from "@/lib/store/departments";
+import { StartGroupChoices } from "./start-group";
 import { useFeatures } from "@/lib/store/features";
 import { useAssistantAvailable } from "@/lib/store/ai";
 import { useAppraisals, useCycleMutations } from "@/lib/store/performance";
@@ -101,6 +105,10 @@ export function StartPeriodDialog({
     (one) => typeof one.allowAnswerComments === "boolean",
   );
   const STEPS = BASE_STEPS + (asksComments ? 1 : 0);
+  /* Same rule as the comments setting: a server that sends the group on any period has it. One that sends it
+     on none, or a company with no period yet, is not asked here, because a choice a server may drop would look
+     saved and change nothing. It can still be set on the draft once the period exists. */
+  const asksWho = appraisals.cycles.some((one) => groupOf(one) !== null);
 
   const timeZone = useOrgTimezone();
   const today = () => todayIn(timeZone);
@@ -112,9 +120,18 @@ export function StartPeriodDialog({
   const [periodEnd, setPeriodEnd] = useState("");
   const [name, setName] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [dueTime, setDueTime] = useState(DEFAULT_DUE_TIME);
   const [message, setMessage] = useState("");
   const [wholeCompany, setWholeCompany] = useState(true);
   const [scope, setScope] = useState<string[]>([]);
+  /* The rest of who it is for, beside the departments. See `StartGroupChoices`. */
+  const [managersOnly, setManagersOnly] = useState(false);
+  const [jobRoleIds, setJobRoleIds] = useState<string[]>([]);
+  const [teamIds, setTeamIds] = useState<string[]>([]);
+  /* Whether "only some people" has anything chosen. After the state it reads. */
+  const narrows =
+    scope.length > 0 ||
+    (asksWho && (managersOnly || jobRoleIds.length > 0 || teamIds.length > 0));
   const [remind, setRemind] = useState(false);
   const [managersAdd, setManagersAdd] = useState(false);
   const [commenting, setCommenting] = useState(false);
@@ -137,7 +154,7 @@ export function StartPeriodDialog({
     step === 0
       ? datesOk && name.trim().length >= 3
       : step === 2
-        ? wholeCompany || scope.length > 0
+        ? wholeCompany || narrows
         : true;
 
   /* Why Continue is off, in words. It is off until the page has what it needs,
@@ -151,8 +168,10 @@ export function StartPeriodDialog({
           : name.trim().length < 3
             ? "Give the period a name of at least 3 characters to continue."
             : null
-      : step === 2 && !wholeCompany && scope.length === 0
-        ? "Choose at least one department, or switch to the whole company."
+      : step === 2 && !wholeCompany && !narrows
+        ? asksWho
+          ? "Choose who it is for, or switch to the whole company."
+          : "Choose at least one department, or switch to the whole company."
         : null;
 
   const create = async () => {
@@ -165,8 +184,21 @@ export function StartPeriodDialog({
         {
           periodStart,
           periodEnd,
+          /* Left at the end of the day, the server uses its own default and nothing is sent. */
+          ...(dueDate && isDueTime(dueTime) && dueTime !== DEFAULT_DUE_TIME
+            ? { dueTime }
+            : {}),
           ...(!wholeCompany && scope.length > 0
             ? { departmentIds: scope }
+            : {}),
+          ...(!wholeCompany && asksWho && managersOnly
+            ? { appraiseManagersOnly: true }
+            : {}),
+          ...(!wholeCompany && asksWho && jobRoleIds.length > 0
+            ? { jobRoleIds }
+            : {}),
+          ...(!wholeCompany && asksWho && teamIds.length > 0
+            ? { teamIds }
             : {}),
           ...(remind ? { remindDaysBefore: 3 } : {}),
           ...(managersAdd ? { managersCanAddQuestions: true } : {}),
@@ -339,6 +371,11 @@ export function StartPeriodDialog({
               onChange={(event) => setDueDate(event.target.value)}
             />
           </Field>
+          <DueTimeField
+            value={dueTime}
+            onChange={setDueTime}
+            disabled={!dueDate}
+          />
           <Field label="Message to staff (optional)">
             <Textarea
               rows={3}
@@ -358,6 +395,9 @@ export function StartPeriodDialog({
               onClick={() => {
                 setWholeCompany(true);
                 setScope([]);
+                setManagersOnly(false);
+                setJobRoleIds([]);
+                setTeamIds([]);
                 setStep(3);
               }}
             >
@@ -367,9 +407,12 @@ export function StartPeriodDialog({
               selected={!wholeCompany}
               onClick={() => setWholeCompany(false)}
             >
-              No, some departments
+              {asksWho ? "No, only some people" : "No, some departments"}
             </BigChoice>
           </div>
+          {!wholeCompany && asksWho && (
+            <p className="text-body-sm font-medium text-ink">Departments</p>
+          )}
           {!wholeCompany && (
             <div className="flex flex-col gap-2">
               {departments.flat.map((department) => (
@@ -387,6 +430,16 @@ export function StartPeriodDialog({
                 />
               ))}
             </div>
+          )}
+          {!wholeCompany && asksWho && (
+            <StartGroupChoices
+              managersOnly={managersOnly}
+              jobRoleIds={jobRoleIds}
+              teamIds={teamIds}
+              onManagersOnly={setManagersOnly}
+              onJobRoles={setJobRoleIds}
+              onTeams={setTeamIds}
+            />
           )}
         </>
       )}

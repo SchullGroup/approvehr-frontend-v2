@@ -44,7 +44,13 @@ import {
   weightsToText,
   type WeightText,
 } from "@/components/performance/period-weights";
-import { dayLabel, weightSetFromRows } from "@/lib/api/performance";
+import { weightSetFromRows } from "@/lib/api/performance";
+import { DueTimeField } from "@/components/performance/due-time-field";
+import {
+  DEFAULT_DUE_TIME,
+  dueLabel,
+  isDueTime,
+} from "@/lib/performance/due-time";
 import { StartPeriodDialog } from "../../start-period";
 
 /**
@@ -273,6 +279,7 @@ export function DraftPeriodWizard() {
   const [step, setStep] = useState<StepId>("describe");
   const [name, setName] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [dueTime, setDueTime] = useState(DEFAULT_DUE_TIME);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -471,7 +478,17 @@ export function DraftPeriodWizard() {
         /* Sent only when they were edited here. Untouched, the period has
            none of its own and follows the weights in Settings until it starts,
            when whatever the company holds then is fixed onto it. */
-        sentWeights === null ? {} : { weights: weightsFromText(sentWeights) },
+        {
+          ...(sentWeights === null
+            ? {}
+            : { weights: weightsFromText(sentWeights) }),
+          /* Left at the end of the day, the server uses its own default and nothing is sent. */
+          ...(dueDate !== "" &&
+          isDueTime(dueTime) &&
+          dueTime !== DEFAULT_DUE_TIME
+            ? { dueTime }
+            : {}),
+        },
       );
       cycleId = cycle.id;
 
@@ -577,6 +594,12 @@ export function DraftPeriodWizard() {
                       onChange={(event) => setDueDate(event.target.value)}
                     />
                   </Field>
+                  <DueTimeField
+                    label="Answers due at"
+                    value={dueTime}
+                    onChange={setDueTime}
+                    disabled={dueDate === ""}
+                  />
 
                   <Field
                     label="What the period is about"
@@ -870,7 +893,14 @@ export function DraftPeriodWizard() {
                 <div className="flex flex-wrap gap-2">
                   <dt className="text-muted">Answers due</dt>
                   <dd className="text-ink">
-                    {dueDate === "" ? "Not set" : dayLabel(dueDate)}
+                    {dueDate === ""
+                      ? "Not set"
+                      : (dueLabel({
+                          dueDate,
+                          dueTime: isDueTime(dueTime)
+                            ? dueTime
+                            : DEFAULT_DUE_TIME,
+                        }) ?? "Not set")}
                   </dd>
                 </div>
                 <div className="flex flex-wrap gap-2">

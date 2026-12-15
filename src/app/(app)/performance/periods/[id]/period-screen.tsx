@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Play, SlidersHorizontal, UserX } from "lucide-react";
+import {
+  ChartColumn,
+  Pencil,
+  Play,
+  SlidersHorizontal,
+  UserX,
+} from "lucide-react";
 import { PAGE_ICONS } from "@/components/portal/nav-icons";
 
 const FairnessIcon = PAGE_ICONS["/performance/fairness"]!;
@@ -11,6 +17,7 @@ import {
   AttentionMark,
   Badge,
   Button,
+  ButtonLink,
   IconButton,
   Card,
   CardBody,
@@ -73,6 +80,7 @@ import {
   notSwitchedOn,
 } from "@/lib/performance/notify-objectives";
 import type { ApiNotifyObjectives } from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
@@ -98,6 +106,7 @@ import { useAdvancedSettings } from "@/lib/store/advanced-settings";
 import { TiersLinkCard } from "@/components/performance/tiers-link-card";
 import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import { countsFromReport } from "@/lib/performance/stage-fill";
+import { resultsHrefFor } from "@/lib/performance/results-period";
 import {
   useCycleMutations,
   useCycleReport,
@@ -128,6 +137,14 @@ import {
   PeriodReminderCard,
 } from "./period-details";
 import { PeriodWeightsSection } from "./period-weights-section";
+import { GroupPicker } from "./period-group";
+import {
+  GROUP_COMBINES,
+  MANAGERS_ONLY_HELP,
+  groupOf,
+} from "@/lib/performance/period-group";
+import { useJobRoles } from "@/lib/store/job-roles";
+import { useTeams } from "@/lib/store/teams";
 import { RenamePeriodDialog } from "./rename-period";
 import {
   AdvancedSettingsDialog,
@@ -305,6 +322,7 @@ export function PeriodScreen({
      server with no archive. */
   const archiveAs = period ? archiveOffer(period) : null;
   const archived = archiveAs === "restore";
+  const resultsHref = period ? resultsHrefFor(period, archived) : null;
   const endable = canManage && running && canEndEarly(period?.stage);
 
   /* The page covers the whole company, and somebody who may not see that has
@@ -753,7 +771,7 @@ export function PeriodScreen({
               {periodWords(period.periodStart, period.periodEnd) && (
                 <span>{periodWords(period.periodStart, period.periodEnd)}</span>
               )}
-              {period.dueDate && <span>Due {dayLabel(period.dueDate)}</span>}
+              {period.dueDate && <span>Due {dueLabel(period)}</span>}
               {typeof period.archivedAt === "string" && (
                 <span>Archived {dayLabel(dayOf(period.archivedAt))}</span>
               )}
@@ -786,6 +804,22 @@ export function PeriodScreen({
                   {ADVANCED_BUTTON}
                 </Button>
               )}
+            {/* This period's results, one press from here: the company's average, each part and each
+                department. Only where the page will really open on this period, so not for a draft and
+                not for one that has been put away (see `resultsHrefFor`). The full report stays in the
+                menu. The sidebar has a link named Results too, which opens on whichever period the page
+                chooses, so this one says which period it is for, starting with the words shown. */}
+            {canSeeCompany && period && resultsHref !== null && (
+              <ButtonLink
+                href={resultsHref}
+                size="sm"
+                variant="secondary"
+                aria-label={`Results for ${period.name}`}
+              >
+                <ChartColumn aria-hidden="true" className="size-3.5" />
+                Results
+              </ButtonLink>
+            )}
             {canManage && archived && (
               <Button
                 size="sm"
@@ -1351,6 +1385,17 @@ export function PeriodSettings({
   /** This period's tiers read, or `null` while it is on its way, failed, or the server has none. */
   tiers: ReturnType<typeof useAppraiserTiers>["map"];
 }) {
+  /* The group a draft can be limited to. Only where the server sent it (`groupOf` is null for one that
+     predates the setting), and the two lists are the company's live job roles and teams. */
+  const group = groupOf(period);
+  const roles = useJobRoles();
+  const teams = useTeams();
+  const roleOptions = roles.roles
+    .filter((one) => !one.archived)
+    .map((one) => ({ id: one.id, label: one.title }));
+  const teamOptions = teams.teams
+    .filter((one) => !one.archived)
+    .map((one) => ({ id: one.id, label: one.name }));
   return (
     <div className="flex flex-col gap-6">
       <PeriodDatesCard period={period} onChanged={onChanged} />
@@ -1393,6 +1438,39 @@ export function PeriodSettings({
                 checked={period.appraiseHrManager}
                 onChanged={onChanged}
               />
+              {group !== null && (
+                <>
+                  <PeriodToggle
+                    cycleId={period.id}
+                    field="appraiseManagersOnly"
+                    label="Appraise only the people who lead others"
+                    help={MANAGERS_ONLY_HELP}
+                    checked={group.managersOnly}
+                    onChanged={onChanged}
+                  />
+                  <GroupPicker
+                    cycleId={period.id}
+                    field="jobRoleIds"
+                    title="Only these job roles"
+                    any="Any job role"
+                    options={roleOptions}
+                    selected={group.jobRoleIds}
+                    unlisted="A job role that is not listed"
+                    onChanged={onChanged}
+                  />
+                  <GroupPicker
+                    cycleId={period.id}
+                    field="teamIds"
+                    title="Only these teams"
+                    any="Any team"
+                    options={teamOptions}
+                    selected={group.teamIds}
+                    unlisted="A team that is not listed"
+                    onChanged={onChanged}
+                  />
+                  <p className="text-body-sm text-muted">{GROUP_COMBINES}</p>
+                </>
+              )}
             </CardBody>
           </Card>
 
@@ -1471,6 +1549,7 @@ function PeriodToggle({
   field:
     | "appraiseOwner"
     | "appraiseHrManager"
+    | "appraiseManagersOnly"
     | "managersCanAddQuestions"
     | "allowAnswerComments"
     | "askPotential";

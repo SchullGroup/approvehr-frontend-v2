@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/store/performance", () => ({
   useCycleReport: () => ({ report: state.report, loading: false }),
   useAppraiserMap: () => ({ map: null, loading: false }),
+  useAppraisalProgress: () => ({ progress: null }),
 }));
 
 const { PeriodStatus } = await import("@/app/(app)/performance/period-status");

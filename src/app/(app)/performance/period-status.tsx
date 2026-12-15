@@ -10,13 +10,18 @@ import {
 } from "@/components/performance/stage-progress";
 import {
   EXCEPTION_CODE_SUMMARY,
-  dayLabel,
   type ApiAppraiserException,
   type ApiCycle,
   type ApiCycleReport,
   type ReviewCycleStage,
 } from "@/lib/api/performance";
-import { useAppraiserMap, useCycleReport } from "@/lib/store/performance";
+import { dueLabel } from "@/lib/performance/due-time";
+import { ownCounts, ownStage } from "@/lib/performance/stage-fill";
+import {
+  useAppraisalProgress,
+  useAppraiserMap,
+  useCycleReport,
+} from "@/lib/store/performance";
 
 /**
  * How far along the running period is, as a rail rather than four tiles.
@@ -316,6 +321,12 @@ export function PeriodStatus({
   showDue?: boolean;
 }) {
   const { report, loading } = useCycleReport(cycle.id, canSeeCompany);
+  /* Somebody who is not shown the company's figures has a bar of their own while the period is in its self
+     stage: it follows their own form, so it moves when they answer and when they send it, and not only when
+     HR moves the period on. Asked for only then, so no other reader or stage makes the request. */
+  const own = useAppraisalProgress(
+    !canSeeCompany && cycle.stage === "SELF" ? cycle.id : null,
+  ).progress?.mine;
 
   /* Only the figures wait on the request. The rail itself is drawn from the
      cycle the caller already has, so it does not flash for anybody. */
@@ -351,13 +362,15 @@ export function PeriodStatus({
           ))}
         </div>
       ) : (
-        <StageProgress stage={cycle.stage} label={cycle.name} />
+        <StageProgress
+          stage={own ? ownStage(cycle.stage, own) : cycle.stage}
+          label={cycle.name}
+          {...(own ? { counts: ownCounts(own) } : {})}
+        />
       )}
 
       {showDue && cycle.dueDate && (
-        <p className="text-meta text-muted">
-          Answers due {dayLabel(cycle.dueDate)}
-        </p>
+        <p className="text-meta text-muted">Answers due {dueLabel(cycle)}</p>
       )}
     </div>
   );
