@@ -42,6 +42,7 @@ const consent = vi.fn();
 const acceptOffer = vi.fn();
 const withdraw = vi.fn();
 const askToRepayEarly = vi.fn();
+const clearanceLetter = vi.fn();
 vi.mock("@/lib/api/lending", async (original) => ({
   ...(await original<typeof import("@/lib/api/lending")>()),
   lendingApi: {
@@ -51,6 +52,7 @@ vi.mock("@/lib/api/lending", async (original) => ({
     acceptOffer: (...a: unknown[]) => acceptOffer(...a),
     withdraw: (...a: unknown[]) => withdraw(...a),
     askToRepayEarly: (...a: unknown[]) => askToRepayEarly(...a),
+    clearanceLetter: (...a: unknown[]) => clearanceLetter(...a),
   },
 }));
 
@@ -238,6 +240,79 @@ describe("Borrow stages", () => {
     expect(
       screen.getByRole("button", { name: "Apply again" }),
     ).toBeInTheDocument();
+  });
+
+  it("settled: the clearance letter opens with the API's own words", async () => {
+    clearanceLetter.mockResolvedValue({
+      loanId: "loan-1",
+      reference: "LN-1",
+      title: "Loan clearance letter",
+      company: "Acme Ltd",
+      lender: "Acme Credit",
+      borrower: "Ada Test",
+      principalKobo: 10_000_000,
+      paidKobo: 10_900_000,
+      issuedAt: "2026-12-15T00:00:00Z",
+      paragraphs: [
+        "Acme Ltd confirms, from its payroll records, that Ada Test has repaid the loan.",
+        "This letter records what payroll took.",
+      ],
+    });
+    await show(
+      my({
+        loans: [loan({ status: "SETTLED", closedAt: "2026-12-01T00:00:00Z" })],
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Clearance letter" }),
+    );
+    expect(clearanceLetter).toHaveBeenCalledWith(expect.any(String));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Loan clearance letter",
+    });
+    expect(
+      await within(dialog).findByText(
+        "Acme Ltd confirms, from its payroll records, that Ada Test has repaid the loan.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Print" }),
+    ).toBeInTheDocument();
+  });
+
+  it("settled: a letter the API refuses says why, with nothing to print", async () => {
+    clearanceLetter.mockRejectedValue(
+      new ApiError(
+        422,
+        "UNPROCESSABLE",
+        "This loan is not repaid yet, so there is no clearance letter.",
+      ),
+    );
+    await show(
+      my({
+        loans: [loan({ status: "SETTLED", closedAt: "2026-12-01T00:00:00Z" })],
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Clearance letter" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Loan clearance letter",
+    });
+    expect(
+      await within(dialog).findByText(
+        "This loan is not repaid yet, so there is no clearance letter.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Print" })).toBeNull();
+  });
+
+  it("a loan still being repaid has no clearance letter", async () => {
+    await show(my({ loans: [loan({ status: "ACTIVE" })] }));
+    await screen.findByRole("heading", { name: "Borrow" });
+    expect(
+      screen.queryByRole("button", { name: "Clearance letter" }),
+    ).toBeNull();
   });
 
   it("closed: the decline reason verbatim", async () => {

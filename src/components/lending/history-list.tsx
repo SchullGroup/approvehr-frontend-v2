@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { Drawer, DrawerSection, EmptyState } from "@/components/ui";
+import { Button, Drawer, DrawerSection, EmptyState } from "@/components/ui";
 import { QueryRows } from "@/components/queries/list-row";
 import type { ApiApplication, ApiLoan } from "@/lib/api/lending";
 import {
@@ -11,6 +11,7 @@ import {
   nairaText,
   stateWord,
 } from "@/lib/lending/words";
+import { ClearanceLetterDialog } from "./clearance-letter-dialog";
 import { InstalmentTimeline, LoanFacts } from "./repayment-view";
 
 /**
@@ -109,6 +110,7 @@ export function HistoryList({
 function Details({ entry }: { entry: Entry }) {
   const { application, loan } = entry;
   const salary = application.salaryUsed;
+  const [letterOpen, setLetterOpen] = useState(false);
   return (
     <div className="flex flex-col gap-6">
       <DrawerSection title={application.lender}>
@@ -140,6 +142,23 @@ function Details({ entry }: { entry: Entry }) {
           <p className="mt-3 text-body-sm text-muted">
             Still to repay: {nairaText(loan.outstandingKobo)}
           </p>
+          {loan.status === "SETTLED" ? (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                onClick={() => setLetterOpen(true)}
+              >
+                Clearance letter
+              </Button>
+              <ClearanceLetterDialog
+                open={letterOpen}
+                onClose={() => setLetterOpen(false)}
+                loanId={loan.id}
+              />
+            </>
+          ) : null}
         </DrawerSection>
       ) : null}
 

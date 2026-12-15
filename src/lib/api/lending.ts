@@ -126,6 +126,20 @@ export type ApiLoanStatus =
   | "WRITTEN_OFF"
   | "CANCELLED";
 
+/** The letter for a repaid loan. The words are written by the API; the screen only lays them out. */
+export type ApiClearanceLetter = {
+  loanId: string;
+  reference: string;
+  title: string;
+  company: string;
+  lender: string;
+  borrower: string;
+  principalKobo: number;
+  paidKobo: number;
+  issuedAt: string;
+  paragraphs: string[];
+};
+
 /** Her request to repay a loan early. It asks the lender for a figure and moves no money. */
 export type ApiEarlyRepayRequest = {
   id: string;
@@ -308,6 +322,10 @@ export const lendingApi = {
       `/lending/loans/${loanId}/early-repay-request`,
       { method: "POST", body: note ? { note } : {} },
     ),
+
+  /** The clearance letter for a loan that has been repaid. Refused for one that has not. */
+  clearanceLetter: (loanId: string) =>
+    request<ApiClearanceLetter>(`/lending/loans/${loanId}/clearance-letter`),
 
   lenders: () => request<ApiLendersOpen>("/lending/lenders"),
 

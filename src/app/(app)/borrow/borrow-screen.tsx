@@ -12,6 +12,7 @@ import {
 import type { StepAction } from "@/components/ui/next-step";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApplyDialog } from "@/components/lending/apply-dialog";
+import { ClearanceLetterDialog } from "@/components/lending/clearance-letter-dialog";
 import { EarlyRepayDialog } from "@/components/lending/early-repay-dialog";
 import { HistoryList } from "@/components/lending/history-list";
 import { AcceptOfferDialog, OfferCard } from "@/components/lending/offer-card";
@@ -118,6 +119,7 @@ function Body({
   const [acceptOpen, setAcceptOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [earlyOpen, setEarlyOpen] = useState(false);
+  const [letterOpen, setLetterOpen] = useState(false);
   const [agreedText, setAgreedText] = useState<string | null>(null);
 
   const lenders = applyableLenders(data);
@@ -143,6 +145,7 @@ function Body({
     apply: () => startApply(),
     accept: () => setAcceptOpen(true),
     withdraw: () => setWithdrawOpen(true),
+    letter: () => setLetterOpen(true),
     refresh: reload,
     maxKobo: Math.max(
       0,
@@ -230,6 +233,14 @@ function Body({
         />
       ) : null}
 
+      {stage.kind === "settled" ? (
+        <ClearanceLetterDialog
+          open={letterOpen}
+          onClose={() => setLetterOpen(false)}
+          loanId={stage.loan.id}
+        />
+      ) : null}
+
       {stage.kind === "offer" ? (
         <AcceptOfferDialog
           open={acceptOpen}
@@ -251,6 +262,7 @@ type StepHandlers = {
   apply: () => void;
   accept: () => void;
   withdraw: () => void;
+  letter: () => void;
   refresh: () => void;
   maxKobo: number;
 };
@@ -309,6 +321,7 @@ function nextStep(
         title: stage.loan.closedAt
           ? `Repaid ${dateText(stage.loan.closedAt)}`
           : "Repaid",
+        also: { label: "Clearance letter", onClick: on.letter },
         ...(stage.canApply
           ? { action: { label: "Apply again", onClick: on.apply } }
           : {}),
