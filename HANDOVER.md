@@ -16425,3 +16425,83 @@ first. This is the web half, branch `fix/throttled-wait-20261208`.
 render test, not walked), Safari or any real device, `npm run verify-demo:build` (CI runs it after the build),
 the QA site, and any deployed backend. Until the backend half is deployed nothing changes for a person:
 no wait is readable, so no retry happens and the sentence is the one it was.
+
+---
+
+# A period's page links to its own results
+
+The owner, 10 Dec 2026: "for each performance period, can we also make its result page accessible when we click on
+it from /performance". Web only; nothing on the backend changed.
+
+## What was there
+
+`/performance/results` (7 Dec) opens on a period named by `?period=`, and its own comment says "a link from a period's
+own page opens on that period". There was no such link. The page was reached from the sidebar, which opens on whichever
+period the page chooses, and a period's page had only **Report** (the full report) behind **More for this period**.
+Clicking a period on `/performance` therefore gave no way to its results short of the sidebar and the picker.
+
+## What changed
+
+- **A Results button in the header of a period's page**, beside **Advanced settings**, going to
+  `/performance/results?period=<id>`. It is for anybody who can see the company's figures (`EDIT_RECORDS`, the page's own
+  permission) and not only for people who can change settings.
+- **`resultsHrefFor` (in `lib/performance/results-period.ts`)** decides whether there is a link. It sits beside
+  `resultsPeriods`, which says which periods the page offers, and both read one predicate, so they cannot drift.
+- **`docs/walkthroughs/performance.md`**: the period page's buttons (step 4c), and step 32e gets the way in from a period.
+
+## Decisions not to undo
+
+1. **No link where the page would open on another period.** The Results page falls back, without saying so, to its default
+   period when `?period=` names one it does not offer. It offers no draft (no scores) and no archived period (its list leaves
+   them out). A link there would show another period's figures under this period's name, so a draft and an archived period
+   have no button. An archived period keeps its report in **More for this period**.
+2. **A button, not another menu item.** The full report was already in the menu and the owner did not find it. The menu stays
+   as it was.
+3. **The button is named "Results for <period name>"**, because the sidebar has a link called Results too and two links with one
+   name going to different places cannot be told apart by a screen reader. The name starts with the word the button shows, so
+   a voice command for what is on screen still reaches it. The first browser walk matched both links and failed on it.
+4. **The period cards on `/performance` are unchanged.** A card is one link ("no counts and no button, because the whole card is
+   the way in"), and a second link inside it would be a link in a link. The way to results is one press after the card.
+
+## Found, and not changed
+
+- **The Results page's back link reads "Back to Performance"** even when you came from a period's page, so the period is
+  one browser Back away and not one link. Going back to the period needs the page to know where it was opened from.
+- **A `?period=` for a period the page does not offer still opens on another period without saying so.** It is older than this
+  and the new button never produces one, but a bookmark to a period that has since been archived does.
+
+## Verified
+
+**Tests.** Twelve new cases: five on `resultsHrefFor` (`tests/results-period.test.ts`) and eight on the page
+(`tests/period-end-and-archive.test.tsx`, which already had the stage and archive fixtures): the button on a running period and
+a published one, naming the period; none on a draft; none on an archived one; none needed from the permission to change
+settings; still there on a server with no archive; named for its period and starting with the word it shows; and the full report
+still in the menu. With every existing test that imports the two changed source files (`vitest related`), 16 files and 186 tests
+passed before the naming change, and the two changed files, 53 tests, after it.
+
+**Twelve deliberate breaks, all caught**, each one exact replacement in one source file, the file restored with `git checkout`
+and the tree checked clean after each: a draft given a link, an archived period given one, the link not naming the period, the id
+not encoded, the page never drawing it or always drawing it, the wrong label, the permission to change settings required, the
+rule not told whether the period is archived, the name removed, the name not starting with the visible word, and the name not
+saying which period.
+
+**Gates.** `npm run typecheck` and `npm run lint` exit 0 (the lint warnings are the ones already on `dev`, none in a file this
+change touches), then every `verify-*` after the format step exit 0, run with `APPROVEHR_BACKEND_DIR` at the backend's
+`staging` (`9ee5373`) so the cross-repo gates compared and did not print `skip`. **`npm run check` as one command exits 1 at
+`format:check`, on `src/app/(app)/borrow/borrow-screen.tsx`, which is unformatted on `dev` itself (it came in with #795) and is
+not in this change.** Every file this change touches is Prettier-clean, and both generated inventories are current
+(`npm run docs -- --check --only frontend-pages,frontend-components`; the components one gains the `resultsHrefFor` row).
+
+**In a browser**, against the backend's `staging` plus the archive commit on a scratch database and a production build of this
+branch, signed in for real as the administrator, the HR manager (who reads the company and cannot change settings) and an
+employee, 7 steps and all passing: from the Open tab a running period's page has the button, it goes to
+`/performance/results?period=<id>` and the page's picker is on that period; from History a published period does the same and
+the picker is on it and not on the default; a draft and an archived period have no button, and the archived one still has the
+full report in the menu; the HR manager has the button and it opens on the period; an employee is sent to `/performance` and
+never sees it; and at 375px with touch the button is 44px high, inside the screen, 15px text, no sideways scroll, and a tap
+opens the Results page on that period. The pictures are in `out/period-results-link-walk-2026-12-10/shots/` in the author's
+checkout and are not in the repository.
+
+**Not exercised:** the QA site, iOS Safari or any real device, demo mode (the page needs the API), a period with real scores
+(the scratch company's published period had nobody scored, so its Results page reads "No score yet" and every part "Nothing
+recorded"), and the whole vitest suite in one run.

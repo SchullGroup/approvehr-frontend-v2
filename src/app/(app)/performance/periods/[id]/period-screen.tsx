@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Play, SlidersHorizontal, UserX } from "lucide-react";
+import {
+  ChartColumn,
+  Pencil,
+  Play,
+  SlidersHorizontal,
+  UserX,
+} from "lucide-react";
 import { PAGE_ICONS } from "@/components/portal/nav-icons";
 
 const FairnessIcon = PAGE_ICONS["/performance/fairness"]!;
@@ -11,6 +17,7 @@ import {
   AttentionMark,
   Badge,
   Button,
+  ButtonLink,
   IconButton,
   Card,
   CardBody,
@@ -98,6 +105,7 @@ import { useAdvancedSettings } from "@/lib/store/advanced-settings";
 import { TiersLinkCard } from "@/components/performance/tiers-link-card";
 import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import { countsFromReport } from "@/lib/performance/stage-fill";
+import { resultsHrefFor } from "@/lib/performance/results-period";
 import {
   useCycleMutations,
   useCycleReport,
@@ -305,6 +313,7 @@ export function PeriodScreen({
      server with no archive. */
   const archiveAs = period ? archiveOffer(period) : null;
   const archived = archiveAs === "restore";
+  const resultsHref = period ? resultsHrefFor(period, archived) : null;
   const endable = canManage && running && canEndEarly(period?.stage);
 
   /* The page covers the whole company, and somebody who may not see that has
@@ -786,6 +795,22 @@ export function PeriodScreen({
                   {ADVANCED_BUTTON}
                 </Button>
               )}
+            {/* This period's results, one press from here: the company's average, each part and each
+                department. Only where the page will really open on this period, so not for a draft and
+                not for one that has been put away (see `resultsHrefFor`). The full report stays in the
+                menu. The sidebar has a link named Results too, which opens on whichever period the page
+                chooses, so this one says which period it is for, starting with the words shown. */}
+            {canSeeCompany && period && resultsHref !== null && (
+              <ButtonLink
+                href={resultsHref}
+                size="sm"
+                variant="secondary"
+                aria-label={`Results for ${period.name}`}
+              >
+                <ChartColumn aria-hidden="true" className="size-3.5" />
+                Results
+              </ButtonLink>
+            )}
             {canManage && archived && (
               <Button
                 size="sm"
