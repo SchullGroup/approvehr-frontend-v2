@@ -730,6 +730,20 @@ export type ApiCycle = {
    * who owns it may still want its HR manager appraised.
    */
   appraiseHrManager: boolean;
+  /**
+   * Whether only the people who lead others are appraised: somebody reports to them, they lead a team or
+   * they head a department. A narrowing beside the departments; a person has to satisfy every one that is
+   * set. Fixed once the period starts.
+   *
+   * **Optional on this side, and absent means the server did not say.** A server that predates it sends
+   * none of the three, and nothing is drawn or claimed for it: absent is never "everybody", because a
+   * control for a setting the server would drop looks saved and moves nobody.
+   */
+  appraiseManagersOnly?: boolean;
+  /** The job roles the period covers. Empty means any job role. Ids; the screen names them from the catalogue. */
+  jobRoleIds?: string[];
+  /** The teams the period covers: a member of at least one. Empty means any team. */
+  teamIds?: string[];
   createdAt: string;
 };
 
@@ -3863,6 +3877,10 @@ export const performanceApi = {
      */
     appraiseOwner?: boolean;
     appraiseHrManager?: boolean;
+    /** Which group the period appraises, beside its departments. Each is sent only when it narrows. */
+    appraiseManagersOnly?: boolean;
+    jobRoleIds?: string[];
+    teamIds?: string[];
     /** The whole set, in basis points. Omitted means the weights in Settings. */
     weights?: WeightSet;
   }) => request<ApiCycle>("/performance/cycles", { method: "POST", body }),
@@ -3920,6 +3938,13 @@ export const performanceApi = {
        */
       appraiseOwner?: boolean;
       appraiseHrManager?: boolean;
+      /**
+       * Which group the period appraises. **Fixed once the period starts**: the API refuses a change then,
+       * because forms were written for the people it covered. A list is sent whole, so an empty one clears it.
+       */
+      appraiseManagersOnly?: boolean;
+      jobRoleIds?: string[];
+      teamIds?: string[];
     },
   ) =>
     request<ApiCycle>(`/performance/cycles/${id}`, { method: "PATCH", body }),

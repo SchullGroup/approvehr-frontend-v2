@@ -3032,6 +3032,10 @@ export function useCycleMutations() {
            */
           appraiseOwner?: boolean;
           appraiseHrManager?: boolean;
+          /** The group the period appraises, sent only where it narrows. See `ApiCycle.appraiseManagersOnly`. */
+          appraiseManagersOnly?: boolean;
+          jobRoleIds?: string[];
+          teamIds?: string[];
           periodStart?: string;
           periodEnd?: string;
           instructions?: string;
@@ -3063,6 +3067,13 @@ export function useCycleMutations() {
             : {}),
           ...(options?.appraiseOwner ? { appraiseOwner: true } : {}),
           ...(options?.appraiseHrManager ? { appraiseHrManager: true } : {}),
+          ...(options?.appraiseManagersOnly
+            ? { appraiseManagersOnly: true }
+            : {}),
+          ...(options?.jobRoleIds?.length
+            ? { jobRoleIds: options.jobRoleIds }
+            : {}),
+          ...(options?.teamIds?.length ? { teamIds: options.teamIds } : {}),
           /* Both or neither, decided here rather than sent half-formed for the
              API to refuse. A dialog that lets somebody fill in one date and
              then reports a server error has asked a question it could have
@@ -3232,6 +3243,10 @@ export function useCycleMutations() {
           /** Sent independently: one can change without restating the other. */
           appraiseOwner?: boolean;
           appraiseHrManager?: boolean;
+          /** Which group the period appraises. A list is sent whole; an empty one clears it. */
+          appraiseManagersOnly?: boolean;
+          jobRoleIds?: string[];
+          teamIds?: string[];
           /** Nullable, unlike on create: clearing a period is a real edit. */
           periodStart?: string | null;
           periodEnd?: string | null;
