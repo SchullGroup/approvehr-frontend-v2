@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Card,
@@ -72,38 +72,40 @@ export function ReplyCard({
 
   if (sent && reply) {
     return (
-      <Card>
-        <CardHeader
-          title={isSubject ? "Your reply" : "Their reply"}
-          description={
-            reply.source === "FROM_PAPER"
-              ? `Entered from paper${reply.enteredByName ? ` by ${reply.enteredByName}` : ""}${reply.receivedOn ? `, signed copy received on ${dayLabel(reply.receivedOn)}` : ""}.`
-              : reply.sentAt
-                ? `Sent in ApproveHR on ${formatDateTime(reply.sentAt, timeZone)}.`
-                : "Sent in ApproveHR."
-          }
-        />
-        <CardBody className="flex flex-col gap-4">
-          <Typed>{reply.body}</Typed>
-          {replyFiles.length > 0 && (
-            <QueryFiles
-              queryId={detail.id}
-              role="REPLY"
-              files={replyFiles}
-              canAdd={false}
-              canRemove={false}
-              onChanged={refresh}
-            />
-          )}
-          {/* The API's own sentence for how it stands against the reply-by time. */}
-          {detail.replyStateLabel && (
-            <p className="text-meta text-muted">{detail.replyStateLabel}</p>
-          )}
-          <p className="text-meta text-muted">
-            A sent reply is kept as it was written. It cannot be changed.
-          </p>
-        </CardBody>
-      </Card>
+      <ReplyAnchor>
+        <Card>
+          <CardHeader
+            title={isSubject ? "Your reply" : "Their reply"}
+            description={
+              reply.source === "FROM_PAPER"
+                ? `Entered from paper${reply.enteredByName ? ` by ${reply.enteredByName}` : ""}${reply.receivedOn ? `, signed copy received on ${dayLabel(reply.receivedOn)}` : ""}.`
+                : reply.sentAt
+                  ? `Sent in ApproveHR on ${formatDateTime(reply.sentAt, timeZone)}.`
+                  : "Sent in ApproveHR."
+            }
+          />
+          <CardBody className="flex flex-col gap-4">
+            <Typed>{reply.body}</Typed>
+            {replyFiles.length > 0 && (
+              <QueryFiles
+                queryId={detail.id}
+                role="REPLY"
+                files={replyFiles}
+                canAdd={false}
+                canRemove={false}
+                onChanged={refresh}
+              />
+            )}
+            {/* The API's own sentence for how it stands against the reply-by time. */}
+            {detail.replyStateLabel && (
+              <p className="text-meta text-muted">{detail.replyStateLabel}</p>
+            )}
+            <p className="text-meta text-muted">
+              A sent reply is kept as it was written. It cannot be changed.
+            </p>
+          </CardBody>
+        </Card>
+      </ReplyAnchor>
     );
   }
 
@@ -132,6 +134,27 @@ export function ReplyCard({
         <p className="text-body-sm text-muted">No reply has been sent yet.</p>
       </CardBody>
     </Card>
+  );
+}
+
+/**
+ * Where the register's "Read the reply" lands.
+ *
+ * The page reads the query before it draws anything, so a plain `#reply` in the address has nothing
+ * to scroll to when the browser looks for it. The scroll happens here, once, when the sent reply is
+ * actually on the page, and only if the address asked for it.
+ */
+function ReplyAnchor({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#reply") {
+      ref.current?.scrollIntoView({ block: "start" });
+    }
+  }, []);
+  return (
+    <div id="reply" ref={ref} className="scroll-mt-20">
+      {children}
+    </div>
   );
 }
 

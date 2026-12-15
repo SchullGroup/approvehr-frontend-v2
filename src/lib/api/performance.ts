@@ -637,6 +637,12 @@ export type ApiCycle = {
   archivedAt?: string | null;
   dueDate: string | null;
   /**
+   * The time of day on `dueDate`, "HH:mm" in the company's timezone. Present whenever there is a due date
+   * (a period that chose none is due at 23:59) and `null` without one. **Optional, and absent means the
+   * server did not say**: a server that predates it sends none, and the date is then the day alone.
+   */
+  dueTime?: string | null;
+  /**
    * What the period covers. Both dates or neither — the API refuses half of a
    * range, in the payload *and* in the resulting row.
    *
@@ -724,6 +730,20 @@ export type ApiCycle = {
    * who owns it may still want its HR manager appraised.
    */
   appraiseHrManager: boolean;
+  /**
+   * Whether only the people who lead others are appraised: somebody reports to them, they lead a team or
+   * they head a department. A narrowing beside the departments; a person has to satisfy every one that is
+   * set. Fixed once the period starts.
+   *
+   * **Optional on this side, and absent means the server did not say.** A server that predates it sends
+   * none of the three, and nothing is drawn or claimed for it: absent is never "everybody", because a
+   * control for a setting the server would drop looks saved and moves nobody.
+   */
+  appraiseManagersOnly?: boolean;
+  /** The job roles the period covers. Empty means any job role. Ids; the screen names them from the catalogue. */
+  jobRoleIds?: string[];
+  /** The teams the period covers: a member of at least one. Empty means any team. */
+  teamIds?: string[];
   createdAt: string;
 };
 
@@ -1127,6 +1147,8 @@ export type ApiReview = {
   cycleName: string;
   cycleStage: ReviewCycleStage;
   dueDate: string | null;
+  /** The time of day on `dueDate`, in the company's timezone. Absent from a server that predates it. */
+  dueTime?: string | null;
   /**
    * The period this form is about, on a list row as well as a form.
    *
@@ -2836,6 +2858,8 @@ export type ApiHistoryPoint = {
   cycleName: string;
   stage: ReviewCycleStage;
   dueDate: string | null;
+  /** The time of day on `dueDate`, in the company's timezone. Absent from a server that predates it. */
+  dueTime?: string | null;
   weightsFrom: WeightsFrom;
   scoreBp: number | null;
   scorePercent: number | null;
@@ -3813,6 +3837,8 @@ export const performanceApi = {
   createCycle: (body: {
     name: string;
     dueDate?: string;
+    /** "HH:mm", sent only with a due date. Left out, the server uses 23:59. */
+    dueTime?: string;
     /**
      * What the period covers. **Both or neither**, and not backwards — the API
      * refuses half a range rather than storing an end with no start.
@@ -3851,6 +3877,10 @@ export const performanceApi = {
      */
     appraiseOwner?: boolean;
     appraiseHrManager?: boolean;
+    /** Which group the period appraises, beside its departments. Each is sent only when it narrows. */
+    appraiseManagersOnly?: boolean;
+    jobRoleIds?: string[];
+    teamIds?: string[];
     /** The whole set, in basis points. Omitted means the weights in Settings. */
     weights?: WeightSet;
   }) => request<ApiCycle>("/performance/cycles", { method: "POST", body }),
@@ -3892,6 +3922,8 @@ export const performanceApi = {
       guideUrl?: string | null;
       /** When answers are due, `YYYY-MM-DD`, or `null` to clear it. */
       dueDate?: string | null;
+      /** The time of day, "HH:mm"; `null` puts it back to 23:59. Clearing the date clears it too. */
+      dueTime?: string | null;
       /**
        * Meaningful on a draft, and near enough inert afterwards — which is why
        * the API does not guard either to `DRAFT`.
@@ -3906,6 +3938,13 @@ export const performanceApi = {
        */
       appraiseOwner?: boolean;
       appraiseHrManager?: boolean;
+      /**
+       * Which group the period appraises. **Fixed once the period starts**: the API refuses a change then,
+       * because forms were written for the people it covered. A list is sent whole, so an empty one clears it.
+       */
+      appraiseManagersOnly?: boolean;
+      jobRoleIds?: string[];
+      teamIds?: string[];
     },
   ) =>
     request<ApiCycle>(`/performance/cycles/${id}`, { method: "PATCH", body }),
