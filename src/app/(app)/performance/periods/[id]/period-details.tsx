@@ -22,8 +22,11 @@ import {
   reminderWords,
   STAFF_MESSAGE_WHERE,
 } from "@/lib/performance/period-details";
+import { groupOf, groupSentence } from "@/lib/performance/period-group";
 import { useDepartments } from "@/lib/store/departments";
+import { useJobRoles } from "@/lib/store/job-roles";
 import { useCycleMutations } from "@/lib/store/performance";
+import { useTeams } from "@/lib/store/teams";
 
 /**
  * What a period says about itself after the wizard: when it covers and when
@@ -82,6 +85,8 @@ export function PeriodDatesCard({
   onChanged: () => void;
 }) {
   const { flat } = useDepartments();
+  const roles = useJobRoles();
+  const teams = useTeams({ includeArchived: true });
   const { save, saving, error, setError } = useSaver(onChanged);
   /* What was typed over what the server holds, so a re-read of the period never
      wipes an edit and nothing has to be seeded. */
@@ -116,6 +121,17 @@ export function PeriodDatesCard({
             (id) => flat.find((one) => one.id === id)?.name ?? "A department",
           )
           .join(", ");
+
+  /* The group the period appraises, beside its departments. Nothing for one that narrows nothing (the
+     row above already says "The whole company") and nothing for a server that does not send it. */
+  const group = groupOf(period);
+  const appraises =
+    group === null
+      ? null
+      : groupSentence(group, {
+          jobRole: (id) => roles.roles.find((one) => one.id === id)?.title,
+          team: (id) => teams.teams.find((one) => one.id === id)?.name,
+        });
 
   const edit = (patch: typeof typed) => {
     setTyped({ ...typed, ...patch });
@@ -215,6 +231,7 @@ export function PeriodDatesCard({
         )}
         <dl className="text-body-sm">
           <Row label="Covers people in" text={covers} />
+          {appraises !== null && <Row label="Appraises" text={appraises} />}
         </dl>
       </CardBody>
     </Card>

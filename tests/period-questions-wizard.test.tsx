@@ -191,7 +191,9 @@ describe("the rules, as data", () => {
     expect(whoOf(audienceOf("MANAGER"))).toBe("MANAGER");
     /* A pick question is an answer type of its own in this step now (its choices can have scores). */
     expect(answerOf("CHOICE")).toBe("CHOICE");
-    expect(answerOf("FILE")).toBe("TEXT");
+    /* A file question is an answer type of its own too: it used to read as "Written answer". */
+    expect(answerOf("FILE")).toBe("FILE");
+    expect(answerOf("TEXT")).toBe("TEXT");
   });
 });
 
@@ -630,5 +632,63 @@ describe("the question form's order", () => {
     expect(follows(section, question)).toBe(true);
     expect(question).toHaveFocus();
     expect(screen.queryByLabelText("Answer type")).toBeNull();
+  });
+});
+
+describe("a question answered with a file", () => {
+  it("is an answer type, said as the answer page says it, and last in the list", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    const options = within(screen.getByLabelText("Answer type"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(options.at(-1)).toBe("A file, a report, a screenshot");
+  });
+
+  it("says what a file answer is on the page, only once it is chosen", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    expect(screen.queryByText(/They attach one file/)).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Answer type"), "FILE");
+    expect(
+      screen.getByText(
+        /They attach one file: a PDF, an image or an Office document, up to 10 MB\. A file is read by people and never counts towards the score\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("sends the kind, who is asked, and never a score", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await continueTo(user);
+    await openForm(user);
+    await user.selectOptions(screen.getByLabelText("Answer type"), "FILE");
+    await write(user, "Attach your best piece of work.");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    const body = state.addQuestion.mock.calls.at(-1)?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(body).toMatchObject({
+      prompt: "Attach your best piece of work.",
+      kind: "FILE",
+    });
+    /* Never asked of colleagues, and never counting: the API refuses either for a file. */
+    expect(body["askedOf"]).not.toContain("PEER");
+    expect(body["countsTowardsScore"]).not.toBe(true);
+  });
+
+  it("shows a file question that is already on the period as a file, not as written words", () => {
+    state.questions = [
+      q({ id: "Attach your report", kind: "FILE", askedOf: ["SELF"] }),
+    ];
+    render(<QuestionsWizard cycleId="c1" />);
+    expect(screen.getByText("Attach your report")).toBeInTheDocument();
+    expect(
+      screen.getByText(/A file, a report, a screenshot/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Written answer/)).toBeNull();
   });
 });

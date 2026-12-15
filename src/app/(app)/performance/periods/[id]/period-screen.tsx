@@ -136,6 +136,14 @@ import {
   PeriodReminderCard,
 } from "./period-details";
 import { PeriodWeightsSection } from "./period-weights-section";
+import { GroupPicker } from "./period-group";
+import {
+  GROUP_COMBINES,
+  MANAGERS_ONLY_HELP,
+  groupOf,
+} from "@/lib/performance/period-group";
+import { useJobRoles } from "@/lib/store/job-roles";
+import { useTeams } from "@/lib/store/teams";
 import { RenamePeriodDialog } from "./rename-period";
 import {
   AdvancedSettingsDialog,
@@ -1376,6 +1384,17 @@ export function PeriodSettings({
   /** This period's tiers read, or `null` while it is on its way, failed, or the server has none. */
   tiers: ReturnType<typeof useAppraiserTiers>["map"];
 }) {
+  /* The group a draft can be limited to. Only where the server sent it (`groupOf` is null for one that
+     predates the setting), and the two lists are the company's live job roles and teams. */
+  const group = groupOf(period);
+  const roles = useJobRoles();
+  const teams = useTeams();
+  const roleOptions = roles.roles
+    .filter((one) => !one.archived)
+    .map((one) => ({ id: one.id, label: one.title }));
+  const teamOptions = teams.teams
+    .filter((one) => !one.archived)
+    .map((one) => ({ id: one.id, label: one.name }));
   return (
     <div className="flex flex-col gap-6">
       <PeriodDatesCard period={period} onChanged={onChanged} />
@@ -1418,6 +1437,39 @@ export function PeriodSettings({
                 checked={period.appraiseHrManager}
                 onChanged={onChanged}
               />
+              {group !== null && (
+                <>
+                  <PeriodToggle
+                    cycleId={period.id}
+                    field="appraiseManagersOnly"
+                    label="Appraise only the people who lead others"
+                    help={MANAGERS_ONLY_HELP}
+                    checked={group.managersOnly}
+                    onChanged={onChanged}
+                  />
+                  <GroupPicker
+                    cycleId={period.id}
+                    field="jobRoleIds"
+                    title="Only these job roles"
+                    any="Any job role"
+                    options={roleOptions}
+                    selected={group.jobRoleIds}
+                    unlisted="A job role that is not listed"
+                    onChanged={onChanged}
+                  />
+                  <GroupPicker
+                    cycleId={period.id}
+                    field="teamIds"
+                    title="Only these teams"
+                    any="Any team"
+                    options={teamOptions}
+                    selected={group.teamIds}
+                    unlisted="A team that is not listed"
+                    onChanged={onChanged}
+                  />
+                  <p className="text-body-sm text-muted">{GROUP_COMBINES}</p>
+                </>
+              )}
             </CardBody>
           </Card>
 
@@ -1496,6 +1548,7 @@ function PeriodToggle({
   field:
     | "appraiseOwner"
     | "appraiseHrManager"
+    | "appraiseManagersOnly"
     | "managersCanAddQuestions"
     | "allowAnswerComments"
     | "askPotential";
