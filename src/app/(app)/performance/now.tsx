@@ -28,7 +28,6 @@ import {
   LoadState,
 } from "@/components/ui";
 import {
-  dayLabel,
   dayOf,
   ratingToRead,
   ratingWordsFrom,
@@ -60,6 +59,7 @@ import {
 import { AppraisersDialog } from "./appraiser-map";
 import { ManagerQuestionButton } from "./manager-question";
 import { YourAppraisal } from "@/components/performance/your-appraisal";
+import { dueLabel } from "@/lib/performance/due-time";
 import { stageWords } from "@/lib/performance/stage-words";
 import { PeriodStatus } from "./period-status";
 import { StartPeriodButton } from "./start-period";
@@ -549,7 +549,7 @@ export function WhatNeedsYouTab({
                           aria-hidden="true"
                           className="size-3.5 shrink-0"
                         />
-                        <span>Answers due {dayLabel(openPeriod.dueDate)}</span>
+                        <span>Answers due {dueLabel(openPeriod)}</span>
                       </p>
                     )}
                   </div>
@@ -1255,7 +1255,7 @@ export function ReviewRow(
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-meta text-muted">
           <span>{review.cycleName}</span>
-          {review.dueDate && <span>Due {dayLabel(review.dueDate)}</span>}
+          {review.dueDate && <span>Due {dueLabel(review)}</span>}
           {mark !== null && <span>{mark}</span>}
           <Badge tone={review.submitted ? "neutral" : "warning"} size="sm" dot>
             {review.submitted ? "Sent" : "Not sent"}

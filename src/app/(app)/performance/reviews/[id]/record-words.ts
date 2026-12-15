@@ -1,4 +1,5 @@
-import { dayLabel, dayOf, type ApiReviewDetail } from "@/lib/api/performance";
+import { dayOf, type ApiReviewDetail } from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
 import {
   MANAGER_REVIEW_LABEL,
   SELF_REVIEW_LABEL,
@@ -57,6 +58,7 @@ export function recordLine(
     | "submitted"
     | "submittedAt"
     | "dueDate"
+    | "dueTime"
     | "finalisedAt"
     | "acknowledged"
     | "acknowledgedAt"
@@ -81,7 +83,7 @@ export function recordLine(
     review.submittedAt
       ? `sent ${dayOf(review.submittedAt)}`
       : !review.submitted && review.dueDate
-        ? `due ${dayLabel(review.dueDate)}`
+        ? `due ${dueLabel(review)}`
         : null,
     review.finalisedAt ? `final ${dayOf(review.finalisedAt)}` : null,
     review.disputed && review.disputedAt
