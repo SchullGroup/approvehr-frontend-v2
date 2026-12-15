@@ -214,7 +214,7 @@ const StatAttendance: WidgetComponent = ({ dashboard }) =>
       href="/people/attendance"
       label="Not accounted for today"
       value={dashboard.today.unaccountedFor.toLocaleString()}
-      hint={`${String(dashboard.today.clockedIn)} clocked in · ${String(dashboard.today.onLeave)} on leave`}
+      hint={`${String(dashboard.today.clockedIn + dashboard.today.late)} clocked in · ${String(dashboard.today.onLeave)} on leave`}
       icon={<CalendarClock aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
@@ -244,12 +244,12 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
           label: "in today",
         }}
         points={[
-          { label: "Clocked in", value: today.clockedIn },
+          { label: "On time", value: today.clockedIn },
           { label: "Late", value: today.late },
           { label: "On leave", value: today.onLeave },
           { label: "Not accounted for", value: today.unaccountedFor },
         ]}
-        caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} clocked in, ${String(today.late)} late, ${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
+        caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} on time, ${String(today.late)} late, ${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
       />
     </Panel>
   );
