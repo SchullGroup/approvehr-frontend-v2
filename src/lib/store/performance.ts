@@ -3032,10 +3032,16 @@ export function useCycleMutations() {
            */
           appraiseOwner?: boolean;
           appraiseHrManager?: boolean;
+          /** The group the period appraises, sent only where it narrows. See `ApiCycle.appraiseManagersOnly`. */
+          appraiseManagersOnly?: boolean;
+          jobRoleIds?: string[];
+          teamIds?: string[];
           periodStart?: string;
           periodEnd?: string;
           instructions?: string;
           guideUrl?: string;
+          /** The time of day on `dueDate`, "HH:mm". Sent only with a due date. */
+          dueTime?: string;
           /** The whole set, in basis points. Sent whenever it is given. */
           weights?: WeightSet;
         },
@@ -3044,6 +3050,9 @@ export function useCycleMutations() {
         return performanceApi.createCycle({
           name,
           ...(dueDate === undefined ? {} : { dueDate }),
+          ...(dueDate !== undefined && options?.dueTime
+            ? { dueTime: options.dueTime }
+            : {}),
           ...(options?.departmentIds?.length
             ? { departmentIds: options.departmentIds }
             : {}),
@@ -3058,6 +3067,13 @@ export function useCycleMutations() {
             : {}),
           ...(options?.appraiseOwner ? { appraiseOwner: true } : {}),
           ...(options?.appraiseHrManager ? { appraiseHrManager: true } : {}),
+          ...(options?.appraiseManagersOnly
+            ? { appraiseManagersOnly: true }
+            : {}),
+          ...(options?.jobRoleIds?.length
+            ? { jobRoleIds: options.jobRoleIds }
+            : {}),
+          ...(options?.teamIds?.length ? { teamIds: options.teamIds } : {}),
           /* Both or neither, decided here rather than sent half-formed for the
              API to refuse. A dialog that lets somebody fill in one date and
              then reports a server error has asked a question it could have
@@ -3227,6 +3243,10 @@ export function useCycleMutations() {
           /** Sent independently: one can change without restating the other. */
           appraiseOwner?: boolean;
           appraiseHrManager?: boolean;
+          /** Which group the period appraises. A list is sent whole; an empty one clears it. */
+          appraiseManagersOnly?: boolean;
+          jobRoleIds?: string[];
+          teamIds?: string[];
           /** Nullable, unlike on create: clearing a period is a real edit. */
           periodStart?: string | null;
           periodEnd?: string | null;
@@ -3234,6 +3254,8 @@ export function useCycleMutations() {
           guideUrl?: string | null;
           /** When answers are due, `YYYY-MM-DD`, or `null` to clear it. */
           dueDate?: string | null;
+          /** The time of day, "HH:mm"; `null` puts it back to the end of the day. */
+          dueTime?: string | null;
           /** The whole set, or `null` for the weights in Settings. */
           weights?: WeightSet | null;
         },
