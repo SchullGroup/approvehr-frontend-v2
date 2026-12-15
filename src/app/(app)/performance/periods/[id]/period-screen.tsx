@@ -80,6 +80,7 @@ import {
   notSwitchedOn,
 } from "@/lib/performance/notify-objectives";
 import type { ApiNotifyObjectives } from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
@@ -770,7 +771,7 @@ export function PeriodScreen({
               {periodWords(period.periodStart, period.periodEnd) && (
                 <span>{periodWords(period.periodStart, period.periodEnd)}</span>
               )}
-              {period.dueDate && <span>Due {dayLabel(period.dueDate)}</span>}
+              {period.dueDate && <span>Due {dueLabel(period)}</span>}
               {typeof period.archivedAt === "string" && (
                 <span>Archived {dayLabel(dayOf(period.archivedAt))}</span>
               )}

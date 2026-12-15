@@ -18,6 +18,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from "@/components/ui";
+import { DueTimeField } from "@/components/performance/due-time-field";
 import { BigChoice, WizardShell } from "@/components/performance/wizard-shell";
 import {
   PRESETS,
@@ -26,6 +27,7 @@ import {
   presetName,
   type PresetId,
 } from "@/lib/performance/period-presets";
+import { DEFAULT_DUE_TIME, isDueTime } from "@/lib/performance/due-time";
 import { actionMessage } from "@/lib/use-action";
 import { useCan } from "@/lib/permissions";
 import { groupOf } from "@/lib/performance/period-group";
@@ -118,6 +120,7 @@ export function StartPeriodDialog({
   const [periodEnd, setPeriodEnd] = useState("");
   const [name, setName] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [dueTime, setDueTime] = useState(DEFAULT_DUE_TIME);
   const [message, setMessage] = useState("");
   const [wholeCompany, setWholeCompany] = useState(true);
   const [scope, setScope] = useState<string[]>([]);
@@ -181,6 +184,10 @@ export function StartPeriodDialog({
         {
           periodStart,
           periodEnd,
+          /* Left at the end of the day, the server uses its own default and nothing is sent. */
+          ...(dueDate && isDueTime(dueTime) && dueTime !== DEFAULT_DUE_TIME
+            ? { dueTime }
+            : {}),
           ...(!wholeCompany && scope.length > 0
             ? { departmentIds: scope }
             : {}),
@@ -364,6 +371,11 @@ export function StartPeriodDialog({
               onChange={(event) => setDueDate(event.target.value)}
             />
           </Field>
+          <DueTimeField
+            value={dueTime}
+            onChange={setDueTime}
+            disabled={!dueDate}
+          />
           <Field label="Message to staff (optional)">
             <Textarea
               rows={3}

@@ -637,6 +637,12 @@ export type ApiCycle = {
   archivedAt?: string | null;
   dueDate: string | null;
   /**
+   * The time of day on `dueDate`, "HH:mm" in the company's timezone. Present whenever there is a due date
+   * (a period that chose none is due at 23:59) and `null` without one. **Optional, and absent means the
+   * server did not say**: a server that predates it sends none, and the date is then the day alone.
+   */
+  dueTime?: string | null;
+  /**
    * What the period covers. Both dates or neither — the API refuses half of a
    * range, in the payload *and* in the resulting row.
    *
@@ -1141,6 +1147,8 @@ export type ApiReview = {
   cycleName: string;
   cycleStage: ReviewCycleStage;
   dueDate: string | null;
+  /** The time of day on `dueDate`, in the company's timezone. Absent from a server that predates it. */
+  dueTime?: string | null;
   /**
    * The period this form is about, on a list row as well as a form.
    *
@@ -2850,6 +2858,8 @@ export type ApiHistoryPoint = {
   cycleName: string;
   stage: ReviewCycleStage;
   dueDate: string | null;
+  /** The time of day on `dueDate`, in the company's timezone. Absent from a server that predates it. */
+  dueTime?: string | null;
   weightsFrom: WeightsFrom;
   scoreBp: number | null;
   scorePercent: number | null;
@@ -3827,6 +3837,8 @@ export const performanceApi = {
   createCycle: (body: {
     name: string;
     dueDate?: string;
+    /** "HH:mm", sent only with a due date. Left out, the server uses 23:59. */
+    dueTime?: string;
     /**
      * What the period covers. **Both or neither**, and not backwards — the API
      * refuses half a range rather than storing an end with no start.
@@ -3910,6 +3922,8 @@ export const performanceApi = {
       guideUrl?: string | null;
       /** When answers are due, `YYYY-MM-DD`, or `null` to clear it. */
       dueDate?: string | null;
+      /** The time of day, "HH:mm"; `null` puts it back to 23:59. Clearing the date clears it too. */
+      dueTime?: string | null;
       /**
        * Meaningful on a draft, and near enough inert afterwards — which is why
        * the API does not guard either to `DRAFT`.
