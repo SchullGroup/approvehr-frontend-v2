@@ -139,6 +139,27 @@ export function ReplyCard({
   );
 }
 
+/**
+ * Where the register's "Read the reply" lands.
+ *
+ * The page reads the query before it draws anything, so a plain `#reply` in the address has nothing
+ * to scroll to when the browser looks for it. The scroll happens here, once, when the sent reply is
+ * actually on the page, and only if the address asked for it.
+ */
+function ReplyAnchor({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#reply") {
+      ref.current?.scrollIntoView({ block: "start" });
+    }
+  }, []);
+  return (
+    <div id="reply" ref={ref} className="scroll-mt-20">
+      {children}
+    </div>
+  );
+}
+
 function ReplyForm({
   detail,
   publish,

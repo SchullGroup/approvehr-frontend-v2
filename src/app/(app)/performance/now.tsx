@@ -28,7 +28,6 @@ import {
   LoadState,
 } from "@/components/ui";
 import {
-  dayLabel,
   dayOf,
   ratingToRead,
   ratingWordsFrom,
@@ -546,7 +545,7 @@ export function WhatNeedsYouTab({
                           aria-hidden="true"
                           className="size-3.5 shrink-0"
                         />
-                        <span>Answers due {dayLabel(openPeriod.dueDate)}</span>
+                        <span>Answers due {dueLabel(openPeriod)}</span>
                       </p>
                     )}
                   </div>

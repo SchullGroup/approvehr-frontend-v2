@@ -548,7 +548,7 @@ describe("link to an objective, in settings", () => {
     renderSettings();
     const field = screen.getByRole("combobox", { name: FIELD });
     expect(field).toHaveAccessibleDescription(
-      /Tasks in this project use this link unless they have one of their own\. You can leave it empty\./,
+      /Tasks in this project use this link unless they have one of their own\./,
     );
     expect(field).not.toHaveAccessibleDescription(/weekly task|grade/i);
   });

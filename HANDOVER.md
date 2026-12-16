@@ -16428,6 +16428,128 @@ no wait is readable, so no retry happens and the sentence is the one it was.
 
 ---
 
+# A period is due at a time of day, and every place that shows the date shows the time
+
+Owner, 14 December 2026: _"when the performance end date is displayed, can it also display the time along with the
+end date"_, then _"build the due time with 11:59 pm default"_. The due date was a whole day on the server (`@db.Date`), so
+this needed the backend: branch `feat/performance-due-time-20261214` in `approvehr-backend` (its note is
+`docs/backend/due-time-handover.md`). **Merge the backend first.** Against a server without it `dueTime` is absent, the
+time field is not offered and every date reads as it did.
+
+## What it does
+
+- **A time is said wherever the date is**: the Overview card ("Answers due 14 Jan 2027, 5:00 pm"), a review row, the period
+  list, a period's page, the Dates card once the period is published, a person's score history and the record line.
+  `dueLabel` (`lib/performance/due-time.ts`) is the one place the phrase is written. It is the date alone for a server that
+  sent no time, and nothing for a period with no date.
+- **The time is the company's wall clock, for everybody.** "5:00 pm" is five where the company is, wherever it is read, so
+  the fields say **(company time)**. The server owns the default (11:59 pm, the end of the day) and the one rule that reads
+  the deadline (the manager's Send, released once it has passed); the web does neither.
+- **Where it is set**: **Due time (company time)** beside the due date in the Start a period dialog, **Answers due at (company
+  time)** in the assistant's draft wizard and on the period's **Dates** card. It is off until there is a date.
+
+## Decisions not to undo
+
+1. **Absent is not 11:59 pm.** `dueTime` is optional on the wire. `undefined` is a server that predates it: no field, no time
+   in any sentence. `null` is the server saying there is no due date. A period that has a date always carries a time from a
+   server that has the field.
+2. **The end of the day is not sent.** The dialog and the wizard send a time only with a date and only when it is not 23:59, so
+   a period that never chose one stores nothing (the server's null is the default, in one place).
+3. **The Dates card sends the time alone when only it changed**, `null` for an emptied box (back to 11:59 pm), and **never with
+   a cleared date**: the server clears the time with the date, and a time sent with no date is a refusal. A date set on a period
+   that had none shows 23:59 in the box, which is what the server will use.
+4. **`DueTimeField` is the control** (`components/performance/due-time-field.tsx`): a native `type="time"` through `Input`, so
+   the iOS rules in this file apply to it.
+
+## Not done
+
+- **Making a late self-review impossible.** The server accepts a form after the due time, as it always accepted one after the
+  due date. Only the manager's Send moved with the time.
+- **A company-wide default time.** 11:59 pm is a constant on the server.
+- **The demo.** Demo periods carry no time and read as the date alone.
+- **Not tested directly**: the assistant's draft wizard, the history line and the Overview rows are one-line swaps to `dueLabel`
+  (which is tested), and the store's `createCycle` is a pass-through of what the dialog sends.
+
+## Verified
+
+Frontend: `tests/due-time.test.tsx` (19: the words, where it is shown, the Dates card, making a period) with the Dates card test
+(38 together). Fifteen deliberate breaks, each caught by a test. One got through first (a time sent with a cleared date: the
+test cleared the date but did not change the time, so the rule was never reached) and the test was rewritten to change both.
+`vitest related` over the changed files: 405 files pass; six fail that are not from here (`applications-queue`,
+`applications-queue-bulk`, `hired-list` and `completed-team` time out under load, `set-up-attendance` and `sidebar-drilldown`
+fail on `dev`). `tsc` exit 0, ESLint and Prettier clean.
+
+**Not exercised:** a browser, the QA site, Safari or any real device, and a real server with the backend half (the wire shape is
+the backend's tests and this repository's).
+
+# A period can be limited to a group, and HR can write a question answered with a file
+
+Two requests of 14 December 2026, from the plan for appraising HR managers, managers and other admins:
+_"what if we want a new period to appraise just HRs or just managers"_ and _"we need to be able to upload files as
+answers to appraisal questions too"_. This is the web half. The backend half is `approvehr-backend`'s
+`feat/period-who-appraised-20261214` (note: `docs/backend/period-who-appraised-handover.md`). **Merge the backend first.**
+Against a server without it every new field is absent, no control is drawn for the group, and every period reads as it did.
+The file answer type needs nothing from the backend: the API and the answer page already took files.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| Start wizard, step 3 (`start-period.tsx`, `start-group.tsx`) | Where the server supports it, the second choice reads **No, only some people** and, under the departments, offers **Only people who lead others**, **Only these job roles** and **Only these teams**. Tick at least one or Continue stays off, with the reason beside it. |
+| A draft period's Settings tab, **Who is appraised** (`periods/[id]/period-group.tsx`, `period-screen.tsx`) | The same three, after the Owner and HR-manager boxes: a box, and two closed lists. Each tick saves at once and sends the whole list; an empty list clears it. |
+| A started period's **Dates** card (`period-details.tsx`) | An **Appraises** row naming the group, only when something narrows. |
+| Add questions, **Answer type** (`question-groups.ts`, `questions-wizard.tsx`) | **A file, a report, a screenshot**, with a sentence under the field saying what it is. A saved file question is shown as a file and not as **Written answer**. |
+| `lib/performance/period-group.ts` | The words and small rules for the three places above, written once. |
+
+## Decisions worth not undoing
+
+1. **Absent is not "everybody".** `groupOf` is `null` for a server that sent none of the three fields, and nothing is drawn or
+   said for it: a control for a setting the server would drop looks saved and moves nobody. A server that sends any one has all
+   three, and an absent one inside it reads as no limit.
+2. **A group narrows; it is never a union.** The page says so beside the controls (_Each choice narrows the others..._). HR and
+   managers together in one period is two periods, and the plan says so.
+3. **The Start wizard asks only where the server has already shown it supports the group** (any period carries the fields), the
+   same rule as the comments setting. A company's first period sets the group on its draft instead. `StartGroupChoices` is its own
+   component, mounted only while somebody is choosing, so the dialog (on every page that has the button) does not read the job role
+   catalogue or the teams until then.
+4. **The lists are the company's live job roles and teams.** A chosen one the catalogue no longer lists is shown ticked and named
+   as not listed, so it can be taken off, and the started period's sentence names it the same way. A period never reads as covering
+   fewer people than it holds.
+5. **Only on a draft, and read only after.** The API refuses a change once the period has started, so a control whose only outcome
+   is a refusal is not drawn. A refusal on a draft is the API's own sentence in the toast.
+6. **A file question is never asked of colleagues and never counts.** The wizard always sends who answers (never empty), which the
+   API requires for a file, and its "counts towards the score" switch stays shut for a file as it already was. The gap was only that
+   `answerOf` read a file question as written words and the answer type list had no file.
+
+## Found, and not changed
+
+- **The score register does not narrow a running period by its departments**, only by the group and the Owner and HR switches
+  (backend note, "Not done"). Moving it changes what existing department-scoped periods list.
+- **A file is the answer itself.** Not built: a file beside a rating or a competency answer as evidence, more than one file to a
+  question, and storing files outside the database (they go in Postgres inline, up to 10 MB).
+- **A company with no earlier period cannot choose the group in the Start wizard**, only on the draft afterwards (decision 3).
+
+## Verified
+
+Six test files, 72 tests, all passing: `period-group` (the words and rules, 9), `start-period-group` (the wizard, 7),
+`period-group-settings` (the draft page, 10) and `period-questions-wizard` (the file answer type, 4 new), with the two existing
+Start-dialog and Settings tests beside them unchanged. `tsc --noEmit` exit 0 and ESLint exit 0 on the changed files; both
+inventories regenerated with `npm run docs`. **Twenty deliberate breaks across both repositories, all caught** (one exact
+replacement in one source file, the file restored with `git checkout`, the tree checked clean after each): eleven on the backend
+(a head of department not counted as a manager, an archived report making a manager, a person with a form dropped, the narrowings
+as a union, a job role list needing only its first entry, a team list ignored, a started period accepting a change, a repeated
+value read as a change, the nobody-matches sentence, a job role of another company accepted, the register ignoring the group)
+and nine here (an absent group read as everybody, a tick added twice, Continue open with nothing chosen, a tick sending only that
+id, the controls drawn for a server that did not send the group, managers-only sent without the server saying, the file answer
+label, the file note losing what it says about scoring, a file question shown as written words).
+
+One real defect was found by the first run and fixed: the wizard read the new state before declaring it (a use-before-declaration
+that `tsc` and the tests both caught).
+
+**Not exercised:** a browser (the Start wizard step, the draft page's lists and the file answer type were rendered only under
+jsdom), the QA site, a real company's job roles and teams, a server that predates the backend half (reasoned from the absent-field
+rule and tested per field, not run), iOS Safari or any real device, and the whole vitest suite in one run.
+
 # A period's page links to its own results
 
 The owner, 10 Dec 2026: "for each performance period, can we also make its result page accessible when we click on

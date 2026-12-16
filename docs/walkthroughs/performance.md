@@ -435,8 +435,8 @@ A company that has never set appraisals up sees a card that says **Set up apprai
 The screens, in order:
 
 1. **Which period is this for?** Pick the year with the arrows, then **Q1**, **Q2**, **Q3**, **Q4**, **H1**, **H2** or **Full year**. The dates and the **Name** fill in, for example "Q4 2026 appraisal". These are calendar quarters and halves. For any other dates tick **Use custom dates** and set **From** and **To**. **Continue** stays shut until there are two dates, the end is not before the start and the name has three characters. A sentence beside it says which is missing, for example _"Choose a quarter, or set both dates, to continue."_
-2. **When should reviews be in by?** **Due date** is already filled in: 14 days after the period ends, or 14 days from today if it has ended. **Message to staff (optional)** is the introduction people read above the first question of their own self-review.
-3. **Is this for the whole company?** **Yes** moves on at once. **No, some departments** shows a box for each department. Tick at least one, or the screen says _"Choose at least one department, or switch to the whole company."_
+2. **When should reviews be in by?** **Due date** is already filled in: 14 days after the period ends, or 14 days from today if it has ended. **Due time (company time)** sits beside it, off until there is a date, and starts at 11:59 pm, the end of the day: change it to make forms due earlier, for example 17:00. It is the company's own clock for everybody, wherever they read it, and the period shows it everywhere it shows the date (for example _Due 14 Jan 2027, 5:00 pm_). **Message to staff (optional)** is the introduction people read above the first question of their own self-review.
+3. **Is this for the whole company?** **Yes** moves on at once. **No, some departments** shows a box for each department. Tick at least one, or the screen says _"Choose at least one department, or switch to the whole company."_ Where the server supports limiting a period to a group, the second choice reads **No, only some people** and, under the departments, offers **Only people who lead others**, **Only these job roles** and **Only these teams**. Each choice narrows the others, so a person has to match every one you set, and within a list any one is enough. Tick at least one, or the screen says _"Choose who it is for, or switch to the whole company."_ A company whose first period this is does not see the three extra choices here, because nothing has yet shown the server supports them: set them on the draft's **Settings** tab (step 8a).
 4. **Remind people who haven't finished?** **Yes** or **No**, and either moves on at once. **Yes** sets one reminder 3 days before the due date. You can change that in step 4c.
 5. **Can managers add their own questions?** **Yes** or **No**. Step 7 says what it does.
 6. **Allow commenting with answers?** Asked only once an earlier period shows that the server keeps the setting, so a company's first period is not asked: its **Settings** tab has the same box (step 7b). **Yes** or **No**, with the line under it: _"A comment is read by people and never counts towards the score."_ Step 7b says what it does.
@@ -521,7 +521,7 @@ The walk:
 | **How the score is made up** | the server says Start would not refuse it                                                                                                                                        | **Review**, which opens **Advanced settings** (step 4d)                      |
 
 4. **Start period** stays shut while a needed row is not done. Hover it and it says _"Finish the steps first"_.
-5. The **Settings** tab holds, top to bottom, a card for each of these. **Dates**: **Period starts**, **Period ends**, **Answers due**, **Save dates**, and under them **Covers people in**. **Message to staff**: **Message**, **Link to the company's guide (optional)** and **Save message**. **Reminder**: **Remind them** (**Not at all**, or 1, 2, 3, 5, 7 or 14 days before the due date). **How the score is made up** (step 4d). **Who appraises whom**, only where the period uses tiers (step 8b). Then the boxes of steps 7, 7b and 8.
+5. The **Settings** tab holds, top to bottom, a card for each of these. **Dates**: **Period starts**, **Period ends**, **Answers due**, **Answers due at (company time)** (off without a due date; an emptied box puts it back to 11:59 pm; clearing the date clears it), **Save dates**, and under them **Covers people in**. **Message to staff**: **Message**, **Link to the company's guide (optional)** and **Save message**. **Reminder**: **Remind them** (**Not at all**, or 1, 2, 3, 5, 7 or 14 days before the due date). **How the score is made up** (step 4d). **Who appraises whom**, only where the period uses tiers (step 8b). Then the boxes of steps 7, 7b and 8.
 6. Rename: the pencil opens **Rename this period** with one box, **Period name**, and **Save name**, which stays shut until the name differs. Enter saves too. A name is 3 to 80 characters (_"Use at least 3 characters."_ and _"Keep it to 80 characters."_). A name another period has comes back as the server's sentence under the box. The toast reads **Renamed to** and the new name.
 7. Delete: **More for this period**, **Delete period**, then the question **Delete this period?** and **Delete it**. A draft can be put away instead, without deleting it, with **Archive period** (step 31c).
 
@@ -574,10 +574,10 @@ Describe the period in a paragraph and the assistant drafts company objectives a
 
 The walk:
 
-1. **Describe the period**: **Period name** (required), **Answers due** (optional: _"Optional. It is what the reminders count back from."_) and **What the period is about** (required, at least 20 characters, in your own words: _"Your own words. The assistant reads this as background, not as instructions."_). A company whose scoring has not been saved in Settings (step 3) also sees the older weights card here. **Draft it** stays shut until the name and 20 characters are there; **Cancel** leaves. A progress panel shows while it works.
+1. **Describe the period**: **Period name** (required), **Answers due** (optional: _"Optional. It is what the reminders count back from."_), **Answers due at (company time)** (11:59 pm unless changed, off without a date) and **What the period is about** (required, at least 20 characters, in your own words: _"Your own words. The assistant reads this as background, not as instructions."_). A company whose scoring has not been saved in Settings (step 3) also sees the older weights card here. **Draft it** stays shut until the name and 20 characters are there; **Cancel** leaves. A progress panel shows while it works.
 2. **The company goals**: _"Edit anything. Delete what you would not have written. Each target needs a figure from you. A target without a figure is not created."_ Each objective has a title, **What delivering it looks like** and its targets, each with a **Figure** box. **What this was drafted from** lists the facts the draft was built on. **Back**, **Next: the questions**.
 3. **What the form asks**: _"Everybody answers these about their own work, and their manager answers the same ones about it. More can be added on the period itself."_ Each question is a box you can edit or delete. **Back**, **Next: review it**.
-4. **Review it** counts the **Period**, **Answers due**, **Company goals**, **Targets with a figure** and **Questions**. The button reads **Create** and the period's name.
+4. **Review it** counts the **Period**, **Answers due** (with its time), **Company goals**, **Targets with a figure** and **Questions**. The button reads **Create** and the period's name.
 
 Nothing is written until that last button. Then the period is created, then each company objective, then each target that has a figure, then each question, and you land on the period's page (step 4c) with the toast _"Nobody has been asked anything yet: starting it is the next screen."_
 
@@ -714,6 +714,29 @@ The walk:
 2. The card has two boxes, **Appraise the Owner in this period** and **Appraise the HR manager in this period**. Each saves the moment you tick it, and a refusal shows the toast **That did not save** with the server's sentence. They are separate decisions: a period can appraise its HR manager and not its Owner, or the other way round.
 3. Nothing about who writes reviews changes. A person left out still writes the reviews of their own team and signs them off. What they lose is a form about themselves.
 4. The card is drawn only while the period is a draft. Start (step 16) writes a form for everybody the period covers, so the two boxes decide whether these two people get one.
+5. Where the server supports limiting a period to a group, the same card has three more settings (step 8a).
+
+#### 8a. Limit a period to a group: managers, job roles, teams
+
+| What           | Detail                                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Where**      | `/performance/periods/{id}`, the **Settings** tab of a draft, the card **Who is appraised**. Or the Start wizard, step 3            |
+| **Who**        | HR / Owner                                                                                                                          |
+| **Click**      | Tick **Appraise only the people who lead others**, or open **Only these job roles** or **Only these teams** and tick some           |
+| **You'll see** | The box ticked, or the list's header reading **2 chosen**, saved at once. At Start only the group is given a form                  |
+
+The walk:
+
+1. Under the two boxes for the Owner and the HR manager sit **Appraise only the people who lead others**, then two closed lists, **Only these job roles** and **Only these teams**, and one line: _"Each choice narrows the others: a person has to match every one that is set. Within a list, matching any one is enough."_ Under the first box a line says what a manager is: _"A manager is anybody somebody reports to, who leads a team, or who heads a department. Everybody else gets no form in this period."_
+2. A list's header shows **Any job role** or **Any team** while nothing is chosen, and **2 chosen** (any number) once something is. Each tick saves the moment you make it, sending the whole list, and a refusal shows the toast **That did not save** with the server's sentence.
+3. A job role or team you chose that has since been archived is listed as **A job role that is not listed** (or **A team that is not listed**), ticked, so you can take it off. The period never reads as covering fewer people than it holds.
+4. The three choices are drawn only while the period is a draft, and only where the server sends them. Once the period has started they cannot change, because forms were written for the people it covered. The period's **Dates** card then says **Appraises** and names the group, for example _"Only people who lead others, team Platform"_.
+
+> 💡 Combine them: managers in one team, or one job role inside one department. They cannot be a union (HR _and_ managers in one period). Run two periods.
+
+> ⚠️ A person who already has a form in the period stays in it, whatever the group says, so nobody is dropped from a review they are halfway through.
+
+> 🛑 If nobody matches the group, Start refuses and names what is doing it, for example _"Nobody matches who this period is for (only people who lead others, one job role). Widen it, or add the people it names first."_ After Start, a change to the group is refused: _"Who this period appraises was fixed when it started..."_
 
 > 💡 Who is the Owner and who is the HR manager is read from the two built-in roles of those names, **Owner** and **HR manager**, on a person's sign-in. Job titles do not count.
 

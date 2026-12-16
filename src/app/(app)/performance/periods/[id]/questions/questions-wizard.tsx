@@ -52,6 +52,7 @@ import type {
 } from "@/lib/api/performance";
 import {
   ANSWER_LABEL,
+  FILE_ANSWER_NOTE,
   WHO_LABEL,
   answerOf,
   audienceOf,

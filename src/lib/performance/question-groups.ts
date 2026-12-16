@@ -73,6 +73,14 @@ export const ANSWER_LABEL: Record<Answer, string> = {
   FILE: "A file as evidence",
 };
 
+/**
+ * What a file answer is, said under the Answer type field where somebody chooses it: how big, what
+ * kind, and that it never counts. A consequence on the page, not behind an icon. The size is the API's
+ * (`MAX_DOCUMENT_BYTES`, 10 MB) and the kinds are the ones the answer page accepts.
+ */
+export const FILE_ANSWER_NOTE =
+  "They attach one file: a PDF, an image or an Office document, up to 10 MB. A file is read by people and never counts towards the score.";
+
 export function audienceOf(who: Who): ReviewAudience[] {
   return who === "EMPLOYEE"
     ? ["SELF"]
