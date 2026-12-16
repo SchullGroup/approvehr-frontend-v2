@@ -48,5 +48,9 @@ export function usePressToDrag(
     onPointerCancel() {
       pending.current = null;
     },
+    /* A native drag (of the card's text) takes over the pointer; stop it, so the card's own drag is the only one. */
+    onDragStart(event: React.DragEvent<HTMLElement>) {
+      event.preventDefault();
+    },
   };
 }
