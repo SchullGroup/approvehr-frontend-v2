@@ -111,6 +111,28 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/performance/appraisers",
 }));
 vi.mock("@/lib/store/performance", () => ({
+  /* A server that has no standing map: the screen falls back to the reporting line worked out in the
+     browser, which is what these tests are about. The standing read and the rules have their own tests. */
+  useStandingAppraiserMap: () => ({
+    map: null,
+    loading: false,
+    error: null,
+    available: false,
+    reload: vi.fn(),
+  }),
+  useStandingAppraiserMutations: () => ({
+    editable: true,
+    refusal: "",
+    setStanding: vi.fn(),
+    setRule: vi.fn(),
+  }),
+  useAppraiserRules: () => ({
+    rules: null,
+    loading: false,
+    error: null,
+    available: false,
+    reload: vi.fn(),
+  }),
   useAppraisals: () => ({
     cycles: [{ id: "cy1", name: "H2 2026", stage: "SELF", stageLabel: "Self" }],
     loading: false,
