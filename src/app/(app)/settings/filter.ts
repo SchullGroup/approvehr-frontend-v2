@@ -156,6 +156,11 @@ export const PAGE_WORDS: Readonly<Record<string, readonly string[]>> = {
     /* The Departments tab: weights a department has of its own. */
     "department weights",
     "departments",
+    /* The Appraisers tab: how an appraiser rule reaches people. */
+    "appraiser rules",
+    "sub-departments",
+    "team rule",
+    "job role rule",
   ],
   "/settings/notifications": ["email", "reminders", "alerts"],
   "/settings/sms": ["sms", "text message", "texts", "weekly"],

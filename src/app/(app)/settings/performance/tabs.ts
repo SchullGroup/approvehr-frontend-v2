@@ -6,6 +6,7 @@ export const SCORING_TABS = [
   "weights",
   "sections",
   "departments",
+  "appraisers",
   "marks",
   "records",
 ] as const;
