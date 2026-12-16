@@ -7,11 +7,11 @@ import { ScoringWeightsForm } from "./weights-form";
 export const metadata: Metadata = {
   title: "Appraisal scoring",
   description:
-    "How an appraisal score is made, which sections and subsections an appraisal asks about and of whom, what each rating is called, and what work is kept with a final rating.",
+    "How an appraisal score is made, which sections and subsections an appraisal asks about and of whom, how an appraiser rule reaches people, what each rating is called, and what work is kept with a final rating.",
 };
 
 /**
- * Five tabs, one screen. Parts of the score and Rating names are two halves of the same question,
+ * Six tabs, one screen. Parts of the score and Rating names are two halves of the same question,
  * because the weights decide how a mark is *assembled* and the scale decides what the result is
  * *called*. Sections is the framework an appraisal asks about: its sections, and the subsections
  * under them while the company uses them, with who is asked about each and whether only people who
@@ -28,6 +28,10 @@ export const metadata: Metadata = {
  * company's and which do not, each department's set in the same editor as the company's, and the
  * switch for a person who changes department during a period. It is mounted only while it is open.
  *
+ * Appraisers holds the two choices about how an appraiser rule reaches people: whether a department's rule
+ * also covers the departments below it, and which rule wins when a team rule and a job role rule name
+ * different appraisers. A rule itself is written on Who appraises whom. Mounted only while it is open.
+ *
  * The last tab, Records, says how long the finished work behind a final rating is kept, and
  * whether people may use their own finished work in their review answers. Neither is about scoring
  * and nothing in either reaches a mark. They are here because they are a company's decisions about
@@ -35,7 +39,7 @@ export const metadata: Metadata = {
  * appraisal settings would look. See `work-record-card.tsx` and `work-in-answers-card.tsx`.
  *
  * `ScoringWeightsForm` owns the page header, because it owns the breadcrumb and the demo badge,
- * and the five are its tabs: it is handed the scale form to show on its own tab.
+ * and the six are its tabs: it is handed the scale form to show on its own tab.
  */
 export default async function PerformanceSettingsPage({
   searchParams,

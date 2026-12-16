@@ -46,6 +46,7 @@ import {
   typedFigure,
 } from "@/lib/performance/appraisal-groups";
 import { useHeld } from "@/lib/use-held";
+import { APPRAISERS_TAB } from "@/lib/performance/appraiser-rule-options";
 import type { ManagerAppraisalPart } from "@/lib/performance/overall-mark-wording";
 import { useCan } from "@/lib/permissions";
 import {
@@ -57,6 +58,7 @@ import {
 import { ScoringPreviewCard } from "@/components/performance/scoring-preview";
 import { StructureEditor } from "@/components/performance/structure-editor";
 import { fromWire, type Structure } from "@/lib/performance/structure";
+import { AppraisersPanel } from "./appraisers-panel";
 import { DepartmentsPanel } from "./departments-panel";
 import { OverallMarkCard } from "./overall-mark-card";
 import { ReviewRoundsCard } from "./review-rounds-card";
@@ -71,6 +73,7 @@ const TAB_ITEMS: TabItem[] = [
   { id: "weights", label: "Parts of the score" },
   { id: "sections", label: "Sections" },
   { id: "departments", label: "Departments" },
+  { id: "appraisers", label: APPRAISERS_TAB },
   { id: "marks", label: "Rating names" },
   { id: "records", label: "Records" },
 ];
@@ -228,6 +231,13 @@ export function ScoringWeightsForm({
           {tab === "departments" && (
             <div className="flex flex-col gap-6">
               <DepartmentsPanel connected={scoring.source === "api"} />
+            </div>
+          )}
+          {/* Mounted only while open, like Departments: the settings are read from their own route and
+              not for somebody who came for the weights. */}
+          {tab === "appraisers" && (
+            <div className="flex flex-col gap-6">
+              <AppraisersPanel connected={scoring.source === "api"} />
             </div>
           )}
           <div hidden={tab !== "marks"} className="flex flex-col gap-6">
