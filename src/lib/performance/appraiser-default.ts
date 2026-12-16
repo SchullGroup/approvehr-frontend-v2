@@ -1,5 +1,9 @@
 import type {
+  ApiAppraiserException,
   ApiAppraiserMapRow,
+  ApiAppraiserVia,
+  ApiStandingAppraiser,
+  ApiStandingRow,
   ReviewCycleStage,
 } from "@/lib/api/performance";
 
@@ -7,13 +11,15 @@ import type {
  * Who appraises whom by default: the reporting line (owner request, 24 Nov
  * 2026).
  *
- * The API has no map without a period. It applies this default once, when a
- * period starts (`autoAssignFromReportingLine`): each person nobody is mapped
- * to gets their recorded manager, or their department's head when no manager
- * is recorded, or nobody. Until the API keeps a map of its own for "all
- * periods" (`appraiser-default-api-proposal.md` in the shared notes), the
- * "All appraisal periods" view is that rule worked out here from the staff
- * list, and read only. It is one function, and it says which of the three it
+ * The API applies this default once, when a period starts
+ * (`autoAssignFromReportingLine`): each person nobody is mapped to gets their
+ * own setting, else the rule for their team, job role or department, else their
+ * recorded manager, else their department's head, or nobody.
+ *
+ * `GET /performance/appraiser-map` says all of that, and the "All appraisal
+ * periods" view reads it (`standingRowsFromApi`). `standingRows` is the older
+ * reading, worked out here from the staff list with only the last two steps, and
+ * is kept for a server that has no such read: it says which of the three it
  * used, so the screen never presents a guess as a setting.
  */
 
@@ -23,14 +29,53 @@ import type {
  * it. The API does not keep that fallback yet (it answers `null` there), so the
  * screen says which it used and never presents it as a choice anybody made.
  */
-export type DefaultSource = "manager" | "department-head" | "hr" | "none";
+export type DefaultSource =
+  | "manager"
+  | "department-head"
+  | "hr"
+  | "none"
+  /** Somebody's own setting, kept once for every period. */
+  | "set"
+  /** A team, job role or department rule. */
+  | "rule";
 
 export type DefaultAppraiser = {
   source: DefaultSource;
   /** The appraiser's id, when there is one. */
   id: string | null;
   name: string | null;
+  /** For a rule: whose, as "the Platform team". */
+  via?: string | null;
 };
+
+const KIND_WORD = {
+  TEAM: "team",
+  JOB_ROLE: "job role",
+  DEPARTMENT: "department",
+} as const;
+
+/** "the Platform team", "the Engineer job role", "the Sales department": the group a rule is for. */
+export const viaLabel = (via: ApiAppraiserVia): string =>
+  `the ${via.name} ${KIND_WORD[via.kind]}`;
+
+/** What the server's first appraiser for somebody is, in this file's words. */
+function defaultOfStanding(
+  given: ApiStandingAppraiser | undefined,
+): DefaultAppraiser | null {
+  if (!given) return null;
+  return {
+    source: given.via
+      ? "rule"
+      : given.source === "SET"
+        ? "set"
+        : given.source === "DEPARTMENT_HEAD"
+          ? "department-head"
+          : "manager",
+    id: given.appraiserId,
+    name: given.appraiserName,
+    via: given.via ? viaLabel(given.via) : null,
+  };
+}
 
 type Person = {
   id: string;
@@ -89,7 +134,37 @@ export type StandingRow = {
   jobTitle: string;
   department: string | null;
   appraiser: DefaultAppraiser;
+  /** How many more appraisers share the mark with the first. Zero for the ordinary one. */
+  more?: number;
+  /** What is wrong with it, in the server's words: two rules that disagree, an appraiser who has left. */
+  warnings?: ApiAppraiserException[];
+  /** Their own setting is what gives them this appraiser (so it can be taken off), as opposed to a rule or the line. */
+  own?: boolean;
 };
+
+/** The "All appraisal periods" view from what the server says, one row for each person employed. */
+export function standingRowsFromApi(
+  rows: readonly ApiStandingRow[],
+): StandingRow[] {
+  return rows
+    .map((row) => ({
+      employeeId: row.employeeId,
+      employeeName: row.employeeName,
+      jobTitle: row.jobTitle,
+      department: row.departmentName,
+      appraiser: defaultOfStanding(row.appraisers[0]) ?? {
+        source: "hr" as const,
+        id: null,
+        name: null,
+      },
+      more: Math.max(0, row.appraisers.length - 1),
+      warnings: row.exceptions.filter(
+        (one) => one.code !== "NO_APPRAISER" && one.code !== "NO_LINE_MANAGER",
+      ),
+      own: row.standing.length > 0 && row.source === "SET" && !row.via,
+    }))
+    .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+}
 
 /** Everybody on the staff list with their default appraiser, by name. */
 export function standingRows(
@@ -129,6 +204,10 @@ export function defaultWords(appraiser: DefaultAppraiser): string {
   if (appraiser.source === "hr" || appraiser.source === "none")
     return "HR (no manager or department head is recorded)";
   const name = appraiser.name ?? "Somebody no longer listed";
+  if (appraiser.source === "set") return `${name}, set for them`;
+  if (appraiser.source === "rule") {
+    return `${name}, from the rule for ${appraiser.via ?? "their group"}`;
+  }
   return appraiser.source === "manager"
     ? `${name}, their line manager`
     : `${name}, head of their department (no manager recorded)`;
@@ -148,12 +227,17 @@ export function draftDefaultOf(
     | "lineManagerName"
     | "departmentId"
     | "employeeId"
+    | "defaultAppraisers"
   >,
   stage: ReviewCycleStage | undefined,
   heads: ReadonlyMap<string, { id: string; name: string } | null>,
   parents: ReadonlyMap<string, string | null> = new Map(),
 ): DefaultAppraiser | null {
   if (stage !== "DRAFT" || row.appraisers.length > 0) return null;
+  /* What the server says the start will use comes first: it knows about their own setting and the rules,
+     which nothing here does. A server that does not say is read the old way. */
+  const told = defaultOfStanding(row.defaultAppraisers?.[0]);
+  if (told) return told;
   if (row.lineManagerId && row.lineManagerId !== row.employeeId) {
     return {
       source: "manager",
