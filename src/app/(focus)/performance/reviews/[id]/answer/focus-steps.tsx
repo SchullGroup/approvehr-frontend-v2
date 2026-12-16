@@ -49,7 +49,7 @@ import {
   WriteBox,
   ratingOptions,
 } from "./focus-question";
-import { KEPT_HERE, closingNoteWords, markPageWords } from "./focus-logic";
+import { closingNoteWords, markPageWords } from "./focus-logic";
 import { SelfAnswerPanel, type SelfBeside } from "./self-beside";
 
 /**
@@ -183,10 +183,9 @@ export function IntroStep({
     .filter(Boolean)
     .join(" · ");
   const appraiserNote = review.appraiser?.note ?? null;
-  /* The company's message to staff is for the people being appraised: a manager
-     writing about somebody or a colleague giving feedback is not asked to
-     complete a self-review, and `PeriodFraming` draws it only for one. The link
-     must agree with it, or it opens on a box with nothing in it. */
+  /* The period's message is addressed to the people being appraised, so it is
+     theirs and nobody else's: `PeriodFraming` draws it for a self-review only,
+     and a link to it is not offered where it would open on nothing. */
   const hasNotes = Boolean(
     (review.kind === "SELF" && review.instructions) ||
     review.guideUrl ||
@@ -268,7 +267,7 @@ export function QuestionStep({
   held,
   reviewId,
   scale,
-  editable,
+  onServer,
   savedStays,
   pinning = null,
   onPinDialogChange,
@@ -282,7 +281,8 @@ export function QuestionStep({
   held: Draft;
   reviewId: string;
   scale: ApiRatingScale;
-  editable: boolean;
+  /** What the server holds for this question from a save in this visit: see `FocusQuestion`. */
+  onServer?: Draft;
   /** The box is empty, but an answer saved earlier will stand. */
   savedStays: boolean;
   /**
@@ -334,7 +334,7 @@ export function QuestionStep({
         reviewId={reviewId}
         headingId={HEADING}
         scale={scale}
-        editable={editable}
+        {...(onServer ? { onServer } : {})}
         onChange={onChange}
         onPick={onPick}
         onBusyChange={onBusyChange}
@@ -480,9 +480,6 @@ export function MarkStep({
             </button>
           </p>
         )}
-        {/* The mark travels with the send and is held in this browser until
-            then, which the answers to the questions are not (F39). */}
-        <p className="text-meta text-muted">{KEPT_HERE}</p>
       </div>
     </Frame>
   );
@@ -521,7 +518,6 @@ export function SummaryStep({
           labelledBy={HEADING}
           placeholder={words.placeholder}
         />
-        <p className="text-meta text-muted">{KEPT_HERE}</p>
         {languageTexts && (
           <LanguageNote
             texts={languageTexts}
@@ -602,7 +598,7 @@ export function CheckStep({
   potentialReason?: string;
   summary: string;
   outstanding: ApiFormQuestion[];
-  /** Jump to the page where a question (or the mark, or the note) is answered. */
+  /** Jump to the page where a question (or the mark, the potential or the note) is answered. */
   onEdit: (where: ApiFormQuestion | "mark" | "potential" | "summary") => void;
 }) {
   const words = ratingWordsFrom(scale.levels);
@@ -699,7 +695,7 @@ export function CheckStep({
                 How far could{" "}
                 {review.subjectName.split(" ")[0] ?? review.subjectName} go?
               </p>
-              <p className="mt-1 whitespace-pre-line text-body-sm leading-relaxed text-ink">
+              <p className="mt-1 text-body-sm leading-relaxed text-ink">
                 {potential
                   ? (POTENTIAL_WORDS[potential] ?? potential)
                   : "Not answered"}
@@ -711,9 +707,7 @@ export function CheckStep({
               )}
               {potentialNeedsReason(potential, potentialReason) && (
                 <span className="mt-1.5 block">
-                  <Badge tone="danger" size="sm">
-                    Say why
-                  </Badge>
+                  <Badge size="sm">Needed</Badge>
                 </span>
               )}
             </button>
@@ -754,8 +748,8 @@ export const POTENTIAL_REASON_MIN = 10;
 
 /**
  * "Ready for a bigger role" is read by whoever decides a promotion, so it has to
- * say why. The other two answers need nothing more. Said once, for the page that
- * holds Next shut, the preview row and the send, which must all agree.
+ * say why; the other two answers need nothing more. Said once, for the page that
+ * holds Next away, the preview row and the send, which must all agree.
  */
 export function potentialNeedsReason(
   potential: string,
@@ -792,12 +786,11 @@ export function PotentialStep({
         />
         {potential === "HIGH" && (
           <div className="flex flex-col gap-2">
-            {/* A placeholder is gone the moment somebody types, and the box
-                was named by the page's heading, so what was typed had no
-                label at all. */}
-            <p id={REASON_LABEL} className="text-meta font-medium text-muted">
+            {/* The box was named by the page's heading, so what was typed in it
+                was nobody's answer to anything once the placeholder had gone. */}
+            <span id={REASON_LABEL} className="sr-only">
               Your reason
-            </p>
+            </span>
             <WriteBox
               labelledBy={REASON_LABEL}
               value={reason}
@@ -805,30 +798,23 @@ export function PotentialStep({
               placeholder="What you have seen that puts them here."
             />
             {potentialNeedsReason(potential, reason) && (
-              <p className="text-meta text-muted">
-                Say why in a sentence, at least {POTENTIAL_REASON_MIN}{" "}
-                characters.
-              </p>
+              <span>
+                <Badge size="sm">Needed</Badge>
+              </span>
             )}
           </div>
         )}
-        <div className="flex flex-col gap-1 text-meta text-muted">
-          <p>
-            <span className="pointer-coarse:hidden">
-              Pick one, or press its number.
-            </span>{" "}
-            {potential && (
-              <button
-                type="button"
-                onClick={onClear}
-                className="cursor-pointer font-medium text-accent-text underline underline-offset-4"
-              >
-                Leave it blank instead
-              </button>
-            )}
+        {potential && (
+          <p className="text-meta text-muted">
+            <button
+              type="button"
+              onClick={onClear}
+              className="cursor-pointer font-medium text-accent-text underline underline-offset-4"
+            >
+              Leave it blank instead
+            </button>
           </p>
-          <p>{KEPT_HERE}</p>
-        </div>
+        )}
       </div>
     </Frame>
   );

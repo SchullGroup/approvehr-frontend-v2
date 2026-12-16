@@ -108,10 +108,19 @@ const mount = () => {
   return { onChanged };
 };
 
-const closeAsWontDo = async () => {
+/* The acts are rows of the drawer's one "More for this task" menu. */
+const choose = async (label: string) => {
   await userEvent.click(
-    await screen.findByRole("button", { name: "Won't do…" }),
+    await screen.findByRole("button", { name: "More for this task" }),
   );
+  const item = screen
+    .getAllByRole("menuitem")
+    .find((el) => (el.textContent ?? "").startsWith(label));
+  await userEvent.click(item!);
+};
+
+const closeAsWontDo = async () => {
+  await choose("Won't do");
   await userEvent.type(
     await screen.findByLabelText(/Why is it not being done/),
     "Replaced by the new import",
@@ -159,9 +168,7 @@ describe("the list behind a personal task's drawer", () => {
     thread.canAccept = true;
     api.getIssue.mockResolvedValue({ ...finished(), accepted: ACCEPTED });
     const { onChanged } = mount();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Accept" }),
-    );
+    await choose("Accept");
     await waitFor(() => expect(api.acceptTask).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });

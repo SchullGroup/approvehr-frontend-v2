@@ -80,6 +80,9 @@ describe("Propose a change", () => {
     fireEvent.change(screen.getByLabelText(/New monthly pay/), {
       target: { value: "320000" },
     });
+    fireEvent.change(screen.getByLabelText(/Takes effect on/), {
+      target: { value: "2027-01-01" },
+    });
     fireEvent.change(screen.getByLabelText(/Why/), {
       target: { value: "Annual review" },
     });

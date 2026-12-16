@@ -163,11 +163,8 @@ describe("an employee, who holds nothing", () => {
     expect(
       screen.getByRole("button", { name: "Resignation request" }),
     ).toBeVisible();
-    expect(
-      screen.getByText(
-        "Start a resignation request. Nothing is sent until you fill in the form.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("Start a resignation request.")).toBeVisible();
+    expect(screen.queryByText(/Nothing is sent until you fill in/)).toBeNull();
   });
 
   it("is not told nobody in the company is leaving", () => {
@@ -178,10 +175,6 @@ describe("an employee, who holds nothing", () => {
        are the same claim in a smaller font. */
     expect(screen.queryByText("Nobody is leaving")).not.toBeInTheDocument();
     expect(screen.getByText("No exits to show")).toBeInTheDocument();
-    /* Keyed on the tile's hint, not its label: the employee's own door is also
-       headed "Leaving", and asserting on that word would be asserting on the
-       wrong thing. */
-    expect(screen.queryByText("still open")).not.toBeInTheDocument();
     expect(screen.queryByText("Waiting on a decision")).not.toBeInTheDocument();
   });
 
@@ -200,6 +193,18 @@ describe("an employee, who holds nothing", () => {
 
     expect(screen.getByText("Emeka Anyanwu")).toBeInTheDocument();
     expect(screen.getByText("Waiting on a decision")).toBeInTheDocument();
+    /* The tiles say what they count and nothing under it. */
+    expect(screen.queryByText("still open")).toBeNull();
+    expect(screen.queryByText("nobody has approved yet")).toBeNull();
+  });
+
+  it("is not shown 0 of 0 for an exit whose checklist is empty", () => {
+    rows = [{ ...ONE_ROW, progress: { done: 0, total: 0, percent: 0 } }];
+    render(<OffboardingScreen />);
+
+    expect(screen.getByText("Emeka Anyanwu")).toBeInTheDocument();
+    expect(screen.queryByText(/0 of 0 done/)).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("gets nothing at all for a sign-in with no staff record behind it", () => {
@@ -223,12 +228,20 @@ describe("HR, who holds EDIT_RECORDS", () => {
     render(<OffboardingScreen />);
 
     expect(screen.getByText("Nobody is leaving")).toBeInTheDocument();
-    expect(screen.getByText("still open")).toBeInTheDocument();
-    expect(screen.getByText("Waiting on a decision")).toBeInTheDocument();
+    /* Two zeroes over an empty register say it twice. */
+    expect(screen.queryByText("Waiting on a decision")).toBeNull();
     expect(
       screen.getAllByRole("button", { name: /Start an exit/ }).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText(/Staff hand in their own notice/)).toBeVisible();
+  });
+
+  it("sees the figures once there is an exit to count", () => {
+    rows = [ONE_ROW];
+    render(<OffboardingScreen />);
+
+    expect(screen.getByText("Leaving")).toBeInTheDocument();
+    expect(screen.getByText("Waiting on a decision")).toBeInTheDocument();
   });
 
   it("is not handed the employee's door on top of the register", () => {

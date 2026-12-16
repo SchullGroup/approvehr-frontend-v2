@@ -186,7 +186,7 @@ export function ChallengesScreen() {
                   ? undefined
                   : canManage
                     ? "Start one and people can join it."
-                    : "When one starts, you can join it here."
+                    : undefined
               }
               compact
             />

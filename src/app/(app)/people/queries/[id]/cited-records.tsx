@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { QueryRow, QueryRows } from "@/components/queries/list-row";
+import { QuerySection } from "@/components/queries/section";
 import {
   AttentionMark,
   Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   Disclosure,
   useToast,
 } from "@/components/ui";
@@ -99,62 +98,62 @@ export function CitedRecords({
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="References"
-        mark={
-          changedCount > 0
-            ? `${changedCount} of ${citations.length} ${citations.length === 1 ? "reference" : "references"} changed since you looked at ${changedCount === 1 ? "it" : "them"}. The letter was issued with the copies below.`
-            : null
-        }
-        description={
-          editable
-            ? "Records about this person that the letter points to. Each is copied as it stands now and read again when the letter is issued."
-            : "Records this letter points to, copied as they stood when it was issued."
-        }
-        action={
-          editable ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setAdding(true)}
-              disabled={citations.length >= MAX_CITATIONS}
-            >
-              <Plus aria-hidden="true" className="size-3.5" />
-              Add a reference
-            </Button>
-          ) : undefined
-        }
-      />
-      <CardBody className="flex flex-col gap-3">
-        {citations.length === 0 ? (
-          <p className="text-body-sm text-muted">
-            No records are cited yet. A reference is optional.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {citations.map((citation) => (
-              <CitationItem
-                key={citation.id}
-                citation={citation}
-                format={format}
-                changed={changedIds?.has(citation.id) ?? false}
-                {...(editable
-                  ? {
-                      onRemove: () => void remove(citation),
-                      removing: removing === citation.id,
-                    }
-                  : {})}
-              />
-            ))}
-          </ul>
-        )}
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
-      </CardBody>
+    <QuerySection
+      title="References"
+      mark={
+        changedCount > 0
+          ? `${changedCount} of ${citations.length} ${citations.length === 1 ? "reference" : "references"} changed since you looked at ${changedCount === 1 ? "it" : "them"}. The letter was issued with the copies below.`
+          : null
+      }
+      description={
+        editable
+          ? "Records about this person that the letter points to."
+          : "Records this letter points to, copied as they stood when it was issued."
+      }
+      {...(editable
+        ? {
+            info: "Each is copied as it stands now and read again when the letter is issued.",
+            action: (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAdding(true)}
+                disabled={citations.length >= MAX_CITATIONS}
+              >
+                <Plus aria-hidden="true" className="size-3.5" />
+                Add a reference
+              </Button>
+            ),
+          }
+        : {})}
+    >
+      {citations.length === 0 ? (
+        <p className="text-body-sm text-muted">
+          No records are cited yet. A reference is optional.
+        </p>
+      ) : (
+        <QueryRows label="References">
+          {citations.map((citation) => (
+            <CitationItem
+              key={citation.id}
+              citation={citation}
+              format={format}
+              changed={changedIds?.has(citation.id) ?? false}
+              {...(editable
+                ? {
+                    onRemove: () => void remove(citation),
+                    removing: removing === citation.id,
+                  }
+                : {})}
+            />
+          ))}
+        </QueryRows>
+      )}
+      {problem && (
+        <p role="alert" className="text-body-sm text-danger-text">
+          {problem}
+        </p>
+      )}
 
       {editable && (
         <AddCitationDialog
@@ -166,7 +165,7 @@ export function CitedRecords({
           onAdded={refresh}
         />
       )}
-    </Card>
+    </QuerySection>
   );
 }
 
@@ -187,26 +186,28 @@ export function CitationItem({
 }) {
   const rendering = citationRendering(citation.asItStood, format);
   const standing = citationStanding(citation.frozen, citation.takenAt, format);
+  const hasCopy =
+    rendering.rows.length > 0 ||
+    rendering.notes.length > 0 ||
+    rendering.wording !== null;
   return (
-    <li className="rounded-md border border-line p-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2">
-            <Badge tone="neutral" size="sm">
-              {CITATION_KIND_WORD[citation.kind]}
-            </Badge>
-            <span className="break-words text-body-sm font-medium text-ink">
-              {citation.title}
-            </span>
-            {/* A fact about this one copy, beside it: the issuer saw a preview, the record then
-                changed, and what was frozen is not what they read. A mark and not a banner. */}
-            {changed && (
-              <AttentionMark text="This copy differs from the preview shown before the letter was issued: the record changed in between." />
-            )}
-          </p>
-          <p className="mt-1 text-meta text-muted">{standing}</p>
-        </div>
-        {onRemove && (
+    <QueryRow
+      lead={
+        <span className="flex flex-wrap items-center gap-2">
+          <Badge tone="neutral" size="sm">
+            {CITATION_KIND_WORD[citation.kind]}
+          </Badge>
+          <span className="font-medium">{citation.title}</span>
+          {/* A fact about this one copy, beside it: the issuer saw a preview, the record then
+              changed, and what was frozen is not what they read. A mark and not a banner. */}
+          {changed && (
+            <AttentionMark text="This copy differs from the preview shown before the letter was issued: the record changed in between." />
+          )}
+        </span>
+      }
+      meta={standing}
+      trailing={
+        onRemove ? (
           <Button
             variant="ghost"
             size="sm"
@@ -217,49 +218,46 @@ export function CitationItem({
             <Trash2 aria-hidden="true" className="size-3.5" />
             Remove
           </Button>
-        )}
-      </div>
-
-      {(rendering.rows.length > 0 ||
-        rendering.notes.length > 0 ||
-        rendering.wording !== null) && (
-        <div className="mt-2">
-          <Disclosure title="What the record said" level={4} dense>
-            <div className="flex flex-col gap-3">
-              {rendering.rows.length > 0 && (
-                <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                  {rendering.rows.map((row) => (
-                    <div key={row.label} className="flex flex-col gap-0.5">
-                      <dt className="text-meta font-semibold text-muted">
-                        {row.label}
-                      </dt>
-                      <dd className="break-words text-body-sm text-ink">
-                        {row.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              {rendering.notes.map((note) => (
-                <p key={note} className="text-body-sm text-warning-text">
-                  {note}
+        ) : undefined
+      }
+    >
+      {hasCopy && (
+        <Disclosure title="What the record said" level={4} dense>
+          <div className="flex flex-col gap-3">
+            {rendering.rows.length > 0 && (
+              <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                {rendering.rows.map((row) => (
+                  <div key={row.label} className="flex flex-col gap-0.5">
+                    <dt className="text-meta font-semibold text-muted">
+                      {row.label}
+                    </dt>
+                    <dd className="break-words text-body-sm text-ink">
+                      {row.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {rendering.notes.map((note) => (
+              <p key={note} className="text-body-sm text-warning-text">
+                {note}
+              </p>
+            ))}
+            {rendering.wording !== null && (
+              <div className="flex flex-col gap-1">
+                <p className="text-meta font-semibold text-muted">
+                  The wording as it stood
                 </p>
-              ))}
-              {rendering.wording !== null && (
-                <div className="flex flex-col gap-1">
-                  <p className="text-meta font-semibold text-muted">
-                    The wording as it stood
-                  </p>
-                  {/* Typed text, as text: never markup, never turned into links. */}
-                  <p className="max-h-72 overflow-y-auto whitespace-pre-line break-words rounded-md bg-sunken p-3 text-body-sm text-ink">
-                    {rendering.wording}
-                  </p>
-                </div>
-              )}
-            </div>
-          </Disclosure>
-        </div>
+                {/* Typed text, as text: never markup, never turned into links. A plain quoted line,
+                    not a tinted box. */}
+                <blockquote className="max-h-72 overflow-y-auto whitespace-pre-line break-words border-l-2 border-line-strong pl-3 text-body-sm italic text-ink">
+                  {rendering.wording}
+                </blockquote>
+              </div>
+            )}
+          </div>
+        </Disclosure>
       )}
-    </li>
+    </QueryRow>
   );
 }

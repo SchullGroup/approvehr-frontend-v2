@@ -2796,6 +2796,114 @@ export type ApiFlagResolution =
     }
   | { state: "stands"; by: string | null; at: string; note: string | null };
 
+/** One person's mark, taken apart: how it was built, and what stands behind it. All `*Bp` are basis points; missing is `null`. */
+export type ApiFlagBreakdown = {
+  employee: { id: string; name: string };
+  cycle: {
+    id: string;
+    name: string;
+    periodStart: string | null;
+    periodEnd: string | null;
+  };
+  mark: {
+    markBp: number;
+    expectedBp: number | null;
+    gapBp: number | null;
+    calibration: {
+      originalBp: number;
+      calibratedBp: number;
+      reason: string | null;
+      at: string;
+      byName: string | null;
+    } | null;
+  };
+  components: {
+    key: string;
+    label: string;
+    scoreBp: number | null;
+    weightBp: number;
+    effectiveWeightBp: number;
+    included: boolean;
+    whyLeftOut: string | null;
+  }[];
+  areas: {
+    id: string;
+    name: string;
+    managerBp: number | null;
+    evidence: {
+      source: "objectives" | "peers" | null;
+      label: string | null;
+      bp: number | null;
+      detail: string | null;
+    };
+    gapBp: number | null;
+  }[];
+  objectives: {
+    id: string;
+    title: string;
+    status: string;
+    progressBp: number;
+    finished: number;
+    keyResults: {
+      id: string;
+      title: string;
+      startValue: number;
+      currentValue: number | null;
+      targetValue: number;
+      lowerIsBetter: boolean;
+      doneBp: number | null;
+      lastReadAt: string | null;
+      confirmedByName: string | null;
+    }[];
+  }[];
+  work: {
+    totals: {
+      finished: number;
+      onTime: number;
+      late: number;
+      linkedToObjective: number;
+    };
+    weeks: {
+      weekStart: string;
+      finished: number;
+      onTime: number;
+      late: number;
+    }[];
+    byObjective: {
+      objectiveId: string | null;
+      title: string;
+      finished: number;
+    }[];
+    tally: { done: number; counted: number } | null;
+  };
+  history: {
+    periods: { id: string; name: string; markBp: number }[];
+    companyAverageBp: number | null;
+  };
+  peers: {
+    responses: number;
+    averageBp: number | null;
+    distribution: { level: number; count: number }[];
+  } | null;
+};
+
+export type ApiBreakdownTask = {
+  id: string;
+  title: string;
+  projectName: string | null;
+  doneAt: string | null;
+  dueAt: string | null;
+  onTime: boolean | null;
+  objectiveTitle: string | null;
+  grade: string | null;
+  gradeNote: string | null;
+};
+
+export type ApiBreakdownWork = {
+  items: ApiBreakdownTask[];
+  next: string | null;
+};
+
 export type ApiReviewFlag = {
   employeeId: string;
   name: string;
@@ -4514,6 +4622,35 @@ export const performanceApi = {
       signalOf(signal),
     ),
 
+  flagBreakdown: (cycleId: string, employeeId: string, signal?: AbortSignal) =>
+    request<ApiFlagBreakdown>(
+      `/performance/cycles/${cycleId}/review-flags/${employeeId}/breakdown`,
+      signalOf(signal),
+    ),
+
+  flagBreakdownWork: (
+    cycleId: string,
+    employeeId: string,
+    query: {
+      objectiveId?: string;
+      weekStart?: string;
+      limit?: number;
+      cursor?: string | null;
+    },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.objectiveId) params.set("objectiveId", query.objectiveId);
+    if (query.weekStart) params.set("weekStart", query.weekStart);
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.cursor) params.set("cursor", query.cursor);
+    const qs = params.toString();
+    return request<ApiBreakdownWork>(
+      `/performance/cycles/${cycleId}/review-flags/${employeeId}/breakdown/work${qs ? `?${qs}` : ""}`,
+      signalOf(signal),
+    );
+  },
+
   markStands: (cycleId: string, employeeId: string, note: string | null) =>
     request<{ flag: ApiReviewFlag }>(
       `/performance/cycles/${cycleId}/review-flags/${employeeId}/decision`,
@@ -4927,11 +5064,17 @@ export const performanceApi = {
    * and it means the API checks the gate against the review the file belongs
    * to rather than against an id on its own.
    *
-   * Through `fetchBinary`, which carries the token, sets `no-store` and takes
-   * the filename from `Content-Disposition`, so the name in somebody's
-   * downloads folder is the one the API sent rather than one invented here.
+   * Through `fetchBinary`, which carries the token and sets `no-store`.
    * `response.text()` would corrupt it: a PDF decoded as UTF-8 loses every
    * byte above 0x7f and opens in nothing.
+   *
+   * **The name is the one the answer carries** (`attachment.filename`), not
+   * the one read back out of `Content-Disposition`. The API sends the real
+   * name percent-encoded in `filename*` and a plain ASCII stand-in in
+   * `filename`, and `filenameFrom` reads the first of the two, so a file called
+   * "Ọlá's report.pdf" would land in somebody's downloads as "Ola's report.pdf".
+   * The two are the same file; the record's own name is the one the person
+   * chose and the one the page showed them.
    *
    * There is deliberately no signed URL. A credential-free link to somebody's
    * appraisal evidence is forwardable to anybody — the same reason
@@ -4940,14 +5083,14 @@ export const performanceApi = {
   saveEvidence: async (
     reviewId: string,
     questionId: string,
-    fallbackName: string,
+    filename: string,
   ): Promise<void> => {
     const file = await fetchBinary(
       `/performance/reviews/${reviewId}/questions/${questionId}/attachment`,
-      fallbackName,
+      filename,
       "",
     );
-    downloadBlob(file.filename, file.blob);
+    downloadBlob(filename.trim() === "" ? file.filename : filename, file.blob);
   },
 
   /** Saves answers. Nothing is sent yet, and re-answering replaces. */

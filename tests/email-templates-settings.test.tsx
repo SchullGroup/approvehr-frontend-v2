@@ -49,13 +49,9 @@ const open = async () => {
 };
 
 describe("the page", () => {
-  it("says nothing here sends anything on its own", async () => {
+  it("puts no explainer under the title", async () => {
     await open();
-    expect(
-      screen.getByText(
-        /Nothing here sends anything on its own: an email goes only when somebody on your team asks for it/,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing here sends anything/)).toBeNull();
   });
 
   it("shows whose name emails go in and where replies go, as words and not as a box", async () => {

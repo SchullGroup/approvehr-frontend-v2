@@ -113,12 +113,6 @@ export function ReportBuilderScreen() {
       <PageHeader
         breadcrumb={[{ href: "/reports", label: "Reports" }]}
         title="Build a report"
-        meta={
-          <span className="text-meta text-faint">
-            Pick what one row is, then the columns. Every total says how many
-            rows it covers.
-          </span>
-        }
       />
       <PageBody>
         {!catalogue.available ? (
@@ -138,11 +132,7 @@ export function ReportBuilderScreen() {
             <SavedList read={saved} />
 
             <Card>
-              <CardHeader
-                level={2}
-                title="What are you reporting on?"
-                description="One row of the report is one of these."
-              />
+              <CardHeader level={2} title="What are you reporting on?" />
               <CardBody className="grid gap-3 sm:grid-cols-3">
                 {catalogue.data.map((each) => (
                   <DatasetCard
@@ -591,11 +581,7 @@ function SavedList({ read }: { read: ReturnType<typeof useSavedReports> }) {
 
   return (
     <Card>
-      <CardHeader
-        level={2}
-        title="Saved reports"
-        description="A saved report is the question, not the answer, running it reads again."
-      />
+      <CardHeader level={2} title="Saved reports" />
       <CardBody className="flex flex-col gap-2">
         {read.data.map((report) => (
           <SavedRow

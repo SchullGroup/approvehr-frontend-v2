@@ -120,11 +120,12 @@ export function HolidayForm({
 
         <Checkbox
           label="This date has been gazetted"
-          description={
-            confirmed
-              ? "Everything that reads the calendar treats it as a settled holiday."
-              : "Not confirmed yet. Pay already counts it as a holiday; attendance treats it as a working day until it is confirmed."
-          }
+          {...(confirmed
+            ? {}
+            : {
+                description:
+                  "Not confirmed yet. Pay already counts it as a holiday; attendance treats it as a working day until it is confirmed.",
+              })}
           checked={confirmed}
           onChange={(e) => {
             const next = e.target.checked;

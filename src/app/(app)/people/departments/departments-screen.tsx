@@ -284,7 +284,6 @@ export function DepartmentsScreen() {
                   <Stat
                     label="Sub-departments"
                     value={String(subDepartmentCount)}
-                    hint="nested inside another"
                   />
                   {/* Dropped entirely for a reader without `VIEW_SALARIES`,
                     rather than shown as a dash. The other three stats are
@@ -306,7 +305,6 @@ export function DepartmentsScreen() {
                         ? { direction: "down", label: "No cost centre" }
                         : undefined
                     }
-                    hint="people in no department"
                     mark={
                       departments.counts.unassignedEmployees > 0
                         ? [
@@ -319,10 +317,7 @@ export function DepartmentsScreen() {
                 </StatGrid>
 
                 <Card>
-                  <CardHeader
-                    title="Structure"
-                    description="Top level is a department. Anything nested inside one is a sub-department, and it rolls up into its parent."
-                  />
+                  <CardHeader title="Structure" />
                   {liveTree.length === 0 ? (
                     <EmptyState
                       icon={<Building2 aria-hidden="true" />}
@@ -362,10 +357,7 @@ export function DepartmentsScreen() {
 
                 {archivedUnits.length > 0 && (
                   <Card>
-                    <CardHeader
-                      title="Archived"
-                      description="Hidden, not deleted. Past payslips still reference the department they were run against, so nothing is ever spliced out."
-                    />
+                    <CardHeader title="Archived" />
                     <CardBody className="flex flex-col gap-1.5">
                       {archivedUnits.map((unit) => (
                         <ArchivedRow
@@ -407,7 +399,6 @@ export function DepartmentsScreen() {
              over onto the next department. */
           key={assigning.id}
           title={`Assign people to ${assigning.name}`}
-          description="Move a group into this department in one go, rather than editing records one at a time."
           effect={`Everybody chosen is reported under ${assigning.name} from now on. Past payslips keep the department they were run with.`}
           confirmLabel="Move them here"
           busy={assignBusy}

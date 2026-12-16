@@ -186,13 +186,20 @@ function Figures({
   const signOff = signOffStat(score.signOff);
   const objectives = objectivesLine(score.objectives);
   const appraisers = appraiserNames(forms);
+  /* Four figures that all say "nothing yet" say nothing: no strip until one
+     of them has something behind it. */
+  if (
+    words === null &&
+    signOff === null &&
+    appraisers.length === 0 &&
+    score.objectives.agreed === 0 &&
+    objectives.hint === null
+  ) {
+    return null;
+  }
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Stat
-        label="Score"
-        value={words ?? "Not recorded"}
-        hint={words === null ? "Nothing was recorded to score." : undefined}
-      />
+      <Stat label="Score" value={words ?? "Not recorded"} />
       <Stat
         label="Sign-off"
         value={signOff?.value ?? "Nothing to sign off yet"}
@@ -330,7 +337,6 @@ function PeerRow({ peers }: { peers: PeerSummary }) {
         <p className="flex items-center gap-1.5 text-body-sm text-muted">
           Colleagues are not named
           <AttentionMark
-            tone="info"
             label="About peer feedback"
             text="Peer feedback is anonymous. It is counted here, and nobody can see who wrote what."
           />

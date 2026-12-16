@@ -210,8 +210,8 @@ describe("the headline", () => {
     render(<ResultsHome />);
     expect(screen.getByText("No score yet")).toBeInTheDocument();
     expect(
-      screen.getByText(/Nobody has a score in this period yet/),
-    ).toBeInTheDocument();
+      screen.queryByText(/Nobody has a score in this period yet/),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("0.0")).not.toBeInTheDocument();
     expect(screen.queryByText("1.0")).not.toBeInTheDocument();
   });
@@ -221,8 +221,8 @@ describe("the headline", () => {
     expect(screen.getByText("Where the period stands")).toBeInTheDocument();
     expect(screen.getByText("Published")).toBeInTheDocument();
     expect(
-      screen.getByText("The results have been shared."),
-    ).toBeInTheDocument();
+      screen.queryByText("The results have been shared."),
+    ).not.toBeInTheDocument();
   });
 
   it("says a running period is provisional, and a published one nothing of the kind", () => {

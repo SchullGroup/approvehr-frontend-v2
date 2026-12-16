@@ -67,7 +67,7 @@ import { useHeldWhileOpen } from "@/lib/use-held-while-open";
  * Neither the person nor the person asking is offered: asking yourself for feedback on
  * somebody whose review you are already writing is a form that adds nothing (UAT
  * 25 Nov, F38). The subject's own appraisers are **labelled, not hidden**: somebody who
- * already appraises them can still be asked, but the list says they do, so the person
+ * already appraises them can still be asked, but the row says they do, so the person
  * choosing is not left to remember. That is read from the same "who appraises this
  * person" answer the employee's own page reads; where it does not come, nothing is
  * labelled and nobody is left out.

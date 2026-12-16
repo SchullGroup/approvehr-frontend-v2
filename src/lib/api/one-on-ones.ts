@@ -152,15 +152,6 @@ export function oneOnOneTitle(
 export const SHARED_NOTES_NOTE =
   "Both of you can read and edit these notes. There is no private half.";
 
-/** What each state on the coverage report actually says, in the report's own words. */
-export const COVERAGE_MEANING: Record<ApiCoverageState, string> = {
-  UP_TO_DATE: "Met within the cadence they agreed.",
-  OVERDUE: "They have a standing one-to-one and it has slipped.",
-  NEVER_MET: "A one-to-one exists and they have not sat down yet.",
-  NO_SERIES: "No standing one-to-one at all. Their manager starts one.",
-  NO_MANAGER: "Nobody to have one with. Not a problem with the one-to-one.",
-};
-
 export const COVERAGE_LABELS: Record<ApiCoverageState, string> = {
   UP_TO_DATE: "Up to date",
   OVERDUE: "Overdue",

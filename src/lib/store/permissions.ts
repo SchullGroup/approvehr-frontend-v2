@@ -131,16 +131,22 @@ const DEMO_COPY: Record<
     section: "money",
     sensitive: true,
   },
-  MANAGE_LENDING: {
-    label: "Manage lender loans",
-    description:
-      "Choose the lenders staff can borrow from, accept their agreements and set who may borrow.",
-    section: "money",
-    sensitive: true,
-  },
   APPROVE_EXPENSES: {
     label: "Approve expenses",
     description: "Sign off a claim so it can be paid.",
+    section: "money",
+  },
+  MANAGE_LENDING: {
+    label: "Set up lender loans",
+    description:
+      "Accept a lender's agreement for the company and choose who may borrow and how much. Does not show anybody's loan.",
+    section: "money",
+    sensitive: true,
+  },
+  REVIEW_LOAN_APPLICATIONS: {
+    label: "Review loan applications",
+    description:
+      "During the pilot, look at the amount and eligibility facts before an application goes to the lender. Never shows the lender's reasons.",
     section: "money",
   },
   EDIT_RECORDS: {

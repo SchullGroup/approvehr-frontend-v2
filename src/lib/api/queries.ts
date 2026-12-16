@@ -339,6 +339,16 @@ export const RECEIPT_IS_NOT_AGREEMENT =
 export const QUERY_CHANGES_NOTHING =
   "A query changes no pay, no employment status and no exit. Whatever follows it is a separate decision, made by a person.";
 
+/**
+ * The one name a query's state is called on the detail page: a query that was issued and has no
+ * reply yet is "Waiting for a reply" (the register, the counts and the letters list say the same),
+ * and every other state is its own label. A clock state such as "No reply in time" is a second,
+ * quieter phrase beside it.
+ */
+export function statePhrase(status: QueryStatus): string {
+  return status === "ISSUED" ? "Waiting for a reply" : STATUS_LABEL[status];
+}
+
 export const STATUS_LABEL: Record<QueryStatus, string> = {
   DRAFT: "Draft",
   ISSUED: "Issued",

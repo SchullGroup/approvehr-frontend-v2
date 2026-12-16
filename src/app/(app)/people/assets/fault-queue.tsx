@@ -58,22 +58,11 @@ export function FaultQueuePanel() {
   } | null>(null);
 
   const shown = filter === "open" ? requests.filter(isOpen) : requests;
-  const openCount = requests.filter(isOpen).length;
 
   return (
     <Card>
       <CardHeader
         title="Reported faults"
-        /* Not before the read has answered, and not after it failed: "Nothing is
-           waiting" was the heading's claim while the faults were loading. */
-        {...(loading || error
-          ? {}
-          : {
-              description:
-                openCount === 0
-                  ? "Nothing is waiting."
-                  : `${openCount} still to deal with.`,
-            })}
         action={
           <SegmentedControl<Filter>
             label="Filter faults"

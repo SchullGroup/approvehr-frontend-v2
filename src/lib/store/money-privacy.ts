@@ -56,6 +56,7 @@ export function useMoneyHidden(): boolean {
 export function useMoneyPrivacy(): {
   hidden: boolean;
   toggle: () => void;
+  setHidden: (hidden: boolean) => void;
 } {
   const hidden = useMoneyHidden();
   return {
@@ -65,5 +66,6 @@ export function useMoneyPrivacy(): {
        of `persisted.ts` — a write from a screen that never reads is what
        destroyed the offboarding store. */
     toggle: () => store.commit({ hidden: !store.current().hidden }),
+    setHidden: (next: boolean) => store.commit({ hidden: next }),
   };
 }

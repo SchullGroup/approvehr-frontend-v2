@@ -28,9 +28,7 @@ export function goesDown(start: string, target: string): boolean {
  * wrong side of its start is refused.
  *
  * Empty means nothing is wrong. The keys are the fields the sentence belongs
- * under: `label`, `start` and `target`. A start or a target that is not a plain
- * number is refused here and not left to `parseMeasure`, which turns it into 0
- * and then calls it "the same as the starting number" (F17).
+ * under: `label` and `target`.
  */
 export function measureProblems({
   kind,
@@ -58,6 +56,9 @@ export function measureProblems({
     found.target = "Set the number you are aiming at.";
     return found;
   }
+  /* A start or a target that is not a plain number is refused here and not left to
+     `parseMeasure`, which turns it into 0 and then calls it "the same as the
+     starting number". */
   if (start.trim() && !isPlainNumber(start)) {
     found.start = `The starting number is not a number. ${MEASURE_NUMBER_PROBLEM}`;
   }

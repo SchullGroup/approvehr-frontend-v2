@@ -460,11 +460,7 @@ function Endpoint({ id }: { id: string }) {
         />
 
         <Card>
-          <CardHeader
-            title="Signing secret"
-            description="The key your server uses to check a request really came from us."
-            level={2}
-          />
+          <CardHeader title="Signing secret" level={2} />
           <CardBody className="flex flex-col gap-3">
             {detail.secret ? (
               <>
@@ -558,7 +554,6 @@ function Endpoint({ id }: { id: string }) {
         open={editingEvents !== null}
         onClose={() => setEditingEvents(null)}
         title="Change events"
-        description="Which things should we tell this endpoint about?"
         size="lg"
         footer={
           <>

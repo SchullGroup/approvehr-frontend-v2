@@ -37,10 +37,7 @@ export function StageHistory({
 
   return (
     <Card {...(className ? { className } : {})}>
-      <CardHeader
-        title="History"
-        description="Every move this application has made, oldest first."
-      />
+      <CardHeader title="History" />
       <CardBody>
         {events.length === 0 ? (
           <p className="text-body-sm text-muted">

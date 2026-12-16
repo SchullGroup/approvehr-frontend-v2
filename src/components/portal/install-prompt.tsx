@@ -211,7 +211,6 @@ export function InstallPrompt() {
         </span>
         {offer ? (
           <AttentionMark
-            tone="info"
             className="ml-1.5"
             text="It opens like an app, and clocking in works even when the signal drops."
           />

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
-import { CheckCircle2, CreditCard, Info } from "lucide-react";
+import { CheckCircle2, CreditCard } from "lucide-react";
 import {
   Badge,
   Button,
@@ -467,7 +467,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
             )}
             {loan.status === "SETTLED" && (
               <AttentionMark
-                tone="info"
                 text={[
                   "Fully repaid.",
                   loan.completedAt
@@ -766,7 +765,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
                             </Badge>
                             {facts.moved && (
                               <AttentionMark
-                                tone="info"
                                 text={facts.moved}
                                 className="ml-1.5"
                               />
@@ -854,7 +852,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
                         </Badge>
                         {facts.moved && (
                           <AttentionMark
-                            tone="info"
                             text={facts.moved}
                             className="ml-1.5"
                           />
@@ -992,16 +989,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
             </ul>
           </div>
         ) : null}
-
-        {loan.status === "ACTIVE" && (
-          <p className="flex items-start gap-2 text-body-sm text-muted">
-            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>
-              Deductions come off net pay, after tax: a loan repayment is not
-              tax-deductible, so it does not change the PAYE on this salary.
-            </span>
-          </p>
-        )}
       </PageBody>
 
       {countering && (

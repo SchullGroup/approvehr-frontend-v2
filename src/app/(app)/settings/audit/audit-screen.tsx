@@ -304,18 +304,20 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
       />
 
       <PageBody className="flex flex-col gap-5">
-        <StatGrid>
-          <Stat
-            label="Changes"
-            value={dash(options.summary?.changes)}
-            hint={periodHint(options.summary?.from, options.summary?.to)}
-          />
-          <Stat label="People" value={dash(options.summary?.actors)} />
-          <Stat
-            label="Times the log was opened"
-            value={dash(options.summary?.reads)}
-          />
-        </StatGrid>
+        {options.summary && (
+          <StatGrid>
+            <Stat
+              label="Changes"
+              value={dash(options.summary.changes)}
+              hint={periodHint(options.summary.from, options.summary.to)}
+            />
+            <Stat label="People" value={dash(options.summary.actors)} />
+            <Stat
+              label="Times the log was opened"
+              value={dash(options.summary.reads)}
+            />
+          </StatGrid>
+        )}
 
         <FilterBar
           search={search}
@@ -442,11 +444,12 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
                     ? "Nothing matches those filters"
                     : "Nothing recorded yet"
                 }
-                description={
-                  filtered
-                    ? "Widen the dates, or clear the filters and start again."
-                    : "Every change anyone makes will appear here as it happens."
-                }
+                {...(filtered
+                  ? {
+                      description:
+                        "Widen the dates, or clear the filters and start again.",
+                    }
+                  : {})}
                 action={
                   filtered ? (
                     <Button variant="secondary" size="sm" onClick={clear}>

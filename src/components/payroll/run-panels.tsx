@@ -31,7 +31,6 @@ import {
   fixFor,
   formatKobo,
   headcountLabel,
-  shortNoticeFor,
   wasDeducted,
   type Discrepancy,
   type PayrollRun,
@@ -272,8 +271,8 @@ function groupTitle(group: ExceptionGroup): string {
      row's own sentence for its heading rather than inventing one. A `default`
      that said "7 things" would hide which seven. */
   return group.rows.length === 1
-    ? (shortNoticeFor(group.code) ?? group.rows[0]!.message)
-    : `${String(group.rows.length)} × ${shortNoticeFor(group.code) ?? group.code}`;
+    ? group.rows[0]!.message
+    : `${String(group.rows.length)} × ${group.code}`;
 }
 
 /**
@@ -449,7 +448,7 @@ function ExceptionRow({
       )}
       <div className="min-w-0 flex-1">
         <p className="text-body-sm leading-relaxed text-ink">
-          {shortNoticeFor(exception.code) ?? exception.message}
+          {exception.message}
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">

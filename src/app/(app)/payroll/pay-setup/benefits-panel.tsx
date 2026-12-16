@@ -149,13 +149,6 @@ export function BenefitsPanel() {
         )}
       </div>
 
-      {/* The sentence that was the page header's `meta`. It is the whole reason
-          two figures are shown separately below, so it stays with them. */}
-      <p className="mb-5 text-body-sm text-muted">
-        What the company gives beyond salary. The company&rsquo;s share and the
-        employee&rsquo;s are two different figures.
-      </p>
-
       <div>
         {!plans.available ? (
           <Callout tone="info" title="This needs the API">
@@ -182,14 +175,12 @@ export function BenefitsPanel() {
                   value={
                     <Money amount={cost.data.employerKobo / 100} decimals />
                   }
-                  hint="On top of salary. It does not reduce anyone's pay."
                 />
                 <Stat
                   label="Staff pay a month"
                   value={
                     <Money amount={cost.data.employeeKobo / 100} decimals />
                   }
-                  hint="Deducted on their payslips"
                 />
                 <Stat
                   label="People covered"
@@ -693,7 +684,6 @@ function PlanDialog({
       open={open}
       onClose={onClose}
       title="Add a benefit"
-      description="What it costs the company, and what comes off the employee's pay."
       footer={
         <div className="flex items-center gap-2">
           <Button
@@ -763,10 +753,7 @@ function PlanDialog({
           />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field
-            label="Company pays a month"
-            help="On top of salary. It does not reduce anyone's pay."
-          >
+          <Field label="Company pays a month">
             <Input
               inputMode="decimal"
               value={employer}

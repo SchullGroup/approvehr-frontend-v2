@@ -191,7 +191,8 @@ describe("the rules, as data", () => {
     expect(whoOf(audienceOf("MANAGER"))).toBe("MANAGER");
     /* A pick question is an answer type of its own in this step now (its choices can have scores). */
     expect(answerOf("CHOICE")).toBe("CHOICE");
-    /* A file question is an answer type of its own too: it used to read as "Written answer". */
+    /* A file is its own answer type: read as a written one it was listed as "Written answer" and a save
+       from this step would have had nothing to say it was evidence. */
     expect(answerOf("FILE")).toBe("FILE");
     expect(answerOf("TEXT")).toBe("TEXT");
   });
@@ -635,60 +636,84 @@ describe("the question form's order", () => {
   });
 });
 
-describe("a question answered with a file", () => {
-  it("is an answer type, said as the answer page says it, and last in the list", async () => {
+describe("a question that asks for a file", () => {
+  it("is an answer type of its own, with the limits said beside it", async () => {
     const user = userEvent.setup();
     render(<QuestionsWizard cycleId="c1" />);
     await openForm(user);
-    const options = within(screen.getByLabelText("Answer type"))
-      .getAllByRole("option")
-      .map((o) => o.textContent);
-    expect(options.at(-1)).toBe("A file, a report, a screenshot");
-  });
-
-  it("says what a file answer is on the page, only once it is chosen", async () => {
-    const user = userEvent.setup();
-    render(<QuestionsWizard cycleId="c1" />);
-    await openForm(user);
-    expect(screen.queryByText(/They attach one file/)).toBeNull();
-    await user.selectOptions(screen.getByLabelText("Answer type"), "FILE");
+    const type = screen.getByLabelText("Answer type");
     expect(
-      screen.getByText(
-        /They attach one file: a PDF, an image or an Office document, up to 10 MB\. A file is read by people and never counts towards the score\./,
-      ),
+      within(type)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toContain("A file as evidence");
+    await user.selectOptions(type, "FILE");
+    /* The size, the kinds, and why colleagues are never asked: said while it is being chosen. */
+    expect(screen.getByText(/up to 10 MB/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Colleagues are never asked for a file/),
     ).toBeInTheDocument();
   });
 
-  it("sends the kind, who is asked, and never a score", async () => {
+  it("sends the kind, asks the person or their manager and never a colleague, and does not count", async () => {
     const user = userEvent.setup();
     render(<QuestionsWizard cycleId="c1" />);
-    await continueTo(user);
     await openForm(user);
+    await write(user, "Attach any supporting evidence.");
     await user.selectOptions(screen.getByLabelText("Answer type"), "FILE");
-    await write(user, "Attach your best piece of work.");
     await user.click(screen.getByRole("button", { name: "Add question" }));
-    const body = state.addQuestion.mock.calls.at(-1)?.[1] as Record<
+    await waitFor(() => expect(state.addQuestion).toHaveBeenCalledTimes(1));
+    const body = state.addQuestion.mock.calls[0]?.[1] as {
+      kind: string;
+      askedOf: string[];
+      required: boolean;
+    };
+    expect(body.kind).toBe("FILE");
+    /* The API refuses an evidence question left open (everybody includes colleagues) and one that names
+       them, so what is sent names who is asked and is only the person or their manager. */
+    expect(body.askedOf.length).toBeGreaterThan(0);
+    expect(body.askedOf).not.toContain("PEER");
+    expect(body).not.toHaveProperty("countsTowardsScore");
+    expect(body).not.toHaveProperty("scoredOptions");
+  });
+
+  it("does not make the next question start as a file", async () => {
+    const user = userEvent.setup();
+    render(<QuestionsWizard cycleId="c1" />);
+    await openForm(user);
+    await write(user, "Attach any supporting evidence.");
+    await user.selectOptions(screen.getByLabelText("Answer type"), "FILE");
+    await user.click(screen.getByRole("button", { name: "Add question" }));
+    await waitFor(() => expect(state.addQuestion).toHaveBeenCalled());
+    await openForm(user);
+    expect(screen.getByLabelText("Answer type")).toHaveDisplayValue(
+      "Written answer",
+    );
+  });
+
+  it("is listed as a file, not as a written answer, and keeps its kind when edited", async () => {
+    const user = userEvent.setup();
+    state.questions = [
+      q({ id: "Attach your best work.", kind: "FILE", askedOf: ["SELF"] }),
+    ];
+    render(<QuestionsWizard cycleId="c1" />);
+    const row = screen
+      .getByText("Attach your best work.")
+      .closest("li") as HTMLElement;
+    expect(within(row).getByText(/A file as evidence/)).toBeInTheDocument();
+    expect(within(row).queryByText(/Written answer/)).toBeNull();
+
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    /* The type cannot be changed on a saved question, and the note says what it asks for. */
+    expect(screen.queryByLabelText("Answer type")).toBeNull();
+    expect(screen.getByText(/up to 10 MB/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => expect(state.updateQuestion).toHaveBeenCalled());
+    const patch = state.updateQuestion.mock.calls[0]?.[1] as Record<
       string,
       unknown
     >;
-    expect(body).toMatchObject({
-      prompt: "Attach your best piece of work.",
-      kind: "FILE",
-    });
-    /* Never asked of colleagues, and never counting: the API refuses either for a file. */
-    expect(body["askedOf"]).not.toContain("PEER");
-    expect(body["countsTowardsScore"]).not.toBe(true);
-  });
-
-  it("shows a file question that is already on the period as a file, not as written words", () => {
-    state.questions = [
-      q({ id: "Attach your report", kind: "FILE", askedOf: ["SELF"] }),
-    ];
-    render(<QuestionsWizard cycleId="c1" />);
-    expect(screen.getByText("Attach your report")).toBeInTheDocument();
-    expect(
-      screen.getByText(/A file, a report, a screenshot/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Written answer/)).toBeNull();
+    expect(patch).not.toHaveProperty("kind");
+    expect(patch).not.toHaveProperty("countsTowardsScore");
   });
 });

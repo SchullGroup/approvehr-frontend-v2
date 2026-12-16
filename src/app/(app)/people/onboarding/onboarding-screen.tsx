@@ -210,61 +210,62 @@ function LocalOnboardingScreen() {
           skeleton="page"
           hasData={employees.length > 0}
         >
-          <StatGrid columns={3}>
-            <Stat label="In onboarding" value={String(employees.length)} />
-            <Stat
-              label="Steps complete"
-              value={stepCount === 0 ? "—" : `${stepsDone} of ${stepCount}`}
-              {...(stepCount === 0
-                ? {}
-                : {
-                    hint: `${Math.round((stepsDone / stepCount) * 100)}% done`,
-                  })}
-            />
-            {/* Clickable, like the identical stat on the directory.
-              -------------------------------------------------------
-              `Stat` has no `href`, so the directory wraps it in a `Link` and
-              this screen did not — leaving the population most likely to be
-              blocked, new starters, with a count and no way through. Wrapped
-              only when there is something to open: a link to an empty list is
-              worse than none. */}
-            {blocked.length > 0 ? (
-              <Link
-                href="/people/incomplete"
-                /* `min-w-0` because this link is the GRID ITEM and `Stat` inside it is
-                 not. A `1fr` track floors at the widest item's min-content, and a
-                 grid track is shared — so this one wrapper without the class made
-                 all four stat cards 489px wide inside a 335px row and gave the
-                 whole page a sideways scroll at 375px. The three bare `Stat`s
-                 beside it already carried it; only the clickable one did not. */
-                className="block h-full min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-              >
+          {employees.length > 0 && (
+            <StatGrid columns={3}>
+              <Stat label="In onboarding" value={String(employees.length)} />
+              <Stat
+                label="Steps complete"
+                value={stepCount === 0 ? "—" : `${stepsDone} of ${stepCount}`}
+                {...(stepCount === 0
+                  ? {}
+                  : {
+                      hint: `${Math.round((stepsDone / stepCount) * 100)}% done`,
+                    })}
+              />
+              {/* Clickable, like the identical stat on the directory.
+                -------------------------------------------------------
+                `Stat` has no `href`, so the directory wraps it in a `Link` and
+                this screen did not — leaving the population most likely to be
+                blocked, new starters, with a count and no way through. Wrapped
+                only when there is something to open: a link to an empty list is
+                worse than none. */}
+              {blocked.length > 0 ? (
+                <Link
+                  href="/people/incomplete"
+                  /* `min-w-0` because this link is the GRID ITEM and `Stat` inside it is
+                   not. A `1fr` track floors at the widest item's min-content, and a
+                   grid track is shared — so this one wrapper without the class made
+                   all four stat cards 489px wide inside a 335px row and gave the
+                   whole page a sideways scroll at 375px. The three bare `Stat`s
+                   beside it already carried it; only the clickable one did not. */
+                  className="block h-full min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+                >
+                  <Stat
+                    label="Cannot be paid yet"
+                    value={String(blocked.length)}
+                    hint="missing a bank account. Open the list"
+                    className="h-full transition-colors hover:border-accent-line"
+                    trend={{
+                      direction: "down" as const,
+                      label: "Will miss this month's pay",
+                    }}
+                  />
+                </Link>
+              ) : (
                 <Stat
                   label="Cannot be paid yet"
                   value={String(blocked.length)}
-                  hint="missing a bank account. Open the list"
-                  className="h-full transition-colors hover:border-accent-line"
-                  trend={{
-                    direction: "down" as const,
-                    label: "Will miss this month's pay",
-                  }}
+                  hint="missing a bank account"
                 />
-              </Link>
-            ) : (
-              <Stat
-                label="Cannot be paid yet"
-                value={String(blocked.length)}
-                hint="missing a bank account"
-              />
-            )}
-          </StatGrid>
+              )}
+            </StatGrid>
+          )}
 
           {employees.length === 0 ? (
             <Card>
               <EmptyState
                 icon={<UserRoundPlus aria-hidden="true" />}
                 title="Nobody is onboarding right now"
-                description="Somebody appears here while their status is Onboarding, and drops off it the moment you finish them."
                 action={
                   <ButtonLink href="/people/new" variant="accent" size="sm">
                     Add an employee

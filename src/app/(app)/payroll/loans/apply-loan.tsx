@@ -366,11 +366,6 @@ export function ApplyLoanModal({
       open
       onClose={onClose}
       title="Apply for a loan"
-      description={
-        sent
-          ? undefined
-          : "Three questions, then you see what it costs you a month."
-      }
       size="lg"
       footer={
         sent ? undefined : (

@@ -123,7 +123,7 @@ const MESSAGE_ONLY = new Set(["birthday"]);
 
 const EMPTY_COPY: Record<
   InboxTab,
-  { title: string; description: string; mood: EmptyMood }
+  { title: string; description?: string; mood: EmptyMood }
 > = {
   all: {
     title: "Nothing here yet",
@@ -133,12 +133,10 @@ const EMPTY_COPY: Record<
   },
   action: {
     title: "Nothing needs you",
-    description: "Anything waiting on your decision will appear here.",
     mood: "caught-up",
   },
   unread: {
     title: "All read",
-    description: "New messages will appear here as they arrive.",
     mood: "caught-up",
   },
 };

@@ -96,7 +96,9 @@ const defaultLevels = (max: number): ApiRatingLevel[] =>
 export function scaleProblem(
   entries: { level: number; label: string }[],
 ): string | null {
-  const blank = entries.find((entry) => entry.label.trim().length === 0);
+  /* Two characters at least, as the API holds it ("Give the level a word"): a lone letter beside a number
+     is not a name, and a one-letter box that read as fine here met the refusal only after Save. */
+  const blank = entries.find((entry) => entry.label.trim().length < 2);
   if (blank) {
     return `Level ${String(blank.level)} needs a word.`;
   }

@@ -4,7 +4,6 @@ import { BackHome } from "@/components/portal/require-permission";
 import Link from "next/link";
 import { MessageSquareText } from "lucide-react";
 import {
-  Badge,
   Card,
   EmptyState,
   LoadState,
@@ -16,6 +15,7 @@ import {
   TR,
   TableWrap,
 } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
 import type { ApiQuerySummary } from "@/lib/api/queries";
 import { useMyDrafts } from "@/lib/store/queries";
 import { useOrgTimezone } from "@/lib/store/session";
@@ -55,10 +55,12 @@ export function MyDrafts() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-2xl text-body-sm text-body">
-        You write the letter and HR reviews and issues it. A draft stays here
-        until HR issues or withdraws it. You see only your own drafts about
-        people who report to you, and never a query once it has been issued.
+      <p className="flex items-center gap-2 text-body-sm text-body">
+        You write the letter and HR reviews and issues it.
+        <InfoTooltip
+          label="About your drafts"
+          text="A draft stays here until HR issues or withdraws it. You see only your own drafts about people who report to you, and never a query once it has been issued."
+        />
       </p>
       <Card>
         <LoadState
@@ -116,9 +118,6 @@ function DraftRow({
       />
       <TD>
         <span className="block text-body-sm text-ink">{row.subjectLine}</span>
-        <Badge tone="neutral" size="sm">
-          Draft
-        </Badge>
       </TD>
       <TD>
         <span className="text-body-sm text-muted">

@@ -218,7 +218,7 @@ export function PaymentHistoryScreen() {
                 history.total
               )
             }
-            hint={filterSentence(person?.name, period)}
+            hint={filtered ? filterSentence(person?.name, period) : undefined}
           />
           {/* "Net paid" summed only the rows on this page, and counted
               salaries nobody had paid (U34). The total per person and month
@@ -284,10 +284,7 @@ export function PaymentHistoryScreen() {
         </Card>
 
         <Card>
-          <CardHeader
-            title="Payments"
-            description="One row for each payment to each person."
-          />
+          <CardHeader title="Payments" />
           {/* The one loading and failure rule. After a failed read the stats
               read 0 and this said "No payments yet", which is a claim about
               what the company has paid that the page does not know. */}

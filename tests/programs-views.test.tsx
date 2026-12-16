@@ -172,12 +172,18 @@ describe("the Master view: who is let in", () => {
     expect(
       screen.getByRole("heading", { name: "Overview" }),
     ).toBeInTheDocument();
-    for (const tab of ["Overview", "Programs", "All tasks", "Workload"]) {
+    for (const tab of ["Overview", "All tasks"]) {
       expect(screen.getAllByRole("link", { name: tab }).length).toBeGreaterThan(
         0,
       );
     }
     expect(screen.getByText("By program")).toBeInTheDocument();
+    /* Programs and Workload are sections of the Overview now, not tabs. */
+    for (const gone of ["Programs", "Workload"]) {
+      expect(
+        screen.queryByRole("link", { name: gone }),
+      ).not.toBeInTheDocument();
+    }
   });
 
   it("shows everybody else the calm page, and asks the API for nothing", () => {
@@ -621,3 +627,23 @@ void TODAY;
 void fakeProgramActions;
 void programHooks;
 void visibleProjects;
+
+describe("a program's Tasks, as a list or a board", () => {
+  it("offers both layouts on one tab", () => {
+    who = WHO.lead;
+    search = new URLSearchParams("view=tasks");
+    render(<ProgramScreen id="pg-ops" />);
+    const group = screen.getByRole("radiogroup", { name: "Show tasks as" });
+    expect(within(group).getByRole("radio", { name: "List" })).toBeChecked();
+    expect(
+      within(group).getByRole("radio", { name: "Board" }),
+    ).not.toBeChecked();
+  });
+
+  it("opens as a board from the old Board link", () => {
+    who = WHO.lead;
+    search = new URLSearchParams("view=board");
+    render(<ProgramScreen id="pg-ops" />);
+    expect(screen.getByRole("radio", { name: "Board" })).toBeChecked();
+  });
+});

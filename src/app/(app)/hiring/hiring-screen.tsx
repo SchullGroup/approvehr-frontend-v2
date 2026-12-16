@@ -185,13 +185,13 @@ function Overview() {
             <Stat
               label="Live adverts"
               value={countOrDash(error, numbers.liveAdverts)}
-              hint={
-                error
-                  ? "could not be loaded"
-                  : numbers.adverts === numbers.liveAdverts
-                    ? "all of them"
-                    : `${numbers.adverts - numbers.liveAdverts} draft or closed`
-              }
+              {...(error
+                ? { hint: "could not be loaded" }
+                : numbers.adverts !== numbers.liveAdverts
+                  ? {
+                      hint: `${numbers.adverts - numbers.liveAdverts} draft or closed`,
+                    }
+                  : {})}
             />
             <Link
               href="/hiring/postings/applications?status=ALL"
@@ -211,13 +211,7 @@ function Overview() {
                 label="Waiting to be screened"
                 value={countOrDash(error, numbers.waiting)}
                 icon={<TriangleAlert aria-hidden="true" />}
-                hint={
-                  error
-                    ? "could not be loaded"
-                    : numbers.waiting > 0
-                      ? "nobody has looked yet"
-                      : "queue is clear"
-                }
+                {...(error ? { hint: "could not be loaded" } : {})}
                 className="transition-colors group-hover:border-accent"
               />
             </Link>
@@ -228,13 +222,11 @@ function Overview() {
               <Stat
                 label="Screened in"
                 value={countOrDash(error, numbers.advanced)}
-                hint={
-                  error
-                    ? "could not be loaded"
-                    : numbers.advanceRate === null
-                      ? "no rate until somebody is screened"
-                      : `${numbers.advanceRate}% of everyone screened`
-                }
+                {...(error
+                  ? { hint: "could not be loaded" }
+                  : numbers.advanceRate !== null
+                    ? { hint: `${numbers.advanceRate}% of everyone screened` }
+                    : {})}
                 className="transition-colors group-hover:border-accent"
               />
             </Link>
@@ -252,7 +244,6 @@ function Overview() {
             <Card>
               <CardHeader
                 title="Advertised roles"
-                description="Newest first. The count is everybody who applied through that advert."
                 action={
                   numbers.waiting > 0 ? (
                     <ButtonLink

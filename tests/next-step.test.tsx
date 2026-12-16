@@ -66,6 +66,25 @@ describe("NextStep", () => {
     expect(screen.getByRole("link", { name: "Do this later" })).toBeVisible();
   });
 
+  it("holds a second quiet option beside the later one, in front of the one primary", async () => {
+    const onAlso = vi.fn();
+    render(
+      <NextStep
+        title="With Acme Credit"
+        later={{ label: "Check again", onClick: () => undefined }}
+        also={{ label: "Withdraw", onClick: onAlso }}
+        action={{ label: "Accept", onClick: () => undefined }}
+      />,
+    );
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Check again",
+      "Withdraw",
+      "Accept",
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    expect(onAlso).toHaveBeenCalledTimes(1);
+  });
+
   it("is never red", () => {
     const { container } = render(<NextStep title="Something to do" />);
     expect(container.innerHTML).not.toMatch(/danger|red-|warning/);

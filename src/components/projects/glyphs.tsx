@@ -40,13 +40,13 @@ const TYPE_ICON: Record<IssueType, typeof Zap> = {
   SUBTASK: ListTree,
 };
 
-/* A tinted tile with a coloured glyph rather than a white glyph on a solid fill:
-   it holds up in dark mode, where the category colours lighten and white on
-   them would not. */
+/* A quiet tile with a muted glyph: the type is told by its shape and its
+   label, not by a hue. Only a problem keeps ochre, because it is the one type
+   somebody should notice. */
 const TYPE_TONE: Record<IssueType, string> = {
-  EPIC: "bg-cat-4/15 text-cat-4",
-  STORY: "bg-info-soft text-info-text",
-  TASK: "bg-info-soft text-info-text",
+  EPIC: "bg-sunken text-muted",
+  STORY: "bg-sunken text-muted",
+  TASK: "bg-sunken text-muted",
   BUG: "bg-warning-soft text-warning-text",
   SUBTASK: "bg-sunken text-muted",
 };
@@ -202,11 +202,11 @@ export function EpicChip({
     <span
       title={title}
       className={cn(
-        "inline-flex max-w-[11rem] items-center gap-1 rounded-sm bg-cat-4/12 px-1.5 py-0.5 text-meta font-medium text-ink",
+        "inline-flex max-w-[11rem] items-center gap-1 rounded-sm bg-sunken px-1.5 py-0.5 text-meta font-medium text-ink",
         className,
       )}
     >
-      <Zap aria-hidden="true" className="size-3 shrink-0 text-cat-4" />
+      <Zap aria-hidden="true" className="size-3 shrink-0 text-muted" />
       <span className="truncate">{title}</span>
     </span>
   );
@@ -216,8 +216,10 @@ export function EpicChip({
  * White or near-black, whichever reads better on a project's colour.
  *
  * The colour is the project's own (the API picks one, and a person may too), so
- * a pale hue cannot be ruled out: white on `#B0780A` is 3.8:1, under the 4.5:1 a
- * small label needs. Returns white when it clears 4.5:1, else the dark ink.
+ * a pale hue cannot be ruled out. White is the look: it is used whenever it
+ * clears 3:1, the bar for bold large-ish text, because the key is three or four
+ * bold capitals and dark ink on a mid teal or green looked muddy. Only the
+ * genuinely pale hues (yellow, light amber) get the dark ink.
  */
 export function textOnColor(color: string): "#ffffff" | "#1a1815" {
   const match = /^#?([0-9a-f]{6})$/i.exec(color.trim());
@@ -232,7 +234,7 @@ export function textOnColor(color: string): "#ffffff" | "#1a1815" {
     0.7152 * channel((n >> 8) & 255) +
     0.0722 * channel(n & 255);
   const white = 1.05 / (luminance + 0.05);
-  return white >= 4.5 ? "#ffffff" : "#1a1815";
+  return white >= 3 ? "#ffffff" : "#1a1815";
 }
 
 /** The project's coloured key, in the colour that reads best on its hue. */

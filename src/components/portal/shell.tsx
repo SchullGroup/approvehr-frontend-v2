@@ -238,6 +238,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       assistantWired,
       earlyPay: features.earlyPay,
       earlyPayHidden: features.earnedWage === false,
+      lending: features.lending,
+      lendingOn: features.lendingOn,
       rows: {
         "one-on-ones": isManager || inAOneOnOne,
         signatures: canSendForSignature || haveSignatures,
@@ -266,6 +268,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       assistantWired,
       features.earlyPay,
       features.earnedWage,
+      features.lending,
+      features.lendingOn,
       isManager,
       inAOneOnOne,
       canSendForSignature,
@@ -392,9 +396,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="hidden flex-1 truncate text-left lg:block">
                 Search people, roles…
               </span>
-              <kbd className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-meta text-faint">
-                /
-              </kbd>
+              <kbd className="text-meta text-faint">/</kbd>
             </button>
           )}
 

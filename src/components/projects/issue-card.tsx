@@ -1,21 +1,14 @@
 "use client";
 
-import { ArrowRightLeft, GripVertical, ListTree } from "lucide-react";
+import { ArrowRightLeft, GripVertical } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { SubtaskTally } from "@/lib/projects/board";
 import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { STAGE } from "@/lib/projects/terms";
 import { useOrgTimezone } from "@/lib/store/session";
+import type { SubtaskTally } from "@/lib/projects/board";
 import type { Issue, ProjectStatus } from "@/lib/projects/types";
 import type { People } from "@/lib/store/project-session";
-import {
-  EpicChip,
-  IssueKey,
-  LabelChip,
-  PointsPill,
-  PriorityIcon,
-  TypeIcon,
-} from "./glyphs";
+import { IssueKey, PriorityIcon, TypeIcon } from "./glyphs";
 import { assigneesOf } from "@/lib/projects/assignees";
 import { AssigneeStack } from "./assignees";
 import { FinishTag } from "./finish-tag";
@@ -31,14 +24,19 @@ import { FinishTag } from "./finish-tag";
  *   phone gets its own picker and a keyboard gets arrow keys.
  * - **Open it** and use the Status field in the drawer.
  *
+ * ## What is on the face
+ *
+ * Type, task number, title, the due date, the priority when it is not the usual one, and who has it.
+ * Effort, the sub-task tally, the initiative and the labels are in the drawer, one click away; a card
+ * that carried all of them was seven things on one row. "Won't do" and "Accepted" stay, as one muted
+ * word, because a task in a Done column that was not finished has to say so without being opened.
+ *
  * The card itself is one button (the title) stretched over the whole card, rather
  * than a clickable `<article>`, so it is reachable by keyboard and announced as
  * what it is. The grip and the menu sit above that button.
  */
 export function IssueCard({
   issue,
-  subtasks,
-  epic,
   statuses,
   people,
   today,
@@ -50,9 +48,9 @@ export function IssueCard({
   onMove,
 }: {
   issue: Issue;
-  /** Its sub-tasks, which live inside it rather than on cards of their own. */
-  subtasks: SubtaskTally | null;
-  epic: Issue | null;
+  /** Not drawn: the tally and the initiative are in the drawer. Still passed by the board. */
+  subtasks?: SubtaskTally | null;
+  epic?: Issue | null;
   statuses: readonly ProjectStatus[];
   people: People;
   today: string;
@@ -67,7 +65,6 @@ export function IssueCard({
 }) {
   const timeZone = useOrgTimezone();
   const overdue = !done && isPastDue(issue, today, nowHHMMIn(timeZone));
-  const labels = issue.labels.slice(0, 3);
 
   return (
     <div
@@ -120,15 +117,6 @@ export function IssueCard({
               </p>
             )}
 
-            {(epic || labels.length > 0) && (
-              <div className="flex flex-wrap gap-1.5">
-                {epic && <EpicChip title={epic.title} />}
-                {labels.map((label) => (
-                  <LabelChip key={label} label={label} />
-                ))}
-              </div>
-            )}
-
             <div className="flex items-center gap-2">
               <TypeIcon type={issue.type} />
               <IssueKey issueKey={issue.key} done={done} />
@@ -147,22 +135,9 @@ export function IssueCard({
                 </span>
               )}
               <span className="ml-auto flex items-center gap-2">
-                {subtasks && (
-                  <span
-                    className={cn(
-                      "flex items-center gap-1 text-meta tabular-nums",
-                      subtasks.done === subtasks.total
-                        ? "text-success-text"
-                        : "text-muted",
-                    )}
-                  >
-                    <ListTree aria-hidden="true" className="size-3.5" />
-                    {subtasks.done}/{subtasks.total}
-                    <span className="sr-only"> subtasks done</span>
-                  </span>
+                {issue.priority !== "MEDIUM" && (
+                  <PriorityIcon priority={issue.priority} />
                 )}
-                <PriorityIcon priority={issue.priority} />
-                {issue.points !== null && <PointsPill points={issue.points} />}
                 <AssigneeStack people={people} ids={assigneesOf(issue)} />
               </span>
             </div>

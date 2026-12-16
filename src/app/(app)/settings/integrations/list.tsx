@@ -2,7 +2,7 @@
 
 import { BackHome } from "@/components/portal/require-permission";
 import { useEffect, useState } from "react";
-import { Check, Plug } from "lucide-react";
+import { Plug } from "lucide-react";
 import {
   Badge,
   Button,
@@ -195,8 +195,6 @@ function Catalogue({
   const rows = isConnected ? (fetched?.rows ?? []) : demoRows;
   const rowsLoading = isConnected && fetched === null;
 
-  const requested = rows.filter((i) => i.status === "requested");
-
   async function setStatus(
     row: IntegrationRow,
     status: "unavailable" | "requested",
@@ -275,30 +273,6 @@ function Catalogue({
                   where each one stands and lets you tell us which to build
                   first.
                 </Callout>
-
-                {requested.length > 0 && (
-                  <Card>
-                    <CardBody className="flex flex-wrap items-center gap-3">
-                      <span
-                        aria-hidden="true"
-                        className="flex size-9 items-center justify-center rounded-md bg-success-soft text-success-text [&>svg]:size-[18px]"
-                      >
-                        <Check aria-hidden="true" />
-                      </span>
-                      <p className="min-w-0 flex-1 text-body-sm text-body">
-                        <span className="font-medium text-ink">
-                          {requested.length}{" "}
-                          {requested.length === 1
-                            ? "integration"
-                            : "integrations"}{" "}
-                          requested.
-                        </span>{" "}
-                        {requested.map((i) => i.name).join(", ")}. We prioritise
-                        by what customers actually ask for.
-                      </p>
-                    </CardBody>
-                  </Card>
-                )}
 
                 <LoadState
                   loading={rowsLoading}

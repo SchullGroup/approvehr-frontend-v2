@@ -259,7 +259,12 @@ export function InterviewRemindersScreen() {
     <HiringSettingsShell
       active="/hiring/settings/interviews"
       title="Interview reminders"
-      description={`The company's defaults for reminding people about an interview, and for chasing a scorecard. A reminder goes only for an interview where you chose to send the invitation, and nothing here sends anything by itself.${gateway.mode === "api" ? " Changes are written to the audit log." : ""}${DEMO_ENABLED && gateway.mode === "demo" ? " This is a practice workspace: nothing is sent, and these choices stay in this browser." : ""}`}
+      {...(DEMO_ENABLED && gateway.mode === "demo"
+        ? {
+            description:
+              "This is a practice workspace: nothing is sent, and these choices stay in this browser.",
+          }
+        : {})}
     >
       {loaded.loading ? (
         <>

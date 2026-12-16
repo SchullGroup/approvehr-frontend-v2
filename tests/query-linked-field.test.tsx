@@ -236,6 +236,9 @@ describe("an employment change", () => {
     fireEvent.change(screen.getByLabelText(/New job title/), {
       target: { value: "Lead" },
     });
+    fireEvent.change(screen.getByLabelText(/Takes effect on/), {
+      target: { value: "2026-12-01" },
+    });
     fireEvent.change(screen.getByLabelText(/Why/), {
       target: { value: "Reorganised" },
     });

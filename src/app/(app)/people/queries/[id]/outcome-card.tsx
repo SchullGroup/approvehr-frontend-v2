@@ -1,14 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { QuerySection } from "@/components/queries/section";
 import {
   Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
+  ConfirmDialog,
   Field,
-  Modal,
   Radio,
   Textarea,
   useToast,
@@ -27,6 +24,7 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
 import { actionMessage } from "@/lib/use-action";
 import { Typed } from "./letter-view";
+import { focusFirst, useStepHandle } from "./step";
 
 const OUTCOMES = Object.keys(OUTCOME_LABEL) as QueryOutcome[];
 
@@ -37,9 +35,16 @@ const OUTCOMES = Object.keys(OUTCOME_LABEL) as QueryOutcome[];
  *
  * It closes the query and nothing else. A `WARNING` or a `HEARING` is **recorded and performed by
  * nothing**: no warning letter is issued from here, no hearing is arranged, and no pay, status or
- * exit moves. Going and doing it is a person's act in the module that owns it. The sentence says
- * so before the button is pressed and again on the read-back, because the outcome is what the
- * person reads and it must not be mistaken for the act itself.
+ * exit moves. Going and doing it is a person's act in the module that owns it. Each outcome's own
+ * line says so beside the choice and again on the read-back, because the outcome is what the
+ * person reads and it must not be mistaken for the act itself. The general sentence that a query
+ * changes no pay, status or exit is behind the small icon on the heading, and is said in full once
+ * on the letter.
+ *
+ * ## The button is not here
+ *
+ * "Record the outcome" is the primary button of the page and sits in the next-step card at the
+ * top; this form registers what pressing it does (open the confirmation, or go to the first box).
  *
  * ## Who is offered the form: the server's answer, and nothing else
  *
@@ -74,30 +79,27 @@ export function OutcomeCard({
 
   if (outcome) {
     return (
-      <Card>
-        <CardHeader
-          title="Outcome"
-          description={
-            outcome.decidedByName
-              ? `Recorded by ${outcome.decidedByName}${outcome.decidedAt ? ` on ${formatDateTime(outcome.decidedAt, timeZone)}` : ""}.`
-              : undefined
-          }
-        />
-        <CardBody className="flex flex-col gap-3">
-          <div>
-            <Badge tone="accent">
-              {OUTCOME_LABEL[outcome.outcome] ?? outcome.outcome}
-            </Badge>
-          </div>
-          <Typed>{outcome.reasons}</Typed>
-          {OUTCOME_HELP[outcome.outcome] && (
-            <p className="text-meta text-muted">
-              {OUTCOME_HELP[outcome.outcome]}
-            </p>
-          )}
-          <p className="text-meta text-muted">{QUERY_CHANGES_NOTHING}</p>
-        </CardBody>
-      </Card>
+      <QuerySection
+        title="Outcome"
+        info={QUERY_CHANGES_NOTHING}
+        {...(outcome.decidedByName
+          ? {
+              description: `Recorded by ${outcome.decidedByName}${outcome.decidedAt ? ` on ${formatDateTime(outcome.decidedAt, timeZone)}` : ""}.`,
+            }
+          : {})}
+      >
+        <div>
+          <Badge tone="accent">
+            {OUTCOME_LABEL[outcome.outcome] ?? outcome.outcome}
+          </Badge>
+        </div>
+        <Typed>{outcome.reasons}</Typed>
+        {OUTCOME_HELP[outcome.outcome] && (
+          <p className="text-meta text-muted">
+            {OUTCOME_HELP[outcome.outcome]}
+          </p>
+        )}
+      </QuerySection>
     );
   }
 
@@ -114,16 +116,13 @@ export function OutcomeCard({
       detail.replyState === "no_reply_by_deadline");
   if (holdsDecide && issuedByMe && waiting) {
     return (
-      <Card>
-        <CardHeader title="Outcome" />
-        <CardBody>
-          <p className="text-body-sm text-body">
-            You issued this query, so somebody else who can decide queries
-            records the outcome, unless nobody else could. The server checks
-            that when the outcome is recorded.
-          </p>
-        </CardBody>
-      </Card>
+      <QuerySection title="Outcome">
+        <p className="text-body-sm text-body">
+          You issued this query, so somebody else who can decide queries records
+          the outcome, unless nobody else could. That is checked when the
+          outcome is recorded.
+        </p>
+      </QuerySection>
     );
   }
 
@@ -139,6 +138,7 @@ function OutcomeForm({
 }) {
   const toast = useToast();
   const actions = useQueryActions();
+  const box = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState<QueryOutcome | null>(null);
   const [reasons, setReasons] = useState("");
   const [asking, setAsking] = useState(false);
@@ -152,6 +152,13 @@ function OutcomeForm({
     trimmed.length <= QUERY_LIMITS.outcomeReasons.max;
   const noReply = detail.reply?.sent !== true;
   const count = counter(reasons, QUERY_LIMITS.outcomeReasons.max, 3200);
+
+  useStepHandle({
+    press: () => {
+      if (ready && !busy) setAsking(true);
+      else focusFirst(box.current);
+    },
+  });
 
   async function record() {
     if (!choice) return;
@@ -173,16 +180,21 @@ function OutcomeForm({
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Record the outcome"
-        description={
-          noReply
-            ? "The reply-by time has passed and no reply was sent. You can record an outcome on that basis, in your own words."
-            : "Read their reply, then record one outcome and say why."
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
+    <QuerySection
+      title="Record the outcome"
+      info={QUERY_CHANGES_NOTHING}
+      description={
+        noReply
+          ? "The reply-by time has passed and no reply was sent. You can record an outcome on that basis, in your own words."
+          : "Read their reply, then record one outcome and say why."
+      }
+    >
+      <div ref={box} className="flex flex-col gap-4">
+        {problem && (
+          <p role="alert" className="text-body-sm text-danger-text">
+            {problem}
+          </p>
+        )}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-body-sm font-medium text-ink">
             Outcome
@@ -211,55 +223,30 @@ function OutcomeForm({
           />
           {count && <span className="text-meta text-muted">{count}</span>}
         </Field>
+      </div>
 
-        <p className="text-body-sm text-body">
-          Recording the outcome closes the query. {QUERY_CHANGES_NOTHING}
-        </p>
-
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
-        <div>
-          <Button onClick={() => setAsking(true)} disabled={!ready || busy}>
-            Record the outcome
-          </Button>
-        </div>
-      </CardBody>
-
-      <Modal
+      <ConfirmDialog
         open={asking}
         onClose={() => {
           if (!busy) setAsking(false);
         }}
+        onConfirm={() => void record()}
         title="Record this outcome?"
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => setAsking(false)}
-              disabled={busy}
-            >
-              Not yet
-            </Button>
-            <Button onClick={() => void record()} loading={busy}>
-              Record it
-            </Button>
-          </>
+        body={
+          <div className="flex flex-col gap-3">
+            <p>
+              The outcome,{" "}
+              <strong>{choice ? OUTCOME_LABEL[choice] : ""}</strong>, and your
+              reasons are read by {detail.subject.name}. This closes the query.
+            </p>
+            {choice && <p>{OUTCOME_HELP[choice]}</p>}
+          </div>
         }
-      >
-        <div className="flex flex-col gap-3 text-body-sm text-body">
-          <p>
-            The outcome, <strong>{choice ? OUTCOME_LABEL[choice] : ""}</strong>,
-            and your reasons are read by {detail.subject.name}. This closes the
-            query.
-          </p>
-          {choice && <p>{OUTCOME_HELP[choice]}</p>}
-          <p>{QUERY_CHANGES_NOTHING}</p>
-        </div>
-      </Modal>
-    </Card>
+        confirmLabel="Record it"
+        cancelLabel="Not yet"
+        tone="primary"
+        loading={busy}
+      />
+    </QuerySection>
   );
 }
