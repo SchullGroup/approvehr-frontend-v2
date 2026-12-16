@@ -14,6 +14,8 @@ export function QuerySection({
   info,
   mark,
   action,
+  id,
+  ref,
   children,
 }: {
   title: string;
@@ -23,10 +25,14 @@ export function QuerySection({
   /** Something about the whole section worth a look, behind an ochre mark beside the title. */
   mark?: string | null;
   action?: React.ReactNode;
+  /** A name for an address to land on. It goes on the section itself, never on a wrapper: the rule
+      between two parts of a tab is drawn from one `section` to the next. */
+  id?: string;
+  ref?: React.Ref<HTMLElement>;
   children?: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section id={id} ref={ref} className="flex scroll-mt-20 flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h3 className="flex items-center gap-1.5 text-body-sm font-semibold text-ink">

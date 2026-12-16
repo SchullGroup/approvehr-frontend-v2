@@ -342,6 +342,19 @@ function RegisterRow({ row, tab }: { row: ApiQuerySummary; tab: string }) {
             {line}
           </span>
         ))}
+        {/* The reply and the files that came with it are on the query's own page, and nothing in
+            this table said so: the only link in a row is the person's name, which does not read as
+            one. Only a reply that was sent gets this, so "Waiting for a reply" never offers a page
+            with nothing on it. */}
+        {(row.replyState === "replied_on_time" ||
+          row.replyState === "replied_late") && (
+          <TextLink
+            href={queryHref(row.id) + "#reply"}
+            className="mt-1 inline-block text-body-sm"
+          >
+            Read the reply
+          </TextLink>
+        )}
       </TD>
       <TD>
         <span
@@ -351,19 +364,6 @@ function RegisterRow({ row, tab }: { row: ApiQuerySummary; tab: string }) {
         >
           {outcomeWord(row)}
         </span>
-        {/* The reply and the files that came with it are on the query's own page, and nothing in
-            this table said so: the only link in a row is the person's name, which does not read as
-            one. Only a reply that was sent gets this, so "Waiting for a reply" never offers a page
-            with nothing on it. */}
-        {(row.replyState === "replied_on_time" ||
-          row.replyState === "replied_late") && (
-          <TextLink
-            href={`/people/queries/${row.id}#reply`}
-            className="mt-1 inline-block text-body-sm"
-          >
-            Read the reply
-          </TextLink>
-        )}
       </TD>
     </TR>
   );

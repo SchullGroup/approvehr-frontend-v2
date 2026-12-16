@@ -101,7 +101,8 @@ export function QueryScreen({ id }: { id: string }) {
   const canSettings = useCan("MANAGE_SETTINGS");
   const registry = useStepRegistry();
   /* Which tab is open. Chosen once, on arrival, as the one the next step points at, and kept from
-     then on: sending a reply must not throw the reader to another tab. */
+     then on: sending a reply must not throw the reader to another tab. An address ending `#reply`
+     (the register's "Read the reply") opens the reply: a hidden tab cannot be scrolled to. */
   const [chosen, setChosen] = useState<TabId | null>(null);
 
   /* A file write answers with the file, not the query, so the page reads the query again and
@@ -121,7 +122,10 @@ export function QueryScreen({ id }: { id: string }) {
   const kind = detail ? stepKind(detail, isSubject) : null;
   if (detail && chosen === null)
     setChosen(
-      kind === "reply" || kind === "paper" || kind === "outcome"
+      kind === "reply" ||
+        kind === "paper" ||
+        kind === "outcome" ||
+        (detail.reply?.sent === true && window.location.hash === "#reply")
         ? "reply"
         : "letter",
     );

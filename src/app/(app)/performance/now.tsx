@@ -58,6 +58,7 @@ import {
 import { AppraisersDialog } from "./appraiser-map";
 import { ManagerQuestionButton } from "./manager-question";
 import { YourAppraisal } from "@/components/performance/your-appraisal";
+import { dueLabel } from "@/lib/performance/due-time";
 import { partsShown, periodWeightsLine } from "@/lib/performance/score-wording";
 import { stageWords } from "@/lib/performance/stage-words";
 import { PeriodStatus } from "./period-status";
@@ -1241,7 +1242,7 @@ export function ReviewRow(
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-meta text-muted">
           <span>{review.cycleName}</span>
-          {review.dueDate && <span>Due {dayLabel(review.dueDate)}</span>}
+          {review.dueDate && <span>Due {dueLabel(review)}</span>}
           {/* Absent, not zero: a form the author put no number on is not a form
               marked nought. */}
           {mark !== null && <span>{mark}</span>}

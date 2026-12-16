@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { QuerySection } from "@/components/queries/section";
 import {
   Button,
@@ -76,7 +76,7 @@ export function ReplyCard({
 
   if (sent && reply) {
     return (
-      <QuerySection
+      <SentReplySection
         title={isSubject ? "Your reply" : "Their reply"}
         info="A sent reply is kept as it was written. It cannot be changed."
         description={
@@ -102,7 +102,7 @@ export function ReplyCard({
         {detail.replyStateLabel && (
           <p className="text-meta text-muted">{detail.replyStateLabel}</p>
         )}
-      </QuerySection>
+      </SentReplySection>
     );
   }
 
@@ -146,18 +146,16 @@ export function ReplyCard({
  * to scroll to when the browser looks for it. The scroll happens here, once, when the sent reply is
  * actually on the page, and only if the address asked for it.
  */
-function ReplyAnchor({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
+function SentReplySection(
+  props: Omit<ComponentProps<typeof QuerySection>, "id" | "ref">,
+) {
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (window.location.hash === "#reply") {
       ref.current?.scrollIntoView({ block: "start" });
     }
   }, []);
-  return (
-    <div id="reply" ref={ref} className="scroll-mt-20">
-      {children}
-    </div>
-  );
+  return <QuerySection {...props} id="reply" ref={ref} />;
 }
 
 function ReplyForm({

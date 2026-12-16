@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import type { ApiQueryDetail } from "@/lib/api/queries";
 import type { ApiCitation } from "@/lib/api/query-ties";
@@ -312,6 +312,42 @@ describe("tabs", () => {
     employeeId = "e-9";
     mount(draft());
     expect(tabs()).toEqual(["Letter"]);
+  });
+
+  describe("an address ending #reply", () => {
+    const closed = () =>
+      detail({ status: "CLOSED", issuedById: "u-other", reply: sent });
+    beforeEach(() => {
+      employeeId = "e-9";
+      window.history.replaceState(null, "", "/people/queries/q-1#reply");
+    });
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("opens the reply, for a reader with nothing left to do", () => {
+      mount(closed());
+      expect(
+        screen.getByRole("tab", { name: "Reply and outcome" }),
+      ).toHaveAttribute("aria-selected", "true");
+      /* A section of the tab itself, so the rule between its parts is still drawn. */
+      const reply = document.getElementById("reply");
+      expect(reply?.tagName).toBe("SECTION");
+      expect(reply).toBeVisible();
+    });
+
+    it("opens the letter when no reply was sent, or when the address asks for nothing", () => {
+      const { unmount } = mount(detail({ issuedById: "u-other" }));
+      expect(screen.getByRole("tab", { name: "Letter" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      unmount();
+      window.history.replaceState(null, "", "/people/queries/q-1");
+      mount(closed());
+      expect(screen.getByRole("tab", { name: "Letter" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
   });
 
   it("open on the tab the next step points at", () => {
