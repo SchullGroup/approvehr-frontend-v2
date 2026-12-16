@@ -1538,7 +1538,9 @@ export type ApiAppraiserException = {
     | "NO_APPRAISER"
     | "WEIGHTS_NOT_WHOLE"
     | "APPRAISER_UNAVAILABLE"
-    | "NO_LINE_MANAGER";
+    | "NO_LINE_MANAGER"
+    /* Two group rules (a team and a job role) name different appraisers for one person, so neither is used. */
+    | "CONFLICTING_RULES";
   message: string;
 };
 
@@ -1604,6 +1606,8 @@ export const EXCEPTION_CODE_SUMMARY: Record<
     `${people(n)} ${have(n)} appraiser weights that do not add up to 100%.`,
   APPRAISER_UNAVAILABLE: (n) =>
     `${people(n)} ${have(n)} an appraiser who has since left.`,
+  CONFLICTING_RULES: (n) =>
+    `${people(n)} ${have(n)} two rules that name different appraisers, so neither is used.`,
 };
 
 export type ApiAppraiserMapRow = {
@@ -1616,6 +1620,11 @@ export type ApiAppraiserMapRow = {
   lineManagerId: string | null;
   lineManagerName: string | null;
   appraisers: ApiAppraiser[];
+  /**
+   * On a draft, what starting the period will map them to when nobody is mapped yet, and where each
+   * comes from. Absent from a server that does not say.
+   */
+  defaultAppraisers?: ApiStandingAppraiser[];
   totalWeightBp: number;
   /** How much of the weight has actually answered. */
   submittedWeightBp: number;
@@ -1628,6 +1637,105 @@ export type ApiAppraiserMapRow = {
    */
   weightedRating: number | null;
   exceptions: ApiAppraiserException[];
+};
+
+/**
+ * Which kind of group a standing appraiser rule is about, and which group gave somebody their appraisers.
+ * `via` is absent for the reporting line, the department head and a person's own setting.
+ */
+export type AppraiserRuleKind = "TEAM" | "JOB_ROLE" | "DEPARTMENT";
+export type ApiAppraiserVia = {
+  kind: AppraiserRuleKind;
+  id: string;
+  name: string;
+};
+
+/** One appraiser a period starting now would give somebody, and where they come from. */
+export type ApiStandingAppraiser = {
+  appraiserId: string;
+  appraiserName: string;
+  jobTitle: string;
+  role: AppraiserRole;
+  roleLabel: string;
+  weightBp: number;
+  note: string | null;
+  source: "REPORTING_LINE" | "DEPARTMENT_HEAD" | "SET";
+  via?: ApiAppraiserVia | null;
+  unavailable: boolean;
+};
+
+/**
+ * One person's line of "who appraises them with no period": the appraisers a period starting now would give
+ * them. `source` is the reporting line, the department head standing in, or somebody's choice (their own
+ * setting or a rule: `via` says which group's rule); null where nobody would.
+ */
+export type ApiStandingRow = {
+  employeeId: string;
+  employeeName: string;
+  jobTitle: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  lineManagerId: string | null;
+  lineManagerName: string | null;
+  source: "REPORTING_LINE" | "DEPARTMENT_HEAD" | "SET" | null;
+  via?: ApiAppraiserVia | null;
+  appraisers: ApiStandingAppraiser[];
+  /** Their own setting as kept, whether or not it can be used. */
+  standing: ApiStandingAppraiser[];
+  exceptions: ApiAppraiserException[];
+};
+
+export type ApiStandingMap = {
+  rows: ApiStandingRow[];
+  counts: {
+    people: number;
+    reportingLine: number;
+    departmentHead: number;
+    set: number;
+    /** Given by a team, job role or department rule. Absent from a server that has no rules. */
+    rule?: number;
+    unassigned: number;
+    warnings: number;
+  };
+};
+
+/** One rule: who appraises everybody in a team, a job role or a department, in every period. */
+export type ApiAppraiserRule = {
+  kind: AppraiserRuleKind;
+  scopeId: string;
+  scopeName: string;
+  /** "the Platform team", "the Engineer job role", "the Sales department". */
+  label: string;
+  /** The group was archived after the rule was written, so it applies to nobody until it is changed or removed. */
+  archived: boolean;
+  appraisers: {
+    appraiserId: string;
+    appraiserName: string;
+    jobTitle: string;
+    role: AppraiserRole;
+    roleLabel: string;
+    weightBp: number;
+    note: string | null;
+    unavailable: boolean;
+  }[];
+  /** People in the group now. */
+  members: number;
+  /** People this rule is the one that gives an appraiser to. */
+  usedFor: number;
+  /** People it reaches who are also covered by a rule that names different appraisers: neither is used for them. */
+  conflicts: number;
+};
+
+export type ApiAppraiserRules = { rules: ApiAppraiserRule[] };
+
+/** The path word for each kind of group. */
+export const RULE_PATH: Record<
+  AppraiserRuleKind,
+  "team" | "job-role" | "department"
+> = {
+  TEAM: "team",
+  JOB_ROLE: "job-role",
+  DEPARTMENT: "department",
 };
 
 export type ApiAppraiserMap = {
@@ -4243,6 +4351,61 @@ export const performanceApi = {
         exceptionsOnly: params.exceptionsOnly ? "true" : undefined,
       },
       ...signalOf(signal),
+    }),
+
+  /**
+   * Who appraises whom with no period: everybody employed with the appraisers a period starting now would
+   * give them, and where each comes from. `EDIT_RECORDS`.
+   */
+  standingAppraiserMap: (
+    params: { departmentId?: string; exceptionsOnly?: boolean } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<ApiStandingMap>("/performance/appraiser-map", {
+      query: {
+        departmentId: params.departmentId,
+        exceptionsOnly: params.exceptionsOnly ? "true" : undefined,
+      },
+      ...signalOf(signal),
+    }),
+
+  /**
+   * One person's own setting, kept once for every period: the whole set, replaced. An empty set removes it
+   * and they follow the reporting line again. Applied when a period starts. `MANAGE_SETTINGS`.
+   */
+  setStandingAppraisers: (
+    employeeId: string,
+    appraisers: ApiAppraiserEntry[],
+  ) =>
+    request<ApiStandingRow>(`/performance/appraiser-map/${employeeId}`, {
+      method: "PUT",
+      body: { appraisers },
+    }),
+
+  /** Every rule: who appraises everybody in a team, a job role or a department. `EDIT_RECORDS`. */
+  appraiserRules: (signal?: AbortSignal) =>
+    request<ApiAppraiserRules>(
+      "/performance/appraiser-rules",
+      signalOf(signal),
+    ),
+
+  /**
+   * One group's rule, replaced whole. An empty list removes it. Applied when a period starts; a period that
+   * is already running keeps what it has. `MANAGE_SETTINGS`.
+   */
+  setAppraiserRule: (
+    kind: AppraiserRuleKind,
+    scopeId: string,
+    appraisers: ApiAppraiserEntry[],
+  ) =>
+    request<{
+      kind: AppraiserRuleKind;
+      scopeId: string;
+      removed: boolean;
+      rule: ApiAppraiserRule | null;
+    }>(`/performance/appraiser-rules/${RULE_PATH[kind]}/${scopeId}`, {
+      method: "PUT",
+      body: { appraisers },
     }),
 
   /** One person's appraisers. The subject, their manager, or an appraiser. */

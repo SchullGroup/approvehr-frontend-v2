@@ -34,6 +34,9 @@ import {
   type ApiQuestion,
   type ApiAppraiserEntry,
   type ApiAppraiserMap,
+  type ApiAppraiserRules,
+  type ApiStandingMap,
+  type AppraiserRuleKind,
   type ApiAppraiserMapRow,
   type ApiReview,
   type ApiReviewDetail,
@@ -3709,6 +3712,113 @@ export function useAppraiserMutations() {
       async (cycleId: string) => {
         if (!isConnected) offline(APPRAISER_OFFLINE);
         return performanceApi.autoAssignAppraisers(cycleId);
+      },
+      [isConnected],
+    ),
+  };
+}
+
+/* ==========================================================================
+ * Who appraises whom with no period, and the rules behind it
+ * ======================================================================== */
+
+export type StandingMapState = {
+  map: ApiStandingMap | null;
+  loading: boolean;
+  error: ApiError | null;
+  /**
+   * False when the server has no such read (an older one answers 404), so the screen can fall back to
+   * working the reporting line out itself. Not the same as "nobody": see `lib/performance/appraiser-default.ts`.
+   */
+  available: boolean;
+  reload: () => void;
+};
+
+/**
+ * Everybody employed with the appraisers a period starting now would give them, and where each comes from:
+ * their own setting, a team, job role or department rule, the reporting line, or the department head.
+ *
+ * Connected only, and absent offline, for the reason `useAppraiserMap` is: who appraises whom decides who
+ * owes a form, and one worked out in this browser would describe a company nothing else is running.
+ */
+export function useStandingAppraiserMap(enabled = true): StandingMapState {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    (signal: AbortSignal) => performanceApi.standingAppraiserMap({}, signal),
+    [],
+  );
+  const fetched = useFetched<ApiStandingMap>(
+    "appraiser-standing",
+    isConnected && enabled,
+    load,
+  );
+  const missing =
+    fetched.error instanceof ApiError && fetched.error.status === 404;
+  return {
+    map: fetched.data,
+    loading: fetched.loading,
+    error: missing ? null : fetched.error,
+    available: !missing,
+    reload: fetched.reload,
+  };
+}
+
+export type AppraiserRulesState = {
+  rules: ApiAppraiserRules["rules"] | null;
+  loading: boolean;
+  error: ApiError | null;
+  /** False when the server has no rules yet (an older one answers 404): nothing about rules is drawn. */
+  available: boolean;
+  reload: () => void;
+};
+
+/** The rules: who appraises everybody in a team, a job role or a department, in every period. */
+export function useAppraiserRules(enabled = true): AppraiserRulesState {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    (signal: AbortSignal) => performanceApi.appraiserRules(signal),
+    [],
+  );
+  const fetched = useFetched<ApiAppraiserRules>(
+    "appraiser-rules",
+    isConnected && enabled,
+    load,
+  );
+  const missing =
+    fetched.error instanceof ApiError && fetched.error.status === 404;
+  return {
+    rules: fetched.data?.rules ?? null,
+    loading: fetched.loading,
+    error: missing ? null : fetched.error,
+    available: !missing,
+    reload: fetched.reload,
+  };
+}
+
+/**
+ * Writing the standing settings: one person's own, or a group's rule. Each sends the **whole set**, for the
+ * reason `useAppraiserMutations` does, and each refuses offline.
+ */
+export function useStandingAppraiserMutations() {
+  const { isConnected } = useSession();
+  return {
+    editable: isConnected,
+    refusal: APPRAISER_OFFLINE,
+    setStanding: useCallback(
+      async (employeeId: string, appraisers: ApiAppraiserEntry[]) => {
+        if (!isConnected) offline(APPRAISER_OFFLINE);
+        return performanceApi.setStandingAppraisers(employeeId, appraisers);
+      },
+      [isConnected],
+    ),
+    setRule: useCallback(
+      async (
+        kind: AppraiserRuleKind,
+        scopeId: string,
+        appraisers: ApiAppraiserEntry[],
+      ) => {
+        if (!isConnected) offline(APPRAISER_OFFLINE);
+        return performanceApi.setAppraiserRule(kind, scopeId, appraisers);
       },
       [isConnected],
     ),

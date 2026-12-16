@@ -16627,3 +16627,85 @@ checkout and are not in the repository.
 **Not exercised:** the QA site, iOS Safari or any real device, demo mode (the page needs the API), a period with real scores
 (the scratch company's published period had nobody scored, so its Results page reads "No score yet" and every part "Nothing
 recorded"), and the whole vitest suite in one run.
+
+---
+
+# A team, a job role or a department can have an appraiser of its own, and the screen reads the server
+
+The owner, 15 Dec 2026: "we add ability to be able to edit the appraiser for each person / department / group". Two
+settled answers shaped it: a group is a **team or a job role** (the same two the period scope already uses), and a
+rule is **standing with a per-period override**, which is what a period's own mapping already was. The backend half is
+`approvehr-backend` branch `feat/appraiser-rules-20261215` (note `docs/backend/appraiser-rules-handover.md`; **merge it
+first**). Against a server that predates it every new field is absent, the Rules card is not drawn, and the screen reads
+as it did.
+
+## What was already there, and was not used
+
+`staging` has had a person's own standing exception since 24 November (`StandingAppraiser`, `GET /performance/appraiser-map`
+and `PUT /performance/appraiser-map/:employeeId`), and the web never called either. "All appraisal periods" was still
+worked out in the browser from the staff list and read only, and the plan said there was nowhere to keep an exception that
+applies to every period. That was stale when it was written. Check `origin/staging` for a route before saying a screen
+cannot do something.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| `/performance/appraisers`, **All appraisal periods** (`appraiser-map.tsx`) | Reads `GET /performance/appraiser-map` (`useStandingAppraiserMap`) instead of working the reporting line out in the browser. **Appraises as** says **Line manager**, **Head of department**, **Set for them** (their own setting) or _Rule for the Platform team_, with _and 1 more_ where several share the mark, and a small mark carries what the server says is wrong. Somebody who holds **Change company settings** gets a settings icon on each row, **Change who appraises X in every period**. |
+| **Rules for groups** (`components/performance/appraiser-rules-panel.tsx`) | A card above the department cards, on that view only. Each rule: kind, group, appraisers, _Applies to 3 of 5 people_, a mark for an archived group, an appraiser who has left, or people also covered by a rule that disagrees. **Add a rule**, **Change** and **Remove** (asks first; an empty set is what removes it) for the settings permission. |
+| `components/performance/appraiser-set-dialog.tsx` | The dialog behind a period's row, a person's own setting and a group's rule: one component, because the weights rule is the one thing here with a rule and a second copy would drift on it. `AppraisersDialog` in `appraiser-map.tsx` is a thin wrapper now. |
+| A draft period's row | Says _From the rule for the Platform team_ or _Set for them, for every period_ where the server's `defaultAppraisers` says so, and the reporting line only for a server that does not say. |
+| `lib/api/performance.ts`, `lib/store/performance.ts`, `lib/performance/appraiser-default.ts` | The four calls, three hooks, the types, `viaLabel` and `standingRowsFromApi`. |
+
+## Decisions not to undo
+
+1. **A pending or failed standing read draws no appraisers at all.** The browser's reading knows nothing about a person's own
+   setting or a rule, so shown in its place it would say somebody's appraiser is the line manager when a period would use
+   somebody else. Loading is a skeleton; a failure is the load failure with **Try again**. Only a **404** (a server with no
+   such read) falls back to the older reading, and `useStandingAppraiserMap` reports that as `available: false`, which is not
+   the same as an empty answer.
+2. **The Rules card is absent for a server with no rules, never "No rules yet".** Same distinction, one read along.
+3. **The dialog opens on what the person has now**, their own setting if they have one and otherwise what a rule or the
+   line gives them, so a change starts from it. A rule's note is not copied into a setting that is not the rule's.
+4. **Add offers only groups in use that have no rule yet**; a group that has one is changed from its row. Changing the kind
+   clears the group chosen, so a team id is never sent as a job role's.
+5. **Every sentence about who a rule reaches, whether two disagree, and who may change one is the server's.** The web writes
+   labels and what a press does. A refusal is the server's own sentence in the dialog, with the choice still made.
+
+## Found, and not changed
+
+- **The guard now covers the existing per-period write** (`PUT /cycles/:id/appraisers/:employeeId`): somebody who holds the
+  settings permission can no longer change their own mapping, the appraiser of somebody who appraises them, or the HR
+  manager's unless they are the Owner. Say so to anybody who did that on purpose.
+- **A department rule does not reach its sub-departments**, and a team rule and a job role rule that disagree are a
+  conflict until somebody says which wins. Both are the owner's to decide.
+- **Editing rules uses the settings permission.** A permission of its own was proposed and not built (the catalogue, the seeded
+  roles and the legacy gate each need a change).
+- **"HR" on a row where the server gives nobody is a label, not an appraiser**, as it was.
+
+## Verified
+
+Backend: `tests/performance-appraiser-rules.test.ts` (26) with every `performance*`, `appraiser*` and tenant-isolation file
+around it (17 files, 521 tests); the migration replays to the schema; typecheck, ESLint, `verify-*` and Prettier on the files
+touched. Thirteen deliberate breaks, each caught (a rule given to the Owner or to the person it names, two disagreeing rules
+not a conflict, a department rule beating a team rule, each of the three guards, a running period reading a rule, the period
+not saying which rule, an archived group, the weights rule unchecked). Frontend: four new test files (46 tests) and three
+older ones given the new hooks in their mocks; twelve deliberate breaks, each caught.
+
+`npm run check` ran every step, with `APPROVEHR_BACKEND_DIR` at the backend branch so the cross-repo gates compared and did not skip:
+lint 0 errors (39 warnings, none in a file this change touches), format, every `verify-*` and the load rule all exit 0. Its first typecheck
+failed on two mock types in `tests/appraiser-set-dialog.test.tsx` (an `Mock` assigned to `() => void`); they are typed as `Mock<...>` now
+and `tsc --noEmit` exits 0 on the final tree.
+
+In a browser against the real backend on a real Postgres, as the administrator at 1366px and 375px with touch: 11 steps, every
+check passing, no page error and no server error (the one 403 is the self-refusal the walk makes on purpose). It covered the
+card, a team rule added in the browser, the table naming the rule, a person's own setting beating it, the server's refusal of a
+person's own appraiser, two rules that disagree (marks on both rules and on the person), a draft period saying what its start
+will use, a started period keeping what it started with after the rule changed, and a rule removed after asking.
+
+## Not exercised
+
+The Owner's own sign-in (the backend tests cover the Owner changing the HR manager's appraiser; the browser walk was as the
+Administrator, who is not the Owner and is refused, as it should be); a department rule and a job role rule written in the
+browser (the walk set the job role rule over the API); several appraisers sharing a rule; the QA site; iOS Safari or a real
+device; demo mode (every read is empty and every write refuses offline).
