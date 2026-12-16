@@ -121,7 +121,6 @@ const COPY = {
     one: "an allowance",
     caption: "Allowances, with what each one does to tax and pension",
     title: "Allowances",
-    description: "Each one carries whether tax and pension apply to it.",
     add: "Add an allowance",
     empty: "No allowances yet",
     emptyHint:
@@ -133,7 +132,6 @@ const COPY = {
     one: "a deduction",
     caption: "Deductions, with what each one does to tax and take-home pay",
     title: "Deductions",
-    description: "Each one carries whether it comes off before or after tax.",
     add: "Add a deduction",
     empty: "No deductions yet",
     emptyHint:
@@ -241,7 +239,6 @@ export function ComponentsPanel({ kind }: { kind: PayComponentKind }) {
         <CardHeader
           level={2}
           title={copy.title}
-          description={copy.description}
           action={
             components.editable ? (
               <Button

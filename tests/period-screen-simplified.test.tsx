@@ -281,15 +281,15 @@ describe("the bar and the one next step", () => {
     expect(screen.queryByText("Everyone has finished this stage")).toBeNull();
   });
 
-  it("moves on once nobody owes anything, but asks first, because a stage cannot be moved back", async () => {
+  it("moves on once nobody owes anything, and says Move to score review at the end of manager reviews", async () => {
     fx.participants = people(0);
     mount();
-    const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Move to manager review" }),
-    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Open manager reviews" }));
+    /* It cannot be undone, so it asks first. */
     expect(advance).not.toHaveBeenCalled();
-    await user.click(
+    await userEvent.setup().click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "Move it",
       }),
@@ -310,16 +310,15 @@ describe("the bar and the one next step", () => {
   it("keeps the move reachable from the menu while somebody still owes a form", async () => {
     mount();
     expect(
-      screen.queryByRole("button", { name: "Move to manager review" }),
+      screen.queryByRole("button", { name: "Open manager reviews" }),
     ).toBeNull();
-    const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "More for this period" }),
-    );
-    await user.click(
-      screen.getByRole("menuitem", { name: "Move to manager review" }),
-    );
-    await user.click(
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "More for this period" }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole("menuitem", { name: "Open manager reviews" }));
+    await userEvent.setup().click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "Move it",
       }),

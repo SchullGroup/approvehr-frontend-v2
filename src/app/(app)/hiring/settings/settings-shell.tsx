@@ -50,7 +50,7 @@ export function HiringSettingsShell({
   /** The tab's href. */
   active: string;
   title: string;
-  description: string;
+  description?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -100,9 +100,11 @@ export function HiringSettingsShell({
       <PageBody className="flex flex-col gap-5">
         <div>
           <h2 className="text-h4 text-ink">{title}</h2>
-          <p className="mt-1 max-w-2xl text-body-sm text-muted">
-            {description}
-          </p>
+          {description && (
+            <p className="mt-1 max-w-2xl text-body-sm text-muted">
+              {description}
+            </p>
+          )}
         </div>
         {children}
       </PageBody>

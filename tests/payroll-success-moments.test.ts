@@ -44,10 +44,8 @@ describe("settledLine", () => {
     );
   });
 
-  it("says so when there was nothing to settle", () => {
-    expect(settledLine({ loans: 0, claims: 0, overtime: 0 })).toBe(
-      "Nothing else needed settling.",
-    );
+  it("says nothing when there was nothing to settle", () => {
+    expect(settledLine({ loans: 0, claims: 0, overtime: 0 })).toBeNull();
   });
 });
 
@@ -69,6 +67,14 @@ describe("approvedRunCopy", () => {
     const copy = approvedRunCopy(facts, null);
     expect(copy.lead).toContain("Nobody has been paid yet.");
     expect(copy.details.join(" ")).not.toContain("is prepared");
+  });
+
+  it("has no details at all when nothing was settled and no payment was built", () => {
+    const copy = approvedRunCopy(
+      { ...facts, settled: { loans: 0, claims: 0, overtime: 0 } },
+      null,
+    );
+    expect(copy.details).toEqual([]);
   });
 
   it("agrees with a single payslip", () => {

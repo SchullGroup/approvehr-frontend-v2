@@ -120,38 +120,26 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("the two switches", () => {
-  it("are both on to begin with, each saying what it does in a line of text", async () => {
+  it("are both on to begin with, and carry no sentence that repeats their label", async () => {
     const dialog = await openDialog();
     expect(reasonSwitch(dialog).checked).toBe(true);
     expect(fileSwitch(dialog).checked).toBe(true);
     expect(
-      within(dialog).getByText(
-        "People must say why when they ask for this leave.",
-      ),
-    ).toBeInTheDocument();
+      within(dialog).queryByText(/People must say why/),
+    ).not.toBeInTheDocument();
     expect(
-      within(dialog).getByText(
-        "People must attach a file (a medical certificate, say) to ask for this leave.",
-      ),
-    ).toBeInTheDocument();
+      within(dialog).queryByText(/People must attach a file/),
+    ).not.toBeInTheDocument();
   });
 
-  it("say the plain opposite when they are switched off", async () => {
+  it("stay as quiet when they are switched off", async () => {
     const dialog = await openDialog();
     fireEvent.click(reasonSwitch(dialog));
     fireEvent.click(fileSwitch(dialog));
+    expect(reasonSwitch(dialog).checked).toBe(false);
+    expect(fileSwitch(dialog).checked).toBe(false);
     expect(
-      within(dialog).getByText(
-        "People can ask for this leave without saying why.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(
-        "People can ask for this leave without attaching a file.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).queryByText(/People must say why/),
+      within(dialog).queryByText(/People can ask for this leave/),
     ).not.toBeInTheDocument();
   });
 

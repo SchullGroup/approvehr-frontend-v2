@@ -188,7 +188,7 @@ export function RequiredDetailsScreen() {
                     description={
                       overview.outstanding.length === 0
                         ? `All ${overview.staff} current staff have filled in everything required.`
-                        : `${overview.outstanding.length} of ${overview.staff} current staff. A detail sent for HR's approval counts as filled in.`
+                        : `${overview.outstanding.length} of ${overview.staff} current staff.`
                     }
                   />
                   {overview.outstanding.length > 0 && (

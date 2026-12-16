@@ -37,10 +37,11 @@ export const PERMISSION_KEYS = [
   "APPROVE_PAYROLL",
   "MANAGE_PAY_STRUCTURE",
   "APPROVE_LOANS",
-  /* Lender loans: choose the lenders and set who may borrow. Held by nobody on the day it
-     ships except the Administrator, through the role catalogue. */
-  "MANAGE_LENDING",
   "APPROVE_EXPENSES",
+  /* Lender loans: the company's side of them, and the pilot reviewer. Neither
+     shows anybody's loan. */
+  "MANAGE_LENDING",
+  "REVIEW_LOAN_APPLICATIONS",
   /* People */
   "EDIT_RECORDS",
   "EDIT_RECORDS_DEPARTMENT",
@@ -181,8 +182,9 @@ export const PERMISSION_SHAPE: Record<
   APPROVE_PAYROLL: { module: "payroll", action: "approve" },
   MANAGE_PAY_STRUCTURE: { module: "paySetup", action: "manage" },
   APPROVE_LOANS: { module: "loans", action: "approve" },
-  MANAGE_LENDING: { module: "lending", action: "manage" },
   APPROVE_EXPENSES: { module: "expenses", action: "approve" },
+  MANAGE_LENDING: { module: "lending", action: "manage" },
+  REVIEW_LOAN_APPLICATIONS: { module: "lending", action: "approve" },
   EDIT_RECORDS: { module: "people", action: "edit" },
   EDIT_RECORDS_DEPARTMENT: {
     module: "people",

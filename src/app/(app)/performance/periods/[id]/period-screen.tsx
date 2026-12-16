@@ -122,20 +122,15 @@ import { QuestionsPanel } from "./period-questions";
 import { QuestionsDialog } from "../../period-dialogs";
 import { AskPeersDialog } from "./ask-peers";
 import {
+  TOLD_WHERE,
   anybodyToNudge,
   nudgeAudience,
   nudgeTitle,
   peerLine,
-  TOLD_WHERE,
 } from "./nudge";
 import { CalibrationAudit } from "./fairness/calibration-audit";
 import { publishLock, undecidedScores } from "./fairness/publish-lock";
 import { flaggedCount } from "./fairness/people-to-review";
-import {
-  PeriodDatesCard,
-  PeriodMessageCard,
-  PeriodReminderCard,
-} from "./period-details";
 import { PeriodWeightsSection } from "./period-weights-section";
 import { GroupPicker } from "./period-group";
 import {
@@ -150,7 +145,7 @@ import {
   AdvancedSettingsDialog,
   type AdvancedRead,
 } from "./advanced-settings-dialog";
-import { STAGE_AFTER, moveWordsFor } from "./stage-move";
+import { STAGE_AFTER, STAGE_MOVE } from "./stage-move";
 
 /**
  * Running one appraisal period.
@@ -273,7 +268,6 @@ export function PeriodScreen({
      question that asked for it and kept there: a refusal read in a toast is gone in
      six seconds and clamped to two lines, and it says what to fix before trying again. */
   const [startRefusal, setStartRefusal] = useState<string | null>(null);
-  const [confirmingAdvance, setConfirmingAdvance] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
@@ -293,6 +287,8 @@ export function PeriodScreen({
     initialTab ?? null,
   );
   const [advancing, setAdvancing] = useState(false);
+  /* A stage move cannot be undone, so the button asks first. */
+  const [confirmingMove, setConfirmingMove] = useState(false);
   /* Named lists, not counts, and they survive the toast. Both are somebody who
      finishes the period short, and the fixes are different. */
   const [noObjectives, setNoObjectives] = useState<number>(0);
@@ -372,7 +368,6 @@ export function PeriodScreen({
      published one is a record. `undefined` at calibration, which is the last
      stage before publishing. */
   const nextStage = running && period ? STAGE_AFTER[period.stage] : undefined;
-  const moveWords = running && period ? moveWordsFor(period.stage) : null;
   const lock = publishLock(review.flags, period?.stage ?? null);
   /* Whether the fairness check has been read, for somebody who may read it: until
      it has, whether anything is waiting for a decision is not known, and Publish
@@ -478,21 +473,20 @@ export function PeriodScreen({
   };
 
   const advance = async () => {
-    if (!period || !nextStage || !moveWords) return;
+    if (!period || !nextStage) return;
     setAdvancing(true);
     try {
       await periods.advance(cycleId, nextStage);
       toast.push({
-        title: moveWords.done.title(period.name),
+        title: STAGE_MOVE[nextStage].done(period.name),
         tone: "success",
-        detail: moveWords.done.detail,
       });
       reloadAll();
     } catch (error) {
       failed(error);
     } finally {
       setAdvancing(false);
-      setConfirmingAdvance(false);
+      setConfirmingMove(false);
     }
   };
 
@@ -716,10 +710,10 @@ export function PeriodScreen({
      calibration once no flagged score is waiting for a decision. */
   const moveOn: StepAction | null =
     canManage && running && period
-      ? nextStage && moveWords
+      ? nextStage
         ? {
-            label: moveWords.button,
-            onClick: () => setConfirmingAdvance(true),
+            label: STAGE_MOVE[nextStage].button,
+            onClick: () => setConfirmingMove(true),
           }
         : period.stage === "CALIBRATION" && lock === null && fairnessKnown
           ? { label: "Publish", onClick: () => setPublishing(true) }
@@ -1116,6 +1110,21 @@ export function PeriodScreen({
             />
           )}
 
+          {/* A move to the next stage cannot be undone and stops new objectives, so
+              it asks first (F27). */}
+          {confirmingMove && period && nextStage && (
+            <ConfirmDialog
+              open
+              onClose={() => setConfirmingMove(false)}
+              onConfirm={() => void advance()}
+              loading={advancing}
+              title={STAGE_MOVE[nextStage].title}
+              confirmLabel={STAGE_MOVE[nextStage].confirm}
+              tone="primary"
+              body={STAGE_MOVE[nextStage].body}
+            />
+          )}
+
           {/* One-way, and the confirmation says which way. Every manager's review
               becomes readable by the person it is about the moment this lands. */}
           {publishing && period && (
@@ -1164,20 +1173,6 @@ export function PeriodScreen({
           {/* Moved here from the card's own description: the moment somebody is
               about to press it is when "the form is fixed after this" actually
               matters, not on page load before they have looked at anything. */}
-          {/* One-way, and it does less than its old buttons said: see `stage-move`. */}
-          {confirmingAdvance && period && moveWords && (
-            <ConfirmDialog
-              open
-              onClose={() => setConfirmingAdvance(false)}
-              onConfirm={() => void advance()}
-              loading={advancing}
-              title={moveWords.title}
-              confirmLabel={moveWords.confirm}
-              tone="primary"
-              body={moveWords.body}
-            />
-          )}
-
           {confirmingStart && period && (
             <ConfirmDialog
               open
@@ -1398,10 +1393,6 @@ export function PeriodSettings({
     .map((one) => ({ id: one.id, label: one.name }));
   return (
     <div className="flex flex-col gap-6">
-      <PeriodDatesCard period={period} onChanged={onChanged} />
-      <PeriodMessageCard period={period} onChanged={onChanged} />
-      <PeriodReminderCard period={period} onChanged={onChanged} />
-
       <PeriodWeightsSection
         period={period}
         onChanged={onChanged}
@@ -1779,7 +1770,6 @@ export function RegisterRow({
               {/* Only where this row was worked out on a department's own weights: the server's
                   sentence, behind a small mark beside the score it is about. */}
               <AttentionMark
-                tone="info"
                 text={sentenceOf(row.departmentWeights?.sentence)}
               />
             </span>
@@ -1968,10 +1958,7 @@ function RegisterCard({
               {scoreWords(row)}
             </span>
           )}
-          <AttentionMark
-            tone="info"
-            text={sentenceOf(row.departmentWeights?.sentence)}
-          />
+          <AttentionMark text={sentenceOf(row.departmentWeights?.sentence)} />
           {(canAskPeers || canCalibrate || canRequestRevision) && (
             <MarkActions
               row={row}

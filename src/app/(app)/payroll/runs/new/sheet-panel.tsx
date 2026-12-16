@@ -243,7 +243,6 @@ export function SheetPanel({
       open={open}
       onClose={onClose}
       title="Work this payroll in a spreadsheet"
-      description={`${String(sources.length)} ${sources.length === 1 ? "person" : "people"} on this payroll.`}
       size="lg"
     >
       <div className="flex flex-col gap-4">

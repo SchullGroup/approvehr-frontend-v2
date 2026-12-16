@@ -128,7 +128,7 @@ export function AfterHoursPanel() {
       <CardHeader
         level={2}
         title="After hours"
-        description="Door scans outside working hours. Nothing here reaches a timesheet until you decide."
+        description="Door scans outside working hours."
       />
       <LoadState
         loading={rows === null && error === null}

@@ -129,7 +129,7 @@ export function diffBody(
         return {
           ok: false,
           problem:
-            "That hand-over date and time is not a real one in your company's time zone. Check both boxes.",
+            "That date and time for handing it over is not a real one in your company's time zone. Check both boxes.",
         };
       }
       body.servedAt = instant;

@@ -258,34 +258,32 @@ export function BankAccountsScreen() {
 
         {stepUp.dialog}
 
-        <StatGrid columns={3}>
-          {/* Never a measured zero over a read that did not happen. */}
-          <Stat
-            label="Accounts in use"
-            value={unread ? "\u2014" : String(accounts.counts.active)}
-            {...(unread ? { hint: "not read" } : {})}
-          />
-          <Stat
-            label="Salaries come from"
-            value={
-              primary ? (
-                <span className="text-body-sm font-medium text-ink">
-                  {primary.bankName}
-                </span>
-              ) : (
-                <span className="text-body-sm font-medium text-muted">
-                  Not set
-                </span>
-              )
-            }
-            hint={primary?.accountNumberMasked}
-          />
-          <Stat
-            label="Archived"
-            value={unread ? "\u2014" : String(accounts.counts.archived)}
-            {...(unread ? { hint: "not read" } : {})}
-          />
-        </StatGrid>
+        {/* Never a measured zero over a read that did not happen, and no row of
+            empty figures before there is an account to count. */}
+        {!unread && accounts.counts.active + accounts.counts.archived > 0 && (
+          <StatGrid columns={3}>
+            <Stat
+              label="Accounts in use"
+              value={String(accounts.counts.active)}
+            />
+            <Stat
+              label="Salaries come from"
+              value={
+                primary ? (
+                  <span className="text-body-sm font-medium text-ink">
+                    {primary.bankName}
+                  </span>
+                ) : (
+                  <span className="text-body-sm font-medium text-muted">
+                    Not set
+                  </span>
+                )
+              }
+              hint={primary?.accountNumberMasked}
+            />
+            <Stat label="Archived" value={String(accounts.counts.archived)} />
+          </StatGrid>
+        )}
 
         {!primary && accounts.accounts.length > 0 && (
           <Card>
@@ -308,7 +306,6 @@ export function BankAccountsScreen() {
         <Card>
           <CardHeader
             title="Accounts"
-            description="One account is where salaries come from. The rest are on file."
             action={
               <ToggleFilter
                 label="Show archived"

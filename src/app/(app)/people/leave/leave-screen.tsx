@@ -289,13 +289,14 @@ export function LeaveScreen() {
     .reduce((sum, r) => sum + r.days, 0);
 
   /* Waiting on *them*, which for somebody who decides is both steps: a
-     request with HR is as much theirs to do as a fresh one. Everybody else sees
+     request with HR is as much theirs to do as a fresh one, and their own
+     request is nobody's to decide, so it is not counted. Everybody else sees
      only their own requests and the figure is the one it always was.
 
      Below `monthAhead` rather than beside it: with this call first, the React
      Compiler reports `today` as possibly modified and gives up on that memo,
      which `npm run lint` fails on. */
-  const waiting = waitingOnDecision(requests, canDecide, today);
+  const waiting = waitingOnDecision(requests, canDecide, today, employeeId);
 
   /* The people this screen is actually showing, so the balances card is about
      them rather than about whoever happens to be first in the directory. */
@@ -514,24 +515,27 @@ export function LeaveScreen() {
           {personal ? (
             /* One set of numbers, the balance's own (U64): the counts this used
                to show were worked out from the request list, counted future
-               leave as taken and left out the days carried in. */
-            <StatGrid>
-              <Stat
-                label="Days left"
-                value={own ? String(own.remaining) : "—"}
-                hint={own ? `of ${own.entitled} annual leave` : undefined}
-              />
-              <Stat
-                label="Booked"
-                value={own ? String(own.taken) : "—"}
-                hint="approved this year"
-              />
-              <Stat
-                label="Waiting"
-                value={own ? String(own.pending) : "—"}
-                hint="days waiting on a decision"
-              />
-            </StatGrid>
+               leave as taken and left out the days carried in. With no balance
+               there is nothing to show, so no strip of dashes. */
+            own && (
+              <StatGrid>
+                <Stat
+                  label="Days left"
+                  value={String(own.remaining)}
+                  hint={`of ${own.entitled} annual leave`}
+                />
+                <Stat
+                  label="Booked"
+                  value={String(own.taken)}
+                  hint="approved this year"
+                />
+                <Stat
+                  label="Waiting"
+                  value={String(own.pending)}
+                  hint="days waiting on a decision"
+                />
+              </StatGrid>
+            )
           ) : (
             <StatGrid>
               <Stat
@@ -570,11 +574,6 @@ export function LeaveScreen() {
           <Card className="min-w-0">
             <CardHeader
               title="Requests"
-              description={
-                sort === null
-                  ? "Waiting first, then by start date."
-                  : "In the order you asked for, across every request, not just this page."
-              }
               action={
                 <div className="flex items-center gap-3">
                   {/* Offered only to somebody who can see everybody's. For
@@ -599,7 +598,6 @@ export function LeaveScreen() {
                 title={
                   onlyMine ? "You have no leave booked" : "No leave booked yet"
                 }
-                description="Book leave and it appears here, and in the approvals inbox, straight away."
                 action={
                   <Button
                     variant="accent"
@@ -1376,7 +1374,9 @@ function RequestPanel({
 
           {detail && <LeaveHistory history={detail.history} />}
 
-          {detail?.balance && (
+          {/* A type with no entitlement has nothing to measure: "0 of 0 days
+              left" is a figure about an allowance that does not exist. */}
+          {detail?.balance && detail.balance.entitled > 0 && (
             <DrawerSection title={`${detail.balance.leaveType} balance`}>
               {/*
                * The bar and the sentence used to disagree. The meter was filled

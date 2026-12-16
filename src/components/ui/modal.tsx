@@ -356,12 +356,17 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   tone = "danger",
   loading = false,
+  notice,
+  confirmDisabled = false,
 }: {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
   title: string;
   body: React.ReactNode;
+  /** Why this cannot go ahead, said where the person is looking: inside the dialog. */
+  notice?: React.ReactNode;
+  confirmDisabled?: boolean;
   confirmLabel?: string;
   /**
    * What not going ahead is called. "Cancel" reads as the act itself when the
@@ -387,6 +392,7 @@ export function ConfirmDialog({
             type="button"
             variant={tone === "danger" ? "danger" : "primary"}
             loading={loading}
+            disabled={confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}
@@ -395,6 +401,14 @@ export function ConfirmDialog({
       }
     >
       <div className="text-body-sm leading-relaxed text-body">{body}</div>
+      {notice && (
+        <p
+          role="alert"
+          className="mt-4 text-body-sm font-medium text-warning-text"
+        >
+          {notice}
+        </p>
+      )}
     </Modal>
   );
 }

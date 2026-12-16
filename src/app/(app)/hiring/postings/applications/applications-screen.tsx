@@ -407,7 +407,6 @@ function Queue({
         <Card>
           <CardHeader
             title="Applications"
-            description="Newest first, which is the order to work it in."
             action={
               <SegmentedControl
                 label="Filter applications by status"
@@ -546,7 +545,7 @@ function Queue({
                   }
                   description={
                     narrowed
-                      ? "Nobody fits the search and filters above."
+                      ? undefined
                       : status === "RECEIVED"
                         ? "New applications land here the moment somebody sends the form."
                         : undefined

@@ -157,46 +157,48 @@ export function GradesPanel() {
         </Callout>
       )}
 
-      <StatGrid>
-        <Stat
-          label="Salary grades"
-          value={gradesReady ? String(totals.grades) : "—"}
-          hint="on the ladder"
-        />
-        <Stat
-          label="People on a grade"
-          value={gradesReady ? String(totals.employees) : "—"}
-          hint="active records"
-        />
-        <Stat
-          label="Monthly cost"
-          value={
-            gradesReady ? (
-              <Money
-                amount={naira(totals.monthlyPayrollKobo)}
-                decimals
-                size="xl"
-              />
-            ) : (
-              "—"
-            )
-          }
-          hint="gross, before employer pension"
-        />
-        <Stat
-          label="Outside their band"
-          value={gradesReady ? String(totals.outsideBand) : "—"}
-          {...(gradesReady && totals.outsideBand > 0
-            ? { trend: { direction: "down" as const, label: "Worth a look" } }
-            : {})}
-          hint={totals.outsideBand === 1 ? "one person" : "people"}
-        />
-      </StatGrid>
+      {/* Four figures over no grades are a row of zeros, not a summary. */}
+      {grades.rows.length > 0 && (
+        <StatGrid>
+          <Stat
+            label="Salary grades"
+            value={gradesReady ? String(totals.grades) : "—"}
+          />
+          <Stat
+            label="People on a grade"
+            value={gradesReady ? String(totals.employees) : "—"}
+            hint="active records"
+          />
+          <Stat
+            label="Monthly cost"
+            value={
+              gradesReady ? (
+                <Money
+                  amount={naira(totals.monthlyPayrollKobo)}
+                  decimals
+                  size="xl"
+                />
+              ) : (
+                "—"
+              )
+            }
+            hint="gross, before employer pension"
+          />
+          <Stat
+            label="Outside their band"
+            value={gradesReady ? String(totals.outsideBand) : "—"}
+            {...(gradesReady && totals.outsideBand > 0
+              ? {
+                  trend: { direction: "down" as const, label: "Worth a look" },
+                }
+              : {})}
+          />
+        </StatGrid>
+      )}
 
       <Card>
         <CardHeader
           title="Salary grades"
-          description="The band is what the grade is worth a month."
           action={
             grades.editable ? (
               <Button
@@ -779,11 +781,6 @@ function GradeDialog({
       open={open}
       onClose={onClose}
       title={mode === "create" ? "Add a grade" : `Edit ${grade?.code ?? ""}`}
-      description={
-        mode === "create"
-          ? "A band around one monthly gross figure. Everyone you put on it can then be raised together."
-          : undefined
-      }
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>

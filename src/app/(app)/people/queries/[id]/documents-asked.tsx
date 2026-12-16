@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { FilePlus2 } from "lucide-react";
+import { QueryRow, QueryRows } from "@/components/queries/list-row";
+import { QuerySection } from "@/components/queries/section";
 import {
   Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   Field,
   FieldRow,
   Input,
@@ -73,59 +72,60 @@ export function DocumentsAsked({
   if (requests.length === 0 && !canAsk) return null;
 
   return (
-    <Card>
-      <CardHeader
-        title="Documents asked for"
-        description={
-          isSubject
-            ? "You send these under My documents."
-            : "Asked for under this letter. The person answers under My documents."
-        }
-        action={
-          canAsk ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setAsking(true)}
-            >
-              <FilePlus2 aria-hidden="true" className="size-3.5" />
-              Ask for a document
-            </Button>
-          ) : undefined
-        }
-      />
-      <CardBody className="flex flex-col gap-3">
-        {requests.length === 0 ? (
-          <p className="text-body-sm text-muted">
-            Nothing has been asked for yet.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {requests.map((request) => (
-              <li
-                key={request.id}
-                className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line p-3"
+    <QuerySection
+      title="Documents asked for"
+      description={
+        isSubject
+          ? "You send these under My documents."
+          : "Asked for under this letter. The person answers under My documents."
+      }
+      {...(canAsk
+        ? {
+            action: (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAsking(true)}
               >
-                <span className="min-w-0 break-words text-body-sm font-medium text-ink">
-                  {request.name}
+                <FilePlus2 aria-hidden="true" className="size-3.5" />
+                Ask for a document
+              </Button>
+            ),
+          }
+        : {})}
+    >
+      {requests.length === 0 ? (
+        <p className="text-body-sm text-muted">
+          Nothing has been asked for yet.
+        </p>
+      ) : (
+        <QueryRows label="Documents asked for">
+          {requests.map((request) => (
+            <QueryRow
+              key={request.id}
+              lead={
+                <>
+                  <span className="font-medium">{request.name}</span>
                   {request.dueOn && (
                     <span className="ml-2 text-meta font-normal text-muted">
                       due {dayLabel(request.dueOn)}
                     </span>
                   )}
-                </span>
+                </>
+              }
+              trailing={
                 <Badge tone="neutral" size="sm">
                   {DOCUMENT_REQUEST_STATUS_WORD[request.status] ??
                     request.status}
                 </Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-        {isSubject && requests.length > 0 && (
-          <TextLink href="/documents">Open My documents</TextLink>
-        )}
-      </CardBody>
+              }
+            />
+          ))}
+        </QueryRows>
+      )}
+      {isSubject && requests.length > 0 && (
+        <TextLink href="/documents">Open My documents</TextLink>
+      )}
 
       {canAsk && (
         <AskForDocumentDialog
@@ -136,7 +136,7 @@ export function DocumentsAsked({
           onAsked={refresh}
         />
       )}
-    </Card>
+    </QuerySection>
   );
 }
 

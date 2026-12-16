@@ -60,11 +60,6 @@ export function MyLoans({ className }: { className?: string }) {
       <Card className={className}>
         <CardHeader
           title="Staff loan"
-          description={
-            live
-              ? undefined
-              : "Money the company lends you, taken back a month at a time from your pay."
-          }
           level={3}
           action={
             live ? undefined : (

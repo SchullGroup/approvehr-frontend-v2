@@ -80,11 +80,7 @@ export function TestPanel({
 
   return (
     <Card>
-      <CardHeader
-        title="Send a test"
-        description="One signed sample, and everything that came back."
-        level={2}
-      />
+      <CardHeader title="Send a test" level={2} />
       <CardBody className="flex flex-col gap-5">
         {editable ? (
           <div className="flex flex-wrap items-end gap-3">

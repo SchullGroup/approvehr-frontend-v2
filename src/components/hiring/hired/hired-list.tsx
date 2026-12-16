@@ -803,7 +803,7 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
               title={narrowed ? "Nobody matches" : "Nobody has been hired yet"}
               description={
                 narrowed
-                  ? "Nobody on the Hired list fits the search and filters above."
+                  ? undefined
                   : "When an offer is recorded as accepted, the person appears here."
               }
             />

@@ -278,7 +278,7 @@ export function ScoreParts({
             })
           : rows.map(row)}
       </ul>
-      <AttentionMark tone="info" text={lines} label="About this score" />
+      <AttentionMark text={lines} label="About this score" />
     </div>
   );
 }

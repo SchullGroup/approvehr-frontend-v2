@@ -145,12 +145,18 @@ describe("the switch", () => {
     );
   });
 
-  it("turns it off in one press, without asking", async () => {
+  it("asks before turning it off, and deletes nothing", async () => {
     const user = userEvent.setup();
     features.flags.queries = true;
     mount();
     await user.click(screen.getByRole("switch", { name: THE_SWITCH }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(setFeature).not.toHaveBeenCalled();
+    expect(within(dialog).getByText("Turn queries off?")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Nothing is deleted/)).toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Switch it off" }),
+    );
     await waitFor(() =>
       expect(setFeature).toHaveBeenCalledWith("queries", false),
     );
@@ -187,7 +193,7 @@ describe("the switch", () => {
       screen.queryByRole("switch", { name: THE_SWITCH }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/has not been updated to offer queries yet/),
+      screen.getByText("This setting is not available yet."),
     ).toBeInTheDocument();
   });
 
@@ -198,7 +204,7 @@ describe("the switch", () => {
     expect(
       screen.queryByRole("switch", { name: THE_SWITCH }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Reading the setting")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
   });
 
   it("offers no switch when the setting could not be read, and says so", () => {
@@ -208,7 +214,7 @@ describe("the switch", () => {
     expect(
       screen.queryByRole("switch", { name: THE_SWITCH }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/could not be read/)).toBeInTheDocument();
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
   });
 
   it("has no demo: it says the server is needed", () => {

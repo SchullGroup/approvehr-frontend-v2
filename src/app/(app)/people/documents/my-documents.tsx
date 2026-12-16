@@ -144,7 +144,6 @@ export function MyDocuments({
                       compact
                       icon={<FileText aria-hidden="true" />}
                       title="Nothing on file yet"
-                      description="Your contract and ID will show here once they are added."
                     />
                   ) : (
                     mine.documents.map((document) => (

@@ -118,14 +118,8 @@ describe("who may open it", () => {
     expect(screen.queryByText(SUBJECT_LINE)).not.toBeInTheDocument();
   });
 
-  it("shows a person who works queries their own letters above the register, only when there is one", () => {
+  it("keeps the register to the register: no letters card above it", () => {
     mineState = { ...mineState, data: page([summary()]) };
-    const { unmount } = mount();
-    expect(screen.getByText("Letters addressed to you")).toBeInTheDocument();
-    expect(screen.getByRole("table")).toBeInTheDocument();
-    unmount();
-
-    mineState = { ...mineState, data: page([]) };
     mount();
     expect(
       screen.queryByText("Letters addressed to you"),
@@ -208,15 +202,15 @@ describe("no demo", () => {
 describe("the rows", () => {
   it("shows the person, the subject line and the reference, with a link to the query", () => {
     mount();
-    expect(screen.getByRole("link", { name: "Chidi Nwosu" })).toHaveAttribute(
-      "href",
-      "/people/queries/q-1",
-    );
-    expect(screen.getByText(SUBJECT_LINE)).toBeInTheDocument();
-    expect(screen.getByText("Q-2026-014")).toBeInTheDocument();
+    /* The table's row and the phone's card both draw it. */
+    for (const link of screen.getAllByRole("link", { name: "Chidi Nwosu" })) {
+      expect(link).toHaveAttribute("href", "/people/queries/q-1");
+    }
+    expect(screen.getAllByText(SUBJECT_LINE).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Q-2026-014").length).toBeGreaterThan(0);
   });
 
-  it("shows the server's own sentence for where the reply stands, and a neutral label for no reply", () => {
+  it("shows the server's own sentence on the Waiting tab, and a plain mark for no reply on the others", async () => {
     registerState = {
       data: page([
         summary({
@@ -229,15 +223,22 @@ describe("the rows", () => {
       unavailable: false,
     };
     mount();
+    /* Not repeated on every row of every tab: the plain mark says it. */
     expect(
-      screen.getByText("No reply by 14 Nov 2026, 5:00 pm."),
-    ).toBeInTheDocument();
+      screen.queryByText("No reply by 14 Nov 2026, 5:00 pm."),
+    ).not.toBeInTheDocument();
     const label = screen
       .getAllByText("No reply in time")
       .find((node) => node.tagName === "SPAN");
     expect(label).toBeDefined();
     /* Never the danger colour: a missing reply is a fact about a clock. */
     expect(label?.className ?? "").not.toMatch(/danger|warning/);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "Waiting for a reply" }));
+    expect(
+      screen.getAllByText("No reply by 14 Nov 2026, 5:00 pm.").length,
+    ).toBeGreaterThan(0);
     const text = (document.body.textContent ?? "").toLowerCase();
     for (const word of ["refus", "ignored", "failed to reply", "overdue"]) {
       expect(text).not.toContain(word);
@@ -274,14 +275,49 @@ describe("the rows", () => {
 });
 
 describe("the filter", () => {
-  it("reaches the server as the state it names", async () => {
+  it("has five tabs and no counts, and the other two states are a filter", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("tab", { name: "No reply in time" }));
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "All queries",
+      "Drafts",
+      "Waiting for a reply",
+      "Replied",
+      "Closed",
+    ]);
+    await user.click(screen.getByRole("tab", { name: "Replied" }));
+    expect(registerHook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: "replied" }),
+      true,
+    );
+  });
+
+  it("reaches the server as the state it names, from the filter", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    await user.selectOptions(screen.getByLabelText("Status"), [
+      "no_reply_by_deadline",
+    ]);
     expect(registerHook).toHaveBeenLastCalledWith(
       expect.objectContaining({ state: "no_reply_by_deadline" }),
       true,
     );
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    await user.selectOptions(screen.getByLabelText("Status"), ["withdrawn"]);
+    expect(registerHook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: "withdrawn" }),
+      true,
+    );
+  });
+
+  it("keeps the search in view, and the archive and manager filters behind the filter button", () => {
+    mount();
+    expect(
+      screen.getByRole("textbox", { name: "Search all queries" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Show archived")).not.toBeInTheDocument();
+    expect(screen.queryByText("Drafted by managers")).not.toBeInTheDocument();
   });
 
   it("narrows to one person when the record linked here", () => {

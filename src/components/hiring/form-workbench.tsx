@@ -167,7 +167,6 @@ export function FormWorkbench({
     <Card>
       <CardHeader
         title="Application form"
-        description="What an applicant is asked, and how it reads to them."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {dirty && (

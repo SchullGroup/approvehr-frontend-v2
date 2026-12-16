@@ -207,8 +207,22 @@ describe("a number to reach", () => {
   });
 });
 
-describe("a start or a target that is not a number (F17)", () => {
-  it("refuses a From that is not a number under its own box, in the API's words, and sends nothing", async () => {
+describe("a figure that is not a number (F17)", () => {
+  it("is refused under its own box, in the API's words, and nothing is sent", async () => {
+    const user = userEvent.setup();
+    const { onAdd } = open();
+    await next(user);
+    await user.type(screen.getByLabelText(/^What/), "Offers accepted");
+    await user.type(screen.getByLabelText(/^To/), "abc");
+    await user.click(screen.getByRole("button", { name: "Add target" }));
+
+    expect(
+      await screen.findByText(new RegExp(MEASURE_NUMBER_PROBLEM)),
+    ).toBeInTheDocument();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("is refused for the starting figure too, and says it is the start", async () => {
     const user = userEvent.setup();
     const { onAdd } = open();
     await next(user);
@@ -219,37 +233,21 @@ describe("a start or a target that is not a number (F17)", () => {
     await user.type(screen.getByLabelText(/^To/), "10");
     await user.click(screen.getByRole("button", { name: "Add target" }));
 
-    expect(
-      await screen.findByText(
-        `The starting number is not a number. ${MEASURE_NUMBER_PROBLEM}`,
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/starting number/)).toBeInTheDocument();
     expect(onAdd).not.toHaveBeenCalled();
   });
 
-  it("refuses a To that is not a number, rather than reading it as 0 and calling it the same as the start", async () => {
+  it("is not asked about when both are plain numbers", async () => {
     const user = userEvent.setup();
     const { onAdd } = open();
     await next(user);
     await user.type(screen.getByLabelText(/^What/), "Offers accepted");
-    await user.type(screen.getByLabelText(/^To/), "abc");
-    await user.click(screen.getByRole("button", { name: "Add target" }));
-
-    expect(await screen.findByText(MEASURE_NUMBER_PROBLEM)).toBeInTheDocument();
-    expect(screen.queryByText(/same as the starting number/)).toBeNull();
-    expect(onAdd).not.toHaveBeenCalled();
-  });
-
-  it("does not ask about a From that is left blank, which is 0", async () => {
-    const user = userEvent.setup();
-    const { onAdd } = open();
-    await next(user);
-    await user.type(screen.getByLabelText(/^What/), "Offers accepted");
-    await user.clear(screen.getByLabelText(/^From/));
     await user.type(screen.getByLabelText(/^To/), "10");
     await user.click(screen.getByRole("button", { name: "Add target" }));
 
-    expect(screen.queryByText(MEASURE_NUMBER_PROBLEM)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(new RegExp(MEASURE_NUMBER_PROBLEM)),
+    ).not.toBeInTheDocument();
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 });

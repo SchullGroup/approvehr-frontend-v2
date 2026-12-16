@@ -115,7 +115,6 @@ export function ShiftCatalogue({
         <Card>
           <CardHeader
             title="Shifts"
-            description="A start, an end, and an unpaid break."
             level={3}
             action={
               editable ? (
@@ -211,7 +210,6 @@ export function ShiftCatalogue({
         <Card>
           <CardHeader
             title="Cycles"
-            description="Four on, four off. Earlies one week, lates the next."
             level={3}
             action={
               editable && shifts.length > 0 ? (

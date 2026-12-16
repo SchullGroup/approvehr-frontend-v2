@@ -198,11 +198,7 @@ export function PoliciesScreen() {
           ) : (
             grouped.map(([group, rows]) => (
               <Card key={group}>
-                <CardHeader
-                  title={group}
-                  level={2}
-                  description={`${rows.length} ${rows.length === 1 ? "section" : "sections"}`}
-                />
+                <CardHeader title={group} level={2} />
                 <CardBody className="flex flex-col gap-2">
                   {rows.map((policy) => (
                     <PolicyRow

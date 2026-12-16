@@ -161,8 +161,7 @@ function SignIn() {
       {(DEMO_ENABLED ? reachable === true : reachable !== false) && (
         <>
           <p className="mt-2 text-body leading-relaxed">
-            Sign in with your work email. Your role decides what you can see and
-            do.
+            Sign in with your work email.
           </p>
 
           {error && (

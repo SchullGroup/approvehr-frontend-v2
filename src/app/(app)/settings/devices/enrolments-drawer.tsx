@@ -191,7 +191,6 @@ export function EnrolmentsDrawer({
       onClose={onClose}
       size="md"
       title={`Who ${device.label} knows`}
-      description="A terminal knows people by its own enrolment numbers. This is where those become names."
     >
       <div className="flex flex-col gap-6">
         {device.unmappedPunches !== null && device.unmappedPunches > 0 && (

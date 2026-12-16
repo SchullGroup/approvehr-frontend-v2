@@ -335,9 +335,7 @@ export const SWIMLANE_LABEL: Record<"none" | "assignee" | "epic", string> = {
 export const PROGRAM_TAB_LABEL = {
   overview: "Overview",
   projects: "Projects",
-  board: "Board",
   tasks: "Tasks",
-  workload: "Workload",
   timeline: "Timeline",
   people: "People & access",
   settings: "Settings",
@@ -348,9 +346,7 @@ export type ProgramViewId = keyof typeof PROGRAM_TAB_LABEL;
 /** The Master view's tabs, `?view=` ids on `/projects/master`. */
 export const MASTER_TAB_LABEL = {
   overview: "Overview",
-  programs: "Programs",
   tasks: "All tasks",
-  workload: "Workload",
 } as const;
 
 export type MasterViewId = keyof typeof MASTER_TAB_LABEL;
