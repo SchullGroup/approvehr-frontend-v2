@@ -19,8 +19,11 @@ export function DueTimeInput({
   disabled = false,
   className,
   label = "Due time",
+  required = false,
 }: {
   id?: string;
+  /** A required time has no "end of day" default, so it can be cleared only by choosing another. */
+  required?: boolean;
   /** The due date it belongs to; without one the time cannot be set. */
   date: string | null | undefined;
   value: string | null | undefined;
@@ -40,13 +43,23 @@ export function DueTimeInput({
         disabled={disabled || noDate}
         onChange={(event) => onChange(event.target.value || null)}
         aria-label={label}
-        title={noDate ? "Add a date first" : "No time (due by end of day)"}
+        title={
+          noDate
+            ? "Add a date first"
+            : required
+              ? "Pick a time"
+              : "No time (due by end of day)"
+        }
         placeholder={
-          noDate ? "Add a date first" : "No time (due by end of day)"
+          noDate
+            ? "Add a date first"
+            : required
+              ? "Pick a time"
+              : "No time (due by end of day)"
         }
         className="h-9 w-auto pr-8"
       />
-      {!noDate && !disabled && value && (
+      {!noDate && !disabled && !required && value && (
         <button
           type="button"
           onClick={() => onChange(null)}
