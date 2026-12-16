@@ -107,15 +107,7 @@ export function DeliveryLog({
 
   return (
     <Card>
-      <CardHeader
-        title="Delivery log"
-        description={
-          log.total === 1
-            ? "1 attempt recorded."
-            : `${log.total} attempts recorded.`
-        }
-        level={2}
-      />
+      <CardHeader title="Delivery log" level={2} />
       <CardBody className="flex flex-col gap-4">
         <FilterBar
           applied={[

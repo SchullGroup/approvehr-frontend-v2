@@ -48,11 +48,13 @@ export function MetricTiles({
   metrics: Metrics;
   hrefFor?: (bucket: WorkBucket) => string;
 }) {
+  /* No tasks, nothing to add up: not a strip of zeros and "of 0 tasks". */
+  if (metrics.total === 0) return null;
   const tiles: {
     bucket: WorkBucket;
     label: string;
     value: number;
-    hint: string;
+    hint?: string;
   }[] = [
     {
       bucket: "open",
@@ -64,10 +66,6 @@ export function MetricTiles({
       bucket: "overdue",
       label: "Overdue",
       value: metrics.overdue,
-      hint:
-        metrics.overdue === 0
-          ? "None past their deadline"
-          : "Past their deadline",
     },
     {
       bucket: "dueThisWeek",
@@ -89,7 +87,7 @@ export function MetricTiles({
           <Stat
             label={tile.label}
             value={<span className="tabular">{tile.value}</span>}
-            hint={tile.hint}
+            {...(tile.hint ? { hint: tile.hint } : {})}
           />
         );
         const href = hrefFor?.(tile.bucket);

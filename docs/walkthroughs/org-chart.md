@@ -21,7 +21,7 @@ department of one would print that person's salary beside their name.
 | **Chart**               | The view that draws the reporting line, top-down.                                                                                                 |
 | **By department**       | The view that lists departments, each with its people. It is also where **Arrange** lives.                                                        |
 | **No manager set**      | A dashed card at the top of the chart. People with no manager on their record hang from it, because they cannot honestly be ranked under anybody. |
-| **Without a manager**   | The count of people whose record has no manager. It reads "nobody has one set yet" when that is everybody.                                        |
+| **Without a manager**   | The count of people whose record has no manager.                                                                                                  |
 | **Not in a department** | The count of people with no department. They appear at the bottom of **By department**.                                                           |
 
 ## Opening it

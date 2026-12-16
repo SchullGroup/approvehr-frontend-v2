@@ -141,26 +141,22 @@ export function OffboardingScreen() {
             arithmetic already on screen is padding — three of them is most of a
             phone screen before the actual list.
 
-            Only for a reader who can see the whole register, or who has
-            something to count. "Leaving 0" over an employee's own screen is a
-            claim about the company drawn from the one row they are allowed to
-            read, which is the absent-is-not-zero mistake with a smaller sample. */}
+            Only when there is something to count. "Leaving 0" over an
+            employee's own screen is a claim about the company drawn from the
+            one row they are allowed to read, which is the absent-is-not-zero
+            mistake with a smaller sample; over HR's empty register it is two
+            zeroes above the empty state that already says so. */}
         {/* And not before the register has answered, nor after it failed: both
             counts are drawn from `exits.rows`, which is empty in each case. */}
         {view === "open" &&
           !exits.loading &&
           !exits.error &&
-          (isHr || exits.rows.length > 0) && (
+          exits.rows.length > 0 && (
             <StatGrid columns={2}>
-              <Stat
-                label="Leaving"
-                value={String(leavingSoon)}
-                hint="still open"
-              />
+              <Stat label="Leaving" value={String(leavingSoon)} />
               <Stat
                 label="Waiting on a decision"
                 value={String(waitingOnSomebody)}
-                hint="nobody has approved yet"
               />
             </StatGrid>
           )}
@@ -318,14 +314,18 @@ export function OffboardingScreen() {
                       </p>
                     </div>
 
-                    <ProgressMeter
-                      className="w-full sm:w-44"
-                      value={row.progress.percent}
-                      label={`${row.progress.done} of ${row.progress.total} done`}
-                      showValue={false}
-                      tone={row.progress.percent === 100 ? "success" : "accent"}
-                      size="sm"
-                    />
+                    {row.progress.total > 0 && (
+                      <ProgressMeter
+                        className="w-full sm:w-44"
+                        value={row.progress.percent}
+                        label={`${row.progress.done} of ${row.progress.total} done`}
+                        showValue={false}
+                        tone={
+                          row.progress.percent === 100 ? "success" : "accent"
+                        }
+                        size="sm"
+                      />
+                    )}
                   </Link>
                 ))}
               </CardBody>

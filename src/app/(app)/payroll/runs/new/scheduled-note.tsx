@@ -107,7 +107,6 @@ export function ScheduledNote({
     <p className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
       <span>{sentence}</span>
       <AttentionMark
-        tone={mode === "due" ? "info" : "attention"}
         text={[
           ...shown,
           more > 0 ? `and ${String(more)} more.` : null,

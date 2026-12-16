@@ -57,11 +57,7 @@ export function TagsScreen() {
   }
 
   return (
-    <HiringSettingsShell
-      active="/hiring/settings/tags"
-      title="Tags"
-      description="Labels for candidates: a strong CV, somebody to call back. A tag stays with the person, so it is still there when they apply for something else."
-    >
+    <HiringSettingsShell active="/hiring/settings/tags" title="Tags">
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {

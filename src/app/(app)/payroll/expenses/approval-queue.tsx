@@ -86,11 +86,6 @@ export function ApprovalQueue({
       <Card>
         <CardHeader
           title="Waiting for a decision"
-          description={
-            claims.length === 0
-              ? "Nothing waiting."
-              : `${claims.length} ${claims.length === 1 ? "claim" : "claims"}, oldest cost first.`
-          }
           action={
             claims.length > 0 ? (
               <span className="text-body-sm text-muted">

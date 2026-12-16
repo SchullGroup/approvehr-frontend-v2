@@ -284,6 +284,59 @@ export async function upload(
  */
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
+/** A size somebody can read, for a file they are about to open or have just chosen. */
+export function fileSizeWords(bytes: number): string {
+  if (bytes < 1024) return `${String(bytes)} bytes`;
+  if (bytes < 1024 * 1024) return `${String(Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/**
+ * The kinds of file an inline attachment may be, as the API's `ALLOWED_CONTENT_TYPES` says.
+ *
+ * Mirrored here for the same reason `MAX_DOCUMENT_BYTES` is: so a file that will be refused is refused
+ * at the picker, in the same sentence, instead of after it has been read, sent and answered with a 422.
+ * The API checks the type itself and its refusal is the one that counts.
+ */
+const ATTACHMENT_TYPES: Readonly<Record<string, string>> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+const ATTACHMENT_MIME_TYPES = new Set(Object.values(ATTACHMENT_TYPES));
+
+/** The API's sentence for a kind of file it will not keep, word for word. */
+export const ATTACHMENT_TYPE_REFUSAL =
+  "That kind of file cannot be attached. PDFs, images and Office documents can be.";
+
+/**
+ * The type to send for a file, or `null` when it is not one the API keeps.
+ *
+ * The browser's own type when it is on the list. Where it says nothing (or only "a file of some kind",
+ * which Windows does for a `.heic` and some Android pickers do for a `.docx`), the name's ending decides,
+ * because sending `application/octet-stream` would be refused for a perfectly good PDF. A type that is
+ * present and not on the list is never rescued by the name: a `report.pdf` the browser calls text is not
+ * a PDF.
+ */
+export function attachmentTypeOf(file: {
+  name: string;
+  type: string;
+}): string | null {
+  const type = file.type.trim().toLowerCase();
+  if (ATTACHMENT_MIME_TYPES.has(type)) return type;
+  if (type !== "" && type !== "application/octet-stream") return null;
+  const dot = file.name.lastIndexOf(".");
+  const ending = dot < 0 ? "" : file.name.slice(dot + 1).toLowerCase();
+  return ATTACHMENT_TYPES[ending] ?? null;
+}
+
 /**
  * A file, ready to be sent with whatever record it belongs to.
  *

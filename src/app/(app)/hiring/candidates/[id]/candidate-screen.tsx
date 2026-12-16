@@ -964,7 +964,6 @@ function Pipeline({ card }: { card: PipelineCard }) {
         <Card>
           <CardHeader
             title="Offer"
-            description="Placed against the grade ladder, which is what the company actually pays for this level."
             action={
               <span className="inline-flex flex-wrap items-center gap-2">
                 <Badge
@@ -1142,7 +1141,6 @@ function Pipeline({ card }: { card: PipelineCard }) {
             <SourceBadge live={false} />
           </>
         }
-        hint="What has happened to this application so far."
         panelClassName="p-5"
       >
         <Timeline entries={activity} />

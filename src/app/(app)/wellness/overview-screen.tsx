@@ -428,8 +428,6 @@ function YourRun({
               ? "Day logged this week"
               : "Days logged this week"
           }
-          hint="Monday to Sunday"
-          className="[&_p:last-child]:hidden sm:[&_p:last-child]:block"
         />
         <StatTile
           tone="peri"
@@ -497,11 +495,7 @@ function YourRun({
             </Card>
           </div>
           <Card className="lg:col-span-3">
-            <CardHeader
-              level={3}
-              title="This week"
-              description={`${METRIC_LABEL[shown]} per day, the last 7 days.`}
-            />
+            <CardHeader level={3} title="This week" />
             <CardBody>
               {week.daysLogged > 0 ? (
                 <WeekBars

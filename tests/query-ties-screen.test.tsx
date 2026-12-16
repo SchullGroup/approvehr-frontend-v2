@@ -196,6 +196,9 @@ describe("references", () => {
         citations: [citation({ frozen: false })],
       }),
     );
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     expect(
       screen.getByRole("button", { name: /add a reference/i }),
     ).toBeEnabled();
@@ -212,7 +215,7 @@ describe("references", () => {
     ).toBe(1);
   });
 
-  it("stop at the cap the server holds", () => {
+  it("stop at the cap the server holds", async () => {
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
     const many = Array.from({ length: 20 }, (_, index) =>
@@ -229,6 +232,9 @@ describe("references", () => {
         can: can({ edit: true, issue: true, cite: true }),
         citations: many,
       }),
+    );
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
     );
     expect(
       screen.getByRole("button", { name: /add a reference/i }),
@@ -285,8 +291,11 @@ describe("documents asked for", () => {
     waivedAt: null,
   };
 
-  it("are listed for the person, who is sent to My documents, and who is not offered a button", () => {
+  it("are listed for the person, who is sent to My documents, and who is not offered a button", async () => {
     mount(detail({ documentRequests: [asked] }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     expect(screen.getByText("Medical certificate")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open My documents" }),
@@ -305,6 +314,9 @@ describe("documents asked for", () => {
       notifiedPerson: true,
     });
     mount(detail({ can: can({ askForDocument: true }) }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     await user.click(
       screen.getByRole("button", { name: /ask for a document/i }),
     );
@@ -345,6 +357,9 @@ describe("documents asked for", () => {
       notifiedPerson: false,
     });
     mount(detail({ can: can({ askForDocument: true }) }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     await user.click(
       screen.getByRole("button", { name: /ask for a document/i }),
     );
@@ -365,6 +380,9 @@ describe("documents asked for", () => {
       }),
     );
     mount(detail({ can: can({ askForDocument: true }) }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     await user.click(
       screen.getByRole("button", { name: /ask for a document/i }),
     );
@@ -405,10 +423,13 @@ describe("linked records", () => {
     },
   ];
 
-  it("are links built from ids, and say a query makes none of them", () => {
+  it("are links built from ids, and say a query makes none of them", async () => {
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
     mount(detail({ can: can(), leads }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     expect(screen.getByText("Linked records")).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: "Open it" });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
@@ -416,7 +437,10 @@ describe("linked records", () => {
       "/people/offboarding/x-1",
       "/people/e-1?tab=history",
     ]);
-    expect(screen.getByText(/A query makes none of them/)).toBeInTheDocument();
+    /* The second sentence of the old description is behind a small icon on the heading. */
+    expect(
+      screen.getByRole("button", { name: "More about Linked records" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/written warning, recorded D\(2026-11-25\)/),
     ).toBeInTheDocument();
@@ -483,7 +507,10 @@ describe("a manager drafting", () => {
     });
     expect(screen.getByText("Drafted by")).toBeInTheDocument();
     expect(screen.getByText("Adaeze Okonkwo")).toBeInTheDocument();
-    expect(screen.getByText(/A manager wrote this draft/)).toBeInTheDocument();
+    /* Behind a small icon beside "Drafted by", not a sentence on the page. */
+    expect(
+      screen.getByRole("button", { name: "More about this draft" }),
+    ).toBeInTheDocument();
     /* The issuer still has the files and the references. */
     expect(
       screen.getByText("Company letter or attachments"),
@@ -706,10 +733,11 @@ describe("issuing", () => {
         (screen.getByLabelText(/Subject line/) as HTMLInputElement).value,
       ).toBe("Changed elsewhere"),
     );
-    /* Beside the Issue button, and issued once only: a second issue is a second decision. */
+    /* Under the page's one primary (in the next-step card), at the top of the letter where the
+       person who pressed it is looking, and issued once only: a second issue is a second decision. */
     const button = screen.getByRole("button", { name: "Issue the query" });
     expect(
-      alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+      button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(actions.issue).toHaveBeenCalledTimes(1);
   });
@@ -761,6 +789,9 @@ describe("issuing", () => {
       .getByText(/1 reference differs from the preview you saw/)
       .closest("div");
     expect(toast?.textContent ?? "").not.toMatch(/Leave policy|Equipment/);
+    await user.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     const marks = await screen.findAllByRole("button", {
       name: /This copy differs from the preview shown before the letter was issued/,
     });
@@ -888,7 +919,10 @@ describe("a manager drafting is shown nothing the server will refuse", () => {
   it("an issuer is offered them, so the hiding is the manager's and not a loss for everybody", () => {
     held = new Set(["ISSUE_QUERIES"]);
     mount({ ...manager(), can: can({ edit: true, issue: true, cite: true }) });
-    expect(screen.getByLabelText(/How it will be served/)).toBeInTheDocument();
+    /* The section is there, closed, with the current choice in its summary. */
+    expect(
+      screen.getByRole("button", { name: /How it will be served/ }),
+    ).toHaveAttribute("aria-expanded", "false");
   });
 });
 

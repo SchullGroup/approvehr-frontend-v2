@@ -402,26 +402,18 @@ describe("the self-assessment part is named as the company names it", () => {
     weightBp: 2000,
   };
 
-  it("uses the company's name for the part on its row, and says what it is read from beside an icon", () => {
+  it("uses the company's name for the part, not the built-in one", () => {
     view = viewOf([delivery, ownRating]);
     mount();
-    const own = row("SELF_ASSESSMENT");
-    expect(own).not.toBeNull();
+    const part = within(row("SELF_ASSESSMENT")!);
+    expect(part.getByText("Own rating")).toBeInTheDocument();
+    expect(part.queryByText("Self-assessment")).toBeNull();
     expect(
-      within(own as HTMLElement).getByText("Own rating"),
-    ).toBeInTheDocument();
-    /* The built-in name is not on the row as its name. */
-    expect(
-      within(own as HTMLElement).queryByText("Self-assessment"),
+      screen.queryByRole("heading", { name: "Self-assessment" }),
     ).toBeNull();
-    expect(
-      within(own as HTMLElement).getByRole("button", {
-        name: "About self-assessment",
-      }),
-    ).toBeInTheDocument();
   });
 
-  it("has no row for it, and no card in its place, when the company has written no part from it", () => {
+  it("has nothing about it where the company has written no part from it", () => {
     view = viewOf([delivery]);
     mount();
     expect(row("SELF_ASSESSMENT")).toBeNull();

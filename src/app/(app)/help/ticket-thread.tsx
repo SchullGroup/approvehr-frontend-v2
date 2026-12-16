@@ -310,9 +310,7 @@ export function TicketThread({
               ))}
 
               {!detail.body && detail.comments.length === 0 && (
-                <p className="text-body-sm text-muted">
-                  Nothing written yet. The first reply starts the thread.
-                </p>
+                <p className="text-body-sm text-muted">Nothing written yet.</p>
               )}
             </div>
 

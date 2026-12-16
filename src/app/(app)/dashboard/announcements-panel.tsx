@@ -80,8 +80,7 @@ export function AnnouncementsPanel({ board }: { board: ApiBoard }) {
     >
       <div className="flex flex-col gap-4">
         <p className="text-meta text-muted">
-          Everything on the board now, read or not. To record that you have read
-          one, open it from Today.
+          To record that you have read one, open it from Today.
         </p>
         {visible.map((notice) => (
           <Notice key={notice.id} notice={notice} />

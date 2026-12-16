@@ -63,17 +63,29 @@ export function leaveRowActions({
  * screen shows only their own requests and the figure is unchanged: `pending`
  * alone, which is what it always said.
  *
+ * Not the reader's own. Nobody can decide their own request (the API refuses
+ * it, and `leaveRowActions` offers no button for it), so it is not waiting on
+ * *them*, and a tile that counted it read "1 waiting" over a list with nothing
+ * they could act on. `viewerEmployeeId` is the person on the payroll, as
+ * `session.employeeId` gives it, never an account id.
+ *
  * `oldestDays` is whole days since the oldest of those was raised, from
  * `today` (`YYYY-MM-DD`, in the company's own zone), or null when none carries
  * a date.
  */
 export function waitingOnDecision(
-  requests: readonly Pick<LeaveRow, "status" | "requestedAt">[],
+  requests: readonly (Pick<LeaveRow, "status" | "requestedAt"> & {
+    employeeId?: string;
+  })[],
   canDecide: boolean,
   today: string,
+  viewerEmployeeId: string | null = null,
 ): { count: number; oldestDays: number | null } {
   const waiting = requests.filter((r) =>
-    canDecide ? isOpen(r.status) : r.status === "pending",
+    canDecide
+      ? isOpen(r.status) &&
+        (viewerEmployeeId === null || r.employeeId !== viewerEmployeeId)
+      : r.status === "pending",
   );
   const oldestDays = waiting.reduce<number | null>((oldest, r) => {
     if (!r.requestedAt) return oldest;

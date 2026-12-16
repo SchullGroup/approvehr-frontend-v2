@@ -744,7 +744,6 @@ function SameForAll({
   return (
     <Disclosure
       title={`Set one value for every ${surface.dictionary.noun.one}`}
-      hint="Fills one column on everything you have typed, instead of choosing it on each."
     >
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-48">

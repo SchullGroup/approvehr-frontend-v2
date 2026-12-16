@@ -19,6 +19,9 @@ export type ApprovalKind =
   | "expense"
   | "record_change"
   | "loan"
+  /* A staff member's application for a loan from a lender, waiting on the
+     pilot reviewer. Not the company's own staff loan: that is `loan`. */
+  | "loan_application"
   /* A probation ending. The one kind nobody requested — it is raised by the
      sweep in the API's `employees/probation-scheduler.ts` because a date
      arrived, not because a person asked for something. */
@@ -30,7 +33,10 @@ export type ApprovalKind =
   /* A public holiday the API suggested, or an announcement it read. Like a
      confirmation, nobody requested it: the sweep raises it and somebody with
      the settings permission decides. */
-  | "holiday";
+  | "holiday"
+  /* An employee's own account of what a day's attendance should say, waiting
+     for somebody with HR access. Never the requester: nobody decides their own. */
+  | "attendance_correction";
 
 export type ApprovalItem = {
   id: string;
@@ -72,7 +78,9 @@ export const APPROVAL_LABEL: Record<ApprovalKind, string> = {
   expense: "Expense",
   record_change: "Record change",
   loan: "Loan",
+  loan_application: "Loan application",
   holiday: "Public holiday",
+  attendance_correction: "Attendance correction",
 };
 
 /**

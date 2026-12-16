@@ -34,12 +34,15 @@ import {
 import { draftForPick, pickOptions, ratingOptions } from "./focus-question";
 import { takesComment } from "@/lib/performance/answer-comments";
 import {
+  KEPT_HERE_STATUS,
   asksOverallMark,
   closingNoteWords,
   commentOverLimit,
   continueKeys,
   footerAction,
   keyboardHint,
+  keptInBrowser,
+  keptInBrowserLine,
   needsOverallMark,
   onRecordOf,
   savedAnswerStands,
@@ -77,12 +80,11 @@ import { selfBesideFor } from "./self-beside";
  * everything if they closed it any other way. A page that says it saves as you
  * go has to mean it: answers are sent to the API shortly after they stop
  * changing, on every move between pages, when the tab is hidden, when the page
- * is left, and on close. The overall mark, how far the person could go and the
- * closing note have no endpoint of their own — they travel with the send — so
- * those are kept in this browser until it goes (`draft-storage.ts`). The page
- * never calls that "saved": each page that asks for one of them says it is held
- * in this browser only, and the header's "Saved" is not drawn there, because the
- * alternative is a person who finishes on a phone and finds the paragraph gone.
+ * is left, and on close. The overall mark and the closing note have no endpoint
+ * of their own — they travel with the send — so those are kept in this browser
+ * until it goes (`draft-storage.ts`). The header never calls that "Saved": on the
+ * pages that hold one of them it says "Kept in this browser", with the list in a
+ * tooltip, because a person who finishes on a phone should not find it gone.
  *
  * ## The overall mark is the company's choice, and sometimes the period's
  *
@@ -176,7 +178,7 @@ export function FocusForm({
 }) {
   const router = useRouter();
   const { save, send } = useReviewMutations();
-  const { scale, editable } = useRatingScale();
+  const { scale } = useRatingScale();
   const development = useDevelopmentSuggestions();
 
   /* Read once. See "The overall mark is the company's choice" above. */
@@ -221,16 +223,14 @@ export function FocusForm({
     startingMark({ asks: withMark, local: local.mark, held: review.rating }),
   );
   const [summary, setSummary] = useState(local.summary);
-  /* Held in this browser like the mark, and read back only on a form that asks. */
+  /* Remembered in this browser like the mark and the note: they travel with the send
+     and nothing holds them before it. Only read on a form that asks for them. */
   const [potential, setPotential] = useState(() =>
     withPotential ? local.potential : "",
   );
   const [potentialReason, setPotentialReason] = useState(() =>
     withPotential ? local.potentialReason : "",
   );
-  /** "Ready for a bigger role" with no reason: the API would refuse it at the send. */
-  const potentialShort =
-    withPotential && potentialNeedsReason(potential, potentialReason);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [failed, setFailed] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
@@ -273,6 +273,10 @@ export function FocusForm({
 
   /** The period needs an overall mark and none has been picked. */
   const markMissing = withMark && markRequired && !mark;
+
+  /** "Ready for a bigger role" with no reason yet: the API would refuse it at the send. */
+  const potentialShort =
+    withPotential && potentialNeedsReason(potential, potentialReason);
 
   /** Manager and peer forms get the language note beside the closing note; a self-review does not. */
   const coaching = review.kind !== "SELF";
@@ -395,7 +399,7 @@ export function FocusForm({
     };
   }, []);
 
-  /* What has nowhere to go before the send, and the page. */
+  /* The two boxes with nowhere to go before the send, and the page. */
   useEffect(() => {
     writeLocalDraft(review.id, {
       mark,
@@ -415,14 +419,6 @@ export function FocusForm({
   );
 
   const current: Step = steps[index] ?? { kind: "intro" };
-
-  /* "Saved" is about the answers to the questions. On the pages that ask for
-     what is held in this browser instead it would be a claim about the wrong
-     thing, so the header says nothing there and the page says where it is kept. */
-  const onHeldPage =
-    current.kind === "mark" ||
-    current.kind === "potential" ||
-    current.kind === "summary";
 
   /* What the footer offers on this page. Nothing in it can only refuse: see
      `footerAction`. */
@@ -456,7 +452,7 @@ export function FocusForm({
     resumed: start > 0,
     blocked,
     skippable: optionalAndEmpty,
-    toAnswer: toAnswerLine(outstanding.length, markMissing),
+    toAnswer: toAnswerLine(outstanding.length, markMissing, potentialShort),
     sendClosed,
   });
 
@@ -535,29 +531,25 @@ export function FocusForm({
     moveOnSoon(draft);
   };
 
-  /** Walk to the first thing still to answer: the questions in order, then the mark. */
+  /** Walk to the first thing still to answer: the questions in order, the mark, then the reason. */
   const toFirstAnswer = () => {
     if (outstanding.length > 0) {
       go(1 + review.questions.indexOf(outstanding[0] as ApiFormQuestion));
     } else if (markMissing) {
       /* The page straight after the questions. */
       go(1 + review.questions.length);
+    } else if (potentialShort) {
+      go(steps.findIndex((step) => step.kind === "potential"));
     }
   };
 
   const sendIt = async () => {
     if (sendLock.current || reading || sendClosed) return;
-    if (outstanding.length > 0 || markMissing) {
+    if (outstanding.length > 0 || markMissing || potentialShort) {
       /* The preview does not offer Send while there is something to answer; this
-         is the same rule where a send is reached some other way. */
+         is the same rule where a send is reached some other way. A browser draft
+         can arrive at the preview with a bigger role and no reason. */
       toFirstAnswer();
-      return;
-    }
-    if (potentialShort) {
-      /* A bigger role with no reason would be refused, and a person coming back
-         to a browser draft can arrive at the preview with exactly that. Walk them
-         to the page that says what is missing rather than to a refusal. */
-      go(steps.findIndex((step) => step.kind === "potential"));
       return;
     }
     sendLock.current = true;
@@ -570,9 +562,8 @@ export function FocusForm({
       if (summary.trim()) body.summary = summary.trim();
       if (withPotential && potential) {
         body.potential = potential as "LOW" | "MEDIUM" | "HIGH";
-        /* Only beside the answer it was written for. The box is there for "ready
-           for a bigger role"; one typed and then left behind by picking another
-           answer must not be recorded as the reason for that one. */
+        /* The reason belongs to "ready for a bigger role" and goes only beside it:
+           one typed and then left behind by a change of answer is not sent. */
         if (potential === "HIGH" && potentialReason.trim())
           body.potentialReason = potentialReason.trim();
       }
@@ -682,6 +673,22 @@ export function FocusForm({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /* "Saved" is about the answers to the questions. On the pages that ask for
+     what is only held in this browser it would be a claim about the wrong thing,
+     so the header says where that is, once there is something in it. */
+  const onHeldPage =
+    current.kind === "mark" ||
+    current.kind === "potential" ||
+    current.kind === "summary";
+  const heldHere =
+    (current.kind === "mark" && mark !== "") ||
+    (current.kind === "potential" && potential !== "") ||
+    (current.kind === "summary" && summary.trim() !== "");
+  const kept = keptInBrowser(review.kind, {
+    mark: withMark,
+    potential: withPotential,
+  });
+
   const lastIndex = steps.length - 1;
   const label =
     current.kind === "question"
@@ -739,6 +746,20 @@ export function FocusForm({
               Saved
             </>
           )}
+          {onHeldPage &&
+            heldHere &&
+            saveState !== "saving" &&
+            saveState !== "failed" && (
+              /* Not on a phone: it takes a third of the bar and cuts the page's
+                 own name to "Recommendati…". */
+              <span className="hidden items-center gap-1.5 sm:inline-flex">
+                {KEPT_HERE_STATUS}
+                <InfoTooltip
+                  label="Where this is kept"
+                  text={keptInBrowserLine(kept)}
+                />
+              </span>
+            )}
           {saveState === "failed" && (
             <span className="font-medium text-danger-text">Not saved</span>
           )}
@@ -822,7 +843,7 @@ export function FocusForm({
               held={value(current.question)}
               reviewId={review.id}
               scale={scale}
-              editable={editable}
+              onServer={saved(current.question)}
               savedStays={savedAnswerStands(
                 current.question,
                 draft[current.question.id],
@@ -921,7 +942,7 @@ export function FocusForm({
             <button
               type="button"
               onClick={toFirstAnswer}
-              className="cursor-pointer font-medium text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent"
+              className="cursor-pointer text-body-sm font-medium text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent"
             >
               {footer.label}
             </button>

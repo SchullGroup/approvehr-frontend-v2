@@ -37,11 +37,7 @@ export function SectionShareChart({
 
   return (
     <Card>
-      <CardHeader
-        title="How the score is split"
-        description="Each section's share of the whole score."
-        level={2}
-      />
+      <CardHeader title="How the score is split" level={2} />
       <CardBody className="flex flex-col gap-4">
         {slices.length === 0 ? (
           <p className="text-body-sm text-muted">

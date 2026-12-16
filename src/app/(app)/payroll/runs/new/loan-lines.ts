@@ -1,8 +1,13 @@
 import type { PayslipLine, PayslipLoan } from "@/lib/api/payroll";
+import { isLoanLabel } from "@/lib/loans/labels";
 
-/** A staff-loan instalment on a payslip, by the label the engine writes. */
+/**
+ * A loan instalment on a payslip, by the label the engine writes: the company's
+ * own staff loan, or a loan from a lender. Either is shown read-only, never as
+ * a deduction to adjust. See `lib/loans/labels.ts`.
+ */
 export const isLoanLine = (line: PayslipLine): boolean =>
-  line.kind === "DEDUCTION" && line.label.startsWith("Staff loan");
+  line.kind === "DEDUCTION" && isLoanLabel(line.label);
 
 export type LoanRow = {
   key: string;

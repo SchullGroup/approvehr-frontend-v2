@@ -103,34 +103,54 @@ function renderDrawer(
 
 const section = () => screen.queryByRole("region", { name: "How it finished" });
 
+/* In the board's drawer the acts are rows of the one "More for this task" menu, not buttons on the page. */
+const moreMenu = () =>
+  screen.getByRole("button", { name: "More for this task" });
+const offered = async () => {
+  await userEvent.click(moreMenu());
+  return screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
+};
+const choose = async (label: string) => {
+  await userEvent.click(moreMenu());
+  const item = screen
+    .getAllByRole("menuitem")
+    .find((el) => (el.textContent ?? "").startsWith(label));
+  await userEvent.click(item!);
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   thread = { comments: [], activity: [] };
 });
 
 describe("the board's drawer", () => {
-  it("draws no section for a task with no mark when the task's own read offers the reader nothing", () => {
+  it("offers no finish act for a task with no mark when the task's own read offers the reader nothing", async () => {
     thread = { ...thread, canMarkWontDo: false, canAccept: false };
     renderDrawer();
     expect(section()).toBeNull();
+    const rows = await offered();
+    expect(rows.some((r) => r.startsWith("Accept"))).toBe(false);
+    expect(rows.some((r) => r.startsWith("Won't do"))).toBe(false);
   });
 
-  it("draws no section when the thread says nothing at all about what the reader may do", () => {
+  it("offers no finish act when the thread says nothing at all about what the reader may do", async () => {
     renderDrawer();
     expect(section()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Won't do…" })).toBeNull();
+    const rows = await offered();
+    expect(rows.some((r) => r.startsWith("Accept"))).toBe(false);
+    expect(rows.some((r) => r.startsWith("Won't do"))).toBe(false);
   });
 
-  it("offers what the task's own read says the reader may do, and no more", () => {
+  it("offers what the task's own read says the reader may do, and no more, in the one menu", async () => {
     thread = { ...thread, canMarkWontDo: false, canAccept: true };
     renderDrawer();
-    expect(section()).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Won't do…" })).toBeNull();
+    const rows = await offered();
+    expect(rows.some((r) => r.startsWith("Accept"))).toBe(true);
+    expect(rows.some((r) => r.startsWith("Won't do"))).toBe(false);
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
-  it("shows the marks a task carries, to a reader who may do nothing about them", () => {
+  it("shows the marks a task carries, to a reader who may do nothing about them", async () => {
     thread = { ...thread, canMarkWontDo: false, canAccept: false };
     renderDrawer({}, { wontDo: WONT_DO });
     expect(
@@ -139,13 +159,16 @@ describe("the board's drawer", () => {
     expect(
       screen.getByText("The customer changed their mind"),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /won't do/i })).toBeNull();
+    const rows = await offered();
+    expect(rows.some((r) => /won't do/i.test(r))).toBe(false);
   });
 
-  it("offers nothing in the demo, which has no server to record it, whatever a thread says", () => {
+  it("offers nothing in the demo, which has no server to record it, whatever a thread says", async () => {
     thread = { ...thread, canMarkWontDo: true, canAccept: true };
     renderDrawer({ connected: false });
-    expect(section()).toBeNull();
+    const rows = await offered();
+    expect(rows.some((r) => r.startsWith("Accept"))).toBe(false);
+    expect(rows.some((r) => r.startsWith("Won't do"))).toBe(false);
   });
 
   it("reads the task and its thread again after an accept that worked", async () => {
@@ -156,7 +179,7 @@ describe("the board's drawer", () => {
       canAccept: true,
     });
     const { ctx, issue } = renderDrawer();
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await choose("Accept");
     expect(api.acceptTask).toHaveBeenCalledWith(issue.id);
     await screen.findByText("CHK-10 accepted");
     expect(ctx.actions.refreshIssue).toHaveBeenCalledTimes(1);
@@ -170,7 +193,7 @@ describe("the board's drawer", () => {
       new ApiError(409, "conflict", "It was reopened a moment ago."),
     );
     const { ctx } = renderDrawer();
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await choose("Accept");
     await screen.findByText("It was reopened a moment ago.");
     expect(ctx.actions.refreshIssue).toHaveBeenCalledTimes(1);
     expect(reloadThread).toHaveBeenCalledTimes(1);

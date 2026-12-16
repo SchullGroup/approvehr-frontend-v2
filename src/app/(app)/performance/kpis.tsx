@@ -86,18 +86,7 @@ import {
   type KpiScope,
 } from "@/lib/store/performance";
 import { ApprovalReasonDialog } from "./approval-dialogs";
-import {
-  DeclineByline,
-  DeclineList,
-  EarlierDeclines,
-} from "@/components/performance/decline-trail";
-import { declineEntries } from "@/lib/performance/declines";
-import {
-  goalFacts,
-  noReadingsWords,
-  shownStatus,
-  takesReadings,
-} from "./goal-facts";
+import { goalFacts, shownStatus, takesReadings } from "./goal-facts";
 import {
   kpisAssignedSaid,
   markedDoneSaid,
@@ -214,9 +203,8 @@ export function EmptyObjectives({
   const [asking, setAsking] = useState(false);
   /* A server that does not have the route: the button goes, and says so once. */
   const [unavailable, setUnavailable] = useState(false);
-  /* The route needs the permission that manages a period, the same one the
-     period's Get-ready list asks for. Showing the button to anybody else would
-     hand them a refusal. */
+  /* The route needs the permission that manages a period. Showing the button to
+     anybody else would hand them a refusal. */
   const mayManage = useCan("MANAGE_SETTINGS");
   /* What objectives are worth in the score, so the page says why they matter. */
   const weight = Math.round(
@@ -248,8 +236,6 @@ export function EmptyObjectives({
         toast.push({
           title: "Asking everyone is not available yet",
           tone: "info",
-          detail:
-            "This server cannot send it yet. Set the objectives here instead.",
         });
       } else {
         toast.push({
@@ -852,7 +838,6 @@ export function KpisTab({
               mood="search"
               icon={<Target aria-hidden="true" />}
               title="Nothing matches that"
-              description={`None of the ${String(pool.length)} objectives match your filters.`}
               action={
                 <Button variant="ghost" onClick={clearFilters}>
                   Clear the filters
@@ -860,31 +845,10 @@ export function KpisTab({
               }
             />
           ) : flat.length === 0 ? (
-            /* An empty department is where the next step is obvious, and there
-               was nothing to press (F11). Only offered where the department view
-               is the company's (the people who may set one for it). */
             <EmptyState
-              {...(scope === "company" && department
-                ? { mood: "start" as const }
-                : { plain: true })}
+              plain
               icon={<Target aria-hidden="true" />}
               title="No objectives here yet"
-              description="Nothing in this department is filed as an objective yet."
-              {...(scope === "company" && department
-                ? {
-                    action: (
-                      <ButtonLink
-                        variant="accent"
-                        href={newObjectiveHref({
-                          back: backHere,
-                          department,
-                        })}
-                      >
-                        New objective for this department
-                      </ButtonLink>
-                    ),
-                  }
-                : {})}
             />
           ) : (
             /* A flat, even grid. An opened department is two sections: its
@@ -1372,9 +1336,9 @@ export function GoalCard({
 }) {
   const facts = goalFacts(goal);
   const { progress, done, reads } = facts;
+  /* The status somebody set, or the one that is a claim about progress: an
+     ON_TRACK nothing has been read for is the default, and is not drawn. */
   const shown = shownStatus(goal);
-  const latestDecline =
-    goal.approval === "NEEDS_REVISION" ? declineEntries(goal)[0] : undefined;
 
   /* The detail is a modal, and this is the card's only piece of state.
      Everything the modal renders comes from the same `goal` the card has, so
@@ -1582,18 +1546,12 @@ export function GoalCard({
                 is the same page an objective is written on (owner, 24 Nov). */}
             <p className="border-l-2 border-line-strong pl-3 text-body-sm leading-relaxed text-body">
               {goal.approval === "NEEDS_REVISION" && (
-                <>
-                  <span className="block text-meta text-muted">
-                    Feedback when it was declined
-                  </span>
-                  {latestDecline && <DeclineByline entry={latestDecline} />}
-                </>
+                <span className="block text-meta text-muted">
+                  Feedback when it was declined
+                </span>
               )}
               {goal.approvalNote}
             </p>
-            {goal.approval === "NEEDS_REVISION" && (
-              <EarlierDeclines goal={goal} />
-            )}
             {goal.approval === "NEEDS_REVISION" &&
               editable &&
               mayEditGoal(goal) && (
@@ -1754,17 +1712,6 @@ function GoalDetailModal({
           />
         )}
 
-        {declineEntries(goal).length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-meta font-semibold text-muted">
-              {goal.approval === "NEEDS_REVISION"
-                ? "Feedback when it was declined"
-                : "Feedback it was given before it was agreed"}
-            </p>
-            <DeclineList goal={goal} />
-          </div>
-        )}
-
         {goal.keyResults.length > 0 ? (
           <ul className="flex flex-col gap-3 border-t border-line pt-4">
             {goal.keyResults.map((measure) =>
@@ -1786,10 +1733,6 @@ function GoalDetailModal({
             )}
           </ul>
         ) : null}
-
-        {goal.keyResults.length > 0 && noReadingsWords(goal) && (
-          <p className="text-body-sm text-body">{noReadingsWords(goal)}</p>
-        )}
 
         {/* The finished project tasks linked to this, for whoever is reading it
             to see what went into it. Read-only; nothing here is graded. */}
@@ -1861,8 +1804,6 @@ function GoalDetailModal({
               }
             }
             if (editable) {
-              /* Not for a declined or refused objective: it takes no reading
-                 and cannot be finished (F13), and the API refuses both. */
               if (!done && takesReadings(goal))
                 items.push({
                   key: "done",
@@ -2037,8 +1978,8 @@ export function MeasureRow({
     draft !== null &&
     draft.trim() !== "" &&
     (unread || draft.trim() !== measure.currentValue);
-  /* The API takes a plain number (F17): "abc" used to be saved and refused with
-     "Some fields are not valid". Said here, under the box, and Save waits. */
+  /* The API takes a plain number: "abc" was saved and came back as "Some fields
+     are not valid", which names no box. Said under the box, and Save waits. */
   const notANumber =
     changed && draft !== null && !isPlainNumber(draft)
       ? MEASURE_NUMBER_PROBLEM
@@ -2064,9 +2005,8 @@ export function MeasureRow({
       setNote("");
       summary.clear();
     } catch (error) {
-      /* The API names the field it refused. Its general sentence ("Some fields
-         are not valid") says nothing about which box, so the field's own comes
-         first. */
+      /* The API names the field it refused; its general sentence does not say
+         which box, so the field's own comes first. */
       setFailed(
         error instanceof ApiError
           ? (error.messageFor("currentValue") ?? error.message)
@@ -2126,15 +2066,19 @@ export function MeasureRow({
           </span>
           {changed && (
             <>
-              <Button
-                variant="accent"
-                size="sm"
-                loading={saving}
-                disabled={notANumber !== null}
-                onClick={() => void save()}
-              >
-                Save<span className="sr-only"> {measure.label}</span>
-              </Button>
+              {/* Not drawn while the box holds something the API would refuse:
+                  the sentence under it says what, and there is nothing to press
+                  until it is a number. */}
+              {notANumber === null && (
+                <Button
+                  variant="accent"
+                  size="sm"
+                  loading={saving}
+                  onClick={() => void save()}
+                >
+                  Save<span className="sr-only"> {measure.label}</span>
+                </Button>
+              )}
               <Button size="sm" onClick={reset}>
                 Cancel<span className="sr-only"> {measure.label}</span>
               </Button>

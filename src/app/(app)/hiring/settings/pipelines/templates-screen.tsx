@@ -71,7 +71,6 @@ export function TemplatesScreen() {
     <HiringSettingsShell
       active="/hiring/settings/pipelines"
       title="Pipeline templates"
-      description="A template is the list of stages a new role starts with. Roles copy it when they are created, so changing a template later does not change roles that are already open."
       action={
         <Button variant="accent" size="sm" onClick={() => setEditing("new")}>
           <Plus aria-hidden="true" className="size-3.5" />

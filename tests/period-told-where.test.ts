@@ -6,10 +6,9 @@ import { TOLD_WHERE } from "@/app/(app)/performance/periods/[id]/nudge";
  * One sentence for where people are told (F28).
  *
  * Starting a period said "No emails are sent from here" while the reminder said
- * "and by email". Both cannot be true of the same notifications. The reminder
- * dialog no longer has a sentence of its own (it is the question, Cancel and the
- * act), but the start message still has to say the same thing the notifications
- * do: the app always, and email only where email is set up.
+ * "and by email". Both cannot be true of the same notifications. The reminder's
+ * confirmation names who is reminded and no longer says where, so the one place
+ * left that does is the start message.
  */
 const screen = readFileSync(
   "src/app/(app)/performance/periods/[id]/period-screen.tsx",

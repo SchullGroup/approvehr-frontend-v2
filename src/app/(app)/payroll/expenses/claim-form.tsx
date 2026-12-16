@@ -277,11 +277,9 @@ export function ClaimForm({
       onClose={onClose}
       title={editing ? "Edit this claim" : "Claim an expense"}
       description={
-        sent
-          ? undefined
-          : editing
-            ? "You can change it while it is still waiting for a decision."
-            : "Money you spent for work, and want back."
+        editing && !sent
+          ? "You can change it while it is still waiting for a decision."
+          : undefined
       }
       footer={
         sent ? undefined : (

@@ -6,7 +6,10 @@ import { Button } from "./button";
 import { Field } from "./field";
 import { cn } from "@/lib/cn";
 import {
+  ATTACHMENT_TYPE_REFUSAL,
   UploadRefused,
+  attachmentTypeOf,
+  fileSizeWords,
   readAsAttachment,
   type InlineFile,
 } from "@/lib/api/uploads";
@@ -40,6 +43,20 @@ import {
  * somebody attached by mistake; the API checks the decoded length itself and
  * its refusal is the one that counts.
  *
+ * ## A kind of file the API will not keep is refused here, in the API's sentence
+ *
+ * Opt in with `restrictTypes`. The `accept` attribute only narrows the picker's list, and every picker
+ * has an "all files" choice, so without this a `.txt` is read, sent and refused after the fact. The
+ * browser's type is trusted only when it is on the list; a blank one (a `.heic` on Windows) is read from
+ * the name's ending, and the type that goes with the file is the one the API will recognise.
+ *
+ * ## Held from outside
+ *
+ * By default the field remembers the file it was given and nothing else. A form that keeps the file
+ * itself (one that leaves the page and comes back to it) passes `held`, and the field then shows that,
+ * so a file chosen before the field was mounted again is still on screen. `canRemove={false}` takes the
+ * remove button away where the file is already kept somewhere that cannot be undone from here.
+ *
  * ## Not a drop zone
  *
  * A plain input behind a button. Drag-and-drop needs a keyboard path anyway, so
@@ -53,6 +70,10 @@ export function FileField({
   accept = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx",
   required,
   maxBytes,
+  restrictTypes,
+  held,
+  canRemove = true,
+  replacing,
   onAttached,
   onBusyChange,
   className,
@@ -69,6 +90,20 @@ export function FileField({
    * before a minute is spent encoding a file that is going to be refused.
    */
   maxBytes?: number;
+  /** Refuse a kind of file the API does not keep, before reading it. See the header. */
+  restrictTypes?: boolean;
+  /**
+   * The file the surrounding form holds, or `null` for none. Absent means the field keeps its own memory
+   * of what it was given and shows that: every caller before this existed.
+   */
+  held?: InlineFile | null;
+  /** Whether a chosen file can be taken back. False once it is somewhere this form cannot undo. */
+  canRemove?: boolean;
+  /**
+   * There is already a file on the record, so choosing another replaces it: the button says so even
+   * while nothing is chosen in this field.
+   */
+  replacing?: boolean;
   /**
    * Fires with the file, ready to send. Null when the choice is cleared or the
    * read failed, so a form can never save a record with a stale attachment.
@@ -81,6 +116,7 @@ export function FileField({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [chosenSize, setChosenSize] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -92,6 +128,7 @@ export function FileField({
 
   function clear() {
     setChosen(null);
+    setChosenSize(null);
     setProgress(0);
     setFailed(null);
     onAttached(null);
@@ -101,10 +138,17 @@ export function FileField({
   async function take(file: File) {
     setFailed(null);
     setChosen(file.name);
+    setChosenSize(file.size);
     setWorking(true);
     setProgress(0);
     try {
-      onAttached(await readAsAttachment(file, setProgress, maxBytes));
+      /* The kind first, and the size and the read after: a refusal that costs nothing arrives first. */
+      const type = restrictTypes ? attachmentTypeOf(file) : null;
+      if (restrictTypes && type === null) {
+        throw new UploadRefused(ATTACHMENT_TYPE_REFUSAL);
+      }
+      const read = await readAsAttachment(file, setProgress, maxBytes);
+      onAttached(type === null ? read : { ...read, mimeType: type });
     } catch (caught) {
       /* Every one of these is a sentence somebody can act on — an empty file,
          one over the cap, or a read that failed. None of them is a status
@@ -115,12 +159,23 @@ export function FileField({
           : "The file could not be attached. Try again.",
       );
       setChosen(null);
+      setChosenSize(null);
       onAttached(null);
       if (inputRef.current) inputRef.current.value = "";
     } finally {
       setWorking(false);
     }
   }
+
+  /* What is on screen as the chosen file: the form's own when it holds one, else what this field read. */
+  const shown =
+    held !== undefined && !busy
+      ? held
+        ? { name: held.filename, size: held.sizeBytes }
+        : null
+      : chosen
+        ? { name: chosen, size: chosenSize }
+        : null;
 
   return (
     <Field
@@ -153,20 +208,29 @@ export function FileField({
             onClick={() => inputRef.current?.click()}
           >
             <Paperclip aria-hidden="true" className="size-3.5" />
-            {chosen ? "Choose a different file" : "Choose a file"}
+            {shown || replacing ? "Choose a different file" : "Choose a file"}
           </Button>
 
-          {chosen && !busy && (
+          {shown && !busy && (
             <>
-              <span className="text-body-sm text-ink">{chosen}</span>
-              <button
-                type="button"
-                onClick={clear}
-                className="text-muted hover:text-ink"
-                aria-label={`Remove ${chosen}`}
-              >
-                <X aria-hidden="true" className="size-4" />
-              </button>
+              <span className="min-w-0 break-words text-body-sm text-ink">
+                {shown.name}
+              </span>
+              {shown.size !== null && (
+                <span className="text-meta text-muted">
+                  {fileSizeWords(shown.size)}
+                </span>
+              )}
+              {canRemove && (
+                <button
+                  type="button"
+                  onClick={clear}
+                  className="text-muted hover:text-ink"
+                  aria-label={`Remove ${shown.name}`}
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              )}
             </>
           )}
         </div>
@@ -189,7 +253,7 @@ export function FileField({
             <p className="text-meta text-muted" aria-live="polite">
               {/* The name as well as the percentage: somebody who picked the
                   wrong file wants to know that before it finishes. */}
-              Uploading {chosen} — {Math.round(progress * 100)}%
+              Uploading {chosen}, {Math.round(progress * 100)}%
             </p>
           </div>
         )}

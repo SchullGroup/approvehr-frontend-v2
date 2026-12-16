@@ -35,7 +35,9 @@ export function ProgressMeter({
   size?: "sm" | "md";
   className?: string;
 }) {
-  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  /* Nothing to measure against is an empty bar, not "NaN%": 0 of 0 divides to
+     NaN, and Math.min/Math.max pass NaN straight through. */
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   const fills = {
     accent: "bg-accent",
     success: "bg-accent",

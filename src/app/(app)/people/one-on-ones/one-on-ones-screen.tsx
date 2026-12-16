@@ -30,7 +30,6 @@ import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import {
   COVERAGE_LABELS,
-  COVERAGE_MEANING,
   type ApiCadence,
   type ApiCoverageRow,
   type ApiCoverageState,
@@ -255,11 +254,7 @@ function Mine({
       </div>
       {stopped.length > 0 && (
         <Card>
-          <CardHeader
-            level={2}
-            title="Stopped"
-            description="Nothing is deleted, the meetings that happened still happened."
-          />
+          <CardHeader level={2} title="Stopped" />
           <CardBody className="flex flex-wrap gap-2">
             {stopped.map((series) => (
               <TextLink
@@ -450,9 +445,6 @@ function Coverage({ read }: { read: ReturnType<typeof useOneOnOneCoverage> }) {
               <Badge tone={STATE_TONE[row.state]} size="sm" dot>
                 {COVERAGE_LABELS[row.state]}
               </Badge>
-              <p className="mt-0.5 text-meta text-faint">
-                {COVERAGE_MEANING[row.state]}
-              </p>
             </div>
           </li>
         ))}
@@ -479,9 +471,6 @@ function CoverageRow({ row }: { row: ApiCoverageRow }) {
         <Badge tone={STATE_TONE[row.state]} size="sm" dot>
           {COVERAGE_LABELS[row.state]}
         </Badge>
-        <span className="block text-meta text-faint">
-          {COVERAGE_MEANING[row.state]}
-        </span>
       </TD>
     </TR>
   );

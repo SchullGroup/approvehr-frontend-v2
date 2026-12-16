@@ -64,7 +64,7 @@ function RemittancesList() {
       <CardHeader
         level={2}
         title="Money owed to lenders"
-        description="What each payroll run takes from staff pay for a lender, and whether the company has paid it across."
+        info="What each payroll run takes from staff pay for a lender, and whether the company has paid it across."
       />
       <CardBody>
         {problem ? (
@@ -73,7 +73,7 @@ function RemittancesList() {
           </Callout>
         ) : null}
         {rows && rows.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">
+          <p className="text-body-sm text-muted">
             Nothing is owed to a lender.
           </p>
         ) : null}
@@ -82,13 +82,13 @@ function RemittancesList() {
             {rows.map((row) => (
               <li
                 key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 last:border-b-0"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 last:border-b-0"
               >
                 <div>
                   <p className="font-medium">
                     {row.lender}, {row.period}
                   </p>
-                  <p className="text-sm text-[var(--muted)]">
+                  <p className="text-body-sm text-muted">
                     Due {row.dueDate}
                     {row.late ? " · late" : ""} · reference {row.reference}
                   </p>

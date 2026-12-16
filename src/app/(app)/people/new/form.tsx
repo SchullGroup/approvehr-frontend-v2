@@ -155,20 +155,11 @@ const TAX_STATES = NIGERIAN_STATES;
 const BANKS = NIGERIAN_BANKS;
 const PFAS = PENSION_PROVIDERS;
 
-/** Titles and one-line purposes for the three opt-in groups. */
-const GROUP_COPY: Record<RecordFieldKey, { title: string; purpose: string }> = {
-  taxSetup: {
-    title: "Set up tax",
-    purpose: "Which state gets their PAYE, their TIN, and the rent they pay.",
-  },
-  pensionSetup: {
-    title: "Pension and NHF",
-    purpose: "Their RSA PIN, who manages it, and their NHF number.",
-  },
-  bankDetails: {
-    title: "Bank account",
-    purpose: "Where their salary is paid.",
-  },
+/** Titles for the three opt-in groups. */
+const GROUP_COPY: Record<RecordFieldKey, { title: string }> = {
+  taxSetup: { title: "Set up tax" },
+  pensionSetup: { title: "Pension and NHF" },
+  bankDetails: { title: "Bank account" },
 };
 
 /** Digits and one decimal point. What a money input is allowed to become. */
@@ -1013,10 +1004,7 @@ export function NewEmployeeForm() {
                 : ""}
               .
             </span>
-            <AttentionMark
-              tone="info"
-              text="Drafts live in this browser only: they are not on your other devices and clearing site data removes them."
-            />
+            <AttentionMark text="Drafts live in this browser only: they are not on your other devices and clearing site data removes them." />
             <span className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -1144,7 +1132,7 @@ export function NewEmployeeForm() {
                     help={
                       draft.email.trim()
                         ? "They will be emailed an invitation to set a password and sign in. Clear this to add them without one."
-                        : "Optional. Fill it in and they are emailed an invitation to their own portal when you save."
+                        : "Optional. Fill it in and they are emailed an invitation to their own portal when you save. Leave it empty and nobody is emailed."
                     }
                   >
                     <Input
@@ -2035,27 +2023,6 @@ export function NewEmployeeForm() {
         {gross !== null && gross > 0 && (
           <FirstPayslip grossKobo={grossKobo} annualRentKobo={annualRentKobo} />
         )}
-
-        <Card>
-          <CardBody className="flex items-start gap-3">
-            <UserRoundPlus
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-faint"
-            />
-            {/* Was: "saving with a status of Onboarding adds them to the
-                onboarding checklist automatically." That promise is not true
-                while the onboarding tab is out of the nav, and a sentence
-                describing a screen nobody can reach is worse than none. */}
-            <p className="text-meta leading-relaxed text-muted">
-              They are added as{" "}
-              <Badge tone="success" size="sm">
-                Active
-              </Badge>
-              , so they appear in the directory and on the next payroll straight
-              away.
-            </p>
-          </CardBody>
-        </Card>
       </aside>
 
       {/* The success state. Named, iconed, and offering the only two things
@@ -2161,13 +2128,12 @@ export function NewEmployeeForm() {
                 )}
                 {added.advisory.length > 0 && (
                   <p className="rounded-md bg-canvas p-3 text-muted">
-                    Also worth adding: {added.advisory.join(", ")}. This does
-                    not hold their pay back,{" "}
+                    Also worth adding: {added.advisory.join(", ")}.{" "}
                     <Link
                       href={`/people/${added.id}`}
                       className="font-medium text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent"
                     >
-                      add {added.advisory.length > 1 ? "them" : "it"} now
+                      Add {added.advisory.length > 1 ? "them" : "it"} now
                     </Link>
                     .
                   </p>
@@ -2243,7 +2209,9 @@ function OptionalGroup({
         </Badge>
       }
       hint={SKIP_CONSEQUENCE[id]}
-      openHint={copy.purpose}
+      /* Nothing under the title while open: the skip consequence is for a
+         closed group, and the fields are right there. */
+      openHint=""
     >
       {children}
     </Disclosure>

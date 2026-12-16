@@ -289,59 +289,54 @@ function Adverts() {
           </Callout>
         )}
 
-        <StatGrid>
-          <Stat
-            label="Live adverts"
-            value={totals ? String(totals.live) : "—"}
-            hint={totals ? `${totals.postings} written in total` : undefined}
-          />
-          <Link
-            href="/hiring/postings/applications?status=ALL"
-            className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
+        {/* Not while the figures are on their way, or when they could not be
+            read: four dashes under four headings summarise nothing. */}
+        {totals && (
+          <StatGrid>
             <Stat
-              label="Applications"
-              value={totals ? String(totals.applications) : "—"}
-              className="transition-colors group-hover:border-accent"
+              label="Live adverts"
+              value={String(totals.live)}
+              hint={`${totals.postings} written in total`}
             />
-          </Link>
-          <Link
-            href="/hiring/postings/applications?status=RECEIVED"
-            className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Stat
-              label="Waiting to screen"
-              value={totals ? String(totals.waiting) : "—"}
-              trend={
-                totals && totals.waiting > 0
-                  ? { direction: "down", label: "Nobody has looked" }
-                  : undefined
-              }
-              className="transition-colors group-hover:border-accent"
-            />
-          </Link>
-          <Link
-            href="/hiring/postings/applications?status=ADVANCED"
-            className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Stat
-              label="Screened in"
-              value={
-                totals
-                  ? totals.advanceRate === null
-                    ? "—"
-                    : `${totals.advanceRate}%`
-                  : "—"
-              }
-              hint={
-                totals && totals.advanceRate === null
-                  ? "Nobody screened yet"
-                  : "of everyone screened"
-              }
-              className="transition-colors group-hover:border-accent"
-            />
-          </Link>
-        </StatGrid>
+            <Link
+              href="/hiring/postings/applications?status=ALL"
+              className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Stat
+                label="Applications"
+                value={String(totals.applications)}
+                className="transition-colors group-hover:border-accent"
+              />
+            </Link>
+            <Link
+              href="/hiring/postings/applications?status=RECEIVED"
+              className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Stat
+                label="Waiting to screen"
+                value={String(totals.waiting)}
+                className="transition-colors group-hover:border-accent"
+              />
+            </Link>
+            <Link
+              href="/hiring/postings/applications?status=ADVANCED"
+              className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Stat
+                label="Screened in"
+                value={
+                  totals.advanceRate === null ? "—" : `${totals.advanceRate}%`
+                }
+                hint={
+                  totals.advanceRate === null
+                    ? "Nobody screened yet"
+                    : "of everyone screened"
+                }
+                className="transition-colors group-hover:border-accent"
+              />
+            </Link>
+          </StatGrid>
+        )}
 
         <Card>
           <CardHeader

@@ -1,6 +1,5 @@
 import {
   Banknote,
-  HandCoins,
   BookOpen,
   BriefcaseBusiness,
   Building2,
@@ -24,6 +23,7 @@ import {
   FolderKanban,
   FolderOpen,
   GraduationCap,
+  HandCoins,
   HeartPulse,
   History,
   Inbox,
@@ -124,6 +124,7 @@ export const DECIDING_PERMISSIONS: readonly PermissionKey[] = [
   "APPROVE_LEAVE_DEPARTMENT",
   "APPROVE_PAYROLL",
   "APPROVE_LOANS",
+  "REVIEW_LOAN_APPLICATIONS",
   "APPROVE_EXPENSES",
   "APPROVE_HIRING",
   "APPROVE_EMPLOYMENT_CHANGE",
@@ -159,6 +160,13 @@ export type NavFacts = {
    * as "show it".
    */
   earlyPayHidden?: boolean;
+  /**
+   * Whether ApproveHR lets this company offer lender loans, and whether the
+   * company has switched them on. Both absent reads as off: a row for a thing
+   * that is not there leads to a screen that can only say no.
+   */
+  lending?: boolean;
+  lendingOn?: boolean;
   /** One answer per row-level question. Total, so none can be forgotten. */
   rows: Record<NavRowFact, boolean>;
   /**
@@ -323,6 +331,14 @@ export type NavItem = {
    * not switched on leads to a screen that can only say no.
    */
   hideWhenEarlyPayOff?: true;
+
+  /**
+   * Lender loans. `"on"` is for staff and needs the company to have switched
+   * them on; `"allowed"` is for the company's own people (HR, payroll, the pilot
+   * reviewer) and needs only that we allow it, so they can set it up before it
+   * is on. Like `earlyPay`, neither is a question about the reader.
+   */
+  lending?: "on" | "allowed";
 
   /**
    * Hidden unless the **rows** say this is the reader's.
@@ -1382,6 +1398,12 @@ export function visibleNav(
         if (item.assistant && !facts.assistantWired) return [];
         if (item.earlyPay && !facts.earlyPay) return [];
         if (item.hideWhenEarlyPayOff && facts.earlyPayHidden) return [];
+        /* Both: switched on at the company means nothing if we have not
+           allowed it. The API sends them that way already; this does not
+           lean on it. */
+        if (item.lending === "on" && !(facts.lending && facts.lendingOn))
+          return [];
+        if (item.lending === "allowed" && !facts.lending) return [];
         /* Before the permission checks, and before `always`, because it is a
            different question from all of them: `always` opts out of asking
            about the *reader*, and this is not about the reader. */

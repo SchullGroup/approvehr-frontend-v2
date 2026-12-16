@@ -25,7 +25,6 @@ import {
   sectionIdOf,
 } from "@/lib/performance/recordable-items";
 import { ANSWER_CAVEAT } from "@/lib/performance/review-language";
-import { nothingToRateWords } from "@/lib/performance/framework-empty";
 import {
   writtenAnswerCounter,
   writtenAnswerIsOver,
@@ -527,8 +526,6 @@ function RecordLevelForm({
                 ))}
           </Select>
         </Field>
-        {/* Only an answered, empty list says there is nothing to rate: while it
-            is still being read, or when it failed, the picker is just not ready. */}
         {refused && (
           <p
             role={refused.alert ? "alert" : "status"}
@@ -537,13 +534,6 @@ function RecordLevelForm({
             {refused.text}
           </p>
         )}
-        {!framework.loading &&
-          framework.error === null &&
-          framework.competencies.length === 0 && (
-            <p className="-mt-2 text-meta text-muted">
-              {nothingToRateWords(canEditFramework)}
-            </p>
-          )}
         {/* The framework has competencies and the server says every one is worked out from its
             questions: said only once both have answered, so it is never said about a list that is
             still on its way. */}

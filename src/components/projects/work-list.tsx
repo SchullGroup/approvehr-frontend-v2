@@ -80,6 +80,11 @@ export function taskHref(row: Pick<WorkRow, "projectId" | "key">): string {
   return `/projects/${row.projectId}?issue=${row.key}&from=work`;
 }
 
+/** A column's label, written into the cell on a phone, where the header row is not drawn. */
+function Inline({ children }: { children: React.ReactNode }) {
+  return <span className="text-meta text-faint md:hidden">{children}</span>;
+}
+
 export function WorkTasks({
   scope = {},
   showProgram,
@@ -425,9 +430,9 @@ function Results({
           }
           description={
             narrowed
-              ? "Try another person or stage, or clear the filters to see everything you can open."
+              ? "Try another person or stage, or clear the filters."
               : archive
-                ? `${TASK.Many} in an archived project or program, and ${TASK.many} finished more than 14 days ago, are listed here.`
+                ? `Tasks in archived work, or finished over 14 days ago, appear here.`
                 : `${TASK.Many} you can open will be listed here.`
           }
           {...(narrowed
@@ -480,6 +485,7 @@ function Results({
                     role="cell"
                     className="flex min-w-0 items-center gap-2 text-body-sm text-muted"
                   >
+                    <Inline>Project</Inline>
                     <span
                       aria-hidden="true"
                       style={{ backgroundColor: row.projectColor }}
@@ -494,6 +500,7 @@ function Results({
                       role="cell"
                       className="flex min-w-0 items-center gap-2 text-body-sm text-muted"
                     >
+                      <Inline>Program</Inline>
                       {row.programName ? (
                         <span className="truncate">{row.programName}</span>
                       ) : (
@@ -505,6 +512,7 @@ function Results({
                     role="cell"
                     className="flex flex-wrap items-center gap-x-2"
                   >
+                    <Inline>Stage</Inline>
                     <StatusPill
                       status={{
                         name:
@@ -519,6 +527,7 @@ function Results({
                     role="cell"
                     className="min-w-0 truncate text-body-sm text-muted"
                   >
+                    <Inline>Assignees </Inline>
                     {row.assignees.length === 0
                       ? "Nobody"
                       : row.assignees.length === 1
@@ -527,6 +536,7 @@ function Results({
                   </span>
                   {archive ? (
                     <span role="cell" className="text-body-sm text-muted">
+                      <Inline>Why </Inline>
                       {row.archivedBecause === "done" && row.wontDo
                         ? "Closed as won't do"
                         : row.archivedBecause === "done" && row.doneAt
@@ -537,6 +547,7 @@ function Results({
                     </span>
                   ) : (
                     <span role="cell" className="tabular text-body-sm">
+                      <Inline>Due </Inline>
                       {row.dueDate ? (
                         <span
                           className={

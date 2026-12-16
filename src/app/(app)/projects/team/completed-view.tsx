@@ -132,12 +132,6 @@ export function CompletedTeam({
           <EmptyState
             icon={<ListChecks aria-hidden="true" />}
             title={emptyTitle(period.kind, { everyone, leads, chosen })}
-            {...(!everyone && leads === false
-              ? {
-                  description:
-                    "When someone does, what they finish shows here.",
-                }
-              : {})}
           />
         ) : (
           <>

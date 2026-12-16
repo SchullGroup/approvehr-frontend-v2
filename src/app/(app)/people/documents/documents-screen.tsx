@@ -182,7 +182,6 @@ export function DocumentsScreen() {
           <Stat
             label="People who owe you"
             value={String(register.peopleWaitingOn)}
-            hint="with something outstanding"
           />
           <Stat label="Documents outstanding" value={String(register.total)} />
         </StatGrid>
@@ -245,7 +244,6 @@ export function DocumentsScreen() {
                 compact
                 icon={<AlertTriangle aria-hidden="true" />}
                 title={`Nothing due in the next ${expiring.windowDays} days`}
-                description="Anything late or close to its date shows here."
               />
             ) : (
               <CardBody className="flex flex-col gap-2">
@@ -280,11 +278,6 @@ export function DocumentsScreen() {
           <Card>
             <CardHeader
               title="Waiting on people"
-              description={
-                register.peopleWaitingOn === 1
-                  ? "1 person owes you a document."
-                  : `${register.peopleWaitingOn} people owe you documents.`
-              }
               action={
                 <SegmentedControl
                   label="Order"
@@ -326,7 +319,6 @@ export function DocumentsScreen() {
                   compact
                   icon={<FileText aria-hidden="true" />}
                   title="Nobody owes you anything"
-                  description="Ask somebody for a document and it appears here until it arrives."
                 />
               ) : (
                 <>
@@ -406,10 +398,7 @@ export function DocumentsScreen() {
         {/* The other half of the question: what is actually on somebody's file. */}
         {tab === "files" && (
           <Card>
-            <CardHeader
-              title="Open somebody’s file"
-              description="Their contract, ID and certificates, with anything still missing beside them."
-            />
+            <CardHeader title="Open somebody’s file" />
             <CardBody className="flex flex-col gap-3">
               <Field label="Search people" hideLabel>
                 <Input
