@@ -1,0 +1,52 @@
+"use client";
+
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { useRef } from "react";
+
+/** How far the pointer must travel before a press becomes a drag. A shorter press is a click. */
+const SLOP = 6;
+
+/**
+ * A whole card or row as a drag handle, once the pointer has moved SLOP pixels.
+ *
+ * A plain click still opens the item, because the drag only starts after movement.
+ * Mouse and pen only: on touch the same movement scrolls the board, so touch keeps
+ * the grip (which has `touch-none`). Presses on a form control inside the item
+ * (a checkbox, a select) never start a drag.
+ *
+ * `start` is `useDragInto`'s start for this item. It is called with the move
+ * event, so its `currentTarget` is the element these handlers sit on.
+ */
+export function usePressToDrag(
+  start: (event: ReactPointerEvent<HTMLElement>) => void,
+) {
+  const pending = useRef<{ id: number; x: number; y: number } | null>(null);
+
+  return {
+    onPointerDown(event: ReactPointerEvent<HTMLElement>) {
+      if (event.button !== 0 || event.pointerType === "touch") return;
+      const target = event.target as Element | null;
+      if (target?.closest("input, select, textarea, [data-no-drag]")) return;
+      pending.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+      };
+    },
+    onPointerMove(event: ReactPointerEvent<HTMLElement>) {
+      const press = pending.current;
+      if (!press || press.id !== event.pointerId) return;
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < SLOP) {
+        return;
+      }
+      pending.current = null;
+      start(event);
+    },
+    onPointerUp() {
+      pending.current = null;
+    },
+    onPointerCancel() {
+      pending.current = null;
+    },
+  };
+}

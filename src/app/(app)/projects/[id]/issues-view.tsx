@@ -1,8 +1,12 @@
 "use client";
 
 import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
-import { useMemo, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { GripVertical, Plus } from "lucide-react";
+import { useDragInto } from "@/components/ui/drag-into";
+import { usePressToDrag } from "@/components/projects/use-press-to-drag";
+import { columnIssues, resolveDrop } from "@/lib/projects/board";
+import { sortStatuses } from "@/lib/projects/workflow";
 import {
   Button,
   Checkbox,
@@ -56,7 +60,7 @@ import {
   count as countNoun,
   isSimpleBoard,
 } from "@/lib/projects/terms";
-import { PRIORITY_LABEL } from "@/lib/projects/types";
+import { PRIORITY_LABEL, type Issue } from "@/lib/projects/types";
 import { effectiveStatus, isDone } from "@/lib/projects/workflow";
 import { formatDateShort } from "@/lib/time";
 
@@ -166,6 +170,42 @@ export function IssuesView() {
     </SortableTH>
   );
 
+  /* A row is dragged to a stage: its grip, or the whole row once the pointer
+     moves. While something is held, a band per stage opens above the table. */
+  const canMove = canWork && project.archived !== true;
+  const columns = useMemo(
+    () => sortStatuses(project.statuses),
+    [project.statuses],
+  );
+  const moveTo = useCallback(
+    (issue: Issue, statusId: string) => {
+      const status = project.statuses.find((s) => s.id === statusId);
+      if (!status) return;
+      const patch = resolveDrop({
+        issue,
+        target: { statusId, laneKey: "all" },
+        cell: columnIssues(project.statuses, status, issues),
+        beforeId: null,
+        mode: "none",
+        memberIds: project.memberIds,
+      });
+      if (patch) void actions.patchIssue(issue, patch);
+    },
+    [project.statuses, project.memberIds, issues, actions],
+  );
+  const { drag, start } = useDragInto({
+    onDrop: (moved, targetId) => {
+      const issue = issues.find((i) => i.id === moved.id);
+      if (issue) moveTo(issue, targetId);
+    },
+    canDrop: () => canMove,
+  });
+  /* One set of handlers for every row: the row says which issue it is. */
+  const rowPress = usePressToDrag((event) => {
+    const id = event.currentTarget.dataset["issueId"];
+    if (id) start(id, "task")(event);
+  });
+
   if (issues.length === 0) {
     return (
       <EmptyState
@@ -227,6 +267,29 @@ export function IssuesView() {
         </div>
       )}
 
+      {drag && (
+        <div
+          className="grid gap-2"
+          style={{
+            gridTemplateColumns: `repeat(${String(columns.length)}, minmax(0, 1fr))`,
+          }}
+        >
+          {columns.map((status) => (
+            <div
+              key={status.id}
+              data-drop-id={status.id}
+              className={cn(
+                "rounded-lg border-2 border-dashed px-3 py-4 text-center text-body-sm transition-colors",
+                drag.over === status.id
+                  ? "border-accent-line bg-accent-soft text-ink"
+                  : "border-line text-muted",
+              )}
+            >
+              Move to {status.name}
+            </div>
+          ))}
+        </div>
+      )}
       <TableWrap caption={`${TASK.Many} in this project`}>
         <THead>
           {selectable && (
@@ -243,8 +306,8 @@ export function IssuesView() {
               />
             </TH>
           )}
-          <TH className="w-10">
-            <span className="sr-only">Type</span>
+          <TH className="w-16">
+            <span className="sr-only">Move and type</span>
           </TH>
           {th("key", "Key")}
           {th("title", "Summary")}
@@ -267,7 +330,10 @@ export function IssuesView() {
               <TR
                 key={issue.id}
                 interactive
+                data-issue-id={issue.id}
+                className={canMove ? "select-none" : undefined}
                 onClick={rowClick(() => openIssue(issue))}
+                {...(canMove ? rowPress : {})}
               >
                 {selectable && (
                   <TD className="pr-0" onClick={(e) => e.stopPropagation()}>
@@ -282,7 +348,24 @@ export function IssuesView() {
                   </TD>
                 )}
                 <TD className="pr-0">
-                  <TypeIcon type={issue.type} />
+                  <span className="inline-flex items-center gap-1">
+                    {canMove && (
+                      <button
+                        type="button"
+                        aria-label={`Move ${issue.key}`}
+                        onPointerDown={(event) => {
+                          /* The grip starts the drag itself; the row must not too. */
+                          event.stopPropagation();
+                          start(issue.id, "task")(event);
+                        }}
+                        onClick={(event) => event.stopPropagation()}
+                        className="flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-faint hover:bg-canvas hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text active:cursor-grabbing"
+                      >
+                        <GripVertical aria-hidden="true" className="size-4" />
+                      </button>
+                    )}
+                    <TypeIcon type={issue.type} />
+                  </span>
                 </TD>
                 <TD>
                   <IssueKey issueKey={issue.key} done={done} />

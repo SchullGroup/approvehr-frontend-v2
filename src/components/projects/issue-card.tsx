@@ -19,6 +19,7 @@ import {
 import { assigneesOf } from "@/lib/projects/assignees";
 import { AssigneeStack } from "./assignees";
 import { FinishTag } from "./finish-tag";
+import { usePressToDrag } from "./use-press-to-drag";
 
 /**
  * A card on the board.
@@ -66,6 +67,8 @@ export function IssueCard({
   onMove: (statusId: string) => void;
 }) {
   const timeZone = useOrgTimezone();
+  /* The whole card drags too, once the pointer has moved; a click still opens it. */
+  const press = usePressToDrag(onGrab);
   const overdue = !done && isPastDue(issue, today, nowHHMMIn(timeZone));
   const labels = issue.labels.slice(0, 3);
 
@@ -78,16 +81,22 @@ export function IssueCard({
       )}
     >
       <article
+        {...(canMove ? press : {})}
         className={cn(
           "relative rounded-md border border-line bg-surface p-3 shadow-xs transition-shadow hover:shadow-sm",
           "focus-within:ring-2 focus-within:ring-accent/40",
+          canMove && "select-none",
         )}
       >
         <div className="flex items-start gap-1.5">
           {canMove && (
             <button
               type="button"
-              onPointerDown={onGrab}
+              onPointerDown={(event) => {
+                /* The grip starts the drag itself; the card must not also start one. */
+                event.stopPropagation();
+                onGrab(event);
+              }}
               onClick={onOpen}
               aria-label={`Move ${issue.key}. Or use Move to, or open it and change its ${STAGE.one}.`}
               className={cn(
