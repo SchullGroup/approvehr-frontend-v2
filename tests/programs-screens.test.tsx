@@ -75,6 +75,7 @@ vi.mock("@/lib/store/programs", async () => {
 
 vi.mock("@/lib/store/projects", () => ({
   useCreateProject: () => vi.fn(),
+  useProjectActions: () => ({ archiveProject: vi.fn() }),
 }));
 
 vi.mock("@/lib/store/project-session", async () => {

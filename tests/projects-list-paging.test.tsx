@@ -29,6 +29,7 @@ vi.mock("@/lib/store/projects", () => ({
     reload: vi.fn(),
   }),
   useCreateProject: () => vi.fn(),
+  useProjectActions: () => ({ archiveProject: vi.fn() }),
 }));
 vi.mock("@/lib/store/project-session", () => ({
   useProjectsGate: () => ({ enabled: true, loading: false }),
