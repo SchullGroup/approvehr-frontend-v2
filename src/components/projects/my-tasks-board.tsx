@@ -12,8 +12,7 @@ import {
 } from "@/components/projects/board-motion";
 import { FinishTag } from "@/components/projects/finish-tag";
 import { IssueKey } from "@/components/projects/glyphs";
-import { projectsApi, type PersonalTask } from "@/lib/api/projects";
-import { ApiError } from "@/lib/api/client";
+import { type PersonalTask } from "@/lib/api/projects";
 import { cn } from "@/lib/cn";
 import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { finishedMeta } from "@/lib/projects/finish-marks";
@@ -21,12 +20,15 @@ import { assigneeSummary, rowTarget } from "@/lib/projects/my-tasks";
 import {
   BOARD_COLUMNS,
   cannotMoveReason,
-  firstStatusIn,
   groupByCategory,
-  projectIsReadOnly,
   stageNote,
   withMove,
 } from "@/lib/projects/my-tasks-board";
+import {
+  createStagesFor,
+  moveFailureDetail,
+  saveCategoryMove,
+} from "@/lib/projects/my-task-move";
 import { CATEGORY_LABEL } from "@/lib/projects/terms";
 import type { ProjectStatus, StatusCategory } from "@/lib/projects/types";
 
@@ -55,12 +57,9 @@ const CATEGORY_RULE: Record<StatusCategory, string> = {
   DONE: "border-t-success-strong",
 };
 
-type Columns = { statuses: ProjectStatus[]; readOnly: boolean };
 type Pending = Pick<ProjectStatus, "id" | "name" | "category"> & {
   settled: boolean;
 };
-
-class Refused extends Error {}
 
 export function MyTasksBoard({
   tasks,
@@ -106,26 +105,8 @@ export function MyTasksBoard({
   const byId = useMemo(() => new Map(shown.map((t) => [t.id, t])), [shown]);
   const columns = useMemo(() => groupByCategory(shown), [shown]);
 
-  /* Each project's stages, asked for once. A failed read is forgotten so the
-     next move asks again. */
-  const cache = useRef(new Map<string, Promise<Columns>>());
-  const columnsFor = useCallback((task: PersonalTask): Promise<Columns> => {
-    const key = task.project.id;
-    const known = cache.current.get(key);
-    if (known) return known;
-    const read: Promise<Columns> = task.project.personal
-      ? projectsApi
-          .personalTask(task.id)
-          .then((d) => ({ statuses: d.statuses, readOnly: false }))
-      : projectsApi.get(key).then((p) => ({
-          statuses: p.statuses,
-          readOnly: projectIsReadOnly(p),
-        }));
-    cache.current.set(key, read);
-    read.catch(() => cache.current.delete(key));
-    return read;
-  }, []);
-
+  /* Each project's stages, asked for once; see `my-task-move`. */
+  const stagesFor = useMemo(() => createStagesFor(), []);
   const move = useCallback(
     async (task: PersonalTask, category: StatusCategory) => {
       if (task.statusCategory === category) return;
@@ -152,21 +133,12 @@ export function MyTasksBoard({
         settled: false,
       });
       try {
-        const { statuses, readOnly } = await columnsFor(task);
-        if (readOnly)
-          throw new Refused(
-            "You can see this project but not change its tasks.",
-          );
-        const status = firstStatusIn(statuses, category);
-        if (!status)
-          throw new Refused(
-            `${task.project.personal ? "This list" : "This project"} has no ${CATEGORY_LABEL[category]} stage.`,
-          );
-        put({ ...status, settled: false });
-        const saved = await projectsApi.updateIssue(task.id, {
-          statusId: status.id,
-        });
-        const landed = statuses.find((s) => s.id === saved.statusId) ?? status;
+        const landed = await saveCategoryMove(
+          task,
+          category,
+          stagesFor,
+          (status) => put({ ...status, settled: false }),
+        );
         put({
           id: landed.id,
           name: landed.name,
@@ -176,22 +148,15 @@ export function MyTasksBoard({
         onMoved();
       } catch (error) {
         put(null);
-        cache.current.delete(task.project.id);
+        stagesFor.forget(task.project.id);
         toast.push({
           tone: "danger",
           title: `Could not move ${task.key}`,
-          detail:
-            error instanceof Refused
-              ? error.message
-              : error instanceof ApiError
-                ? error.status === 403 || error.status === 404
-                  ? `You can't move this task. ${error.message}`.trim()
-                  : error.message
-                : "Check your connection and try again.",
+          detail: moveFailureDetail(error),
         });
       }
     },
-    [columnsFor, onMoved, toast],
+    [stagesFor, onMoved, toast],
   );
 
   /* The drag: the house one, onto a column. */

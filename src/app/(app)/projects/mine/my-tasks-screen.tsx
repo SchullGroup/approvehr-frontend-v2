@@ -1,9 +1,9 @@
 "use client";
 
 import { DueTimeInput } from "@/components/projects/due-time-input";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ListChecks } from "lucide-react";
+import { GripVertical, ListChecks } from "lucide-react";
 import {
   Badge,
   Button,
@@ -22,9 +22,11 @@ import {
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { FinishTag } from "@/components/projects/finish-tag";
 import { ProjectsOff } from "@/components/projects/module-off";
+import { BoardGhost } from "@/components/projects/board-motion";
 import { MyTasksBoard } from "@/components/projects/my-tasks-board";
 import { PersonalIssueDrawer } from "@/components/projects/personal-issue-drawer";
 import { useQueryParam } from "@/components/projects/use-query-param";
+import { useDragInto } from "@/components/ui/drag-into";
 import {
   AttachButton,
   StagedList,
@@ -49,9 +51,16 @@ import {
 } from "@/lib/projects/my-tasks";
 import {
   LAYOUT_STORAGE_KEY,
+  cannotMoveReason,
   layoutOf,
   type MyTasksLayout,
 } from "@/lib/projects/my-tasks-board";
+import {
+  createStagesFor,
+  moveFailureDetail,
+  saveCategoryMove,
+} from "@/lib/projects/my-task-move";
+import type { StatusCategory } from "@/lib/projects/types";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort, todayIn } from "@/lib/time";
@@ -148,6 +157,34 @@ function Tasks() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  /* A drop in the list: save the move, then read the lists again. */
+  const stagesFor = useMemo(() => createStagesFor(), []);
+  const moveTask = useCallback(
+    async (task: PersonalTask, category: StatusCategory) => {
+      if (task.statusCategory === category) return;
+      const why = cannotMoveReason(task);
+      if (why) {
+        toast.push({
+          tone: "danger",
+          title: `Could not move ${task.key}`,
+          detail: why,
+        });
+        return;
+      }
+      try {
+        await saveCategoryMove(task, category, stagesFor);
+        reload();
+      } catch (error) {
+        stagesFor.forget(task.project.id);
+        toast.push({
+          tone: "danger",
+          title: `Could not move ${task.key}`,
+          detail: moveFailureDetail(error),
+        });
+      }
+    },
+    [stagesFor, reload, toast],
+  );
   const loadedAt = useRef(0);
 
   useEffect(() => {
@@ -338,6 +375,7 @@ function Tasks() {
                 today={today}
                 timeZone={timeZone}
                 onOpen={setOpenId}
+                onMove={moveTask}
               />
             ) : null}
           </LoadState>
@@ -534,6 +572,7 @@ function Lists({
   today,
   timeZone,
   onOpen,
+  onMove,
 }: {
   filter: Exclude<Filter, "archive">;
   open: PersonalTask[];
@@ -543,7 +582,57 @@ function Lists({
   today: string;
   timeZone: string;
   onOpen: (id: string) => void;
+  onMove: (task: PersonalTask, category: StatusCategory) => void;
 }) {
+  /* Drag a row onto a group to move it. Only the open list has groups to drop on. */
+  const draggable = filter === "open";
+  const [grab, setGrab] = useState<{
+    w: number;
+    dx: number;
+    dy: number;
+    html: string;
+  } | null>(null);
+  const byId = useMemo(
+    () => new Map([...open, ...done].map((t) => [t.id, t])),
+    [open, done],
+  );
+  const onDrop = useCallback(
+    (moved: { id: string }, targetId: string) => {
+      const task = byId.get(moved.id);
+      if (task) onMove(task, targetId as StatusCategory);
+    },
+    [byId, onMove],
+  );
+  const canDrop = useCallback(
+    (moved: { id: string }, targetId: string) => {
+      const task = byId.get(moved.id);
+      return (
+        !!task &&
+        cannotMoveReason(task) === null &&
+        task.statusCategory !== targetId &&
+        (targetId === "TODO" ||
+          targetId === "IN_PROGRESS" ||
+          targetId === "DONE")
+      );
+    },
+    [byId],
+  );
+  const { drag, start } = useDragInto({ onDrop, canDrop });
+  const grabRow =
+    (task: PersonalTask) => (event: React.PointerEvent<HTMLElement>) => {
+      const row = event.currentTarget.closest<HTMLElement>("[data-row-id]");
+      if (row) {
+        const box = row.getBoundingClientRect();
+        setGrab({
+          w: box.width,
+          dx: event.clientX - box.left,
+          dy: event.clientY - box.top,
+          html: row.outerHTML,
+        });
+      }
+      start(task.id, "task")(event);
+    };
+
   const nowHHMM = nowHHMMIn(timeZone);
   const overdue = open.filter((t) => isPastDue(t, today, nowHHMM));
   /* `done` is the API's: finished in the last 14 company days. */
@@ -568,6 +657,7 @@ function Lists({
       today={today}
       timeZone={timeZone}
       onOpen={onOpen}
+      onGrab={draggable ? grabRow(t) : undefined}
     />
   );
 
@@ -617,26 +707,49 @@ function Lists({
     );
   }
 
+  /* While a row is held, every group is a target, even an empty one. */
+  const live = drag !== null;
   return (
-    <div className="space-y-6">
-      {todo.length > 0 && (
-        <Group title="To do" count={todo.length}>
-          {todo.map(row)}
-        </Group>
-      )}
-      {doing.length > 0 && (
-        <Group title="In progress" count={doing.length}>
-          {doing.map(row)}
-        </Group>
-      )}
-      {done.length > 0 && (
-        <Disclosure title="Done (last 14 days)" meta={finishedMeta(done)}>
-          <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
-            {done.map(row)}
-          </ul>
-        </Disclosure>
-      )}
-    </div>
+    <>
+      <div className="space-y-6">
+        {(todo.length > 0 || live) && (
+          <Group
+            title="To do"
+            count={todo.length}
+            dropId="TODO"
+            over={drag?.over === "TODO"}
+          >
+            {todo.map(row)}
+          </Group>
+        )}
+        {(doing.length > 0 || live) && (
+          <Group
+            title="In progress"
+            count={doing.length}
+            dropId="IN_PROGRESS"
+            over={drag?.over === "IN_PROGRESS"}
+          >
+            {doing.map(row)}
+          </Group>
+        )}
+        {(done.length > 0 || live) && (
+          <div
+            data-drop-id="DONE"
+            className={cn(
+              "rounded-md",
+              drag?.over === "DONE" && "ring-2 ring-accent/40",
+            )}
+          >
+            <Disclosure title="Done (last 14 days)" meta={finishedMeta(done)}>
+              <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
+                {done.map(row)}
+              </ul>
+            </Disclosure>
+          </div>
+        )}
+      </div>
+      {drag && grab && <BoardGhost x={drag.x} y={drag.y} grab={grab} />}
+    </>
   );
 }
 
@@ -644,20 +757,35 @@ function Group({
   title,
   count,
   children,
+  dropId,
+  over = false,
 }: {
   title: string;
   /** A number, or words where a bare number would count something that is not what the title says. */
   count: number | string;
   children: React.ReactNode;
+  /** Set on a group rows can be dropped on: the category it moves them to. */
+  dropId?: StatusCategory;
+  over?: boolean;
 }) {
+  const isEmpty = count === 0;
   return (
-    <section aria-label={title}>
+    <section
+      aria-label={title}
+      data-drop-id={dropId}
+      className={cn("rounded-md", over && "ring-2 ring-accent/40")}
+    >
       <h2 className="mb-2 text-body-sm font-semibold text-ink">
         {title}{" "}
         <span className="tabular font-normal text-muted">({count})</span>
       </h2>
       <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
         {children}
+        {isEmpty && dropId && (
+          <li className="px-3 py-4 text-center text-meta text-muted">
+            Drop a task here
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -678,11 +806,14 @@ function TaskRow({
   today,
   timeZone,
   onOpen,
+  onGrab,
 }: {
   task: PersonalTask;
   today: string;
   timeZone: string;
   onOpen: (id: string) => void;
+  /** Set in a list that can be dragged: the grip starts it. Rows that cannot move keep the space. */
+  onGrab?: (event: React.PointerEvent<HTMLElement>) => void;
 }) {
   const finished = task.statusCategory === "DONE";
   const late = !finished && isPastDue(task, today, nowHHMMIn(timeZone));
@@ -732,24 +863,35 @@ function TaskRow({
     "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 px-3 py-2.5 text-left sm:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto]";
   const focus =
     "hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
+  const movable = cannotMoveReason(task) === null;
+  const grip =
+    onGrab === undefined ? null : movable ? (
+      <button
+        type="button"
+        onPointerDown={onGrab}
+        aria-label={`Move ${task.key}. Or drop it on a group.`}
+        className={cn(
+          "ml-1 flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-faint",
+          "hover:bg-canvas hover:text-muted active:cursor-grabbing",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
+        )}
+      >
+        <GripVertical aria-hidden="true" className="size-4" />
+      </button>
+    ) : (
+      <span aria-hidden="true" className="ml-1 size-7 shrink-0" />
+    );
+  let body: React.ReactNode;
   if (target.kind === "none") {
-    return (
-      <li>
-        <div className={cn(layout, "opacity-70")}>{cells}</div>
-      </li>
+    body = <div className={cn(layout, "opacity-70")}>{cells}</div>;
+  } else if (target.kind === "board") {
+    body = (
+      <Link href={target.href} className={cn(layout, focus)}>
+        {cells}
+      </Link>
     );
-  }
-  if (target.kind === "board") {
-    return (
-      <li>
-        <Link href={target.href} className={cn(layout, focus)}>
-          {cells}
-        </Link>
-      </li>
-    );
-  }
-  return (
-    <li>
+  } else {
+    body = (
       <button
         type="button"
         onClick={() => onOpen(task.id)}
@@ -757,6 +899,12 @@ function TaskRow({
       >
         {cells}
       </button>
+    );
+  }
+  return (
+    <li data-row-id={task.id} className="flex items-center pr-3">
+      {grip}
+      <div className="min-w-0 flex-1">{body}</div>
     </li>
   );
 }

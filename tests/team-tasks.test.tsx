@@ -131,26 +131,59 @@ const person = (
   tasks,
 });
 
+/** Reassignment stays inside a department, so the people who share one are the fixture's. */
+const inDepartment = (
+  p: TeamPerson,
+  departmentId: string,
+  departmentName: string,
+): TeamPerson => ({
+  ...p,
+  employee: { ...p.employee, departmentId, departmentName },
+});
+
 const ada = () =>
-  person(
-    "e-ada",
-    "Ada Okafor",
-    { open: 6, overdue: 2, dueThisWeek: 3, laterOrNoDate: 1, doneThisWeek: 4 },
-    [
-      task({ key: "PAYV-12", title: "Payslip download", overdue: true }),
-      task({
-        key: "MY-4",
-        title: "Draft the hiring plan",
-        personal: true,
-        projectId: null,
-        projectName: "Personal",
-      }),
-    ],
+  inDepartment(
+    person(
+      "e-ada",
+      "Ada Okafor",
+      {
+        open: 6,
+        overdue: 2,
+        dueThisWeek: 3,
+        laterOrNoDate: 1,
+        doneThisWeek: 4,
+      },
+      [
+        task({ key: "PAYV-12", title: "Payslip download", overdue: true }),
+        task({
+          key: "MY-4",
+          title: "Draft the hiring plan",
+          personal: true,
+          projectId: null,
+          projectName: "Personal",
+        }),
+      ],
+    ),
+    "d-eng",
+    "Engineering",
   );
 const bola = () =>
-  person("e-bola", "Bola Ade", { open: 4, dueThisWeek: 1, laterOrNoDate: 3 }, [
-    task({ key: "PAYV-30", title: "Design the slip" }),
-  ]);
+  inDepartment(
+    person(
+      "e-bola",
+      "Bola Ade",
+      { open: 4, dueThisWeek: 1, laterOrNoDate: 3 },
+      [task({ key: "PAYV-30", title: "Design the slip" })],
+    ),
+    "d-eng",
+    "Engineering",
+  );
+const chidi = () =>
+  inDepartment(
+    person("e-chidi", "Chidi Nwosu", { open: 1 }, []),
+    "d-sales",
+    "Sales",
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -277,16 +310,16 @@ describe("team tasks", () => {
   it("moves a personal task to somebody else and says so", async () => {
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Move to…" }),
+      await screen.findByRole("button", { name: "Reassign…" }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Move to…" });
-    const select = within(dialog).getByLabelText("Move to");
+    const dialog = await screen.findByRole("dialog", { name: "Reassign task" });
+    const select = within(dialog).getByLabelText("Reassign to");
     expect(
       within(select).queryByRole("option", { name: "Ada Okafor" }),
     ).not.toBeInTheDocument();
     await userEvent.selectOptions(select, "e-bola");
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Move task" }),
+      within(dialog).getByRole("button", { name: "Reassign task" }),
     );
     await waitFor(() =>
       expect(moveTask).toHaveBeenCalledWith(expect.any(String), "e-bola"),
@@ -296,10 +329,28 @@ describe("team tasks", () => {
     );
   });
 
-  it("offers Move to… on personal tasks only", async () => {
+  it("only offers people in the task owner's department", async () => {
+    teamTasks.mockResolvedValue([ada(), bola(), chidi()]);
+    render(<TeamTasksScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Reassign…" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Reassign task" });
+    const select = within(dialog).getByLabelText("Reassign to");
+    expect(
+      within(select).getByRole("option", { name: "Bola Ade" }),
+    ).toBeInTheDocument();
+    expect(
+      within(select).queryByRole("option", { name: "Chidi Nwosu" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers Reassign on personal tasks only", async () => {
     render(<TeamTasksScreen />);
     await screen.findByText("Payslip download");
-    expect(screen.getAllByRole("button", { name: "Move to…" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Reassign…" })).toHaveLength(
+      1,
+    );
   });
 
   it("opens a personal task in the personal drawer", async () => {
@@ -480,21 +531,21 @@ describe("fix round 1", () => {
   it("does not keep a stale target in the move dialog", async () => {
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Move to…" }),
+      await screen.findByRole("button", { name: "Reassign…" }),
     );
-    let dialog = await screen.findByRole("dialog", { name: "Move to…" });
+    let dialog = await screen.findByRole("dialog", { name: "Reassign task" });
     await userEvent.selectOptions(
-      within(dialog).getByLabelText("Move to"),
+      within(dialog).getByLabelText("Reassign to"),
       "e-bola",
     );
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Cancel" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Move to…" }));
-    dialog = await screen.findByRole("dialog", { name: "Move to…" });
-    expect(within(dialog).getByLabelText("Move to")).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Reassign…" }));
+    dialog = await screen.findByRole("dialog", { name: "Reassign task" });
+    expect(within(dialog).getByLabelText("Reassign to")).toHaveValue("");
     expect(
-      within(dialog).getByRole("button", { name: "Move task" }),
+      within(dialog).getByRole("button", { name: "Reassign task" }),
     ).toBeDisabled();
   });
 
