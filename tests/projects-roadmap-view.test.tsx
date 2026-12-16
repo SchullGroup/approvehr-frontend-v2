@@ -204,7 +204,9 @@ describe("epics that need dates", () => {
         i.type === "EPIC" ? { ...i, startDate: null, dueDate: null } : i,
       ),
     });
-    expect(screen.getByText(/nothing to draw/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/has a start and due date yet/),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("list", { name: "Initiatives on the timeline" }),
     ).not.toBeInTheDocument();

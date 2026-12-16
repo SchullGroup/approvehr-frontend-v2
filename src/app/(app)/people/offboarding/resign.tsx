@@ -135,13 +135,15 @@ export function Resign({
               </p>
               <p className="mt-0.5 text-body-sm text-muted">{exit.kindLabel}</p>
             </div>
-            <ProgressMeter
-              className="w-full sm:w-44"
-              value={exit.progress.percent}
-              label={`${exit.progress.done} of ${exit.progress.total} done`}
-              showValue={false}
-              size="sm"
-            />
+            {exit.progress.total > 0 && (
+              <ProgressMeter
+                className="w-full sm:w-44"
+                value={exit.progress.percent}
+                label={`${exit.progress.done} of ${exit.progress.total} done`}
+                showValue={false}
+                size="sm"
+              />
+            )}
             {/* One link, not two. Withdrawing lives on the checklist page beside
               everything else about this exit — a second door to it here would be
               a second place to keep the wording right, and the page is where
@@ -180,7 +182,7 @@ export function Resign({
         className="bg-surface"
         defaultOpen={defaultOpen}
         title="Leaving"
-        hint="Start a resignation request. Nothing is sent until you fill in the form."
+        hint="Start a resignation request."
         level={3}
       >
         <div className="flex flex-wrap items-center justify-between gap-4">

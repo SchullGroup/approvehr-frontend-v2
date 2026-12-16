@@ -71,7 +71,6 @@ export function StatusBadge({ claim }: { claim: Claim }) {
 
 export function ClaimsRegister({
   title,
-  description,
   claims,
   types,
   loading,
@@ -87,7 +86,6 @@ export function ClaimsRegister({
   emptyAction,
 }: {
   title: string;
-  description?: string;
   claims: Claim[];
   types: ExpenseType[];
   loading: boolean;
@@ -142,7 +140,7 @@ export function ClaimsRegister({
   return (
     <>
       <Card>
-        <CardHeader title={title} {...(description ? { description } : {})} />
+        <CardHeader title={title} />
 
         {/* The filter bar gets its own full-width row rather than
             `CardHeader`'s action slot: that slot is `shrink-0`, so a search box

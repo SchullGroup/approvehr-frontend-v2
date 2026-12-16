@@ -131,17 +131,14 @@ describe("the page", () => {
     ).toHaveLength(5);
   });
 
-  it("says nothing here sends anything by itself, and mentions the audit log only where there is one", async () => {
+  it("puts no explainer under the title, and no audit-log claim", async () => {
     await open(undefined, {}, "api");
-    expect(
-      screen.getByText(/nothing here sends anything by itself/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Changes are written to the audit log\./),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/nothing here sends anything/i)).toBeNull();
+    expect(screen.queryByText(/audit log/)).toBeNull();
+    expect(screen.queryByText(/practice workspace/i)).toBeNull();
   });
 
-  it("does not claim an audit log in a practice workspace, and says nothing is sent from it", async () => {
+  it("says in a practice workspace, and only there, that nothing is sent from it", async () => {
     await open(undefined, {}, "demo");
     expect(screen.queryByText(/audit log/)).toBeNull();
     expect(

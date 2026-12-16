@@ -149,10 +149,10 @@ describe("a company that pays by bank file", () => {
       screen.getByRole("button", { name: "Record that your bank paid this" }),
     ).toBeEnabled();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Two steps: send the file to your bank, then tell us when it has paid.",
       ),
-    ).toBeInTheDocument();
+    ).toBeNull();
   });
 
   it("reads like a person talking, with no em dashes", () => {
@@ -297,8 +297,8 @@ describe("a company that pays from the wallet", () => {
       screen.getByRole("button", { name: "Download the bank file" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Two ways out, and both are one press."),
-    ).toBeInTheDocument();
+      screen.queryByText("Two ways out, and both are one press."),
+    ).toBeNull();
     expect(
       screen.getByText("Sent the file to your bank and watched it go through?"),
     ).toBeInTheDocument();

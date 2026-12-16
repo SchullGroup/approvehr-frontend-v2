@@ -669,11 +669,7 @@ function ChooseFile({
 
       {history.rows.length > 0 && (
         <Card>
-          <CardHeader
-            level={2}
-            title="Imports before this one"
-            description="What each file did, and who ran it."
-          />
+          <CardHeader level={2} title="Imports before this one" />
           <div className="hidden sm:block">
             <TableWrap
               className="rounded-none border-0 border-t border-line"

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   ProjectProvider,
@@ -71,6 +72,16 @@ const ctxFor = (data: ProjectData): ProjectContextValue =>
     canWork: true,
   });
 
+function fakeStorage() {
+  const map = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+    clear: () => map.clear(),
+  });
+}
+
 const columns = () =>
   screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
 
@@ -95,13 +106,35 @@ describe("a simple board", () => {
     expect(columns()).not.toContain(CYCLE.One);
   });
 
-  it("still shows effort a task already carries", () => {
+  it("still offers effort a task already carries, from the Columns menu", async () => {
+    fakeStorage();
     render(
       <ProjectProvider value={ctxFor(simple(true))}>
         <IssuesView />
       </ProjectProvider>,
     );
+    expect(columns()).not.toContain(EFFORT.One);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Columns in this list" }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Show effort" }),
+    );
     expect(columns()).toContain(EFFORT.One);
+  });
+
+  it("does not offer cycles or effort in the Columns menu when there is none to show", async () => {
+    fakeStorage();
+    render(
+      <ProjectProvider value={ctxFor(simple())}>
+        <IssuesView />
+      </ProjectProvider>,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Columns in this list" }),
+    );
+    const rows = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    expect(rows).toEqual(["Show updated"]);
   });
 });
 

@@ -115,11 +115,9 @@ function Panel({
           </Badge>
         ) : null
       }
-      hint={
-        timeline.queryable
-          ? "Who changed what, and when."
-          : "The audit trail cannot look this kind of record up yet."
-      }
+      {...(timeline.queryable
+        ? {}
+        : { hint: "The audit trail cannot look this kind of record up yet." })}
       panelClassName="p-5"
     >
       {!timeline.queryable ? (

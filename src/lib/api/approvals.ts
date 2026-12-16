@@ -15,7 +15,7 @@ import type { ApprovalKind } from "@/lib/mock/workflows";
  * | The queue, ranked | `GET /approvals` |
  * | Header counts | `GET /approvals/summary` |
  * | Approve or send back | `POST /approvals/:id/decide` |
- * | Undo | `POST /approvals/:id/reopen` |
+ * | Undo | `POST /approvals/:id/reopen`, except leave: `POST /leave/requests/:id/reopen` |
  * | Approve the routine ones you were shown | `POST /approvals/approve-routine/selected` |
  * | Backfill missing rows | `POST /approvals/reconcile` |
  *
@@ -88,9 +88,11 @@ type WireKind =
   | "EXPENSE"
   | "RECORD_CHANGE"
   | "LOAN"
+  | "LOAN_APPLICATION"
   | "CONFIRMATION"
   | "EMPLOYMENT_CHANGE"
-  | "HOLIDAY";
+  | "HOLIDAY"
+  | "ATTENDANCE_CORRECTION";
 
 /**
  * The facts a person deciding leave needs, on a leave row (U22, SELF-6).
@@ -228,9 +230,11 @@ const KIND: Record<WireKind, ApprovalKind> = {
   EXPENSE: "expense",
   RECORD_CHANGE: "record_change",
   LOAN: "loan",
+  LOAN_APPLICATION: "loan_application",
   CONFIRMATION: "confirmation",
   EMPLOYMENT_CHANGE: "employment_change",
   HOLIDAY: "holiday",
+  ATTENDANCE_CORRECTION: "attendance_correction",
 };
 
 /** `PAYROLL_RUN` → `Payroll run`. Only used for a kind we have no word for. */
@@ -277,9 +281,11 @@ const LABEL: Record<ApprovalKind, string> = {
   expense: "Expense",
   record_change: "Record change",
   loan: "Loan",
+  loan_application: "Loan application",
   confirmation: "Confirmation",
   employment_change: "Promotion or transfer",
   holiday: "Public holiday",
+  attendance_correction: "Attendance correction",
 };
 
 function toSummary(wire: WireSummary): ApprovalSummary {
@@ -529,6 +535,10 @@ export function isPastDeadline(iso: string | null): boolean {
 const REAL_SCREEN: Partial<Record<ApprovalKind, string>> = {
   payroll_run: "/payroll",
   loan: "/payroll/loans",
+  /* Decided on its own screen, which the API insists on: the reviewer sees the
+     amount and the facts there, and a decision made from the queue would skip
+     the check that they are not reviewing their own application. */
+  loan_application: "/borrow",
   expense: "/payroll/expenses",
   requisition: "/hiring",
   offer: "/hiring/offers",

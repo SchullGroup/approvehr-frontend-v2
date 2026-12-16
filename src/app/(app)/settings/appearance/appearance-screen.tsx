@@ -2,11 +2,19 @@
 
 import { Card, CardBody, SegmentedControl } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useMoneyPrivacy } from "@/lib/store/money-privacy";
 import { type ThemeChoice, useThemeChoice } from "@/lib/store/theme";
 
 const OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
+];
+
+type AmountsChoice = "show" | "hide";
+
+const AMOUNT_OPTIONS: { value: AmountsChoice; label: string }[] = [
+  { value: "show", label: "Show" },
+  { value: "hide", label: "Hide" },
 ];
 
 /**
@@ -16,6 +24,7 @@ const OPTIONS: { value: ThemeChoice; label: string }[] = [
  */
 export function AppearanceScreen() {
   const { choice, setChoice } = useThemeChoice();
+  const { hidden, setHidden } = useMoneyPrivacy();
 
   return (
     <>
@@ -44,6 +53,32 @@ export function AppearanceScreen() {
               options={OPTIONS}
               value={choice}
               onChange={setChoice}
+            />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody className="flex flex-col gap-4">
+            <div>
+              <h2 className="text-body-md font-semibold text-ink">
+                Pay figures
+              </h2>
+              <p className="mt-1 text-body-sm leading-relaxed text-body">
+                Hide turns every amount on screen into dots: salaries, payslips,
+                payroll totals, loans and expenses. Use it when you are showing
+                the platform to staff or sharing your screen.
+              </p>
+              <p className="text-body-sm leading-relaxed text-body">
+                It only changes what is on your screen. Who is allowed to see
+                pay is set by roles, not here. Saved on this device only, and it
+                stays hidden until you switch it back.
+              </p>
+            </div>
+            <SegmentedControl<AmountsChoice>
+              label="Pay figures"
+              options={AMOUNT_OPTIONS}
+              value={hidden ? "hide" : "show"}
+              onChange={(next) => setHidden(next === "hide")}
             />
           </CardBody>
         </Card>

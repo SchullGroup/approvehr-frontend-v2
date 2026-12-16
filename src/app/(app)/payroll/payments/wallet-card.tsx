@@ -62,21 +62,16 @@ export function WalletCard({
           <p className="text-body-sm font-medium text-white/90">
             Wallet balance
           </p>
-          <div className="flex flex-col gap-2">
-            {balanceKobo === null ? (
-              <span
-                className="text-h2 text-white/80 sm:text-[2.5rem] sm:leading-none"
-                title="Not loaded yet"
-              >
-                &mdash;
-              </span>
-            ) : (
-              <Money onDark size="hero" decimals amount={naira(balanceKobo)} />
-            )}
-            <p className="text-body-sm text-white/90">
-              what the wallet holds right now
-            </p>
-          </div>
+          {balanceKobo === null ? (
+            <span
+              className="text-h2 text-white/80 sm:text-[2.5rem] sm:leading-none"
+              title="Not loaded yet"
+            >
+              &mdash;
+            </span>
+          ) : (
+            <Money onDark size="hero" decimals amount={naira(balanceKobo)} />
+          )}
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 border-t border-white/20 pt-6 sm:w-[22rem] sm:shrink-0 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-10">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { Button, useToast, type ButtonVariant } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
@@ -79,7 +79,7 @@ export function inviteCandidatesFrom(
 }
 
 export function BulkInviteButton({
-  label = "Invite staff",
+  label = "Send invitations",
   variant = "secondary",
   onDone,
 }: {
@@ -100,10 +100,31 @@ export function BulkInviteButton({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BulkInviteResult | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  /** How many people could be invited right now; `null` until counted. */
+  const [waiting, setWaiting] = useState<number | null>(null);
+
+  /* Counted up front so the button says how many are waiting, and goes away
+     when nobody is. Adding someone with an email, or saving an email on a
+     record, invites them on its own now; this is the catch-up for everybody
+     added before that, or added without an address. */
+  useEffect(() => {
+    if (!canInvite || !session.isConnected) return;
+    let live = true;
+    employeesApi
+      .list({ pageSize: 200 })
+      .then((directory) => {
+        if (live) setWaiting(inviteCandidatesFrom(directory.data).length);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [canInvite, session.isConnected, result]);
 
   /* Absent, not disabled. Somebody who cannot invite has no use for a button
      the API would refuse — the rule the nav and the dashboard tiles follow. */
   if (!canInvite) return null;
+  if (waiting === 0 && !open) return null;
 
   async function openDialog() {
     /* An invitation creates a real account and sends a real email — the same
@@ -174,6 +195,7 @@ export function BulkInviteButton({
       <Button variant={variant} size="sm" onClick={() => void openDialog()}>
         <KeyRound aria-hidden="true" className="size-3.5" />
         {label}
+        {waiting ? ` (${waiting})` : ""}
       </Button>
 
       <InviteStaffDialog

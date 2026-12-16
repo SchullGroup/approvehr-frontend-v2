@@ -88,8 +88,9 @@ export function TeamsPanel({
 }) {
   const teams = useTeams({ includeArchived: true });
   /* The three figures count what the read returned: nothing, both before it
-     answers and after it fails. A dash, not a 0. */
-  const teamsReady = !teams.loading && !teams.error;
+     answers and after it fails. No strip at all until there is a team to
+     count: three zeroes over "No teams yet" say it twice. */
+  const showFigures = !teams.loading && !teams.error && teams.counts.teams > 0;
   const mutations = useTeamMutations();
   const canManage = useCan("MANAGE_SETTINGS");
   const canEditRecords = useCan("EDIT_RECORDS");
@@ -155,22 +156,20 @@ export function TeamsPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <StatGrid columns={3}>
-        <Stat
-          label="Teams"
-          value={teamsReady ? String(teams.counts.teams) : "—"}
-        />
-        <Stat
-          label="Cross-functional"
-          value={teamsReady ? String(teams.counts.crossFunctional) : "—"}
-          hint="belong to no department"
-        />
-        <Stat
-          label="People on a team"
-          value={teamsReady ? String(teams.counts.peopleOnATeam) : "—"}
-          hint="counted once, however many teams"
-        />
-      </StatGrid>
+      {showFigures && (
+        <StatGrid columns={3}>
+          <Stat label="Teams" value={String(teams.counts.teams)} />
+          <Stat
+            label="Cross-functional"
+            value={String(teams.counts.crossFunctional)}
+          />
+          <Stat
+            label="People on a team"
+            value={String(teams.counts.peopleOnATeam)}
+            hint="counted once, however many teams"
+          />
+        </StatGrid>
+      )}
 
       <Card>
         <CardHeader
@@ -237,10 +236,7 @@ export function TeamsPanel({
 
       {archived.length > 0 && (
         <Card>
-          <CardHeader
-            title="Archived"
-            description="Hidden, not deleted. An appraiser mapping made because somebody led one of these still has to explain itself."
-          />
+          <CardHeader title="Archived" />
           <CardBody className="flex flex-col gap-1.5">
             {archived.map((team) => (
               <TeamRow
@@ -662,7 +658,6 @@ function TeamDrawer({
              it, the ticked selection could carry over onto the next team. */
           key={team.id}
           title={`Add people to ${team.name}`}
-          description="Everybody on a team at once, rather than one at a time."
           effect={membershipEffect(team)}
           confirmLabel="Add to the team"
           busy={busy}

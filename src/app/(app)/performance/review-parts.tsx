@@ -4,14 +4,13 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { Badge, Button, TextLink, useToast } from "@/components/ui";
 import {
-  performanceApi,
   ratingWordsFrom,
   type ApiAppraiserContext,
   type AnswerBody,
   type ApiFormQuestion,
   type ReviewKind,
 } from "@/lib/api/performance";
-import type { InlineFile } from "@/lib/api/uploads";
+import { fileSizeWords, type InlineFile } from "@/lib/api/uploads";
 import type { ApiPin } from "@/lib/api/work-pins";
 import { PinsRead } from "@/components/performance/pins-read";
 import { cn } from "@/lib/cn";
@@ -33,8 +32,12 @@ import {
   commentToSend,
 } from "@/lib/performance/answer-comments";
 import { questionLabel } from "@/lib/performance/section-answer";
+import {
+  NOTHING_ATTACHED,
+  evidenceOpenFailure,
+} from "@/lib/performance/evidence";
 import { shortDate } from "@/lib/today";
-import { useRatingScale } from "@/lib/store/performance";
+import { useEvidenceFile, useRatingScale } from "@/lib/store/performance";
 
 /**
  * The pieces a review is made of, shared by the page-by-page flow and the full
@@ -218,35 +221,44 @@ export function answerBodyFor(
   return body;
 }
 
-/** A size somebody can read, for a file they are about to open. */
-function sizeWords(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} bytes`;
-  if (bytes < 1024 * 1024) return `${String(Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 /**
  * The evidence already on an answer: what it is, and a way to open it.
  *
- * The download is **absent** rather than disabled when there is no API. The
- * demo records what somebody attached and deliberately does not keep the
- * bytes — 10MB of base64 in `localStorage` would exceed the quota and take
- * the whole demo state with it — so a button there would be a button that
- * cannot work. Saying what is attached is still worth doing.
+ * ## Who is shown the button
+ *
+ * Whoever is looking at the answer can read it: this is only drawn inside a review the API let them
+ * open, and the file route is gated by the same rule (`mayReadReview`), so there is no second
+ * permission to check here. A review that is not theirs to read never reaches this component, and a
+ * file that cannot be opened for another reason (see below) shows no button rather than a dead one.
+ *
+ * ## When there is no Open
+ *
+ * `useEvidenceFile().canOpen` is false for a demo answer whose file was attached before a reload: the
+ * demo keeps the name and the size and, deliberately, not the bytes (10MB of base64 would exceed the
+ * quota of the storage the demo lives in and take it all down). Attached in this tab, it opens from
+ * memory. The button is **absent**, never disabled or broken, where it cannot work.
+ *
+ * ## When the open is refused
+ *
+ * The server answers 404 for a review the reader may not see and for an answer that no longer has the
+ * file (it was replaced after the page loaded). Both read as "not available", with a way forward, and
+ * neither claims the file is still there (`evidenceOpenFailure`). The name is never part of a message.
  */
 export function AttachedEvidence({
   reviewId,
   questionId,
   attachment,
-  canOpen,
+  canOpen = true,
 }: {
   reviewId: string;
   questionId: string;
-  attachment: NonNullable<ApiFormQuestion["answer"]>["attachment"];
-  /** False offline. See the note above. */
-  canOpen: boolean;
+  /** What the answer carries: the record's own metadata, or what this visit saved. */
+  attachment: { filename: string; sizeBytes: number } | null;
+  /** The caller's own say, for a screen that has no review to open it from. */
+  canOpen?: boolean;
 }) {
   const toast = useToast();
+  const evidence = useEvidenceFile();
   const [opening, setOpening] = useState(false);
 
   if (!attachment) return null;
@@ -254,19 +266,13 @@ export function AttachedEvidence({
   const open = async () => {
     setOpening(true);
     try {
-      await performanceApi.saveEvidence(
-        reviewId,
-        questionId,
-        attachment.filename,
-      );
-    } catch {
-      /* The API's own refusal is not reachable here — `fetchBinary` throws an
-         `ApiError` whose message is already a sentence — so this says what
-         happened rather than inventing a cause. */
+      await evidence.open(reviewId, questionId, attachment.filename);
+    } catch (caught) {
+      const failure = evidenceOpenFailure(caught);
       toast.push({
-        title: "That file did not open",
+        title: failure.title,
         tone: "danger",
-        detail: "It is still on the answer. Try again.",
+        detail: failure.detail,
       });
     } finally {
       setOpening(false);
@@ -275,11 +281,13 @@ export function AttachedEvidence({
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-canvas px-3 py-2">
-      <span className="text-body-sm text-ink">{attachment.filename}</span>
-      <span className="text-meta text-muted">
-        {sizeWords(attachment.sizeBytes)}
+      <span className="min-w-0 break-words text-body-sm text-ink">
+        {attachment.filename}
       </span>
-      {canOpen && (
+      <span className="text-meta text-muted">
+        {fileSizeWords(attachment.sizeBytes)}
+      </span>
+      {canOpen && evidence.canOpen(reviewId, questionId) && (
         <Button
           type="button"
           variant="secondary"
@@ -571,7 +579,7 @@ export function ReadAnswerBody({
   /** Whose choice the pins were: "you", a name, or `null` when not known. See `PinsRead`. */
   pinnedBy?: string | null;
 }) {
-  const { scale, editable } = useRatingScale();
+  const { scale } = useRatingScale();
   const attached = question.answer?.attachment ?? null;
 
   const answer = isSubsectionQuestion(question)
@@ -643,11 +651,11 @@ export function ReadAnswerBody({
             reviewId={reviewId ?? ""}
             questionId={question.id}
             attachment={attached}
-            canOpen={editable && Boolean(reviewId)}
+            canOpen={Boolean(reviewId)}
           />
         ) : (
           <p className="text-body-sm leading-relaxed text-ink">
-            Nothing attached
+            {NOTHING_ATTACHED}
           </p>
         )}
         {pinned}

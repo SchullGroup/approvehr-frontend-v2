@@ -48,7 +48,7 @@ vi.mock("@/lib/store/queries", async (original) => ({
   useQueryCounts: (...args: unknown[]) => countsHook(...args),
 }));
 
-const { QueriesScreen } =
+const { QueriesHeader, QueriesScreen } =
   await import("@/app/(app)/people/queries/queries-screen");
 const { CountsScreen } =
   await import("@/app/(app)/people/queries/counts/counts-screen");
@@ -93,7 +93,7 @@ describe("a line manager", () => {
     held = new Set(["DRAFT_QUERIES"]);
   });
 
-  it("meets one route that shows their own drafts, by person and last change, and nothing else", () => {
+  it("meets one route that shows their own drafts, by person and last change, and nothing else", async () => {
     draftsHook.mockReturnValue(
       page([
         summary({
@@ -120,8 +120,13 @@ describe("a line manager", () => {
     expect(screen.queryByText("Show archived")).toBeNull();
     expect(screen.queryByText("Counts")).toBeNull();
     expect(screen.queryByText("Drafted by managers")).toBeNull();
+    /* One line, and the rest behind its help icon. */
+    expect(screen.getByText(/HR reviews and issues it\./)).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "About your drafts" }),
+    );
     expect(
-      screen.getByText(/never a query once it has been issued/),
+      await screen.findByText(/never a query once it has been issued/),
     ).toBeInTheDocument();
   });
 
@@ -212,12 +217,23 @@ describe("HR", () => {
         }),
       ]),
     );
-    render(<QueriesScreen />);
-    expect(screen.getByText("A manager's draft")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Counts" })).toHaveAttribute(
+    render(
+      <>
+        <QueriesHeader />
+        <QueriesScreen />
+      </>,
+    );
+    expect(screen.getAllByText("A manager's draft").length).toBeGreaterThan(0);
+    /* The way to the counts is in the header's menu. */
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for queries" }),
+    );
+    expect(screen.getByRole("menuitem", { name: "Counts" })).toHaveAttribute(
       "href",
       "/people/queries/counts",
     );
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
     await userEvent.click(screen.getByLabelText("Drafted by managers"));
     expect(registerHook).toHaveBeenLastCalledWith(
       expect.objectContaining({ startedByManager: true }),
@@ -264,7 +280,7 @@ describe("the counts", () => {
     const status = screen.getByRole("table", { name: "Where they stand now" });
     const rows = within(status).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([
-      "Issued, not yet replied to5",
+      "Waiting for a reply5",
       "RepliedWithheld",
       "Closed4",
       "WithdrawnWithheld",

@@ -389,7 +389,6 @@ export function OrgChartScreen() {
             <EmptyState
               icon={<Building2 aria-hidden="true" />}
               title="There is nobody to chart yet"
-              description="Add people and departments and the shape of the company appears here."
             />
           ) : (
             <>
@@ -413,9 +412,6 @@ export function OrgChartScreen() {
                   className="col-span-12 sm:col-span-6 xl:col-span-3"
                   label="Not in a department"
                   value={model.unplaced.length.toLocaleString()}
-                  {...(model.unplaced.length > 0
-                    ? { hint: "they appear at the bottom" }
-                    : { hint: "everybody is placed" })}
                 />
                 {/* Replaces "At the top — nobody above them", which read as 27 of
                   27 on a company that had simply not set anybody's manager.
@@ -424,9 +420,6 @@ export function OrgChartScreen() {
                   className="col-span-12 sm:col-span-6 xl:col-span-3"
                   label="Without a manager"
                   value={model.withoutManager.toLocaleString()}
-                  {...(model.withoutManager === model.people && model.people > 0
-                    ? { hint: "nobody has one set yet" }
-                    : { hint: "set on their record" })}
                 />
               </div>
 
@@ -924,16 +917,12 @@ function UnplacedCard({
       <CardHeader
         title="Not in a department"
         level={3}
-        description={
-          arranging
-            ? "Drag somebody onto a department above, or use Move."
-            : "These people are on the payroll and belong to no department yet."
-        }
-        action={
-          <Badge tone="warning" size="sm">
-            {people.length} {people.length === 1 ? "person" : "people"}
-          </Badge>
-        }
+        {...(arranging
+          ? {
+              description:
+                "Drag somebody onto a department above, or use Move.",
+            }
+          : {})}
       />
       <CardBody className="flex flex-col gap-2">
         {shown.map((person) => (

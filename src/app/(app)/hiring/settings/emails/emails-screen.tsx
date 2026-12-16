@@ -126,7 +126,6 @@ export function EmailsScreen({
     <HiringSettingsShell
       active="/hiring/settings/emails"
       title="Emails to candidates"
-      description="The wording of what candidates are sent. Nothing here sends anything on its own: an email goes only when somebody on your team asks for it, and says so on the screen where they do."
       action={
         data && (
           <Button

@@ -63,14 +63,14 @@ const KINDS: { id: Kind; label: string; hint: string }[] = [
  * would also re-affirm a salary nobody discussed. The API stores only what
  * moves, and this form only sends what was typed.
  *
- * ## The effective date leads, and it is not today by default
+ * ## The effective date leads, and it is the person's to choose
  *
  * `effectiveOn` is the whole feature — the change is written on that day and
  * not before — so it is the second field rather than a detail at the bottom.
- * It defaults to the first of next month, which is what a promotion effective
- * date almost always is and, more to the point, is never accidentally today:
- * a date left at today's would apply the moment it is approved, which is the
- * behaviour this design exists to avoid doing by accident.
+ * It starts empty and the form will not save without one. It used to default
+ * to the first of next month, which put a pay change a month away without
+ * anybody choosing it (Crafwell, 7 Dec 2026): a date nobody picked is a date
+ * nobody checked, in either direction.
  *
  * ## Who
  *
@@ -100,9 +100,8 @@ export function ProposeChangeDialog({
   );
   const employeeId = chosen?.value ?? "";
   const [kind, setKind] = useState<Kind>(initialKind);
-  const [effectiveOn, setEffectiveOn] = useState(() =>
-    firstOfNextMonth(timeZone),
-  );
+  /* Empty on purpose: the date is the person's to choose, not the form's. */
+  const [effectiveOn, setEffectiveOn] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [grossMonthly, setGrossMonthly] = useState("");
   const [departmentId, setDepartmentId] = useState("");
@@ -145,6 +144,7 @@ export function ProposeChangeDialog({
     !saving &&
     !readOnly &&
     employeeId !== "" &&
+    effectiveOn !== "" &&
     movesSomething &&
     note.trim() !== "";
 
@@ -240,10 +240,11 @@ export function ProposeChangeDialog({
         <Field
           label="Takes effect on"
           required
-          help="Their record is written on this day and not before. A date in the past is refused, payslips already issued were worked out on the old figures."
+          help="Their record is written on this day and not before. Today or later: payslips already issued were worked out on the old figures."
         >
           <Input
             type="date"
+            min={todayIn(timeZone)}
             value={effectiveOn}
             onChange={(e) => setEffectiveOn(e.currentTarget.value)}
           />
@@ -339,17 +340,4 @@ export function ProposeChangeDialog({
       </div>
     </Modal>
   );
-}
-
-/**
- * The first of next month, in the company's own zone.
- *
- * Never today, deliberately: a date left at today's applies the moment it is
- * approved, and this whole feature exists so that does not happen by accident.
- */
-function firstOfNextMonth(timeZone: string): string {
-  const [year, month] = todayIn(timeZone).split("-").map(Number);
-  const nextMonth = (month ?? 1) % 12;
-  const nextYear = (year ?? 0) + (month === 12 ? 1 : 0);
-  return `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-01`;
 }

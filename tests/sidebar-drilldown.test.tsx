@@ -307,6 +307,7 @@ describe("drilling in and back", () => {
       "Payslips",
       "Loans",
       "Pay early",
+      "Borrow",
       "Expenses",
       "Wallet",
       "Payment history",
@@ -580,7 +581,7 @@ describe("Find", () => {
     const { user } = setup(admin);
     await user.type(findBox(), "payroll");
     const found = options().filter((name) => name.startsWith("Payroll ›"));
-    expect(found).toHaveLength(9);
+    expect(found).toHaveLength(10);
   });
 
   it("puts a label that starts with the word before one that merely has it", async () => {

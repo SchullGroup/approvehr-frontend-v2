@@ -306,15 +306,6 @@ export function PayPanel({
     <Card>
       <CardHeader
         title="Pay them"
-        description={
-          settled
-            ? "This payment has been sent."
-            : recorded
-              ? undefined
-              : walletPayout
-                ? "Two ways out, and both are one press."
-                : "Two steps: send the file to your bank, then tell us when it has paid."
-        }
         action={<Badge tone="neutral">{batch.reference}</Badge>}
       />
       <CardBody className="flex flex-col gap-4">
@@ -546,10 +537,7 @@ function NoPaymentYet({
 
   return (
     <Card>
-      <CardHeader
-        title="Approved. Nobody has been paid yet."
-        description="This payroll is settled and its figures are frozen. Its payment has not been prepared."
-      />
+      <CardHeader title="Approved. Nobody has been paid yet." />
       <CardBody className="flex flex-col gap-4">
         {/* The reason, and never a cause this cannot know.
             -----------------------------------------------------------
@@ -689,7 +677,6 @@ export function WalletStrip({ run }: { run: PayrollRunDetail }) {
             ? "The wallet does not cover this payroll yet"
             : "The wallet covers this payroll"
         }
-        description="Payroll is paid from the wallet. This is what it holds against what is already promised and what this payroll needs."
       />
       <CardBody className="flex flex-col gap-4">
         {/* The sum, as a sum.

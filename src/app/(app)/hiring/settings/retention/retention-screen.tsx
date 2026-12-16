@@ -181,10 +181,7 @@ export function RetentionScreen() {
 
           {report.months !== null && (
             <Card>
-              <CardHeader
-                title="What this period would do"
-                description="Counted now, from your own records. Nothing is changed by looking."
-              />
+              <CardHeader title="What this period would do" />
               <CardBody className="grid gap-4 sm:grid-cols-3">
                 <Stat
                   label="Due now"

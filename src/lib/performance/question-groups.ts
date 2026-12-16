@@ -69,8 +69,8 @@ export const ANSWER_LABEL: Record<Answer, string> = {
   BOOLEAN: "Yes or no",
   CHOICE: "Pick from a list",
   TEXT: "Written answer",
-  /** The same words the answer page and the manager's own question use for it. */
-  FILE: "A file, a report, a screenshot",
+  /** Evidence: a report, a dashboard, a screenshot. Never counts, and is never asked of colleagues. */
+  FILE: "A file as evidence",
 };
 
 /**

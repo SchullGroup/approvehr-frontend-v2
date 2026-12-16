@@ -861,9 +861,19 @@
 }
 
 /* A quick settle for something that opens under its trigger: shorter than
-   `animate-fade`, which is for whole screens. */
+   `animate-fade`, which is for whole screens.
+
+   `backwards`, not `both`, and that is the point of this rule. A fill that
+   holds the end state (`forwards`/`both`) keeps an opacity animation "in
+   effect" after it has finished, and an element with one is its own stacking
+   layer for as long as it lasts. This is the panel of every `Disclosure`, which
+   holds form fields, and a field's dropdown list (`z-50`) is then trapped inside
+   its own panel: the panels after it paint over the list, so a bank list on a
+   person's record showed the next section's labels and boxes through it. The
+   end state (`opacity: 1`) is what the element already is, so nothing is lost by
+   letting go of it. */
 @utility animate-open {
-  animation: ahr-fade 0.18s var(--ease-out-soft) both;
+  animation: ahr-fade 0.18s var(--ease-out-soft) backwards;
 }
 
 @utility animate-scale-in {

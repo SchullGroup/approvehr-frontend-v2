@@ -113,7 +113,6 @@ export function KudosReports({ list }: { list: PagedList<ApiKudosReport> }) {
             <EmptyState
               icon={<Flag aria-hidden="true" />}
               title="No open reports"
-              description="When somebody reports a kudos, it shows here."
               compact
             />
           </Card>

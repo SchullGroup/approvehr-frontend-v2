@@ -76,6 +76,26 @@ vi.mock("@/lib/store/leave-api", async (original) => {
       connected: true,
       reload: () => {},
     }),
+    /* Only the reader's own balance, which is what their page leads with. */
+    useLeaveBalancesFor: () => ({
+      of: (id: string) =>
+        id === "emp-ada"
+          ? {
+              leaveTypeId: "type-annual",
+              leaveType: "Annual",
+              year: 2026,
+              entitled: 20,
+              carriedIn: 0,
+              taken: 12,
+              pending: 0,
+              remaining: 8,
+            }
+          : undefined,
+      loading: false,
+      connected: true,
+      error: null,
+      reload: () => {},
+    }),
     useLeaveRequestDetail: (id: string | null) => {
       const request = rows.find((r) => r.id === id);
       return {
@@ -357,6 +377,29 @@ describe("the Waiting on a decision tile", () => {
     render(<LeaveScreen />);
 
     expect(tile()).toHaveTextContent("5");
+  });
+
+  it("does not count the reader's own open request, which nobody can decide for them", () => {
+    held = new Set<PermissionKey>(["APPROVE_LEAVE_ALL"]);
+    me = "emp-hr";
+    rows = [
+      ...queue(),
+      row("own1", "Fatima Bello", "pending", { employeeId: "emp-hr" }),
+      row("own2", "Fatima Bello", "awaitingHr", { employeeId: "emp-hr" }),
+    ];
+    render(<LeaveScreen />);
+
+    /* Five of everybody else's, not seven with theirs. */
+    expect(tile()).toHaveTextContent(/^Waiting on a decision5oldest /);
+  });
+
+  it("reads nothing waiting when the only open request is the reader's own", () => {
+    held = new Set<PermissionKey>(["APPROVE_LEAVE_ALL"]);
+    me = "emp-hr";
+    rows = [row("own", "Fatima Bello", "pending", { employeeId: "emp-hr" })];
+    render(<LeaveScreen />);
+
+    expect(tile()).toHaveTextContent(/^Waiting on a decision0$/);
   });
 
   it("is not shown to somebody who cannot decide: their own figures are (UAT 23 Nov, U64)", () => {

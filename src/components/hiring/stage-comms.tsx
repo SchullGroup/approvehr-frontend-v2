@@ -109,7 +109,6 @@ export function StageComms({
           </Badge>
         </span>
       }
-      hint="Which stages send an email when somebody is moved in, and who is on the panel for interviews."
     >
       <div className="flex flex-col gap-4">
         <p className="text-body-sm text-muted">

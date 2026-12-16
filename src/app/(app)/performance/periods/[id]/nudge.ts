@@ -46,10 +46,10 @@ export function anybodyToNudge(audience: NudgeAudience): boolean {
 }
 
 /**
- * Where people are told. One sentence for every screen that says it: the
- * start toast said "No emails are sent from here" while the reminder dialog
- * said "and by email", and both cannot be true of the same notifications. The
- * app is always one place; email only where the company has email set up.
+ * Where people are told. One phrase for every screen that says it: the start
+ * toast said "No emails are sent from here" while the reminder said "and by
+ * email", and both cannot be true of the same notifications. The app is always
+ * one place; email only where the company has email set up.
  */
 export const TOLD_WHERE = "in the app, and by email where email is set up";
 

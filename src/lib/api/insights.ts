@@ -86,6 +86,7 @@ export type DashboardData = {
   };
   today?: {
     expected: number;
+    /** Clocked in on time. Somebody late is in `late`, not here. */
     clockedIn: number;
     late: number;
     onLeave: number;

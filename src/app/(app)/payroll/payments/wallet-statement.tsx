@@ -118,10 +118,7 @@ export function WalletStatement({
 
   return (
     <Card>
-      <CardHeader
-        title="Wallet statement"
-        description="Every movement in and out, and what the balance was either side of it. Newest first."
-      />
+      <CardHeader title="Wallet statement" />
 
       {/* The one loading and failure rule. After a failed read `held` is null
           too, so this used to follow the failure card with "Not available

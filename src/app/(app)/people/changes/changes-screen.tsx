@@ -122,11 +122,6 @@ export function ChangesScreen() {
       <Card>
         <CardHeader
           title="Waiting on a decision"
-          description={
-            waiting.length === 0
-              ? undefined
-              : `${waiting.length} proposed and not yet decided.`
-          }
           action={
             <Can permission="EDIT_RECORDS">
               <Button
@@ -224,14 +219,7 @@ export function ChangesScreen() {
 
       {agreed.length > 0 && (
         <Card>
-          <CardHeader
-            title="Agreed, not yet in effect"
-            level={3}
-            /* The sentence this section exists for. "Approved" reads as "done",
-               and here nothing has moved — a payroll prepared before one of
-               these dates pays the old figure, correctly. */
-            description="Nothing on these records has changed yet. Each one is written on its own date, and a payroll prepared before then pays the current figure."
-          />
+          <CardHeader title="Agreed, not yet in effect" level={3} />
           <TableWrap caption="Employment changes agreed and awaiting their effective date">
             <THead>
               <TH>Employee</TH>

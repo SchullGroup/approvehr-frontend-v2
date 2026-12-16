@@ -341,7 +341,7 @@ function Below({ id }: { id: string }) {
         title="Below the pass mark"
         breadcrumb={crumbs}
         meta={
-          total.count ? (
+          total.count && total.count.total > 0 ? (
             <Badge tone="warning" size="sm" className="tabular">
               {count(total.count.below)} of {count(total.count.total)} waiting
             </Badge>
@@ -369,10 +369,7 @@ function Below({ id }: { id: string }) {
         </Callout>
 
         <Card>
-          <CardHeader
-            title={`Applicants to ${title}`}
-            description="The clearest cases first: the lowest fit scores at the top."
-          />
+          <CardHeader title={`Applicants to ${title}`} />
           <CardBody className="flex flex-col gap-4">
             <FilterBar
               search={search}
@@ -448,7 +445,7 @@ function Below({ id }: { id: string }) {
                   }
                   description={
                     narrowed
-                      ? "Nobody fits the search and filters above."
+                      ? undefined
                       : noPassMark
                         ? "Set one on the advert's Screening tab, and anybody under it appears here for a person to look at."
                         : "Everybody waiting is at or above it, or has already been decided on."

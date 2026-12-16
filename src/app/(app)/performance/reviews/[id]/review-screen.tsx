@@ -566,9 +566,8 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       <FinaliseDialog
         open={finalising}
         review={review}
-        /* What the person will read as their rating: the period's score as it
-           stands now. Absent where the score cannot be read here, and then the
-           dialog says nothing about a figure rather than naming the wrong one. */
+        /* The period's score as it stands now, the rating they will read; null
+           where this page cannot read it, and then no figure is named. */
         scoreNow={score.score ? scoreWords(score.score) : null}
         /* Only where the server says it keeps one. A server that predates the
            recommendation ignores the body of the finalise, so a box offered
@@ -658,11 +657,7 @@ function RatingCard({
             {(line || strip.some(Boolean)) && (
               <p className="flex flex-wrap items-center gap-x-2 text-body-sm text-muted">
                 {line}
-                <AttentionMark
-                  tone="info"
-                  text={strip}
-                  label="About this appraiser"
-                />
+                <AttentionMark text={strip} label="About this appraiser" />
               </p>
             )}
           </div>

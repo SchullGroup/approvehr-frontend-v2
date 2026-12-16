@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Banknote,
-  CalendarClock,
-  CreditCard,
-  DoorOpen,
-  Laptop,
-} from "lucide-react";
+import { CalendarClock, CreditCard, DoorOpen, Laptop } from "lucide-react";
 import {
   Badge,
   Button,
@@ -240,10 +234,9 @@ export function ExitDetailScreen({
 
   /* What the status means, behind a mark beside it. A declined exit is the one
      somebody should look at; a withdrawn or closed one is explained. */
-  const statusNote: { tone: "attention" | "info"; text: string[] } | null =
+  const statusNote: { text: string[] } | null =
     exit.status === "DECLINED"
       ? {
-          tone: "attention",
           text: [
             "Not going ahead.",
             exit.declinedReason ?? "No reason recorded.",
@@ -251,7 +244,6 @@ export function ExitDetailScreen({
         }
       : exit.status === "CANCELLED"
         ? {
-            tone: "info",
             text: [
               "Exit request withdrawn.",
               `${exit.declinedReason ?? "The exit was cancelled."} Nothing was archived and nothing was closed: they are still on the payroll. If they change their mind again, start a new one.`,
@@ -259,7 +251,6 @@ export function ExitDetailScreen({
           }
         : exit.status === "COMPLETED"
           ? {
-              tone: "info",
               text: [
                 "Closed.",
                 `${firstName}\u2019s record is archived, not deleted. Past payslips still work. Their sign-in has been switched off.`,
@@ -277,9 +268,7 @@ export function ExitDetailScreen({
             <Badge tone={statusTone(exit.status)} size="sm">
               {exit.statusLabel}
             </Badge>
-            {statusNote && (
-              <AttentionMark tone={statusNote.tone} text={statusNote.text} />
-            )}
+            {statusNote && <AttentionMark text={statusNote.text} />}
             {DEMO_ENABLED && exitState.source === "demo" && (
               <Badge tone="warning" size="sm">
                 Demo · this browser only
@@ -293,14 +282,16 @@ export function ExitDetailScreen({
         {/* Next action. The reason somebody opened this page. */}
         <Card>
           <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <ProgressMeter
-              className="sm:max-w-xs"
-              value={readiness.progress.percent}
-              label={`${readiness.progress.done} of ${readiness.progress.total} done`}
-              tone={readiness.canComplete ? "success" : "accent"}
-            />
+            {readiness.progress.total > 0 && (
+              <ProgressMeter
+                className="sm:max-w-xs"
+                value={readiness.progress.percent}
+                label={`${readiness.progress.done} of ${readiness.progress.total} done`}
+                tone={readiness.canComplete ? "success" : "accent"}
+              />
+            )}
 
-            <div className="flex flex-col items-start gap-2 sm:items-end">
+            <div className="flex flex-col items-start gap-2 sm:ml-auto sm:items-end">
               <div className="flex flex-wrap items-center gap-2">
                 {exit.status === "AWAITING_MANAGER" &&
                   (canApproveAsManager ? (
@@ -742,7 +733,6 @@ function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
       <CardHeader
         title="Final pay"
         level={3}
-        description="The figure itself comes from the payroll run."
         action={
           <Badge tone={finalPay.agreed ? "success" : "warning"} size="sm">
             {finalPay.agreed ? "Agreed" : "Not agreed yet"}
@@ -767,12 +757,6 @@ function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
             </div>
           </div>
         ))}
-
-        <p className="flex items-start gap-2 text-body-sm text-muted">
-          <Banknote aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          The payroll run raises each of these again before anybody approves it,
-          from this same list.
-        </p>
       </CardBody>
     </Card>
   );

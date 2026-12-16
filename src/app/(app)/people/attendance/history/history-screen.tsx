@@ -202,7 +202,7 @@ export function HistoryScreen({
   const canCorrect = canEditRecords && day !== null && !day.future;
 
   /**
-   * Clock-ins per working day, and how many days nothing is known about.
+   * Clock-ins per working day.
    *
    * `present + late` is "turned up" — somebody late still came in, and putting
    * them outside the figure would make lateness read as absence. People on
@@ -222,10 +222,7 @@ export function HistoryScreen({
       label: String(Number(row.date.slice(8, 10))),
       value: row.tracked && !row.future ? row.present + row.late : null,
     }));
-    return {
-      points,
-      untracked: points.filter((point) => point.value === null).length,
-    };
+    return { points };
   }, [summary.days]);
   const awaiting = summary.days.some(
     (row) => row.holiday !== null && !row.holiday.confirmed,
@@ -344,14 +341,7 @@ export function HistoryScreen({
               floor would be that bug wearing a chart. */}
             {turnout.points.length > 1 && (
               <Card>
-                <CardHeader
-                  title="Who turned up"
-                  description={
-                    turnout.untracked === 0
-                      ? "Every working day this month."
-                      : undefined
-                  }
-                />
+                <CardHeader title="Who turned up" />
                 <CardBody>
                   <ColumnChart
                     height={140}
@@ -487,11 +477,9 @@ function DaySummary({
       <Stat
         label="Not accounted for"
         value={String(day.absent)}
-        hint={
-          day.absent === 0
-            ? "everybody accounted for"
-            : "needs a leave request or a correction"
-        }
+        {...(day.absent === 0
+          ? {}
+          : { hint: "needs a leave request or a correction" })}
       />
     </StatGrid>
   );
@@ -599,8 +587,7 @@ function DayTable({
                   {DEMO_ENABLED && source === "demo"
                     ? " in this browser"
                     : " here"}
-                  , so every day reads this way. Payroll withholds nothing for
-                  absence at a company that does not record attendance.
+                  , so every day reads this way.
                 </span>
               )}
             </span>
@@ -653,14 +640,7 @@ function DayTable({
 
     return (
       <Card>
-        <CardHeader
-          title={`${shortDate(roster.date)}, ${label}`}
-          description={
-            day.kind === "HOLIDAY"
-              ? "Payroll withholds nothing."
-              : "Outside the company's working week."
-          }
-        />
+        <CardHeader title={`${shortDate(roster.date)}, ${label}`} />
         {cameInAnyway.length === 0 ? (
           <EmptyState
             compact
@@ -718,18 +698,7 @@ function DayTable({
 
   return (
     <Card>
-      <CardHeader
-        title={`Roster · ${shortDate(roster.date)}`}
-        /* No reference to today's date here on purpose. `TODAY` is the demo's
-           clock and the browser's is not the one these records were written
-           against, so a sentence that branches on either would be wrong in one
-           of the two modes. The count says everything it needs to. */
-        description={
-          roster.recorded === 0
-            ? "Exceptions first. Anyone on approved leave is shown as on leave, never as a no-show."
-            : `${roster.recorded} ${roster.recorded === 1 ? "clock-in" : "clock-ins"} on file. Exceptions first: anyone on approved leave is shown as on leave, never as a no-show.`
-        }
-      />
+      <CardHeader title={`Roster · ${shortDate(roster.date)}`} />
       <div className="hidden sm:block">
         <TableWrap className="rounded-none border-0">
           <THead>

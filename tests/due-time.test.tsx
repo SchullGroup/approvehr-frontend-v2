@@ -42,10 +42,15 @@ vi.mock("@/lib/store/session", () => ({
 vi.mock("@/lib/store/departments", () => ({
   useDepartments: () => ({ flat: [], loading: false, error: null }),
 }));
+vi.mock("@/lib/store/job-roles", () => ({
+  useJobRoles: () => ({ roles: [] }),
+}));
+vi.mock("@/lib/store/teams", () => ({ useTeams: () => ({ teams: [] }) }));
 vi.mock("@/lib/store/performance", () => ({
   useAppraisals: () => ({ cycles: [] }),
   useCycleReport: () => ({ report: null, loading: false }),
   useAppraiserMap: () => ({ map: null, loading: false }),
+  useAppraisalProgress: () => ({ progress: null }),
   useCycleMutations: () => ({
     updateCycle: (...args: unknown[]) => updateCycle(...args),
     createCycle,

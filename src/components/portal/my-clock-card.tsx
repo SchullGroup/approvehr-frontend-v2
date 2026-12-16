@@ -717,11 +717,10 @@ export function MyClockCard({
  * An earlier day nobody clocked out of, and the way to put it right from here.
  *
  * The request form is the attendance page's own `RequestCorrectionDialog`,
- * opened in place rather than linked to. That page offers the form only to
- * somebody who cannot read the company roster (`MyAttendanceHistoryPanel`),
- * and HR's own correction dialog there edits today's row alone — so a link
- * sent a manager or an administrator to a screen with no way to deal with a
- * day that was already over.
+ * opened in place rather than linked to. That page offers the form to everybody
+ * with a staff record now (`MyAttendanceHistoryPanel`, below the roster for a
+ * manager or HR), but it lists the last 30 days and this notice is for the one
+ * day that is wrong, so it is asked here without a trip there.
  *
  * Somebody who holds `EDIT_RECORDS` is the one who would decide the request, so
  * they are sent to that day on the attendance calendar instead, where HR's own
