@@ -83,7 +83,11 @@ describe("saveCategoryMove", () => {
   });
 
   it("refuses a project that is read only, and sends nothing", async () => {
-    get.mockResolvedValue({ statuses: STAGES, canWrite: false, access: "READ" });
+    get.mockResolvedValue({
+      statuses: STAGES,
+      canWrite: false,
+      access: "READ",
+    });
     await expect(
       saveCategoryMove(task(), "DONE", createStagesFor()),
     ).rejects.toBeInstanceOf(Refused);
