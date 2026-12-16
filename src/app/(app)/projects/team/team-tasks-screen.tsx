@@ -188,6 +188,8 @@ function OpenWork({
   const [moving, setMoving] = useState<{
     task: TeamTask;
     ownerId: string;
+    /** The owner's department: a task only moves inside it. */
+    departmentId: string | null;
   } | null>(null);
   const [personalId, setPersonalId] = useState<string | null>(null);
   const [reduced, setReduced] = useState<{
@@ -369,7 +371,11 @@ function OpenWork({
                   onGive={isConnected ? () => setGiving(person.employee) : null}
                   onOpen={(task) => void open(task, person)}
                   onMove={(task) =>
-                    setMoving({ task, ownerId: person.employee.id })
+                    setMoving({
+                      task,
+                      ownerId: person.employee.id,
+                      departmentId: person.employee.departmentId,
+                    })
                   }
                 />
               ))}
@@ -391,7 +397,12 @@ function OpenWork({
       <MoveDialog
         key={`move-${moving?.task.id ?? "none"}`}
         task={moving?.task ?? null}
-        team={team.filter((p) => p.id !== moving?.ownerId)}
+        team={team.filter(
+          (p) =>
+            p.id !== moving?.ownerId &&
+            moving?.departmentId != null &&
+            p.departmentId === moving.departmentId,
+        )}
         onClose={() => setMoving(null)}
         onMoved={(name) => {
           setMoving(null);
@@ -569,7 +580,7 @@ function TaskLine({
   onMove: () => void;
 }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-1 pl-9 pr-3 sm:grid-cols-[5rem_minmax(0,1fr)_8rem_auto_auto]">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-1 pl-9 pr-3 sm:grid-cols-[5rem_minmax(0,1fr)_12rem_10rem_8rem]">
       <button
         type="button"
         onClick={onOpen}
@@ -597,7 +608,7 @@ function TaskLine({
       <span className="justify-self-end">
         {task.personal && (
           <Button type="button" size="sm" variant="ghost" onClick={onMove}>
-            Move to…
+            Reassign…
           </Button>
         )}
       </span>
@@ -760,7 +771,7 @@ function MoveDialog({
     <Modal
       open={task !== null}
       onClose={onClose}
-      title="Move to…"
+      title="Reassign task"
       description={task ? `${task.key} ${task.title}` : undefined}
       footer={
         <>
@@ -773,7 +784,7 @@ function MoveDialog({
             disabled={!target || busy}
             onClick={() => void submit()}
           >
-            Move task
+            Reassign task
           </Button>
         </>
       }
@@ -781,9 +792,14 @@ function MoveDialog({
       <Select
         value={target}
         onChange={(event) => setTarget(event.target.value)}
-        aria-label="Move to"
+        aria-label="Reassign to"
+        disabled={team.length === 0}
       >
-        <option value="">Choose a person</option>
+        <option value="">
+          {team.length === 0
+            ? "No one else in their department is on your team"
+            : "Choose someone in their department"}
+        </option>
         {team.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
