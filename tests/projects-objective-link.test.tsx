@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -189,6 +195,8 @@ function renderSettings(overrides: Partial<ProjectContextValue> = {}) {
       <SettingsView />
     </ProjectProvider>,
   );
+  /* Advanced starts closed; these tests are about what is inside it. */
+  fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
   return { ctx, actions };
 }
 
@@ -527,6 +535,7 @@ describe("link to an objective, in settings", () => {
         <SettingsView />
       </ProjectProvider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
     const select = screen.getByRole("combobox", { name: FIELD });
     expect(select).toHaveValue("g-company");
     await userEvent.selectOptions(select, "No link");

@@ -215,19 +215,16 @@ export function SignaturesScreen() {
                   ? "Nothing is waiting on your signature"
                   : "Nothing has been sent for signature yet"
               }
-              description={
-                tab === "mine"
-                  ? /* The header already says nobody else can sign for you —
-                       no need to say it twice on an empty screen. */
-                    "It appears here the moment somebody sends you one to sign."
-                  : canManage
-                    ? /* Points at the control rather than describing the
-                         capability. The old copy said a contract "can be
-                         sent", which was true and was not actionable, on a
-                         screen that until now had no way to send one. */
-                      "Use “Send for signature” above to put a contract, offer letter or policy in front of somebody."
-                    : "Documents you send or are asked to sign will be listed here."
-              }
+              {...(tab === "all" && canManage
+                ? {
+                    /* Points at the control rather than describing the
+                       capability. The old copy said a contract "can be
+                       sent", which was true and was not actionable, on a
+                       screen that until now had no way to send one. */
+                    description:
+                      "Use “Send for signature” above to put a contract, offer letter or policy in front of somebody.",
+                  }
+                : {})}
             />
           </Card>
         ) : (

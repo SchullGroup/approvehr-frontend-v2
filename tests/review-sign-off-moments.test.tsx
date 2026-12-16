@@ -80,7 +80,6 @@ describe("making a rating final", () => {
       <FinaliseDialog
         open
         review={detail}
-        scoreNow="Meets Expectations · 3.1"
         onClose={onClose}
         onConfirm={async () => ({ subjectNotified: true })}
       />,

@@ -294,8 +294,6 @@ export function AdjustDrawer({
     deductions: "Other deductions",
   };
 
-  const blocking = warnings.some((w) => w.severity === "BLOCKER");
-
   return (
     <Drawer
       open={open}
@@ -354,7 +352,6 @@ export function AdjustDrawer({
                   : `${warnings.length} notes for ${firstName}`}
               </span>
               <AttentionMark
-                tone={blocking ? "attention" : "info"}
                 text={warnings.map((warning) => warning.message)}
               />
             </p>
@@ -571,13 +568,6 @@ export function AdjustDrawer({
               </p>
             </div>
           </div>
-
-          {editable && (
-            <p className="text-meta leading-relaxed text-muted">
-              Saving a change works the whole payroll out again. Nothing is paid
-              until you approve it.
-            </p>
-          )}
         </div>
       )}
 

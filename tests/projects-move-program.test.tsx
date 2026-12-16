@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectProvider } from "@/components/projects/project-context";
@@ -71,11 +77,14 @@ function open(
     programName: "Operations",
     ...projectOver,
   };
-  return render(
+  const view = render(
     <ProjectProvider value={contextFor(data, ctxOver)}>
       <SettingsView />
     </ProjectProvider>,
   );
+  /* Advanced starts closed; these tests are about what is inside it. */
+  fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
+  return view;
 }
 
 beforeEach(() => {

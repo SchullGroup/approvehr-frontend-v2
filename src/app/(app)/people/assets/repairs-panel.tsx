@@ -61,7 +61,6 @@ export function RepairsPanel({
     <Card>
       <CardHeader
         title="Repairs"
-        description="Still-open jobs first, whatever else is on the list."
         action={
           <SegmentedControl<RepairFilter>
             label="Filter repairs"

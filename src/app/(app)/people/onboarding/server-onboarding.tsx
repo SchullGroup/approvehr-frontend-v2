@@ -58,19 +58,20 @@ export function ServerOnboarding() {
       hasData={rows.length > 0}
     >
       <div className="flex flex-col gap-6">
-        <StatGrid columns={2}>
-          <Stat label="In onboarding" value={String(rows.length)} />
-          <Stat
-            label="Steps complete"
-            value={total === 0 ? "None yet" : `${done} of ${total}`}
-          />
-        </StatGrid>
+        {rows.length > 0 && (
+          <StatGrid columns={2}>
+            <Stat label="In onboarding" value={String(rows.length)} />
+            <Stat
+              label="Steps complete"
+              value={total === 0 ? "None yet" : `${done} of ${total}`}
+            />
+          </StatGrid>
+        )}
         {rows.length === 0 ? (
           <Card>
             <EmptyState
               icon={<UserRoundPlus aria-hidden="true" />}
               title="Nobody is onboarding right now"
-              description="A checklist opens for everybody who starts, and leaves this list when it is finished."
             />
           </Card>
         ) : (
@@ -155,13 +156,18 @@ function ChecklistCard({
           .join(" · ")}
       />
       <CardBody className="flex flex-col gap-4">
-        <ProgressMeter
-          value={progress.done}
-          max={progress.total}
-          label={`${progress.done} of ${progress.total} done`}
-          size="sm"
-          tone={progress.done === progress.total ? "success" : "accent"}
-        />
+        {/* A checklist with no steps has no progress to show: "0 of 0 done"
+            and a full bar say nothing. The card is then just who it is for
+            and the way to close it. */}
+        {progress.total > 0 && (
+          <ProgressMeter
+            value={progress.done}
+            max={progress.total}
+            label={`${progress.done} of ${progress.total} done`}
+            size="sm"
+            tone={progress.done === progress.total ? "success" : "accent"}
+          />
+        )}
         <ul className="flex flex-col gap-2">
           {[...row.tasks]
             .sort((a, b) => a.order - b.order)

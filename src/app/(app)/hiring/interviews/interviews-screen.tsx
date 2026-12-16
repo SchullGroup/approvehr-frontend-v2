@@ -180,13 +180,7 @@ function Diary() {
                     label="Waiting to be screened"
                     value={countOrDash(backlog.error, backlog.numbers.waiting)}
                     icon={<TriangleAlert aria-hidden="true" />}
-                    hint={
-                      backlog.error
-                        ? "could not be loaded"
-                        : backlog.numbers.waiting > 0
-                          ? "nobody has looked yet"
-                          : "queue is clear"
-                    }
+                    {...(backlog.error ? { hint: "could not be loaded" } : {})}
                     className="transition-colors group-hover:border-accent"
                   />
                 </Link>
@@ -197,11 +191,7 @@ function Diary() {
                   <Stat
                     label="Screened in"
                     value={countOrDash(backlog.error, backlog.numbers.advanced)}
-                    hint={
-                      backlog.error
-                        ? "could not be loaded"
-                        : "in a pipeline somewhere"
-                    }
+                    {...(backlog.error ? { hint: "could not be loaded" } : {})}
                     className="transition-colors group-hover:border-accent"
                   />
                 </Link>

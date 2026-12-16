@@ -104,7 +104,6 @@ describe("the page-by-page flow", () => {
         held={{}}
         reviewId="r-1"
         scale={scale}
-        editable
         savedStays={false}
         onChange={vi.fn()}
         onPick={vi.fn()}

@@ -536,7 +536,7 @@ export function PipelineWorkspace({
           title={narrowed ? "Nobody matches" : "No candidates yet"}
           description={
             narrowed
-              ? "Nobody on this role fits the search and filters above."
+              ? undefined
               : "Somebody joins this board when a screener screens them in from the application queue."
           }
           action={

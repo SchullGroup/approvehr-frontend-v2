@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  AttentionMark,
   Badge,
   Button,
   Callout,
@@ -22,7 +23,6 @@ import {
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { BoardSwitchedNote } from "@/components/projects/board-switched-note";
 import { CreateIssueDialog } from "@/components/projects/create-issue-dialog";
 import { ProjectKeyChip } from "@/components/projects/glyphs";
 import { FILTER_INPUT_ID } from "@/components/projects/issue-filter-bar";
@@ -48,7 +48,6 @@ import {
 } from "@/lib/projects/types";
 import {
   BOARD_WITH_CYCLES_TIP,
-  CYCLE,
   NEW_TASK,
   readOnlyProject,
   TASK,
@@ -64,6 +63,8 @@ import {
   useProjectsGate,
 } from "@/lib/store/project-session";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { isPastDue, nowHHMMIn } from "@/lib/projects/due";
+import { isDone } from "@/lib/projects/workflow";
 import { dayIn, todayIn } from "@/lib/time";
 import { DeleteProjectDialog } from "./settings-view";
 import { DEFAULT_VIEW, viewById, viewsFor } from "./views";
@@ -154,6 +155,20 @@ function ScreenSkeleton() {
   );
 }
 
+/** Open tasks past their date, from the tasks already loaded. */
+function countOverdue(
+  statuses: ProjectData["project"]["statuses"],
+  issues: readonly Issue[],
+  today: string,
+  timeZone: string,
+): number {
+  const now = nowHHMMIn(timeZone);
+  return issues.filter(
+    (i) =>
+      i.type !== "EPIC" && !isDone(statuses, i) && isPastDue(i, today, now),
+  ).length;
+}
+
 function ProjectShell({
   data,
   capped,
@@ -222,6 +237,10 @@ function ProjectShell({
     }
   }
   const meId = actor.employeeId;
+  const overdue = useMemo(
+    () => countOverdue(project.statuses, issues, today, timeZone),
+    [project.statuses, issues, today, timeZone],
+  );
 
   /* The program's row in the sidebar lights while this project is open. */
   const programId = project.programId ?? null;
@@ -506,6 +525,7 @@ function ProjectShell({
                 {project.departmentName}
               </Badge>
             )}
+            <AttentionMark text={overdue > 0 ? `${overdue} overdue` : null} />
           </>
         }
         {...(project.description ? { description: project.description } : {})}
@@ -567,12 +587,10 @@ function ProjectShell({
         {archived && (
           <div
             role="note"
-            className="flex flex-col gap-3 rounded-lg border border-line bg-sunken px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2"
           >
-            <p className="text-body-sm text-body">
-              This project is archived. It keeps its {TASK.many}, people and{" "}
-              {CYCLE.many}, and is listed under the Archive. It takes no new{" "}
-              {TASK.many} until it is restored.
+            <p className="text-body-sm text-muted">
+              Archived. It takes no new {TASK.many} until it is restored.
             </p>
             {canManage && (
               <Button
@@ -593,7 +611,6 @@ function ProjectShell({
             {readOnlyProject(programName)}
           </p>
         )}
-        <BoardSwitchedNote project={project} />
         {capped && (
           <Callout
             tone="warning"

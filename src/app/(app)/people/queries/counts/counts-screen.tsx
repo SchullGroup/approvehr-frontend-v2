@@ -4,6 +4,7 @@ import { GoHomeWhenOff } from "@/components/portal/go-home-when-off";
 import { BackHome } from "@/components/portal/require-permission";
 import { useState } from "react";
 import { BarChart3, ShieldAlert } from "lucide-react";
+import { InfoTooltip } from "@/components/ui/field";
 import {
   Callout,
   Card,
@@ -22,6 +23,7 @@ import {
   TextLink,
 } from "@/components/ui";
 import { isModuleOff } from "@/lib/api/queries";
+import { STATUS_WORD } from "../words";
 import {
   COUNT_STATUS_WORD,
   type ApiQueryCounts,
@@ -109,10 +111,12 @@ export function CountsScreen() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <p className="max-w-2xl text-body-sm text-body">
-          How many queries were served in a year, by where they stand now and by
-          the month they were served. Drafts are not counted. There is no
-          breakdown by person, manager or department.
+        <p className="flex items-center gap-2 text-body-sm text-body">
+          Queries served in a year.
+          <InfoTooltip
+            label="About these counts"
+            text="How many queries were served in a year, by where they stand now and by the month they were served. Drafts are not counted. There is no breakdown by person, manager or department."
+          />
         </p>
         {shownYear !== undefined && (
           <div className="w-40">
@@ -159,7 +163,7 @@ function CountsBody({ data }: { data: ApiQueryCounts }) {
     <div className="flex flex-col gap-4">
       {/* The server's sentence, as it came. A fallback only for a server that sent none, and it
           states the floor the server gave and nothing else. */}
-      <p className="text-body-sm text-muted">
+      <p className="text-meta text-muted">
         {data.note ??
           (data.floor !== null
             ? `A figure under ${data.floor} is never shown. There are no totals, and no breakdown by person, manager or department.`
@@ -172,7 +176,10 @@ function CountsBody({ data }: { data: ApiQueryCounts }) {
           description={`Queries served in ${data.year}`}
           cells={data.byStatus.map((cell) => ({
             ...cell,
-            label: COUNT_STATUS_WORD[cell.key],
+            label:
+              cell.key === "ISSUED"
+                ? STATUS_WORD.ISSUED
+                : COUNT_STATUS_WORD[cell.key],
           }))}
         />
         <CountTable

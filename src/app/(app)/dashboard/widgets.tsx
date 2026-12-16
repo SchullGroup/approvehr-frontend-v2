@@ -142,15 +142,16 @@ const MyQueue: WidgetComponent = ({ dashboard }) => {
          — the hint beside it says the same thing in words. A tinted chip on a
          permanent zero would teach people to stop reading the tint. */
       tone={me.waitingOnMe > 0 ? "accent" : "neutral"}
-      /* Drawn as zero deliberately: "nothing needs you" is a useful answer and
-         a true one, unlike a zero standing in for an absence. */
-      hint={
-        me.waitingOnMe === 0
-          ? "Nothing needs you"
-          : me.waitingOnMe === 1
-            ? "1 thing to decide"
-            : `${String(me.waitingOnMe)} things to decide`
-      }
+      /* Drawn as zero deliberately: a nil queue is a true answer, unlike a
+         zero standing in for an absence. It carries no sentence of its own. */
+      {...(me.waitingOnMe > 0
+        ? {
+            hint:
+              me.waitingOnMe === 1
+                ? "1 thing to decide"
+                : `${String(me.waitingOnMe)} things to decide`,
+          }
+        : {})}
     />
   );
 };
@@ -179,13 +180,13 @@ const StatApprovals: WidgetComponent = ({ dashboard }) =>
       label="Waiting for a decision"
       value={dashboard.approvals.waiting.toLocaleString()}
       tone={dashboard.approvals.overdue > 0 ? "warning" : "neutral"}
-      hint={
-        dashboard.approvals.overdue > 0
-          ? `${String(dashboard.approvals.overdue)} past their deadline`
-          : dashboard.approvals.oldestWaitingDays !== null
-            ? `Oldest has waited ${String(dashboard.approvals.oldestWaitingDays)} days`
-            : "Nothing waiting"
-      }
+      {...(dashboard.approvals.overdue > 0
+        ? { hint: `${String(dashboard.approvals.overdue)} past their deadline` }
+        : dashboard.approvals.oldestWaitingDays !== null
+          ? {
+              hint: `Oldest has waited ${String(dashboard.approvals.oldestWaitingDays)} days`,
+            }
+          : {})}
       icon={<BadgeCheck aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
@@ -199,14 +200,9 @@ const StatRecords: WidgetComponent = ({ dashboard }) => {
       label="Records to finish"
       value={headcount.incomplete.toLocaleString()}
       tone={headcount.incomplete > 0 ? "warning" : "neutral"}
-      hint={
-        headcount.incomplete > 0
-          ? "Missing a bank account or pension PIN"
-          : /* True of an empty set, and reassurance where none is warranted. */
-            headcount.active === 0
-            ? "Nobody added yet"
-            : "Everyone can be paid"
-      }
+      {...(headcount.incomplete > 0
+        ? { hint: "Missing a bank account or pension PIN" }
+        : {})}
       icon={<AlertTriangle aria-hidden="true" className="size-3.5" />}
     />
   );
@@ -218,7 +214,7 @@ const StatAttendance: WidgetComponent = ({ dashboard }) =>
       href="/people/attendance"
       label="Not accounted for today"
       value={dashboard.today.unaccountedFor.toLocaleString()}
-      hint={`${String(dashboard.today.clockedIn)} clocked in · ${String(dashboard.today.onLeave)} on leave`}
+      hint={`${String(dashboard.today.clockedIn + dashboard.today.late)} clocked in · ${String(dashboard.today.onLeave)} on leave`}
       icon={<CalendarClock aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
@@ -248,12 +244,12 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
           label: "in today",
         }}
         points={[
-          { label: "Clocked in", value: today.clockedIn },
+          { label: "On time", value: today.clockedIn },
           { label: "Late", value: today.late },
           { label: "On leave", value: today.onLeave },
           { label: "Not accounted for", value: today.unaccountedFor },
         ]}
-        caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} clocked in, ${String(today.late)} late, ${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
+        caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} on time, ${String(today.late)} late, ${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
       />
     </Panel>
   );

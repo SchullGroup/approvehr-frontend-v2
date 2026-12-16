@@ -241,8 +241,8 @@ describe("team tasks", () => {
       await screen.findByText("Nobody reports to you yet"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("When someone does, their tasks show here."),
-    ).toBeInTheDocument();
+      screen.queryByText("When someone does, their tasks show here."),
+    ).not.toBeInTheDocument();
   });
 
   it("gives a task and says who got it", async () => {

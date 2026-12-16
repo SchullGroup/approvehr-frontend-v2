@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { BadgeTone } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -15,6 +15,9 @@ import {
   type ApiClaims,
   type ApiReviewFlag,
   type ApiReviewFlags,
+  type ApiFlagBreakdown,
+  type ApiBreakdownTask,
+  type ApiBreakdownWork,
   type FairnessPeriods,
   type ApiCompetency,
   type ApiCycle,
@@ -31,6 +34,9 @@ import {
   type ApiQuestion,
   type ApiAppraiserEntry,
   type ApiAppraiserMap,
+  type ApiAppraiserRules,
+  type ApiStandingMap,
+  type AppraiserRuleKind,
   type ApiAppraiserMapRow,
   type ApiReview,
   type ApiReviewDetail,
@@ -79,6 +85,7 @@ import {
 } from "@/lib/api/performance";
 import { EMPLOYEES, employeeById } from "@/lib/mock/people";
 import { kindOf } from "@/lib/api/failure";
+import { downloadBlob } from "@/lib/api/download";
 import { fromWire, type Structure } from "@/lib/performance/structure";
 /* `lib/permissions` does not import this module, so this closes no cycle —
    unlike `lib/store/permissions`, which is why that one is reached through the
@@ -86,6 +93,11 @@ import { fromWire, type Structure } from "@/lib/performance/structure";
 import { useIsManager } from "@/lib/permissions";
 import { createPersistedState } from "./persisted";
 import { useSession } from "./session";
+import {
+  demoEvidenceFile,
+  hasDemoEvidence,
+  keepDemoEvidence,
+} from "@/lib/performance/demo-evidence";
 import { notSwitchedOn } from "@/lib/performance/notify-objectives";
 import { useFetched } from "@/lib/use-fetched";
 import { useHeld } from "@/lib/use-held";
@@ -2409,6 +2421,47 @@ export function useSubjectSelfReview(review: ApiReviewDetail | null): {
 }
 
 /**
+ * Opening the evidence somebody attached to an answer.
+ *
+ * Against the API this is the download route, which the API gates by whoever may read the review. In the
+ * demo there is no route: a file attached in this tab opens from memory (`demo-evidence.ts`), and one
+ * attached before a reload has its name and size on the answer and no Open, because its bytes were never
+ * stored. `canOpen` says which, so a screen draws a button only where it can work.
+ */
+export function useEvidenceFile(): {
+  canOpen: (reviewId: string, questionId: string) => boolean;
+  open: (
+    reviewId: string,
+    questionId: string,
+    filename: string,
+  ) => Promise<void>;
+} {
+  const { isConnected } = useSession();
+  return {
+    canOpen: useCallback(
+      (reviewId: string, questionId: string) =>
+        reviewId !== "" &&
+        (isConnected || hasDemoEvidence(reviewId, questionId)),
+      [isConnected],
+    ),
+    open: useCallback(
+      async (reviewId: string, questionId: string, filename: string) => {
+        if (isConnected) {
+          await performanceApi.saveEvidence(reviewId, questionId, filename);
+          return;
+        }
+        const file = demoEvidenceFile(reviewId, questionId);
+        if (!file) {
+          offline("That file was only kept while this tab was open.");
+        }
+        downloadBlob(filename, file.blob);
+      },
+      [isConnected],
+    ),
+  };
+}
+
+/**
  * Answering and sending a review.
  *
  * Both work in demo mode: this is a person writing about their own work, and
@@ -2427,6 +2480,10 @@ export function useReviewMutations() {
           const existing = state.answers[id] ?? {};
           const next: DemoAnswers = { ...existing };
           for (const answer of answers) {
+            /* The bytes stay in this tab's memory, never in the stored state: see `demo-evidence.ts`. */
+            if (answer.file) {
+              keepDemoEvidence(id, answer.questionId, answer.file);
+            }
             next[answer.questionId] = {
               ratingValue: answer.ratingValue ?? null,
               textValue: answer.textValue ?? null,
@@ -3662,6 +3719,113 @@ export function useAppraiserMutations() {
 }
 
 /* ==========================================================================
+ * Who appraises whom with no period, and the rules behind it
+ * ======================================================================== */
+
+export type StandingMapState = {
+  map: ApiStandingMap | null;
+  loading: boolean;
+  error: ApiError | null;
+  /**
+   * False when the server has no such read (an older one answers 404), so the screen can fall back to
+   * working the reporting line out itself. Not the same as "nobody": see `lib/performance/appraiser-default.ts`.
+   */
+  available: boolean;
+  reload: () => void;
+};
+
+/**
+ * Everybody employed with the appraisers a period starting now would give them, and where each comes from:
+ * their own setting, a team, job role or department rule, the reporting line, or the department head.
+ *
+ * Connected only, and absent offline, for the reason `useAppraiserMap` is: who appraises whom decides who
+ * owes a form, and one worked out in this browser would describe a company nothing else is running.
+ */
+export function useStandingAppraiserMap(enabled = true): StandingMapState {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    (signal: AbortSignal) => performanceApi.standingAppraiserMap({}, signal),
+    [],
+  );
+  const fetched = useFetched<ApiStandingMap>(
+    "appraiser-standing",
+    isConnected && enabled,
+    load,
+  );
+  const missing =
+    fetched.error instanceof ApiError && fetched.error.status === 404;
+  return {
+    map: fetched.data,
+    loading: fetched.loading,
+    error: missing ? null : fetched.error,
+    available: !missing,
+    reload: fetched.reload,
+  };
+}
+
+export type AppraiserRulesState = {
+  rules: ApiAppraiserRules["rules"] | null;
+  loading: boolean;
+  error: ApiError | null;
+  /** False when the server has no rules yet (an older one answers 404): nothing about rules is drawn. */
+  available: boolean;
+  reload: () => void;
+};
+
+/** The rules: who appraises everybody in a team, a job role or a department, in every period. */
+export function useAppraiserRules(enabled = true): AppraiserRulesState {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    (signal: AbortSignal) => performanceApi.appraiserRules(signal),
+    [],
+  );
+  const fetched = useFetched<ApiAppraiserRules>(
+    "appraiser-rules",
+    isConnected && enabled,
+    load,
+  );
+  const missing =
+    fetched.error instanceof ApiError && fetched.error.status === 404;
+  return {
+    rules: fetched.data?.rules ?? null,
+    loading: fetched.loading,
+    error: missing ? null : fetched.error,
+    available: !missing,
+    reload: fetched.reload,
+  };
+}
+
+/**
+ * Writing the standing settings: one person's own, or a group's rule. Each sends the **whole set**, for the
+ * reason `useAppraiserMutations` does, and each refuses offline.
+ */
+export function useStandingAppraiserMutations() {
+  const { isConnected } = useSession();
+  return {
+    editable: isConnected,
+    refusal: APPRAISER_OFFLINE,
+    setStanding: useCallback(
+      async (employeeId: string, appraisers: ApiAppraiserEntry[]) => {
+        if (!isConnected) offline(APPRAISER_OFFLINE);
+        return performanceApi.setStandingAppraisers(employeeId, appraisers);
+      },
+      [isConnected],
+    ),
+    setRule: useCallback(
+      async (
+        kind: AppraiserRuleKind,
+        scopeId: string,
+        appraisers: ApiAppraiserEntry[],
+      ) => {
+        if (!isConnected) offline(APPRAISER_OFFLINE);
+        return performanceApi.setAppraiserRule(kind, scopeId, appraisers);
+      },
+      [isConnected],
+    ),
+  };
+}
+
+/* ==========================================================================
  * Running one cycle: who is outstanding, and what is wrong with it
  * ======================================================================== */
 
@@ -4793,6 +4957,117 @@ export function useReviewFlag(
     flag: fetched.data?.flag ?? null,
     claims: fetched.data?.claims ?? null,
     loading: fetched.loading,
+  };
+}
+
+/**
+ * One person's mark taken apart. Lazy: nothing is requested until `open`.
+ * A 404 means this reader has nothing to see, so it is `null`, not a failure.
+ */
+export function useFlagBreakdown(
+  cycleId: string | null,
+  employeeId: string | null,
+  open: boolean,
+) {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    async (signal: AbortSignal): Promise<ApiFlagBreakdown | null> => {
+      try {
+        return await performanceApi.flagBreakdown(
+          cycleId ?? "",
+          employeeId ?? "",
+          signal,
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    [cycleId, employeeId],
+  );
+  const fetched = useFetched<ApiFlagBreakdown | null>(
+    `flag-breakdown|${cycleId ?? ""}|${employeeId ?? ""}`,
+    open && isConnected && cycleId !== null && employeeId !== null,
+    load,
+  );
+  return {
+    breakdown: fetched.data,
+    loading: fetched.loading,
+    error: fetched.error,
+    reload: fetched.reload,
+  };
+}
+
+/**
+ * The finished tasks behind one slice of the breakdown (an objective or a
+ * week), a page at a time. `filter` null means no slice is open: no request.
+ */
+export function useFlagBreakdownWork(
+  cycleId: string,
+  employeeId: string,
+  filter: { objectiveId?: string; weekStart?: string } | null,
+) {
+  const { isConnected } = useSession();
+  const scope = filter
+    ? `${filter.objectiveId ?? ""}|${filter.weekStart ?? ""}`
+    : "";
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      performanceApi.flagBreakdownWork(
+        cycleId,
+        employeeId,
+        { ...(filter ?? {}), limit: 20 },
+        signal,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `scope` is the filter's value
+    [cycleId, employeeId, scope],
+  );
+  const first = useFetched<ApiBreakdownWork>(
+    `flag-breakdown-work|${cycleId}|${employeeId}|${scope}`,
+    filter !== null && isConnected,
+    load,
+  );
+  const [more, setMore] = useState<{
+    scope: string;
+    items: ApiBreakdownTask[];
+    next: string | null;
+  } | null>(null);
+  const [paging, setPaging] = useState(false);
+  const [pageError, setPageError] = useState<Error | null>(null);
+  const extra = more && more.scope === scope ? more : null;
+  const next = extra ? extra.next : (first.data?.next ?? null);
+
+  const showMore = async () => {
+    if (!next || paging) return;
+    setPaging(true);
+    setPageError(null);
+    try {
+      const page = await performanceApi.flagBreakdownWork(cycleId, employeeId, {
+        ...(filter ?? {}),
+        limit: 20,
+        cursor: next,
+      });
+      setMore({
+        scope,
+        items: [...(extra?.items ?? []), ...page.items],
+        next: page.next,
+      });
+    } catch (error) {
+      setPageError(error instanceof Error ? error : new Error("Failed"));
+    } finally {
+      setPaging(false);
+    }
+  };
+
+  return {
+    items: [...(first.data?.items ?? []), ...(extra?.items ?? [])],
+    hasMore: next !== null,
+    loading: first.loading,
+    error: first.error,
+    pageError,
+    paging,
+    showMore,
+    reload: first.reload,
   };
 }
 

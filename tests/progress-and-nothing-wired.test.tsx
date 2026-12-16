@@ -13,9 +13,10 @@ import type { ApiProgressPerson } from "@/lib/api/performance";
  * this is that the two surfaces use it.
  *
  * F33: a manager's "What Chidi did this period" drawer was a title and nothing
- * under it when the work could not be shown. The drawer now carries a line of its
- * own for that, shown only when it is the sole child, which holds only while this
- * panel draws nothing where it has nothing.
+ * under it when the work could not be shown. The drawer now says "Not recorded"
+ * on its own, in a line that shows only when everything else in it is absent
+ * (`only:block`), so this panel has to draw nothing, not a refusal, in every case
+ * where there is no list to show, and something while it is still reading.
  */
 
 const hook = vi.hoisted(() => ({
@@ -38,9 +39,6 @@ vi.mock("@/lib/store/work-flags", () => ({
     flag: vi.fn(),
     unflag: vi.fn(),
   }),
-}));
-vi.mock("@/app/(app)/hiring/requisitions/[id]/use-phone", () => ({
-  usePhone: () => false,
 }));
 
 const { personOf } = await import("@/components/performance/team-appraisals");
@@ -137,11 +135,7 @@ const answered = (data: unknown, error: unknown = null) => ({
   reload: vi.fn(),
 });
 
-describe("F33: the work drawer is never a title and nothing under it", () => {
-  /* The drawer puts one line of its own ("Not recorded") beside the two panels
-     and shows it only when it is the sole child. That works only if this panel
-     draws nothing at all where it has nothing, so none of these may leave a
-     wrapper behind. */
+describe("F33: the work panel draws nothing where there is nothing to show", () => {
   beforeEach(() => {
     hook.projects = { enabled: true, loading: false };
     hook.read = answered(null);
@@ -168,14 +162,20 @@ describe("F33: the work drawer is never a title and nothing under it", () => {
     expect(second.container).toBeEmptyDOMElement();
   });
 
-  it("draws nothing where the caller turned the panel off", () => {
-    const { container } = show({ enabled: false });
+  it("draws nothing while the company's switches are still arriving", () => {
+    hook.projects = { enabled: false, loading: true };
+    const { container } = show();
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("draws a placeholder, not nothing, while the list is still being read", () => {
+  it("draws a loading line, not nothing, while the list is still being read", () => {
     hook.read = { data: null, loading: true, error: null, reload: vi.fn() };
-    const { container } = show();
-    expect(container).not.toBeEmptyDOMElement();
+    show();
+    expect(screen.getByLabelText("Loading work")).toBeInTheDocument();
+  });
+
+  it("draws nothing where the caller turned the panel off", () => {
+    const { container } = show({ enabled: false });
+    expect(container).toBeEmptyDOMElement();
   });
 });

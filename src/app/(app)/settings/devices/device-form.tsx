@@ -182,11 +182,12 @@ export function DeviceForm({
           <div className="rounded-lg border border-line bg-canvas p-4">
             <Switch
               label="Accepting deliveries"
-              description={
-                draft.active
-                  ? "Taps from this terminal are recorded."
-                  : "Deliveries are refused while this is off. Use it for a unit away being repaired, nothing it already sent is affected, and anything its agent buffers arrives when you turn it back on."
-              }
+              {...(draft.active
+                ? {}
+                : {
+                    description:
+                      "Deliveries are refused while this is off. Use it for a unit away being repaired, nothing it already sent is affected, and anything its agent buffers arrives when you turn it back on.",
+                  })}
               checked={draft.active}
               onChange={(e) => {
                 const next = e.target.checked;

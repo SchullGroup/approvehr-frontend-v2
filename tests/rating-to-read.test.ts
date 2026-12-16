@@ -10,9 +10,9 @@ import { ratingToRead, ratingWordsFrom } from "@/lib/api/performance";
  * receipt they keep each said "Exceeds Expectations", the one appraiser's mark. Two
  * screens said different things about the same period for the same person.
  *
- * `ratingToRead` is the one place that decides which line is printed. The
- * question asked before a rating is made final says whose mark is whose; that is
- * `tests/finalise-dialog-score-of-record.test.tsx`.
+ * `ratingToRead` is the one place that decides which line is printed. (The account
+ * after making a rating final is only its title now, so there is no copy left to
+ * say whose mark is whose; the dialogs are in `rating-one-answer-surfaces`.)
  */
 
 const words = ratingWordsFrom(null);

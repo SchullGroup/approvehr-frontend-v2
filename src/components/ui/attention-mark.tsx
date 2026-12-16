@@ -4,7 +4,7 @@ import { InfoTooltip } from "./field";
 import { cn } from "@/lib/cn";
 
 /**
- * A small ochre icon that says "look here", with the reason one hover away.
+ * A small grey info icon with the reason one hover away.
  *
  * ## Why this exists rather than a banner
  *
@@ -51,7 +51,6 @@ import { cn } from "@/lib/cn";
 export function AttentionMark({
   text,
   label,
-  tone = "attention",
   className,
 }: {
   /**
@@ -61,13 +60,6 @@ export function AttentionMark({
   text?: string | readonly (string | null | false | undefined)[] | null | false;
   /** Overrides the accessible name; it is the message when left out. */
   label?: string;
-  /**
-   * `attention` (ochre) is for something the reader should look at: overdue,
-   * missing, blocked, about to go wrong. `info` (grey) is for what a state
-   * means once somebody has seen it: a record that is closed, a figure that
-   * was carried over. Same control, same panel, a quieter glyph.
-   */
-  tone?: "attention" | "info";
   className?: string;
 }) {
   const lines = (Array.isArray(text) ? text : [text]).filter(
@@ -77,11 +69,7 @@ export function AttentionMark({
 
   return (
     <span className={cn("inline-flex shrink-0 align-middle", className)}>
-      <InfoTooltip
-        tone={tone}
-        text={lines.join("\n")}
-        label={label ?? lines.join(" ")}
-      />
+      <InfoTooltip text={lines.join("\n")} label={label ?? lines.join(" ")} />
     </span>
   );
 }

@@ -531,6 +531,7 @@ function AddMeasureForm({
     if (problems.label) found["label"] = problems.label;
     if (problems.start) found["start"] = problems.start;
     if (problems.target) found["target"] = problems.target;
+
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 

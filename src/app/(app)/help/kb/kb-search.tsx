@@ -87,11 +87,11 @@ export function KbSearch({
 
         {search.answered && search.hits.length > 0 && (
           <>
-            <p className="text-meta text-muted">
-              {search.total === 1 ? "1 article" : `${search.total} articles`}
-              {search.total > search.hits.length &&
-                `, showing the top ${search.hits.length}`}
-            </p>
+            {search.total > search.hits.length && (
+              <p className="text-meta text-muted">
+                {`${search.total} articles, showing the top ${search.hits.length}`}
+              </p>
+            )}
             <ul className="flex flex-col gap-1.5">
               {search.hits.map((hit) => (
                 <li key={hit.id}>

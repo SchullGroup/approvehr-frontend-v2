@@ -104,8 +104,8 @@ export function AnnouncementsScreen() {
     order: "desc",
     ...(search.trim() ? { q: search.trim() } : {}),
   });
-  /* The three figures count what the read returned: nothing, both before it
-     answers and after it fails. A dash, not a 0 and not "Nothing has expired". */
+  /* The three figures count what the read returned, so they are not drawn
+     before it answers or after it fails. */
   const boardReady = !board.loading && !board.error;
   const mutations = useAnnouncementMutations();
   const departments = useDepartments();
@@ -256,36 +256,23 @@ export function AnnouncementsScreen() {
           </Callout>
         )}
 
-        <StatGrid columns={3}>
-          <Stat
-            label="On the board"
-            value={boardReady ? String(live.length) : "—"}
-            hint="staff see these"
-          />
-          <Stat
-            label="Drafts"
-            value={boardReady ? String(drafts.length) : "—"}
-            hint="nobody sees these"
-          />
-          {/* The state that has no other symptom. See the header. */}
-          <Stat
-            label="Come down already"
-            value={boardReady ? String(expired.length) : "—"}
-            hint={
-              !boardReady
-                ? undefined
-                : expired.length > 0
-                  ? "Published, but past their date"
-                  : "Nothing has expired"
-            }
-          />
-        </StatGrid>
+        {boardReady && (
+          <StatGrid columns={3}>
+            <Stat label="On the board" value={String(live.length)} />
+            <Stat label="Drafts" value={String(drafts.length)} />
+            {/* The state that has no other symptom. See the header. */}
+            <Stat
+              label="Come down already"
+              value={String(expired.length)}
+              {...(expired.length > 0
+                ? { hint: "Published, but past their date" }
+                : {})}
+            />
+          </StatGrid>
+        )}
 
         <Card>
-          <CardHeader
-            title="Every notice"
-            description="Newest first. Pinning changes the order staff see, not this one: this is a work list."
-          />
+          <CardHeader title="Every notice" />
 
           <CardBody>
             <FilterBar
@@ -337,11 +324,12 @@ export function AnnouncementsScreen() {
                       ? "No drafts"
                       : "Nothing on the noticeboard yet"
                 }
-                description={
-                  search.trim()
-                    ? "This searches the title and the wording."
-                    : "The first one is usually the thing people keep asking about: when payday lands, or what happens over Christmas."
-                }
+                {...(search.trim()
+                  ? {}
+                  : {
+                      description:
+                        "The first one is usually the thing people keep asking about: when payday lands, or what happens over Christmas.",
+                    })}
                 action={
                   canManage && board.editable && !search.trim() ? (
                     <Button variant="accent" onClick={() => setWriting(true)}>

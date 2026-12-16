@@ -5,16 +5,15 @@ import type { ApiEmployeeScore, ApiReviewDetail } from "@/lib/api/performance";
 import { ReviewScreen } from "@/app/(app)/performance/reviews/[id]/review-screen";
 
 /**
- * The record page hands the right rating to the two dialogs it opens (F42).
+ * The record page hands the right rating to the dialog it opens (F42).
  *
  * A manager's overall rating is one appraiser's mark; the rating a person is told is
  * the period's score of record. The confirmation HR reads before making it final
  * quoted the appraiser's mark ("Exceeds Expectations") while the record it sat on
  * said "Meets Expectations · 3.1". The dialog's own words are pinned in
- * rating-one-answer-surfaces and finalise-dialog-score-of-record; what is pinned
- * here is that the page passes it the score. The person's receipt for acknowledging
- * is gone (the screen says "Acknowledged" and quotes nothing), so there is no longer
- * a second place that could name the wrong mark.
+ * rating-one-answer-surfaces; what is pinned here is that the page passes it the
+ * score. (The receipt a person kept for acknowledging is gone: acknowledging closes
+ * the dialog and says "Acknowledged".)
  *
  * (Set-up taken from review-outcome-one-answer.test.tsx.)
  */
@@ -132,7 +131,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("whoever makes the rating final", () => {
-  it("is told the rating the person will read is the period's score, as it stands now", async () => {
+  it("is told the rating the person will be told is the period's score, as it stands now", async () => {
     const user = userEvent.setup();
     render(<ReviewScreen reviewId="r-1" />);
 
@@ -141,14 +140,11 @@ describe("whoever makes the rating final", () => {
 
     expect(
       dialog.getByText(
-        /Chidi will be told their rating, "Meets Expectations · 3\.1", as it stands now\./,
+        /Chidi will be told their rating, "Meets Expectations · 3\.1"\./,
       ),
     ).toBeInTheDocument();
-    expect(
-      dialog.getByText(
-        /Adaeze Okonkwo's own overall rating, "Exceeds Expectations", stays with the review\./,
-      ),
-    ).toBeInTheDocument();
+    /* Not the appraiser's own mark, which is one person's. */
+    expect(dialog.queryByText(/Exceeds Expectations/)).toBeNull();
   });
 
   it("is told no figure where the score cannot be read here", async () => {
@@ -160,9 +156,9 @@ describe("whoever makes the rating final", () => {
     const dialog = within(screen.getByRole("dialog"));
 
     expect(
-      dialog.getByText(/Chidi will read the score for the period\./),
+      dialog.getByText(/Chidi will be told their rating\./),
     ).toBeInTheDocument();
-    expect(dialog.queryByText(/as it stands now/)).toBeNull();
     expect(dialog.queryByText(/3\.1/)).toBeNull();
+    expect(dialog.queryByText(/Exceeds Expectations/)).toBeNull();
   });
 });

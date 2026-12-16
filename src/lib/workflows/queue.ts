@@ -187,6 +187,11 @@ export type QueueItem = {
   /** True once that deadline has gone past. */
   pastDeadline?: boolean;
   ref?: QueueRef;
+  /**
+   * The leave request behind an API row, when that is what it is about. Undo
+   * goes to the request, not to the row: see `reopen` in the approvals store.
+   */
+  leaveRequestId?: string;
   /** On a leave row the server described (U22): what the decider needs. */
   leave?: QueueLeave;
 };
@@ -229,6 +234,7 @@ export function leaveFacts(leave: QueueLeave): {
 const MODULE_OF: Record<ApprovalKind, ApprovalModule> = {
   payroll_run: "payroll",
   loan: "payroll",
+  loan_application: "payroll",
   expense: "payroll",
   record_change: "payroll",
   leave: "leave",
@@ -237,6 +243,9 @@ const MODULE_OF: Record<ApprovalKind, ApprovalModule> = {
   requisition: "hiring",
   confirmation: "people",
   employment_change: "people",
+  /* Filed under Leave, as the API's `moduleWhere` does: days away and days
+     worked are the same place's business. */
+  attendance_correction: "leave",
 };
 
 export const moduleOf = (
@@ -261,7 +270,11 @@ const HREF: Record<ApprovalKind, string> = {
   confirmation: "/people/probation",
   employment_change: "/people/changes",
   loan: "/payroll/loans",
+  loan_application: "/borrow",
   holiday: "/settings/leave",
+  /* The company's day-by-day calendar, where HR's own correction form is. The
+     row has no date of its own to open on, only its summary. */
+  attendance_correction: "/people/attendance/history",
 };
 
 /** A seed or derived row, in the shape the screen renders. */
@@ -339,6 +352,9 @@ export function queueItemFromApproval(
     ...(label ? { deadline: label } : {}),
     ...(isPastDeadline(row.deadlineAt) ? { pastDeadline: true } : {}),
     ref: { store: "approval", id: row.id },
+    ...(row.subjectType === "leave_requests"
+      ? { leaveRequestId: row.subjectId }
+      : {}),
     ...(row.leave
       ? {
           leave: {

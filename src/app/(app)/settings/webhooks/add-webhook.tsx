@@ -176,7 +176,6 @@ export function AddWebhookModal({
       open={open}
       onClose={close}
       title="Add an endpoint"
-      description="We POST signed JSON to a URL you control."
       size="lg"
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">

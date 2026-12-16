@@ -119,7 +119,7 @@ describe("the register", () => {
     },
   );
 
-  it("still shows the server's own sentence beside the link", () => {
+  it("sits under the status, and leaves the server's sentence to the reply it opens", () => {
     rows = [
       summary({
         status: "REPLIED",
@@ -128,9 +128,14 @@ describe("the register", () => {
       }),
     ];
     mountRegister();
+    const cell = screen
+      .getByRole("link", { name: "Read the reply" })
+      .closest("td");
+    expect(cell).toHaveTextContent(/^Replied/);
+    /* The register keeps that sentence for the Waiting tab, where it is the point. */
     expect(
-      screen.getByText("Replied on 14 Dec 2026, 1:21 pm."),
-    ).toBeInTheDocument();
+      screen.queryByText("Replied on 14 Dec 2026, 1:21 pm."),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -183,6 +188,7 @@ describe("the reply on the query's page", () => {
           isSubject={false}
           publish={vi.fn()}
           refresh={vi.fn()}
+          ownsStep={false}
         />
       </ToastProvider>,
     );

@@ -252,7 +252,7 @@ function Pool() {
                 }
                 description={
                   narrowed
-                    ? "Nobody in the talent pool fits the search and filters above."
+                    ? undefined
                     : "Keep somebody from a role's board or table, using Keep in the talent pool."
                 }
               />

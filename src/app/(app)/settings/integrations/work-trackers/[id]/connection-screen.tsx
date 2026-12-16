@@ -845,11 +845,7 @@ function HistoryPanel({ runs }: { runs: ListRead<ApiSyncRun> }) {
   const timeZone = useOrgTimezone();
   return (
     <Card>
-      <CardHeader
-        title="Sync history"
-        level={3}
-        description="The last 30 runs, newest first."
-      />
+      <CardHeader title="Sync history" level={3} />
       <CardBody>
         {runs.error ? (
           <LoadFailure

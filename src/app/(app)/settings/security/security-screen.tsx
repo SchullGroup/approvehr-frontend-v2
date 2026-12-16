@@ -225,7 +225,6 @@ export function SecurityScreen() {
         <Card>
           <CardHeader
             title="Your account"
-            description="A six-digit code from your email, on top of your password."
             action={
               status?.enabled ? (
                 <Badge

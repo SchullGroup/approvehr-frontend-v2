@@ -221,10 +221,7 @@ export function OvertimePolicyFields() {
           </Card>
 
           <Card>
-            <CardHeader
-              title="What counts"
-              description="Overtime is read from clock-outs. These two decide which ones."
-            />
+            <CardHeader title="What counts" />
             <CardBody className="grid gap-5 sm:grid-cols-2">
               <Field label="Grace" help={graceHelp(value.graceMinutes)}>
                 <Select
@@ -270,7 +267,7 @@ export function OvertimePolicyFields() {
           <Card>
             <CardHeader
               title="What it pays"
-              description="Multipliers on the normal hourly rate. None of these are statutory in Nigeria: they are what your contracts say."
+              description="None of these are statutory in Nigeria: they are what your contracts say."
             />
             <CardBody className="grid gap-5 sm:grid-cols-2">
               <Field

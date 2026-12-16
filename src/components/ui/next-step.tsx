@@ -59,6 +59,7 @@ export function NextStep({
   detail,
   action,
   later,
+  also,
   className,
 }: {
   title: string;
@@ -66,6 +67,8 @@ export function NextStep({
   action?: StepAction;
   /** "Do this later", where it is safe. Never the primary. */
   later?: StepAction;
+  /** Another quiet option beside it, such as taking something back. Never the primary. */
+  also?: StepAction;
   className?: string;
 }) {
   return (
@@ -80,9 +83,10 @@ export function NextStep({
         <p className="text-body-sm font-medium text-ink">{title}</p>
         {detail && <p className="mt-0.5 text-body-sm text-muted">{detail}</p>}
       </div>
-      {(action || later) && (
+      {(action || later || also) && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {later && <ActionButton action={later} variant="ghost" />}
+          {also && <ActionButton action={also} variant="ghost" />}
           {action && <ActionButton action={action} />}
         </div>
       )}

@@ -85,11 +85,6 @@ export function SectionsPanel({
             compact
             icon={<FolderOpen aria-hidden="true" />}
             title={sections.loading ? "Loading…" : "No sections yet"}
-            description={
-              sections.loading
-                ? undefined
-                : "Articles work without one, but people browse by section."
-            }
             action={
               sections.editable && !sections.loading ? (
                 <Button

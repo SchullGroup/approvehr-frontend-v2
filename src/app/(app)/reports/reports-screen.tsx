@@ -332,7 +332,7 @@ function Reports() {
             level={3}
             description={
               workforce.trend.length > 0
-                ? `Employed at each month end, and who joined or left. Derived from everybody's start and end dates.`
+                ? `Employed at each month end, and who joined or left.`
                 : undefined
             }
           />
@@ -419,15 +419,7 @@ function Reports() {
 
           {/* ---- Where gross goes ---------------------------------------- */}
           <Card>
-            <CardHeader
-              title="Where gross goes"
-              level={3}
-              description={
-                grossBreakdown
-                  ? "Employer pension sits on top of gross, never inside it."
-                  : undefined
-              }
-            />
+            <CardHeader title="Where gross goes" level={3} />
             <CardBody>
               {grossBreakdown ? (
                 <div className="flex flex-col gap-4">

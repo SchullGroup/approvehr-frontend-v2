@@ -10,13 +10,14 @@ import {
   TR,
   TableWrap,
 } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
 import { InDialog } from "@/components/ui/in-dialog";
 
 /**
  * The replacement for the big banner.
  *
  * A fact about one person or one section used to be a tinted box over the page.
- * It is a small ochre icon beside the name or the title now, and the reason is
+ * It is a small grey icon beside the name or the title now, and the reason is
  * one hover away. What is checked here is what the icon has to keep doing for
  * somebody who cannot hover: it is a real button, its name is the message, and
  * the panel opens from a press and from a keyboard.
@@ -79,13 +80,20 @@ describe("AttentionMark", () => {
     expect(screen.queryAllByText(REASON)).toHaveLength(0);
   });
 
-  it("is the quieter grey glyph for `info`, with the same name and panel", async () => {
-    const user = userEvent.setup();
-    render(<AttentionMark tone="info" text="Closed." />);
-    const icon = screen.getByRole("button", { name: "Closed." });
-    expect(icon.className).not.toMatch(/text-warning-text/);
-    await user.click(icon);
-    expect(panel()).toHaveTextContent("Closed.");
+  it("is always the quiet grey icon: never ochre, red or filled, however urgent the reason", () => {
+    render(
+      <>
+        <AttentionMark text="Blocked: no bank account." />
+        <InfoTooltip text="What this field means." />
+      </>,
+    );
+    for (const name of ["Blocked: no bank account.", "More about this field"]) {
+      const icon = screen.getByRole("button", { name });
+      expect(icon.className).toMatch(/text-faint/);
+      expect(icon.className).not.toMatch(/warning|danger|error|accent/);
+      const glyph = icon.querySelector("svg");
+      expect(glyph?.getAttribute("class") ?? "").not.toMatch(/\bfill-/);
+    }
   });
 
   it("goes beside a name in a table row, and after a section's title", () => {
@@ -199,7 +207,7 @@ describe("Callout is a sentence, never a box", () => {
     expect(screen.getByText("Not going ahead")).toBeInTheDocument();
   });
 
-  it("puts a warning's second sentence behind the ochre icon, in text a test can read", () => {
+  it("puts a warning's second sentence behind the quiet grey icon, in text a test can read", () => {
     render(
       <Callout tone="warning">
         Two people have no appraiser. They will finish with no mark.
@@ -207,7 +215,8 @@ describe("Callout is a sentence, never a box", () => {
     );
     expect(screen.getByText("Two people have no appraiser.")).toBeVisible();
     const icon = screen.getByRole("button", { name: "Read more" });
-    expect(icon.className).toMatch(/text-warning-text/);
+    expect(icon.className).toMatch(/text-faint/);
+    expect(icon.className).not.toMatch(/warning/);
     expect(
       screen.getByText("They will finish with no mark."),
     ).toBeInTheDocument();

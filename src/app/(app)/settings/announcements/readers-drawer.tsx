@@ -227,11 +227,9 @@ function Empty({ tab, reach }: { tab: ReaderState; reach: number | null }) {
         compact
         icon={<Eye aria-hidden="true" />}
         title="Nobody has opened it yet"
-        description={
-          reach === 0
-            ? "Nobody is in its audience yet."
-            : "A name appears here the first time that person opens it."
-        }
+        {...(reach === 0
+          ? { description: "Nobody is in its audience yet." }
+          : {})}
       />
     );
   }
