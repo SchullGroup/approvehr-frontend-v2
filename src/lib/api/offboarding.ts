@@ -162,6 +162,17 @@ export type ApiExit = {
   noticeGivenOn: string;
   /** Days of notice given. Negative if the last day is already past. */
   noticeDays: number;
+  /**
+   * The notice the company asked for when this started. A resignation only; null
+   * means there was no rule. Absent on a server a deploy behind, which reads the
+   * same as null.
+   */
+  requiredNoticeDays?: number | null;
+  /**
+   * A resignation that gave fewer days than that. A flag for the people who
+   * decide, never a refusal. Absent reads as false.
+   */
+  shortNotice?: boolean;
   status: ExitStatus;
   /** "Waiting for their manager", not "AWAITING_MANAGER". */
   statusLabel: string;
@@ -291,6 +302,18 @@ export type ApiExitTemplate = {
   /** "Every exit", or the kinds spelled out. Written by the API. */
   appliesToLabel: string;
   active: boolean;
+};
+
+/**
+ * `GET` and `PUT /offboarding/policy`: what the company asks of somebody resigning.
+ *
+ * `resignationNoticeDays` of zero is no rule, and then `earliestLastDay` is null.
+ * Otherwise `earliestLastDay` is `YYYY-MM-DD`, today in the company's zone plus
+ * those days, worked out by the server so no screen does date arithmetic of its own.
+ */
+export type ApiExitPolicy = {
+  resignationNoticeDays: number;
+  earliestLastDay: string | null;
 };
 
 /* ------------------------------------------------------------------ input */
@@ -569,9 +592,79 @@ export const offboardingApi = {
       method: "POST",
       body: { ids },
     }),
+
+  /** Anybody signed in: the resignation form reads it. A server without it answers 404. */
+  policy: (signal?: AbortSignal) =>
+    request<ApiExitPolicy>("/offboarding/policy", {
+      ...(signal ? { signal } : {}),
+    }),
+
+  /** `MANAGE_SETTINGS`. Answers with the policy as it now stands. */
+  savePolicy: (resignationNoticeDays: number) =>
+    request<ApiExitPolicy>("/offboarding/policy", {
+      method: "PUT",
+      body: { resignationNoticeDays },
+    }),
 };
 
 /* ------------------------------------------------------------------- copy */
+
+/** The most days of notice a company can ask for. The API refuses more. */
+export const MAX_NOTICE_DAYS = 180;
+
+/** No rule. What a failed or missing read of the policy stands for. */
+export const NO_NOTICE_RULE: ApiExitPolicy = {
+  resignationNoticeDays: 0,
+  earliestLastDay: null,
+};
+
+/**
+ * Whether a last day gives less notice than the company asks for.
+ *
+ * Both days are `YYYY-MM-DD`, which sort as dates, so this is a string
+ * comparison and nothing else: the earliest day is the server's, worked out in
+ * the company's zone, and doing the sum again here is how two screens end up on
+ * different days.
+ */
+export function isShorterThanAsked(
+  lastDay: string,
+  policy: ApiExitPolicy,
+): boolean {
+  return (
+    policy.resignationNoticeDays > 0 &&
+    policy.earliestLastDay !== null &&
+    lastDay !== "" &&
+    lastDay < policy.earliestLastDay
+  );
+}
+
+/** "12 of 30 days", for a resignation flagged as short. Null for every other exit. */
+export function shortNoticeLine(
+  exit: Pick<ApiExit, "shortNotice" | "requiredNoticeDays" | "noticeDays">,
+): string | null {
+  if (!exit.shortNotice || !exit.requiredNoticeDays) return null;
+  return `Short notice: ${Math.max(0, exit.noticeDays)} of ${exit.requiredNoticeDays} days`;
+}
+
+/**
+ * The days typed into the notice field: empty is none, otherwise a whole number
+ * from 0 to 180. `problem` is set only when something was typed and is wrong.
+ */
+export function readNoticeDays(text: string): {
+  days: number | null;
+  problem: string | null;
+} {
+  const typed = text.trim();
+  if (typed === "") return { days: 0, problem: null };
+  if (!/^\d+$/.test(typed)) {
+    return { days: null, problem: "Use a whole number of days." };
+  }
+  const days = Number(typed);
+  if (days > MAX_NOTICE_DAYS) {
+    return { days: null, problem: `Pick ${MAX_NOTICE_DAYS} days or fewer.` };
+  }
+  return { days, problem: null };
+}
 
 /**
  * Kobo, as naira, for the final-pay card.

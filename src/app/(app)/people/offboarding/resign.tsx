@@ -18,10 +18,11 @@ import {
   TextLink,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import type { ApiExit } from "@/lib/api/offboarding";
-import { useMyExit } from "@/lib/store/offboarding";
+import { isShorterThanAsked, type ApiExit } from "@/lib/api/offboarding";
+import { useExitPolicy, useMyExit } from "@/lib/store/offboarding";
 import { longDate } from "@/lib/api/payroll";
 import { shortDate } from "@/lib/today";
+import { formatDay } from "@/lib/time";
 import { statusTone } from "./status-tone";
 
 /**
@@ -46,6 +47,11 @@ import { statusTone } from "./status-tone";
  * picker, not a notice-period calculator, not an acknowledgement checkbox. A
  * person handing in their notice is having a hard day and the form should take
  * thirty seconds.
+ *
+ * Where the company asks for notice, two quiet sentences sit under the last day:
+ * what is asked, and the earliest day that meets it; then, only for a day before
+ * that, that it is shorter. It is a comparison of two dates the server worked
+ * out, not a calculator, and it never stops the request going in.
  *
  * The API lets somebody record their own resignation with **no permission at
  * all**, which is deliberate: refusing to let a person record their own
@@ -246,6 +252,13 @@ function ResignDialog({
      place of the form. */
   const [handedIn, setHandedIn] = useState<ApiExit | null>(null);
 
+  /* Asked for when the dialog opens, and never waited on: a failed read is no
+     rule, and the form below is the same either way. */
+  const { policy } = useExitPolicy(open);
+  const asked = policy.resignationNoticeDays;
+  const earliest = asked > 0 ? policy.earliestLastDay : null;
+  const shorter = isShorterThanAsked(lastWorkingDay, policy);
+
   /* Opening it again after a notice went in starts a clean form, because the
      old answers belong to a notice that exists now. Cancelling never clears
      anything: what somebody wrote on a hard day should survive an Escape. */
@@ -331,6 +344,18 @@ function ResignDialog({
               autoFocus
               onChange={(e) => setLastWorkingDay(e.target.value)}
             />
+            {earliest && (
+              <p className="text-body-sm text-muted">
+                {asked} {asked === 1 ? "day's" : "days'"} notice is asked for.
+                Earliest last day: {formatDay(earliest)}.
+              </p>
+            )}
+            {earliest && shorter && (
+              <p className="text-body-sm text-muted">
+                Shorter than the {asked} {asked === 1 ? "day" : "days"} asked
+                for. Your manager and HR will see that.
+              </p>
+            )}
           </Field>
 
           <Field label="Why I am leaving" required>

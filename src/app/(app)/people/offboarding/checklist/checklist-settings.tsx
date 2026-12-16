@@ -26,12 +26,17 @@ import {
   TASK_KIND_LABELS,
   TASK_KIND_ORDER,
   ownerLabel,
+  readNoticeDays,
   type ApiExitTemplate,
   type ExitKind,
   type ExitTaskKind,
 } from "@/lib/api/offboarding";
 import { Can, useCan } from "@/lib/permissions";
-import { useExitTemplates } from "@/lib/store/offboarding";
+import {
+  useExitPolicy,
+  useExitTemplates,
+  useSaveExitPolicy,
+} from "@/lib/store/offboarding";
 
 /**
  * The checklist every leaver works through.
@@ -257,6 +262,8 @@ export function ChecklistSettingsScreen() {
             ))
           )}
         </LoadState>
+
+        <ResignationNotice />
       </PageBody>
 
       {/* Two separate mounts, one per gate — `adding` and `editing` are
@@ -293,6 +300,82 @@ export function ChecklistSettingsScreen() {
         }}
       />
     </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * How many days' notice the company asks of somebody resigning. Zero, or empty,
+ * is no rule.
+ *
+ * One field and a Save that appears once there is something to save, for people
+ * who can change settings; nobody else is shown it. A flag and never a block:
+ * a resignation that gives fewer days is still recorded, and the manager and HR
+ * see that it was short.
+ */
+function ResignationNotice() {
+  const canEdit = useCan("MANAGE_SETTINGS");
+  const notice = useExitPolicy(canEdit);
+  const { save } = useSaveExitPolicy();
+  const toast = useToast();
+  const [typed, setTyped] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (!canEdit) return null;
+
+  const saved = notice.policy.resignationNoticeDays;
+  const text = typed ?? (saved > 0 ? String(saved) : "");
+  const { days, problem } = readNoticeDays(text);
+  const changed = days !== null && days !== saved;
+
+  async function submit(value: number) {
+    setSaving(true);
+    try {
+      notice.apply(await save(value));
+      setTyped(null);
+      toast.push({ title: "Saved", tone: "success" });
+    } catch (error) {
+      toast.push({
+        title: "That did not save",
+        tone: "danger",
+        detail:
+          error instanceof ApiError
+            ? error.message
+            : "Something went wrong. Try again.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardBody className="flex flex-wrap items-end gap-3">
+        <Field
+          label="Notice for a resignation (days)"
+          className="max-w-xs"
+          {...(problem ? { error: problem } : {})}
+        >
+          <Input
+            className="w-28"
+            inputMode="numeric"
+            placeholder="None"
+            value={text}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </Field>
+        {changed && (
+          <Button
+            variant="accent"
+            loading={saving}
+            onClick={() => void submit(days)}
+          >
+            Save
+          </Button>
+        )}
+      </CardBody>
+    </Card>
   );
 }
 
