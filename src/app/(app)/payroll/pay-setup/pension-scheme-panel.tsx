@@ -96,11 +96,7 @@ export function PensionSchemePanel({ canEdit }: { canEdit: boolean }) {
 
   return (
     <Card>
-      <CardHeader
-        title="Who is in the pension scheme"
-        description="Switch someone off and nothing is deducted from them, the company adds no employer contribution, and payroll stops asking for their pension PIN."
-        level={3}
-      />
+      <CardHeader title="Who is in the pension scheme" level={3} />
       <CardBody>
         {!settingsLoading && !settings.pension.enabled && (
           <Callout tone="info" className="mb-3">

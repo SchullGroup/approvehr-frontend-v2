@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Input, Select, useToast } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -20,7 +20,7 @@ import {
 } from "@/lib/projects/workflow";
 
 /**
- * The workflow: the board's columns, in order.
+ * The stages: the board's columns, in order.
  *
  * Edited as a draft and saved as a whole, because the rules — at least two
  * statuses, at least one Done, none removed while it holds issues — are about the
@@ -67,7 +67,17 @@ function toInputs(rows: readonly Row[]): StatusInput[] {
   });
 }
 
-export function WorkflowEditor({ editable }: { editable: boolean }) {
+export function WorkflowEditor({
+  editable,
+  onProblem,
+}: {
+  editable: boolean;
+  /**
+   * Hands the problem (or the API's refusal) to a parent that draws it outside a closed section.
+   * With it, the editor does not draw it a second time.
+   */
+  onProblem?: (text: string | null) => void;
+}) {
   const { project, issues, actions } = useProject();
   const toast = useToast();
   const saved = sortStatuses(project.statuses);
@@ -85,6 +95,11 @@ export function WorkflowEditor({ editable }: { editable: boolean }) {
   const dirty = draft !== null;
   const inputs = toInputs(rows);
   const problem = dirty ? workflowProblem(inputs) : null;
+
+  const message = problem ?? failure;
+  useEffect(() => {
+    onProblem?.(message);
+  }, [message, onProblem]);
 
   const change = (next: Row[]) => {
     setDraft(next);
@@ -144,7 +159,7 @@ export function WorkflowEditor({ editable }: { editable: boolean }) {
       return;
     }
     setDraft(null);
-    toast.push({ tone: "success", title: "Workflow saved" });
+    toast.push({ tone: "success", title: "Stages saved" });
   }
 
   return (
@@ -243,9 +258,9 @@ export function WorkflowEditor({ editable }: { editable: boolean }) {
 
       {editable && (
         <div className="mt-2 space-y-3 border-t border-line pt-4">
-          {(problem ?? failure) && (
+          {message && !onProblem && (
             <p role="alert" className="text-body-sm text-danger-text">
-              {problem ?? failure}
+              {message}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -277,7 +292,7 @@ export function WorkflowEditor({ editable }: { editable: boolean }) {
               disabled={!dirty || problem !== null}
               onClick={() => void save()}
             >
-              Save workflow
+              Save stages
             </Button>
           </div>
         </div>

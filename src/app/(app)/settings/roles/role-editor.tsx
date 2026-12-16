@@ -527,12 +527,6 @@ function PeopleTab({
                 ? "Nobody matches that"
                 : `Nobody is in ${role.name}`
           }
-          {...(loading || query
-            ? {}
-            : {
-                description:
-                  "A role with nobody in it changes nothing. Add the people who should have it.",
-              })}
           {...(genuinelyEmpty ? { action: addPeopleButton } : {})}
         />
       ) : (

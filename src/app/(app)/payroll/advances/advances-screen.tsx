@@ -28,6 +28,7 @@ import {
   Illustration,
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+import { formatMoney, moneyHiddenNow } from "@/components/ui/money-format";
 import { DecidedCard } from "@/components/payroll/decided-card";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
@@ -137,11 +138,6 @@ export function AdvancesScreen() {
       <PageHeader
         breadcrumb={[{ href: "/payroll", label: "Payroll" }]}
         title="Pay early"
-        meta={
-          <span className="text-meta text-faint">
-            Draw pay you have already earned, before payday.
-          </span>
-        }
         action={
           canSetPolicy && policy.available ? (
             <Button
@@ -370,7 +366,7 @@ function Waiting({
   if (read.data.length === 0) {
     return (
       <Callout tone="success" title="Nothing waiting on you">
-        No advance is waiting for a decision.
+        {null}
       </Callout>
     );
   }
@@ -395,11 +391,7 @@ function Waiting({
 
   return (
     <Card>
-      <CardHeader
-        level={2}
-        title="Waiting on you"
-        description="Approving one moves the company's money before payday. It comes back off their payslip."
-      />
+      <CardHeader level={2} title="Waiting on you" />
       <CardBody className="flex flex-col gap-3">
         {read.data.map((advance) => (
           <div
@@ -505,7 +497,7 @@ function History({ read }: { read: ReturnType<typeof useAdvances> }) {
 
   return (
     <Card>
-      <CardHeader level={2} title="Advances" description="Newest first." />
+      <CardHeader level={2} title="Advances" />
       <CardBody className="flex flex-col gap-3">
         {read.data.map((advance) => (
           <div
@@ -719,13 +711,15 @@ function AskDialog({
         <div className="flex flex-col gap-4">
           <Field
             label="How much"
-            help={`Between ${(minKobo / 100).toLocaleString("en-NG")} and ${(availableKobo / 100).toLocaleString("en-NG")} naira.`}
+            help={`Between ${formatMoney(minKobo / 100)} and ${formatMoney(availableKobo / 100)}.`}
           >
             <Input
               inputMode="decimal"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              placeholder={String(Math.floor(availableKobo / 100))}
+              placeholder={
+                moneyHiddenNow() ? "" : String(Math.floor(availableKobo / 100))
+              }
             />
           </Field>
 

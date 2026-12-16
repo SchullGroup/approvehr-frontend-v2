@@ -3,13 +3,7 @@
 import { sourceNote } from "@/lib/demo";
 import { Fragment, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
-import {
-  ChevronDown,
-  ChevronRight,
-  CreditCard,
-  Plus,
-  Wallet,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, CreditCard, Plus } from "lucide-react";
 import {
   Badge,
   Button,
@@ -557,20 +551,6 @@ export function LoansScreen() {
             </>
           )}
         </LoadState>
-
-        {/* One line, said once. The other half of this — what happens when a
-            month cannot carry the full instalment — belongs on the instalment
-            it happened to, and is spelled out there rather than as a general
-            warning on a table where it may not apply to anybody. */}
-        {seeEverybody && list.loans.length > 0 && (
-          <p className="flex items-start gap-2 text-body-sm text-muted">
-            <Wallet aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>
-              Repayments come out of net pay, after tax. A loan is not
-              tax-deductible, so it does not change anybody&rsquo;s PAYE.
-            </span>
-          </p>
-        )}
       </PageBody>
 
       {/* Mounted on open rather than hidden behind a flag, so each one starts

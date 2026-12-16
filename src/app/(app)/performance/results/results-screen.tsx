@@ -240,29 +240,21 @@ function Headline({
       <Stat
         label="Company average"
         value={average ?? "No score yet"}
-        hint={
-          average === null
-            ? "Nobody has a score in this period yet."
-            : averageBasis
-        }
+        {...(average === null ? {} : { hint: averageBasis })}
       />
       <Stat
         label="People with a score"
         value={basisWords(scored, people)}
-        hint={
-          unscored === 0
-            ? "Everybody has one."
-            : `${String(unscored)} ${unscored === 1 ? "has" : "have"} no score.`
-        }
+        {...(unscored === 0
+          ? {}
+          : {
+              hint: `${String(unscored)} ${unscored === 1 ? "has" : "have"} no score.`,
+            })}
       />
       <Stat
         label="Where the period stands"
         value={headlineWords(stageWords(stage))}
-        hint={
-          report.stage === "PUBLISHED"
-            ? "The results have been shared."
-            : "Not shared yet."
-        }
+        {...(report.stage === "PUBLISHED" ? {} : { hint: "Not shared yet." })}
       />
     </StatGrid>
   );

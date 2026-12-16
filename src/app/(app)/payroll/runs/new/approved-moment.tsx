@@ -40,7 +40,9 @@ function listed(parts: string[]): string {
  * run that settled only overtime read "0 loan instalments and 0 expense
  * claims settled". Only what happened is named here.
  */
-export function settledLine(settled: ApprovedRunFacts["settled"]): string {
+export function settledLine(
+  settled: ApprovedRunFacts["settled"],
+): string | null {
   const parts: string[] = [];
   if (settled.loans > 0) {
     parts.push(count(settled.loans, "loan instalment", "loan instalments"));
@@ -51,7 +53,7 @@ export function settledLine(settled: ApprovedRunFacts["settled"]): string {
   if (settled.overtime > 0) {
     parts.push(count(settled.overtime, "overtime entry", "overtime entries"));
   }
-  if (parts.length === 0) return "Nothing else needed settling.";
+  if (parts.length === 0) return null;
 
   const many =
     parts.length > 1 ||
@@ -82,13 +84,13 @@ export function approvedRunCopy(
   batch: RunBatch | null,
 ): { title: string; lead: string; details: string[] } {
   const payslips = count(facts.employeeCount, "payslip", "payslips");
+  const settled = settledLine(facts.settled);
 
   return {
     title: `${periodLabel(facts.period)} payroll is approved`,
     lead: `${payslips}, ${formatKobo(facts.netKobo)} net. Nobody has been paid yet.`,
     details: [
-      "Its figures are frozen.",
-      settledLine(facts.settled),
+      ...(settled ? [settled] : []),
       ...(batch ? [`Payment ${batch.reference} is prepared.`] : []),
     ],
   };

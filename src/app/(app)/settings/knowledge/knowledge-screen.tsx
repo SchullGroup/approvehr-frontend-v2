@@ -220,28 +220,22 @@ export function KnowledgeScreen() {
           <LoadFailure subject="the article figures" error={analyticsError} />
         )}
 
-        <StatGrid>
-          {/* `?? 0` was a measurement claimed over a figure nobody read. A
-              refused or failed analytics call now says so rather than
-              publishing four zeros above a list of articles that contradicts
-              them. `count` still handles a genuine nought. */}
-          <Stat
-            label="Articles"
-            value={totals ? count(totals.published) : "\u2014"}
-            hint={totals ? "live" : "not counted"}
-          />
-          <Stat
-            label="Drafts"
-            value={totals ? count(totals.drafts) : "\u2014"}
-            hint={totals ? "not visible to staff" : "not counted"}
-          />
-          <Stat label="Reads" value={totals ? count(totals.views) : "\u2014"} />
-          <Stat
-            label="Never opened"
-            value={totals ? count(totals.neverRead) : "\u2014"}
-            hint={totals ? "published, no reads" : "not counted"}
-          />
-        </StatGrid>
+        {/* `?? 0` was a measurement claimed over a figure nobody read. A
+            refused or failed analytics call shows no figures at all rather
+            than four zeros above a list of articles that contradicts them.
+            `count` still handles a genuine nought. */}
+        {totals && (
+          <StatGrid>
+            <Stat label="Articles" value={count(totals.published)} />
+            <Stat label="Drafts" value={count(totals.drafts)} />
+            <Stat label="Reads" value={count(totals.views)} />
+            <Stat
+              label="Never opened"
+              value={count(totals.neverRead)}
+              hint="published, no reads"
+            />
+          </StatGrid>
+        )}
 
         {/* The editorial backlog. First, because it is the useful one. */}
         <Card>
@@ -267,7 +261,6 @@ export function KnowledgeScreen() {
               compact
               icon={<SearchX aria-hidden="true" />}
               title="Every search found something"
-              description="Nothing has come up empty yet."
             />
           ) : (
             <>
@@ -360,7 +353,6 @@ export function KnowledgeScreen() {
           <Card>
             <CardHeader
               title="Where readers said no"
-              description="Most “no” votes first, whatever the ratio."
               action={
                 <ThumbsDown aria-hidden="true" className="size-4 text-faint" />
               }

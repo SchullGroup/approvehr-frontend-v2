@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FolderTree, Plus } from "lucide-react";
 import {
+  AttentionMark,
   Badge,
   Button,
   EmptyState,
@@ -30,6 +31,8 @@ import {
   useProgram,
   useProgramActions,
   useProgramProjects,
+  useProgramRollup,
+  useWorkRollup,
 } from "@/lib/store/programs";
 import {
   usePeople,
@@ -205,6 +208,14 @@ function Shell({
     reach === "all",
   );
 
+  /* The same slots the Overview reads, so this is no extra request. */
+  const programRollup = useProgramRollup(program.id, !unassigned);
+  const workRollup = useWorkRollup(unassigned);
+  const overdue =
+    (unassigned
+      ? workRollup.data?.unassigned.overdue
+      : programRollup.data?.totals.overdue) ?? 0;
+
   const value: ProgramContextValue = useMemo(
     () => ({
       program,
@@ -238,6 +249,7 @@ function Shell({
                 {program.departmentName}
               </Badge>
             )}
+            <AttentionMark text={overdue > 0 ? `${overdue} overdue` : null} />
           </>
         }
         {...(program.description ? { description: program.description } : {})}

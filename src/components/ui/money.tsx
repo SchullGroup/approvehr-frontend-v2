@@ -3,7 +3,12 @@
 import { cn } from "@/lib/cn";
 import { useMoneyHidden } from "@/lib/store/money-privacy";
 import { Tag } from "./badge";
-import { formatMoney, SYMBOLS, type Currency } from "./money-format";
+import {
+  formatMoney,
+  formatMoneyRaw,
+  SYMBOLS,
+  type Currency,
+} from "./money-format";
 
 export { formatMoney, SYMBOLS };
 export type { Currency };
@@ -116,12 +121,12 @@ export function Money({
   return (
     <span className={cn("inline-flex flex-col", className)}>
       <span className={cn("tabular font-medium", strong, sizes[size])}>
-        {formatMoney(amount, currency, { compact, decimals })}
+        {formatMoneyRaw(amount, currency, { compact, decimals })}
         {per && <span className={cn("font-normal", soft)}> per {per}</span>}
       </span>
       {ngnRate !== undefined && currency === "USD" && (
         <span className={cn("tabular text-meta", soft)}>
-          {formatMoney(amount * ngnRate, "NGN", { compact: true })} at locked
+          {formatMoneyRaw(amount * ngnRate, "NGN", { compact: true })} at locked
           rate
         </span>
       )}

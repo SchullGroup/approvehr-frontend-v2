@@ -1083,7 +1083,11 @@ export function useEmployeeMutations() {
             }
           : {}),
       });
-      return toEmployee(updated);
+      /* Saving a new sign-in address on somebody with no login now invites
+         them (see the API's PATCH /employees/:id), and says so in the same
+         response. Attached the way `create` does it, so a screen can tell the
+         person what was sent instead of leaving them to find out. */
+      return Object.assign(toEmployee(updated), { invited: updated.invited });
     },
     [isConnected, local],
   );

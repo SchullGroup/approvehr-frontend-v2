@@ -26,14 +26,10 @@ import type {
  * ochre dot is reserved for a finding that blocks something.
  */
 
-const AXES: { id: ReportAxis; label: string; reads: string }[] = [
-  { id: "results", label: "Results", reads: "What people delivered." },
-  { id: "process", label: "Process", reads: "How the scores were produced." },
-  {
-    id: "fairness",
-    label: "Fairness",
-    reads: "Whether the scores can be compared.",
-  },
+const AXES: { id: ReportAxis; label: string }[] = [
+  { id: "results", label: "Results" },
+  { id: "process", label: "Process" },
+  { id: "fairness", label: "Fairness" },
 ];
 
 export function Overview({ report }: { report: CompanyReport }) {
@@ -78,7 +74,7 @@ export function Findings({
         if (findings.length === 0) return null;
         return (
           <Card key={axis.id} as="section" aria-label={axis.label}>
-            <CardHeader level={2} title={axis.label} description={axis.reads} />
+            <CardHeader level={2} title={axis.label} />
             <CardBody className="flex flex-col divide-y divide-line">
               {findings.map((finding) => (
                 <FindingBlock
@@ -207,11 +203,7 @@ export function Strengths({
 }) {
   return (
     <Card as="section" aria-label="What is working">
-      <CardHeader
-        level={2}
-        title="What is working"
-        description="Stated only from what the system itself checked, and only when it is the larger share or complete."
-      />
+      <CardHeader level={2} title="What is working" />
       <CardBody className="flex flex-col divide-y divide-line">
         {strengths.map((strength) => (
           <div

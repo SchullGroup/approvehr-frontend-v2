@@ -637,6 +637,12 @@ export type ApiCycle = {
   archivedAt?: string | null;
   dueDate: string | null;
   /**
+   * The time of day on `dueDate`, "HH:mm" in the company's timezone. Present whenever there is a due date
+   * (a period that chose none is due at 23:59) and `null` without one. **Optional, and absent means the
+   * server did not say**: a server that predates it sends none, and the date is then the day alone.
+   */
+  dueTime?: string | null;
+  /**
    * What the period covers. Both dates or neither — the API refuses half of a
    * range, in the payload *and* in the resulting row.
    *
@@ -724,6 +730,20 @@ export type ApiCycle = {
    * who owns it may still want its HR manager appraised.
    */
   appraiseHrManager: boolean;
+  /**
+   * Whether only the people who lead others are appraised: somebody reports to them, they lead a team or
+   * they head a department. A narrowing beside the departments; a person has to satisfy every one that is
+   * set. Fixed once the period starts.
+   *
+   * **Optional on this side, and absent means the server did not say.** A server that predates it sends
+   * none of the three, and nothing is drawn or claimed for it: absent is never "everybody", because a
+   * control for a setting the server would drop looks saved and moves nobody.
+   */
+  appraiseManagersOnly?: boolean;
+  /** The job roles the period covers. Empty means any job role. Ids; the screen names them from the catalogue. */
+  jobRoleIds?: string[];
+  /** The teams the period covers: a member of at least one. Empty means any team. */
+  teamIds?: string[];
   createdAt: string;
 };
 
@@ -1127,6 +1147,8 @@ export type ApiReview = {
   cycleName: string;
   cycleStage: ReviewCycleStage;
   dueDate: string | null;
+  /** The time of day on `dueDate`, in the company's timezone. Absent from a server that predates it. */
+  dueTime?: string | null;
   /**
    * The period this form is about, on a list row as well as a form.
    *
@@ -1516,7 +1538,9 @@ export type ApiAppraiserException = {
     | "NO_APPRAISER"
     | "WEIGHTS_NOT_WHOLE"
     | "APPRAISER_UNAVAILABLE"
-    | "NO_LINE_MANAGER";
+    | "NO_LINE_MANAGER"
+    /* Two group rules (a team and a job role) name different appraisers for one person, so neither is used. */
+    | "CONFLICTING_RULES";
   message: string;
 };
 
@@ -1582,6 +1606,8 @@ export const EXCEPTION_CODE_SUMMARY: Record<
     `${people(n)} ${have(n)} appraiser weights that do not add up to 100%.`,
   APPRAISER_UNAVAILABLE: (n) =>
     `${people(n)} ${have(n)} an appraiser who has since left.`,
+  CONFLICTING_RULES: (n) =>
+    `${people(n)} ${have(n)} two rules that name different appraisers, so neither is used.`,
 };
 
 export type ApiAppraiserMapRow = {
@@ -1594,6 +1620,11 @@ export type ApiAppraiserMapRow = {
   lineManagerId: string | null;
   lineManagerName: string | null;
   appraisers: ApiAppraiser[];
+  /**
+   * On a draft, what starting the period will map them to when nobody is mapped yet, and where each
+   * comes from. Absent from a server that does not say.
+   */
+  defaultAppraisers?: ApiStandingAppraiser[];
   totalWeightBp: number;
   /** How much of the weight has actually answered. */
   submittedWeightBp: number;
@@ -1606,6 +1637,105 @@ export type ApiAppraiserMapRow = {
    */
   weightedRating: number | null;
   exceptions: ApiAppraiserException[];
+};
+
+/**
+ * Which kind of group a standing appraiser rule is about, and which group gave somebody their appraisers.
+ * `via` is absent for the reporting line, the department head and a person's own setting.
+ */
+export type AppraiserRuleKind = "TEAM" | "JOB_ROLE" | "DEPARTMENT";
+export type ApiAppraiserVia = {
+  kind: AppraiserRuleKind;
+  id: string;
+  name: string;
+};
+
+/** One appraiser a period starting now would give somebody, and where they come from. */
+export type ApiStandingAppraiser = {
+  appraiserId: string;
+  appraiserName: string;
+  jobTitle: string;
+  role: AppraiserRole;
+  roleLabel: string;
+  weightBp: number;
+  note: string | null;
+  source: "REPORTING_LINE" | "DEPARTMENT_HEAD" | "SET";
+  via?: ApiAppraiserVia | null;
+  unavailable: boolean;
+};
+
+/**
+ * One person's line of "who appraises them with no period": the appraisers a period starting now would give
+ * them. `source` is the reporting line, the department head standing in, or somebody's choice (their own
+ * setting or a rule: `via` says which group's rule); null where nobody would.
+ */
+export type ApiStandingRow = {
+  employeeId: string;
+  employeeName: string;
+  jobTitle: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  lineManagerId: string | null;
+  lineManagerName: string | null;
+  source: "REPORTING_LINE" | "DEPARTMENT_HEAD" | "SET" | null;
+  via?: ApiAppraiserVia | null;
+  appraisers: ApiStandingAppraiser[];
+  /** Their own setting as kept, whether or not it can be used. */
+  standing: ApiStandingAppraiser[];
+  exceptions: ApiAppraiserException[];
+};
+
+export type ApiStandingMap = {
+  rows: ApiStandingRow[];
+  counts: {
+    people: number;
+    reportingLine: number;
+    departmentHead: number;
+    set: number;
+    /** Given by a team, job role or department rule. Absent from a server that has no rules. */
+    rule?: number;
+    unassigned: number;
+    warnings: number;
+  };
+};
+
+/** One rule: who appraises everybody in a team, a job role or a department, in every period. */
+export type ApiAppraiserRule = {
+  kind: AppraiserRuleKind;
+  scopeId: string;
+  scopeName: string;
+  /** "the Platform team", "the Engineer job role", "the Sales department". */
+  label: string;
+  /** The group was archived after the rule was written, so it applies to nobody until it is changed or removed. */
+  archived: boolean;
+  appraisers: {
+    appraiserId: string;
+    appraiserName: string;
+    jobTitle: string;
+    role: AppraiserRole;
+    roleLabel: string;
+    weightBp: number;
+    note: string | null;
+    unavailable: boolean;
+  }[];
+  /** People in the group now. */
+  members: number;
+  /** People this rule is the one that gives an appraiser to. */
+  usedFor: number;
+  /** People it reaches who are also covered by a rule that names different appraisers: neither is used for them. */
+  conflicts: number;
+};
+
+export type ApiAppraiserRules = { rules: ApiAppraiserRule[] };
+
+/** The path word for each kind of group. */
+export const RULE_PATH: Record<
+  AppraiserRuleKind,
+  "team" | "job-role" | "department"
+> = {
+  TEAM: "team",
+  JOB_ROLE: "job-role",
+  DEPARTMENT: "department",
 };
 
 export type ApiAppraiserMap = {
@@ -2666,6 +2796,114 @@ export type ApiFlagResolution =
     }
   | { state: "stands"; by: string | null; at: string; note: string | null };
 
+/** One person's mark, taken apart: how it was built, and what stands behind it. All `*Bp` are basis points; missing is `null`. */
+export type ApiFlagBreakdown = {
+  employee: { id: string; name: string };
+  cycle: {
+    id: string;
+    name: string;
+    periodStart: string | null;
+    periodEnd: string | null;
+  };
+  mark: {
+    markBp: number;
+    expectedBp: number | null;
+    gapBp: number | null;
+    calibration: {
+      originalBp: number;
+      calibratedBp: number;
+      reason: string | null;
+      at: string;
+      byName: string | null;
+    } | null;
+  };
+  components: {
+    key: string;
+    label: string;
+    scoreBp: number | null;
+    weightBp: number;
+    effectiveWeightBp: number;
+    included: boolean;
+    whyLeftOut: string | null;
+  }[];
+  areas: {
+    id: string;
+    name: string;
+    managerBp: number | null;
+    evidence: {
+      source: "objectives" | "peers" | null;
+      label: string | null;
+      bp: number | null;
+      detail: string | null;
+    };
+    gapBp: number | null;
+  }[];
+  objectives: {
+    id: string;
+    title: string;
+    status: string;
+    progressBp: number;
+    finished: number;
+    keyResults: {
+      id: string;
+      title: string;
+      startValue: number;
+      currentValue: number | null;
+      targetValue: number;
+      lowerIsBetter: boolean;
+      doneBp: number | null;
+      lastReadAt: string | null;
+      confirmedByName: string | null;
+    }[];
+  }[];
+  work: {
+    totals: {
+      finished: number;
+      onTime: number;
+      late: number;
+      linkedToObjective: number;
+    };
+    weeks: {
+      weekStart: string;
+      finished: number;
+      onTime: number;
+      late: number;
+    }[];
+    byObjective: {
+      objectiveId: string | null;
+      title: string;
+      finished: number;
+    }[];
+    tally: { done: number; counted: number } | null;
+  };
+  history: {
+    periods: { id: string; name: string; markBp: number }[];
+    companyAverageBp: number | null;
+  };
+  peers: {
+    responses: number;
+    averageBp: number | null;
+    distribution: { level: number; count: number }[];
+  } | null;
+};
+
+export type ApiBreakdownTask = {
+  id: string;
+  title: string;
+  projectName: string | null;
+  doneAt: string | null;
+  dueAt: string | null;
+  onTime: boolean | null;
+  objectiveTitle: string | null;
+  grade: string | null;
+  gradeNote: string | null;
+};
+
+export type ApiBreakdownWork = {
+  items: ApiBreakdownTask[];
+  next: string | null;
+};
+
 export type ApiReviewFlag = {
   employeeId: string;
   name: string;
@@ -2836,6 +3074,8 @@ export type ApiHistoryPoint = {
   cycleName: string;
   stage: ReviewCycleStage;
   dueDate: string | null;
+  /** The time of day on `dueDate`, in the company's timezone. Absent from a server that predates it. */
+  dueTime?: string | null;
   weightsFrom: WeightsFrom;
   scoreBp: number | null;
   scorePercent: number | null;
@@ -3813,6 +4053,8 @@ export const performanceApi = {
   createCycle: (body: {
     name: string;
     dueDate?: string;
+    /** "HH:mm", sent only with a due date. Left out, the server uses 23:59. */
+    dueTime?: string;
     /**
      * What the period covers. **Both or neither**, and not backwards — the API
      * refuses half a range rather than storing an end with no start.
@@ -3851,6 +4093,10 @@ export const performanceApi = {
      */
     appraiseOwner?: boolean;
     appraiseHrManager?: boolean;
+    /** Which group the period appraises, beside its departments. Each is sent only when it narrows. */
+    appraiseManagersOnly?: boolean;
+    jobRoleIds?: string[];
+    teamIds?: string[];
     /** The whole set, in basis points. Omitted means the weights in Settings. */
     weights?: WeightSet;
   }) => request<ApiCycle>("/performance/cycles", { method: "POST", body }),
@@ -3892,6 +4138,8 @@ export const performanceApi = {
       guideUrl?: string | null;
       /** When answers are due, `YYYY-MM-DD`, or `null` to clear it. */
       dueDate?: string | null;
+      /** The time of day, "HH:mm"; `null` puts it back to 23:59. Clearing the date clears it too. */
+      dueTime?: string | null;
       /**
        * Meaningful on a draft, and near enough inert afterwards — which is why
        * the API does not guard either to `DRAFT`.
@@ -3906,6 +4154,13 @@ export const performanceApi = {
        */
       appraiseOwner?: boolean;
       appraiseHrManager?: boolean;
+      /**
+       * Which group the period appraises. **Fixed once the period starts**: the API refuses a change then,
+       * because forms were written for the people it covered. A list is sent whole, so an empty one clears it.
+       */
+      appraiseManagersOnly?: boolean;
+      jobRoleIds?: string[];
+      teamIds?: string[];
     },
   ) =>
     request<ApiCycle>(`/performance/cycles/${id}`, { method: "PATCH", body }),
@@ -4096,6 +4351,61 @@ export const performanceApi = {
         exceptionsOnly: params.exceptionsOnly ? "true" : undefined,
       },
       ...signalOf(signal),
+    }),
+
+  /**
+   * Who appraises whom with no period: everybody employed with the appraisers a period starting now would
+   * give them, and where each comes from. `EDIT_RECORDS`.
+   */
+  standingAppraiserMap: (
+    params: { departmentId?: string; exceptionsOnly?: boolean } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<ApiStandingMap>("/performance/appraiser-map", {
+      query: {
+        departmentId: params.departmentId,
+        exceptionsOnly: params.exceptionsOnly ? "true" : undefined,
+      },
+      ...signalOf(signal),
+    }),
+
+  /**
+   * One person's own setting, kept once for every period: the whole set, replaced. An empty set removes it
+   * and they follow the reporting line again. Applied when a period starts. `MANAGE_SETTINGS`.
+   */
+  setStandingAppraisers: (
+    employeeId: string,
+    appraisers: ApiAppraiserEntry[],
+  ) =>
+    request<ApiStandingRow>(`/performance/appraiser-map/${employeeId}`, {
+      method: "PUT",
+      body: { appraisers },
+    }),
+
+  /** Every rule: who appraises everybody in a team, a job role or a department. `EDIT_RECORDS`. */
+  appraiserRules: (signal?: AbortSignal) =>
+    request<ApiAppraiserRules>(
+      "/performance/appraiser-rules",
+      signalOf(signal),
+    ),
+
+  /**
+   * One group's rule, replaced whole. An empty list removes it. Applied when a period starts; a period that
+   * is already running keeps what it has. `MANAGE_SETTINGS`.
+   */
+  setAppraiserRule: (
+    kind: AppraiserRuleKind,
+    scopeId: string,
+    appraisers: ApiAppraiserEntry[],
+  ) =>
+    request<{
+      kind: AppraiserRuleKind;
+      scopeId: string;
+      removed: boolean;
+      rule: ApiAppraiserRule | null;
+    }>(`/performance/appraiser-rules/${RULE_PATH[kind]}/${scopeId}`, {
+      method: "PUT",
+      body: { appraisers },
     }),
 
   /** One person's appraisers. The subject, their manager, or an appraiser. */
@@ -4311,6 +4621,35 @@ export const performanceApi = {
       `/performance/cycles/${cycleId}/review-flags/${employeeId}`,
       signalOf(signal),
     ),
+
+  flagBreakdown: (cycleId: string, employeeId: string, signal?: AbortSignal) =>
+    request<ApiFlagBreakdown>(
+      `/performance/cycles/${cycleId}/review-flags/${employeeId}/breakdown`,
+      signalOf(signal),
+    ),
+
+  flagBreakdownWork: (
+    cycleId: string,
+    employeeId: string,
+    query: {
+      objectiveId?: string;
+      weekStart?: string;
+      limit?: number;
+      cursor?: string | null;
+    },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.objectiveId) params.set("objectiveId", query.objectiveId);
+    if (query.weekStart) params.set("weekStart", query.weekStart);
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.cursor) params.set("cursor", query.cursor);
+    const qs = params.toString();
+    return request<ApiBreakdownWork>(
+      `/performance/cycles/${cycleId}/review-flags/${employeeId}/breakdown/work${qs ? `?${qs}` : ""}`,
+      signalOf(signal),
+    );
+  },
 
   markStands: (cycleId: string, employeeId: string, note: string | null) =>
     request<{ flag: ApiReviewFlag }>(
@@ -4725,11 +5064,17 @@ export const performanceApi = {
    * and it means the API checks the gate against the review the file belongs
    * to rather than against an id on its own.
    *
-   * Through `fetchBinary`, which carries the token, sets `no-store` and takes
-   * the filename from `Content-Disposition`, so the name in somebody's
-   * downloads folder is the one the API sent rather than one invented here.
+   * Through `fetchBinary`, which carries the token and sets `no-store`.
    * `response.text()` would corrupt it: a PDF decoded as UTF-8 loses every
    * byte above 0x7f and opens in nothing.
+   *
+   * **The name is the one the answer carries** (`attachment.filename`), not
+   * the one read back out of `Content-Disposition`. The API sends the real
+   * name percent-encoded in `filename*` and a plain ASCII stand-in in
+   * `filename`, and `filenameFrom` reads the first of the two, so a file called
+   * "Ọlá's report.pdf" would land in somebody's downloads as "Ola's report.pdf".
+   * The two are the same file; the record's own name is the one the person
+   * chose and the one the page showed them.
    *
    * There is deliberately no signed URL. A credential-free link to somebody's
    * appraisal evidence is forwardable to anybody — the same reason
@@ -4738,14 +5083,14 @@ export const performanceApi = {
   saveEvidence: async (
     reviewId: string,
     questionId: string,
-    fallbackName: string,
+    filename: string,
   ): Promise<void> => {
     const file = await fetchBinary(
       `/performance/reviews/${reviewId}/questions/${questionId}/attachment`,
-      fallbackName,
+      filename,
       "",
     );
-    downloadBlob(file.filename, file.blob);
+    downloadBlob(filename.trim() === "" ? file.filename : filename, file.blob);
   },
 
   /** Saves answers. Nothing is sent yet, and re-answering replaces. */

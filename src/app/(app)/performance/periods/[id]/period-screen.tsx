@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Play, SlidersHorizontal, UserX } from "lucide-react";
+import {
+  ChartColumn,
+  Pencil,
+  Play,
+  SlidersHorizontal,
+  UserX,
+} from "lucide-react";
 import { PAGE_ICONS } from "@/components/portal/nav-icons";
 
 const FairnessIcon = PAGE_ICONS["/performance/fairness"]!;
@@ -11,6 +17,7 @@ import {
   AttentionMark,
   Badge,
   Button,
+  ButtonLink,
   IconButton,
   Card,
   CardBody,
@@ -73,6 +80,7 @@ import {
   notSwitchedOn,
 } from "@/lib/performance/notify-objectives";
 import type { ApiNotifyObjectives } from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
@@ -98,6 +106,7 @@ import { useAdvancedSettings } from "@/lib/store/advanced-settings";
 import { TiersLinkCard } from "@/components/performance/tiers-link-card";
 import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import { countsFromReport } from "@/lib/performance/stage-fill";
+import { resultsHrefFor } from "@/lib/performance/results-period";
 import {
   useCycleMutations,
   useCycleReport,
@@ -113,27 +122,30 @@ import { QuestionsPanel } from "./period-questions";
 import { QuestionsDialog } from "../../period-dialogs";
 import { AskPeersDialog } from "./ask-peers";
 import {
+  TOLD_WHERE,
   anybodyToNudge,
   nudgeAudience,
   nudgeTitle,
   peerLine,
-  TOLD_WHERE,
 } from "./nudge";
 import { CalibrationAudit } from "./fairness/calibration-audit";
 import { publishLock, undecidedScores } from "./fairness/publish-lock";
 import { flaggedCount } from "./fairness/people-to-review";
-import {
-  PeriodDatesCard,
-  PeriodMessageCard,
-  PeriodReminderCard,
-} from "./period-details";
 import { PeriodWeightsSection } from "./period-weights-section";
+import { GroupPicker } from "./period-group";
+import {
+  GROUP_COMBINES,
+  MANAGERS_ONLY_HELP,
+  groupOf,
+} from "@/lib/performance/period-group";
+import { useJobRoles } from "@/lib/store/job-roles";
+import { useTeams } from "@/lib/store/teams";
 import { RenamePeriodDialog } from "./rename-period";
 import {
   AdvancedSettingsDialog,
   type AdvancedRead,
 } from "./advanced-settings-dialog";
-import { STAGE_AFTER, moveWordsFor } from "./stage-move";
+import { STAGE_AFTER, STAGE_MOVE } from "./stage-move";
 
 /**
  * Running one appraisal period.
@@ -256,7 +268,6 @@ export function PeriodScreen({
      question that asked for it and kept there: a refusal read in a toast is gone in
      six seconds and clamped to two lines, and it says what to fix before trying again. */
   const [startRefusal, setStartRefusal] = useState<string | null>(null);
-  const [confirmingAdvance, setConfirmingAdvance] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
@@ -276,6 +287,8 @@ export function PeriodScreen({
     initialTab ?? null,
   );
   const [advancing, setAdvancing] = useState(false);
+  /* A stage move cannot be undone, so the button asks first. */
+  const [confirmingMove, setConfirmingMove] = useState(false);
   /* Named lists, not counts, and they survive the toast. Both are somebody who
      finishes the period short, and the fixes are different. */
   const [noObjectives, setNoObjectives] = useState<number>(0);
@@ -305,6 +318,7 @@ export function PeriodScreen({
      server with no archive. */
   const archiveAs = period ? archiveOffer(period) : null;
   const archived = archiveAs === "restore";
+  const resultsHref = period ? resultsHrefFor(period, archived) : null;
   const endable = canManage && running && canEndEarly(period?.stage);
 
   /* The page covers the whole company, and somebody who may not see that has
@@ -354,7 +368,6 @@ export function PeriodScreen({
      published one is a record. `undefined` at calibration, which is the last
      stage before publishing. */
   const nextStage = running && period ? STAGE_AFTER[period.stage] : undefined;
-  const moveWords = running && period ? moveWordsFor(period.stage) : null;
   const lock = publishLock(review.flags, period?.stage ?? null);
   /* Whether the fairness check has been read, for somebody who may read it: until
      it has, whether anything is waiting for a decision is not known, and Publish
@@ -460,21 +473,20 @@ export function PeriodScreen({
   };
 
   const advance = async () => {
-    if (!period || !nextStage || !moveWords) return;
+    if (!period || !nextStage) return;
     setAdvancing(true);
     try {
       await periods.advance(cycleId, nextStage);
       toast.push({
-        title: moveWords.done.title(period.name),
+        title: STAGE_MOVE[nextStage].done(period.name),
         tone: "success",
-        detail: moveWords.done.detail,
       });
       reloadAll();
     } catch (error) {
       failed(error);
     } finally {
       setAdvancing(false);
-      setConfirmingAdvance(false);
+      setConfirmingMove(false);
     }
   };
 
@@ -698,10 +710,10 @@ export function PeriodScreen({
      calibration once no flagged score is waiting for a decision. */
   const moveOn: StepAction | null =
     canManage && running && period
-      ? nextStage && moveWords
+      ? nextStage
         ? {
-            label: moveWords.button,
-            onClick: () => setConfirmingAdvance(true),
+            label: STAGE_MOVE[nextStage].button,
+            onClick: () => setConfirmingMove(true),
           }
         : period.stage === "CALIBRATION" && lock === null && fairnessKnown
           ? { label: "Publish", onClick: () => setPublishing(true) }
@@ -753,7 +765,7 @@ export function PeriodScreen({
               {periodWords(period.periodStart, period.periodEnd) && (
                 <span>{periodWords(period.periodStart, period.periodEnd)}</span>
               )}
-              {period.dueDate && <span>Due {dayLabel(period.dueDate)}</span>}
+              {period.dueDate && <span>Due {dueLabel(period)}</span>}
               {typeof period.archivedAt === "string" && (
                 <span>Archived {dayLabel(dayOf(period.archivedAt))}</span>
               )}
@@ -786,6 +798,22 @@ export function PeriodScreen({
                   {ADVANCED_BUTTON}
                 </Button>
               )}
+            {/* This period's results, one press from here: the company's average, each part and each
+                department. Only where the page will really open on this period, so not for a draft and
+                not for one that has been put away (see `resultsHrefFor`). The full report stays in the
+                menu. The sidebar has a link named Results too, which opens on whichever period the page
+                chooses, so this one says which period it is for, starting with the words shown. */}
+            {canSeeCompany && period && resultsHref !== null && (
+              <ButtonLink
+                href={resultsHref}
+                size="sm"
+                variant="secondary"
+                aria-label={`Results for ${period.name}`}
+              >
+                <ChartColumn aria-hidden="true" className="size-3.5" />
+                Results
+              </ButtonLink>
+            )}
             {canManage && archived && (
               <Button
                 size="sm"
@@ -1082,6 +1110,21 @@ export function PeriodScreen({
             />
           )}
 
+          {/* A move to the next stage cannot be undone and stops new objectives, so
+              it asks first (F27). */}
+          {confirmingMove && period && nextStage && (
+            <ConfirmDialog
+              open
+              onClose={() => setConfirmingMove(false)}
+              onConfirm={() => void advance()}
+              loading={advancing}
+              title={STAGE_MOVE[nextStage].title}
+              confirmLabel={STAGE_MOVE[nextStage].confirm}
+              tone="primary"
+              body={STAGE_MOVE[nextStage].body}
+            />
+          )}
+
           {/* One-way, and the confirmation says which way. Every manager's review
               becomes readable by the person it is about the moment this lands. */}
           {publishing && period && (
@@ -1130,20 +1173,6 @@ export function PeriodScreen({
           {/* Moved here from the card's own description: the moment somebody is
               about to press it is when "the form is fixed after this" actually
               matters, not on page load before they have looked at anything. */}
-          {/* One-way, and it does less than its old buttons said: see `stage-move`. */}
-          {confirmingAdvance && period && moveWords && (
-            <ConfirmDialog
-              open
-              onClose={() => setConfirmingAdvance(false)}
-              onConfirm={() => void advance()}
-              loading={advancing}
-              title={moveWords.title}
-              confirmLabel={moveWords.confirm}
-              tone="primary"
-              body={moveWords.body}
-            />
-          )}
-
           {confirmingStart && period && (
             <ConfirmDialog
               open
@@ -1351,12 +1380,19 @@ export function PeriodSettings({
   /** This period's tiers read, or `null` while it is on its way, failed, or the server has none. */
   tiers: ReturnType<typeof useAppraiserTiers>["map"];
 }) {
+  /* The group a draft can be limited to. Only where the server sent it (`groupOf` is null for one that
+     predates the setting), and the two lists are the company's live job roles and teams. */
+  const group = groupOf(period);
+  const roles = useJobRoles();
+  const teams = useTeams();
+  const roleOptions = roles.roles
+    .filter((one) => !one.archived)
+    .map((one) => ({ id: one.id, label: one.title }));
+  const teamOptions = teams.teams
+    .filter((one) => !one.archived)
+    .map((one) => ({ id: one.id, label: one.name }));
   return (
     <div className="flex flex-col gap-6">
-      <PeriodDatesCard period={period} onChanged={onChanged} />
-      <PeriodMessageCard period={period} onChanged={onChanged} />
-      <PeriodReminderCard period={period} onChanged={onChanged} />
-
       <PeriodWeightsSection
         period={period}
         onChanged={onChanged}
@@ -1393,6 +1429,39 @@ export function PeriodSettings({
                 checked={period.appraiseHrManager}
                 onChanged={onChanged}
               />
+              {group !== null && (
+                <>
+                  <PeriodToggle
+                    cycleId={period.id}
+                    field="appraiseManagersOnly"
+                    label="Appraise only the people who lead others"
+                    help={MANAGERS_ONLY_HELP}
+                    checked={group.managersOnly}
+                    onChanged={onChanged}
+                  />
+                  <GroupPicker
+                    cycleId={period.id}
+                    field="jobRoleIds"
+                    title="Only these job roles"
+                    any="Any job role"
+                    options={roleOptions}
+                    selected={group.jobRoleIds}
+                    unlisted="A job role that is not listed"
+                    onChanged={onChanged}
+                  />
+                  <GroupPicker
+                    cycleId={period.id}
+                    field="teamIds"
+                    title="Only these teams"
+                    any="Any team"
+                    options={teamOptions}
+                    selected={group.teamIds}
+                    unlisted="A team that is not listed"
+                    onChanged={onChanged}
+                  />
+                  <p className="text-body-sm text-muted">{GROUP_COMBINES}</p>
+                </>
+              )}
             </CardBody>
           </Card>
 
@@ -1471,6 +1540,7 @@ function PeriodToggle({
   field:
     | "appraiseOwner"
     | "appraiseHrManager"
+    | "appraiseManagersOnly"
     | "managersCanAddQuestions"
     | "allowAnswerComments"
     | "askPotential";
@@ -1700,7 +1770,6 @@ export function RegisterRow({
               {/* Only where this row was worked out on a department's own weights: the server's
                   sentence, behind a small mark beside the score it is about. */}
               <AttentionMark
-                tone="info"
                 text={sentenceOf(row.departmentWeights?.sentence)}
               />
             </span>
@@ -1889,10 +1958,7 @@ function RegisterCard({
               {scoreWords(row)}
             </span>
           )}
-          <AttentionMark
-            tone="info"
-            text={sentenceOf(row.departmentWeights?.sentence)}
-          />
+          <AttentionMark text={sentenceOf(row.departmentWeights?.sentence)} />
           {(canAskPeers || canCalibrate || canRequestRevision) && (
             <MarkActions
               row={row}

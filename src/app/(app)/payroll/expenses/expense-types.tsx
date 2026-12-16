@@ -75,7 +75,6 @@ export function ExpenseTypes({
       <Card>
         <CardHeader
           title="Expense types"
-          description="Each one carries its own cap and receipt rule."
           action={
             <div className="flex flex-wrap items-center gap-4">
               <ToggleFilter

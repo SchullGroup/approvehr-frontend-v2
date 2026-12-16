@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Check,
   ClipboardList,
+  ClockAlert,
   FileText,
   Receipt,
   Undo2,
@@ -82,6 +83,7 @@ export const APPROVE_PERMISSIONS = [
   "APPROVE_LEAVE_ALL",
   "APPROVE_PAYROLL",
   "APPROVE_LOANS",
+  "REVIEW_LOAN_APPLICATIONS",
   "APPROVE_EXPENSES",
 ] as const;
 
@@ -93,9 +95,11 @@ const ICON: Record<ApprovalKind, React.ReactNode> = {
   expense: <Receipt aria-hidden="true" />,
   record_change: <FileText aria-hidden="true" />,
   loan: <ClipboardList aria-hidden="true" />,
+  loan_application: <ClipboardList aria-hidden="true" />,
   confirmation: <CalendarClock aria-hidden="true" />,
   employment_change: <TrendingUp aria-hidden="true" />,
   holiday: <CalendarCheck aria-hidden="true" />,
+  attendance_correction: <ClockAlert aria-hidden="true" />,
 };
 
 /* Every kind reads the same: colour is for something that needs attention, and
@@ -108,9 +112,11 @@ const TONE: Record<ApprovalKind, BadgeTone> = {
   expense: "neutral",
   record_change: "neutral",
   loan: "neutral",
+  loan_application: "neutral",
   confirmation: "neutral",
   employment_change: "neutral",
   holiday: "neutral",
+  attendance_correction: "neutral",
 };
 
 /** Holiday rows were raised by the API, not a person, so they get their own copy. */
@@ -125,6 +131,17 @@ function decidedCopy(
           detail: "It is under Settings, Leave, Public holidays.",
         }
       : { title: "Declined", detail: "Your reason is kept with the decision." };
+  }
+  if (item.kind === "attendance_correction") {
+    return decision === "approved"
+      ? {
+          title: `${item.title} approved`,
+          detail: "The day's record is changed, and they are told.",
+        }
+      : {
+          title: `${item.title} declined`,
+          detail: "Your reason goes to them.",
+        };
   }
   return decision === "approved"
     ? {
@@ -313,8 +330,7 @@ export function ApprovalInbox() {
       {view === "decided" && (
         <>
           <p className="text-body-sm text-muted">
-            Decisions on approvals you can see, newest first. To undo one you
-            have just made, use Undo under Waiting on you.
+            To undo one you have just made, use Undo under Waiting on you.
           </p>
           <SegmentedControl
             label="Which decisions to show"
@@ -349,7 +365,6 @@ export function ApprovalInbox() {
                 <EmptyState
                   art={<Illustration name="hand-on-hip" />}
                   title="Nothing waiting on you"
-                  description="New requests show up here."
                 />
               </Card>
             ) : (
@@ -400,16 +415,20 @@ export function ApprovalInbox() {
                           {item.title}
                         </span>
                         {/* Undo matters here: these decisions reach the record,
-                          so a mis-click is not something a refresh fixes. */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void undo(item)}
-                          aria-label={`Undo the decision on ${item.title}`}
-                        >
-                          <Undo2 aria-hidden="true" className="size-3.5" />
-                          Undo
-                        </Button>
+                          so a mis-click is not something a refresh fixes. Not for
+                          an attendance correction: the record has already moved
+                          and the server refuses to put it back to pending. */}
+                        {item.kind !== "attendance_correction" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void undo(item)}
+                            aria-label={`Undo the decision on ${item.title}`}
+                          >
+                            <Undo2 aria-hidden="true" className="size-3.5" />
+                            Undo
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -590,7 +609,6 @@ function DecidedApprovalsList({
           <EmptyState
             icon={<ClipboardList aria-hidden="true" />}
             title={`Nothing ${outcome} yet`}
-            description="Decisions on approvals you can see are listed here as they are made, newest first."
           />
         </Card>
       )}

@@ -59,11 +59,7 @@ export function EmploymentHistoryPanel({ employeeId }: { employeeId: string }) {
 
   return (
     <Card>
-      <CardHeader
-        title="Employment history"
-        level={3}
-        description="Every confirmation, promotion, transfer and pay change on this record, and who decided each one."
-      />
+      <CardHeader title="Employment history" level={3} />
       <LoadState
         loading={loading}
         error={error}
@@ -77,7 +73,6 @@ export function EmploymentHistoryPanel({ employeeId }: { employeeId: string }) {
             plain
             icon={<History aria-hidden="true" className="size-5" />}
             title="Nothing recorded yet"
-            description="Confirmations, promotions, transfers and pay changes appear here as they happen, including ones made straight on this record."
           />
         ) : (
           <CardBody className="flex flex-col gap-0 p-0">

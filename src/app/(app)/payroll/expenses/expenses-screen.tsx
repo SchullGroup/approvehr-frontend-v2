@@ -354,17 +354,17 @@ export function ExpensesScreen() {
                   <p className="tabular mt-1 text-h2 text-ink">
                     {money(owed.amount)}
                   </p>
-                  <p className="mt-1.5 text-body-sm text-body">
-                    {owed.claimCount === 0
-                      ? "Nothing outstanding. Every approved claim has been paid."
-                      : `${owed.claimCount} approved ${
-                          owed.claimCount === 1 ? "claim" : "claims"
-                        }, not paid yet.${
-                          owed.oldestIncurredOn
-                            ? ` The oldest money went out ${daysSince(owed.oldestIncurredOn, timeZone)} days ago.`
-                            : ""
-                        }`}
-                  </p>
+                  {owed.claimCount > 0 && (
+                    <p className="mt-1.5 text-body-sm text-body">
+                      {`${owed.claimCount} approved ${
+                        owed.claimCount === 1 ? "claim" : "claims"
+                      }, not paid yet.${
+                        owed.oldestIncurredOn
+                          ? ` The oldest money went out ${daysSince(owed.oldestIncurredOn, timeZone)} days ago.`
+                          : ""
+                      }`}
+                    </p>
+                  )}
 
                   {canApprove && summary.byType.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
@@ -404,15 +404,15 @@ export function ExpensesScreen() {
                   <p className="tabular mt-1 text-h3 text-ink">
                     {money(awaiting.amount)}
                   </p>
-                  <p className="mt-1.5 text-body-sm text-body">
-                    {awaiting.claimCount === 0
-                      ? "Nothing waiting."
-                      : `${awaiting.claimCount} ${
-                          awaiting.claimCount === 1 ? "claim" : "claims"
-                        }. Not owed until ${canApprove ? "you approve" : "somebody approves"} ${
-                          awaiting.claimCount === 1 ? "it" : "them"
-                        }.`}
-                  </p>
+                  {awaiting.claimCount > 0 && (
+                    <p className="mt-1.5 text-body-sm text-body">
+                      {`${awaiting.claimCount} ${
+                        awaiting.claimCount === 1 ? "claim" : "claims"
+                      }. Not owed until ${canApprove ? "you approve" : "somebody approves"} ${
+                        awaiting.claimCount === 1 ? "it" : "them"
+                      }.`}
+                    </p>
+                  )}
                 </div>
                 {canApprove && awaiting.claimCount > 0 && (
                   <Button
@@ -440,11 +440,6 @@ export function ExpensesScreen() {
           {tab === "claims" && (
             <ClaimsRegister
               title={seesEverybody ? "All claims" : "My claims"}
-              description={
-                status === "APPROVED"
-                  ? "Approved claims. Anything still unpaid is money you owe."
-                  : "Newest decisions needed first, then by the date the money went out."
-              }
               claims={register.claims}
               types={types.types}
               loading={register.loading}

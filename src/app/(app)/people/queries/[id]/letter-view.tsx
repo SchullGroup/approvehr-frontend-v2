@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardBody, CardHeader } from "@/components/ui";
+import { QuerySection } from "@/components/queries/section";
 import {
   QUERY_CHANGES_NOTHING,
   SERVED_HOW_LABEL,
@@ -38,16 +38,15 @@ export function LetterView({
       : "Nobody was told in ApproveHR.";
 
   return (
-    <Card>
-      <CardHeader
-        title="The letter"
-        description={
-          detail.reference
-            ? `${detail.reference}${detail.issuedBy ? `, issued by ${detail.issuedBy}` : ""}${detail.issuedAt ? ` on ${formatDateTime(detail.issuedAt, timeZone)}` : ""}.`
-            : undefined
-        }
-      />
-      <CardBody className="flex flex-col gap-5">
+    <QuerySection
+      title="The letter"
+      {...(detail.reference
+        ? {
+            description: `${detail.reference}${detail.issuedBy ? `, issued by ${detail.issuedBy}` : ""}${detail.issuedAt ? ` on ${formatDateTime(detail.issuedAt, timeZone)}` : ""}.`,
+          }
+        : {})}
+    >
+      <div className="flex flex-col gap-5">
         <Block label="Subject">
           <p className="text-h4 text-ink">{detail.subjectLine}</p>
         </Block>
@@ -84,7 +83,7 @@ export function LetterView({
             </Fact>
           )}
           {served.how && (
-            <Fact label="Served">
+            <Fact label="Delivered">
               {SERVED_HOW_LABEL[served.how]}
               {served.how === "IN_PERSON" && served.at && (
                 <span className="block text-meta text-muted">
@@ -97,7 +96,7 @@ export function LetterView({
               )}
               {served.refusedToReceive && (
                 <span className="block text-meta text-muted">
-                  Recorded: they refused to receive it at the hand-over.
+                  Recorded: they refused to receive it when it was handed over.
                 </span>
               )}
               {served.note && (
@@ -139,8 +138,8 @@ export function LetterView({
         )}
 
         <p className="text-meta text-muted">{QUERY_CHANGES_NOTHING}</p>
-      </CardBody>
-    </Card>
+      </div>
+    </QuerySection>
   );
 }
 

@@ -3,7 +3,7 @@ import { AppearanceScreen } from "./appearance-screen";
 
 export const metadata: Metadata = {
   title: "Appearance",
-  description: "Choose light or dark, or match your device.",
+  description: "Choose light or dark, and hide pay figures on screen.",
 };
 
 export default function AppearanceSettingsPage() {

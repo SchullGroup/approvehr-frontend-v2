@@ -258,11 +258,12 @@ describe("the figures over a read that did not answer", () => {
     expect(screen.queryByText(/₦0\.00/)).not.toBeInTheDocument();
   });
 
-  it("prints dashes on the noticeboard counts, and not 'Nothing has expired', after a failure", async () => {
+  it("draws no noticeboard counts at all, and not 'Nothing has expired', after a failure", async () => {
     state.board.error = serverError;
     const { AnnouncementsScreen } =
       await import("@/app/(app)/settings/announcements/announcements-screen");
     render(<AnnouncementsScreen />);
+    expect(screen.queryByText("On the board")).not.toBeInTheDocument();
     expect(screen.queryByText("Nothing has expired")).not.toBeInTheDocument();
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });

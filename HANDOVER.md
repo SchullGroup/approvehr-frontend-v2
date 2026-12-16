@@ -16425,3 +16425,287 @@ first. This is the web half, branch `fix/throttled-wait-20261208`.
 render test, not walked), Safari or any real device, `npm run verify-demo:build` (CI runs it after the build),
 the QA site, and any deployed backend. Until the backend half is deployed nothing changes for a person:
 no wait is readable, so no retry happens and the sentence is the one it was.
+
+---
+
+# A period is due at a time of day, and every place that shows the date shows the time
+
+Owner, 14 December 2026: _"when the performance end date is displayed, can it also display the time along with the
+end date"_, then _"build the due time with 11:59 pm default"_. The due date was a whole day on the server (`@db.Date`), so
+this needed the backend: branch `feat/performance-due-time-20261214` in `approvehr-backend` (its note is
+`docs/backend/due-time-handover.md`). **Merge the backend first.** Against a server without it `dueTime` is absent, the
+time field is not offered and every date reads as it did.
+
+## What it does
+
+- **A time is said wherever the date is**: the Overview card ("Answers due 14 Jan 2027, 5:00 pm"), a review row, the period
+  list, a period's page, the Dates card once the period is published, a person's score history and the record line.
+  `dueLabel` (`lib/performance/due-time.ts`) is the one place the phrase is written. It is the date alone for a server that
+  sent no time, and nothing for a period with no date.
+- **The time is the company's wall clock, for everybody.** "5:00 pm" is five where the company is, wherever it is read, so
+  the fields say **(company time)**. The server owns the default (11:59 pm, the end of the day) and the one rule that reads
+  the deadline (the manager's Send, released once it has passed); the web does neither.
+- **Where it is set**: **Due time (company time)** beside the due date in the Start a period dialog, **Answers due at (company
+  time)** in the assistant's draft wizard and on the period's **Dates** card. It is off until there is a date.
+
+## Decisions not to undo
+
+1. **Absent is not 11:59 pm.** `dueTime` is optional on the wire. `undefined` is a server that predates it: no field, no time
+   in any sentence. `null` is the server saying there is no due date. A period that has a date always carries a time from a
+   server that has the field.
+2. **The end of the day is not sent.** The dialog and the wizard send a time only with a date and only when it is not 23:59, so
+   a period that never chose one stores nothing (the server's null is the default, in one place).
+3. **The Dates card sends the time alone when only it changed**, `null` for an emptied box (back to 11:59 pm), and **never with
+   a cleared date**: the server clears the time with the date, and a time sent with no date is a refusal. A date set on a period
+   that had none shows 23:59 in the box, which is what the server will use.
+4. **`DueTimeField` is the control** (`components/performance/due-time-field.tsx`): a native `type="time"` through `Input`, so
+   the iOS rules in this file apply to it.
+
+## Not done
+
+- **Making a late self-review impossible.** The server accepts a form after the due time, as it always accepted one after the
+  due date. Only the manager's Send moved with the time.
+- **A company-wide default time.** 11:59 pm is a constant on the server.
+- **The demo.** Demo periods carry no time and read as the date alone.
+- **Not tested directly**: the assistant's draft wizard, the history line and the Overview rows are one-line swaps to `dueLabel`
+  (which is tested), and the store's `createCycle` is a pass-through of what the dialog sends.
+
+## Verified
+
+Frontend: `tests/due-time.test.tsx` (19: the words, where it is shown, the Dates card, making a period) with the Dates card test
+(38 together). Fifteen deliberate breaks, each caught by a test. One got through first (a time sent with a cleared date: the
+test cleared the date but did not change the time, so the rule was never reached) and the test was rewritten to change both.
+`vitest related` over the changed files: 405 files pass; six fail that are not from here (`applications-queue`,
+`applications-queue-bulk`, `hired-list` and `completed-team` time out under load, `set-up-attendance` and `sidebar-drilldown`
+fail on `dev`). `tsc` exit 0, ESLint and Prettier clean.
+
+**Not exercised:** a browser, the QA site, Safari or any real device, and a real server with the backend half (the wire shape is
+the backend's tests and this repository's).
+
+# A period can be limited to a group, and HR can write a question answered with a file
+
+Two requests of 14 December 2026, from the plan for appraising HR managers, managers and other admins:
+_"what if we want a new period to appraise just HRs or just managers"_ and _"we need to be able to upload files as
+answers to appraisal questions too"_. This is the web half. The backend half is `approvehr-backend`'s
+`feat/period-who-appraised-20261214` (note: `docs/backend/period-who-appraised-handover.md`). **Merge the backend first.**
+Against a server without it every new field is absent, no control is drawn for the group, and every period reads as it did.
+The file answer type needs nothing from the backend: the API and the answer page already took files.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| Start wizard, step 3 (`start-period.tsx`, `start-group.tsx`) | Where the server supports it, the second choice reads **No, only some people** and, under the departments, offers **Only people who lead others**, **Only these job roles** and **Only these teams**. Tick at least one or Continue stays off, with the reason beside it. |
+| A draft period's Settings tab, **Who is appraised** (`periods/[id]/period-group.tsx`, `period-screen.tsx`) | The same three, after the Owner and HR-manager boxes: a box, and two closed lists. Each tick saves at once and sends the whole list; an empty list clears it. |
+| A started period's **Dates** card (`period-details.tsx`) | An **Appraises** row naming the group, only when something narrows. |
+| Add questions, **Answer type** (`question-groups.ts`, `questions-wizard.tsx`) | **A file, a report, a screenshot**, with a sentence under the field saying what it is. A saved file question is shown as a file and not as **Written answer**. |
+| `lib/performance/period-group.ts` | The words and small rules for the three places above, written once. |
+
+## Decisions worth not undoing
+
+1. **Absent is not "everybody".** `groupOf` is `null` for a server that sent none of the three fields, and nothing is drawn or
+   said for it: a control for a setting the server would drop looks saved and moves nobody. A server that sends any one has all
+   three, and an absent one inside it reads as no limit.
+2. **A group narrows; it is never a union.** The page says so beside the controls (_Each choice narrows the others..._). HR and
+   managers together in one period is two periods, and the plan says so.
+3. **The Start wizard asks only where the server has already shown it supports the group** (any period carries the fields), the
+   same rule as the comments setting. A company's first period sets the group on its draft instead. `StartGroupChoices` is its own
+   component, mounted only while somebody is choosing, so the dialog (on every page that has the button) does not read the job role
+   catalogue or the teams until then.
+4. **The lists are the company's live job roles and teams.** A chosen one the catalogue no longer lists is shown ticked and named
+   as not listed, so it can be taken off, and the started period's sentence names it the same way. A period never reads as covering
+   fewer people than it holds.
+5. **Only on a draft, and read only after.** The API refuses a change once the period has started, so a control whose only outcome
+   is a refusal is not drawn. A refusal on a draft is the API's own sentence in the toast.
+6. **A file question is never asked of colleagues and never counts.** The wizard always sends who answers (never empty), which the
+   API requires for a file, and its "counts towards the score" switch stays shut for a file as it already was. The gap was only that
+   `answerOf` read a file question as written words and the answer type list had no file.
+
+## Found, and not changed
+
+- **The score register does not narrow a running period by its departments**, only by the group and the Owner and HR switches
+  (backend note, "Not done"). Moving it changes what existing department-scoped periods list.
+- **A file is the answer itself.** Not built: a file beside a rating or a competency answer as evidence, more than one file to a
+  question, and storing files outside the database (they go in Postgres inline, up to 10 MB).
+- **A company with no earlier period cannot choose the group in the Start wizard**, only on the draft afterwards (decision 3).
+
+## Verified
+
+Six test files, 72 tests, all passing: `period-group` (the words and rules, 9), `start-period-group` (the wizard, 7),
+`period-group-settings` (the draft page, 10) and `period-questions-wizard` (the file answer type, 4 new), with the two existing
+Start-dialog and Settings tests beside them unchanged. `tsc --noEmit` exit 0 and ESLint exit 0 on the changed files; both
+inventories regenerated with `npm run docs`. **Twenty deliberate breaks across both repositories, all caught** (one exact
+replacement in one source file, the file restored with `git checkout`, the tree checked clean after each): eleven on the backend
+(a head of department not counted as a manager, an archived report making a manager, a person with a form dropped, the narrowings
+as a union, a job role list needing only its first entry, a team list ignored, a started period accepting a change, a repeated
+value read as a change, the nobody-matches sentence, a job role of another company accepted, the register ignoring the group)
+and nine here (an absent group read as everybody, a tick added twice, Continue open with nothing chosen, a tick sending only that
+id, the controls drawn for a server that did not send the group, managers-only sent without the server saying, the file answer
+label, the file note losing what it says about scoring, a file question shown as written words).
+
+One real defect was found by the first run and fixed: the wizard read the new state before declaring it (a use-before-declaration
+that `tsc` and the tests both caught).
+
+**Not exercised:** a browser (the Start wizard step, the draft page's lists and the file answer type were rendered only under
+jsdom), the QA site, a real company's job roles and teams, a server that predates the backend half (reasoned from the absent-field
+rule and tested per field, not run), iOS Safari or any real device, and the whole vitest suite in one run.
+
+# A period's page links to its own results
+
+The owner, 10 Dec 2026: "for each performance period, can we also make its result page accessible when we click on
+it from /performance". Web only; nothing on the backend changed.
+
+## What was there
+
+`/performance/results` (7 Dec) opens on a period named by `?period=`, and its own comment says "a link from a period's
+own page opens on that period". There was no such link. The page was reached from the sidebar, which opens on whichever
+period the page chooses, and a period's page had only **Report** (the full report) behind **More for this period**.
+Clicking a period on `/performance` therefore gave no way to its results short of the sidebar and the picker.
+
+## What changed
+
+- **A Results button in the header of a period's page**, beside **Advanced settings**, going to
+  `/performance/results?period=<id>`. It is for anybody who can see the company's figures (`EDIT_RECORDS`, the page's own
+  permission) and not only for people who can change settings.
+- **`resultsHrefFor` (in `lib/performance/results-period.ts`)** decides whether there is a link. It sits beside
+  `resultsPeriods`, which says which periods the page offers, and both read one predicate, so they cannot drift.
+- **`docs/walkthroughs/performance.md`**: the period page's buttons (step 4c), and step 32e gets the way in from a period.
+
+## Decisions not to undo
+
+1. **No link where the page would open on another period.** The Results page falls back, without saying so, to its default
+   period when `?period=` names one it does not offer. It offers no draft (no scores) and no archived period (its list leaves
+   them out). A link there would show another period's figures under this period's name, so a draft and an archived period
+   have no button. An archived period keeps its report in **More for this period**.
+2. **A button, not another menu item.** The full report was already in the menu and the owner did not find it. The menu stays
+   as it was.
+3. **The button is named "Results for <period name>"**, because the sidebar has a link called Results too and two links with one
+   name going to different places cannot be told apart by a screen reader. The name starts with the word the button shows, so
+   a voice command for what is on screen still reaches it. The first browser walk matched both links and failed on it.
+4. **The period cards on `/performance` are unchanged.** A card is one link ("no counts and no button, because the whole card is
+   the way in"), and a second link inside it would be a link in a link. The way to results is one press after the card.
+
+## Found, and not changed
+
+- **The Results page's back link reads "Back to Performance"** even when you came from a period's page, so the period is
+  one browser Back away and not one link. Going back to the period needs the page to know where it was opened from.
+- **A `?period=` for a period the page does not offer still opens on another period without saying so.** It is older than this
+  and the new button never produces one, but a bookmark to a period that has since been archived does.
+
+## Verified
+
+**Tests.** Twelve new cases: five on `resultsHrefFor` (`tests/results-period.test.ts`) and eight on the page
+(`tests/period-end-and-archive.test.tsx`, which already had the stage and archive fixtures): the button on a running period and
+a published one, naming the period; none on a draft; none on an archived one; none needed from the permission to change
+settings; still there on a server with no archive; named for its period and starting with the word it shows; and the full report
+still in the menu. With every existing test that imports the two changed source files (`vitest related`), 16 files and 186 tests
+passed before the naming change, and the two changed files, 53 tests, after it.
+
+**Twelve deliberate breaks, all caught**, each one exact replacement in one source file, the file restored with `git checkout`
+and the tree checked clean after each: a draft given a link, an archived period given one, the link not naming the period, the id
+not encoded, the page never drawing it or always drawing it, the wrong label, the permission to change settings required, the
+rule not told whether the period is archived, the name removed, the name not starting with the visible word, and the name not
+saying which period.
+
+**Gates.** `npm run typecheck` and `npm run lint` exit 0 (the lint warnings are the ones already on `dev`, none in a file this
+change touches), then every `verify-*` after the format step exit 0, run with `APPROVEHR_BACKEND_DIR` at the backend's
+`staging` (`9ee5373`) so the cross-repo gates compared and did not print `skip`. **`npm run check` as one command exits 1 at
+`format:check`, on `src/app/(app)/borrow/borrow-screen.tsx`, which is unformatted on `dev` itself (it came in with #795) and is
+not in this change.** Every file this change touches is Prettier-clean, and both generated inventories are current
+(`npm run docs -- --check --only frontend-pages,frontend-components`; the components one gains the `resultsHrefFor` row).
+
+**In a browser**, against the backend's `staging` plus the archive commit on a scratch database and a production build of this
+branch, signed in for real as the administrator, the HR manager (who reads the company and cannot change settings) and an
+employee, 7 steps and all passing: from the Open tab a running period's page has the button, it goes to
+`/performance/results?period=<id>` and the page's picker is on that period; from History a published period does the same and
+the picker is on it and not on the default; a draft and an archived period have no button, and the archived one still has the
+full report in the menu; the HR manager has the button and it opens on the period; an employee is sent to `/performance` and
+never sees it; and at 375px with touch the button is 44px high, inside the screen, 15px text, no sideways scroll, and a tap
+opens the Results page on that period. The pictures are in `out/period-results-link-walk-2026-12-10/shots/` in the author's
+checkout and are not in the repository.
+
+**Not exercised:** the QA site, iOS Safari or any real device, demo mode (the page needs the API), a period with real scores
+(the scratch company's published period had nobody scored, so its Results page reads "No score yet" and every part "Nothing
+recorded"), and the whole vitest suite in one run.
+
+---
+
+# A team, a job role or a department can have an appraiser of its own, and the screen reads the server
+
+The owner, 15 Dec 2026: "we add ability to be able to edit the appraiser for each person / department / group". Two
+settled answers shaped it: a group is a **team or a job role** (the same two the period scope already uses), and a
+rule is **standing with a per-period override**, which is what a period's own mapping already was. The backend half is
+`approvehr-backend` branch `feat/appraiser-rules-20261215` (note `docs/backend/appraiser-rules-handover.md`; **merge it
+first**). Against a server that predates it every new field is absent, the Rules card is not drawn, and the screen reads
+as it did.
+
+## What was already there, and was not used
+
+`staging` has had a person's own standing exception since 24 November (`StandingAppraiser`, `GET /performance/appraiser-map`
+and `PUT /performance/appraiser-map/:employeeId`), and the web never called either. "All appraisal periods" was still
+worked out in the browser from the staff list and read only, and the plan said there was nowhere to keep an exception that
+applies to every period. That was stale when it was written. Check `origin/staging` for a route before saying a screen
+cannot do something.
+
+## What was built
+
+| Where | What |
+| ----- | ---- |
+| `/performance/appraisers`, **All appraisal periods** (`appraiser-map.tsx`) | Reads `GET /performance/appraiser-map` (`useStandingAppraiserMap`) instead of working the reporting line out in the browser. **Appraises as** says **Line manager**, **Head of department**, **Set for them** (their own setting) or _Rule for the Platform team_, with _and 1 more_ where several share the mark, and a small mark carries what the server says is wrong. Somebody who holds **Change company settings** gets a settings icon on each row, **Change who appraises X in every period**. |
+| **Rules for groups** (`components/performance/appraiser-rules-panel.tsx`) | A card above the department cards, on that view only. Each rule: kind, group, appraisers, _Applies to 3 of 5 people_, a mark for an archived group, an appraiser who has left, or people also covered by a rule that disagrees. **Add a rule**, **Change** and **Remove** (asks first; an empty set is what removes it) for the settings permission. |
+| `components/performance/appraiser-set-dialog.tsx` | The dialog behind a period's row, a person's own setting and a group's rule: one component, because the weights rule is the one thing here with a rule and a second copy would drift on it. `AppraisersDialog` in `appraiser-map.tsx` is a thin wrapper now. |
+| A draft period's row | Says _From the rule for the Platform team_ or _Set for them, for every period_ where the server's `defaultAppraisers` says so, and the reporting line only for a server that does not say. |
+| `lib/api/performance.ts`, `lib/store/performance.ts`, `lib/performance/appraiser-default.ts` | The four calls, three hooks, the types, `viaLabel` and `standingRowsFromApi`. |
+
+## Decisions not to undo
+
+1. **A pending or failed standing read draws no appraisers at all.** The browser's reading knows nothing about a person's own
+   setting or a rule, so shown in its place it would say somebody's appraiser is the line manager when a period would use
+   somebody else. Loading is a skeleton; a failure is the load failure with **Try again**. Only a **404** (a server with no
+   such read) falls back to the older reading, and `useStandingAppraiserMap` reports that as `available: false`, which is not
+   the same as an empty answer.
+2. **The Rules card is absent for a server with no rules, never "No rules yet".** Same distinction, one read along.
+3. **The dialog opens on what the person has now**, their own setting if they have one and otherwise what a rule or the
+   line gives them, so a change starts from it. A rule's note is not copied into a setting that is not the rule's.
+4. **Add offers only groups in use that have no rule yet**; a group that has one is changed from its row. Changing the kind
+   clears the group chosen, so a team id is never sent as a job role's.
+5. **Every sentence about who a rule reaches, whether two disagree, and who may change one is the server's.** The web writes
+   labels and what a press does. A refusal is the server's own sentence in the dialog, with the choice still made.
+
+## Found, and not changed
+
+- **The guard now covers the existing per-period write** (`PUT /cycles/:id/appraisers/:employeeId`): somebody who holds the
+  settings permission can no longer change their own mapping, the appraiser of somebody who appraises them, or the HR
+  manager's unless they are the Owner. Say so to anybody who did that on purpose.
+- **A department rule does not reach its sub-departments**, and a team rule and a job role rule that disagree are a
+  conflict until somebody says which wins. Both are the owner's to decide.
+- **Editing rules uses the settings permission.** A permission of its own was proposed and not built (the catalogue, the seeded
+  roles and the legacy gate each need a change).
+- **"HR" on a row where the server gives nobody is a label, not an appraiser**, as it was.
+
+## Verified
+
+Backend: `tests/performance-appraiser-rules.test.ts` (26) with every `performance*`, `appraiser*` and tenant-isolation file
+around it (17 files, 521 tests); the migration replays to the schema; typecheck, ESLint, `verify-*` and Prettier on the files
+touched. Thirteen deliberate breaks, each caught (a rule given to the Owner or to the person it names, two disagreeing rules
+not a conflict, a department rule beating a team rule, each of the three guards, a running period reading a rule, the period
+not saying which rule, an archived group, the weights rule unchecked). Frontend: four new test files (46 tests) and three
+older ones given the new hooks in their mocks; twelve deliberate breaks, each caught.
+
+`npm run check` ran every step, with `APPROVEHR_BACKEND_DIR` at the backend branch so the cross-repo gates compared and did not skip:
+lint 0 errors (39 warnings, none in a file this change touches), format, every `verify-*` and the load rule all exit 0. Its first typecheck
+failed on two mock types in `tests/appraiser-set-dialog.test.tsx` (an `Mock` assigned to `() => void`); they are typed as `Mock<...>` now
+and `tsc --noEmit` exits 0 on the final tree.
+
+In a browser against the real backend on a real Postgres, as the administrator at 1366px and 375px with touch: 11 steps, every
+check passing, no page error and no server error (the one 403 is the self-refusal the walk makes on purpose). It covered the
+card, a team rule added in the browser, the table naming the rule, a person's own setting beating it, the server's refusal of a
+person's own appraiser, two rules that disagree (marks on both rules and on the person), a draft period saying what its start
+will use, a started period keeping what it started with after the rule changed, and a rule removed after asking.
+
+## Not exercised
+
+The Owner's own sign-in (the backend tests cover the Owner changing the HR manager's appraiser; the browser walk was as the
+Administrator, who is not the Owner and is refused, as it should be); a department rule and a job role rule written in the
+browser (the walk set the job role rule over the API); several appraisers sharing a rule; the QA site; iOS Safari or a real
+device; demo mode (every read is empty and every write refuses offline).

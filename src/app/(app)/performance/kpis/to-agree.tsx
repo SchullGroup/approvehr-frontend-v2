@@ -192,14 +192,13 @@ export function ObjectivesToAgree({
                 <EmptyState
                   art={<Illustration name="coffee-break" />}
                   title="Nothing waiting to be agreed"
-                  description="New ones show up here when somebody sends an objective to be agreed."
                 />
               ) : (
                 <EmptyState
                   plain
                   icon={<Inbox aria-hidden="true" />}
                   title="You agree nobody's objectives"
-                  description="This fills up for whoever people report to. Yours are on the Objectives page, where you can send them to be agreed."
+                  description="Yours are on the Objectives page, where you can send them to be agreed."
                 />
               )}
             </Card>
@@ -209,7 +208,6 @@ export function ObjectivesToAgree({
                 mood="search"
                 icon={<Target aria-hidden="true" />}
                 title="Nothing matches that"
-                description={`None of the ${String(approvals.queue.length)} waiting match your filters.`}
                 action={
                   <Button
                     variant="ghost"

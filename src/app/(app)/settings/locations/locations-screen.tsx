@@ -28,10 +28,7 @@ import {
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
-import {
-  GEOFENCE_EXPLANATION,
-  type ApiWorkLocation,
-} from "@/lib/api/attendance";
+import type { ApiWorkLocation } from "@/lib/api/attendance";
 import { usePermissions } from "@/lib/permissions";
 import {
   useWorkLocationList,
@@ -268,38 +265,30 @@ export function LocationsScreen() {
           </Callout>
         )}
 
-        <StatGrid columns={3}>
-          <Stat
-            label="Locations"
-            value={!listAnswered ? "—" : String(live.length)}
-            hint="Switched-on places somebody can be assigned to."
-          />
-          <Stat
-            label="With a geofence"
-            value={!listAnswered ? "—" : String(fenced.length)}
-            hint={
-              fenced.length === enforcing.length
-                ? "Each one checks where a clock-in came from."
-                : `${fenced.length - enforcing.length} of them ${fenced.length - enforcing.length === 1 ? "is" : "are"} not applied, because staff there may clock in from anywhere.`
-            }
-          />
-          <Stat
-            label="Open to anywhere"
-            value={
-              !listAnswered
-                ? "—"
-                : String(live.filter((row) => row.remoteAllowed).length)
-            }
-            hint="Staff may clock in wherever they are."
-          />
-        </StatGrid>
+        {listAnswered && live.length > 0 && (
+          <StatGrid columns={3}>
+            <Stat label="Locations" value={String(live.length)} />
+            <Stat
+              label="With a geofence"
+              value={String(fenced.length)}
+              {...(fenced.length === enforcing.length
+                ? {}
+                : {
+                    hint: `${fenced.length - enforcing.length} of them ${fenced.length - enforcing.length === 1 ? "is" : "are"} not applied, because staff there may clock in from anywhere.`,
+                  })}
+            />
+            <Stat
+              label="Open to anywhere"
+              value={String(live.filter((row) => row.remoteAllowed).length)}
+            />
+          </StatGrid>
+        )}
 
         <Card>
           <CardHeader
             className="flex-wrap"
             level={2}
             title="Where people clock in"
-            description={GEOFENCE_EXPLANATION}
             action={
               <ToggleFilter
                 label="Show switched-off locations"
@@ -471,11 +460,7 @@ export function LocationsScreen() {
         </Card>
 
         <Card>
-          <CardHeader
-            level={2}
-            title="What a location is used for"
-            description="Four things read this table, which is why it is worth getting right."
-          />
+          <CardHeader level={2} title="What a location is used for" />
           <CardBody className="flex flex-col gap-2.5 text-body-sm text-body">
             <p>
               <strong className="text-ink">Clocking in.</strong> The place is

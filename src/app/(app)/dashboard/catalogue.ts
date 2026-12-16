@@ -244,7 +244,7 @@ export const WIDGETS: readonly WidgetSpec[] = [
   {
     id: "who-is-in",
     title: "Who is in today",
-    blurb: "Clocked in, late, on leave and unaccounted for, as one bar.",
+    blurb: "On time, late, on leave and unaccounted for, as one bar.",
     group: "people",
     span: "third",
     source: "dashboard",

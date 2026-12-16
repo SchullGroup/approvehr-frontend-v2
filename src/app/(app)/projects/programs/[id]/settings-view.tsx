@@ -27,8 +27,8 @@ import { useDepartments } from "@/lib/store/departments";
  *
  * For the lead and for people who manage records; absent for everybody else.
  * Saving is one button, so a half-edited form is never written. The department
- * link grants nothing, and the form says so; to give a department's people
- * access, use People & access.
+ * link grants nothing, and the form says so in one line. Archiving is one quiet
+ * card with a secondary button, because it can be undone; a program has no delete.
  */
 export function ProgramSettingsView() {
   const { program } = useProgram();
@@ -185,7 +185,7 @@ function Details({ program }: { program: Program }) {
             <Field
               label="Department"
               required
-              help="A label for which department this belongs to. It gives nobody access by itself; use People & access to add its people."
+              help="A label only. It gives nobody access; use People & access for that."
             >
               <Select
                 value={departmentId}
@@ -224,31 +224,31 @@ function Details({ program }: { program: Program }) {
       </Card>
 
       <Card>
-        <CardHeader
-          title={program.archived ? "Restore" : "Archive"}
-          description={
-            program.archived
-              ? `Restoring brings ${program.name} back into the lists and lets it take new projects and people.`
-              : `An archived ${PROGRAM.one} leaves the lists and takes no new projects or people. Everybody keeps the access they have, and you can restore it.`
-          }
-        />
+        <CardHeader title="Archive" />
         <CardBody>
-          <Button
-            variant={program.archived ? "secondary" : "danger"}
-            onClick={() =>
-              program.archived ? void archive() : setArchiving(true)
-            }
-            loading={archiveBusy && program.archived}
-          >
-            {program.archived ? (
-              <ArchiveRestore aria-hidden="true" className="size-4" />
-            ) : (
-              <Archive aria-hidden="true" className="size-4" />
-            )}
-            {program.archived
-              ? `Restore ${PROGRAM.one}`
-              : `Archive ${PROGRAM.one}`}
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 text-body-sm text-body">
+              {program.archived
+                ? `Restoring brings ${program.name} back into the lists.`
+                : `Archiving takes it out of the lists. You can restore it.`}
+            </p>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                program.archived ? void archive() : setArchiving(true)
+              }
+              loading={archiveBusy && program.archived}
+            >
+              {program.archived ? (
+                <ArchiveRestore aria-hidden="true" className="size-4" />
+              ) : (
+                <Archive aria-hidden="true" className="size-4" />
+              )}
+              {program.archived
+                ? `Restore ${PROGRAM.one}`
+                : `Archive ${PROGRAM.one}`}
+            </Button>
+          </div>
         </CardBody>
       </Card>
 
@@ -259,6 +259,7 @@ function Details({ program }: { program: Program }) {
         title={`Archive ${program.name}?`}
         body={`It will leave the lists and take no new projects or people. Everybody keeps the access they have, and you can restore it from here.`}
         confirmLabel={`Archive ${PROGRAM.one}`}
+        tone="primary"
         loading={archiveBusy}
       />
     </div>

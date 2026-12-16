@@ -137,17 +137,7 @@ export function ChecklistSettingsScreen() {
           already signed off.
         </Callout>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* The two figures count what the read returned: nothing, both before
-              it answers and after it fails. Absent, not 0. */}
-          {templates.loading || templates.error ? (
-            <span />
-          ) : (
-            <p className="text-body-sm text-muted">
-              {templates.counts.active} on the list ·{" "}
-              {templates.counts.mandatory} must be done before an exit can close
-            </p>
-          )}
+        <div className="flex justify-end">
           <ToggleFilter
             label="Show switched-off lines"
             checked={showOff}

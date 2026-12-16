@@ -213,7 +213,7 @@ export function ObjectiveLinkControl({
 /* ----------------------------------------------------------------- a project -- */
 
 const PROJECT_HELP =
-  "Tasks in this project use this link unless they have one of their own. You can leave it empty.";
+  "Tasks in this project use this link unless they have one of their own.";
 
 /**
  * "Link to an objective (optional)", in project settings.

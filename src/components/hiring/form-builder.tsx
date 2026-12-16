@@ -152,17 +152,12 @@ export function FormBuilder({
         className="flex flex-col gap-3"
       >
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h3
-              id="form-questions-title"
-              className="text-body-md font-semibold text-ink"
-            >
-              Your questions
-            </h3>
-            <p className="mt-0.5 text-body-sm text-muted">
-              Asked after the boxes above, in this order.
-            </p>
-          </div>
+          <h3
+            id="form-questions-title"
+            className="text-body-md font-semibold text-ink"
+          >
+            Your questions
+          </h3>
           <span className="tabular text-body-sm text-muted">
             {value.questions.length} of {QUESTIONS_MAX}
           </span>

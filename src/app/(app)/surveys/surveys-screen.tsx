@@ -68,14 +68,7 @@ export function SurveysScreen() {
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <CardHeader
-          title="Waiting on you"
-          description={
-            mine.invites.length === 0
-              ? undefined
-              : `${mine.invites.length} to answer.`
-          }
-        />
+        <CardHeader title="Waiting on you" />
         <LoadState
           loading={mine.loading}
           error={mine.error}
@@ -88,7 +81,6 @@ export function SurveysScreen() {
             <EmptyState
               art={<Illustration name="shrug" />}
               title="Nothing to answer"
-              description="You will see anything you are asked here."
             />
           ) : (
             <CardBody className="flex flex-col gap-3">
@@ -178,15 +170,7 @@ function RunningPanel({
 
   return (
     <Card>
-      <CardHeader
-        title="Surveys you are running"
-        level={3}
-        description={
-          state.surveys.length === 0
-            ? undefined
-            : `${state.surveys.length} in the last while.`
-        }
-      />
+      <CardHeader title="Surveys you are running" level={3} />
       <LoadState
         loading={state.loading}
         error={state.error}

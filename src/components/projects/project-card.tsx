@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Archive } from "lucide-react";
 import { Badge, ConfirmDialog, RowActions, useToast } from "@/components/ui";
+import { ENTRY_CARD_CLASS } from "@/components/projects/entry-card";
+import { cn } from "@/lib/cn";
 import { ProgramDot } from "@/components/projects/program-parts";
 import { ProjectKeyChip } from "@/components/projects/glyphs";
 import { useProjectActions } from "@/lib/store/projects";
@@ -51,7 +53,12 @@ export function ProjectCard({
   }
 
   return (
-    <div className="group relative flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-5 transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-md focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text">
+    <div
+      className={cn(
+        ENTRY_CARD_CLASS,
+        "relative focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text",
+      )}
+    >
       <span className="flex flex-wrap items-center gap-2 pr-11">
         <ProjectKeyChip project={project} />
         {project.departmentName && (

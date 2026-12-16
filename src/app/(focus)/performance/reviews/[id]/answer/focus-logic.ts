@@ -60,17 +60,46 @@ export function closingNoteWords(kind: ApiReviewDetail["kind"]): {
 }
 
 /**
- * What a page that holds something says about where it is held.
+ * What this form holds in this browser and nowhere else until it is sent.
  *
- * Answers to the questions are saved to the server as they are written. The
- * overall rating, how far the person could go and the closing note are not,
- * because they travel with the send and nothing takes them before it
- * (`draft-storage.ts`). Each page that asks for one of them says so in these
- * words, under its box. The introduction and the header say nothing about it:
- * "Saved" in the header is about the questions, and on these pages it is not
- * drawn at all.
+ * Answers to the questions are saved to the server as they are written. These are
+ * not, because they travel with the send and nothing takes them before it
+ * (`draft-storage.ts`). Said from one list, so the introduction, the pages that
+ * ask for them and the header cannot name different things.
+ *
+ * The closing note is on every form, so it is always in the list; the other two
+ * only where the form asks.
  */
-export const KEPT_HERE = "Kept in this browser only, until you send.";
+export function keptInBrowser(
+  kind: ApiReviewDetail["kind"],
+  asks: { mark: boolean; potential: boolean },
+): string[] {
+  return [
+    ...(asks.mark ? ["your overall rating"] : []),
+    ...(asks.potential ? ["how far they could go"] : []),
+    kind === "MANAGER" ? "your recommendations" : "what you add at the end",
+  ];
+}
+
+/**
+ * The sentence behind the header's "Kept in this browser", built from
+ * `keptInBrowser`. It is said in a tooltip, once, and not on the pages.
+ *
+ * "Kept in this browser only, until you send: …" and the list, so it needs no
+ * verb to agree with it: the items are "your recommendations" and "what you add
+ * at the end", and "is" or "are" is wrong for one of them whichever is chosen.
+ */
+export function keptInBrowserLine(parts: readonly string[]): string {
+  if (parts.length === 0) return "";
+  const list =
+    parts.length === 1
+      ? (parts[0] as string)
+      : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1] as string}`;
+  return `Kept in this browser only, until you send: ${list}.`;
+}
+
+/** In the header, in place of "Saved", on those pages: "Saved" is about the questions. */
+export const KEPT_HERE_STATUS = "Kept in this browser";
 
 /**
  * Whether the form ends with an overall mark: the company's setting, or a period
@@ -179,14 +208,15 @@ export function startingMark(args: {
 
 /**
  * What is left to answer before this can go, as the text of one neutral link:
- * the questions that need an answer, and the overall mark where the period needs
- * one. Null when nothing is.
+ * the questions that need an answer, the overall mark where the period needs one,
+ * and the reason a bigger role needs. Null when nothing is.
  */
 export function toAnswerLine(
   questions: number,
   markMissing: boolean,
+  potentialMissing = false,
 ): string | null {
-  const count = questions + (markMissing ? 1 : 0);
+  const count = questions + (markMissing ? 1 : 0) + (potentialMissing ? 1 : 0);
   return count === 0 ? null : `${String(count)} to answer`;
 }
 
@@ -318,7 +348,11 @@ export function keyboardHint(
     return `Press an answer's key to pick it, and Enter to go on. ${close}`;
   }
   if (picks) return `Press an answer's key to pick it and go on. ${close}`;
-  if (page === "potential") return `Enter goes on. ${close}`;
+  /* Picked by its key too, but it does not go on by itself: a bigger role has a
+     reason to give first. */
+  if (page === "potential") {
+    return `Press an answer's key to pick it. Enter goes on. ${close}`;
+  }
   return `${keys} goes on. ${close}`;
 }
 

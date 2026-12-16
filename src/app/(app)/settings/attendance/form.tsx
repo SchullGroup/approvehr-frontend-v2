@@ -194,7 +194,7 @@ export function AttendancePolicyForm({
           <Card>
             <CardHeader
               title="Shift"
-              description="What everybody's clock-in is measured against. Shown to staff before they clock in, so they know what they are aiming for."
+              description="Shown to staff before they clock in, so they know what they are aiming for."
             />
             <CardBody className="grid gap-5 sm:grid-cols-2">
               <Field label="Starts" required>
@@ -240,7 +240,7 @@ export function AttendancePolicyForm({
           <Card>
             <CardHeader
               title="Working days"
-              description="Days measured for attendance. A day left off is never counted as a no-show."
+              description="A day left off is never counted as a no-show."
             />
             <CardBody>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

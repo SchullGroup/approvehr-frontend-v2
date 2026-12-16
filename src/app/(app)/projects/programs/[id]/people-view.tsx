@@ -17,6 +17,7 @@ import {
   Skeleton,
   useToast,
 } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
 import { LoadMore } from "@/components/portal/load-more";
 import { PersonPicker } from "@/components/projects/person";
 import { useProgram } from "@/components/projects/program-context";
@@ -87,25 +88,15 @@ export function PeopleView() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <Card>
-        <CardHeader
-          title="What each level can do"
-          description={`A department linked to a ${PROGRAM.one} gives nobody access by itself. Access is only what is listed here.`}
+      <p className="flex items-center gap-1.5 text-body-sm text-muted">
+        Access is only what is listed here.
+        <InfoTooltip
+          label="What each level can do"
+          text={(["READ", "WRITE", "LEAD"] as const)
+            .map((level) => `${LEVEL_LABEL[level]}: ${LEVEL_SENTENCE[level]}`)
+            .join("\n")}
         />
-        <CardBody>
-          <dl className="space-y-3 text-body-sm">
-            {(["READ", "WRITE", "LEAD"] as const).map((level) => (
-              <div
-                key={level}
-                className="grid gap-1 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-4"
-              >
-                <dt className="font-medium text-ink">{LEVEL_LABEL[level]}</dt>
-                <dd className="text-muted">{LEVEL_SENTENCE[level]}</dd>
-              </div>
-            ))}
-          </dl>
-        </CardBody>
-      </Card>
+      </p>
 
       <AddPerson />
       <AddDepartment />

@@ -110,6 +110,15 @@ describe("the scale cannot be saved in a state nobody could read", () => {
     expect(problem).toBe("Level 2 needs a word.");
   });
 
+  it("refuses a lone letter, as the API does, before Save rather than after", () => {
+    expect(
+      scaleProblem([
+        { level: 1, label: "Off track" },
+        { level: 2, label: "B" },
+      ]),
+    ).toBe("Level 2 needs a word.");
+  });
+
   it("accepts five distinct words", () => {
     expect(
       scaleProblem([
