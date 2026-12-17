@@ -65,6 +65,10 @@ vi.mock("@/lib/store/offboarding", () => ({
     source: "api",
   }),
   useMyExit: () => mine,
+  /* The resignation form reads the company's notice rule; none here. */
+  useExitPolicy: () => ({
+    policy: { resignationNoticeDays: 0, earliestLastDay: null },
+  }),
 }));
 
 /* The page chrome and the HR-only start dialog are other files' business. */

@@ -27,6 +27,7 @@ import { LinkedQueryLine } from "@/components/queries/linked-query";
 import { ApiError } from "@/lib/api/client";
 import {
   formatKobo,
+  shortNoticeLine,
   type ApiExitFinalPay,
   type ApiExitTask,
 } from "@/lib/api/offboarding";
@@ -156,6 +157,7 @@ export function ExitDetailScreen({
   }
 
   const firstName = exit.employee.name.split(" ")[0] ?? exit.employee.name;
+  const shortNotice = shortNoticeLine(exit);
   const closed =
     exit.status === "COMPLETED" ||
     exit.status === "DECLINED" ||
@@ -269,6 +271,14 @@ export function ExitDetailScreen({
               {exit.statusLabel}
             </Badge>
             {statusNote && <AttentionMark text={statusNote.text} />}
+            {/* The ochre tone, beside the status: a fact for whoever decides on
+                this, and only on a resignation that came in under what the
+                company asks. Never red, and never a reason to refuse. */}
+            {shortNotice && (
+              <Badge tone="warning" size="sm">
+                {shortNotice}
+              </Badge>
+            )}
             {DEMO_ENABLED && exitState.source === "demo" && (
               <Badge tone="warning" size="sm">
                 Demo · this browser only
