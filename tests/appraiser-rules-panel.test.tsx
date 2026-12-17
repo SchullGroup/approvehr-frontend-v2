@@ -298,3 +298,36 @@ describe("adding", () => {
     );
   });
 });
+
+describe("the pointer to where the two choices about rules are made", () => {
+  it("says where, with a link, to somebody who can change settings", () => {
+    open();
+    expect(
+      screen.getByText(
+        /Whether a department's rule reaches its sub-departments/,
+      ),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Open Appraisers" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/settings/performance?tab=appraisers",
+    );
+  });
+
+  it("is not drawn for somebody who cannot change settings: a link to a page they cannot use is a dead control", () => {
+    state.canManage = false;
+    open();
+    expect(screen.queryByRole("link", { name: "Open Appraisers" })).toBeNull();
+    expect(
+      screen.queryByText(
+        /Whether a department's rule reaches its sub-departments/,
+      ),
+    ).toBeNull();
+  });
+
+  it("is drawn with no rules too, because the choices decide what the first rule will do", () => {
+    state.rules = [];
+    open();
+    expect(screen.getByRole("link", { name: "Open Appraisers" })).toBeTruthy();
+  });
+});

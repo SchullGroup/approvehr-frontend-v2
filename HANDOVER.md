@@ -16709,3 +16709,98 @@ The Owner's own sign-in (the backend tests cover the Owner changing the HR manag
 Administrator, who is not the Owner and is refused, as it should be); a department rule and a job role rule written in the
 browser (the walk set the job role rule over the API); several appraisers sharing a rule; the QA site; iOS Safari or a real
 device; demo mode (every read is empty and every write refuses offline).
+
+---
+
+# Two settings for how an appraiser rule reaches people, on an Appraisers tab
+
+The owner, 16 December 2026, on the two questions the appraiser rules left open: "whether a department rule reaches its
+sub-departments (it doesn't); add to settings" and "which wins when a team rule and a job-role rule disagree... is there a way
+to add to settings?" The editing permission stays as it is (`MANAGE_SETTINGS`), which the owner accepted for now. Both are
+**company settings**, **off or "use neither" for every company**, so nobody's appraiser moves until somebody chooses.
+
+This is the web half. The API half is `approvehr-backend`'s `feat/appraiser-rule-options-20261216` (its own note is
+`docs/backend/appraiser-rule-options-handover.md`). **Merge the backend first.** Against a server that predates it the tab says
+_"This server doesn't offer this setting yet."_ and draws no control, and the pointer on the Rules card still shows.
+
+## What it does
+
+| Where | What |
+| ----- | ---- |
+| Settings, **Appraisal scoring**, **Appraisers** (`settings/performance/appraisers-panel.tsx`) | A new tab between **Departments** and **Rating names**, mounted only while it is open. Two controls in one card. **A department's rule also covers the departments below it** is a switch, off. **When a team rule and a job role rule name different appraisers** is a list: **Use neither, and list the person** (what every company has), **The team's rule wins**, **The job role's rule wins**. Under each, the server's own sentence for what it does now and how many people it changes, and under both, _"A period reads this when it starts. One that is running keeps the appraisers it was given."_ |
+| Who appraises whom, the **Rules for groups** card | For people who can change settings, one line under the rules: the two choices are company settings, with the link **Open Appraisers**. It is drawn with no rules too, because the choices decide what the first rule will do. |
+| `lib/api/appraiser-rule-options.ts`, `lib/store/appraiser-rule-options.ts`, `lib/performance/appraiser-rule-options.ts` | The wire (`GET` and `PUT /performance/appraiser-rule-options`), the hook, and the words. |
+
+## Decisions not to undo
+
+1. **Both are the server's, and the sentences are the server's.** The settings have their own route and not `PATCH /setup/features`,
+   because the answer carries the sentence and a count of the people each setting changes today, worked out by running the rule
+   under both states. Nothing here works out who a rule reaches or who would win. The words written here are the names of the
+   controls and what pressing one will do.
+2. **Reach on asks first, off is one press. A level winning asks first, going back to "use neither" is one press.** The question
+   says a period that is running keeps its appraisers. Both read as the sub-department switch beside it on Departments does.
+3. **A change sends only the setting that changed.** A body that restates the other would record an edit nobody made, and the API
+   refuses an empty or a wider body.
+4. **A refusal is the server's sentence under the control that asked.** Changing either moves the appraiser of whoever it newly
+   reaches, so the same guard as writing a rule runs against exactly those people: nobody changes their own appraiser, nobody
+   changes the appraiser of somebody who appraises them, only the Owner changes the HR manager's. The sentence names "the group
+   this setting changes". The control goes back to what the server holds.
+5. **Absent is not "both at their defaults".** The settings are read only for somebody who may change settings (the server refuses
+   the read to anybody else, so it is not asked for, and the tab says _"Only people who manage settings can see and change these
+   choices."_). Loading, a failed read, a server that predates the route and no server each have their own line and none draws a
+   control. An answer whose two settings the reader cannot read is a failed read, never a company on its defaults.
+6. **The read needs `MANAGE_SETTINGS` and nothing else.** The first version let `EDIT_RECORDS` read it too, which added a use of
+   that verb, and `verify-legacy-permissions` caps those. The settings page is not a records page, so the narrower gate is also the
+   right one. The hook is not asked for, rather than asked and refused, for anybody else.
+7. **The question keeps its words while it closes.** The dialog stays on screen for a moment as it closes and is drawn from the
+   props it has then, so "what is being asked" and "is it open" are two pieces of state (the same defect the work-evidence
+   confirmation had).
+8. **A sentence says what the control does, not what its label already said.** The walk's first screenshot showed each server
+   sentence beginning by repeating the label above it ("A department's rule also covers the departments below it. 1 person is
+   appraised that way now."). They were reworded on the backend: _"1 person is appraised by a rule written for a department above
+   them."_ and _"Neither is used, and the person is listed as an exception for you to resolve."_ The pointer on the Rules card says
+   the choices are company settings and leaves where to the link.
+
+## Found, and not changed
+
+- **`GET /setup/checklist` answers 403 to anybody without `MANAGE_SETTINGS`** and the web still asks on every page, so each such
+  session logs one 403. Seen again in this walk. Nothing on screen breaks.
+- **The Settings page opens for a line manager**, with every tab; this tab says nobody but a settings manager can see it. The
+  other tabs were not changed.
+- **Four existing test files fail in the wider run and none is this change's.** `applications-queue`, `applications-queue-bulk`
+  (recruitment screens that time out under load) and `set-up-attendance` fail on plain `dev`; `manager-appraisal-copy` has a mock
+  of the performance store that lacks `useStandingAppraiserMap`, which `appraiser-map.tsx` reads, and neither file is touched.
+
+## Verified
+
+- **Tests**: four new files, 51 tests (`appraiser-rule-options-api` 12, `-store` 9, `appraisers-panel` 21, `-words` 9), three
+  more in `appraiser-rules-panel` (the pointer, 18 in all) and `sections-tab` updated for the sixth tab. The six files: 73 passing.
+  `vitest related` over the changed sources ran 178 files and 2,026 tests: 2,020 passed and 6 failed, all in the four files above.
+- **Deliberate breaks, 22, all caught** (one exact replacement in one source file, restored with `git checkout`, the tree checked
+  clean before and after): a reach that is not a boolean, any precedence accepted, an absent count read as nought, a sentence made
+  up, a change that restates the other setting, a missing route read as a failure, an unreadable answer read as the defaults, the
+  server's answer not published, the hook asked for somebody who may not change settings, controls drawn for them, reach on and a
+  level winning without asking, the no-server and predates states drawing controls, both server lines dropped, the pointer for
+  everybody and to the wrong tab, the tab missing, the two levels' words swapped, and going back to "use neither" asking. **One got
+  through** (a refusal drawn under the other control) because the test only counted alerts; it now checks the refusal sits under the
+  control that asked, and the break is caught.
+- **Gates**: `tsc --noEmit` exit 0; ESLint and Prettier clean on every file touched; `verify-titles`, `-typescale`, `-no-banners`,
+  `-stores`, `-revalidate`, `-template` (against the backend branch), `-rating-scale`, `-review-language`, `-linked-text`,
+  `-signature-wording`, `-adr`, `-load-rule` and `-payroll` exit 0. `verify-demo`'s bundle half needs a production build and was not
+  run. The generated page index and both inventories were re-derived (`npm run page-index`, `npm run docs`).
+- **In a browser, against the backend branch** on a real Postgres, as the administrator, the HR manager and a line manager, at
+  desktop width and at 375px with touch: 8 steps, 57 checks, none failing. The guard refused the administrator while they sat in a
+  sub-department the rule would newly reach (the server's sentence under the switch, the question closed, nothing moved); with
+  them moved out, reach on worked and a person in the sub-department read the department's rule as passed down; the team's rule won
+  for a person the team and job role rules disagreed about, asked first, and going back to "use neither" asked nothing; the
+  pointer led to the tab and the HR manager, who holds Change company settings, was offered it; the line manager saw the sentence
+  and no control; and on a phone there was no sideways scroll, the select was 16px under a finger and the question fitted the
+  screen. The walk is in `out/appraiser-rule-options-walk-2026-12-16/` and is not committed.
+
+**Not exercised:** the QA site; iOS Safari or any real device; demo mode (nothing here has one, and a production build has no demo);
+a period started with each setting on (the backend's tests cover it); a company with a deep tree of departments; and the whole web
+suite in one run.
+
+## Order
+
+Backend first. A web that arrives first draws the "does not offer this yet" line and nothing else.

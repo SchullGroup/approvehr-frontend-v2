@@ -12,6 +12,7 @@ import {
   Field,
   LoadState,
   Select,
+  TextLink,
   useToast,
 } from "@/components/ui";
 import {
@@ -20,6 +21,10 @@ import {
   type AppraiserRuleKind,
 } from "@/lib/api/performance";
 import { AppraiserSetDialog } from "@/components/performance/appraiser-set-dialog";
+import {
+  RULES_POINTER,
+  RULES_POINTER_LINK,
+} from "@/lib/performance/appraiser-rule-options";
 import { useCan } from "@/lib/permissions";
 import { useDepartments } from "@/lib/store/departments";
 import { useJobRoles } from "@/lib/store/job-roles";
@@ -219,6 +224,16 @@ export function AppraiserRulesPanel({ onChanged }: { onChanged?: () => void }) {
             </ul>
           )}
         </LoadState>
+        {/* Where the two choices about how a rule reaches people are made. A link to a page the reader may
+            not use would be a dead control, so it is offered to the people who can change settings. */}
+        {canManage && (
+          <p className="mt-4 text-body-sm text-muted">
+            {RULES_POINTER}{" "}
+            <TextLink href="/settings/performance?tab=appraisers">
+              {RULES_POINTER_LINK}
+            </TextLink>
+          </p>
+        )}
       </CardBody>
 
       {editing !== null && (

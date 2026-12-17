@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
@@ -59,6 +59,16 @@ const goal = (id: string, title: string) => ({
   keyResults: [],
 });
 
+/** A task needs a due date and time; set them the way a person would. */
+function setDue() {
+  fireEvent.change(screen.getByLabelText(/^Due date/), {
+    target: { value: "2026-12-20" },
+  });
+  fireEvent.change(screen.getByLabelText(/^Due time/), {
+    target: { value: "09:00" },
+  });
+}
+
 function renderDialog() {
   const data = sampleData();
   const ctx = contextFor(data, { view: "board" });
@@ -92,6 +102,7 @@ describe("Objective on a new task", () => {
   it("is optional: a task made without one sends none", async () => {
     const { createIssue } = renderDialog();
     await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
+    setDue();
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(createIssue.mock.calls[0]![0]).not.toHaveProperty("goalId");
   });
@@ -100,6 +111,7 @@ describe("Objective on a new task", () => {
     const { createIssue } = renderDialog();
     await userEvent.selectOptions(screen.getByLabelText(/^Objective/), "g2");
     await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
+    setDue();
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(createIssue.mock.calls[0]![0]).toMatchObject({ goalId: "g2" });
   });
