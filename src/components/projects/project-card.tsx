@@ -1,9 +1,15 @@
 "use client";
 
-import { Badge } from "@/components/ui";
-import { EntryCard } from "@/components/projects/entry-card";
+import { useState } from "react";
+import Link from "next/link";
+import { Archive } from "lucide-react";
+import { Badge, ConfirmDialog, RowActions, useToast } from "@/components/ui";
+import { ENTRY_CARD_CLASS } from "@/components/projects/entry-card";
+import { cn } from "@/lib/cn";
 import { ProgramDot } from "@/components/projects/program-parts";
 import { ProjectKeyChip } from "@/components/projects/glyphs";
+import { useProjectActions } from "@/lib/store/projects";
+import { TASK } from "@/lib/projects/terms";
 import type { Project } from "@/lib/projects/types";
 
 /**
@@ -15,6 +21,11 @@ import type { Project } from "@/lib/projects/types";
  * `showProgram` adds the program it sits in as a small chip, for lists that mix
  * programs (All projects). Inside a program page it would say what the page
  * already says.
+ *
+ * The whole card opens the project: the name is a link whose box is stretched
+ * over the card. The menu sits above that box, so it is never a link inside a
+ * link. Its one item, Archive, is offered only when the API says the person may
+ * manage the project and it is not archived already.
  */
 export function ProjectCard({
   project,
@@ -25,9 +36,30 @@ export function ProjectCard({
   leadName: string;
   showProgram?: boolean;
 }) {
+  const actions = useProjectActions(project.id);
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const canArchive = project.canManage === true && project.archived !== true;
+
+  async function archive() {
+    setBusy(true);
+    const result = await actions.archiveProject(true);
+    setBusy(false);
+    setAsking(false);
+    if (result.ok) {
+      toast.push({ tone: "success", title: `${project.name} archived` });
+    }
+  }
+
   return (
-    <EntryCard href={`/projects/${project.id}`}>
-      <span className="flex flex-wrap items-center gap-2">
+    <div
+      className={cn(
+        ENTRY_CARD_CLASS,
+        "relative focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text",
+      )}
+    >
+      <span className="flex flex-wrap items-center gap-2 pr-11">
         <ProjectKeyChip project={project} />
         {project.departmentName && (
           <Badge tone="neutral" size="sm">
@@ -41,9 +73,12 @@ export function ProjectCard({
           </span>
         )}
       </span>
-      <span className="text-body-md font-semibold text-ink">
+      <Link
+        href={`/projects/${project.id}`}
+        className="text-body-md font-semibold text-ink after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
+      >
         {project.name}
-      </span>
+      </Link>
       <span className="line-clamp-2 text-body-sm text-muted">
         {project.description || "No description yet."}
       </span>
@@ -66,6 +101,32 @@ export function ProjectCard({
           </span>
         )}
       </span>
-    </EntryCard>
+
+      {canArchive && (
+        <span className="absolute right-3 top-3 z-10">
+          <RowActions
+            label={`More actions for ${project.name}`}
+            items={[
+              {
+                label: "Archive project",
+                icon: <Archive aria-hidden="true" />,
+                tone: "danger",
+                onSelect: () => setAsking(true),
+              },
+            ]}
+          />
+        </span>
+      )}
+
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        onConfirm={() => void archive()}
+        title={`Archive ${project.name}?`}
+        body={`It will leave the lists, and its ${TASK.many} will be under the Archive. Nothing is deleted, and you can restore it from the project's Settings.`}
+        confirmLabel="Archive project"
+        loading={busy}
+      />
+    </div>
   );
 }
