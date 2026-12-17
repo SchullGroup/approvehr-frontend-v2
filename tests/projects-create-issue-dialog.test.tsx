@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
@@ -68,8 +68,19 @@ function renderDialog(
   return { ctx, createIssue };
 }
 
+/** A task needs a due date and time; set them the way a person would. */
+function setDue(date = "2026-12-20", time = "09:00") {
+  fireEvent.change(screen.getByLabelText(/^Due date/), {
+    target: { value: date },
+  });
+  fireEvent.change(screen.getByLabelText(/^Due time/), {
+    target: { value: time },
+  });
+}
+
 async function create(title = "Book the movers") {
   await userEvent.type(screen.getByLabelText(/^Title/), title);
+  setDue();
   await userEvent.click(screen.getByRole("button", { name: "Create" }));
 }
 
@@ -203,5 +214,49 @@ describe("where the new task went", () => {
     renderDialog({ view: undefined });
     await create();
     expect(lastToast()).toEqual({ tone: "success", title: "CHK-99 created" });
+  });
+});
+
+describe("due date and time on a task", () => {
+  it("are asked for and marked required, not optional", () => {
+    renderDialog();
+    expect(screen.getByLabelText(/^Due date/)).toBeRequired();
+    expect(screen.queryByText("Due date (optional)")).toBeNull();
+    expect(screen.queryByText("Due time (optional)")).toBeNull();
+  });
+
+  it("refuses to create a task with no due date, and sends nothing", async () => {
+    const { createIssue } = renderDialog();
+    await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(screen.getByText("Pick a due date.")).toBeInTheDocument();
+    expect(createIssue).not.toHaveBeenCalled();
+  });
+
+  it("refuses a date with no time", async () => {
+    const { createIssue } = renderDialog();
+    await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
+    fireEvent.change(screen.getByLabelText(/^Due date/), {
+      target: { value: "2026-12-20" },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(screen.getByText("Pick a due time.")).toBeInTheDocument();
+    expect(createIssue).not.toHaveBeenCalled();
+  });
+
+  it("sends the date and time it was given", async () => {
+    const { createIssue } = renderDialog();
+    await create();
+    expect(createIssue.mock.calls[0]![0]).toMatchObject({
+      dueDate: "2026-12-20",
+      dueTime: "09:00",
+    });
+  });
+});
+
+describe("initiative on a task", () => {
+  it("is not offered in the form any more", () => {
+    renderDialog();
+    expect(screen.queryByLabelText(/^Initiative/)).toBeNull();
   });
 });
