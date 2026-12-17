@@ -125,7 +125,6 @@ export function CreateIssueDialog({
     project,
     issues,
     sprints,
-    epics,
     actions,
     meId,
     connected,
@@ -142,6 +141,7 @@ export function CreateIssueDialog({
   const [draft, setDraft] = useState<Draft>(() => blank(defaults));
   const [wasOpen, setWasOpen] = useState(open);
   const [titleError, setTitleError] = useState<string | undefined>();
+  const [dueError, setDueError] = useState<string | undefined>();
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /* Set once the issue exists but a file did not attach to it. */
@@ -189,6 +189,16 @@ export function CreateIssueDialog({
     if (!title) {
       setTitleError("Add a title first.");
       titleRef.current?.focus();
+      return;
+    }
+    /* A task and a problem always have a due date and time. An initiative may
+       have neither: it is a group, and its span is its start date. */
+    if (!isEpic && !draft.dueDate) {
+      setDueError("Pick a due date.");
+      return;
+    }
+    if (!isEpic && !draft.dueTime) {
+      setDueError("Pick a due time.");
       return;
     }
     setBusy(true);
@@ -394,21 +404,6 @@ export function CreateIssueDialog({
               />
             </Field>
           )}
-          {!isEpic && (
-            <Field label={INITIATIVE.One} optional>
-              <Select
-                value={draft.epicId}
-                onChange={(e) => set("epicId", e.target.value)}
-              >
-                <option value="">None</option>
-                {epics.map((epic) => (
-                  <option key={epic.id} value={epic.id}>
-                    {epic.key} {epic.title}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
           {scrum && !isEpic && (
             <Field label={CYCLE.One} optional>
               <Select
@@ -438,22 +433,39 @@ export function CreateIssueDialog({
               />
             </Field>
           )}
-          <Field label="Due date" optional>
+          <Field
+            label="Due date"
+            required={!isEpic}
+            optional={isEpic}
+            {...(dueError && !draft.dueDate ? { error: dueError } : {})}
+          >
             <Input
               type="date"
               value={draft.dueDate}
               onChange={(e) => {
                 set("dueDate", e.target.value);
+                if (dueError) setDueError(undefined);
                 /* Clearing the date clears the time, on screen as on save. */
                 if (!e.target.value) set("dueTime", "");
               }}
             />
           </Field>
-          <Field label="Due time" optional>
+          <Field
+            label="Due time"
+            required={!isEpic}
+            optional={isEpic}
+            {...(dueError && draft.dueDate && !draft.dueTime
+              ? { error: dueError }
+              : {})}
+          >
             <DueTimeInput
+              required={!isEpic}
               date={draft.dueDate}
               value={draft.dueTime}
-              onChange={(next) => set("dueTime", next ?? "")}
+              onChange={(next) => {
+                set("dueTime", next ?? "");
+                if (dueError) setDueError(undefined);
+              }}
             />
           </Field>
         </div>
