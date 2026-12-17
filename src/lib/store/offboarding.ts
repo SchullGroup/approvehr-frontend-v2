@@ -9,12 +9,14 @@ import {
 } from "react";
 import { ApiError } from "@/lib/api/client";
 import {
+  NO_NOTICE_RULE,
   offboardingApi,
   TASK_KIND_LABELS,
   TASK_KIND_ORDER,
   type ApiExit,
   type ApiExitGroup,
   type ApiExitInterview,
+  type ApiExitPolicy,
   type ApiExitProgress,
   type ApiExitReadiness,
   type ApiExitRow,
@@ -136,6 +138,12 @@ type DemoExit = {
   reason: string;
   lastWorkingDay: string;
   noticeGivenOn: string;
+  /**
+   * The notice the company asked for when this started, copied then so a later
+   * change to the policy never turns an old resignation short. Absent on one
+   * stored before this existed, which reads as no rule.
+   */
+  requiredNoticeDays?: number | null;
   status: ExitStatus;
   managerApprovedById: string | null;
   managerApprovedAt: string | null;
@@ -169,6 +177,13 @@ type DemoTemplate = {
 };
 
 type DemoState = { exits: DemoExit[]; templates: DemoTemplate[] };
+
+/**
+ * The company's notice for a resignation, in this browser. Its own store rather
+ * than a field on `DemoState`: adding one there would bump that store's version
+ * and drop every exit somebody had recorded in the demo.
+ */
+type DemoPolicy = { resignationNoticeDays: number };
 
 /* ----------------------------------------------------------------- labels */
 
@@ -425,6 +440,12 @@ function seedTemplates(): DemoTemplate[] {
   }));
 }
 
+const policyStore = createPersistedState<DemoPolicy>({
+  key: "approvehr.offboarding.policy",
+  empty: { resignationNoticeDays: 0 },
+  version: 1,
+});
+
 const store = createPersistedState<DemoState>({
   /* Version 2: the state grew `templates`. A stored version-1 payload is dropped
      rather than merged — see the note in `persisted.ts`. */
@@ -492,6 +513,28 @@ function identityOf(exit: DemoExit) {
     : { id: exit.employeeId, ...exit.employeeSnapshot };
 }
 
+/**
+ * The demo's copy of the API's rule: a resignation that gave fewer days than the
+ * company asked for when it started. A flag, never a refusal.
+ */
+function noticeOf(exit: DemoExit) {
+  const noticeDays = Math.round(
+    (new Date(exit.lastWorkingDay).getTime() -
+      new Date(exit.noticeGivenOn).getTime()) /
+      DAY_MS,
+  );
+  const required = exit.requiredNoticeDays ?? null;
+  return {
+    noticeDays,
+    requiredNoticeDays: required,
+    shortNotice:
+      exit.kind === "RESIGNATION" &&
+      required !== null &&
+      required > 0 &&
+      noticeDays < required,
+  };
+}
+
 function serializeExit(exit: DemoExit): ApiExit {
   const sorted = sortTasks(exit.tasks);
   const groups: ApiExitGroup[] = TASK_KIND_ORDER.map((kind) => ({
@@ -514,11 +557,7 @@ function serializeExit(exit: DemoExit): ApiExit {
     reason: exit.reason,
     lastWorkingDay: exit.lastWorkingDay,
     noticeGivenOn: exit.noticeGivenOn,
-    noticeDays: Math.round(
-      (new Date(exit.lastWorkingDay).getTime() -
-        new Date(exit.noticeGivenOn).getTime()) /
-        DAY_MS,
-    ),
+    ...noticeOf(exit),
     status: exit.status,
     statusLabel: STATUS_LABELS[exit.status],
     managerApprovedByName: nameOf(exit.managerApprovedById),
@@ -717,6 +756,7 @@ function demoStart(body: StartExitBody, actingId: string | null): DemoExit {
   }
 
   const managerId = person?.managerId ?? null;
+  const asked = policyStore.current().resignationNoticeDays;
   const created: DemoExit = {
     id: nextId("exit"),
     employeeId: targetId,
@@ -731,6 +771,8 @@ function demoStart(body: StartExitBody, actingId: string | null): DemoExit {
     reason: body.reason,
     lastWorkingDay: body.lastWorkingDay,
     noticeGivenOn: body.noticeGivenOn ?? TODAY,
+    /* Only a resignation is held to the rule, and only while there is one. */
+    requiredNoticeDays: body.kind === "RESIGNATION" && asked > 0 ? asked : null,
     /* Straight to a decision rather than DRAFT — nothing chases a draft. With
        no manager on the record there is nobody to release them, so it goes
        to HR. */
@@ -1556,6 +1598,125 @@ export function useStartExit() {
 }
 
 /**
+ * What the company asks of somebody resigning: days of notice, and the earliest
+ * last day that meets it.
+ *
+ * A failed read, and an API that has no such route yet (404), both come back as
+ * no rule. The resignation form must never be held up by this, so nothing here
+ * throws and `policy` is always an answer. `error` is there for a screen that
+ * wants to say it could not read it; the form does not.
+ *
+ * `enabled` is for a caller that only needs it some of the time: the dialog asks
+ * when it opens, so every visit to a profile page does not make a request for a
+ * form nobody opened. Opening it again asks again, because the earliest day moves
+ * with the clock.
+ *
+ * In the demo the rule lives in this browser and the earliest day is worked out
+ * here from the demo's day, because there is no server to do it.
+ */
+export function useExitPolicy(enabled = true) {
+  const { isConnected, isLoading } = useSession();
+  const demo = useSyncExternalStore(
+    policyStore.subscribe,
+    policyStore.read,
+    policyStore.getServerSnapshot,
+  );
+
+  const [attempt, setAttempt] = useState(0);
+  const [fetched, setFetched] = useState<{
+    policy: ApiExitPolicy | null;
+    error: ApiError | null;
+  } | null>(null);
+
+  const revalidation = useRevalidation();
+  useEffect(() => {
+    if (!enabled || isLoading || !isConnected) return;
+    let cancelled = false;
+    const controller = new AbortController();
+
+    void (async () => {
+      try {
+        const policy = await offboardingApi.policy(controller.signal);
+        if (!cancelled) setFetched({ policy, error: null });
+      } catch (error) {
+        if (cancelled) return;
+        if (error instanceof DOMException && error.name === "AbortError")
+          return;
+        setFetched({
+          policy: null,
+          error: error instanceof ApiError ? error : null,
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [enabled, isConnected, isLoading, attempt, revalidation]);
+
+  const local = useMemo<ApiExitPolicy>(() => {
+    const days = demo.resignationNoticeDays;
+    return {
+      resignationNoticeDays: days,
+      earliestLastDay: days > 0 ? demoEarliestLastDay(days) : null,
+    };
+  }, [demo.resignationNoticeDays]);
+
+  const policy: ApiExitPolicy = isConnected
+    ? (fetched?.policy ?? NO_NOTICE_RULE)
+    : local;
+
+  return {
+    policy,
+    /** True until the first answer, or while nothing has been asked yet. */
+    loading: isConnected && enabled && fetched === null,
+    error: fetched?.error ?? null,
+    source: (isConnected ? "api" : "demo") as Source,
+    reload: useCallback(() => setAttempt((n) => n + 1), []),
+    /** Takes the answer to a save as the current one, so the screen that saved
+        does not show the old figure until a second request lands. */
+    apply: useCallback(
+      (next: ApiExitPolicy) => setFetched({ policy: next, error: null }),
+      [],
+    ),
+  };
+}
+
+/** The demo's day plus the notice, as `YYYY-MM-DD`. The API does this sum itself. */
+function demoEarliestLastDay(days: number): string {
+  return new Date(new Date(TODAY).getTime() + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Setting the notice. `MANAGE_SETTINGS` over the wire; the screen that offers it
+ * is already gated on the same permission, so the demo does not repeat the check.
+ * Resolves to the policy as it now stands.
+ */
+export function useSaveExitPolicy() {
+  const { isConnected } = useSession();
+
+  const save = useCallback(
+    async (resignationNoticeDays: number): Promise<ApiExitPolicy> => {
+      if (isConnected) return offboardingApi.savePolicy(resignationNoticeDays);
+      policyStore.commit({ resignationNoticeDays });
+      return {
+        resignationNoticeDays,
+        earliestLastDay:
+          resignationNoticeDays > 0
+            ? demoEarliestLastDay(resignationNoticeDays)
+            : null,
+      };
+    },
+    [isConnected],
+  );
+
+  return { save, source: (isConnected ? "api" : "demo") as Source };
+}
+
+/**
  * The checklist a company starts every exit from.
  *
  * ## Why this exists at all
@@ -1808,4 +1969,5 @@ function demoEditTemplate(id: string, body: UpdateTemplateBody) {
 /** Resets the demo book. For the settings page's "clear demo data" control. */
 export function resetOffboardingDemo() {
   store.reset();
+  policyStore.reset();
 }
