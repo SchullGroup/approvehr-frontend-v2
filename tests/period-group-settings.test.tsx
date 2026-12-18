@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +36,14 @@ vi.mock("@/lib/store/job-roles", () => ({
     ],
   }),
 }));
+vi.mock("@/lib/store/departments", () => ({
+  useDepartments: () => ({
+    flat: [
+      { id: "d1", name: "Engineering" },
+      { id: "d2", name: "Finance" },
+    ],
+  }),
+}));
 vi.mock("@/lib/store/teams", () => ({
   useTeams: () => ({
     teams: [
@@ -54,6 +63,8 @@ vi.mock("@/app/(app)/performance/periods/[id]/period-weights-section", () => ({
 
 const { PeriodSettings } =
   await import("@/app/(app)/performance/periods/[id]/period-screen");
+const { forgetOpenLists } =
+  await import("@/app/(app)/performance/periods/[id]/period-group");
 const { ToastProvider } = await import("@/components/ui");
 
 const period = (over: Partial<ApiCycle> = {}): ApiCycle =>
@@ -65,6 +76,7 @@ const period = (over: Partial<ApiCycle> = {}): ApiCycle =>
     appraiseOwner: false,
     appraiseHrManager: false,
     askPotential: true,
+    departmentIds: [],
     ...over,
   }) as ApiCycle;
 
@@ -91,6 +103,7 @@ const section = (title: string) =>
 
 beforeEach(() => {
   updateCycle.mockClear();
+  forgetOpenLists();
 });
 
 describe("on a draft, where the server sends the group", () => {
@@ -203,5 +216,139 @@ describe("where it is not drawn", () => {
     mount({ appraiseManagersOnly: true, stage: "SELF" }, false);
     expect(managers()).toBeNull();
     expect(section("Only these job roles")).toBeNull();
+  });
+});
+
+describe("a list stays open across the page reading itself again", () => {
+  const sent = {
+    appraiseManagersOnly: false,
+    jobRoleIds: [] as string[],
+    teamIds: [] as string[],
+  };
+
+  /* A tick is a save, a save reads the page again, and the page shows its loading state while it does:
+     everything under it is taken away and comes back new. The harness does that to the settings, which is
+     what the real page does, and reads the saved list back in. */
+  function Page() {
+    const [read, setRead] = useState({ n: 0, jobRoleIds: [] as string[] });
+    return (
+      <ToastProvider>
+        <PeriodSettings
+          key={read.n}
+          period={period({ ...sent, jobRoleIds: read.jobRoleIds })}
+          draft
+          onChanged={() =>
+            setRead((was) => ({ n: was.n + 1, jobRoleIds: ["r1"] }))
+          }
+          advanced={null as never}
+          onOpenAdvanced={vi.fn()}
+          tiers={null}
+        />
+      </ToastProvider>
+    );
+  }
+
+  it("is still open after a tick, so a second job role can be ticked", async () => {
+    render(<Page />);
+    await userEvent.click(section("Only these job roles")!);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Engineer" }));
+    await waitFor(() =>
+      expect(section("Only these job roles")).toHaveTextContent("1 chosen"),
+    );
+    expect(section("Only these job roles")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Analyst" }));
+    expect(updateCycle).toHaveBeenLastCalledWith("c1", {
+      jobRoleIds: ["r1", "r2"],
+    });
+  });
+
+  it("stays closed when nobody opened it, and closes when it is closed", async () => {
+    render(<Page />);
+    expect(section("Only these teams")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await userEvent.click(section("Only these teams")!);
+    expect(section("Only these teams")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await userEvent.click(section("Only these teams")!);
+    expect(section("Only these teams")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("keeps each list to itself: opening the job roles does not open the teams", async () => {
+    render(<Page />);
+    await userEvent.click(section("Only these job roles")!);
+    expect(section("Only these teams")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+});
+
+describe("a period that has started says who it appraises", () => {
+  const started = {
+    stage: "SELF" as const,
+    appraiseManagersOnly: true,
+    jobRoleIds: ["r1"],
+    teamIds: ["t1"],
+  };
+
+  it("names the group it was limited to, in words, and why it stays", () => {
+    mount(started, false);
+    expect(screen.getByText("Who is appraised")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Only people who lead others, job role Engineer, team Platform",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/was fixed when it started/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Start another period to appraise a different group/),
+    ).toBeInTheDocument();
+  });
+
+  it("names the departments, or the whole company", () => {
+    mount({ ...started, departmentIds: ["d1", "d2"] }, false);
+    expect(screen.getByText("Engineering, Finance")).toBeInTheDocument();
+  });
+
+  it("says the whole company for a period with no department limit", () => {
+    mount(started, false);
+    expect(screen.getByText("The whole company")).toBeInTheDocument();
+  });
+
+  it("says whether the Owner and the HR manager were appraised", () => {
+    mount({ ...started, appraiseHrManager: true }, false);
+    const owner = screen.getByText("The Owner").closest("div") as HTMLElement;
+    const hr = screen.getByText("The HR manager").closest("div") as HTMLElement;
+    expect(owner).toHaveTextContent("Left out");
+    expect(hr).toHaveTextContent("Appraised");
+  });
+
+  it("names a role or team the catalogue no longer lists, never a smaller group", () => {
+    mount({ ...started, jobRoleIds: ["gone"], teamIds: [] }, false);
+    expect(
+      screen.getByText(/job role a job role that is not listed/),
+    ).toBeInTheDocument();
+  });
+
+  it("draws no group row for a server that did not send the group, and still says why nothing moves", () => {
+    mount({ stage: "SELF" }, false);
+    expect(screen.queryByText("Limited to")).toBeNull();
+    expect(screen.getByText("Who is appraised")).toBeInTheDocument();
+  });
+
+  it("is not drawn on a draft, which has the switches instead", () => {
+    mount({ appraiseManagersOnly: false, jobRoleIds: [], teamIds: [] });
+    expect(screen.queryByText("Limited to")).toBeNull();
+    expect(screen.queryByText(/was fixed when it started/)).toBeNull();
   });
 });
