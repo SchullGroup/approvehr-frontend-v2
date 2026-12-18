@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `0f69d061` (2026-12-16) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `ab4cd8da` (2026-12-18) · regenerate with `npm run docs`, never by hand
 
 **178 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
