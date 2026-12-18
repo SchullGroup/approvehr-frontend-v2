@@ -39,6 +39,8 @@ const GONE = [
   "Nothing here sends anything",
   "Nothing is changed by looking",
   "What a request can be about",
+  "Untick anyone who should not be on this payroll",
+  "No salary grades yet",
 ];
 
 function sources(dir: string): string[] {

@@ -34,7 +34,6 @@ import {
   TBody,
   TD,
   TDPrimary,
-  TextLink,
   TH,
   THead,
   TR,
@@ -1429,17 +1428,7 @@ const MissingPayTable = forwardRef<
     <Card>
       <CardHeader
         title={`${rows.length} ${rows.length === 1 ? "person has" : "people have"} no pay set`}
-        description="Ticked people are paid what you enter below. Untick anyone who should not be on this payroll: they come off with a reason recorded, same as excluding them anywhere else."
       />
-      {!grades.loading && grades.rows.length === 0 && (
-        <p className="px-5 pb-3 text-meta text-muted">
-          No salary grades yet.{" "}
-          <TextLink href="/payroll/pay-setup?tab=grades">
-            Add one in Pay setup
-          </TextLink>{" "}
-          to pick a band per person and prefill pay from its mid-point.
-        </p>
-      )}
       <TableWrap className="rounded-none border-0 border-t border-line">
         <THead>
           <TH className="w-56">
