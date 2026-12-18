@@ -132,11 +132,17 @@ import { CalibrationAudit } from "./fairness/calibration-audit";
 import { publishLock, undecidedScores } from "./fairness/publish-lock";
 import { flaggedCount } from "./fairness/people-to-review";
 import { PeriodWeightsSection } from "./period-weights-section";
-import { GroupPicker } from "./period-group";
+import { GroupPicker, PeriodWhoSummary } from "./period-group";
 import {
+  APPRAISE_HR_MANAGER_LABEL,
+  APPRAISE_OWNER_LABEL,
   GROUP_COMBINES,
+  LEFT_OUT_HELP,
   MANAGERS_ONLY_HELP,
+  appraisersStep,
   groupOf,
+  hasGroup,
+  startQuestion,
 } from "@/lib/performance/period-group";
 import { useJobRoles } from "@/lib/store/job-roles";
 import { useTeams } from "@/lib/store/teams";
@@ -607,6 +613,14 @@ export function PeriodScreen({
     }
   };
 
+  /* How many people a draft covers, and whether anything limits it. The count is the appraiser map's, read with
+     the rest of the page; `null` when this reader has not got it. */
+  const covered = detail.exceptions?.counts.people ?? null;
+  const groupSaved = period ? groupOf(period) : null;
+  const narrowed =
+    period !== null &&
+    (period.departmentIds.length > 0 ||
+      (groupSaved !== null && hasGroup(groupSaved)));
   const readySteps: ReadyStep[] =
     canManage && draft && period
       ? [
@@ -642,16 +656,27 @@ export function PeriodScreen({
           {
             id: "appraisers",
             label: "Who appraises whom",
-            done: true,
-            detail:
+            /* How many people would get a form, before Start: the appraiser map's own count of the whole group
+               the period covers. A period that covers nobody is not ready, and the step sends the reader to the
+               Settings tab where the group is set; the server would refuse the start in the same words. */
+            ...appraisersStep(
+              covered,
+              narrowed,
               tiers.map?.inUse === true
                 ? (tiers.map.summary ??
-                  "By tier, from the reporting line. Change anyone if you like.")
+                    "By tier, from the reporting line. Change anyone if you like.")
                 : "From the reporting line. Change anyone if you like.",
-            action: {
-              label: "Review",
-              href: `/performance/appraisers?period=${cycleId}`,
-            },
+            ),
+            action:
+              covered === 0
+                ? {
+                    label: "Open settings",
+                    onClick: () => setPeriodTab("settings"),
+                  }
+                : {
+                    label: "Review",
+                    href: `/performance/appraisers?period=${cycleId}`,
+                  },
           },
           {
             id: "questions",
@@ -1187,10 +1212,7 @@ export function PeriodScreen({
               tone="primary"
               body={
                 <div className="flex flex-col gap-3">
-                  <p>
-                    Everyone gets their form today, and the questions cannot be
-                    changed once it starts, so add any more first.
-                  </p>
+                  <p>{startQuestion(covered, narrowed)}</p>
                   {startRefusal !== null && (
                     <p role="alert" className="text-danger-text">
                       {startRefusal}
@@ -1412,20 +1434,20 @@ export function PeriodSettings({
                 Who is appraised
                 <InfoTooltip
                   label="More about who is appraised"
-                  text="Off for both by default. Whoever is left out still appraises their own team. They just do not get a form of their own, so they are not left with no score."
+                  text={LEFT_OUT_HELP}
                 />
               </p>
               <PeriodToggle
                 cycleId={period.id}
                 field="appraiseOwner"
-                label="Appraise the Owner in this period"
+                label={APPRAISE_OWNER_LABEL}
                 checked={period.appraiseOwner}
                 onChanged={onChanged}
               />
               <PeriodToggle
                 cycleId={period.id}
                 field="appraiseHrManager"
-                label="Appraise the HR manager in this period"
+                label={APPRAISE_HR_MANAGER_LABEL}
                 checked={period.appraiseHrManager}
                 onChanged={onChanged}
               />
@@ -1497,6 +1519,10 @@ export function PeriodSettings({
           </Card>
         </>
       )}
+
+      {/* Who a started period appraises, as it was fixed. The draft's switches are not drawn: the API refuses a
+          change once forms were written, so this says what they were and why they stay. */}
+      {!draft && <PeriodWhoSummary period={period} />}
 
       {/* Once the period has started the setting is what the answers were given under: it reads as it is
           saved, with the reason beside it, and nothing here can move it. */}
