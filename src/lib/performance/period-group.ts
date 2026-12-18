@@ -119,3 +119,71 @@ export function groupSentence(
   }
   return parts.join(", ");
 }
+
+/* ------------------------------------------------------------------ the Owner and the HR manager */
+
+/**
+ * The two people a period leaves out of its own appraisal unless it is told otherwise, and the words for
+ * the choice, written once for the draft's Settings tab and the Start dialog.
+ *
+ * The Start dialog carries them because a round for the HR team is the case that needs one: the HR
+ * manager is the one person such a round would otherwise skip, and a dialog that offered the job role
+ * and not the switch made a period nobody could start.
+ */
+export const APPRAISE_OWNER_LABEL = "Appraise the Owner in this period";
+export const APPRAISE_HR_MANAGER_LABEL =
+  "Appraise the HR manager in this period";
+export const LEFT_OUT_HELP =
+  "Off for both by default. Whoever is left out still appraises their own team. They just do not get a form of their own, so they are not left with no score.";
+
+/* ------------------------------------------------------------------ who a period covers, before it starts */
+
+/** The sentence under Start, saying who gets a form. A count of nobody never reaches it: Start is shut. */
+export function startQuestion(
+  people: number | null,
+  narrowed: boolean,
+): string {
+  const rest =
+    "their form today, and the questions cannot be changed once it starts, so add any more first.";
+  if (people !== null && people > 0) {
+    return `${people === 1 ? "1 person gets" : `${String(people)} people get`} ${rest}`;
+  }
+  /* The count is not known to this reader (or the server). A period that narrows must not say "everyone". */
+  return narrowed ? `Everyone it covers gets ${rest}` : `Everyone gets ${rest}`;
+}
+
+/**
+ * The "Who appraises whom" line of the Get ready list: how many people the period would give a form to,
+ * then the line it always had.
+ *
+ * `people` is the appraiser map's own count (`counts.people`): the whole group the period covers, not the
+ * rows with something wrong. `null` is "not known" (a reader without the map, a server that sends none),
+ * and the line is then exactly what it was: a count that was never read is not a count of nobody.
+ * `narrowed` is whether departments, a group or either switch limit the period, so the count says where
+ * the limit is set.
+ *
+ * **Nobody is not done.** The server refuses to start a period that covers nobody, so the step says so
+ * here, before Start, and names the one thing that most often does it: the HR manager and the Owner are
+ * left out unless a switch says otherwise.
+ */
+export function appraisersStep(
+  people: number | null,
+  narrowed: boolean,
+  base: string,
+): { done: boolean; detail: string } {
+  if (people === null) return { done: true, detail: base };
+  if (people === 0) {
+    return {
+      done: false,
+      detail:
+        "Nobody would get a form. Nobody matches who this period is for. The HR manager and the Owner are left out unless you switch them on, under Who is appraised on the Settings tab.",
+    };
+  }
+  const gets = `${people === 1 ? "1 person gets" : `${String(people)} people get`} a form`;
+  return {
+    done: true,
+    detail: narrowed
+      ? `${gets}, as limited under Who is appraised on the Settings tab. ${base}`
+      : `${gets}. ${base}`,
+  };
+}

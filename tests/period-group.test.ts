@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  APPRAISE_HR_MANAGER_LABEL,
+  APPRAISE_OWNER_LABEL,
+  LEFT_OUT_HELP,
+  appraisersStep,
   groupOf,
   groupSentence,
   hasGroup,
   listMeta,
+  startQuestion,
   toggled,
 } from "@/lib/performance/period-group";
 
@@ -102,5 +107,73 @@ describe("groupSentence", () => {
         names,
       ),
     ).toBe("job role a job role that is not listed");
+  });
+});
+
+describe("startQuestion: who gets a form when the period starts", () => {
+  const rest =
+    "their form today, and the questions cannot be changed once it starts, so add any more first.";
+
+  it("says how many people, in the plural and the singular", () => {
+    expect(startQuestion(9, false)).toBe(`9 people get ${rest}`);
+    expect(startQuestion(1, true)).toBe(`1 person gets ${rest}`);
+  });
+
+  it("says 'everyone' only of a period that narrows nothing, when the count is not known", () => {
+    expect(startQuestion(null, false)).toBe(`Everyone gets ${rest}`);
+    expect(startQuestion(null, true)).toBe(`Everyone it covers gets ${rest}`);
+  });
+
+  it("never reads a count of nobody as a count: Start is shut for it", () => {
+    expect(startQuestion(0, true)).toBe(`Everyone it covers gets ${rest}`);
+  });
+});
+
+describe("appraisersStep: the Who appraises whom line of Get ready", () => {
+  const base = "From the reporting line. Change anyone if you like.";
+
+  it("is exactly the old line where the count is not known", () => {
+    expect(appraisersStep(null, true, base)).toEqual({
+      done: true,
+      detail: base,
+    });
+  });
+
+  it("puts the count in front of the old line", () => {
+    expect(appraisersStep(9, false, base)).toEqual({
+      done: true,
+      detail: `9 people get a form. ${base}`,
+    });
+    expect(appraisersStep(1, false, base).detail).toMatch(
+      /^1 person gets a form\./,
+    );
+  });
+
+  it("says where a limit is set when something limits the period", () => {
+    expect(appraisersStep(3, true, base).detail).toBe(
+      `3 people get a form, as limited under Who is appraised on the Settings tab. ${base}`,
+    );
+  });
+
+  it("is not done for nobody, and names what most often does it", () => {
+    const step = appraisersStep(0, true, base);
+    expect(step.done).toBe(false);
+    expect(step.detail).toMatch(/^Nobody would get a form\./);
+    expect(step.detail).toMatch(
+      /The HR manager and the Owner are left out unless you switch them on/,
+    );
+    expect(step.detail).not.toContain(base);
+  });
+});
+
+describe("the words for the Owner and the HR manager are written once", () => {
+  it("is what the draft's switches and the Start dialog both say", () => {
+    expect(APPRAISE_OWNER_LABEL).toBe("Appraise the Owner in this period");
+    expect(APPRAISE_HR_MANAGER_LABEL).toBe(
+      "Appraise the HR manager in this period",
+    );
+    expect(LEFT_OUT_HELP).toMatch(
+      /Whoever is left out still appraises their own team/,
+    );
   });
 });

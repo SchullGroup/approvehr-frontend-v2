@@ -27,6 +27,14 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/store/performance", () => ({
   useCycleMutations: () => ({ updateCycle }),
 }));
+/* A started period also draws who it appraises, which reads these three. */
+vi.mock("@/lib/store/departments", () => ({
+  useDepartments: () => ({ flat: [] }),
+}));
+vi.mock("@/lib/store/job-roles", () => ({
+  useJobRoles: () => ({ roles: [] }),
+}));
+vi.mock("@/lib/store/teams", () => ({ useTeams: () => ({ teams: [] }) }));
 vi.mock("@/app/(app)/performance/periods/[id]/period-details", () => ({
   PeriodDatesCard: () => null,
   PeriodMessageCard: () => null,
@@ -49,6 +57,7 @@ const period = (over: Partial<ApiCycle> = {}): ApiCycle =>
     appraiseOwner: false,
     appraiseHrManager: false,
     askPotential: true,
+    departmentIds: [],
     ...over,
   }) as ApiCycle;
 
