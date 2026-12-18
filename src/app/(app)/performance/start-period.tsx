@@ -32,7 +32,7 @@ import { actionMessage } from "@/lib/use-action";
 import { useCan } from "@/lib/permissions";
 import { groupOf } from "@/lib/performance/period-group";
 import { useDepartments } from "@/lib/store/departments";
-import { StartGroupChoices } from "./start-group";
+import { StartGroupChoices, StartLeftOutChoices } from "./start-group";
 import { useFeatures } from "@/lib/store/features";
 import { useAssistantAvailable } from "@/lib/store/ai";
 import { useAppraisals, useCycleMutations } from "@/lib/store/performance";
@@ -128,6 +128,10 @@ export function StartPeriodDialog({
   const [managersOnly, setManagersOnly] = useState(false);
   const [jobRoleIds, setJobRoleIds] = useState<string[]>([]);
   const [teamIds, setTeamIds] = useState<string[]>([]);
+  /* The two people a period leaves out of its own appraisal unless told otherwise. A round for the HR team
+     needs the HR manager in it, so the choice is here and not only on the draft. */
+  const [appraiseOwner, setAppraiseOwner] = useState(false);
+  const [appraiseHrManager, setAppraiseHrManager] = useState(false);
   /* Whether "only some people" has anything chosen. After the state it reads. */
   const narrows =
     scope.length > 0 ||
@@ -196,6 +200,10 @@ export function StartPeriodDialog({
             : {}),
           ...(!wholeCompany && asksWho && jobRoleIds.length > 0
             ? { jobRoleIds }
+            : {}),
+          ...(!wholeCompany && appraiseOwner ? { appraiseOwner: true } : {}),
+          ...(!wholeCompany && appraiseHrManager
+            ? { appraiseHrManager: true }
             : {}),
           ...(!wholeCompany && asksWho && teamIds.length > 0
             ? { teamIds }
@@ -398,6 +406,8 @@ export function StartPeriodDialog({
                 setManagersOnly(false);
                 setJobRoleIds([]);
                 setTeamIds([]);
+                setAppraiseOwner(false);
+                setAppraiseHrManager(false);
                 setStep(3);
               }}
             >
@@ -439,6 +449,14 @@ export function StartPeriodDialog({
               onManagersOnly={setManagersOnly}
               onJobRoles={setJobRoleIds}
               onTeams={setTeamIds}
+            />
+          )}
+          {!wholeCompany && (
+            <StartLeftOutChoices
+              appraiseOwner={appraiseOwner}
+              appraiseHrManager={appraiseHrManager}
+              onOwner={setAppraiseOwner}
+              onHrManager={setAppraiseHrManager}
             />
           )}
         </>

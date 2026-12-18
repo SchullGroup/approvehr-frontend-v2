@@ -16804,3 +16804,94 @@ suite in one run.
 ## Order
 
 Backend first. A web that arrives first draws the "does not offer this yet" line and nothing else.
+
+---
+
+# A period says who it covers, and the lists stay open while you choose
+
+A walk of the period-scope controls on 18 December 2026 (frontend `dev` against backend `staging`, a real
+browser, a scratch company) found four things that were not rule bugs: the screens did what their code said and
+left a person guessing. All four are fixed here, web only. The walk and its pictures are in the author's
+`out/period-scope-walk-2026-12-18/` (not in the repository); its `FINDINGS.md` lists all six findings. The two not
+fixed here are in "Not done".
+
+## What was found, and what each fix does
+
+1. **The job role and team lists closed after every tick.** A tick is a save, a save reads the whole page again,
+   and the page shows its loading state while it does, so everything under it is taken away and comes back new.
+   A list that held its own open state came back closed, and choosing a second role meant opening the list again.
+   The open state is kept outside the list (`useRememberedOpen` in `period-group.tsx`, keyed by period and list)
+   and passed to `Disclosure` as controlled `open`. It is module memory and not persisted: it survives a read, not
+   a reload.
+2. **Nothing before Start said who a period covers.** Get ready's "Who appraises whom" was always done and read
+   "From the reporting line", and the question under Start said "Everyone gets their form today" for a round limited
+   to three managers; only the server's refusal said "Nobody matches". The step now starts with how many people get a
+   form, from the appraiser map's own `counts.people` (the whole group, not the rows with something wrong), says where
+   a limit is set when something limits the period, and **is not done for nobody**, so Start is shut and the step's
+   button opens the Settings tab. The question under Start says how many people get a form. `appraisersStep` and
+   `startQuestion` in `lib/performance/period-group.ts` are the one place the sentences are written.
+3. **An HR round made in the Start dialog covered nobody.** The HR manager is left out unless the draft's switch is
+   ticked, and the dialog had no such switch. It offers **Appraise the HR manager in this period** and **Appraise the
+   Owner in this period** now, under both "No, some departments" and "No, only some people", sent only when ticked
+   and cleared by "Yes, the whole company". Neither counts as a limit, so ticking one alone does not switch Continue on.
+   The labels and the sentence about why people are left out are shared with the draft's switches
+   (`APPRAISE_HR_MANAGER_LABEL`, `APPRAISE_OWNER_LABEL`, `LEFT_OUT_HELP`).
+4. **A started period never said which group it appraises.** `PeriodDatesCard`, which had the "Appraises" row, is not
+   mounted anywhere on `dev`, and `GROUP_FIXED` was defined and never shown. A card, **Who is appraised**
+   (`PeriodWhoSummary`), now takes the place of the draft's switches on the Settings tab once a period has started:
+   People in, Limited to, The Owner, The HR manager, and why none of it changes. Limited to is absent for a server
+   that sends no group (absent is not "everybody").
+
+## Decisions worth not undoing
+
+- **A count the reader does not have is not a count of nobody.** `covered` is `null` for a reader without the map or a
+  server that sends none, and the step reads exactly as it did. Only an actual 0 stops Start.
+- **The web decides no rule.** "Nobody covered" is the server's own count; the refusal is still the server's.
+  Closing the gap is showing it before the button, not replacing it.
+- **Start's question never says "everyone" of a period that narrows** when the count is not known.
+- **`PeriodDatesCard` was left where it is.** It is dead code with dates editing the page no longer uses; mounting it
+  would have brought back a second dates form. The new card says what the old row said and is small.
+
+## Not done
+
+- **Group checkbox rows are 21px high at 375px** (the box is 18px). Left to the next pass over touch targets.
+- **A company's first period still offers departments only in the Start dialog.** By design: the choices appear once a
+  period exists, because the web draws only what the server has been seen to send.
+- **`PeriodDatesCard` and its mocks** in `tests/period-group-settings.test.tsx` are still there.
+
+## Verified
+
+- **Tests.** 38 new: `period-get-ready-coverage` (12, new file: the step and the question under Start, with the count
+  known, not known, one, and nobody), `period-group-settings` (+10: a list staying open across a page read, and the
+  started summary), `start-period-group` (+8: the two switches), `period-group` (+8: the helpers). One fixture changed:
+  `answer-comment-period-settings` gave a started period no departments, which the new summary reads. `vitest related`
+  over the five changed source files ran 33 files and 349 tests: 342 passed and 7 failed. Three of the failures were
+  that fixture (fixed); the other four are in `rating-one-answer-surfaces` ("the dialog that makes a rating final") and
+  fail identically on `dev`'s own versions of these files (checked by putting `dev`'s five source files back), so they
+  are not from here. Vitest is not in CI.
+- **Deliberate breaks, 22 distinct, all caught** (one exact replacement in one source file, restored from git, the tree
+  checked clean after each). The first run caught 20 of 23. One miss was a break whose replacement did nothing; one
+  was the `!wholeCompany` guard on the two new spreads, which is redundant with the reset when "Yes" is chosen (removing
+  either alone changes nothing visible, removing both is caught); and one test was missing, for the reset itself, and
+  was added.
+- **Gates.** `npm run check` with `APPROVEHR_BACKEND_DIR` at a checkout of backend `staging` (`d4f24ef`): typecheck and
+  lint exit 0 (the lint warnings are in other files and were already there); `format:check` failed once on six files,
+  which were then formatted; `format:check` and every `verify-*` after it exit 0. `npm run docs -- --only
+  frontend-components` re-derived the components inventory (three new symbols). The walkthrough is updated: steps 4
+  (the Start dialog), 8 and 8a, and the Get ready tables of step 16.
+- **In a browser**, against the real API (backend `staging`, a scratch Postgres, a `next dev` of this branch), as the
+  administrator: 34 checks, none failing, no console or network error apart from the known `setup/checklist` 403.
+  Fix 1: two job roles ticked in a row with the list staying open (header "2 chosen"), two teams the same, the lists kept
+  apart, a list the person closes staying closed. Fix 2: Start shut and Get ready saying "Nobody would get a form" for a
+  period that covers nobody, **Open settings** opening the Settings tab, then "1 person gets a form, as limited under Who
+  is appraised on the Settings tab", the Start question "1 person gets their form today", the period starting, and a
+  whole-company period reading "9 people get a form." Fix 3: both boxes in the dialog, a switch alone not switching
+  Continue on, the request carrying `appraiseHrManager: true` and the job role, and the round covering the HR manager at
+  once; "Yes" after ticking sending neither. Fix 4: the card on a started period (People in, Limited to, The Owner, The
+  HR manager, why it stays), and at 375px with touch no sideways scroll. The scripts and pictures are in the author's
+  `out/period-group-fix-verify-2026-12-18/` (not in the repository).
+
+**Not exercised:** the QA site (its backend is still the 4 December build, which does not send the group, so the group
+controls and the started summary's group row are not drawn there; the count in Get ready and the dialog's two switches
+use fields it does send), iOS Safari or any real device, demo mode (these screens need the API), the Fix 1 and Fix 3 steps
+on a phone (Fix 4 was), and the whole vitest suite in one run.

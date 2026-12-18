@@ -221,3 +221,118 @@ describe("where the server does not say", () => {
     expect(lastOptions()).not.toHaveProperty("appraiseManagersOnly");
   });
 });
+
+describe("the HR manager and the Owner, who a period leaves out unless told otherwise", () => {
+  beforeEach(() => {
+    state.cycles = [
+      {
+        id: "e1",
+        name: "Earlier",
+        questionCount: 0,
+        appraiseManagersOnly: false,
+        jobRoleIds: [],
+        teamIds: [],
+      },
+    ];
+  });
+
+  it("offers both, off, wherever the dialog narrows the period, with the reason they are left out", async () => {
+    mount();
+    await toTheScope();
+    await press("No, only some people");
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Appraise the HR manager in this period",
+      }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Appraise the Owner in this period",
+      }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByText(/Whoever is left out still appraises their own team/),
+    ).toBeInTheDocument();
+  });
+
+  it("does not offer them for the whole company", async () => {
+    mount();
+    await toTheScope();
+    expect(
+      screen.queryByRole("checkbox", { name: /Appraise the HR manager/ }),
+    ).toBeNull();
+  });
+
+  it("offers them for departments only too, where the server sends no group", async () => {
+    state.cycles = [{ id: "e1", name: "Earlier", questionCount: 0 }];
+    mount();
+    await toTheScope();
+    await press("No, some departments");
+    expect(
+      screen.getByRole("checkbox", { name: /Appraise the HR manager/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("makes an HR round: the job role and the HR manager are sent together", async () => {
+    mount();
+    await toTheScope();
+    await press("No, only some people");
+    await tick("Engineer");
+    await tick("Appraise the HR manager in this period");
+    await finish();
+    expect(lastOptions()).toMatchObject({
+      jobRoleIds: ["r1"],
+      appraiseHrManager: true,
+    });
+    expect(lastOptions()).not.toHaveProperty("appraiseOwner");
+  });
+
+  it("sends the Owner on its own, and never a false", async () => {
+    mount();
+    await toTheScope();
+    await press("No, only some people");
+    await tick("Engineer");
+    await tick("Appraise the Owner in this period");
+    await finish();
+    expect(lastOptions()).toMatchObject({ appraiseOwner: true });
+    expect(lastOptions()).not.toHaveProperty("appraiseHrManager");
+  });
+
+  it("is not a limit of its own: with only a switch ticked, Continue stays off", async () => {
+    mount();
+    await toTheScope();
+    await press("No, only some people");
+    await tick("Appraise the HR manager in this period");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  });
+
+  it("starts from nothing again when 'No' is chosen after the whole company was", async () => {
+    mount();
+    await toTheScope();
+    await press("No, only some people");
+    await tick("Appraise the HR manager in this period");
+    await press("Yes"); // moves on to the reminders
+    await press("Back");
+    await press("No, only some people");
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Appraise the HR manager in this period",
+      }),
+    ).not.toBeChecked();
+  });
+
+  it("sends neither when the answer goes back to the whole company", async () => {
+    mount();
+    await toTheScope();
+    await press("No, only some people");
+    await tick("Appraise the HR manager in this period");
+    await press("Yes");
+    await press("No");
+    await press("No");
+    await press("Continue");
+    await press("Create period");
+    await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
+    expect(lastOptions()).not.toHaveProperty("appraiseHrManager");
+    expect(lastOptions()).not.toHaveProperty("appraiseOwner");
+  });
+});
