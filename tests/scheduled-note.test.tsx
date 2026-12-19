@@ -242,6 +242,31 @@ describe("what it does not say", () => {
   });
 });
 
+describe("the rule under the note", () => {
+  it("leaves no blank band between two rules when there is nothing to say", () => {
+    const { container } = render(
+      <ScheduledNote ruled mode="held" names={names} scheduled={state([])} />,
+    );
+    /* The rule is the note's own, so with no note there is no padded, bordered box. */
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("draws its rule only when it has something to say", () => {
+    render(
+      <ScheduledNote
+        ruled
+        mode="held"
+        names={names}
+        scheduled={state([{ employeeId: "e1", allowances: [allowance()] }])}
+      />,
+    );
+    const line = screen.getByText(
+      /an allowance that is not due this month/,
+    ).parentElement;
+    expect(line?.className).toContain("border-b");
+  });
+});
+
 describe("the line for one allowance", () => {
   it("reads in lower case after the name, and leaves a status that starts with a capital word alone", () => {
     expect(

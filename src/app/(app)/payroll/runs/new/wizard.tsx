@@ -57,8 +57,8 @@ import {
   formatKobo,
   naira,
   payrollApi,
-  payslipCountLabel,
   periodLabel,
+  pickRun,
   type PayrollRunDetail,
   type PreparedRun,
   type RunException,
@@ -170,6 +170,8 @@ export function PayrollRunWizard() {
      that already exists, so the rail opens on the checks rather than on a form
      they have already filled in. Read at first render, not in an effect. */
   const periodParam = periodFromParam(params.get("period"));
+  /** One run in that month, when the link names it (an extra run beside the regular one). */
+  const runParam = params.get("run");
 
   /**
    * Which step to open on.
@@ -303,9 +305,7 @@ export function PayrollRunWizard() {
      screen as "already prepared" after being cancelled, with nothing to do but
      prepare it again. Derived, so changing the period switches runs with no
      effect and no stale detail. */
-  const existing =
-    runs.find((run) => run.period === period && run.status !== "CANCELLED") ??
-    null;
+  const existing = pickRun(runs, period, runParam);
   const runId = existing?.id ?? null;
   const detail = usePayrollRun(runId);
   /* Offered, and in force, only on an approved month (L4). */
@@ -529,6 +529,13 @@ export function PayrollRunWizard() {
         ...(offCycle ? { offCycle: true } : {}),
       });
       setPrepared(result);
+      /* An extra run is a new row beside the month's own. Open that one, not the
+         approved run the page would otherwise fall back to. */
+      if (offCycle) {
+        router.replace(
+          `/payroll/runs/new?${new URLSearchParams({ period, run: result.runId }).toString()}`,
+        );
+      }
       reloadRuns();
       detail.reload();
       toast.push({
@@ -960,8 +967,6 @@ export function PayrollRunWizard() {
                       tone="info"
                       title={`${periodLabel(period)} is already prepared`}
                     >
-                      It has {payslipCountLabel(existing)}. It is approved, so
-                      its figures are frozen.
                       {/* An approved payroll cannot be re-prepared — correctly — and before
                       `sequence` a leaver's final pay had nowhere to go. */}
                       <span className="mt-3 flex">

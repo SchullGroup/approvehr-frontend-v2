@@ -27,7 +27,6 @@ import {
 } from "@/components/ui";
 import {
   STATUS_LABEL,
-  excludedNote,
   fixFor,
   formatKobo,
   headcountLabel,
@@ -663,7 +662,6 @@ export function DiscrepancyPanel({
  * believe their pay was cut by eighteen per cent.
  */
 export function TotalsPanel({ run }: { run: PayrollRun }) {
-  const note = excludedNote(run);
   return (
     <Card>
       <CardHeader
@@ -675,12 +673,6 @@ export function TotalsPanel({ run }: { run: PayrollRun }) {
         }
       />
       <CardBody className="flex flex-col gap-3">
-        {/* Beside the totals, because these are the figures somebody reconciles
-            against a bank statement — and a total that silently covers nine of
-            ten people is the one thing a reconciliation cannot detect. */}
-        {note && (
-          <p className="text-meta leading-relaxed text-warning-text">{note}</p>
-        )}
         <TotalRow label="Net to employees" kobo={run.netKobo} strong />
         {/* A deduction this employer does not operate is ABSENT from the list of
             what leaves the account, because nothing leaves the account for it.
