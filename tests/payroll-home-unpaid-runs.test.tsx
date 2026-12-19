@@ -231,7 +231,7 @@ describe("a company that pays from its own bank", () => {
     /* The explanation sits behind a mark whose accessible name is the message. */
     expect(
       screen.getByRole("button", {
-        name: /Download the bank file for your bank/,
+        name: /Download the bank file, then record here/,
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /wallet/i })).toBeNull();

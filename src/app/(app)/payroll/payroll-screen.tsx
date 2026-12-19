@@ -35,6 +35,7 @@ import {
   formatKobo,
   naira,
   extraRunLabel,
+  runHref,
   paidPeopleLabel,
   periodLabel,
   type PayrollRun,
@@ -392,15 +393,11 @@ export function PayrollScreen() {
                     <TR
                       key={run.id}
                       interactive
-                      onClick={rowClick(() =>
-                        router.push(`/payroll/runs/new?period=${run.period}`),
-                      )}
+                      onClick={rowClick(() => router.push(runHref(run)))}
                     >
                       <TDPrimary
                         title={
-                          <TextLink
-                            href={`/payroll/runs/new?period=${run.period}`}
-                          >
+                          <TextLink href={runHref(run)}>
                             {periodLabel(run.period)}
                           </TextLink>
                         }
@@ -442,14 +439,12 @@ export function PayrollScreen() {
               {runs.map((run) => (
                 <li
                   key={run.id}
-                  onClick={rowClick(() =>
-                    router.push(`/payroll/runs/new?period=${run.period}`),
-                  )}
+                  onClick={rowClick(() => router.push(runHref(run)))}
                   className="flex flex-col gap-2 p-4"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <TextLink href={`/payroll/runs/new?period=${run.period}`}>
+                      <TextLink href={runHref(run)}>
                         {periodLabel(run.period)}
                       </TextLink>
                       {extraRunLabel(run) && (
@@ -618,13 +613,13 @@ function UnpaidLine({
         <AttentionMark
           text={
             bankFile
-              ? `Approved for ${paidPeopleLabel(run)}. Download the bank file for your bank, and once it has paid, record that here so the run is closed and everyone shows as paid.`
+              ? `Approved for ${paidPeopleLabel(run)}. Download the bank file, then record here once your bank has paid.`
               : `Approved for ${paidPeopleLabel(run)} and not yet paid. Pay them from the wallet, or take the bank file to your bank.`
           }
         />
       )}
       <ButtonLink
-        href={`/payroll/runs/new?period=${run.period}&step=approve`}
+        href={runHref(run, "approve")}
         size="sm"
         variant={primary ? "accent" : "secondary"}
       >
