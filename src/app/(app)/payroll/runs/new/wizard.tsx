@@ -50,6 +50,7 @@ import {
   SourceBadge,
 } from "@/components/payroll/run-panels";
 import { BankAccountDialog } from "@/components/payroll/bank-account-dialog";
+import { ChoosePaidDialog } from "@/components/payroll/choose-paid-dialog";
 import { ExcludeFromPayrollDialog } from "@/components/payroll/exclude-dialog";
 import { useStepUp } from "@/components/portal/step-up";
 import { ApiError } from "@/lib/api/client";
@@ -242,6 +243,7 @@ export function PayrollRunWizard() {
    * be re-prepared, so the callout below was a dead end rather than a choice.
    */
   const [offCycleTicked, setOffCycle] = useState(false);
+  const [choosingPaid, setChoosingPaid] = useState(false);
   const [busy, setBusy] = useState<
     "prepare" | "approve" | "cancel" | "send" | null
   >(null);
@@ -1057,6 +1059,9 @@ export function PayrollRunWizard() {
                     }
                     refreshing={reviewRefreshing}
                     scheduled={scheduled}
+                    {...((reviewRun.sequence ?? 1) > 1
+                      ? { onChoosePaid: () => setChoosingPaid(true) }
+                      : {})}
                     view={reviewView}
                     onViewChange={setReviewView}
                     onSaved={() => void prepare()}
@@ -1196,6 +1201,33 @@ export function PayrollRunWizard() {
               await prepare();
             }}
           />
+
+          {choosingPaid && reviewRun && (
+            <ChoosePaidDialog
+              open
+              onClose={() => setChoosingPaid(false)}
+              people={reviewRun.payslips.map((slip) => ({
+                employeeId: slip.employeeId,
+                name: slip.name,
+                employeeNo: slip.employeeNo,
+              }))}
+              leaveOff={(employeeId) =>
+                actions.exclude(reviewRun.id, { employeeId })
+              }
+              onDone={({ leftOff, failed }) => {
+                /* Open while anybody is still to try: the dialog is where
+                   it says who. */
+                if (failed === 0) setChoosingPaid(false);
+                if (leftOff === 0) return;
+                reloadRuns();
+                detail.reload();
+                toast.push({
+                  title: `${leftOff} ${leftOff === 1 ? "person" : "people"} left off this payroll`,
+                  tone: "success",
+                });
+              }}
+            />
+          )}
 
           {excluding && (
             <ExcludeFromPayrollDialog
