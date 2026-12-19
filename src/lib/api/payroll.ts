@@ -203,6 +203,12 @@ export type PayrollRun = {
   payDate: string;
   status: PayrollRunStatus;
   label: string | null;
+  /**
+   * Which run this is within its month. 1 is the regular payroll; a second is
+   * an extra one beside it. Optional so a run from before the column, or from
+   * the demo, reads as the regular one.
+   */
+  sequence?: number;
   /** People with a payslip. Not the headcount — see `excludedCount`. */
   employeeCount: number;
   /**
@@ -1146,6 +1152,7 @@ type ApiRun = {
   payDate: string;
   status: PayrollRunStatus;
   label: string | null;
+  sequence?: number;
   employeeCount: number;
   excludedCount: number;
   totalGross: Decimalish;
@@ -1368,6 +1375,7 @@ function toRun(row: ApiRun): PayrollRun {
     payDate: row.payDate.slice(0, 10),
     status: row.status,
     label: row.label,
+    sequence: row.sequence ?? 1,
     employeeCount: row.employeeCount,
     excludedCount: row.excludedCount,
     grossKobo,
@@ -2058,8 +2066,8 @@ export function headcountLabel(run: {
  *
  * This exists because that mistake has now been made twice — on the run's pay
  * button and on the payroll home — which is one more time than a local helper
- * should be allowed to be rewritten. Where the exclusion matters, say it in its
- * own sentence with `excludedNote`.
+ * should be allowed to be rewritten. The totals panel's badge already says
+ * "43 of 47, 4 excluded", so no sentence repeats it.
  */
 export function paidPeopleLabel(run: { employeeCount: number }): string {
   return `${String(run.employeeCount)} ${run.employeeCount === 1 ? "person" : "people"}`;
@@ -2084,19 +2092,6 @@ export function payslipCountLabel(run: {
     `${run.employeeCount} of ${run.employeeCount + run.excludedCount} ${noun}` +
     `, ${run.excludedCount} excluded`
   );
-}
-
-/**
- * The same fact as a sentence, for beside a figure rather than under a label.
- *
- * Null when nobody was excluded, so a caller renders nothing at all rather than
- * "0 people excluded" — which is a line that makes a reader look for a list.
- */
-export function excludedNote(run: { excludedCount: number }): string | null {
-  if (run.excludedCount === 0) return null;
-  return run.excludedCount === 1
-    ? "1 person is on the payroll for this period and was deliberately left off it, with a reason recorded."
-    : `${run.excludedCount} people are on the payroll for this period and were deliberately left off it, each with a reason recorded.`;
 }
 
 /**
@@ -2172,4 +2167,44 @@ export function fixFor(
     default:
       return { href: `/people/${employeeId}`, label: "Open record" };
   }
+}
+
+/**
+ * The link that opens one particular run.
+ *
+ * A month can hold several runs: the regular payroll and any extra ones beside
+ * it. The run page used to pick "the" run for a month, which was always the
+ * first, so an extra run could be created but never opened again. Naming the run
+ * by its id says which one is meant. The regular run needs no `run`, which keeps
+ * every link and email that carries only a month working as before.
+ */
+export function runHref(
+  run: { id: string; period: string; sequence?: number },
+  step?: string,
+): string {
+  const query = new URLSearchParams({ period: run.period });
+  if ((run.sequence ?? 1) > 1) query.set("run", run.id);
+  if (step) query.set("step", step);
+  return `/payroll/runs/new?${query.toString()}`;
+}
+
+/**
+ * Which run a month's page should show.
+ *
+ * The one named by `run` if it is in that month and not cancelled; otherwise the
+ * month's regular run (the lowest sequence), so a link with only a month opens
+ * the payroll it always opened, whatever order the API listed the runs in.
+ */
+export function pickRun<
+  T extends { id: string; period: string; status: string; sequence?: number },
+>(runs: readonly T[], period: string, runId: string | null): T | null {
+  const inMonth = runs.filter(
+    (run) => run.period === period && run.status !== "CANCELLED",
+  );
+  const named = runId ? inMonth.find((run) => run.id === runId) : undefined;
+  if (named) return named;
+  return (
+    [...inMonth].sort((a, b) => (a.sequence ?? 1) - (b.sequence ?? 1))[0] ??
+    null
+  );
 }

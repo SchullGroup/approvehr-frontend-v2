@@ -67,12 +67,20 @@ export function ScheduledNote({
   scheduled,
   names,
   mode,
+  ruled = false,
 }: {
   scheduled: ScheduledAllowancesState;
   /** Who is on the run, to put a name to an id. */
   names: ReadonlyMap<string, string>;
   /** `held`: not due this month. `due`: falls due this month. */
   mode: "held" | "due";
+  /**
+   * Set when the note sits between two bands of a card and needs a rule under
+   * it. The rule belongs to the note, not to a wrapper around it: the note
+   * renders nothing most months, and a wrapper left behind is a blank padded
+   * band between two lines.
+   */
+  ruled?: boolean;
 }) {
   const answer = scheduled.answer;
   if (!scheduled.available || !answer?.open) return null;
@@ -104,7 +112,11 @@ export function ScheduledNote({
       : `${String(count)} ${count === 1 ? "person has" : "people have"} an allowance that is not due this month, so it is not on their payslip.`;
 
   return (
-    <p className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
+    <p
+      className={`flex flex-wrap items-center gap-2 text-body-sm text-muted${
+        ruled ? " border-b border-line p-5" : ""
+      }`}
+    >
       <span>{sentence}</span>
       <AttentionMark
         text={[
