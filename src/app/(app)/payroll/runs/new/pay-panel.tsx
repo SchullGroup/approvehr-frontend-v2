@@ -20,7 +20,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import { formatKobo, paidPeopleLabel } from "@/lib/api/payroll";
+import { formatKobo, paidPeopleLabel, runHref } from "@/lib/api/payroll";
 import type { PayrollRunDetail } from "@/lib/api/payroll";
 import { availableFigure } from "@/lib/api/payments";
 import type { PaymentDiscrepancy } from "@/lib/api/payments";
@@ -442,13 +442,6 @@ export function PayPanel({
               )
             ) : (
               <div className="flex flex-col gap-2 border-t border-line pt-4">
-                <h3 className="text-body-sm font-semibold text-ink">
-                  Tell us when the bank has paid
-                </h3>
-                <p className="text-body-sm text-body">
-                  Once your bank has paid, record it here so the run is closed
-                  and everyone shows as paid.
-                </p>
                 {canRecord ? (
                   <div>
                     <Button
@@ -586,7 +579,7 @@ function NoPaymentYet({
                 variant="accent"
                 size="sm"
                 href={`/settings/bank-accounts?from=${encodeURIComponent(
-                  `/payroll/runs/new?period=${run.period}&step=approve`,
+                  runHref(run, "approve"),
                 )}`}
               >
                 <Landmark aria-hidden="true" className="size-4" />
