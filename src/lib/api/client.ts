@@ -144,40 +144,126 @@ function safeRemove(key: string) {
  * revoking every session for that user. Sharing one in-flight promise is what
  * stops a page with several panels from signing itself out.
  */
-let refreshing: Promise<boolean> | null = null;
+let refreshing: Promise<Renewal> | null = null;
 
-async function refreshTokens(): Promise<boolean> {
+/**
+ * What a renewal came to.
+ *
+ * - `renewed`: new tokens are stored.
+ * - `rejected`: the server read the refresh token and said no. The session is
+ *   over, and only this answer ends it.
+ * - `unavailable`: no answer worth believing: the network was down, the server
+ *   errored, or it said "too many requests". The token may be perfectly good, so
+ *   nothing is cleared and nobody is signed out.
+ *
+ * Until now every one of these was "false", and the callers cleared the tokens
+ * on false. A laptop waking from sleep before its wifi was back, one 502 during
+ * a deploy, or a burst of requests that earned a 429 each signed somebody out
+ * of a session that was fine, which is what "always logged out" was.
+ */
+type Renewal = "renewed" | "rejected" | "unavailable";
+
+/**
+ * Waits before the second and third try, for a network that is still coming
+ * back. Both fall inside the API's 30-second window in which a token that was
+ * rotated a moment ago is still honoured, so a retry after a response that was
+ * lost on the way back is safe.
+ */
+const RENEWAL_RETRY_MS = [1500, 3500];
+
+/**
+ * One renewal at a time, shared by everything that needs one.
+ *
+ * The slot is released when the renewal settles, from outside it. Releasing it
+ * from inside, in a `finally`, does nothing for a renewal that finishes before
+ * the slot has been filled (no refresh token to try is exactly that): the slot
+ * was cleared and then filled with the settled answer, and every later renewal
+ * on the page, including the one after the next sign-in, got that old "no".
+ */
+function refreshTokens(): Promise<Renewal> {
   if (refreshing) return refreshing;
 
-  refreshing = (async () => {
-    const refreshToken = tokens.refresh();
-    if (!refreshToken) return false;
+  const attempt = renew();
+  refreshing = attempt;
+  const release = () => {
+    if (refreshing === attempt) refreshing = null;
+  };
+  attempt.then(release, release);
+  return attempt;
+}
 
+async function renew(): Promise<Renewal> {
+  for (let attempt = 0; ; attempt += 1) {
+    /* Read on every attempt: another tab may have renewed in the meantime, and
+       the token it stored is the one that is still good. */
+    const refreshToken = tokens.refresh();
+    if (!refreshToken) return "rejected";
+
+    let response: Response | null = null;
     try {
-      const response = await fetch(`${BASE_URL}/auth/refresh`, {
+      response = await fetch(`${BASE_URL}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refreshToken }),
       });
-      if (!response.ok) {
-        tokens.clear();
-        return false;
-      }
-      const body = (await response.json()) as {
-        data: { accessToken: string; refreshToken: string };
-      };
-      tokens.set(body.data.accessToken, body.data.refreshToken);
-      return true;
     } catch {
-      /* Network failure, not an auth failure. Keep the tokens: the user may
-         simply be offline, and clearing them would sign them out for it. */
-      return false;
-    } finally {
-      refreshing = null;
+      response = null;
     }
-  })();
 
-  return refreshing;
+    if (response?.ok) {
+      try {
+        const body = (await response.json()) as {
+          data: { accessToken: string; refreshToken: string };
+        };
+        tokens.set(body.data.accessToken, body.data.refreshToken);
+        return "renewed";
+      } catch {
+        /* A 200 that is not the answer, such as a gateway's page. */
+        response = null;
+      }
+    }
+
+    /* The server looked at the token and refused it. 400 and 422 are a token it
+       cannot read at all, which will never get better. */
+    if (
+      response &&
+      (response.status === 401 ||
+        response.status === 403 ||
+        response.status === 400 ||
+        response.status === 422)
+    ) {
+      tokens.clear();
+      return "rejected";
+    }
+
+    /* Anything else is not an answer about the token. "Too many requests" is
+       not retried: asking again is what it is refusing. */
+    const wait = RENEWAL_RETRY_MS[attempt];
+    if (wait === undefined || response?.status === 429) return "unavailable";
+    await pause(wait, undefined);
+  }
+}
+
+/**
+ * Renews the session for a request that came back 401, or stops that request.
+ *
+ * A rejected renewal is the end of the session. An unavailable one is only a
+ * failed request, the same error any request gets when the network is down,
+ * and the tokens stay so the next one can renew.
+ */
+async function renewOrThrow(): Promise<void> {
+  const renewal = await refreshTokens();
+  if (renewal === "renewed") return;
+  if (renewal === "rejected") {
+    tokens.clear();
+    throw new SessionExpiredError();
+  }
+  throw new ApiError(
+    0,
+    "network_error",
+    "The app cannot reach the server. Check your internet connection, then " +
+      "try again.",
+  );
 }
 
 /* ------------------------------------------------------------------ request */
@@ -436,20 +522,12 @@ export async function request<T>(
      new token is not being accepted either, and retrying again would loop. */
   if (response.status === 401 && !anonymous && codeCheck) {
     const answer = await toApiError(response);
-    const refreshed = await refreshTokens();
-    if (!refreshed) {
-      tokens.clear();
-      throw new SessionExpiredError();
-    }
+    await renewOrThrow();
     throw answer;
   }
 
   if (response.status === 401 && !anonymous) {
-    const refreshed = await refreshTokens();
-    if (!refreshed) {
-      tokens.clear();
-      throw new SessionExpiredError();
-    }
+    await renewOrThrow();
     response = await readAfterThrottle(send, method, signal);
     if (response.status === 401) {
       tokens.clear();
@@ -523,11 +601,7 @@ export async function requestStream(
   }
 
   if (response.status === 401) {
-    const refreshed = await refreshTokens();
-    if (!refreshed) {
-      tokens.clear();
-      throw new SessionExpiredError();
-    }
+    await renewOrThrow();
     response = await send();
     if (response.status === 401) {
       tokens.clear();
@@ -584,11 +658,7 @@ export async function requestPaged<T, Extra = unknown>(
   }
 
   if (response.status === 401) {
-    const refreshed = await refreshTokens();
-    if (!refreshed) {
-      tokens.clear();
-      throw new SessionExpiredError();
-    }
+    await renewOrThrow();
     response = await readAfterThrottle(send, method, signal);
     if (response.status === 401) {
       tokens.clear();
