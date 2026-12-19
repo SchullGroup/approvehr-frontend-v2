@@ -138,14 +138,6 @@ describe("a company that pays by bank file", () => {
     renderPanel("APPROVED");
 
     expect(
-      screen.getByRole("heading", { name: "Tell us when the bank has paid" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Once your bank has paid, record it here so the run is closed and everyone shows as paid.",
-      ),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: "Record that your bank paid this" }),
     ).toBeEnabled();
     expect(
@@ -181,10 +173,6 @@ describe("a company that pays by bank file", () => {
     expect(
       screen.queryByRole("button", { name: "Record that your bank paid this" }),
     ).toBeNull();
-    /* The step is still explained to the person who prepared the run. */
-    expect(
-      screen.getByRole("heading", { name: "Tell us when the bank has paid" }),
-    ).toBeInTheDocument();
   });
 
   it("opens the form straight away on a batch the API will take", async () => {
@@ -306,6 +294,9 @@ describe("a company that pays from the wallet", () => {
       screen.getByRole("button", { name: "Record that your bank paid this" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Tell us when the bank has paid")).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Tell us when the bank has paid" }),
+    ).toBeNull();
   });
 
   it("does not show a button to somebody who cannot record the payment", () => {

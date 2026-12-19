@@ -227,9 +227,6 @@ export function ReviewStep({
     () => new Map(payslips.map((slip) => [slip.employeeId, slip.name])),
     [payslips],
   );
-  const heldBack = scheduled ? (
-    <ScheduledNote scheduled={scheduled} names={names} mode="held" />
-  ) : null;
 
   const shown = visible.slice(0, limit);
   const rest = visible.length - shown.length;
@@ -277,8 +274,13 @@ export function ReviewStep({
             {payslipCountLabel(run)}
           </Badge>
         </div>
-        {scheduled && heldBack && (
-          <CardBody className="border-b border-line">{heldBack}</CardBody>
+        {scheduled && (
+          <ScheduledNote
+            scheduled={scheduled}
+            names={names}
+            mode="held"
+            ruled
+          />
         )}
 
         {/* Only where there is something to say: the sort is for a phone, which has no column headings to
