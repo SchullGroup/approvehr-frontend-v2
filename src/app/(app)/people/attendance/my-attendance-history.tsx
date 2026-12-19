@@ -451,17 +451,11 @@ export function RequestCorrectionDialog({
       setError("Change the clock-in or the clock-out time first.");
       return;
     }
-    /* What the day would say once it is changed: each side as typed, or as it
-       stands where nothing was asked. The server refuses the same thing, and says
-       so here first so nobody sends it to find out. */
-    const resultingIn = changedIn ?? row.clockIn;
-    const resultingOut = changedOut ?? row.clockOut;
-    if (resultingIn && resultingOut && resultingOut < resultingIn) {
-      setError(
-        `The clock-out (${resultingOut}) is earlier than the clock-in (${resultingIn}). Check the times.`,
-      );
-      return;
-    }
+    /* A clock-out that reads earlier than the clock-in is not checked here. On a
+       night shift it is the next morning and is the day, and a history row does
+       not say which kind of day it was. The server knows, and on any other day it
+       refuses with the same words ("The clock-out (07:00) is earlier than the
+       clock-in (09:30). Check the times."), which land in the field below. */
     if (reason.trim().length < 10) {
       setError("Say a bit more, this is what HR has to go on.");
       return;

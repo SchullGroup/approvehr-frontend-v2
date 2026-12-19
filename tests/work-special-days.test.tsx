@@ -143,6 +143,22 @@ describe("the special days list", () => {
     expect(screen.getAllByText("Everybody · Off")).toHaveLength(2);
   });
 
+  it("reads a night shift's hours as 22:00 to 06:00 next day", async () => {
+    api.specialDays.mockResolvedValue([
+      special({
+        id: "n1",
+        date: "2099-12-30",
+        working: true,
+        start: "22:00",
+        end: "06:00",
+      }),
+    ]);
+    mount();
+    expect(
+      await screen.findByText("Everybody · 22:00 to 06:00 next day"),
+    ).toBeTruthy();
+  });
+
   it("is one link and no paragraph when there are none", async () => {
     api.specialDays.mockResolvedValue([]);
     mount();
@@ -252,7 +268,7 @@ describe("adding a special day", () => {
     expect(api.createSpecialDay).not.toHaveBeenCalled();
   });
 
-  it("will not save custom hours that end before they start", async () => {
+  it("will not save custom hours with no length, in the API's words", async () => {
     const user = userEvent.setup();
     mount();
     await user.click(
@@ -260,10 +276,59 @@ describe("adding a special day", () => {
     );
     setDate("2099-12-15");
     await user.click(screen.getByRole("radio", { name: "Custom hours" }));
-    setTime("Ends", "07:00");
-    expect(screen.getByText("End must be after start")).toBeTruthy();
+    setTime("Ends", "08:00");
+    expect(
+      screen.getByText("The start and end cannot be the same time."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Ends the next morning")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(api.createSpecialDay).not.toHaveBeenCalled();
+  });
+
+  it("will not save a night shift that runs more than 16 hours, in the API's words", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Add a special day" }),
+    );
+    setDate("2099-12-15");
+    await user.click(screen.getByRole("radio", { name: "Custom hours" }));
+    // 08:00 to 07:00 is 23 hours: a mistyped end, not a shift.
+    setTime("Ends", "07:00");
+    expect(
+      screen.getByText(
+        "That shift runs more than 16 hours. Check the end time.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Ends the next morning")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.createSpecialDay).not.toHaveBeenCalled();
+  });
+
+  it("takes a night shift: end earlier than start, one quiet line, saved as typed", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Add a special day" }),
+    );
+    setDate("2099-12-16");
+    await user.click(screen.getByRole("radio", { name: "Custom hours" }));
+    // Day hours say nothing about the next morning.
+    expect(screen.queryByText("Ends the next morning")).toBeNull();
+
+    setTime("Starts", "22:00");
+    setTime("Ends", "06:00");
+    expect(screen.getAllByText("Ends the next morning")).toHaveLength(1);
+    expect(screen.queryByText(/must be after/i)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.createSpecialDay).toHaveBeenCalledTimes(1));
+    expect(api.createSpecialDay).toHaveBeenCalledWith({
+      date: "2099-12-16",
+      working: true,
+      start: "22:00",
+      end: "06:00",
+    });
   });
 });
 
@@ -298,6 +363,26 @@ describe("editing a special day", () => {
       end: "13:00",
       note: "Stock count",
     });
+  });
+
+  it("opens a night shift with its one quiet line already there", async () => {
+    api.specialDays.mockResolvedValue([
+      special({
+        id: "n1",
+        date: "2099-12-30",
+        working: true,
+        start: "22:00",
+        end: "06:00",
+      }),
+    ]);
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Edit Wed 30 Dec 2099" }),
+    );
+    expect(
+      within(screen.getByRole("dialog")).getByText("Ends the next morning"),
+    ).toBeTruthy();
   });
 
   it("a note that is emptied is sent as an empty one, so it is cleared", async () => {

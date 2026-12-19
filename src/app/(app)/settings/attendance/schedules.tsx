@@ -23,11 +23,12 @@ import type { ApiWorkSchedule, WorkScheduleBody } from "@/lib/api/attendance";
 import { useDepartments } from "@/lib/store/departments";
 import { useWorkSchedules } from "@/lib/store/work-schedules";
 import {
-  endsAfterStart,
+  endsNextMorning,
   PRECEDENCE,
   scheduleAudience,
   summariseDays,
   WEEKDAYS,
+  windowProblem,
 } from "@/lib/work-schedules";
 import {
   DepartmentChecklist,
@@ -292,9 +293,13 @@ export function ScheduleEditor({
   const working = days.filter((day) => day.on);
   const nameMissing = name.trim() === "";
   const noDays = working.length === 0;
-  const backwards = (day: DayDraft) =>
-    day.on && !endsAfterStart(day.start, day.end);
-  const valid = !nameMissing && !noDays && !days.some((day) => backwards(day));
+  /* An end earlier than the start is a night shift, not a mistake. What is left
+     to refuse is a window with no length, one that is not a time, and one that
+     runs past a plausible shift: the API's own sentences, on the field. */
+  const problemWith = (day: DayDraft) =>
+    day.on ? windowProblem(day.start, day.end) : null;
+  const valid =
+    !nameMissing && !noDays && !days.some((day) => problemWith(day) !== null);
 
   const save = async () => {
     setAttempted(true);
@@ -355,7 +360,8 @@ export function ScheduleEditor({
             {WEEKDAYS.map(({ iso, long }) => {
               const day = days.find((one) => one.iso === iso);
               if (!day) return null;
-              const bad = backwards(day);
+              const problem = problemWith(day);
+              const bad = problem !== null;
               return (
                 <li
                   key={iso}
@@ -394,11 +400,13 @@ export function ScheduleEditor({
                           }}
                         />
                       </FieldRow>
-                      {bad && (
-                        <p className="text-meta text-warning-text">
-                          End must be after start
+                      {problem ? (
+                        <p className="text-meta text-warning-text">{problem}</p>
+                      ) : endsNextMorning(day.start, day.end) ? (
+                        <p className="text-meta text-muted">
+                          Ends the next morning
                         </p>
-                      )}
+                      ) : null}
                     </div>
                   )}
                 </li>

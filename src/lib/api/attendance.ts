@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, request } from "@/lib/api/client";
+import { shortDate } from "@/lib/today";
 
 /**
  * Attendance — `/api/v1/attendance`.
@@ -415,6 +416,18 @@ export type ApiRosterRow = {
   expectedEnd?: string | null;
   /** The schedule those hours came from, when one did. Null for the company's own. */
   scheduleName?: string | null;
+  /**
+   * The expected shift finishes the next morning: `expectedEnd` is earlier than
+   * `expectedStart`. Absent from an older API, which reads as a day shift.
+   */
+  overnight?: boolean;
+  /**
+   * `YYYY-MM-DD`, set when this row's clock-in belongs to an earlier day: a night
+   * shift still running at 03:00 began yesterday, and is carried onto today's row
+   * so the ordinary Clock out button closes it. Null for everybody else, and
+   * absent from an older API.
+   */
+  startedOn?: string | null;
 };
 
 export type ApiRoster = {
@@ -941,6 +954,59 @@ export function expectedHours(
     start: row?.expectedStart ?? policy.shiftStart,
     end: row?.expectedEnd ?? policy.shiftEnd,
   };
+}
+
+/**
+ * What a card says is expected: the hours, or for a night shift the shift.
+ *
+ * `Expected 08:00–17:00` for everybody on day hours, exactly as it always read;
+ * `Night shift 20:00 to 06:00` where the end is the next morning, because the
+ * first of those would read as a mistake there.
+ */
+export function expectedLabel(
+  hours: { start: string; end: string },
+  overnight: boolean | undefined,
+): string {
+  return overnight
+    ? `Night shift ${hours.start} to ${hours.end}`
+    : `Expected ${hours.start}–${hours.end}`;
+}
+
+/** The day before a `YYYY-MM-DD`. A date label has no zone, so this is UTC arithmetic. */
+function dayBefore(iso: string): string {
+  const day = new Date(`${iso}T00:00:00.000Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
+}
+
+/**
+ * Whether a clock-in belongs to an earlier day than the one on screen: a night
+ * shift still running (or only just finished) this morning began yesterday.
+ *
+ * `today` is the roster's own day, the server's answer and not the browser's. A
+ * row that says nothing, or says it began today, is an ordinary one.
+ */
+export function startedEarlier(
+  startedOn: string | null | undefined,
+  today: string,
+): startedOn is string {
+  return Boolean(startedOn) && startedOn !== today;
+}
+
+/**
+ * When somebody clocked in, in words: `22:03`, and for a shift that began on an
+ * earlier day `22:03 yesterday`, or `22:03 on 17 Dec` when it is older than that.
+ * Unchanged for everybody who clocked in today.
+ */
+export function clockedInAt(
+  time: string,
+  startedOn: string | null | undefined,
+  today: string,
+): string {
+  if (!startedEarlier(startedOn, today)) return time;
+  return startedOn === dayBefore(today)
+    ? `${time} yesterday`
+    : `${time} on ${shortDate(startedOn)}`;
 }
 
 /**

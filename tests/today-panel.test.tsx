@@ -593,6 +593,118 @@ describe("the clock in the header", () => {
     expect(await screen.findByText(words)).toBeInTheDocument();
   });
 
+  /* A night shift still running at 03:00 began yesterday. The panel says so, and
+     says nothing extra to anybody on day hours. */
+  it("says when a night shift that is still running began", async () => {
+    mountWith({
+      clockIn: {
+        status: "ok",
+        data: {
+          date: "2026-10-21",
+          state: "clocked_in",
+          clockInAt: "2026-10-20T21:03:00.000Z",
+          clockOutAt: null,
+          clockIn: "22:03",
+          clockOut: null,
+          earlierOpen: null,
+          shift: { name: "Nights", start: "22:00", end: "06:00" },
+          startedOn: "2026-10-20",
+        },
+      },
+    });
+    expect(
+      await screen.findByText("In since 22:03 yesterday"),
+    ).toBeInTheDocument();
+    /* Running, so there is no "starts at" line to give. */
+    expect(screen.queryByText(/Night shift/)).not.toBeInTheDocument();
+  });
+
+  it("names the date when the shift began before yesterday", async () => {
+    mountWith({
+      clockIn: {
+        status: "ok",
+        data: {
+          date: "2026-10-21",
+          state: "clocked_in",
+          clockInAt: "2026-10-18T21:03:00.000Z",
+          clockOutAt: null,
+          clockIn: "22:03",
+          clockOut: null,
+          earlierOpen: null,
+          shift: { name: "Nights", start: "22:00", end: "06:00" },
+          startedOn: "2026-10-18",
+        },
+      },
+    });
+    expect(
+      await screen.findByText("In since 22:03 on 18 Oct"),
+    ).toBeInTheDocument();
+  });
+
+  it("reads clocked in today as it always did, even on a night shift", async () => {
+    mountWith({
+      clockIn: {
+        status: "ok",
+        data: {
+          date: "2026-10-21",
+          state: "clocked_in",
+          clockInAt: "2026-10-21T21:03:00.000Z",
+          clockOut: null,
+          clockOutAt: null,
+          clockIn: "22:03",
+          earlierOpen: null,
+          shift: { name: "Nights", start: "22:00", end: "06:00" },
+          startedOn: null,
+        },
+      },
+    });
+    expect(await screen.findByText("In since 22:03")).toBeInTheDocument();
+  });
+
+  it("gives a night worker who has not started their shift in one soft line", async () => {
+    mountWith({
+      clockIn: {
+        status: "ok",
+        data: {
+          date: "2026-10-21",
+          state: "not_clocked_in",
+          clockInAt: null,
+          clockOutAt: null,
+          clockIn: null,
+          clockOut: null,
+          earlierOpen: null,
+          shift: { name: "Nights", start: "20:00", end: "06:00" },
+          startedOn: null,
+        },
+      },
+    });
+    expect(
+      await screen.findByText("Night shift 20:00 to 06:00"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Not clocked in")).toBeInTheDocument();
+  });
+
+  it("adds nothing for somebody on day hours, with or without the fields", async () => {
+    mountWith({
+      clockIn: {
+        status: "ok",
+        data: {
+          date: "2026-10-21",
+          state: "not_clocked_in",
+          clockInAt: null,
+          clockOutAt: null,
+          clockIn: null,
+          clockOut: null,
+          earlierOpen: null,
+          shift: null,
+          startedOn: null,
+        },
+      },
+    });
+    expect(await screen.findByText("Not clocked in")).toBeInTheDocument();
+    expect(screen.queryByText(/Night shift/)).not.toBeInTheDocument();
+  });
+
   it("is absent when the company has attendance off", async () => {
     mountWith({ clockIn: unavailable("feature_off") });
     await screen.findByText("Notice n1");
