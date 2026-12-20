@@ -41,6 +41,11 @@ const GONE = [
   "What a request can be about",
   "Untick anyone who should not be on this payroll",
   "No salary grades yet",
+  "Tell us when the bank has paid",
+  "record it here so the run is closed",
+  "deliberately left off it",
+  "It is approved, so its figures are frozen",
+  "record that here so the run is closed",
 ];
 
 function sources(dir: string): string[] {

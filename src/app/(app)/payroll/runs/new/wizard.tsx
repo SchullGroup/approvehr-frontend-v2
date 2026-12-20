@@ -50,6 +50,7 @@ import {
   SourceBadge,
 } from "@/components/payroll/run-panels";
 import { BankAccountDialog } from "@/components/payroll/bank-account-dialog";
+import { ChoosePaidDialog } from "@/components/payroll/choose-paid-dialog";
 import { ExcludeFromPayrollDialog } from "@/components/payroll/exclude-dialog";
 import { useStepUp } from "@/components/portal/step-up";
 import { ApiError } from "@/lib/api/client";
@@ -57,8 +58,8 @@ import {
   formatKobo,
   naira,
   payrollApi,
-  payslipCountLabel,
   periodLabel,
+  pickRun,
   type PayrollRunDetail,
   type PreparedRun,
   type RunException,
@@ -170,6 +171,8 @@ export function PayrollRunWizard() {
      that already exists, so the rail opens on the checks rather than on a form
      they have already filled in. Read at first render, not in an effect. */
   const periodParam = periodFromParam(params.get("period"));
+  /** One run in that month, when the link names it (an extra run beside the regular one). */
+  const runParam = params.get("run");
 
   /**
    * Which step to open on.
@@ -240,6 +243,7 @@ export function PayrollRunWizard() {
    * be re-prepared, so the callout below was a dead end rather than a choice.
    */
   const [offCycleTicked, setOffCycle] = useState(false);
+  const [choosingPaid, setChoosingPaid] = useState(false);
   const [busy, setBusy] = useState<
     "prepare" | "approve" | "cancel" | "send" | null
   >(null);
@@ -303,9 +307,7 @@ export function PayrollRunWizard() {
      screen as "already prepared" after being cancelled, with nothing to do but
      prepare it again. Derived, so changing the period switches runs with no
      effect and no stale detail. */
-  const existing =
-    runs.find((run) => run.period === period && run.status !== "CANCELLED") ??
-    null;
+  const existing = pickRun(runs, period, runParam);
   const runId = existing?.id ?? null;
   const detail = usePayrollRun(runId);
   /* Offered, and in force, only on an approved month (L4). */
@@ -520,6 +522,16 @@ export function PayrollRunWizard() {
   }));
 
   async function prepare() {
+    /* An extra run the edit has just rebuilt is re-read, not prepared again.
+       Preparing is by month, and the month's own run is the approved one, so it
+       refused with "already approved" about a payroll nobody had touched, over
+       a save that had worked. Making a new extra run (`offCycle`) is the one
+       case that does prepare. */
+    if (!offCycle && (existing?.sequence ?? 1) > 1) {
+      reloadRuns();
+      detail.reload();
+      return;
+    }
     setBusy("prepare");
     try {
       const result = await actions.prepare({
@@ -529,6 +541,13 @@ export function PayrollRunWizard() {
         ...(offCycle ? { offCycle: true } : {}),
       });
       setPrepared(result);
+      /* An extra run is a new row beside the month's own. Open that one, not the
+         approved run the page would otherwise fall back to. */
+      if (offCycle) {
+        router.replace(
+          `/payroll/runs/new?${new URLSearchParams({ period, run: result.runId }).toString()}`,
+        );
+      }
       reloadRuns();
       detail.reload();
       toast.push({
@@ -960,8 +979,6 @@ export function PayrollRunWizard() {
                       tone="info"
                       title={`${periodLabel(period)} is already prepared`}
                     >
-                      It has {payslipCountLabel(existing)}. It is approved, so
-                      its figures are frozen.
                       {/* An approved payroll cannot be re-prepared — correctly — and before
                       `sequence` a leaver's final pay had nowhere to go. */}
                       <span className="mt-3 flex">
@@ -1052,6 +1069,9 @@ export function PayrollRunWizard() {
                     }
                     refreshing={reviewRefreshing}
                     scheduled={scheduled}
+                    {...((reviewRun.sequence ?? 1) > 1
+                      ? { onChoosePaid: () => setChoosingPaid(true) }
+                      : {})}
                     view={reviewView}
                     onViewChange={setReviewView}
                     onSaved={() => void prepare()}
@@ -1191,6 +1211,33 @@ export function PayrollRunWizard() {
               await prepare();
             }}
           />
+
+          {choosingPaid && reviewRun && (
+            <ChoosePaidDialog
+              open
+              onClose={() => setChoosingPaid(false)}
+              people={reviewRun.payslips.map((slip) => ({
+                employeeId: slip.employeeId,
+                name: slip.name,
+                employeeNo: slip.employeeNo,
+              }))}
+              leaveOff={(employeeId) =>
+                actions.exclude(reviewRun.id, { employeeId })
+              }
+              onDone={({ leftOff, failed }) => {
+                /* Open while anybody is still to try: the dialog is where
+                   it says who. */
+                if (failed === 0) setChoosingPaid(false);
+                if (leftOff === 0) return;
+                reloadRuns();
+                detail.reload();
+                toast.push({
+                  title: `${leftOff} ${leftOff === 1 ? "person" : "people"} left off this payroll`,
+                  tone: "success",
+                });
+              }}
+            />
+          )}
 
           {excluding && (
             <ExcludeFromPayrollDialog

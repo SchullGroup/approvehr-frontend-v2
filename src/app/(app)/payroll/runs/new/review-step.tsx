@@ -97,8 +97,11 @@ export function ReviewStep({
   onSaved,
   onAdjusted,
   scheduled,
+  onChoosePaid,
 }: {
   run: PayrollRunDetail;
+  /** Opens the list of who is paid. Given only on an extra payroll that can still change. */
+  onChoosePaid?: () => void;
   /** Which allowances fall due this month, and which are held back. */
   scheduled?: ScheduledAllowancesState;
   /** "September 2026". */
@@ -227,9 +230,6 @@ export function ReviewStep({
     () => new Map(payslips.map((slip) => [slip.employeeId, slip.name])),
     [payslips],
   );
-  const heldBack = scheduled ? (
-    <ScheduledNote scheduled={scheduled} names={names} mode="held" />
-  ) : null;
 
   const shown = visible.slice(0, limit);
   const rest = visible.length - shown.length;
@@ -269,16 +269,27 @@ export function ReviewStep({
               className="pl-9 max-sm:h-11"
             />
           </div>
-          <Badge
-            tone={run.excludedCount > 0 ? "warning" : "neutral"}
-            size="sm"
-            className="sm:ml-auto"
-          >
-            {payslipCountLabel(run)}
-          </Badge>
+          <div className="flex items-center gap-3 sm:ml-auto">
+            {onChoosePaid && editable && (
+              <Button variant="secondary" size="sm" onClick={onChoosePaid}>
+                Choose who is paid
+              </Button>
+            )}
+            <Badge
+              tone={run.excludedCount > 0 ? "warning" : "neutral"}
+              size="sm"
+            >
+              {payslipCountLabel(run)}
+            </Badge>
+          </div>
         </div>
-        {scheduled && heldBack && (
-          <CardBody className="border-b border-line">{heldBack}</CardBody>
+        {scheduled && (
+          <ScheduledNote
+            scheduled={scheduled}
+            names={names}
+            mode="held"
+            ruled
+          />
         )}
 
         {/* Only where there is something to say: the sort is for a phone, which has no column headings to
