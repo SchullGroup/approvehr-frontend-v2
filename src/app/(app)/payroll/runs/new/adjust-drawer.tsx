@@ -25,6 +25,7 @@ import { AmountForm, DaysForm, HoursForm, LoanForm } from "./adjust-forms";
 import { allowanceLine } from "./scheduled-note";
 import { TOUCH } from "./drawer-parts";
 import { LinesEditor } from "./lines-editor";
+import { RecurringLines } from "./recurring-lines";
 import {
   bonusOn,
   hasManualOvertime,
@@ -679,6 +680,13 @@ export function AdjustDrawer({
           employeeId={employeeId}
           name={person.name}
           kind="deduction"
+          before={
+            <RecurringLines
+              runId={runId}
+              employeeId={employeeId}
+              onChanged={onSaved}
+            />
+          }
           onBack={() => go("overview")}
           onSaved={(summary) => {
             go("overview");
