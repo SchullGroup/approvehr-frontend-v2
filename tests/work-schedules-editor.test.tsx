@@ -124,6 +124,21 @@ describe("the schedules list", () => {
     ).toBeTruthy();
   });
 
+  it("reads a night week as 22:00 to 06:00 next day", async () => {
+    api.schedules.mockResolvedValue([
+      {
+        id: "n1",
+        name: "Night crew",
+        days: weekdays("22:00", "06:00", 1, 2, 3, 4, 5),
+        departments: [],
+        people: [],
+      },
+    ]);
+    mount();
+    expect(await screen.findByText("Night crew")).toBeTruthy();
+    expect(screen.getByText("Mon–Fri 22:00 to 06:00 next day")).toBeTruthy();
+  });
+
   it("is one link and no paragraph when there are none", async () => {
     api.schedules.mockResolvedValue([]);
     mount();
@@ -233,18 +248,76 @@ describe("adding a schedule", () => {
     expect(api.createSchedule).not.toHaveBeenCalled();
   });
 
-  it("will not save a day that ends before it starts", async () => {
+  it("will not save a day with no length, and says so on the field in the API's words", async () => {
     api.schedules.mockResolvedValue([]);
     const user = userEvent.setup();
     mount();
     await user.click(
       await screen.findByRole("button", { name: "Add schedule" }),
     );
-    await user.type(screen.getByLabelText(/^Name/), "Backwards");
-    time("Monday ends", "07:00");
-    expect(screen.getByText("End must be after start")).toBeTruthy();
+    await user.type(screen.getByLabelText(/^Name/), "Nothing");
+    time("Monday ends", "08:00");
+    expect(
+      screen.getByText("The start and end cannot be the same time."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Ends the next morning")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(api.createSchedule).not.toHaveBeenCalled();
+  });
+
+  it("will not save a night shift that runs more than 16 hours, in the API's words", async () => {
+    api.schedules.mockResolvedValue([]);
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Add schedule" }),
+    );
+    await user.type(screen.getByLabelText(/^Name/), "Too long");
+    // 08:00 to 07:00 is 23 hours: a mistyped end, not a shift.
+    time("Monday ends", "07:00");
+    expect(
+      screen.getByText(
+        "That shift runs more than 16 hours. Check the end time.",
+      ),
+    ).toBeTruthy();
+    // The one quiet line is for a shift that is fine, not one being refused.
+    expect(screen.queryByText("Ends the next morning")).toBeNull();
+    expect(
+      screen.getByLabelText("Monday ends").getAttribute("aria-invalid"),
+    ).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.createSchedule).not.toHaveBeenCalled();
+  });
+
+  it("takes a night shift: end earlier than start, one quiet line, saved as typed", async () => {
+    api.schedules.mockResolvedValue([]);
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Add schedule" }),
+    );
+    await user.type(screen.getByLabelText(/^Name/), "Nights");
+    // Day staff first: nothing is said about the next morning.
+    expect(screen.queryByText("Ends the next morning")).toBeNull();
+
+    time("Monday starts", "22:00");
+    time("Monday ends", "06:00");
+
+    // One line, on that row alone: the other four days are ordinary.
+    expect(screen.getAllByText("Ends the next morning")).toHaveLength(1);
+    expect(screen.queryByText(/must be after/i)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.createSchedule).toHaveBeenCalledTimes(1));
+    expect(api.createSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Nights",
+        days: [
+          ...weekdays("22:00", "06:00", 1),
+          ...weekdays("08:00", "17:00", 2, 3, 4, 5),
+        ],
+      }),
+    );
   });
 
   it("keeps the dialog open and shows the API's own words when it refuses", async () => {
@@ -322,6 +395,27 @@ describe("editing a schedule", () => {
       // Ada was unticked; the person who is not in the directory stays.
       employeeIds: ["zed"],
     });
+  });
+
+  it("opens a night schedule with its one quiet line already there", async () => {
+    api.schedules.mockResolvedValue([
+      {
+        id: "n1",
+        name: "Night crew",
+        days: weekdays("22:00", "06:00", 1, 2),
+        departments: [],
+        people: [],
+      },
+    ]);
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Edit Night crew" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getAllByText("Ends the next morning")).toHaveLength(
+      2,
+    );
   });
 
   it("opens each schedule as itself, not as the one edited before it", async () => {

@@ -314,9 +314,20 @@ describe("a request from somebody who can decide corrections", () => {
   });
 });
 
-describe("the form refuses what the server would", () => {
-  it("does not send a clock-out earlier than the clock-in", async () => {
+describe("the form leaves the order of the two times to the server", () => {
+  /* On a night shift a clock-out that reads earlier than the clock-in is the
+     next morning, and a history row does not say which kind of day it was, so
+     the form cannot refuse it first. The server knows, and says the same words
+     it always did on a day that is not one. */
+  it("sends a clock-out earlier than the clock-in, and shows the server's refusal", async () => {
     current.rows = [day("2026-06-10", { clockIn: "09:30", clockOut: "17:00" })];
+    current.requestCorrection.mockRejectedValue(
+      new ApiError(
+        422,
+        "unprocessable",
+        "The clock-out (07:00) is earlier than the clock-in (09:30). Check the times.",
+      ),
+    );
     panel();
     await userEvent.click(
       within(row("10 Jun")).getByRole("button", { name: /something wrong/i }),
@@ -335,11 +346,41 @@ describe("the form refuses what the server would", () => {
     );
 
     expect(
-      within(dialog).getByText(
+      await within(dialog).findByText(
         /The clock-out \(07:00\) is earlier than the clock-in \(09:30\)/,
       ),
     ).toBeTruthy();
-    expect(current.requestCorrection).not.toHaveBeenCalled();
+    expect(current.requestCorrection).toHaveBeenCalledWith(
+      expect.objectContaining({ date: "2026-06-10", clockOut: "07:00" }),
+    );
+  });
+
+  it("sends a night shift's clock-out the next morning", async () => {
+    current.rows = [day("2026-06-10", { clockIn: "22:03", clockOut: null })];
+    current.requestCorrection.mockResolvedValue(request({ id: "r2" }));
+    panel();
+    await userEvent.click(
+      within(row("10 Jun")).getByRole("button", { name: /something wrong/i }),
+    );
+    const dialog = screen.getByRole("dialog");
+
+    await userEvent.type(
+      within(dialog).getByLabelText("Clock out should be"),
+      "06:01",
+    );
+    await userEvent.type(
+      within(dialog).getByRole("textbox"),
+      "I forgot to clock out when I left at six.",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Send to HR" }),
+    );
+
+    await waitFor(() =>
+      expect(current.requestCorrection).toHaveBeenCalledWith(
+        expect.objectContaining({ date: "2026-06-10", clockOut: "06:01" }),
+      ),
+    );
   });
 
   it("sends a sensible change, with only the side that changed", async () => {

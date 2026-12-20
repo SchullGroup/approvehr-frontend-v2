@@ -69,6 +69,13 @@ import type { ApiAttendancePolicy } from "@/lib/api/attendance";
  * last one. And once the stopwatch passes the end of the organisation's day it
  * says so rather than ticking on: `useAttendanceRoster` asks again at midnight
  * and the new answer replaces this one.
+ *
+ * A night shift is the exception that proves it. Its clock-in is today's until
+ * midnight and yesterday's after, and the server's `HH:MM` wraps from 23:59 to
+ * 00:00 underneath it. `overnight` lets the stopwatch run on through midnight
+ * rather than calling a running shift out of date, and `carried` says the
+ * clock-in is a day behind the server's time, so 22:03 at 03:00 is five hours in
+ * and not a negative number.
  */
 
 /** Minutes since midnight, from `HH:MM`. Null on anything else. */
@@ -116,6 +123,16 @@ type DayTimerProps = {
   policy: ApiAttendancePolicy | null;
   className?: string;
   /**
+   * The clock-in was on the day before, so `clockIn` reads later in the day than
+   * the server's `time`: a night shift still running at 03:00 began at 22:03.
+   */
+  carried?: boolean;
+  /**
+   * The shift finishes the next morning. Passing midnight is then part of the
+   * shift, so the timer counts on instead of saying a new day has started.
+   */
+  overnight?: boolean;
+  /**
    * Drawn for the blue hero card: the elapsed time large and white, the rest in
    * soft white. Same figures from the same anchor, only the dress changes.
    */
@@ -140,6 +157,8 @@ function RunningTimer({
   serverTime,
   policy,
   className,
+  carried = false,
+  overnight = false,
   onAccent = false,
 }: DayTimerProps) {
   /* Thirty seconds, not one. The readout is in minutes, so a per-second timer
@@ -162,8 +181,10 @@ function RunningTimer({
     at: Date.now(), // reads-the-clock: an elapsed-time anchor, compared only to `tick`
   }));
 
-  const started = minutesOf(clockIn);
-  if (started === null || anchor.server === null) return null;
+  const clockedAt = minutesOf(clockIn);
+  if (clockedAt === null || anchor.server === null) return null;
+  /* A clock-in from the day before is a day's worth of minutes earlier. */
+  const started = carried ? clockedAt - 1440 : clockedAt;
 
   const nowMinutes = anchor.server + Math.floor((tick - anchor.at) / 60_000);
 
@@ -171,7 +192,7 @@ function RunningTimer({
      from describes a day that is over, and today's has no such clock-in.
      Counting on would print a figure a day wrong — a number worse than none —
      so this says so and waits for the roster hook's midnight answer. */
-  if (nowMinutes >= 1440) {
+  if (nowMinutes >= 1440 && !(overnight && !carried)) {
     return (
       <div className={cn("flex items-center gap-1.5", className)}>
         <Timer

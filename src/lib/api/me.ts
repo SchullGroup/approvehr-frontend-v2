@@ -240,6 +240,18 @@ export type ClockInToday = {
   clockOut: string | null;
   /** An earlier day clocked into and never out of. */
   earlierOpen: { date: string; clockIn: string } | null;
+  /**
+   * The night shift this card is about: set only for somebody on a shift that
+   * finishes the next morning, null for everybody on day hours. Optional because
+   * an older API does not send it.
+   */
+  shift?: { name: string | null; start: string; end: string } | null;
+  /**
+   * `YYYY-MM-DD`, when the shift in play began on an earlier day: a night shift
+   * still running at 03:00 began yesterday. The clock-in and clock-out above
+   * already belong to that shift. Null otherwise, and absent from an older API.
+   */
+  startedOn?: string | null;
 };
 
 /**

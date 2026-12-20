@@ -37,9 +37,15 @@ const SHORT = new Map<number, string>(WEEKDAYS.map((d) => [d.iso, d.short]));
 export const PRECEDENCE =
   "A person's schedule beats their department's, which beats the company hours. A special day beats all of them.";
 
-/** `07:30–14:00`. An en dash, the way every other time range in the product is written. */
+/**
+ * `07:30–14:00`. An en dash, the way every other time range in the product is
+ * written. A night shift, whose end is earlier than its start, reads `22:00 to
+ * 06:00 next day`, because "22:00–06:00" on its own looks like a mistake.
+ */
 export function timeRange(start: string, end: string): string {
-  return `${start}–${end}`;
+  return endsNextMorning(start, end)
+    ? `${start} to ${end} next day`
+    : `${start}–${end}`;
 }
 
 /**
@@ -169,9 +175,39 @@ export function minutesOf(value: string): number | null {
   return hours * 60 + minutes;
 }
 
-/** Whether `end` is later in the day than `start`. False for anything that is not a time. */
-export function endsAfterStart(start: string, end: string): boolean {
+/**
+ * Whether a window finishes the next morning: both are times, and the end is
+ * earlier in the day than the start. 22:00 to 06:00 is one; so is 18:00 to 17:00,
+ * which `windowProblem` then refuses for being too long.
+ */
+export function endsNextMorning(start: string, end: string): boolean {
   const from = minutesOf(start);
   const to = minutesOf(end);
-  return from !== null && to !== null && to > from;
+  return from !== null && to !== null && to < from;
+}
+
+/**
+ * The longest a shift that crosses midnight may run, as the API holds it. A
+ * longer window is a mistyped end time (13:00 to 12:00 is 23 hours), so it is
+ * refused where it is typed.
+ */
+const LONGEST_NIGHT_SHIFT_MINUTES = 16 * 60;
+
+/**
+ * What is wrong with a start and end, or null when they make a shift.
+ *
+ * The sentences are the API's own, word for word, so the field says what a save
+ * would say. An end earlier than the start is not a problem: it is a night shift.
+ * Anything that is not a time at all (an emptied field) gets its own short
+ * sentence, since the API never sees one.
+ */
+export function windowProblem(start: string, end: string): string | null {
+  const from = minutesOf(start);
+  const to = minutesOf(end);
+  if (from === null || to === null) return "Add a start and end time.";
+  if (from === to) return "The start and end cannot be the same time.";
+  if (to < from && 1440 - from + to > LONGEST_NIGHT_SHIFT_MINUTES) {
+    return "That shift runs more than 16 hours. Check the end time.";
+  }
+  return null;
 }
