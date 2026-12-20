@@ -522,6 +522,16 @@ export function PayrollRunWizard() {
   }));
 
   async function prepare() {
+    /* An extra run the edit has just rebuilt is re-read, not prepared again.
+       Preparing is by month, and the month's own run is the approved one, so it
+       refused with "already approved" about a payroll nobody had touched, over
+       a save that had worked. Making a new extra run (`offCycle`) is the one
+       case that does prepare. */
+    if (!offCycle && (existing?.sequence ?? 1) > 1) {
+      reloadRuns();
+      detail.reload();
+      return;
+    }
     setBusy("prepare");
     try {
       const result = await actions.prepare({
