@@ -59,6 +59,7 @@ export function LinesEditor({
   employeeId,
   name,
   kind,
+  before,
   onBack,
   onSaved,
 }: {
@@ -66,6 +67,8 @@ export function LinesEditor({
   employeeId: string;
   name: string;
   kind: "bonus" | "deduction";
+  /** Shown under the way back and above the typed lines. */
+  before?: React.ReactNode;
   onBack: () => void;
   /** The run was rebuilt. The wizard re-reads it. */
   onSaved: (summary: string) => void;
@@ -195,6 +198,8 @@ export function LinesEditor({
   return (
     <div className="flow-root -mb-5">
       <BackToPayslip onBack={onBack} disabled={saving} />
+
+      {before}
 
       <p className="mb-5 text-body-sm leading-relaxed text-body">
         {kind === "bonus"

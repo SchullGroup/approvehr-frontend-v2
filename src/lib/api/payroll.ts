@@ -142,6 +142,18 @@ export type ExceptionSeverity = "BLOCKER" | "WARNING";
 
 export type PayslipLineKind = "EARNING" | "DEDUCTION" | "EMPLOYER_CONTRIBUTION";
 
+/** A line that comes off a payslip every month without anybody typing it. */
+export type RecurringDeduction = {
+  code: string;
+  label: string;
+  /** A plan the person is enrolled in, or a standing deduction on their pay. */
+  source: "benefit" | "component";
+  /** Null when it is worked out as a share of pay, which only the payslip knows. */
+  amountKobo: number | null;
+  /** Whether this payroll leaves it off this person's payslip. */
+  waived: boolean;
+};
+
 /**
  * How a period's tax schedule granted personal relief.
  *
@@ -1814,6 +1826,36 @@ export const payrollApi = {
   /** Back to the scheduled instalment for this month. */
   clearLoanDeduction: (id: string, loanId: string) =>
     request<PreparedRun>(`/payroll/runs/${id}/loan-deductions/${loanId}`, {
+      method: "DELETE",
+    }),
+
+  /**
+   * What one person's payslip takes every month on this payroll (the HMO
+   * premium, any other benefit plan, a standing deduction) and which of it this
+   * payroll leaves off.
+   */
+  recurringDeductions: (id: string, employeeId: string) =>
+    request<{ employeeId: string; lines: RecurringDeduction[] }>(
+      `/payroll/runs/${id}/benefit-waivers/${employeeId}`,
+    ),
+
+  /**
+   * Leaves these lines off one person's payslip on this payroll only. `codes`
+   * is the whole list for the payslip, so switching one back on sends it
+   * without that code.
+   */
+  leaveOffRecurring: (
+    id: string,
+    body: { employeeId: string; codes: string[]; reason?: string },
+  ) =>
+    request<{ employeeId: string; lines: string[]; removedKobo: number }>(
+      `/payroll/runs/${id}/benefit-waivers`,
+      { method: "POST", body },
+    ),
+
+  /** Puts every line back on that payslip. */
+  putBackRecurring: (id: string, employeeId: string) =>
+    request<PreparedRun>(`/payroll/runs/${id}/benefit-waivers/${employeeId}`, {
       method: "DELETE",
     }),
 
