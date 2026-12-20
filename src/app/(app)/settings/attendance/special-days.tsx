@@ -31,11 +31,12 @@ import { useSpecialDays } from "@/lib/store/work-schedules";
 import { todayIn } from "@/lib/time";
 import {
   dayLabel,
-  endsAfterStart,
+  endsNextMorning,
   orderSpecialDays,
   PRECEDENCE,
   specialDayHours,
   specialDayWho,
+  windowProblem,
 } from "@/lib/work-schedules";
 import { groupByDepartment, usePeopleOptions } from "./audience-picker";
 import type { CompanyHours } from "./schedules";
@@ -295,8 +296,10 @@ export function SpecialDayEditor({
     editing ||
     scope === "COMPANY" ||
     (scope === "DEPARTMENT" ? departmentId !== "" : employeeId !== "");
-  const hoursOk = kind === "off" || endsAfterStart(start, end);
-  const valid = dateOk && whoOk && hoursOk;
+  /* An end earlier than the start is a night shift. Only a window with no
+     length, one that is not a time, or one past a plausible shift is refused. */
+  const hoursProblem = kind === "off" ? null : windowProblem(start, end);
+  const valid = dateOk && whoOk && hoursProblem === null;
 
   const save = async () => {
     setAttempted(true);
@@ -451,11 +454,11 @@ export function SpecialDayEditor({
                   />
                 </Field>
               </FieldRow>
-              {!hoursOk && (
-                <p className="text-meta text-warning-text">
-                  End must be after start
-                </p>
-              )}
+              {hoursProblem ? (
+                <p className="text-meta text-warning-text">{hoursProblem}</p>
+              ) : endsNextMorning(start, end) ? (
+                <p className="text-meta text-muted">Ends the next morning</p>
+              ) : null}
             </>
           )}
         </div>

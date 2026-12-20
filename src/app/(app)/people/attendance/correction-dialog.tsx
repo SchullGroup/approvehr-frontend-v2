@@ -35,11 +35,20 @@ export function correctionProblems(input: {
   clockIn: string;
   clockOut: string;
   note: string;
+  /**
+   * The day is a night shift, so a clock-out that reads earlier than the
+   * clock-in is the next morning and is what the day is.
+   */
+  overnight?: boolean;
 }): { clockOut?: string; note?: string } {
   const problems: { clockOut?: string; note?: string } = {};
   if (input.clockOut && !input.clockIn) {
     problems.clockOut = "Add a clock-in as well, or clear this.";
-  } else if (input.clockOut && input.clockOut < input.clockIn) {
+  } else if (
+    input.clockOut &&
+    input.clockOut < input.clockIn &&
+    !input.overnight
+  ) {
     problems.clockOut = "The clock-out is before the clock-in.";
   }
   if (!input.note.trim()) {
@@ -131,7 +140,12 @@ export function CorrectionDialog({
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const problems = correctionProblems({ clockIn, clockOut, note });
+  const problems = correctionProblems({
+    clockIn,
+    clockOut,
+    note,
+    overnight: row.overnight === true,
+  });
 
   async function save() {
     setTouched(true);

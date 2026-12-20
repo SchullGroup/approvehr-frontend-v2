@@ -299,7 +299,9 @@ export function AttendanceScreen() {
         <CorrectionDialog
           key={correcting.employeeId}
           row={correcting}
-          date={roster.date}
+          /* A night shift carried past midnight is yesterday's entry, so that
+             is the day the correction is about, not the one on screen. */
+          date={correcting.startedOn ?? roster.date}
           onClose={() => setCorrecting(null)}
         />
       )}
