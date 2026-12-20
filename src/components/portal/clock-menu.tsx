@@ -13,9 +13,12 @@ import {
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/api/client";
 import {
+  clockedInAt,
   expectedHours,
+  expectedLabel,
   geofenceRefusal,
   policyForRow,
+  startedEarlier,
   type ApiClockResult,
 } from "@/lib/api/attendance";
 import { PositionError } from "@/lib/geolocation";
@@ -106,7 +109,7 @@ export function ClockMenu({ roster }: { roster: RosterState }) {
         aria-haspopup="dialog"
         aria-label={
           onTheClock
-            ? `Your clock, on the clock since ${myRow?.clockIn ?? ""}`
+            ? `Your clock, on the clock since ${clockedInAt(myRow?.clockIn ?? "", myRow?.startedOn, roster.date)}`
             : "Your clock"
         }
         className="relative rounded-md p-2 text-muted transition-colors hover:bg-canvas hover:text-ink"
@@ -183,6 +186,15 @@ function ClockPanel({
   );
   /* Their own hours for the day: the company's only where the row says nothing. */
   const own = policy ? expectedHours(policy, myRow) : null;
+  /* A night shift still running this morning began yesterday: said so, and the
+     timer counts from then. Nothing else here changes for it. */
+  const carried = startedEarlier(myRow?.startedOn, roster.date);
+  const inAt = myRow?.clockIn
+    ? clockedInAt(myRow.clockIn, myRow.startedOn, roster.date)
+    : "";
+  const hoursOnTimesheet = carried
+    ? "Your hours are on the timesheet."
+    : "Your hours for today are on the timesheet.";
 
   const remembered = useLastClockLocation();
   const home = useHomeLocationId();
@@ -247,8 +259,10 @@ function ClockPanel({
         <p className="mt-0.5 text-body-sm text-muted">
           {myRow?.clockIn
             ? myRow.clockOut
-              ? `In at ${myRow.clockIn}, out at ${myRow.clockOut}.`
-              : `In at ${myRow.clockIn}.`
+              ? `In at ${inAt}, out at ${myRow.clockOut}.`
+              : carried
+                ? `On shift since ${inAt}.`
+                : `In at ${myRow.clockIn}.`
             : nothingToClock && myRow
               ? `${STATUS_LABEL[myRow.status]} today: nothing to clock.`
               : "You have not clocked in today."}
@@ -260,6 +274,8 @@ function ClockPanel({
             serverTime={roster.time}
             date={roster.date}
             policy={policy && policyForRow(policy, myRow)}
+            carried={carried}
+            overnight={myRow.overnight === true}
             className="mt-1.5"
           />
         )}
@@ -267,7 +283,7 @@ function ClockPanel({
         {!myRow?.clockIn && !nothingToClock && policy && own && (
           <p className="mt-1.5 flex items-center gap-1.5 text-body-sm font-semibold text-ink">
             <Clock aria-hidden="true" className="size-4 text-accent-text" />
-            Expected {own.start}–{own.end}
+            {expectedLabel(own, myRow?.overnight)}
           </p>
         )}
       </div>
@@ -369,7 +385,7 @@ function ClockPanel({
           void run(
             () => clockOut(),
             (time) => `Clocked out at ${time}`,
-            () => "Your hours for today are on the timesheet.",
+            () => hoursOnTimesheet,
           );
         }}
         title="Clock out?"
@@ -380,8 +396,8 @@ function ClockPanel({
           <span>
             This ends your day at the time the server records, and those hours
             are what the timesheet and any proration read.
-            {myRow?.clockIn ? ` You clocked in at ${myRow.clockIn}.` : ""} A
-            mis-click can be undone from the attendance screen.
+            {myRow?.clockIn ? ` You clocked in at ${inAt}.` : ""} A mis-click
+            can be undone from the attendance screen.
           </span>
         }
       />

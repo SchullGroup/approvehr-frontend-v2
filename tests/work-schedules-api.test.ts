@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiSpecialDay, ApiWorkSchedule } from "@/lib/api/attendance";
 import {
-  endsAfterStart,
+  endsNextMorning,
   orderSpecialDays,
   scheduleAudience,
   specialDayHours,
   specialDayWho,
   summariseDays,
+  timeRange,
+  windowProblem,
 } from "@/lib/work-schedules";
 
 /**
@@ -227,6 +229,19 @@ describe("summariseDays", () => {
     );
     expect(summariseDays([])).toBe("No working days");
   });
+
+  it("reads a night shift as 22:00 to 06:00 next day, and folds it like any other", () => {
+    expect(
+      summariseDays([
+        day(1, "22:00", "06:00"),
+        day(2, "22:00", "06:00"),
+        day(3, "22:00", "06:00"),
+      ]),
+    ).toBe("Mon–Wed 22:00 to 06:00 next day");
+    expect(summariseDays([day(1), day(5, "22:00", "06:00")])).toBe(
+      "Mon 08:00–17:00 · Fri 22:00 to 06:00 next day",
+    );
+  });
 });
 
 describe("scheduleAudience", () => {
@@ -307,6 +322,12 @@ describe("special day words", () => {
     ).toBe("07:30–12:00");
   });
 
+  it("says a night shift's hours with next day after them", () => {
+    expect(
+      specialDayHours(special({ working: true, start: "22:00", end: "06:00" })),
+    ).toBe("22:00 to 06:00 next day");
+  });
+
   it("puts upcoming days first, soonest at the top, then earlier ones, latest first", () => {
     const ordered = orderSpecialDays(
       [
@@ -322,12 +343,48 @@ describe("special day words", () => {
   });
 });
 
-describe("endsAfterStart", () => {
-  it("needs a later end, and two real times", () => {
-    expect(endsAfterStart("07:30", "14:00")).toBe(true);
-    expect(endsAfterStart("14:00", "07:30")).toBe(false);
-    expect(endsAfterStart("08:00", "08:00")).toBe(false);
-    expect(endsAfterStart("", "14:00")).toBe(false);
-    expect(endsAfterStart("25:00", "26:00")).toBe(false);
+describe("a window that is a night shift", () => {
+  it("is one when the end is earlier in the day than the start", () => {
+    expect(endsNextMorning("22:00", "06:00")).toBe(true);
+    expect(endsNextMorning("07:30", "14:00")).toBe(false);
+    expect(endsNextMorning("08:00", "08:00")).toBe(false);
+    expect(endsNextMorning("", "06:00")).toBe(false);
+    expect(endsNextMorning("25:00", "06:00")).toBe(false);
+  });
+
+  it("reads exactly as before for a day window", () => {
+    expect(timeRange("07:30", "14:00")).toBe("07:30–14:00");
+    expect(timeRange("22:00", "06:00")).toBe("22:00 to 06:00 next day");
+  });
+});
+
+describe("windowProblem", () => {
+  it("lets a day window and a night shift through", () => {
+    expect(windowProblem("07:30", "14:00")).toBeNull();
+    expect(windowProblem("22:00", "06:00")).toBeNull();
+    expect(windowProblem("20:00", "06:00")).toBeNull();
+    /* Sixteen hours exactly is the longest there is. */
+    expect(windowProblem("16:00", "08:00")).toBeNull();
+  });
+
+  it("refuses equal times, in the API's words", () => {
+    expect(windowProblem("08:00", "08:00")).toBe(
+      "The start and end cannot be the same time.",
+    );
+  });
+
+  it("refuses a night shift of more than 16 hours, in the API's words", () => {
+    expect(windowProblem("16:00", "08:01")).toBe(
+      "That shift runs more than 16 hours. Check the end time.",
+    );
+    expect(windowProblem("13:00", "12:00")).toBe(
+      "That shift runs more than 16 hours. Check the end time.",
+    );
+  });
+
+  it("asks for a time where there is none", () => {
+    expect(windowProblem("", "14:00")).toBe("Add a start and end time.");
+    expect(windowProblem("08:00", "")).toBe("Add a start and end time.");
+    expect(windowProblem("25:00", "26:00")).toBe("Add a start and end time.");
   });
 });

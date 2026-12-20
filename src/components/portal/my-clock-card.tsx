@@ -21,9 +21,12 @@ import {
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/api/client";
 import {
+  clockedInAt,
   expectedHours,
+  expectedLabel,
   geofenceRefusal,
   policyForRow,
+  startedEarlier,
   type ApiClockResult,
 } from "@/lib/api/attendance";
 import { PositionError } from "@/lib/geolocation";
@@ -100,6 +103,19 @@ export function MyClockCard({
   /* Their own hours for the day, which differ from the company's for somebody
      on a schedule or a special day. The company's where the row says nothing. */
   const own = policy ? expectedHours(policy, myRow) : null;
+
+  /* A night shift still running, or only just finished, this morning began on
+     the day before, and its clock-in is that day's. Nothing else on this card
+     changes for it: the one button is still Clock in or Clock out. */
+  const carried = startedEarlier(myRow?.startedOn, roster.date);
+  /* `22:03`, or `22:03 yesterday` where the shift began on an earlier day. */
+  const inAt = myRow?.clockIn
+    ? clockedInAt(myRow.clockIn, myRow.startedOn, roster.date)
+    : "";
+  /* "Today" is not the day a night shift's hours are filed under. */
+  const hoursOnTimesheet = carried
+    ? "Your hours are on the timesheet."
+    : "Your hours for today are on the timesheet.";
 
   /* Still derived rather than stored, so a location arriving late becomes the
      default without a setState in an effect. The ids differ between the two
@@ -294,7 +310,9 @@ export function MyClockCard({
               running ? (
                 <>
                   <p className="mb-2 text-body-sm text-white/90">
-                    Clocked in at {myRow?.clockIn}
+                    {carried
+                      ? `On shift since ${inAt}`
+                      : `Clocked in at ${myRow?.clockIn ?? ""}`}
                   </p>
                   <DayTimer
                     onAccent
@@ -302,12 +320,14 @@ export function MyClockCard({
                     serverTime={roster.time}
                     date={roster.date}
                     policy={policy && policyForRow(policy, myRow)}
+                    carried={carried}
+                    overnight={myRow?.overnight === true}
                   />
                 </>
               ) : clockedIn ? (
                 <>
                   <p className="mb-2 text-body-sm text-white/90">
-                    In at {myRow?.clockIn}, out at {myRow?.clockOut}
+                    In at {inAt}, out at {myRow?.clockOut}
                   </p>
                   <p className="text-[2.5rem] leading-none font-semibold">
                     Clocked out
@@ -330,7 +350,7 @@ export function MyClockCard({
                   <LiveTime />
                   {policy && own && (
                     <p className="mt-3 text-body-sm whitespace-nowrap text-white/90">
-                      Expected {own.start}&ndash;{own.end}
+                      {expectedLabel(own, myRow?.overnight)}
                       {policy.graceMinutes > 0 &&
                         ` · ${policy.graceMinutes} min grace`}
                     </p>
@@ -400,7 +420,7 @@ export function MyClockCard({
                       void run(
                         () => clockOut(),
                         (time) => `Clocked out at ${time}`,
-                        () => "Your hours for today are on the timesheet.",
+                        () => hoursOnTimesheet,
                       )
                     }
                   >
@@ -487,8 +507,10 @@ export function MyClockCard({
               <p className="mt-0.5 text-body-sm text-muted">
                 {myRow?.clockIn
                   ? myRow.clockOut
-                    ? `In at ${myRow.clockIn}, out at ${myRow.clockOut}.`
-                    : `In at ${myRow.clockIn}.`
+                    ? `In at ${inAt}, out at ${myRow.clockOut}.`
+                    : carried
+                      ? `On shift since ${inAt}.`
+                      : `In at ${myRow.clockIn}.`
                   : nothingToClock && myRow
                     ? `${STATUS_LABEL[myRow.status]} today: nothing to clock.`
                     : "You have not clocked in today."}
@@ -537,7 +559,7 @@ export function MyClockCard({
                     className="size-4 shrink-0 text-accent-text"
                   />
                   <span className="font-semibold whitespace-nowrap text-ink">
-                    Expected {own.start}–{own.end}
+                    {expectedLabel(own, myRow?.overnight)}
                   </span>
                   {policy.graceMinutes > 0 && (
                     <span className="text-body-sm whitespace-nowrap text-muted">
@@ -563,6 +585,8 @@ export function MyClockCard({
                 serverTime={roster.time}
                 date={roster.date}
                 policy={policy && policyForRow(policy, myRow)}
+                carried={carried}
+                overnight={myRow.overnight === true}
                 className="mt-1.5"
               />
             )}
@@ -646,7 +670,7 @@ export function MyClockCard({
                     void run(
                       () => clockOut(),
                       (time) => `Clocked out at ${time}`,
-                      () => "Your hours for today are on the timesheet.",
+                      () => hoursOnTimesheet,
                     )
                   }
                 >

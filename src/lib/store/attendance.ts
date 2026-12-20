@@ -775,6 +775,10 @@ export function useAttendanceRoster(
         : null,
       anomaly: row.anomaly ?? null,
       correctionNote: row.entry?.note ?? null,
+      /* The demo has one set of company hours and no night shifts, so every
+         row is a day-shift row. */
+      overnight: false,
+      startedOn: null,
     }));
 
     /* The demo's own boundary, from the seed rather than from a server: the
