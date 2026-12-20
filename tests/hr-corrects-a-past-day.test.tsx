@@ -147,6 +147,27 @@ describe("what the form checks before it asks the server", () => {
     ).toEqual({});
   });
 
+  it("takes a clock-out earlier than the clock-in on a night shift, as the API does", () => {
+    /* 22:03 in, 06:01 out is the next morning, which is what the day is. */
+    expect(
+      correctionProblems({
+        clockIn: "22:03",
+        clockOut: "06:01",
+        note: "forgot to clock out",
+        overnight: true,
+      }),
+    ).toEqual({});
+    /* Said so by the roster row, not guessed: without it, still refused. */
+    expect(
+      correctionProblems({
+        clockIn: "22:03",
+        clockOut: "06:01",
+        note: "forgot to clock out",
+        overnight: false,
+      }),
+    ).toEqual({ clockOut: "The clock-out is before the clock-in." });
+  });
+
   it("wants a reason, and more than a character or two of one", () => {
     expect(
       correctionProblems({ clockIn: "", clockOut: "", note: "  " }),

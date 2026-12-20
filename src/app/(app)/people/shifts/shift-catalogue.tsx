@@ -446,7 +446,7 @@ function ShiftForm({
           <Field
             label="Ends"
             required
-            {...(crosses ? { help: "The next morning." } : {})}
+            {...(crosses ? { help: "Ends the next morning" } : {})}
           >
             <Input
               type="time"

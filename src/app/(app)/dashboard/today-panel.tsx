@@ -35,6 +35,7 @@ import {
 import { NoticeImage } from "@/components/announcements/notice-image";
 import { InfoTooltip } from "@/components/ui/field";
 import { announcementsApi } from "@/lib/api/announcements";
+import { clockedInAt } from "@/lib/api/attendance";
 import { ApiError } from "@/lib/api/client";
 import { naira } from "@/lib/api/insights";
 import {
@@ -528,6 +529,13 @@ function TodayBody({ today }: { today: MeToday }) {
         <CardHeader
           title="Today"
           level={3}
+          /* A night shift, said once and softly, for somebody who has not
+             started it. Day staff have no `shift`, so nothing is added. */
+          {...(clock?.shift && clock.state === "not_clocked_in"
+            ? {
+                description: `Night shift ${clock.shift.start} to ${clock.shift.end}`,
+              }
+            : {})}
           {...(clock ? { action: <ClockBadge clock={clock} /> } : {})}
         />
         <CardBody>
@@ -766,7 +774,8 @@ function ClockBadge({ clock }: { clock: ClockInToday }) {
   const label =
     clock.state === "clocked_in"
       ? clock.clockIn
-        ? `In since ${clock.clockIn}`
+        ? /* "yesterday" only for a night shift that began on an earlier day. */
+          `In since ${clockedInAt(clock.clockIn, clock.startedOn, clock.date)}`
         : "Clocked in"
       : clock.state === "clocked_out"
         ? clock.clockOut
