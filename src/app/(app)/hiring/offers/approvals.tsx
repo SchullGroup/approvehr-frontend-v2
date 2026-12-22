@@ -278,7 +278,11 @@ function Approvals() {
                 rows={3}
                 value={note}
                 onChange={(e) => setNote(e.currentTarget.value)}
-                placeholder="Above band for this level. Bring it under the top of the grade or re-grade the role."
+                placeholder={
+                  bands.on
+                    ? "Above band for this level. Bring it under the top of the grade or re-grade the role."
+                    : "Higher than we pay for this role. Bring it down and send it again."
+                }
               />
             </Field>
           </div>
@@ -363,7 +367,9 @@ function OfferCard({
                   <Money amount={offer.grossMonthly} decimals size="lg" />
                   <span className="text-body-sm text-muted">a month</span>
                 </p>
-                <p className="text-body-sm text-body">{bands.note}</p>
+                {bands.note && (
+                  <p className="text-body-sm text-body">{bands.note}</p>
+                )}
               </div>
             )}
 

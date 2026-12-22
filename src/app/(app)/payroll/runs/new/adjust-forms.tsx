@@ -524,10 +524,9 @@ export function AmountForm({
 
         <ServerRefusal message={error} />
 
-        <p className="text-body-sm text-ink">{now}</p>
-
         <Field
           label={label}
+          {...(now ? { hint: now } : {})}
           required
           {...(text.trim() !== "" && kobo === null
             ? { error: "A figure, in naira." }
@@ -543,12 +542,6 @@ export function AmountForm({
             onChange={(event) => setText(event.target.value)}
           />
         </Field>
-
-        {kobo !== null && (
-          <p role="status" className="tabular text-body-sm text-muted">
-            Will read {formatKobo(kobo)}.
-          </p>
-        )}
 
         {reasonLabel && (
           <Field label={reasonLabel} required>

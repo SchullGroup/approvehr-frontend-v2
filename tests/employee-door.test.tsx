@@ -42,6 +42,7 @@ const EVERYTHING_ANSWERED: NavFacts = {
     "agrees-objectives": false,
     exits: false,
     "my-team": false,
+    overtime: false,
   },
 };
 

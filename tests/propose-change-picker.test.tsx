@@ -20,6 +20,9 @@ vi.mock("@/lib/store/employment-changes", () => ({
 vi.mock("@/lib/store/departments", () => ({
   useDepartments: () => ({ flat: [{ id: "d-ops", name: "Operations" }] }),
 }));
+vi.mock("@/lib/store/features", () => ({
+  useFeatures: () => ({ grades: true }),
+}));
 vi.mock("@/lib/store/session", () => ({
   useOrgTimezone: () => "Africa/Lagos",
 }));

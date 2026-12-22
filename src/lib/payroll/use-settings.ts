@@ -16,6 +16,13 @@ import {
   refreshPayrollSettings,
 } from "@/lib/store/payroll-settings";
 import { useSession } from "@/lib/store/session";
+import {
+  lineTypesFrom,
+  usualAmountsOf,
+  type LineKind,
+  type LineType,
+  type LineTypes,
+} from "./line-types";
 import { DEFAULT_SETTINGS, type PayrollSettings } from "./settings";
 
 /*
@@ -197,7 +204,7 @@ function settingsToPatch(s: PayrollSettings): PayrollSettingsPatch {
   };
 }
 
-const NO_REASONS = { bonus: [], deduction: [] };
+const NO_TYPES: LineTypes = { bonus: [], deduction: [] };
 
 export type DeductionKey = "payeEnabled" | "pensionEnabled" | "nhfEnabled";
 
@@ -231,10 +238,10 @@ export type PayrollSettingsState = {
   reset: () => Promise<void> | void;
   /** One switch, saved immediately, never batched with `save`. */
   saveDeduction: (key: SwitchKey, value: boolean) => Promise<void>;
-  /** The company's own bonus and deduction kinds, for the dropdown on a line. */
-  reasons: { bonus: string[]; deduction: string[] };
+  /** The company's own bonuses and deductions, for the dropdown on a line. */
+  lineTypes: LineTypes;
   /** Replaces one list. Refuses offline. */
-  saveReasons: (kind: "bonus" | "deduction", list: string[]) => Promise<void>;
+  saveLineTypes: (kind: LineKind, list: readonly LineType[]) => Promise<void>;
   /** Re-fetches the connected row from scratch. A no-op offline. */
   reload: () => void;
 };
@@ -278,12 +285,18 @@ export function usePayrollSettings(): PayrollSettingsState {
   }, []);
 
   const row = outcome?.settings?.settings ?? null;
-  const reasons = useMemo(
-    () => ({
-      bonus: row?.bonusReasons ?? [],
-      deduction: row?.deductionReasons ?? [],
-    }),
-    [row],
+  const lineTypes = useMemo(() => lineTypesFrom(row), [row]);
+  const saveLineTypes = useCallback(
+    (kind: LineKind, list: readonly LineType[]) => {
+      const names = list.map((type) => type.name);
+      return patch({
+        ...(kind === "bonus"
+          ? { bonusReasons: names }
+          : { deductionReasons: names }),
+        usualAmounts: usualAmountsOf({ ...lineTypes, [kind]: list }),
+      });
+    },
+    [lineTypes, patch],
   );
   /**
    * Memoised on the row itself, not recomputed inline every render.
@@ -311,8 +324,8 @@ export function usePayrollSettings(): PayrollSettingsState {
       save: local.save,
       reset: local.reset,
       saveDeduction: () => Promise.reject(new Error(DEMO_REFUSAL)),
-      reasons: NO_REASONS,
-      saveReasons: () => Promise.reject(new Error(DEMO_REFUSAL)),
+      lineTypes: NO_TYPES,
+      saveLineTypes: () => Promise.reject(new Error(DEMO_REFUSAL)),
       reload: () => {
         /* Nothing to re-fetch offline; the local store is already live. */
       },
@@ -330,11 +343,8 @@ export function usePayrollSettings(): PayrollSettingsState {
     save: (next) => patch(settingsToPatch(next)),
     reset: () => patch(settingsToPatch(DEFAULT_SETTINGS)),
     saveDeduction: (deductionKey, value) => patch({ [deductionKey]: value }),
-    reasons,
-    saveReasons: (kind, list) =>
-      patch(
-        kind === "bonus" ? { bonusReasons: list } : { deductionReasons: list },
-      ),
+    lineTypes,
+    saveLineTypes,
     reload,
   };
 }

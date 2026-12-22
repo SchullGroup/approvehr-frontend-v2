@@ -32,6 +32,8 @@ export type { Currency } from "./money";
 
 export { ProgressMeter, ScoreRing, FactorBars } from "./progress";
 export { SuccessMark, SuccessMoment } from "./success";
+export { SuccessDialog } from "./success-dialog";
+export { ApprovedScene, PaidScene, SentScene } from "./success-scenes";
 export { Illustration } from "./illustration";
 export { HeroBackdrop } from "./hero-backdrop";
 export { ConnectionGlyph, NoConnectionCard } from "./no-connection";

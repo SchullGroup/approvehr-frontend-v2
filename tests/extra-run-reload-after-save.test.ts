@@ -17,17 +17,22 @@ const wizard = readFileSync(
 
 describe("after a save on an extra payroll", () => {
   const body = wizard.slice(
-    wizard.indexOf("async function prepare()"),
+    wizard.indexOf("async function prepare("),
     wizard.indexOf('setBusy("prepare")'),
   );
 
   it("re-reads the run and does not prepare the month again", () => {
     expect(body).toContain("(existing?.sequence ?? 1) > 1");
     expect(body).toContain("detail.reload()");
-    expect(body).toContain("return;");
+    expect(body).toContain("return true;");
   });
 
   it("still prepares when a new extra run is being made", () => {
-    expect(body).toContain("!offCycle &&");
+    const extra = wizard.slice(
+      wizard.indexOf("async function startExtra("),
+      wizard.indexOf("async function sendForApproval("),
+    );
+    expect(extra).toContain("actions.prepare(");
+    expect(extra).toContain("offCycle: true");
   });
 });

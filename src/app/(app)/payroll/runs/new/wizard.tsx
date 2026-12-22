@@ -1,62 +1,44 @@
 "use client";
 
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft,
-  ArrowRight,
   Ban,
-  ChevronLeft,
-  ChevronRight,
+  FileSpreadsheet,
+  Pencil,
+  Receipt,
   RefreshCw,
+  Send,
+  UserPlus,
+  Wallet,
 } from "lucide-react";
 import {
   Button,
   Callout,
   Card,
   CardBody,
-  CardHeader,
-  Checkbox,
   ConfirmDialog,
-  Disclosure,
-  Field,
-  Input,
-  Select,
-  StepIndicator,
-  TBody,
-  TD,
-  TDPrimary,
-  TH,
-  THead,
-  TR,
-  TableWrap,
-  useStepper,
+  EmptyState,
+  Skeleton,
   useToast,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
-  ApprovalConsequences,
   DiscrepancyPanel,
-  ExceptionList,
   ExcludedList,
   SourceBadge,
 } from "@/components/payroll/run-panels";
+import { RunHero } from "@/components/payroll/run-hero";
+import { RunChangesCard, RunCostCard } from "@/components/payroll/run-changes";
 import { BankAccountDialog } from "@/components/payroll/bank-account-dialog";
 import { ChoosePaidDialog } from "@/components/payroll/choose-paid-dialog";
 import { ExcludeFromPayrollDialog } from "@/components/payroll/exclude-dialog";
 import { useStepUp } from "@/components/portal/step-up";
 import { ApiError } from "@/lib/api/client";
 import {
+  extraRunLabel,
   formatKobo,
-  naira,
+  paidPeopleLabel,
   payrollApi,
   periodLabel,
   pickRun,
@@ -65,100 +47,77 @@ import {
   type RunException,
   type RunExclusion,
 } from "@/lib/api/payroll";
+import { paysFromWallet } from "@/lib/pay/wallet-payout";
+import { periodToRun, previousRun, runStage } from "@/lib/payroll/run-stage";
+import { STAGE_TONE, trackFor } from "@/lib/payroll/run-track";
+import { usePayrollSettings } from "@/lib/payroll/use-settings";
 import { useCan } from "@/lib/permissions";
-import { blockerPerson } from "./blocker-person";
-import { periodFromParam } from "./period-param";
-import type { ApprovedRunFacts } from "./approved-moment";
-import { ApproveActions, sentForApprovalDetail } from "./approve-actions";
-import { ApproveStep } from "./approve-step";
-import { opensOnApprove } from "./opening-step";
-import { offCycleApplies } from "./off-cycle";
-import { defaultPayDate, payDateForMonth } from "./pay-date";
-import { BankRegisterCard } from "./bank-register-card";
-import { RUN_BREADCRUMB } from "./breadcrumb";
-import { OverflowMenu } from "./overflow-menu";
-import { useScheduledAllowances } from "@/lib/store/scheduled-allowances";
-import { ReviewStep } from "./review-step";
-import { DEFAULT_REVIEW_VIEW, type ReviewView } from "./review-model";
-import type { RecordedPayment } from "@/components/payroll/record-paid-dialog";
 import {
   useEmployeeDirectory,
   useEmployeeMutations,
 } from "@/lib/store/employees-api";
-import { useGrades } from "@/lib/store/grades";
-import { NIGERIAN_STATES } from "@/lib/reference/lists";
 import {
   countBySeverity,
   usePayrollActions,
   usePayrollRun,
   usePayrollRuns,
 } from "@/lib/store/payroll";
-import { TODAY } from "@/lib/today";
+import { useScheduledAllowances } from "@/lib/store/scheduled-allowances";
+import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { formatDay } from "@/lib/time";
+import { workingToday } from "@/lib/today";
+import { ApproveSummary } from "./approve-summary";
+import { settledLine } from "./settled-line";
+import { useBankSchedule } from "./bank-schedule";
+import { blockerPerson } from "./blocker-person";
+import { RUN_BREADCRUMB } from "./breadcrumb";
+import { DetailsDialog } from "./details-dialog";
+import { ManyLinesDialog } from "./many-lines-dialog";
+import { MissingPayDialog, MissingTaxStateDialog } from "./missing-details";
+import { NextAction, sendLabel, sentForApprovalDetail } from "./next-action";
+import { offCycleApplies } from "./off-cycle";
+import { OverflowMenu, type OverflowItem } from "./overflow-menu";
+import { defaultPayDate } from "./pay-date";
+import { PayPanel, WalletStrip } from "./pay-panel";
+import { periodFromParam } from "./period-param";
+import { DEFAULT_REVIEW_VIEW, type ReviewView } from "./review-model";
+import { ReviewStep } from "./review-step";
+import { BlockerRows, IssueList, IssueRow } from "./run-issues";
+import { ScheduledNote } from "./scheduled-note";
+import { RunMomentDialog, type RunMoment } from "./run-moment";
+import { StartMonth } from "./start-month";
 
 /**
- * Running a payroll period.
+ * One payroll, on one page: read it, get it approved, pay it.
  *
- * ## What this screen used to be, and why it changed
+ * The card at the top says how much, whose turn it is, and carries the one
+ * button for whoever is looking. `runStage` decides which button that is, from
+ * the API's own answer to who may approve, so nobody is offered an approval
+ * that would be refused.
  *
- * It used to be five steps — period, pick the people, type in bonuses and
- * deductions, review, send for approval — and the middle two were the reason it
- * had to be rebuilt. Allowances, loan instalments and expense claims are now
- * *data*: they live in pay components, the loans module and the expenses module,
- * and the run assembles them. A screen that let somebody type a bonus into a box
- * would be collecting a figure the run then ignored, which is worse than not
- * offering the box.
- *
- * So the two steps are what actually happens:
- *
- *   1 Period & review   pick the month and pay date, run it, and read the whole
- *                       table on the same page
- *   2 Approve           the one-way door, with what it will settle spelled out
- *
- * There used to be a Check step between running and reading, a list of every
- * warning the records could raise. It is gone: the table is the thing to read,
- * and only what actually stops a run (missing pay, a figure that does not add
- * up) is shown above it.
- *
- * ## Preparing versus approving
- *
- * **Preparing settles nothing.** It works out everybody's pay and writes the
- * payslips, and it can be done as many times as you like — the normal loop is
- * prepare, read the list, fix a bank account, prepare again. If preparing
- * consumed a loan instalment, running it twice would take two months of
- * somebody's repayment, so it does not.
- *
- * **Approving is the one-way door.** It freezes the settings onto the run and
- * settles what the run consumed. The confirmation says so, in those terms,
- * because "are you sure?" tells the reader nothing they did not already know.
- *
- * A blocker refuses approval. A warning does not, and approving with one open
- * records that somebody looked at it.
+ * **Preparing settles nothing** and can be repeated: every correction works the
+ * month out again. **Approving is the one-way door**: it freezes the settings
+ * onto the run and settles the loan instalments and claims it took.
  */
-
-const STEPS = [
-  {
-    id: "review",
-    label: "Period & review",
-    hint: "Pick the month, run it, read every payslip",
-  },
-  { id: "approve", label: "Approve", hint: "Settle and freeze" },
-];
-
-const currentPeriod = TODAY.slice(0, 7);
 
 /** The blocker whose fix is a dialog over the run, not a link out of it (U84). */
 const BANK_IN_PLACE: ReadonlySet<string> = new Set(["missing_bank_account"]);
 
-/**
- * Move a `YYYY-MM` key by whole months, through `Date` rather than by
- * arithmetic on the parts — December plus one is next January, and every
- * hand-rolled version of this gets that wrong or gets `0`-indexed months
- * wrong. Day 1 and UTC throughout, so no timezone can move the month.
- */
-function shiftPeriod(period: string, months: number): string {
-  const [year, month] = period.split("-").map(Number);
-  const moved = new Date(Date.UTC(year!, month! - 1 + months, 1));
-  return moved.toISOString().slice(0, 7);
+const failure = (caught: unknown) =>
+  caught instanceof ApiError
+    ? caught.message
+    : "Something went wrong. Try again.";
+
+/** While the bar is up, small messages sit above it. See `toast.tsx`. */
+function LiftMessages() {
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty("--message-lift", "5rem");
+    return () => {
+      root.removeProperty("--message-lift");
+    };
+  }, []);
+  return null;
 }
 
 export function PayrollRunWizard() {
@@ -166,37 +125,17 @@ export function PayrollRunWizard() {
   const toast = useToast();
   const stepUp = useStepUp();
   const params = useSearchParams();
-
-  /* A period in the URL means somebody came from the dashboard to look at a run
-     that already exists, so the rail opens on the checks rather than on a form
-     they have already filled in. Read at first render, not in an effect. */
   const periodParam = periodFromParam(params.get("period"));
   /** One run in that month, when the link names it (an extra run beside the regular one). */
   const runParam = params.get("run");
-
-  /**
-   * Which step to open on.
-   *
-   * A period in the URL already meant "skip the form they filled in on the
-   * screen before", and `?step=` is the same idea one further: a run that is
-   * approved and unpaid is linked to from the payroll home with one job — pay
-   * these people — and landing them on Check to press Continue twice is a link
-   * that half-works.
-   *
-   * Matched **by id, never by index**, so reordering `STEPS` cannot silently
-   * send somebody to a different screen. An unknown value falls back to the
-   * period rule rather than throwing: a link somebody typed wrong should open
-   * the wizard, not break it.
-   */
-  const stepParam = params.get("step");
-  const requested = STEPS.findIndex((step) => step.id === stepParam);
-  const stepper = useStepper(STEPS, requested >= 0 ? requested : 0);
 
   const canPrepare = useCan("RUN_PAYROLL");
   const canApprove = useCan("APPROVE_PAYROLL");
   /* Saving an account number is a record edit (U84), so the in-run dialog is
      for somebody who may make one; anybody else keeps the link to the record. */
   const canEditRecords = useCan("EDIT_RECORDS");
+  const session = useSession();
+  const me = session.employeeId ?? session.user?.id ?? null;
 
   const {
     runs,
@@ -206,94 +145,47 @@ export function PayrollRunWizard() {
     reload: reloadRuns,
   } = usePayrollRuns();
   const actions = usePayrollActions();
-
-  const [draft, setDraft] = useState<{
-    period: string;
-    payDate: string;
-    label: string;
-  } | null>(null);
-  const period = draft?.period ?? periodParam ?? currentPeriod;
-  const payDate = draft?.payDate ?? defaultPayDate(period);
-  const label = draft?.label ?? "";
-
-  const patch = (
-    next: Partial<{ period: string; payDate: string; label: string }>,
-  ) => setDraft({ period, payDate, label, ...next });
-
-  /**
-   * Moving the month carries the pay date with it: the new month's default if
-   * the date was left alone, otherwise the chosen day clamped to the month. See
-   * `pay-date.ts`.
-   */
-  const withPayDate = (nextPeriod: string) => ({
-    period: nextPeriod,
-    payDate: payDateForMonth(payDate, period, nextPeriod),
-  });
-
-  const moveMonth = (months: number) =>
-    patch(withPayDate(shiftPeriod(period, months)));
+  const timeZone = useOrgTimezone();
+  const today = workingToday(connected, timeZone);
+  const period = periodParam ?? today.slice(0, 7);
 
   const [prepared, setPrepared] = useState<PreparedRun | null>(null);
-  /**
-   * Whether this is an extra payroll beside a month that already has one.
-   *
-   * A terminal settlement for somebody who left on the 12th, a bonus paid on
-   * its own, a correction to a month already approved. Until `PayrollRun.
-   * sequence` existed there was one row per month and an approved run could not
-   * be re-prepared, so the callout below was a dead end rather than a choice.
-   */
-  const [offCycleTicked, setOffCycle] = useState(false);
-  const [choosingPaid, setChoosingPaid] = useState(false);
   const [busy, setBusy] = useState<
     "prepare" | "approve" | "cancel" | "send" | null
   >(null);
-  /**
-   * Why approving produced no payment, when it produced none.
-   *
-   * Carried in state rather than derived from `run.batch === null`, because the
-   * two are different facts: a null batch says there is none, and this says
-   * what stopped it being built. A screen that could only see the absence would
-   * offer "prepare the payment" against a company with no bank account and let
-   * them press it until they gave up.
-   */
+  /** Why approving produced no payment. A null batch only says there is none. */
   const [batchProblem, setBatchProblem] = useState<string | null>(null);
-  /**
-   * What the person has just done on this step, kept here so it outlives the
-   * re-read.
-   *
-   * Approving and recording a payment both re-read the run, and `usePayrollRun`
-   * hands back no run while it does — this whole step unmounts and comes back.
-   * Anything held by `PayPanel` or the moment itself would be gone before it
-   * could be read, which is why these live on the one component that does not
-   * unmount. Neither survives leaving the page, on purpose: they are the
-   * answer to a click, not part of the run's record.
-   */
-  const [approvedNow, setApprovedNow] = useState<ApprovedRunFacts | null>(null);
-  const [recordedNow, setRecordedNow] = useState<RecordedPayment | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [dialog, setDialog] = useState<
+    | "approve"
+    | "cancel"
+    | "details"
+    | "extra"
+    | "missing-pay"
+    | "tax-state"
+    | "choose-paid"
+    | "many-lines"
+    | null
+  >(null);
+  const close = () => setDialog(null);
+  /* Kept after it closes, so the words are still there while it fades. */
+  const [moment, setMoment] = useState<RunMoment | null>(null);
+  const [momentOpen, setMomentOpen] = useState(false);
+  const celebrate = (next: RunMoment) => {
+    setMoment(next);
+    setMomentOpen(true);
+  };
+  /* What was refused, said on the page and left there until the next try. */
+  const [refused, setRefused] = useState<{
+    title: string;
+    detail: string;
+  } | null>(null);
+  const refuse = (title: string, caught: unknown) => {
+    setRefused({ title, detail: failure(caught) });
+    hero.current?.scrollIntoView({ block: "center" });
+  };
 
-  /**
-   * Stands in for `MissingPayTable`'s own button — see the note on that
-   * component for why one button beats two. `missingPayRef` fires the save;
-   * `missingPayStatus` is what the footer button reads to decide whether it
-   * currently means that, or means "Continue" as normal.
-   */
-  const missingPayRef = useRef<MissingPayHandle>(null);
-  const [missingPayStatusRaw, setMissingPayStatusRaw] =
-    useState<MissingPayStatus | null>(null);
-  const onMissingPayStatusChange = useCallback(
-    (status: MissingPayStatus) => setMissingPayStatusRaw(status),
-    [],
-  );
-
-  /**
-   * Who is being excluded, and any refusal from the last attempt.
-   *
-   * The exception rows carry an `employeeId` and a message, not a name, so the
-   * person being excluded is looked up on the run's own payslips — which is the
-   * only place a name and an id sit together on this screen.
-   */
+  /** The kind of problem being fixed, and its list open. */
+  const [fixing, setFixing] = useState<string | null>(null);
   const [excluding, setExcluding] = useState<{
     employeeId: string;
     name: string;
@@ -301,275 +193,179 @@ export function PayrollRunWizard() {
   const [excludeError, setExcludeError] = useState<string | null>(null);
   const [excludeBusy, setExcludeBusy] = useState(false);
   const [puttingBack, setPuttingBack] = useState<string | null>(null);
-
-  /* The run for the chosen period, whether this session prepared it or a
-     previous one did. A cancelled one is not "prepared": it stayed on this
-     screen as "already prepared" after being cancelled, with nothing to do but
-     prepare it again. Derived, so changing the period switches runs with no
-     effect and no stale detail. */
-  const existing = pickRun(runs, period, runParam);
-  const runId = existing?.id ?? null;
-  const detail = usePayrollRun(runId);
-  /* Offered, and in force, only on an approved month (L4). */
-  const existingApproved =
-    existing?.status === "APPROVED" || existing?.status === "PAID";
-  const offCycle = offCycleApplies(offCycleTicked, existing?.status);
-  const run = detail.run;
-
-  /**
-   * The Review step's filter, search and sort, held here and not in the step.
-   *
-   * Every save rebuilds the run and `usePayrollRun` hands back no run while it
-   * re-reads, which unmounts whatever was reading it. State kept down there goes
-   * with it, and somebody working through three hundred payslips would be sent
-   * back to the top of an unfiltered list after each one.
-   */
-  const [reviewView, setReviewView] = useState<ReviewView>(DEFAULT_REVIEW_VIEW);
-
-  /**
-   * The previous run, kept on screen while the next one loads.
-   *
-   * Review shows it dimmed with a line saying it is recalculating, rather than
-   * going blank. It is **only** used for Review, and only for the same run: a
-   * different period is a different run and gets a loading state, not the last
-   * one's figures. Held in state and compared during render, the same way
-   * `frozenLines` was, so there is no effect and no ref read in render.
-   */
-  const [lastRun, setLastRun] = useState<PayrollRunDetail | null>(null);
-  if (run && run !== lastRun) setLastRun(run);
-  /* Matched on the period, not the run's id. Saving reloads the list of runs as
-     well as this one, and while it does `runId` is null: keying on it would
-     drop the kept run at the one moment it is needed, which is exactly the
-     moment the drawer and the filter would be lost. */
-  const reviewRun =
-    run ??
-    (lastRun !== null && lastRun.period.slice(0, 7) === period
-      ? lastRun
-      : null);
-  const reviewRefreshing = run === null && reviewRun !== null;
-  /* Which allowances fall due on this payroll and which are held back, from the
-     API's own reading of their schedules. Asked for the run on screen, and again
-     when it is calculated again. */
-  const scheduled = useScheduledAllowances(
-    reviewRun?.id ?? null,
-    reviewRun?.preparedAt ?? null,
-  );
-  /* Whether Review is looking at an approved run, from the run it is showing.
-     `settled` reads the live run, which is absent during a reload, so for that
-     moment it would call an approved payroll editable. */
-  const reviewSettled =
-    (reviewRun?.status === "APPROVED" || reviewRun?.status === "PAID") &&
-    !offCycle;
-
-  const allExceptions = useMemo(() => run?.exceptions ?? [], [run]);
-  /* `missing_pay` and `missing_tax_state` each get a section of their own
-     below, not a row per person in the generic list — see `MissingPayTable`
-     and `MissingTaxStateSection`. Filtered out here so nobody shows up twice.
-     `missing_tax_state` alone can be thirty-odd near-identical paragraphs on
-     an org with no PAYE state set anywhere — the same wall this replaces for
-     pay. */
-  const exceptions = useMemo(
-    () =>
-      allExceptions.filter(
-        (e) =>
-          e.severity === "BLOCKER" &&
-          e.code !== "missing_pay" &&
-          e.code !== "missing_tax_state",
-      ),
-    [allExceptions],
-  );
-  const missingPay = useMemo(
-    () => allExceptions.filter((e) => e.code === "missing_pay" && e.employeeId),
-    [allExceptions],
-  );
-  const missingTaxState = useMemo(
-    () =>
-      allExceptions.filter(
-        (e) => e.code === "missing_tax_state" && e.employeeId,
-      ),
-    [allExceptions],
-  );
-  const counts = countBySeverity(allExceptions);
-  const discrepancies = prepared?.discrepancies ?? [];
-  /**
-   * Whether this period is closed to further preparation.
-   *
-   * An approved run's figures are frozen and `prepare` refuses it, correctly.
-   * **An off-cycle run is the way past that** — it makes a *new* run beside the
-   * approved one rather than reopening it — so ticking that box has to unfreeze
-   * the button. Without this the checkbox is present and does nothing, which is
-   * the dead control this codebase keeps recording.
-   */
-  const approvedAlready = run?.status === "APPROVED" || run?.status === "PAID";
-  const settled = approvedAlready && !offCycle;
-  /* Names and departments for the missing-pay table — the exception itself
-     carries only an id. 200 is the API's own cap on a list request (see
-     `lib/http.ts`) — asking for more refuses the whole request with a 400
-     rather than quietly capping it, which silently emptied this table the
-     first time this was tried. `record-page.tsx` reaches for the same
-     number for the same reason. */
-  const directory = useEmployeeDirectory({ pageSize: 200 });
-  const employeeWrites = useEmployeeMutations();
   const [addingBank, setAddingBank] = useState<{
     employeeId: string;
     name: string;
   } | null>(null);
+  /* Held here so a save, which rebuilds the run, keeps the reader's place. */
+  const [reviewView, setReviewView] = useState<ReviewView>(DEFAULT_REVIEW_VIEW);
+
+  const existing = periodParam ? pickRun(runs, period, runParam) : null;
+  const runId = existing?.id ?? null;
+  const detail = usePayrollRun(runId);
+  const run = detail.run;
+
+  /* The run stays on screen while it is worked out again: `usePayrollRun` hands
+     back nothing while it re-reads. Matched on the month, not the id, because
+     the list of runs reloads at the same moment and `runId` is briefly null. */
+  const [lastRun, setLastRun] = useState<PayrollRunDetail | null>(null);
+  if (run && run !== lastRun) setLastRun(run);
+  const shown =
+    run ??
+    (lastRun !== null &&
+    lastRun.period.slice(0, 7) === period &&
+    (runParam === null || lastRun.id === runParam)
+      ? lastRun
+      : null);
+  const refreshing = run === null && shown !== null;
+
+  const existingApproved =
+    shown?.status === "APPROVED" || shown?.status === "PAID";
+  const editable = canPrepare && !existingApproved;
+  const scheduled = useScheduledAllowances(
+    shown?.id ?? null,
+    shown?.preparedAt ?? null,
+  );
+  const schedule = useBankSchedule(shown);
+  const { settings: paySettings } = usePayrollSettings();
+
+  /* The month before, for what changed. Never for an extra run, which is not a
+     month's payroll and would read as everybody having left. */
+  const before =
+    shown && (shown.sequence ?? 1) === 1
+      ? previousRun(runs, shown.period.slice(0, 7))
+      : null;
+  const beforeDetail = usePayrollRun(before?.id ?? null).run;
+
+  const allExceptions = useMemo(() => shown?.exceptions ?? [], [shown]);
+  const blockers = useMemo(
+    () => allExceptions.filter((e) => e.severity === "BLOCKER"),
+    [allExceptions],
+  );
+  const discrepancies =
+    prepared && prepared.runId === shown?.id ? prepared.discrepancies : [];
+  const toFix = countBySeverity(allExceptions).blockers + discrepancies.length;
+
+  /* Names for people with no pay or no PAYE state: the exception carries only
+     an id. 200 is the API's own cap on a list request. */
+  const directory = useEmployeeDirectory({ pageSize: 200 });
+  const employeeWrites = useEmployeeMutations();
   const bankInPlace = canEditRecords && connected;
-  /* The full row where this reader is sent one, and the lookup row where
-     not: an analyst without Edit records is sent lookup rows only, and the
-     blocker used to vanish for her while the footer still counted it (U29). */
-  const missingPayRows = useMemo(
-    () =>
-      missingPay
-        .map((exception) => {
-          const id = exception.employeeId as string;
-          const person = blockerPerson(
-            id,
-            directory.employees,
-            directory.people,
-          );
-          return person ? { employeeId: id, ...person } : null;
-        })
-        .filter((row): row is NonNullable<typeof row> => row !== null),
-    [missingPay, directory.employees, directory.people],
-  );
-  /* `MissingPayTable` unmounts the moment this empties — a save just cleared
-     the last of it — and an unmount reports nothing, so the raw state alone
-     would carry on showing its last label ("Set pay for 1") forever. Derived
-     rather than reset from an effect: "empty" is already the fact that
-     matters, on every render, not a change to react to. */
-  const missingPayStatus =
-    missingPayRows.length === 0 ? null : missingPayStatusRaw;
-  const missingTaxStateRows = useMemo(
-    () =>
-      missingTaxState
-        .map((exception) => {
-          const id = exception.employeeId as string;
-          const person = blockerPerson(
-            id,
-            directory.employees,
-            directory.people,
-          );
-          return person
-            ? {
-                employeeId: id,
-                name: person.name,
-                department: person.department,
-              }
-            : null;
-        })
-        .filter((row): row is NonNullable<typeof row> => row !== null),
-    [missingTaxState, directory.employees, directory.people],
-  );
-
-  const blocked = counts.blockers > 0 || discrepancies.length > 0;
-  const canContinue = [Boolean(run) && !blocked, false][stepper.index];
-
-  /* The approvers are told when the maker presses "Send for approval" (U78):
-     entering the Approve step used to email them on its own, so looking was
-     asking, and the maker was never told. The server refuses while anything
-     blocks the run and emails each approver once; a second press refreshes the
-     line in their bell with these figures. */
-  async function sendForApproval() {
-    if (!run) return;
-    setBusy("send");
-    try {
-      const result = await payrollApi.submitForApproval(run.id);
-      toast.push({
-        title: "Sent for approval",
-        tone: "success",
-        detail: sentForApprovalDetail(result.told),
+  const peopleWith = useMemo(() => {
+    const rows = (code: string) =>
+      allExceptions.flatMap((exception) => {
+        if (exception.code !== code || !exception.employeeId) return [];
+        const person = blockerPerson(
+          exception.employeeId,
+          directory.employees,
+          directory.people,
+        );
+        return person ? [{ employeeId: exception.employeeId, ...person }] : [];
       });
+    return { noPay: rows("missing_pay"), noState: rows("missing_tax_state") };
+  }, [allExceptions, directory.employees, directory.people]);
+  const names = useMemo(
+    () => new Map((shown?.payslips ?? []).map((s) => [s.employeeId, s.name])),
+    [shown],
+  );
+
+  const stage = shown
+    ? runStage({ run: shown, blockers: toFix, canPrepare, canApprove, me })
+    : null;
+
+  /* ------------------------------------------------------------- the acts */
+
+  /** Work the month out again, keeping its pay day and name unless told otherwise. */
+  async function prepare(next?: {
+    payDate: string;
+    label: string;
+  }): Promise<boolean> {
+    /* An extra run the edit has just rebuilt is re-read, not prepared again.
+       Preparing is by month, and the month's own run is the approved one, so it
+       refused with "already approved" over a save that had worked. */
+    if ((existing?.sequence ?? 1) > 1) {
+      reloadRuns();
+      detail.reload();
+      return true;
+    }
+    setBusy("prepare");
+    try {
+      const label = next?.label ?? existing?.label ?? "";
+      const result = await actions.prepare({
+        period,
+        payDate: next?.payDate ?? existing?.payDate ?? defaultPayDate(period),
+        ...(label ? { label } : {}),
+      });
+      setPrepared(result);
+      reloadRuns();
+      detail.reload();
+      if (result.discrepancies.length > 0) {
+        toast.push({ title: "The figures do not add up", tone: "danger" });
+      }
+      return true;
     } catch (caught) {
       toast.push({
-        title: "Not sent for approval",
+        title: "Could not work out this payroll",
         tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "The approvers were not told. Try again.",
+        detail: failure(caught),
       });
+      return false;
     } finally {
       setBusy(null);
     }
   }
 
-  /* An approver, and anybody opening an approved run, lands on Approve once the
-     run is known (U79). Decided once, so changing the month on the first step
-     never moves somebody off the screen they are working on. */
-  const [landed, setLanded] = useState(requested >= 0);
-  if (!landed && !loading && (runId === null || run)) {
-    setLanded(true);
-    if (
-      run &&
-      stepper.index === 0 &&
-      opensOnApprove({
-        stepRequested: false,
-        approved: approvedAlready,
-        canPrepare,
-        canApprove,
-        monthNamed: periodParam !== null,
-      })
-    ) {
-      stepper.goTo(1);
-    }
-  }
-
-  const doneFlags = [Boolean(run) && !blocked, settled];
-  const displaySteps = stepper.steps.map((step, i) => ({
-    ...step,
-    isComplete: i <= stepper.furthest && Boolean(doneFlags[i]),
-  }));
-
-  async function prepare() {
-    /* An extra run the edit has just rebuilt is re-read, not prepared again.
-       Preparing is by month, and the month's own run is the approved one, so it
-       refused with "already approved" about a payroll nobody had touched, over
-       a save that had worked. Making a new extra run (`offCycle`) is the one
-       case that does prepare. */
-    if (!offCycle && (existing?.sequence ?? 1) > 1) {
-      reloadRuns();
-      detail.reload();
-      return;
-    }
-    setBusy("prepare");
+  /** A second payroll beside an approved month, for the people it left out. */
+  async function startExtra(input: {
+    payDate: string;
+    label: string;
+  }): Promise<boolean> {
     try {
       const result = await actions.prepare({
         period,
-        payDate,
-        ...(label.trim() ? { label: label.trim() } : {}),
-        ...(offCycle ? { offCycle: true } : {}),
+        payDate: input.payDate,
+        ...(input.label ? { label: input.label } : {}),
+        offCycle: true,
       });
       setPrepared(result);
-      /* An extra run is a new row beside the month's own. Open that one, not the
-         approved run the page would otherwise fall back to. */
-      if (offCycle) {
-        router.replace(
-          `/payroll/runs/new?${new URLSearchParams({ period, run: result.runId }).toString()}`,
-        );
-      }
       reloadRuns();
-      detail.reload();
-      toast.push({
-        title:
-          result.discrepancies.length > 0
-            ? "Calculated, but the figures do not add up"
-            : `Prepared ${periodLabel(period)}`,
-        tone: result.discrepancies.length > 0 ? "danger" : "success",
-        detail:
-          `${result.headcount} ${result.headcount === 1 ? "person" : "people"}` +
-          (result.excluded > 0 ? ` · ${result.excluded} excluded` : "") +
-          ` · ${result.blockers} to fix · ${result.warnings} to look at`,
-      });
+      router.replace(
+        `/payroll/runs/new?${new URLSearchParams({ period, run: result.runId }).toString()}`,
+      );
+      /* It starts with everybody on it, and the reason to make one is a few. */
+      setChooseFor(result.runId);
+      return true;
     } catch (caught) {
       toast.push({
-        title: "Could not calculate this payroll",
+        title: "Could not start another payroll",
         tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
+        detail: failure(caught),
       });
+      return false;
+    }
+  }
+  const [chooseFor, setChooseFor] = useState<string | null>(null);
+  if (chooseFor !== null && run?.id === chooseFor) {
+    setChooseFor(null);
+    setDialog("choose-paid");
+  }
+
+  /* The approvers are told when the maker presses the button (U78), never by
+     opening the page. The server refuses while anything blocks the run. */
+  async function sendForApproval() {
+    if (!run) return;
+    setRefused(null);
+    setBusy("send");
+    try {
+      const result = await payrollApi.submitForApproval(run.id);
+      toast.push({
+        title: stage === "waiting" ? "Reminder sent" : "Sent for approval",
+        tone: "success",
+        detail: sentForApprovalDetail(result.told),
+      });
+      detail.reload();
+    } catch (caught) {
+      refuse("Not sent for approval", caught);
     } finally {
       setBusy(null);
     }
@@ -585,8 +381,8 @@ export function PayrollRunWizard() {
    */
   function nameOf(employeeId: string): string {
     return (
-      run?.payslips.find((slip) => slip.employeeId === employeeId)?.name ??
-      run?.exclusions.find((row) => row.employeeId === employeeId)?.name ??
+      shown?.payslips.find((slip) => slip.employeeId === employeeId)?.name ??
+      shown?.exclusions.find((row) => row.employeeId === employeeId)?.name ??
       "this person"
     );
   }
@@ -607,13 +403,6 @@ export function PayrollRunWizard() {
       setExcluding(null);
       reloadRuns();
       detail.reload();
-      toast.push({
-        title: `${result.name} is not on ${periodLabel(period)} payroll`,
-        tone: "success",
-        detail:
-          `${result.run.headcount} ${result.run.headcount === 1 ? "person" : "people"} ` +
-          `still to be paid · ${result.run.blockers} to fix · back next period automatically`,
-      });
     } catch (caught) {
       /* On the field rather than in a toast: the refusal is almost always about
          the reason, and a toast disappears while the form is still open. */
@@ -644,14 +433,7 @@ export function PayrollRunWizard() {
             : `${result.run.headcount} ${result.run.headcount === 1 ? "person" : "people"} to be paid.`,
       });
     } catch (caught) {
-      toast.push({
-        title: "Could not put them back on this payroll",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
+      refuse("Not put back on this payroll", caught);
     } finally {
       setPuttingBack(null);
     }
@@ -668,7 +450,7 @@ export function PayrollRunWizard() {
    * job.
    */
   function actionFor(exception: RunException): React.ReactNode {
-    if (!exception.employeeId || !canPrepare || settled) return null;
+    if (!exception.employeeId || !editable) return null;
     const employeeId = exception.employeeId;
 
     if (exception.code === "missing_bank_account") {
@@ -695,14 +477,14 @@ export function PayrollRunWizard() {
               setExcluding({ employeeId, name: nameOf(employeeId) });
             }}
           >
-            Exclude from this payroll
+            Leave off
           </Button>
         </>
       );
     }
 
     if (exception.code === "excluded_from_payroll") {
-      const exclusion = run?.exclusions.find(
+      const exclusion = shown?.exclusions.find(
         (row) => row.employeeId === employeeId,
       );
       if (!exclusion) return null;
@@ -724,941 +506,564 @@ export function PayrollRunWizard() {
 
   async function approve() {
     if (!runId) return;
+    setRefused(null);
     setBusy("approve");
     try {
-      /* The one-way door, so it is the act a company is most likely to put a
-         code in front of. `run` acts first and only asks for a code if the API
-         refuses — so a company with the switch off notices nothing, and this
+      /* `run` acts first and asks for a code only if the API refuses, so this
          screen carries no copy of the rule about who requires what. */
       const result = await stepUp.run(() => actions.approve(runId), {
         action: "PAYROLL_APPROVE",
         subjectId: runId,
       });
-      setConfirming(false);
-
-      /* Said on the page, in place, and not as a toast.
-         -------------------------------------------------------------------
-         A toast was gone in a few seconds, over a page that did not change,
-         for the one act in this product that cannot be undone. The moment
-         below carries the same facts — the figure, what was settled — and
-         stays until the reader leaves. It is taken from this run's own
-         figures, which approving has just frozen, so nothing needs asking
-         again. */
-      if (run) {
-        setApprovedNow({
-          runId,
-          period: run.period,
-          netKobo: run.netKobo,
-          employeeCount: run.employeeCount,
-          settled: result.settled,
-        });
-      }
-
-      /* Stay here.
-         -------------------------------------------------------------------
-         This used to `router.push("/payroll")`, which ended the journey one
-         step before the point of it: the payroll is approved and nobody has
-         been paid. The reader was returned to a list and left to work out for
-         themselves that there was a payments screen somewhere carrying the
-         thing they actually came to do.
-
-         Reloading flips `settled` and the step renders `PayPanel` in place —
-         pay them, or take the file to the bank. Leaving is still one click
-         away and is now a decision rather than the only option. */
+      close();
       setBatchProblem(result.batchProblem);
       reloadRuns();
       detail.reload();
+      celebrate({ kind: "approved", settled: settledLine(result.settled) });
+      hero.current?.scrollIntoView({ block: "center" });
     } catch (caught) {
-      setConfirming(false);
-      toast.push({
-        title: "Could not approve this run",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
+      close();
+      refuse("Not approved", caught);
     } finally {
       setBusy(null);
     }
   }
 
-  /**
-   * Backs out of a run before it is approved.
-   *
-   * `actions.cancel` and its refusals have existed since this file was
-   * written — tested at the API layer, wired all the way through the store
-   * — with nothing anywhere that ever called it. A run prepared by mistake,
-   * for the wrong month, or simply abandoned had no way out: nothing here
-   * moves money or settles anything, so there was never a reason for that.
-   *
-   * Nothing is lost that mattered. `cancel` only ever changes `status` —
-   * every payslip, exclusion and hand-entered figure stays on the row,
-   * and preparing this period again reopens it and rebuilds from scratch
-   * (`payroll/service.ts`'s own comment on `prepare`). So this is a real
-   * escape hatch, not a soft delete dressed up as one.
-   */
+  /** Before approval only. It moves the status and keeps every figure, and
+   *  running the month again reopens it. */
   async function cancelRun() {
     if (!runId) return;
     setBusy("cancel");
     try {
       await actions.cancel(runId);
-      setCancelling(false);
+      close();
       toast.push({
         title: `${periodLabel(period)} cancelled`,
         tone: "info",
       });
       router.push("/payroll");
     } catch (caught) {
-      setCancelling(false);
-      toast.push({
-        title: "Could not cancel this run",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
+      close();
+      refuse("Not cancelled", caught);
     } finally {
       setBusy(null);
     }
   }
 
-  /* Backing out of a run is an act on the whole payroll, not a step in it, so it
-     lives in the page header, away from Back and Continue. Only while there is
-     something to back out of: gone once approved (that door only opens
-     forwards), and gone once already cancelled, since pressing Calculate is what
-     starts the period over. */
-  const canCancel =
-    run !== null && (run.status === "DRAFT" || run.status === "IN_REVIEW");
+  /* ------------------------------------------------------------- the page */
+
+  const hero = useRef<HTMLDivElement>(null);
+  const issues = useRef<HTMLDivElement>(null);
+  const heroGone = useOutOfView(hero, shown !== null);
+
+  /* No month named: somebody came to start one. */
+  if (!periodParam) {
+    return (
+      <>
+        <PageHeader breadcrumb={RUN_BREADCRUMB} title="Run payroll" />
+        <PageBody>
+          <SourceBadge connected={connected} loading={false} error={error} />
+          {loading ? (
+            <Skeleton className="h-48 w-full max-w-xl" />
+          ) : canPrepare ? (
+            <StartMonth
+              runs={runs}
+              startWith={periodToRun(runs, period)}
+              onStarted={reloadRuns}
+            />
+          ) : (
+            <NotStarted period={null} />
+          )}
+        </PageBody>
+      </>
+    );
+  }
+
+  const month = periodLabel(period);
+  const extra = shown ? extraRunLabel(shown) : null;
+
+  if (!shown || !stage) {
+    const waiting = loading || runId !== null;
+    return (
+      <>
+        <PageHeader breadcrumb={RUN_BREADCRUMB} title={`${month} payroll`} />
+        <PageBody>
+          <SourceBadge
+            connected={connected}
+            loading={false}
+            error={error ?? detail.error}
+          />
+          {waiting ? (
+            !detail.error && (
+              <div className="flex flex-col gap-5">
+                <Skeleton className="h-52 w-full" />
+                <Skeleton className="h-72 w-full" />
+                <span className="sr-only">Loading {month} payroll</span>
+              </div>
+            )
+          ) : canPrepare ? (
+            <StartMonth
+              key={period}
+              runs={runs}
+              startWith={period}
+              onStarted={reloadRuns}
+            />
+          ) : (
+            <NotStarted period={period} />
+          )}
+        </PageBody>
+      </>
+    );
+  }
+
+  const open = !existingApproved;
+  const others = (shown.approval?.approvers ?? []).filter(
+    (person) => person.id !== me,
+  );
+  const menu: OverflowItem[] = [
+    ...(editable && (shown.sequence ?? 1) === 1
+      ? [
+          {
+            key: "details",
+            label: "Change pay day or name",
+            icon: <Pencil />,
+            onSelect: () => setDialog("details"),
+          },
+          {
+            key: "again",
+            label: "Update the figures",
+            icon: <RefreshCw />,
+            disabled: busy !== null,
+            onSelect: () => void prepare(),
+          },
+        ]
+      : []),
+    ...(schedule.available
+      ? [
+          {
+            key: "schedule",
+            label: "Download bank schedule",
+            icon: <FileSpreadsheet />,
+            disabled: schedule.busy,
+            onSelect: () => void schedule.download(),
+          },
+        ]
+      : []),
+    {
+      key: "payslips",
+      label: "Open the payslips",
+      icon: <Receipt />,
+      onSelect: () => router.push(`/payroll/payslips?run=${shown.id}`),
+    },
+    ...(shown.batch
+      ? [
+          {
+            key: "payment",
+            label: "See the payment",
+            icon: <Wallet />,
+            onSelect: () =>
+              router.push(`/payroll/payments/${shown.batch?.id ?? ""}`),
+          },
+        ]
+      : []),
+    ...(existingApproved && canPrepare && offCycleApplies(true, shown.status)
+      ? [
+          {
+            key: "extra",
+            label: "Pay somebody outside this payroll",
+            icon: <UserPlus />,
+            onSelect: () => setDialog("extra"),
+          },
+        ]
+      : []),
+    /* An administrator can approve their own work, and can still ask for a
+       second pair of eyes. */
+    ...(stage === "approve" && canPrepare && connected && others.length > 0
+      ? [
+          {
+            key: "send",
+            label: sendLabel({ approvers: others }),
+            icon: <Send />,
+            disabled: busy !== null,
+            onSelect: () => void sendForApproval(),
+          },
+        ]
+      : []),
+    ...(open && canPrepare
+      ? [
+          {
+            key: "cancel",
+            label: "Cancel this payroll",
+            icon: <Ban />,
+            tone: "danger" as const,
+            onSelect: () => setDialog("cancel"),
+          },
+        ]
+      : []),
+  ];
+
+  const action =
+    stage === "pay" || stage === "paid" ? null : (
+      <NextAction
+        stage={stage}
+        approval={shown.approval}
+        netKobo={shown.netKobo}
+        blockers={toFix}
+        canPrepare={canPrepare}
+        canSend={connected}
+        busy={busy === "approve" || busy === "send" ? busy : null}
+        disabled={refreshing || busy === "prepare"}
+        onFix={() => {
+          /* Straight to the people it is about. Figures that do not add up have
+             no list, only the panel. */
+          if (blockers[0]) setFixing(blockers[0].code);
+          else issues.current?.scrollIntoView({ block: "center" });
+        }}
+        onSend={() => void sendForApproval()}
+        onApprove={() => setDialog("approve")}
+      />
+    );
 
   return (
     <>
       <PageHeader
         breadcrumb={RUN_BREADCRUMB}
-        title="Run payroll"
-        {...(canCancel
-          ? {
-              action: (
-                <OverflowMenu
-                  label="More actions for this payroll"
-                  items={[
-                    {
-                      key: "cancel",
-                      label: "Cancel this payroll",
-                      icon: <Ban />,
-                      tone: "danger",
-                      onSelect: () => setCancelling(true),
-                    },
-                  ]}
-                />
-              ),
-            }
-          : {})}
+        title={`${month} payroll`}
+        {...(extra ? { subline: extra } : {})}
+        action={
+          <OverflowMenu label="More actions for this payroll" items={menu} />
+        }
       />
-      <PageBody>
-        <div className="flex flex-col gap-6">
-          <SourceBadge connected={connected} loading={loading} error={error} />
+      <PageBody className="flex flex-col gap-5">
+        <SourceBadge connected={connected} loading={false} error={error} />
 
-          <StepIndicator
-            steps={displaySteps}
-            index={stepper.index}
-            furthest={stepper.furthest}
-            onStepSelect={stepper.goTo}
+        <div ref={hero}>
+          <RunHero
+            tone={STAGE_TONE[stage]}
+            title={stage === "paid" ? "Paid" : "Net pay"}
+            amountKobo={shown.netKobo}
+            facts={[paidPeopleLabel(shown)]}
+            payDay={stage === "paid" ? undefined : formatDay(shown.payDate)}
+            track={trackFor(shown, stage, timeZone)}
+            action={action}
           />
+        </div>
 
-          {/* --------------------------------------------------------- 1 Period */}
-          {stepper.index === 0 && (
-            <Card>
-              <CardHeader title="What are you paying?" />
-              <CardBody className="grid gap-5 sm:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-                {/* The month was a bare `type="month"` input, which *could* already
-                reach any period and gave nobody a reason to think so — a
-                spinner most people read as a fixed value. The arrows are the
-                affordance; the native input stays behind them for jumping a
-                year rather than stepping to one. Same class of defect as the
-                logo and the assistant: present, correct, findable by nobody. */}
-                <Field label="Pay month" required>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      type="button"
-                      aria-label={`Previous month, ${periodLabel(shiftPeriod(period, -1))}`}
-                      onClick={() => moveMonth(-1)}
-                    >
-                      <ChevronLeft aria-hidden="true" className="size-4" />
-                    </Button>
-                    <Input
-                      type="month"
-                      className="flex-1"
-                      value={period}
-                      onChange={(e) =>
-                        e.target.value && patch(withPayDate(e.target.value))
-                      }
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      type="button"
-                      aria-label={`Next month, ${periodLabel(shiftPeriod(period, 1))}`}
-                      onClick={() => moveMonth(1)}
-                    >
-                      <ChevronRight aria-hidden="true" className="size-4" />
-                    </Button>
-                  </div>
-                </Field>
-                <Field label="Payment date" required>
-                  <Input
-                    type="date"
-                    value={payDate}
-                    onChange={(e) => patch({ payDate: e.target.value })}
-                  />
-                </Field>
-                <Field optional label="Name this run">
-                  <Input
-                    value={label}
-                    placeholder={`${periodLabel(period)} salaries`}
-                    onChange={(e) => patch({ label: e.target.value })}
-                  />
-                </Field>
-
-                {/* Run it from where the period is chosen: it was a card of its own below, with the month, the
-                    status and a sentence repeating what the button does. Absent, not greyed, where it could only
-                    do nothing: the reader may not prepare, or the run is already approved (the notice below says
-                    so). */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:col-span-3 lg:col-span-1 lg:self-end">
-                  {canPrepare && !settled && (
-                    <Button
-                      variant={run ? "secondary" : "accent"}
-                      onClick={() => void prepare()}
-                      loading={busy === "prepare"}
-                      disabled={busy !== null}
-                      title={
-                        run
-                          ? "Preparing again replaces the payslips."
-                          : undefined
-                      }
-                    >
-                      {busy !== "prepare" && (
-                        <RefreshCw aria-hidden="true" className="size-4" />
-                      )}
-                      {run ? "Run again" : `Run ${periodLabel(period)}`}
-                    </Button>
-                  )}
-                  {run && (
-                    <p className="text-meta leading-relaxed text-muted">
-                      {formatKobo(run.grossKobo)} gross
-                    </p>
-                  )}
-                </div>
-
-                {approvedAlready && offCycle && (
-                  <p className="text-meta leading-relaxed text-warning-text sm:col-span-3 lg:col-span-4">
-                    This will make a <strong>separate</strong> payroll for{" "}
-                    {periodLabel(period)}, beside the approved one.
-                  </p>
-                )}
-
-                {/* Said only where there is something to do about it: an approved payroll is frozen, and the
-                    way out of that is to pay somebody outside it. A payroll still being worked needs no
-                    sentence (the stepper below already offers to prepare it again). */}
-                {existing && existingApproved && (
-                  <div className="sm:col-span-2">
-                    <Callout
-                      tone="info"
-                      title={`${periodLabel(period)} is already prepared`}
-                    >
-                      {/* An approved payroll cannot be re-prepared — correctly — and before
-                      `sequence` a leaver's final pay had nowhere to go. */}
-                      <span className="mt-3 flex">
-                        <Checkbox
-                          checked={offCycle}
-                          onChange={(event) =>
-                            setOffCycle(event.target.checked)
-                          }
-                          label="Pay somebody outside this payroll"
-                        />
-                      </span>
-                    </Callout>
-                  </div>
-                )}
-              </CardBody>
-            </Card>
-          )}
-
-          {/* ------------------------------------------------- Run it, same page */}
-          {stepper.index === 0 && (
-            <div className="flex flex-col gap-5">
-              {!canPrepare && (
-                <Callout tone="neutral" title="Waiting for the payroll team">
-                  You can review and approve it once they have.
-                </Callout>
-              )}
-
-              <DiscrepancyPanel discrepancies={discrepancies} />
-
-              {detail.loading ? (
-                <Card>
-                  <CardBody>
-                    <p className="text-body-sm text-muted">Loading the run…</p>
-                  </CardBody>
-                </Card>
-              ) : run ? (
-                <>
-                  {missingPayRows.length > 0 && (
-                    <MissingPayTable
-                      ref={missingPayRef}
-                      runId={run.id}
-                      rows={missingPayRows}
-                      disabled={busy !== null}
-                      onSaved={() => void prepare()}
-                      onStatusChange={onMissingPayStatusChange}
-                    />
-                  )}
-                  {missingTaxStateRows.length > 0 && (
-                    <MissingTaxStateSection
-                      rows={missingTaxStateRows}
-                      disabled={busy !== null}
-                      onSaved={() => void prepare()}
-                    />
-                  )}
-                  {/* Only what stops the run, and only when something does. The
-                      warnings this page used to list are gone: the table below
-                      is what to read, and a warning never refused an approval. */}
-                  {exceptions.length > 0 && (
-                    <ExceptionList
-                      exceptions={exceptions}
-                      total={run?.payslips.length}
-                      actionFor={actionFor}
-                      replaceFixFor={bankInPlace ? BANK_IN_PLACE : undefined}
-                    />
-                  )}
-                </>
-              ) : null}
-            </div>
-          )}
-
-          {/* ------------------------------------- The table, under the run */}
-          {stepper.index === 0 && reviewRun && (
-            <div className="flex flex-col gap-5">
-              {reviewRun ? (
-                <>
-                  <ReviewStep
-                    run={reviewRun}
-                    periodLabel={periodLabel(period)}
-                    employees={directory.employees}
-                    editable={canPrepare && !reviewSettled}
-                    readOnlyReason={
-                      reviewSettled
-                        ? "This payroll is approved."
-                        : !canPrepare
-                          ? "Adjusting a payslip needs the \u201cRun payroll\u201d permission."
-                          : null
-                    }
-                    refreshing={reviewRefreshing}
-                    scheduled={scheduled}
-                    {...((reviewRun.sequence ?? 1) > 1
-                      ? { onChoosePaid: () => setChoosingPaid(true) }
-                      : {})}
-                    view={reviewView}
-                    onViewChange={setReviewView}
-                    onSaved={() => void prepare()}
-                    onAdjusted={(summary) => {
-                      /* The toast, not a message inside the drawer: saving
-                         rebuilds the run, and the wizard is what survives
-                         that. */
-                      toast.push({
-                        title: "Saved",
-                        tone: "success",
-                        detail: `${summary}.`,
-                      });
-                    }}
-                  />
-                  <ExcludedList
-                    exclusions={reviewRun.exclusions}
-                    {...(canPrepare && !reviewSettled
-                      ? { onPutBack: putBack }
-                      : {})}
-                    busyFor={puttingBack}
-                  />
-                  <BankRegisterCard run={reviewRun} />
-                </>
-              ) : null}
-            </div>
-          )}
-
-          {/* -------------------------------------------------------- 2 Approve */}
-          {stepper.index === 1 && run && (
-            <ApproveStep
-              run={run}
-              settled={settled}
-              canApprove={canApprove}
-              approvedNow={approvedNow}
-              batchProblem={batchProblem}
-              recordedNow={recordedNow}
-              onRecorded={setRecordedNow}
-              onChanged={detail.reload}
-              scheduled={scheduled}
-            />
-          )}
-
-          {/* Footer */}
-          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-1 py-3">
-            <Button
-              variant="ghost"
-              className="max-sm:min-h-11"
-              onClick={() => router.push("/payroll")}
-            >
-              Save &amp; exit
-            </Button>
-            <div className="flex items-center gap-2">
-              {!stepper.isFirst && (
-                <Button
-                  variant="secondary"
-                  className="max-sm:min-h-11"
-                  onClick={stepper.back}
-                >
-                  <ArrowLeft aria-hidden="true" className="size-4" />
-                  Back
-                </Button>
-              )}
-              {stepper.isLast ? (
-                /* Nothing at all once the run is approved. This used to be a
-               disabled "Already approved" button: a control that does nothing,
-               beside the two that do (the pay card above carries what happens
-               next). */
-                <ApproveActions
-                  settled={settled}
-                  canApprove={canApprove}
-                  canPrepare={canPrepare}
-                  canSend={connected}
-                  ready={Boolean(run) && !blocked}
-                  busy={busy === "approve" || busy === "send" ? busy : null}
-                  onApprove={() => setConfirming(true)}
-                  onSend={() => void sendForApproval()}
-                />
-              ) : missingPayStatus ? (
-                <Button
-                  variant="accent"
-                  className="max-sm:min-h-11"
-                  onClick={() => void missingPayRef.current?.save()}
-                  loading={missingPayStatus.saving}
-                  disabled={!missingPayStatus.ready}
-                >
-                  {missingPayStatus.label}
-                </Button>
-              ) : (
-                <span className="flex items-center gap-3">
-                  {/* Why the button is dead, at the button.
-                  ---------------------------------------------------------
-                  `canContinue` goes false on a blocker, and the only
-                  explanation sat in the exception list several screens
-                  above. Somebody who had just excluded two people and
-                  scrolled to the footer found a grey control and nowhere to
-                  read why.
-
-                  Counted rather than named: the list above is where the
-                  names are, and repeating one of them here would make a
-                  reader think it was the only one. */}
-                  {run && blocked && (
-                    <span className="text-meta text-muted">
-                      {counts.blockers + discrepancies.length === 1
-                        ? "1 thing still stops this run."
-                        : `${counts.blockers + discrepancies.length} things still stop this run.`}
-                    </span>
-                  )}
-                  <Button
-                    variant="accent"
-                    className="max-sm:min-h-11"
-                    onClick={stepper.next}
-                    disabled={!canContinue}
-                  >
-                    Continue
-                    <ArrowRight aria-hidden="true" className="size-4" />
-                  </Button>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Renders only while a code is being asked for, which is only ever after
-          the API has refused the approval — a company with the switch off never
-          sees it. */}
-          {stepUp.dialog}
-
-          <BankAccountDialog
-            open={addingBank !== null}
-            name={addingBank?.name ?? ""}
-            onClose={() => setAddingBank(null)}
-            onSave={async (input) => {
-              if (!addingBank) return;
-              /* The same write the Pay tab makes, then the run again, so the
-                 blocker clears where it was raised. */
-              await employeeWrites.update(addingBank.employeeId, input);
-              setAddingBank(null);
-              await prepare();
+        {shown.status === "APPROVED" && existingApproved && (
+          <PayPanel
+            run={shown}
+            problem={batchProblem}
+            onChanged={() => {
+              reloadRuns();
+              detail.reload();
+            }}
+            onRecorded={(recorded) => {
+              if (recorded.settled > 0) celebrate({ kind: "paid", recorded });
             }}
           />
+        )}
 
-          {choosingPaid && reviewRun && (
-            <ChoosePaidDialog
-              open
-              onClose={() => setChoosingPaid(false)}
-              people={reviewRun.payslips.map((slip) => ({
-                employeeId: slip.employeeId,
-                name: slip.name,
-                employeeNo: slip.employeeNo,
-              }))}
-              leaveOff={(employeeId) =>
-                actions.exclude(reviewRun.id, { employeeId })
-              }
-              onDone={({ leftOff, failed }) => {
-                /* Open while anybody is still to try: the dialog is where
-                   it says who. */
-                if (failed === 0) setChoosingPaid(false);
-                if (leftOff === 0) return;
-                reloadRuns();
-                detail.reload();
-                toast.push({
-                  title: `${leftOff} ${leftOff === 1 ? "person" : "people"} left off this payroll`,
-                  tone: "success",
-                });
-              }}
-            />
+        {refused && (
+          <Callout tone="danger" title={refused.title}>
+            {refused.detail}
+          </Callout>
+        )}
+
+        <DiscrepancyPanel discrepancies={discrepancies} />
+
+        {open &&
+          (blockers.length > 0 ||
+            (editable &&
+              peopleWith.noPay.length + peopleWith.noState.length > 0)) && (
+            <div ref={issues}>
+              <IssueList>
+                <BlockerRows
+                  nameOf={nameOf}
+                  exceptions={blockers}
+                  openCode={fixing}
+                  onOpen={setFixing}
+                  actionFor={actionFor}
+                  replaceFixFor={bankInPlace ? BANK_IN_PLACE : undefined}
+                />
+                {editable && peopleWith.noPay.length > 0 && (
+                  <IssueRow
+                    title={`${peopleLabel(peopleWith.noPay.length)} no pay set`}
+                    action={
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setDialog("missing-pay")}
+                      >
+                        Set pay
+                      </Button>
+                    }
+                  />
+                )}
+                {editable && peopleWith.noState.length > 0 && (
+                  <IssueRow
+                    title={`${peopleLabel(peopleWith.noState.length)} no PAYE state`}
+                    action={
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setDialog("tax-state")}
+                      >
+                        Set state
+                      </Button>
+                    }
+                  />
+                )}
+              </IssueList>
+            </div>
           )}
 
-          {excluding && (
-            <ExcludeFromPayrollDialog
-              open
-              name={excluding.name}
-              periodLabel={periodLabel(period)}
-              onClose={() => {
-                setExcluding(null);
-                setExcludeError(null);
-              }}
-              onConfirm={(reason) => void exclude(reason)}
-              loading={excludeBusy}
-              error={excludeError}
-            />
-          )}
+        {/* The position, stated before the decision. It never blocks one, and
+            only where the payroll is paid from the wallet (U30). */}
+        {open && paysFromWallet(paySettings.payout.wallet, shown) && (
+          <WalletStrip run={shown} />
+        )}
+        {open && scheduled && (
+          <ScheduledNote scheduled={scheduled} names={names} mode="due" />
+        )}
 
-          {run && (
-            <ConfirmDialog
-              open={confirming}
-              onClose={() => setConfirming(false)}
-              onConfirm={() => void approve()}
-              tone="primary"
-              confirmLabel={`Approve ${formatKobo(run.netKobo)}`}
-              loading={busy === "approve"}
-              title={`Approve ${periodLabel(run.period)}?`}
-              body={
-                <div className="flex flex-col gap-3">
-                  <p>
-                    This is the one step that cannot be undone from here. It
-                    will:
-                  </p>
-                  <ApprovalConsequences run={run} />
-                </div>
-              }
+        <div className="grid gap-5 lg:grid-cols-2">
+          {before && beforeDetail && (
+            <RunChangesCard
+              payslips={shown.payslips}
+              before={beforeDetail.payslips}
+              beforePeriod={before.period}
             />
           )}
-
-          {run && (
-            <ConfirmDialog
-              open={cancelling}
-              onClose={() => setCancelling(false)}
-              onConfirm={() => void cancelRun()}
-              tone="danger"
-              confirmLabel="Cancel this payroll"
-              loading={busy === "cancel"}
-              title={`Cancel ${periodLabel(run.period)}?`}
-              body={<p>You can prepare this period again from scratch.</p>}
-            />
-          )}
+          <RunCostCard run={shown} />
         </div>
+
+        <ReviewStep
+          run={shown}
+          periodLabel={month}
+          employees={directory.employees}
+          editable={editable}
+          readOnlyReason={
+            existingApproved
+              ? "This payroll is approved."
+              : !canPrepare
+                ? "Adjusting a payslip needs the \u201cRun payroll\u201d permission."
+                : null
+          }
+          refreshing={refreshing}
+          scheduled={scheduled}
+          {...((shown.sequence ?? 1) > 1
+            ? { onChoosePaid: () => setDialog("choose-paid") }
+            : {})}
+          {...(connected ? { onAddMany: () => setDialog("many-lines") } : {})}
+          view={reviewView}
+          onViewChange={setReviewView}
+          onSaved={() => void prepare()}
+          onAdjusted={(summary) => {
+            /* The toast, not a message inside the drawer: saving rebuilds the
+               run, and this page is what survives that. */
+            toast.push({
+              title: "Saved",
+              tone: "success",
+              detail: `${summary}.`,
+            });
+          }}
+        />
+        <ExcludedList
+          exclusions={shown.exclusions}
+          {...(editable ? { onPutBack: putBack } : {})}
+          busyFor={puttingBack}
+        />
+
+        {/* The same button again once the card has scrolled away, so somebody at
+            the end of fifty payslips does not go back up for it. */}
+        {heroGone && action && (
+          <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-3 shadow-lg sm:mr-20">
+            <p className="tabular text-body-sm font-semibold text-ink">
+              {formatKobo(shown.netKobo)}
+              <span className="ml-2 font-normal text-muted">
+                {paidPeopleLabel(shown)}
+              </span>
+            </p>
+            {action}
+            <LiftMessages />
+          </div>
+        )}
+
+        <RunMomentDialog
+          open={momentOpen}
+          moment={moment}
+          run={shown}
+          canPrepare={canPrepare}
+          onClose={() => setMomentOpen(false)}
+        />
+
+        {/* Renders only while a code is being asked for, after a refusal. */}
+        {stepUp.dialog}
+
+        <BankAccountDialog
+          open={addingBank !== null}
+          name={addingBank?.name ?? ""}
+          onClose={() => setAddingBank(null)}
+          onSave={async (input) => {
+            if (!addingBank) return;
+            /* The same write the Pay tab makes, then the run again, so the
+               blocker clears where it was raised. */
+            await employeeWrites.update(addingBank.employeeId, input);
+            setAddingBank(null);
+            await prepare();
+          }}
+        />
+        {dialog === "many-lines" && (
+          <ManyLinesDialog
+            runId={shown.id}
+            people={shown.payslips.map((slip) => ({
+              employeeId: slip.employeeId,
+              name: slip.name,
+            }))}
+            me={session.employeeId ?? null}
+            bonuses={paySettings.bonus.enabled}
+            onClose={close}
+            onSaved={(summary) => {
+              toast.push({ title: summary, tone: "success" });
+              void prepare();
+            }}
+          />
+        )}
+
+        {dialog === "missing-pay" && (
+          <MissingPayDialog
+            open
+            onClose={close}
+            runId={shown.id}
+            rows={peopleWith.noPay}
+            disabled={busy !== null}
+            onSaved={() => void prepare()}
+          />
+        )}
+        {dialog === "tax-state" && (
+          <MissingTaxStateDialog
+            open
+            onClose={close}
+            rows={peopleWith.noState}
+            disabled={busy !== null}
+            onSaved={() => void prepare()}
+          />
+        )}
+        {dialog === "details" && (
+          <DetailsDialog
+            title={`${month} payroll`}
+            confirmLabel="Save"
+            payDate={shown.payDate}
+            name={extra ?? ""}
+            onClose={close}
+            onSave={(input) => prepare(input)}
+          />
+        )}
+        {dialog === "extra" && (
+          <DetailsDialog
+            title="Pay somebody outside this payroll"
+            confirmLabel="Choose who"
+            payDate={today > shown.payDate ? today : shown.payDate}
+            name=""
+            onClose={close}
+            onSave={startExtra}
+          />
+        )}
+        {dialog === "choose-paid" && run && (run.sequence ?? 1) > 1 && (
+          <ChoosePaidDialog
+            open
+            onClose={close}
+            people={run.payslips.map((slip) => ({
+              employeeId: slip.employeeId,
+              name: slip.name,
+              employeeNo: slip.employeeNo,
+            }))}
+            leaveOff={(employeeId) => actions.exclude(run.id, { employeeId })}
+            onDone={({ leftOff, failed }) => {
+              /* Open while anybody is still to try: the dialog says who. */
+              if (failed === 0) close();
+              if (leftOff === 0) return;
+              reloadRuns();
+              detail.reload();
+            }}
+          />
+        )}
+        {excluding && (
+          <ExcludeFromPayrollDialog
+            open
+            name={excluding.name}
+            periodLabel={month}
+            onClose={() => {
+              setExcluding(null);
+              setExcludeError(null);
+            }}
+            onConfirm={(reason) => void exclude(reason)}
+            loading={excludeBusy}
+            error={excludeError}
+          />
+        )}
+        <ConfirmDialog
+          open={dialog === "approve"}
+          onClose={close}
+          onConfirm={() => void approve()}
+          tone="primary"
+          confirmLabel={`Approve ${formatKobo(shown.netKobo)}`}
+          loading={busy === "approve"}
+          confirmDisabled={refreshing}
+          title={`Approve ${month} payroll?`}
+          body={<ApproveSummary run={shown} />}
+        />
+        <ConfirmDialog
+          open={dialog === "cancel"}
+          onClose={close}
+          onConfirm={() => void cancelRun()}
+          tone="danger"
+          confirmLabel="Cancel this payroll"
+          cancelLabel="Keep it"
+          loading={busy === "cancel"}
+          title={`Cancel ${month} payroll?`}
+          body={<p>You can run this month again from scratch.</p>}
+        />
       </PageBody>
     </>
   );
 }
 
-/* -------------------------------------------------------------------------- */
+const peopleLabel = (n: number) =>
+  n === 1 ? "1 person has" : `${String(n)} people have`;
 
-/** The one true sentence for every exclusion this table can create. */
-const MISSING_PAY_EXCLUSION_REASON =
-  "No monthly pay was on file when this payroll was checked.";
-
-/**
- * Everybody `missing_pay` names, worked through as one list rather than one
- * exception at a time.
- *
- * The old shape was a red-bordered warning card per person, each with its
- * own "Set pay" button — the same figure, thirty times over, styled like
- * thirty separate problems. This is one thing: a table of the people
- * nobody has agreed a salary for yet.
- *
- * Everybody starts **included and ticked**, because the ordinary case is
- * "these are new starters, go and get their numbers" — not "most of these
- * people should not be paid". Unticking one is the other real case — pay
- * genuinely is not agreed yet, or they should not be on this period at all
- * — and it excludes them the same way `missing_bank_account`'s own button
- * does, with a reason, because "why was Grace not paid in August" must
- * always have an answer. The reason here is written once, for all of them,
- * because it is the same true sentence for every row on this exact list:
- * nobody had set their pay when this payroll was checked.
- *
- * One save for the page rather than one button per row — typing eight
- * figures and pressing eight buttons is the thing this replaces. Pay is
- * still exactly `useEmployeeMutations().update`'s ordinary write, so a
- * figure set here and one set from the record page cannot disagree.
- */
-export type MissingPayHandle = { save: () => Promise<void> };
-
-/** What the wizard's own footer button needs to stand in for this table's own. */
-export type MissingPayStatus = {
-  ready: boolean;
-  saving: boolean;
-  label: string;
-};
-
-const MissingPayTable = forwardRef<
-  MissingPayHandle,
-  {
-    runId: string;
-    rows: readonly {
-      employeeId: string;
-      name: string;
-      department: string;
-      salaryGradeId: string | null;
-    }[];
-    disabled?: boolean;
-    onSaved: () => void;
-    /**
-     * Mirrors just enough state up to the wizard's own footer to stand in
-     * for the button this card used to carry itself — see the note above
-     * the render below for why there is only one button now, not two.
-     */
-    onStatusChange: (status: MissingPayStatus) => void;
-  }
->(function MissingPayTable(
-  { runId, rows, disabled, onSaved, onStatusChange },
-  ref,
-) {
-  const employees = useEmployeeMutations();
-  const actions = usePayrollActions();
-  const grades = useGrades({ pageSize: 100 });
-  const [pay, setPay] = useState<Record<string, string>>({});
-  /* Seeded from whatever grade each person is already on — picking up pay for
-     somebody already graded during hiring should not blank that back out. */
-  const [grade, setGrade] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      rows
-        .filter((row) => row.salaryGradeId)
-        .map((row) => [row.employeeId, row.salaryGradeId as string]),
-    ),
-  );
-  /* Which rows somebody has typed a pay figure into by hand — picking a grade
-     stops touching the field the moment it holds one, so a typed number is
-     never quietly overwritten by a later grade change. */
-  const [payTouched, setPayTouched] = useState<Set<string>>(new Set());
-  const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const included = rows.filter((row) => !excluded.has(row.employeeId));
-  const allIncluded = excluded.size === 0;
-  const noneIncluded = included.length === 0;
-  const ready = included.every((row) => {
-    const amount = Number(pay[row.employeeId]);
-    return pay[row.employeeId]?.trim() && Number.isFinite(amount) && amount > 0;
-  });
-  const label = noneIncluded
-    ? `Exclude ${rows.length} ${rows.length === 1 ? "person" : "people"}`
-    : `Set pay for ${included.length}${
-        excluded.size > 0 ? `, exclude ${excluded.size}` : ""
-      }`;
-
-  function pickGrade(employeeId: string, gradeId: string) {
-    setGrade((prior) => ({ ...prior, [employeeId]: gradeId }));
-    if (payTouched.has(employeeId)) return;
-    const picked = grades.rows.find((g) => g.id === gradeId);
-    if (picked) {
-      setPay((prior) => ({
-        ...prior,
-        [employeeId]: String(naira(picked.midGrossKobo)),
-      }));
-    }
-  }
-
-  function editPay(employeeId: string, value: string) {
-    setPay((prior) => ({ ...prior, [employeeId]: value }));
-    setPayTouched((prior) =>
-      prior.has(employeeId) ? prior : new Set(prior).add(employeeId),
-    );
-  }
-
-  const save = useCallback(async () => {
-    setSaving(true);
-    setError(null);
-    const failed: string[] = [];
-    for (const row of included) {
-      try {
-        await employees.update(row.employeeId, {
-          grossMonthly: Number(pay[row.employeeId]),
-          ...(grade[row.employeeId]
-            ? { salaryGradeId: grade[row.employeeId] }
-            : {}),
-        });
-      } catch {
-        failed.push(row.name);
-      }
-    }
-    for (const row of rows.filter((r) => excluded.has(r.employeeId))) {
-      try {
-        await actions.exclude(runId, {
-          employeeId: row.employeeId,
-          reason: MISSING_PAY_EXCLUSION_REASON,
-        });
-      } catch {
-        failed.push(row.name);
-      }
-    }
-    setSaving(false);
-    if (failed.length > 0) {
-      setError(
-        `Everybody else went through. This did not: ${failed.join(", ")}. Try them again.`,
-      );
-    }
-    onSaved();
-  }, [
-    included,
-    pay,
-    grade,
-    rows,
-    excluded,
-    employees,
-    actions,
-    runId,
-    onSaved,
-  ]);
-
-  useImperativeHandle(ref, () => ({ save }), [save]);
-
-  /* Reported up rather than rendered here: the wizard's own footer button
-     stands in for this card's, so whether it reads "Continue" or "Set pay for
-     N" depends on state that lives in this component. A ref alone would not
-     do — the footer has to re-render when this changes, and a ref update
-     never triggers that on its own. */
-  useEffect(() => {
-    onStatusChange({ ready, saving, label });
-  }, [ready, saving, label, onStatusChange]);
-
+function NotStarted({ period }: { period: string | null }) {
   return (
     <Card>
-      <CardHeader
-        title={`${rows.length} ${rows.length === 1 ? "person has" : "people have"} no pay set`}
-      />
-      <TableWrap className="rounded-none border-0 border-t border-line">
-        <THead>
-          <TH className="w-56">
-            <Checkbox
-              label="Include"
-              checked={allIncluded}
-              indeterminate={!allIncluded && !noneIncluded}
-              onChange={() =>
-                setExcluded(
-                  allIncluded
-                    ? new Set(rows.map((r) => r.employeeId))
-                    : new Set(),
-                )
-              }
-            />
-          </TH>
-          <TH>Name</TH>
-          <TH>Department</TH>
-          <TH className="w-56">Salary grade</TH>
-          <TH className="w-48">Monthly gross</TH>
-        </THead>
-        <TBody>
-          {rows.map((row) => {
-            const isIncluded = !excluded.has(row.employeeId);
-            return (
-              <TR key={row.employeeId}>
-                <TD>
-                  <Checkbox
-                    label="Include them"
-                    checked={isIncluded}
-                    onChange={() =>
-                      setExcluded((prior) => {
-                        const next = new Set(prior);
-                        if (isIncluded) next.add(row.employeeId);
-                        else next.delete(row.employeeId);
-                        return next;
-                      })
-                    }
-                  />
-                </TD>
-                <TDPrimary title={row.name} />
-                <TD className="text-body">{row.department}</TD>
-                <TD>
-                  <Select
-                    aria-label={`Salary grade for ${row.name}`}
-                    value={grade[row.employeeId] ?? ""}
-                    disabled={disabled || saving || !isIncluded}
-                    onChange={(event) =>
-                      pickGrade(row.employeeId, event.target.value)
-                    }
-                  >
-                    <option value="">Not on a grade</option>
-                    {grades.rows.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.code} {g.name}
-                      </option>
-                    ))}
-                  </Select>
-                </TD>
-                <TD>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="1000"
-                    placeholder="₦ a month"
-                    aria-label={`Monthly gross for ${row.name}`}
-                    value={pay[row.employeeId] ?? ""}
-                    disabled={disabled || saving || !isIncluded}
-                    onChange={(event) =>
-                      editPay(row.employeeId, event.target.value)
-                    }
-                  />
-                </TD>
-              </TR>
-            );
-          })}
-        </TBody>
-      </TableWrap>
-      {error && (
-        <CardBody className="border-t border-line pt-4">
-          <p className="text-meta text-danger-text">{error}</p>
-        </CardBody>
-      )}
+      <CardBody>
+        <EmptyState
+          plain
+          title={
+            period
+              ? `${periodLabel(period)} payroll has not been run yet`
+              : "You cannot run payroll"
+          }
+          description="Somebody who runs payroll starts it."
+        />
+      </CardBody>
     </Card>
   );
-});
+}
 
-/**
- * Everybody with no PAYE state set, collapsed to one line rather than one
- * warning card each.
- *
- * `missing_tax_state` never blocks a payroll — the API's own message says so:
- * tax is deducted correctly either way, only the state filing is left
- * incomplete. That is exactly the case `Disclosure`'s own rule carves out for
- * closed-by-default — nothing here needs acting on *now*, unlike a missing
- * bank account — so this is the one exception in the list that goes behind a
- * reveal rather than staying open on the page.
- *
- * The fix is genuinely per person: `prepare` reads `Employee.taxState`
- * straight off the row, with no fallback to the organisation's own default, so
- * setting one in Settings does nothing for somebody already on file with
- * nothing set. A bulk editor is the only thing that actually closes this.
- */
-function MissingTaxStateSection({
-  rows,
-  disabled,
-  onSaved,
-}: {
-  rows: readonly { employeeId: string; name: string; department: string }[];
-  disabled?: boolean;
-  onSaved: () => void;
-}) {
-  const employees = useEmployeeMutations();
-  const [state, setState] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const filled = rows.filter((row) => state[row.employeeId]);
-
-  async function save() {
-    setSaving(true);
-    setError(null);
-    const failed: string[] = [];
-    for (const row of filled) {
-      try {
-        await employees.update(row.employeeId, {
-          taxState: state[row.employeeId],
-        });
-      } catch {
-        failed.push(row.name);
-      }
-    }
-    setSaving(false);
-    if (failed.length > 0) {
-      setError(
-        `Everybody else went through. This did not: ${failed.join(", ")}. Try them again.`,
-      );
-    } else {
-      setState({});
-    }
-    onSaved();
-  }
-
-  return (
-    <Disclosure
-      title={`${rows.length} ${rows.length === 1 ? "person has" : "people have"} no PAYE state set`}
-      hint="Tax is deducted correctly either way: this is only the state filing."
-      level={4}
-      region={false}
-    >
-      <div className="flex flex-col gap-4">
-        <TableWrap className="rounded-none border-0">
-          <THead>
-            <TH>Name</TH>
-            <TH>Department</TH>
-            <TH className="w-56">PAYE state</TH>
-          </THead>
-          <TBody>
-            {rows.map((row) => (
-              <TR key={row.employeeId}>
-                <TDPrimary title={row.name} />
-                <TD className="text-body">{row.department}</TD>
-                <TD>
-                  <Select
-                    aria-label={`PAYE state for ${row.name}`}
-                    placeholder="Not set"
-                    value={state[row.employeeId] ?? ""}
-                    disabled={disabled || saving}
-                    onChange={(event) =>
-                      setState((prior) => ({
-                        ...prior,
-                        [row.employeeId]: event.target.value,
-                      }))
-                    }
-                  >
-                    {NIGERIAN_STATES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </Select>
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </TableWrap>
-        <div className="flex flex-col gap-2">
-          {error && <p className="text-meta text-danger-text">{error}</p>}
-          <div>
-            <Button
-              variant="secondary"
-              disabled={disabled || saving || filled.length === 0}
-              loading={saving}
-              onClick={() => void save()}
-            >
-              Save {filled.length > 0 ? filled.length : ""}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </Disclosure>
-  );
+/** Whether an element has scrolled off the screen. */
+function useOutOfView(
+  ref: React.RefObject<HTMLElement | null>,
+  ready: boolean,
+): boolean {
+  const [out, setOut] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!ready || !node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setOut(entry ? !entry.isIntersecting : false),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ref, ready]);
+  return out;
 }

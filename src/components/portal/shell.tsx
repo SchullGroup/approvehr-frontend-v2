@@ -46,6 +46,7 @@ import {
   useIsManager,
   usePermissions,
 } from "@/lib/permissions";
+import { useEntersOvertime } from "@/lib/store/overtime";
 import { useFeatures } from "@/lib/store/features";
 import { useAssistantAvailable } from "@/lib/store/ai";
 import { useUnreadCount } from "@/lib/store/notifications";
@@ -233,6 +234,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const programsNav = useProgramsNav(features.projects === true);
   const navHint = useNavHint();
 
+  /* Overtime: showing to whoever sees pay, and to a head of department where the
+     head enters it. Only somebody who leads people is asked about. */
+  const seesOvertime = hasPermission(permissions, "VIEW_SALARIES");
+  const entersOvertime = useEntersOvertime(
+    !seesOvertime &&
+      (isManager || hasPermission(permissions, "APPROVE_LEAVE_DEPARTMENT")),
+  );
+
   const facts: NavFacts = useMemo(
     () => ({
       assistantWired,
@@ -261,6 +270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           hasPermission(permissions, "EDIT_RECORDS") ||
           hasPermission(permissions, "START_EXIT_DEPARTMENT"),
         "my-team": isManager,
+        overtime: seesOvertime || entersOvertime,
       },
       collaborator,
     }),
@@ -271,6 +281,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       features.lending,
       features.lendingOn,
       isManager,
+      seesOvertime,
+      entersOvertime,
       inAOneOnOne,
       canSendForSignature,
       haveSignatures,

@@ -70,7 +70,9 @@ export function ChangesScreen() {
   /* So a regrade names the grade (UAT 23 Nov, L13: HR-27). The read is gated on
      the pay permissions inside the hook; without them it stays "a new grade". */
   const grades = useGrades();
-  const gradeNames = new Map(grades.rows.map((g) => [g.id, g.name]));
+  const gradeNames = grades.on
+    ? new Map(grades.rows.map((g) => [g.id, g.name]))
+    : null;
 
   /* The one loading and failure rule, as a gate over the whole screen: both
      cards below say things about what is waiting and what is agreed, and a
@@ -305,7 +307,8 @@ export function ChangesScreen() {
  */
 export function summarise(
   row: ApiEmploymentChangeRow,
-  gradeNames?: ReadonlyMap<string, string>,
+  /** Null where the company does not use salary grades. */
+  gradeNames?: ReadonlyMap<string, string> | null,
 ): string {
   const to = row.toValue;
   if (!to) return "";
@@ -317,11 +320,16 @@ export function summarise(
     parts.push(`${money(to.grossMonthlyKobo)} a month`);
   }
   if (to.departmentId !== undefined) parts.push("new department");
-  if (to.salaryGradeId !== undefined) {
+  if (to.managerId !== undefined) parts.push("new manager");
+  if (to.workLocationId !== undefined) parts.push("new office");
+  /* With grades switched off it is named only when nothing else is changing, so
+     nobody is asked to approve an empty line. */
+  if (
+    to.salaryGradeId !== undefined &&
+    (gradeNames !== null || parts.length === 0)
+  ) {
     const grade = to.salaryGradeId ? gradeNames?.get(to.salaryGradeId) : null;
     parts.push(grade ? `to ${grade}` : "new grade");
   }
-  if (to.managerId !== undefined) parts.push("new manager");
-  if (to.workLocationId !== undefined) parts.push("new office");
   return parts.join(" · ");
 }

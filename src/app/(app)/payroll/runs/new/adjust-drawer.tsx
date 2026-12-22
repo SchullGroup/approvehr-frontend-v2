@@ -96,6 +96,18 @@ function daysInLabel(label: string): number {
   return new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
 }
 
+/**
+ * Things somebody did on purpose, on this payroll. They are on record and shown on
+ * the line itself; repeating them back as notes makes a normal payroll look wrong.
+ */
+const DONE_ON_PURPOSE = new Set([
+  "overtime_entered_by_hand",
+  "days_worked_entered_by_hand",
+  "payroll_tax_overridden",
+  "deduction_set_by_hand",
+  "excluded_from_payroll",
+]);
+
 /** The − minus sign, not a hyphen: it is the one that sits at figure width. */
 const minus = (kobo: number) => `−${formatKobo(kobo)}`;
 
@@ -107,7 +119,7 @@ export function AdjustDrawer({
   readOnlyReason: whyNot,
   refreshing,
   employees,
-  warnings,
+  warnings: allWarnings,
   typedDeduction,
   scheduled,
   showOvertime,
@@ -144,6 +156,9 @@ export function AdjustDrawer({
   /** What a lines save did, for the wizard's toast. */
   onAdjusted: (summary: string) => void;
 }) {
+  const warnings = allWarnings.filter(
+    (warning) => !DONE_ON_PURPOSE.has(warning.code),
+  );
   const actions = usePayrollActions();
   const { employeeId: me } = useSession();
   const overtimePolicy = useOvertimePolicy();
@@ -700,16 +715,12 @@ export function AdjustDrawer({
           label={`PAYE for ${periodLabel}`}
           now={
             person.payeOverridden
-              ? `${formatKobo(person.payeKobo)} is entered by hand now.${
-                  person.payeOverrideReason
-                    ? ` Reason given: ${person.payeOverrideReason}`
-                    : ""
-                }`
-              : `The bands put this at ${formatKobo(person.payeKobo)}.`
+              ? null
+              : `Worked out at ${formatKobo(person.payeKobo)}`
           }
           valueKobo={person.payeKobo}
           placeholder="PAYE"
-          saveLabel="Enter it by hand"
+          saveLabel="Save"
           {...(person.payeOverridden
             ? { undoLabel: "Calculate automatically" }
             : {})}
@@ -792,21 +803,10 @@ function StatutoryForm({
   return (
     <AmountForm
       label={`${name} for ${periodLabel}`}
-      intro={
-        <>
-          This replaces the {name.toLowerCase()} worked out for {periodLabel}{" "}
-          only. PAYE and net pay move with it. Entering 0 deducts nothing from{" "}
-          {person.name} this month.
-        </>
-      }
-      now={
-        edited
-          ? `${formatKobo(kobo)} is entered by hand now.`
-          : `${formatKobo(kobo)} was worked out for them.`
-      }
+      now={edited ? null : `Worked out at ${formatKobo(kobo)}`}
       valueKobo={kobo}
-      saveLabel="Enter it by hand"
-      {...(edited ? { undoLabel: "Undo: use the worked-out figure" } : {})}
+      saveLabel="Save"
+      {...(edited ? { undoLabel: "Calculate automatically" } : {})}
       saving={busy}
       error={error}
       onBack={onBack}

@@ -327,6 +327,7 @@ function PayslipIndex() {
       {run && (
         <SendPayslips
           runId={run.id}
+          month={periodLabel(run.period)}
           approved={run.status === "APPROVED" || run.status === "PAID"}
           notSent={counts?.notSent}
           total={inRun}

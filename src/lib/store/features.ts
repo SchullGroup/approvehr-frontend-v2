@@ -381,7 +381,7 @@ export const FEATURE_COPY: Record<
   },
   grades: {
     label: "Salary grades",
-    line: "Put people on a band, then raise a whole band at once.",
+    line: "Put people on a band, then raise a whole band at once. Off, grades are not shown anywhere.",
   },
   shifts: {
     label: "Shifts and nights",

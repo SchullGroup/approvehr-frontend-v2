@@ -32,7 +32,7 @@ export function recordedPaymentCopy(recorded: RecordedPayment): {
      paid" again would read as though it had been recorded twice. */
   if (recorded.settled === 0) {
     return {
-      title: `${recorded.reference} was already recorded as paid`,
+      title: "Already marked as paid",
       /* The title already says it; a lead would only repeat it. */
       lead: "",
       details: [],
@@ -40,7 +40,7 @@ export function recordedPaymentCopy(recorded: RecordedPayment): {
   }
 
   return {
-    title: `${recorded.reference} is recorded as paid by your bank`,
+    title: "Marked as paid",
     lead: `${formatKobo(recorded.totalKobo)} to ${recorded.people}, ${
       recorded.paidOn ? `paid on ${longDate(recorded.paidOn)}` : "dated today"
     }.`,
@@ -53,17 +53,15 @@ export function recordedPaymentCopy(recorded: RecordedPayment): {
 }
 
 /**
- * The moment after "Record that your bank paid this".
+ * The moment after "Mark as paid", on a payment's own page.
  *
  * Until this existed the dialog closed on nothing and the page quietly turned
  * into a sentence, so somebody who had just told the product that a month of
  * salaries left the account had to read the page again to learn whether it
  * had taken.
  *
- * Rendered in place of whatever held the form, by the caller, because where it
- * belongs differs: on the payroll run it replaces the pay card, on a payment's
- * own page it replaces the release panel. The words do not differ, so they
- * are here.
+ * Rendered by the caller in place of the release panel. The payroll page does not
+ * use it: its own card turns to Paid, so this would say the same thing twice.
  */
 export function PaymentRecordedMoment({
   recorded,

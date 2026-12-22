@@ -218,7 +218,7 @@ export function ReleasePanel({
                     onClick={() => setRecording(true)}
                   >
                     <CheckCircle2 aria-hidden="true" className="size-4" />
-                    Record that your bank paid this
+                    Mark as paid
                   </Button>
                 </div>
               )}
@@ -315,7 +315,6 @@ export function ReleasePanel({
       <RecordPaidDialog
         open={recording}
         batchId={batch.id}
-        reference={batch.reference}
         amountKobo={batch.computedTotalKobo}
         people={headcount}
         onClose={() => setRecording(false)}

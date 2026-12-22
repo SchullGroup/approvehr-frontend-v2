@@ -5,6 +5,7 @@ import { Button, Callout, Field, Input, Modal } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { formatKobo } from "@/lib/api/payroll";
 import { usePaymentActions } from "@/lib/store/payments";
+import { useToday } from "@/lib/use-today";
 
 /**
  * What was just recorded, handed back so the screen can say so.
@@ -66,7 +67,6 @@ export type RecordedPayment = {
 export function RecordPaidDialog({
   open = true,
   batchId,
-  reference,
   amountKobo,
   people,
   onClose,
@@ -78,14 +78,16 @@ export function RecordPaidDialog({
    */
   open?: boolean;
   batchId: string;
-  reference: string;
   amountKobo: number;
   people: string;
   onClose: () => void;
   onRecorded: (recorded: RecordedPayment) => void;
 }) {
   const actions = usePaymentActions();
-  const [paidOn, setPaidOn] = useState("");
+  /* Shown, not left blank: a blank date was saved as today without saying so. */
+  const today = useToday();
+  const [typedDay, setPaidOn] = useState<string | null>(null);
+  const paidOn = typedDay ?? today;
   const [bankRef, setBankRef] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -95,7 +97,8 @@ export function RecordPaidDialog({
     setFailed(null);
     try {
       const result = await actions.markPaid(batchId, {
-        ...(paidOn ? { paidOn } : {}),
+        /* Today is the API's own default, stamped with the time as well. */
+        ...(paidOn && paidOn !== today ? { paidOn } : {}),
         ...(bankRef.trim() ? { reference: bankRef.trim() } : {}),
       });
       onRecorded({
@@ -104,7 +107,7 @@ export function RecordPaidDialog({
         totalKobo: result.totalKobo,
         settled: result.settled,
         people,
-        paidOn: paidOn || null,
+        paidOn: paidOn && paidOn !== today ? paidOn : null,
         bankReference: bankRef.trim() || null,
       });
     } catch (error) {
@@ -121,8 +124,8 @@ export function RecordPaidDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title="Record that your bank paid this"
-      description={`${formatKobo(amountKobo)} to ${people}, on ${reference}.`}
+      title="Mark as paid"
+      description={`${formatKobo(amountKobo)} to ${people}`}
       footer={
         <div className="flex justify-end gap-2">
           <Button
@@ -135,12 +138,12 @@ export function RecordPaidDialog({
           </Button>
           <Button
             type="button"
-            variant="approve"
+            variant="accent"
             loading={saving}
             disabled={saving}
             onClick={() => void record()}
           >
-            Record it as paid
+            Mark as paid
           </Button>
         </div>
       }
@@ -152,23 +155,18 @@ export function RecordPaidDialog({
           </Callout>
         )}
 
-        <Field
-          label="When the bank paid"
-          help="The date on the bank's own record, not today."
-        >
+        <Field label="Date the bank paid">
           <Input
             type="date"
             value={paidOn}
+            max={today}
             onChange={(event) => {
               setPaidOn(event.target.value);
             }}
           />
         </Field>
 
-        <Field
-          label="The bank's reference"
-          help="Optional. It matches this line to your statement."
-        >
+        <Field label="Bank reference (optional)">
           <Input
             placeholder="e.g. NIP-99887766"
             value={bankRef}

@@ -129,7 +129,7 @@ export function OvertimePolicyForm() {
  * say something different from the one somebody last saved.
  */
 export function OvertimePolicyFields() {
-  const { policy, loading, error, saving, editable, save } =
+  const { policy, loading, error, saving, editable, save, source } =
     useOvertimePolicy();
   const { settings } = usePayrollSettings();
   const toast = useToast();
@@ -207,62 +207,75 @@ export function OvertimePolicyFields() {
       ) : (
         <>
           <Card>
-            <CardBody>
+            <CardBody className="flex flex-col gap-5">
               <Switch
                 label="Pay overtime"
-                description="Off means extra hours are not worked out from the clock and nothing reaches payroll."
+                description="Off, no overtime reaches payroll."
                 checked={value.enabled}
                 onChange={(e) => {
                   const next = e.target.checked;
                   set("enabled", next);
                 }}
               />
+              {value.enabled && source === "api" && (
+                <Switch
+                  label="Heads of department enter the hours"
+                  description="They type each person's hours for the month and send them for approval, instead of the clock working them out."
+                  checked={value.manualEntry}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    set("manualEntry", next);
+                  }}
+                />
+              )}
             </CardBody>
           </Card>
 
-          <Card>
-            <CardHeader title="What counts" />
-            <CardBody className="grid gap-5 sm:grid-cols-2">
-              <Field label="Grace" help={graceHelp(value.graceMinutes)}>
-                <Select
-                  value={String(value.graceMinutes)}
-                  onChange={(e) => {
-                    const next = Number(e.target.value);
-                    set("graceMinutes", next);
-                  }}
-                >
-                  {withCurrent(GRACE_CHOICES, value.graceMinutes).map(
-                    (minutes) => (
-                      <option key={minutes} value={minutes}>
-                        {minutes === 0 ? "None" : `${minutes} minutes`}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </Field>
+          {!value.manualEntry && (
+            <Card>
+              <CardHeader title="What counts" />
+              <CardBody className="grid gap-5 sm:grid-cols-2">
+                <Field label="Grace" help={graceHelp(value.graceMinutes)}>
+                  <Select
+                    value={String(value.graceMinutes)}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      set("graceMinutes", next);
+                    }}
+                  >
+                    {withCurrent(GRACE_CHOICES, value.graceMinutes).map(
+                      (minutes) => (
+                        <option key={minutes} value={minutes}>
+                          {minutes === 0 ? "None" : `${minutes} minutes`}
+                        </option>
+                      ),
+                    )}
+                  </Select>
+                </Field>
 
-              <Field
-                label="Most one day can pay"
-                help="However late the clock-out. Somebody who forgot to clock out is capped here instead of paid for the night."
-              >
-                <Select
-                  value={String(value.dailyCapMinutes)}
-                  onChange={(e) => {
-                    const next = Number(e.target.value);
-                    set("dailyCapMinutes", next);
-                  }}
+                <Field
+                  label="Most one day can pay"
+                  help="However late the clock-out. Somebody who forgot to clock out is capped here instead of paid for the night."
                 >
-                  {withCurrent(CAP_CHOICES, value.dailyCapMinutes).map(
-                    (minutes) => (
-                      <option key={minutes} value={minutes}>
-                        {spokenHours(minutes)}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </Field>
-            </CardBody>
-          </Card>
+                  <Select
+                    value={String(value.dailyCapMinutes)}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      set("dailyCapMinutes", next);
+                    }}
+                  >
+                    {withCurrent(CAP_CHOICES, value.dailyCapMinutes).map(
+                      (minutes) => (
+                        <option key={minutes} value={minutes}>
+                          {spokenHours(minutes)}
+                        </option>
+                      ),
+                    )}
+                  </Select>
+                </Field>
+              </CardBody>
+            </Card>
+          )}
 
           <Card>
             <CardHeader
@@ -335,19 +348,22 @@ export function OvertimePolicyFields() {
             </CardBody>
           </Card>
 
-          <Card>
-            <CardBody>
-              <Switch
-                label="A manager approves it first"
-                description="Off means overtime is approved the moment it is worked out, and the next payroll pays it with nobody looking."
-                checked={value.requiresApproval}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  set("requiresApproval", next);
-                }}
-              />
-            </CardBody>
-          </Card>
+          {/* Typed hours are always approved first. */}
+          {!value.manualEntry && (
+            <Card>
+              <CardBody>
+                <Switch
+                  label="A manager approves it first"
+                  description="Off means overtime is approved the moment it is worked out, and the next payroll pays it with nobody looking."
+                  checked={value.requiresApproval}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    set("requiresApproval", next);
+                  }}
+                />
+              </CardBody>
+            </Card>
+          )}
 
           {/* Closed by default — `PARITY.md` Rule 5. An illustration is
                 reference: it never needs action, it only needs to be findable,
@@ -527,6 +543,12 @@ function ReadOnlyPolicy({
                 value: policy.enabled ? "Paid" : "Not paid",
               },
               {
+                term: "Hours",
+                value: policy.manualEntry
+                  ? "Entered by heads of department"
+                  : "Worked out from the clock",
+              },
+              {
                 term: "Grace",
                 value:
                   policy.graceMinutes === 0
@@ -545,9 +567,10 @@ function ReadOnlyPolicy({
               },
               {
                 term: "Approval",
-                value: policy.requiresApproval
-                  ? "A manager approves it first"
-                  : "Approved as soon as it is worked out",
+                value:
+                  policy.requiresApproval || policy.manualEntry
+                    ? "A manager approves it first"
+                    : "Approved as soon as it is worked out",
               },
               {
                 term: "Hours in a normal day",

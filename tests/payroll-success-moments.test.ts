@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  approvedRunCopy,
-  settledLine,
-  stillUnpaid,
-  type ApprovedRunFacts,
-} from "@/app/(app)/payroll/runs/new/approved-moment";
+import { settledLine } from "@/app/(app)/payroll/runs/new/settled-line";
 import { recordedPaymentCopy } from "@/components/payroll/payment-recorded";
 import type { RecordedPayment } from "@/components/payroll/record-paid-dialog";
 
@@ -16,14 +11,6 @@ import type { RecordedPayment } from "@/components/payroll/record-paid-dialog";
  * been paid" said after somebody has, or a plural that does not agree is the
  * kind of defect nobody finds until it is on a customer's screen.
  */
-
-const facts: ApprovedRunFacts = {
-  runId: "run-1",
-  period: "2026-05",
-  netKobo: 1_842_000_000,
-  employeeCount: 42,
-  settled: { loans: 2, claims: 1, overtime: 0 },
-};
 
 describe("settledLine", () => {
   it("names what was settled, and only that", () => {
@@ -46,58 +33,6 @@ describe("settledLine", () => {
   });
 });
 
-describe("approvedRunCopy", () => {
-  it("carries the figure and says nobody has been paid", () => {
-    const copy = approvedRunCopy(facts, {
-      id: "b",
-      reference: "PAY-7",
-      status: "DRAFT",
-    });
-    expect(copy.title).toBe("May 2026 payroll is approved");
-    expect(copy.lead).toBe(
-      "42 payslips, ₦18,420,000.00 net. Nobody has been paid yet.",
-    );
-    expect(copy.details).toContain("Payment PAY-7 is prepared.");
-  });
-
-  it("does not claim a payment exists when none was built", () => {
-    const copy = approvedRunCopy(facts, null);
-    expect(copy.lead).toContain("Nobody has been paid yet.");
-    expect(copy.details.join(" ")).not.toContain("is prepared");
-  });
-
-  it("has no details at all when nothing was settled and no payment was built", () => {
-    const copy = approvedRunCopy(
-      { ...facts, settled: { loans: 0, claims: 0, overtime: 0 } },
-      null,
-    );
-    expect(copy.details).toEqual([]);
-  });
-
-  it("agrees with a single payslip", () => {
-    const copy = approvedRunCopy({ ...facts, employeeCount: 1 }, null);
-    expect(copy.lead.startsWith("1 payslip,")).toBe(true);
-  });
-});
-
-describe("stillUnpaid", () => {
-  it("holds until a batch is recorded, sent, failed or stopped", () => {
-    expect(stillUnpaid(null)).toBe(true);
-    for (const status of ["DRAFT", "AWAITING_APPROVAL", "APPROVED"]) {
-      expect(stillUnpaid({ id: "b", reference: "R", status })).toBe(true);
-    }
-    for (const status of [
-      "COMPLETED",
-      "SUBMITTED",
-      "PARTIALLY_SETTLED",
-      "FAILED",
-      "CANCELLED",
-    ]) {
-      expect(stillUnpaid({ id: "b", reference: "R", status })).toBe(false);
-    }
-  });
-});
-
 describe("recordedPaymentCopy", () => {
   const recorded: RecordedPayment = {
     batchId: "b",
@@ -111,7 +46,7 @@ describe("recordedPaymentCopy", () => {
 
   it("states the amount, the people and the date that was typed", () => {
     const copy = recordedPaymentCopy(recorded);
-    expect(copy.title).toBe("PAY-7 is recorded as paid by your bank");
+    expect(copy.title).toBe("Marked as paid");
     expect(copy.lead).toBe("₦18,420,000.00 to 42 people, paid on 29 May 2026.");
     /* Recording writes a ledger line and closes the run. It does not touch the
        wallet, so nothing here says the wallet moved. */
@@ -133,17 +68,14 @@ describe("recordedPaymentCopy", () => {
 
   it("does not describe a repeat press as a fresh recording", () => {
     const copy = recordedPaymentCopy({ ...recorded, settled: 0 });
-    expect(copy.title).toBe("PAY-7 was already recorded as paid");
+    expect(copy.title).toBe("Already marked as paid");
     expect(copy.details).toEqual([]);
   });
 });
 
 describe("voice", () => {
   it("has no exclamation marks, congratulation or emoji anywhere", () => {
-    const batch = { id: "b", reference: "PAY-7", status: "APPROVED" };
     const lines = [
-      ...Object.values(approvedRunCopy(facts, batch)).flat(),
-      ...Object.values(approvedRunCopy(facts, null)).flat(),
       ...Object.values(
         recordedPaymentCopy({
           batchId: "b",

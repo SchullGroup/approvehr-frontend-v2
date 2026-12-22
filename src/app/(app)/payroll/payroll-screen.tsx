@@ -1,19 +1,16 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
-import { formatMoney } from "@/components/ui/money-format";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, CalendarClock, Play, Receipt, ShieldAlert } from "lucide-react";
-import type { Point } from "@/components/ui";
+import { Ban, CalendarClock, ShieldAlert } from "lucide-react";
 import {
-  AreaChart,
+  Button,
   ButtonLink,
-  AttentionMark,
-  ConfirmDialog,
   Card,
   CardBody,
   CardHeader,
+  ColumnChart,
+  ConfirmDialog,
   EmptyState,
   Money,
   Skeleton,
@@ -27,85 +24,69 @@ import {
   TextLink,
   rowClick,
   useToast,
+  type Point,
 } from "@/components/ui";
+import { formatMoney } from "@/components/ui/money-format";
 import { LoadFailure } from "@/components/portal/load-failure";
+import { BackHome } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { RunCostRing } from "@/components/payroll/run-changes";
+import { RunHero } from "@/components/payroll/run-hero";
 import { RunStatusBadge, SourceBadge } from "@/components/payroll/run-panels";
+import { ApiError } from "@/lib/api/client";
 import {
+  extraRunLabel,
   formatKobo,
   naira,
-  extraRunLabel,
-  runHref,
   paidPeopleLabel,
   periodLabel,
+  runHref,
   type PayrollRun,
 } from "@/lib/api/payroll";
-import { ApiError } from "@/lib/api/client";
+import {
+  focusOf,
+  isOpenRun,
+  nextPeriod,
+  runStage,
+} from "@/lib/payroll/run-stage";
+import { STAGE_TONE, trackFor, trackNotStarted } from "@/lib/payroll/run-track";
 import { useCan } from "@/lib/permissions";
-import { OverflowMenu } from "./runs/new/overflow-menu";
-import { usePayrollSettings } from "@/lib/payroll/use-settings";
-import { usePayrollActions, usePayrollRuns } from "@/lib/store/payroll";
-import { useOrgTimezone } from "@/lib/store/session";
-import { TODAY } from "@/lib/today";
-import { formatDay, todayIn } from "@/lib/time";
+import {
+  countBySeverity,
+  usePayrollActions,
+  usePayrollRun,
+  usePayrollRuns,
+} from "@/lib/store/payroll";
+import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { formatDay, formatMonth } from "@/lib/time";
+import { workingToday } from "@/lib/today";
+import { OverflowMenu, type OverflowItem } from "./runs/new/overflow-menu";
+import { defaultPayDate } from "./runs/new/pay-date";
+import { useStartPayroll } from "./runs/new/use-start-payroll";
 
 /**
- * The payroll home.
+ * The payroll home: the one payroll that needs somebody, and the ones before.
  *
- * ## Why there is no chart here
+ * `focusOf` picks it, and the card at the top says how much, whose turn it is
+ * and what to press, with the same words and the same rule as the page it opens
+ * (`runStage`).
  *
- * There was a donut of "where August goes", captioned `₦93.0m`. Every figure on
- * this page is one somebody reconciles against a bank statement, and an
- * abbreviated total cannot be reconciled against anything — so the split is
- * itemised in full instead. A chart whose legend has to be truncated to fit is
- * worse than no chart.
- *
- * ## Why the newest run is fetched twice over
- *
- * The list gives totals; only the detail carries the exceptions. Blockers are
- * the single most useful thing this page can tell somebody — a run they think is
- * ready and is not — so it is worth the second request.
- *
- * ## Who may look
- *
- * `GET /payroll/runs` and `GET /payroll/runs/:id` both require `VIEW_SALARIES`
- * on the API — most of the company should not see what everybody else is
- * paid — so this is the same gate, moved to the front of the screen rather
- * than left for the first request to refuse. Connected, that makes it a
- * second lock on a door already locked. It earns its place in demo mode,
- * where every store answers regardless of role unless a screen asks:
- * previewing "Employee" under `/settings/roles` must not still show the
- * company's gross and net.
+ * `GET /payroll/runs` requires `VIEW_SALARIES`, so this asks for it first. The
+ * demo has no API to refuse anybody, and this is what gates it there.
  */
 export function PayrollScreen() {
   const router = useRouter();
   const canView = useCan("VIEW_SALARIES");
+  const canPrepare = useCan("RUN_PAYROLL");
   const { runs, loading, error, connected, reload } = usePayrollRuns();
-  const timeZone = useOrgTimezone();
+  const today = workingToday(connected, useOrgTimezone());
   const toast = useToast();
   const actions = usePayrollActions();
-  const mayRun = useCan("RUN_PAYROLL");
-  /* A payroll nobody has approved can be cancelled from the list. Nothing was paid or settled, so
-     nothing is undone: it is marked cancelled, and preparing the period again starts it over. */
+
+  /* A payroll nobody has approved can be cancelled from the list. Nothing was
+     paid or settled, and running the month again starts it over. */
   const [cancelling, setCancelling] = useState<PayrollRun | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
-  const cancellable = (run: PayrollRun) =>
-    mayRun && (run.status === "DRAFT" || run.status === "IN_REVIEW");
-  const rowMenu = (run: PayrollRun) =>
-    cancellable(run) ? (
-      <OverflowMenu
-        label={`More actions for ${periodLabel(run.period)}`}
-        items={[
-          {
-            key: "cancel",
-            label: "Cancel this payroll",
-            icon: <Ban />,
-            tone: "danger",
-            onSelect: () => setCancelling(run),
-          },
-        ]}
-      />
-    ) : null;
   async function cancelRun() {
     if (!cancelling) return;
     setCancelBusy(true);
@@ -115,12 +96,10 @@ export function PayrollScreen() {
         title: `${periodLabel(cancelling.period)} cancelled`,
         tone: "info",
       });
-      setCancelling(null);
       reload();
     } catch (caught) {
-      setCancelling(null);
       toast.push({
-        title: "Could not cancel this run",
+        title: "Could not cancel this payroll",
         tone: "danger",
         detail:
           caught instanceof ApiError
@@ -128,82 +107,24 @@ export function PayrollScreen() {
             : "Something went wrong. Try again.",
       });
     } finally {
+      setCancelling(null);
       setCancelBusy(false);
     }
   }
 
-  /**
-   * Net pay per calendar month, with a hole where nothing was run.
-   *
-   * Built over a **continuous run of months** rather than over `runs`, which is
-   * the whole point. `runs` holds only the periods somebody actually prepared,
-   * so plotting it directly would put February next to April and draw a
-   * straight line across March — a month that never happened, rendered as a
-   * gentle trend. Walking the calendar from the earliest completed run to the
-   * latest and looking each month up is what makes a missing month visible as a
-   * missing month.
-   *
-   * Only APPROVED and PAID count. CANCELLED runs moved no money, and a DRAFT's
-   * figures can still change while a trend line is read as history — either one
-   * on this chart would be a number nobody could reconcile against the table
-   * below it.
-   */
-  const { netByMonth, skippedMonths } = useMemo(() => {
-    const done = new Map<string, number>();
-    for (const run of runs) {
-      if (run.status !== "APPROVED" && run.status !== "PAID") continue;
-      /* Last one wins on a duplicated period — `runs` is newest-first, so the
-         earlier assignment is the more recent run. */
-      if (!done.has(run.period)) done.set(run.period, naira(run.netKobo));
-    }
-    if (done.size === 0) return { netByMonth: [], skippedMonths: 0 };
-
-    const months = [...done.keys()].sort();
-    const first = months[0] ?? "";
-    const last = months[months.length - 1] ?? "";
-    const step = (key: string): string => {
-      const [y, m] = key.split("-").map(Number);
-      const year = y ?? 0;
-      const month = m ?? 1;
-      return month === 12
-        ? `${String(year + 1)}-01`
-        : `${String(year)}-${String(month + 1).padStart(2, "0")}`;
-    };
-
-    const points: Point[] = [];
-    let skipped = 0;
-    /* Bounded by the span itself, and by a sanity ceiling so a malformed period
-       string cannot spin here. */
-    for (let key = first, guard = 0; guard < 120; key = step(key), guard += 1) {
-      const value = done.get(key) ?? null;
-      if (value === null) skipped += 1;
-      points.push({ label: periodLabel(key), value });
-      if (key === last) break;
-    }
-    return { netByMonth: points, skippedMonths: skipped };
-  }, [runs]);
-  const current = runs[0] ?? null;
-  /* Which way this company pays decides what "still to go out" asks of it. The
-     settings are read with the default (the wallet) until they land, so a bank
-     company's strip can change its wording once; the runs it sits under load at
-     the same moment, which keeps that to a blink at most. */
-  const { settings: paySettings, loading: paySettingsLoading } =
-    usePayrollSettings();
-  const bankFile = !paySettingsLoading && !paySettings.payout.wallet;
-  /* Every approved run, not just the newest. `runs` is newest first, and PAID is
-     only reachable through a completed payment batch, so APPROVED is exactly
-     "nothing records that this was paid". */
-  const unpaid = runs.filter((run) => run.status === "APPROVED");
-
-  /* `TODAY` is pinned to the demo dataset's day, not a question about a real
-     company's calendar — same reasoning `periodStanding` in the run wizard
-     gives for reading the company's own clock instead. Connected, the
-     company's clock decides what "no run yet" means; demo mode keeps the
-     fixture's own day so the seed stays coherent. */
-  const currentPeriod = connected
-    ? todayIn(timeZone).slice(0, 7)
-    : TODAY.slice(0, 7);
-  const hasCurrentPeriod = runs.some((run) => run.period === currentPeriod);
+  const focus = useMemo(() => focusOf(runs, today.slice(0, 7)), [runs, today]);
+  const others = runs.filter(
+    (run) =>
+      run.id !== focus.run?.id && (isOpenRun(run) || run.status === "APPROVED"),
+  );
+  const past = runs.filter(
+    (run) => run.id !== focus.run?.id && !isOpenRun(run),
+  );
+  const months = useMemo(() => netByMonth(runs), [runs]);
+  /* What the last finished payroll cost. A payroll still open can change. */
+  const latest =
+    runs.find((run) => run.status === "PAID" || run.status === "APPROVED") ??
+    null;
 
   if (!canView) {
     return (
@@ -225,260 +146,71 @@ export function PayrollScreen() {
     );
   }
 
+  const menu: OverflowItem[] = canPrepare
+    ? [
+        {
+          key: "month",
+          label: "Run another month",
+          icon: <CalendarClock />,
+          onSelect: () => router.push("/payroll/runs/new"),
+        },
+      ]
+    : [];
+
   return (
     <>
       <PageHeader
         title="Payroll"
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Another month, and the reason this is a second control rather
-                than a wider first one.
-
-                The primary action carries `?period=`, which the wizard reads as
-                "somebody came here to look at a run that already exists" and so
-                opens on the Check step — past the month picker. That is right
-                for the ordinary case and it means the picker cannot be reached
-                from this screen at all: every route out of here named this
-                month, so next month's payroll looked like something the product
-                could not do.
-
-                No `?period=`, so the wizard opens on Period with the month
-                stepper on it. */}
-            {hasCurrentPeriod && (
-              <ButtonLink
-                href="/payroll/runs/new"
-                variant="secondary"
-                size="sm"
-              >
-                <CalendarClock aria-hidden="true" className="size-3.5" />
-                Another month
-              </ButtonLink>
-            )}
-            <ButtonLink
-              href={
-                hasCurrentPeriod
-                  ? `/payroll/runs/new?period=${currentPeriod}`
-                  : "/payroll/runs/new"
-              }
-              variant="accent"
-              size="sm"
-            >
-              <Play aria-hidden="true" className="size-3.5" />
-              {hasCurrentPeriod ? "Open this month's payroll" : "Run payroll"}
-            </ButtonLink>
-          </div>
-        }
+        {...(menu.length > 0
+          ? { action: <OverflowMenu label="More for payroll" items={menu} /> }
+          : {})}
       />
 
-      <PageBody className="flex flex-col gap-6">
-        <SourceBadge connected={connected} loading={loading} error={error} />
-
+      <PageBody className="flex flex-col gap-5">
+        <SourceBadge connected={connected} loading={false} error={null} />
         {error && <LoadFailure subject="payroll" error={error} />}
 
-        {/* Shape-matched, same pattern as record-history.tsx. `SourceBadge`
-            above already says "Loading…" in words, but that is easy to miss
-            above blank space — this is what fills the gap while `current`
-            is still null. */}
-        {loading && !error && runs.length === 0 ? (
-          <Card>
-            <CardBody className="flex flex-col gap-2">
-              <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <span className="sr-only">Loading this period’s payroll</span>
-            </CardBody>
-          </Card>
-        ) : /* An error is not an empty state. "No run yet" beside "you need
-            VIEW_SALARIES" tells somebody to prepare a run they would not be
-            allowed to see, which is two wrong answers rather than one. */
-        !loading && !error && runs.length === 0 ? (
-          <EmptyState
-            icon={<CalendarClock aria-hidden="true" />}
-            title={`No payroll run for ${periodLabel(currentPeriod)} yet`}
-            action={
-              <ButtonLink href="/payroll/runs/new" variant="accent">
-                <Play aria-hidden="true" className="size-4" />
-                Prepare {periodLabel(currentPeriod)} payroll
-              </ButtonLink>
-            }
-          />
+        {loading && runs.length === 0 ? (
+          <>
+            <Skeleton className="h-52 w-full" />
+            <span className="sr-only">Loading payroll</span>
+          </>
+        ) : error && runs.length === 0 ? null : focus.run ? (
+          <FocusCard run={focus.run} />
         ) : (
-          current && (
-            <>
-              {/* The last thing anybody does, and the easiest to forget.
-                  -------------------------------------------------------
-                  Approving is a decision with a satisfying click at the end
-                  of it, and it moves no money. Somebody approves on the 25th,
-                  is pulled into something else, and nothing on the screen
-                  they open every morning says that thirty people are still
-                  waiting — because until `PayrollRunStatus.PAID` could be
-                  reached, there was no fact to render.
-
-                  Every approved run that nobody has recorded as paid, not only
-                  the newest. The strip used to read `runs[0]`, so a month
-                  prepared after an unpaid one hid it, and an unpaid run was
-                  one more thing nobody was told about.
-
-                  Withheld once a run is paid, rather than turned green: a
-                  finished thing does not need a card, and the header above
-                  already says so. */}
-              {unpaid.length > 0 && (
-                <UnpaidRuns
-                  runs={unpaid}
-                  currentId={current.id}
-                  bankFile={bankFile}
-                />
-              )}
-            </>
-          )
+          <NextMonthCard period={focus.period} canPrepare={canPrepare} />
         )}
 
-        {/* ---- What payroll has cost, month by month ---------------------
-            The table below carries up to 24 periods and answers "did this
-            month jump?" only by reading two rows and subtracting. This is the
-            same figures as a shape.
-
-            Three rules, and each one is a claim avoided:
-
-            - **A month with no run is a gap, not a zero.** A period nobody ran
-              is simply absent from `runs`; drawing it at the axis would say the
-              company paid nothing that month, and spacing by array index would
-              quietly redraw the calendar so August touched June. `Point.value`
-              is null and `AreaChart` breaks its line there.
-            - **CANCELLED runs are excluded.** They are in this list and they
-              moved no money.
-            - **DRAFT is excluded too.** Those figures can still change, and a
-              trend line is read as history. */}
-        {netByMonth.length > 1 && (
-          <Card>
-            <CardHeader
-              title="Net paid, month by month"
-              description={
-                skippedMonths > 0
-                  ? `${String(skippedMonths)} ${skippedMonths === 1 ? "month has" : "months have"} no completed run and ${skippedMonths === 1 ? "is" : "are"} left blank.`
-                  : undefined
-              }
-            />
-            <CardBody>
-              <AreaChart
-                height={160}
-                points={netByMonth}
-                format={(n) => formatMoney(n, "NGN", { decimals: true })}
-                caption="Net pay by month, over the runs that were approved or paid"
-              />
-            </CardBody>
-          </Card>
+        {others.length > 0 && (
+          <OtherRuns
+            runs={others}
+            canPrepare={canPrepare}
+            onCancel={setCancelling}
+          />
         )}
 
-        {runs.length > 0 && (
-          <Card>
-            <CardHeader title="Every run" />
-            <div className="hidden sm:block">
-              <TableWrap className="rounded-none border-0">
-                <THead>
-                  <TH>Period</TH>
-                  <TH align="right">People</TH>
-                  <TH align="right">Gross</TH>
-                  {/* The column spans runs of every status, most of which have
-                      paid nobody. */}
-                  <TH align="right">Net</TH>
-                  <TH>Status</TH>
-                  <TH>Pays</TH>
-                  <TH>
-                    <span className="sr-only">Actions</span>
-                  </TH>
-                </THead>
-                <TBody>
-                  {runs.map((run) => (
-                    <TR
-                      key={run.id}
-                      interactive
-                      onClick={rowClick(() => router.push(runHref(run)))}
-                    >
-                      <TDPrimary
-                        title={
-                          <TextLink href={runHref(run)}>
-                            {periodLabel(run.period)}
-                          </TextLink>
-                        }
-                        subtitle={extraRunLabel(run) ?? undefined}
-                      />
-                      <TD align="right" className="tabular">
-                        {/* Two lines rather than one long string: a numeric column
-                            has to stay scannable, and "9" alone beside a company
-                            of ten is the claim this whole field exists to stop. */}
-                        {run.excludedCount > 0 ? (
-                          <>
-                            {run.employeeCount} of{" "}
-                            {run.employeeCount + run.excludedCount}
-                          </>
-                        ) : (
-                          run.employeeCount
-                        )}
-                      </TD>
-                      <TD align="right">
-                        <Money amount={naira(run.grossKobo)} decimals />
-                      </TD>
-                      <TD align="right">
-                        <Money amount={naira(run.netKobo)} decimals />
-                      </TD>
-                      <TD>
-                        <RunStatusBadge status={run.status} />
-                      </TD>
-                      <TD className="tabular text-muted">
-                        {formatDay(run.payDate)}
-                      </TD>
-                      <TD align="right">{rowMenu(run)}</TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </div>
+        {(months.length > 1 || latest) && (
+          <div className="grid gap-5 lg:grid-cols-2">
+            {months.length > 1 && (
+              <Card>
+                <CardHeader title="Net pay" />
+                <CardBody>
+                  <ColumnChart
+                    height={150}
+                    points={months}
+                    shape="pill"
+                    format={(n) => formatMoney(n, "NGN", { compact: true })}
+                    caption="Net pay by month, for payrolls that were approved or paid"
+                  />
+                </CardBody>
+              </Card>
+            )}
+            {latest && <RunCostRing run={latest} />}
+          </div>
+        )}
 
-            <ul className="divide-y divide-line sm:hidden">
-              {runs.map((run) => (
-                <li
-                  key={run.id}
-                  onClick={rowClick(() => router.push(runHref(run)))}
-                  className="flex flex-col gap-2 p-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <TextLink href={runHref(run)}>
-                        {periodLabel(run.period)}
-                      </TextLink>
-                      {extraRunLabel(run) && (
-                        <p className="text-body-sm text-muted">
-                          {extraRunLabel(run)}
-                        </p>
-                      )}
-                    </div>
-                    <span className="flex items-center gap-2">
-                      <RunStatusBadge status={run.status} />
-                      {rowMenu(run)}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
-                    <span className="tabular">
-                      {run.excludedCount > 0
-                        ? `${run.employeeCount} of ${run.employeeCount + run.excludedCount} people`
-                        : `${run.employeeCount} people`}
-                    </span>
-                    <span className="tabular">{formatDay(run.payDate)}</span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
-                    <span className="tabular text-ink">
-                      Gross <Money amount={naira(run.grossKobo)} decimals />
-                    </span>
-                    <span className="tabular font-medium text-ink">
-                      Net <Money amount={naira(run.netKobo)} decimals />
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
+        {past.length > 0 && (
+          <PastRuns runs={past} onOpen={(run) => router.push(runHref(run))} />
         )}
 
         <ConfirmDialog
@@ -487,133 +219,290 @@ export function PayrollScreen() {
           onConfirm={() => void cancelRun()}
           tone="danger"
           confirmLabel="Cancel this payroll"
+          cancelLabel="Keep it"
           loading={cancelBusy}
-          title={`Cancel ${cancelling ? periodLabel(cancelling.period) : "this payroll"}?`}
-          body={<p>You can prepare this period again from scratch.</p>}
+          title={`Cancel ${cancelling ? periodLabel(cancelling.period) : "this"} payroll?`}
+          body={<p>You can run this month again from scratch.</p>}
         />
-
-        {!connected && (
-          <p className="flex items-start gap-2 text-meta leading-relaxed text-muted">
-            <Receipt aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            <span>
-              Demo figures are illustrative. A real run computes every figure
-              live.
-            </span>
-          </p>
-        )}
       </PageBody>
     </>
   );
 }
 
-/** How many older runs get a line each before the rest are only counted. */
-const OLDER_UNPAID_SHOWN = 3;
+/** How many unfinished payrolls get a row before the rest are only counted. */
+const OTHERS_SHOWN = 3;
 
-/**
- * The approved runs nobody has recorded as paid.
- *
- * The newest is the strip this page has always had: the amount, one mark for
- * the rest of the sentence, and the one button. Every older one is a compact
- * line with the same button, named by its month because nothing above it says
- * which month it is.
- *
- * ## Why only three older ones get a line
- *
- * A run reached Paid only once somebody could record it, so a company that has
- * used the product for a year can hold a dozen old Approved runs whose money
- * left long ago. Twelve lines of "still to go out" above this month's payroll
- * would be a louder claim than anything here can back up. Three are shown and
- * the rest are counted, and all of them are in "Every run" below with their
- * status.
- *
- * ## What it says for a company that pays from its own bank
- *
- * "Still to go out" is a claim about money, and for that company nothing here
- * can see the bank. What is known is that the run is approved and that nobody
- * has recorded the bank paying it, so that is what the line says, and the button
- * opens the step where the file is downloaded and the payment recorded.
- */
-function UnpaidRuns({
-  runs,
-  currentId,
-  bankFile,
+/** Everything else that still needs somebody, beside the card above. */
+function OtherRuns({
+  runs: rows,
+  canPrepare,
+  onCancel,
 }: {
-  runs: PayrollRun[];
-  currentId: string;
-  bankFile: boolean;
+  runs: readonly PayrollRun[];
+  canPrepare: boolean;
+  onCancel: (run: PayrollRun) => void;
 }) {
-  const [newest, ...older] = runs;
-  if (!newest) return null;
-  const shown = older.slice(0, OLDER_UNPAID_SHOWN);
-  const hidden = older.length - shown.length;
-
+  const shown = rows.slice(0, OTHERS_SHOWN);
+  const hidden = rows.length - shown.length;
   return (
-    <div className="flex flex-col gap-2">
-      <UnpaidLine
-        run={newest}
-        named={newest.id !== currentId}
-        bankFile={bankFile}
-        primary
-      />
-      {shown.map((run) => (
-        <UnpaidLine key={run.id} run={run} named bankFile={bankFile} />
-      ))}
+    <Card>
+      <CardHeader title="Not finished" />
+      <ul className="divide-y divide-line">
+        {shown.map((run) => {
+          const extra = extraRunLabel(run);
+          return (
+            <li
+              key={run.id}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-body-sm font-medium text-ink">
+                  {periodLabel(run.period)}
+                  {extra ? ` (${extra})` : ""}
+                </p>
+                <p className="tabular text-meta text-muted">
+                  {formatKobo(run.netKobo)}, {paidPeopleLabel(run)}
+                </p>
+              </div>
+              <RunStatusBadge status={run.status} />
+              <ButtonLink href={runHref(run)} size="sm" variant="secondary">
+                {run.status === "APPROVED" ? "Pay" : "Open"}
+              </ButtonLink>
+              {canPrepare && isOpenRun(run) && (
+                <OverflowMenu
+                  label={`More actions for ${periodLabel(run.period)}`}
+                  items={[
+                    {
+                      key: "cancel",
+                      label: "Cancel this payroll",
+                      icon: <Ban />,
+                      tone: "danger",
+                      onSelect: () => onCancel(run),
+                    },
+                  ]}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {hidden > 0 && (
-        <p className="text-body-sm text-muted">
+        <p className="border-t border-line px-5 py-3 text-meta text-muted">
           {hidden === 1
-            ? "One more approved run has no record that it was paid."
-            : `${String(hidden)} more approved runs have no record that they were paid.`}
+            ? "1 more below is not marked as paid."
+            : `${String(hidden)} more below are not marked as paid.`}
         </p>
       )}
-    </div>
+    </Card>
   );
 }
 
-function UnpaidLine({
-  run,
-  named,
-  bankFile,
-  primary = false,
-}: {
-  run: PayrollRun;
-  /** Said when the header above is about some other month. */
-  named: boolean;
-  bankFile: boolean;
-  primary?: boolean;
-}) {
+/** The payroll that needs somebody now, and the one button for this reader. */
+function FocusCard({ run }: { run: PayrollRun }) {
+  const timeZone = useOrgTimezone();
+  const canPrepare = useCan("RUN_PAYROLL");
+  const canApprove = useCan("APPROVE_PAYROLL");
+  const session = useSession();
+  /* Only the detail knows what blocks it and who can approve it. */
+  const { run: detail, loading } = usePayrollRun(run.id);
+  const blockers = detail ? countBySeverity(detail.exceptions).blockers : 0;
+  const stage = runStage({
+    run: detail ?? run,
+    blockers,
+    canPrepare,
+    canApprove,
+    me: session.employeeId ?? session.user?.id ?? null,
+  });
+  const month = periodLabel(run.period);
+  const extra = extraRunLabel(run);
+  const { start, starting } = useStartPayroll();
+  const next = nextPeriod(run.period);
+
+  const button = {
+    fix: { label: "Review", main: true },
+    send: { label: "Review", main: true },
+    waiting: { label: "Open", main: false },
+    approve: { label: "Review and approve", main: true },
+    pay: {
+      label: `Pay ${paidPeopleLabel(run)}`,
+      main: canApprove || canPrepare,
+    },
+    paid: { label: "Open", main: false },
+  }[stage];
+
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted">
-      {/* `paidPeopleLabel`, never `headcountLabel`. The latter returns
-          "9 of 10 \u2014 1 excluded", which inside a sentence reads as though the
-          money were being split with somebody who is not being paid. The
-          exclusion has its own line on the card above. */}
-      <span className="font-medium text-ink">
-        {named && (
-          <>
-            {periodLabel(run.period)}
-            {extraRunLabel(run) ? ` (${extraRunLabel(run)})` : ""}
-            {": "}
-          </>
-        )}
-        {formatKobo(run.netKobo)}{" "}
-        {bankFile ? "approved, not recorded as paid" : "still to go out"}
-      </span>
-      {primary && (
-        <AttentionMark
-          text={
-            bankFile
-              ? `Approved for ${paidPeopleLabel(run)}. Download the bank file, then record here once your bank has paid.`
-              : `Approved for ${paidPeopleLabel(run)} and not yet paid. Pay them from the wallet, or take the bank file to your bank.`
-          }
-        />
-      )}
-      <ButtonLink
-        href={runHref(run, "approve")}
-        size="sm"
-        variant={primary ? "accent" : "secondary"}
-      >
-        {bankFile ? "Open the payment" : "Pay them"}
-      </ButtonLink>
-    </div>
+    <RunHero
+      tone={STAGE_TONE[stage]}
+      title={`${month} payroll${extra ? ` (${extra})` : ""}`}
+      amountKobo={run.netKobo}
+      facts={[paidPeopleLabel(run)]}
+      payDay={stage === "paid" ? undefined : formatDay(run.payDate)}
+      track={trackFor(detail ?? run, stage, timeZone)}
+      action={
+        loading && !detail && isOpenRun(run) ? (
+          <Skeleton className="h-10 w-32" />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {/* Paid is not the end of the road: the next month is one press away. */}
+            {stage === "paid" && canPrepare && (
+              <Button
+                variant="accent"
+                loading={starting}
+                onClick={() =>
+                  void start({ period: next, payDate: defaultPayDate(next) })
+                }
+              >
+                Run {periodLabel(next)}
+              </Button>
+            )}
+            <ButtonLink
+              href={runHref(run)}
+              variant={button.main ? "accent" : "secondary"}
+            >
+              {button.label}
+            </ButtonLink>
+          </div>
+        )
+      }
+    />
   );
+}
+
+/** A month nobody has run: one press works it out and opens it. */
+function NextMonthCard({
+  period,
+  canPrepare,
+}: {
+  period: string;
+  canPrepare: boolean;
+}) {
+  const { start, starting } = useStartPayroll();
+  return (
+    <RunHero
+      title={`${periodLabel(period)} payroll`}
+      amountKobo={null}
+      facts={["Not started"]}
+      track={trackNotStarted()}
+      action={
+        canPrepare ? (
+          <Button
+            variant="accent"
+            loading={starting}
+            onClick={() =>
+              void start({ period, payDate: defaultPayDate(period) })
+            }
+          >
+            Run payroll
+          </Button>
+        ) : null
+      }
+    />
+  );
+}
+
+function PastRuns({
+  runs,
+  onOpen,
+}: {
+  runs: readonly PayrollRun[];
+  onOpen: (run: PayrollRun) => void;
+}) {
+  const people = (run: PayrollRun) =>
+    run.excludedCount > 0
+      ? `${String(run.employeeCount)} of ${String(run.employeeCount + run.excludedCount)}`
+      : String(run.employeeCount);
+  return (
+    <Card>
+      <CardHeader title="Past payrolls" />
+      <div className="hidden sm:block">
+        <TableWrap className="rounded-none border-0">
+          <THead>
+            <TH>Month</TH>
+            <TH align="right">People</TH>
+            <TH align="right">Net pay</TH>
+            <TH>Pay day</TH>
+            <TH>Status</TH>
+          </THead>
+          <TBody>
+            {runs.map((run) => (
+              <TR
+                key={run.id}
+                interactive
+                onClick={rowClick(() => onOpen(run))}
+              >
+                <TDPrimary
+                  title={
+                    <TextLink href={runHref(run)}>
+                      {periodLabel(run.period)}
+                    </TextLink>
+                  }
+                  subtitle={extraRunLabel(run) ?? undefined}
+                />
+                <TD align="right" className="tabular">
+                  {people(run)}
+                </TD>
+                <TD align="right">
+                  <Money amount={naira(run.netKobo)} decimals />
+                </TD>
+                <TD className="tabular text-muted">{formatDay(run.payDate)}</TD>
+                <TD>
+                  <RunStatusBadge status={run.status} />
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </TableWrap>
+      </div>
+      <ul className="divide-y divide-line sm:hidden">
+        {runs.map((run) => (
+          <li
+            key={run.id}
+            onClick={rowClick(() => onOpen(run))}
+            className="flex items-center justify-between gap-3 px-4 py-3.5"
+          >
+            <div className="min-w-0">
+              <TextLink href={runHref(run)}>{periodLabel(run.period)}</TextLink>
+              <p className="text-meta text-muted">
+                {extraRunLabel(run) ?? `${people(run)} people`}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <Money amount={naira(run.netKobo)} decimals />
+              <RunStatusBadge status={run.status} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/**
+ * Net pay for the last six months that could have one, with a hole where a
+ * month was never run. Only approved and paid payrolls: a draft can change, and
+ * a cancelled one moved no money.
+ */
+function netByMonth(runs: readonly PayrollRun[]): Point[] {
+  const done = new Map<string, number>();
+  for (const run of runs) {
+    if (run.status !== "APPROVED" && run.status !== "PAID") continue;
+    done.set(run.period, (done.get(run.period) ?? 0) + naira(run.netKobo));
+  }
+  const months = [...done.keys()].sort();
+  const first = months[0];
+  let at = months.at(-1);
+  if (!first || !at) return [];
+  const points: Point[] = [];
+  while (points.length < 6 && at >= first) {
+    points.unshift({
+      label: formatMonth(at).split(" ")[0] ?? at,
+      value: done.get(at) ?? null,
+    });
+    const [year = 0, month = 1]: number[] = at.split("-").map(Number);
+    at =
+      month === 1
+        ? `${String(year - 1)}-12`
+        : `${String(year)}-${String(month - 1).padStart(2, "0")}`;
+  }
+  return points;
 }

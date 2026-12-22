@@ -5,7 +5,7 @@ import { paySetupTabFrom } from "./tabs";
 export const metadata: Metadata = {
   title: "Pay setup",
   description:
-    "Allowances, deductions, payroll settings and salary grades in one place, with what each one does to tax, pension and take-home pay.",
+    "Allowances, bonuses, deductions and payroll settings in one place, with what each one does to tax, pension and take-home pay.",
 };
 
 /**
