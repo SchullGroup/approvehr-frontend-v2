@@ -172,24 +172,24 @@ const typeAmount = (value: string) =>
 const recordButton = () => screen.getByRole("button", { name: "Record it" });
 
 describe("the record-a-payment dialog", () => {
-  it("says what is owing on this instalment and that more comes off the next months", () => {
+  it("says what is owing on this instalment, and the most that can be recorded", () => {
     renderPay(fresh(), 1);
     expect(
-      screen.getByText(
-        "₦16,666.66 still owing on this one. Anything more comes off the next months.",
-      ),
+      screen.getByText("₦16,666.66 still owing on this one."),
     ).toBeVisible();
+    expect(screen.getByText(/The most you can record is/)).toBeInTheDocument();
     /* Prefilled with this instalment's balance, which needs no explaining. */
     expect(amountField()).toHaveValue("16666.66");
     expect(screen.queryByRole("status")).toBeNull();
     expect(recordButton()).toBeEnabled();
   });
 
-  it("does not promise a next month when there is none", () => {
+  it("names no maximum when there is no next month", () => {
     renderPay(fresh(), 3);
     expect(
       screen.getByText("₦16,666.68 still owing on this one."),
     ).toBeVisible();
+    expect(screen.queryByText(/The most you can record is/)).toBeNull();
   });
 
   it("says where the money goes once the amount is above this instalment", () => {

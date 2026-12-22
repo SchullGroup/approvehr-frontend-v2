@@ -152,19 +152,9 @@ export function RecordPaidDialog({
           </Callout>
         )}
 
-        {/* Said before the click, in the words that make it safe. This writes
-            a line in the ledger; it does not move a naira, and nobody reading
-            this screen afterwards should be able to think it did. It also says
-            nothing about the wallet: it used to promise that the balance would
-            "catch up", and recording never touches the wallet. */}
-        <Callout tone="info" title="This moves no money">
-          It writes down what your bank has already done, so this payment shows
-          as paid. Nothing is sent to anybody.
-        </Callout>
-
         <Field
           label="When the bank paid"
-          help="The date on the bank's own record, not today. A ledger line has to reconcile against a statement."
+          help="The date on the bank's own record, not today."
         >
           <Input
             type="date"
@@ -177,7 +167,7 @@ export function RecordPaidDialog({
 
         <Field
           label="The bank's reference"
-          help="Optional. It is what lets this line be matched to the one on your statement."
+          help="Optional. It matches this line to your statement."
         >
           <Input
             placeholder="e.g. NIP-99887766"

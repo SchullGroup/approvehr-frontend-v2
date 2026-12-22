@@ -190,7 +190,7 @@ describe("older runs nobody has recorded as paid", () => {
     expect(screen.getAllByRole("link", { name: "Pay them" })).toHaveLength(4);
     expect(
       screen.getByText(
-        "2 more approved runs have no record that they were paid. They are listed under Every run.",
+        "2 more approved runs have no record that they were paid.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/June 2026:/)).toBeNull();

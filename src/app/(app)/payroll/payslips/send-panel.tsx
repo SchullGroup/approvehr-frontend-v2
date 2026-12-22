@@ -209,10 +209,7 @@ export function SendPayslips({
               as a PDF, including the people who already have one. Each of them
               receives a second email.
             </p>
-            <p>
-              An email cannot be taken back. Anybody with no email address on
-              their record is named afterwards, and nothing is sent to them.
-            </p>
+            <p>An email cannot be taken back.</p>
           </div>
         }
       />
@@ -252,10 +249,7 @@ export function SendPayslips({
         }
       >
         <div className="flex flex-col gap-3 text-body-sm leading-relaxed text-body">
-          <p>
-            This sends every payslip on the payroll again. To go ahead, type{" "}
-            <strong>RESEND</strong> below.
-          </p>
+          <p>This sends every payslip on the payroll again.</p>
           <Field label="Type RESEND to confirm" required>
             <Input
               autoFocus

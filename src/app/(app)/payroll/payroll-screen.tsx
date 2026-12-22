@@ -114,7 +114,6 @@ export function PayrollScreen() {
       toast.push({
         title: `${periodLabel(cancelling.period)} cancelled`,
         tone: "info",
-        detail: "Prepare it again whenever you're ready to start over.",
       });
       setCancelling(null);
       reload();
@@ -355,7 +354,7 @@ export function PayrollScreen() {
               title="Net paid, month by month"
               description={
                 skippedMonths > 0
-                  ? `${String(skippedMonths)} ${skippedMonths === 1 ? "month has" : "months have"} no completed run and ${skippedMonths === 1 ? "is" : "are"} left blank rather than drawn as nothing paid.`
+                  ? `${String(skippedMonths)} ${skippedMonths === 1 ? "month has" : "months have"} no completed run and ${skippedMonths === 1 ? "is" : "are"} left blank.`
                   : undefined
               }
             />
@@ -490,25 +489,15 @@ export function PayrollScreen() {
           confirmLabel="Cancel this payroll"
           loading={cancelBusy}
           title={`Cancel ${cancelling ? periodLabel(cancelling.period) : "this payroll"}?`}
-          body={
-            <p>
-              Nothing has been paid or approved, so there is nothing to undo: it
-              is marked cancelled. You can prepare this period again from
-              scratch whenever you&rsquo;re ready.
-            </p>
-          }
+          body={<p>You can prepare this period again from scratch.</p>}
         />
 
         {!connected && (
           <p className="flex items-start gap-2 text-meta leading-relaxed text-muted">
             <Receipt aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <span>
-              These figures are illustrative. Nothing in this browser computes
-              PAYE: they were produced by the payroll engine on the API for the
-              demo salaries and are fixed, so a demo run shows salary, statutory
-              deductions and any scheduled repayment and nothing else.
-              Allowances, loans and expense claims come from the database, and a
-              real run computes every figure live.
+              Demo figures are illustrative. A real run computes every figure
+              live.
             </span>
           </p>
         )}
@@ -572,8 +561,8 @@ function UnpaidRuns({
       {hidden > 0 && (
         <p className="text-body-sm text-muted">
           {hidden === 1
-            ? "One more approved run has no record that it was paid. It is listed under Every run."
-            : `${String(hidden)} more approved runs have no record that they were paid. They are listed under Every run.`}
+            ? "One more approved run has no record that it was paid."
+            : `${String(hidden)} more approved runs have no record that they were paid.`}
         </p>
       )}
     </div>

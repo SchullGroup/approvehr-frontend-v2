@@ -334,8 +334,8 @@ export function AdjustDrawer({
         <div className="flex flex-col gap-5">
           {refreshing && (
             <p role="status" className="text-body-sm text-muted">
-              Recalculating the payroll. The figures below are the previous ones
-              until it finishes.
+              Recalculating the payroll. The figures below are the previous
+              ones.
             </p>
           )}
 
@@ -628,7 +628,6 @@ export function AdjustDrawer({
 
       {view === "overtime" && (
         <HoursForm
-          name={person.name}
           periodLabel={periodLabel}
           hourlyKobo={hourlyFor(
             monthlyOf(person, employees),
@@ -796,8 +795,7 @@ function StatutoryForm({
       intro={
         <>
           This replaces the {name.toLowerCase()} worked out for {periodLabel}{" "}
-          only. Pension and the housing fund are taken off before tax is worked
-          out, so PAYE and net pay move with it. Entering 0 deducts nothing from{" "}
+          only. PAYE and net pay move with it. Entering 0 deducts nothing from{" "}
           {person.name} this month.
         </>
       }

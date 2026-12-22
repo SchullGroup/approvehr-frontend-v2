@@ -111,8 +111,7 @@ export function MyLoans({ className }: { className?: string }) {
                   })}
                 </strong>{" "}
                 comes out of your pay each month for {live.termMonths}{" "}
-                {live.termMonths === 1 ? "month" : "months"}. Nothing is
-                deducted until then.
+                {live.termMonths === 1 ? "month" : "months"}.
               </p>
               <div className="flex flex-wrap gap-2">
                 <ButtonLink href={`/payroll/loans/${live.id}`} size="sm">

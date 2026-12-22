@@ -149,9 +149,7 @@ function FetchedBandPosition(props: Common & { employeeId: string }) {
         {props.label && (
           <p className="text-meta font-semibold text-faint">{props.label}</p>
         )}
-        <p className="text-body-sm text-muted">
-          Not on a grade, so there is no band to compare against.
-        </p>
+        <p className="text-body-sm text-muted">Not on a grade.</p>
         {props.action}
       </div>
     );

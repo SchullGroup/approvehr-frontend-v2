@@ -328,8 +328,7 @@ export function ExpensesScreen() {
             <Badge tone="warning" size="sm">
               Demo
             </Badge>
-            Claims live in this browser only, and refuse exactly what the real
-            thing refuses, including approving your own.
+            Claims live in this browser only.
           </p>
         )}
 
@@ -408,9 +407,7 @@ export function ExpensesScreen() {
                     <p className="mt-1.5 text-body-sm text-body">
                       {`${awaiting.claimCount} ${
                         awaiting.claimCount === 1 ? "claim" : "claims"
-                      }. Not owed until ${canApprove ? "you approve" : "somebody approves"} ${
-                        awaiting.claimCount === 1 ? "it" : "them"
-                      }.`}
+                      }`}
                     </p>
                   )}
                 </div>

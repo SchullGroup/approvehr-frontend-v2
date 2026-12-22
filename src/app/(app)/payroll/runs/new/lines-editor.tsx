@@ -203,8 +203,8 @@ export function LinesEditor({
 
       <p className="mb-5 text-body-sm leading-relaxed text-body">
         {kind === "bonus"
-          ? "Taxable, and not pensionable. It shows on the payroll as one figure."
-          : "Taken off take-home pay after tax. It shows on the payroll as one figure."}
+          ? "Taxable, and not pensionable."
+          : "Taken off take-home pay after tax."}
       </p>
 
       {loading ? (
@@ -260,11 +260,7 @@ export function LinesEditor({
                 <Field
                   label="What it is for"
                   hideLabel={at !== 0}
-                  help={
-                    at === 0
-                      ? "Pick one from your list, or add a new kind. It becomes the payslip line."
-                      : undefined
-                  }
+                  help={at === 0 ? "It becomes the payslip line." : undefined}
                 >
                   {row.adding ? (
                     <div className="flex gap-2">
@@ -387,7 +383,7 @@ export function LinesEditor({
               ? "A bonus belongs to this payroll only: next month starts with none. " +
                 "Something paid every month is a pay component on their record."
               : "This is on top of pension, tax and anything the payroll works out " +
-                "itself. It comes off after tax, and it cannot take somebody below nothing."}
+                "itself. It cannot take somebody below nothing."}
           </p>
         </div>
       )}

@@ -57,10 +57,11 @@ export function BankRegisterCard({ run }: { run: PayrollRunDetail }) {
       push({
         tone: "success",
         title: "Bank payment schedule downloaded",
-        detail:
-          missing > 0
-            ? `${String(missing)} ${missing === 1 ? "person needs" : "people need"} bank details before the bank can pay them.`
-            : "One amount per person, ready to send to your bank.",
+        ...(missing > 0
+          ? {
+              detail: `${String(missing)} ${missing === 1 ? "person needs" : "people need"} bank details before the bank can pay them.`,
+            }
+          : {}),
       });
     } catch (error) {
       setRefused(

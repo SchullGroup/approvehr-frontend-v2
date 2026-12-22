@@ -31,10 +31,7 @@ import {
   RecordPaidDialog,
   type RecordedPayment,
 } from "@/components/payroll/record-paid-dialog";
-import {
-  PaymentRecordedMoment,
-  RECORDED_MOVES_NO_MONEY,
-} from "@/components/payroll/payment-recorded";
+import { PaymentRecordedMoment } from "@/components/payroll/payment-recorded";
 import { DEMO_NO_BATCH_REASON } from "@/lib/store/payroll";
 import { downloadCsv } from "@/lib/csv";
 
@@ -50,8 +47,7 @@ import { downloadCsv } from "@/lib/csv";
  */
 export const WALLET_PAYOUT_STATE =
   "Paying from the wallet needs a payment provider connected to this account. " +
-  "Until one is, the bank file is the way out: download it, upload it to your " +
-  "bank, and they move the money.";
+  "Until one is, use the bank file.";
 
 /**
  * Paying the people on a payroll that has just been approved.
@@ -183,8 +179,6 @@ export function PayPanel({
       push({
         tone: "success",
         title: `${formatKobo(run.netKobo)} sent`,
-        detail:
-          "Payment history has what each person was sent and what came back.",
       });
     } catch (error) {
       setRefused(
@@ -208,8 +202,7 @@ export function PayPanel({
       push({
         tone: "success",
         title: "Bank file downloaded",
-        detail:
-          "Upload it to your bank. Nothing has left the account until they process it.",
+        detail: "Upload it to your bank.",
       });
     } catch (error) {
       setRefused(
@@ -311,28 +304,18 @@ export function PayPanel({
       <CardBody className="flex flex-col gap-4">
         {cancelled ? (
           <Callout tone="warning" title="This payment was cancelled">
-            The payroll is still approved and its figures are unchanged. Prepare
-            a new payment if these people still need paying.
+            Prepare a new payment if these people still need paying.
           </Callout>
         ) : recorded ? (
           <p className="text-body-sm text-body">
             Recorded as paid by your bank: {formatKobo(run.netKobo)} to{" "}
             {paidPeopleLabel(run)}, against{" "}
-            <span className="font-medium text-ink">{batch.reference}</span>.{" "}
-            {/* Neither sentence says the wallet moved when this was recorded,
-                because it did not. Recording writes the payment into the
-                ledger and closes the run; the wallet came down at approval for
-                a company that pays from it, and was never touched for one that
-                pays from its own account. */}
-            {walletPayout
-              ? RECORDED_MOVES_NO_MONEY
-              : "Paid from your bank account, not the wallet."}
+            <span className="font-medium text-ink">{batch.reference}</span>.
           </p>
         ) : settled ? (
           <p className="text-body-sm text-body">
             {formatKobo(run.netKobo)} to {paidPeopleLabel(run)}, sent as{" "}
             <span className="font-medium text-ink">{batch.reference}</span>.
-            Payment history has what each person was sent and what came back.
           </p>
         ) : (
           <>
@@ -544,12 +527,10 @@ function NoPaymentYet({
         <p className="text-body-sm text-body">
           {noAccount
             ? "No bank account is set up for salaries to be paid from. Add it " +
-              "first, then prepare the payment, download the bank file and " +
-              "tell us when your bank has paid."
+              "first, then prepare the payment."
             : (problem ??
               (actions.live
-                ? "A payment is normally prepared the moment a payroll is " +
-                  "approved. This one has none, most often because no bank " +
+                ? "No payment was prepared, most often because no bank " +
                   "account was on file to pay it from at the time."
                 : DEMO_NO_BATCH_REASON))}
         </p>
@@ -725,8 +706,8 @@ export function WalletStrip({ run }: { run: PayrollRunDetail }) {
             for the first time on the far side of the one-way door. */}
         {short && (
           <p className="text-body-sm leading-relaxed text-body">
-            Approving does not need this. Approve now and fund the wallet before
-            you pay, or take the bank register to your bank instead.{" "}
+            Approve now and fund the wallet before you pay, or take the bank
+            register to your bank instead.{" "}
             <ButtonLink
               href="/payroll/payments"
               variant="ghost"

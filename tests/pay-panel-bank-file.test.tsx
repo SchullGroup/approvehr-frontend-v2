@@ -182,7 +182,7 @@ describe("a company that pays by bank file", () => {
       screen.getByRole("button", { name: "Record that your bank paid this" }),
     );
 
-    expect(await screen.findByText("This moves no money")).toBeInTheDocument();
+    expect(await screen.findByText("When the bank paid")).toBeInTheDocument();
     expect(actions.check).not.toHaveBeenCalled();
     expect(actions.approve).not.toHaveBeenCalled();
   });
@@ -197,7 +197,7 @@ describe("a company that pays by bank file", () => {
       screen.getByRole("button", { name: "Record that your bank paid this" }),
     );
 
-    expect(await screen.findByText("This moves no money")).toBeInTheDocument();
+    expect(await screen.findByText("When the bank paid")).toBeInTheDocument();
     expect(actions.check).toHaveBeenCalledWith("batch-1");
     expect(actions.approve).toHaveBeenCalledWith("batch-1");
   });
@@ -225,7 +225,7 @@ describe("a company that pays by bank file", () => {
       ).toBeInTheDocument();
     });
     expect(actions.approve).not.toHaveBeenCalled();
-    expect(screen.queryByText("This moves no money")).toBeNull();
+    expect(screen.queryByText("When the bank paid")).toBeNull();
   });
 
   it("never tells anybody the wallet moved when they recorded it", async () => {
@@ -234,17 +234,17 @@ describe("a company that pays by bank file", () => {
       screen.getByRole("button", { name: "Record that your bank paid this" }),
     );
 
-    const dialog = await screen.findByText("This moves no money");
+    const dialog = await screen.findByText("When the bank paid");
     expect(dialog).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/wallet balance/i);
     expect(document.body.textContent).not.toMatch(/wallet has come down/i);
   });
 
-  it("says a recorded run was paid from the bank, not the wallet", () => {
+  it("says a recorded run was paid by the bank, and never that the wallet moved", () => {
     renderPanel("COMPLETED");
 
     expect(
-      screen.getByText(/Paid from your bank account, not the wallet\./),
+      screen.getByText(/Recorded as paid by your bank/),
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/wallet has come down/i);
     expect(
@@ -312,13 +312,11 @@ describe("a company that pays from the wallet", () => {
     ).toBeInTheDocument();
   });
 
-  it("says recording moved no money, not that the wallet came down", () => {
+  it("says the bank paid, not that the wallet came down", () => {
     renderPanel("COMPLETED");
 
     expect(
-      screen.getByText(
-        /Nothing was sent\. This only records what your bank did\./,
-      ),
+      screen.getByText(/Recorded as paid by your bank/),
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/wallet has come down/i);
   });

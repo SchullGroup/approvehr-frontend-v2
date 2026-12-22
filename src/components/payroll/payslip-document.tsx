@@ -641,8 +641,7 @@ export function PayslipDocument({
               is what keeps its sentence out of a production bundle. */}
           {DEMO_ENABLED && ytd.projected && (
             <p className="mt-2 text-meta leading-relaxed text-muted">
-              Projected from this month, not summed from the runs: this browser
-              only has the one run.
+              Projected from this month, not summed from the runs.
             </p>
           )}
         </section>

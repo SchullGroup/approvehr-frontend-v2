@@ -101,11 +101,9 @@ export function ExpenseTypes({
             plain={loading}
             icon={<Tags aria-hidden="true" />}
             title={loading ? "Loading…" : "No expense types yet"}
-            description={
-              loading
-                ? "Reading your types."
-                : "Add the first one: transport and fuel are what most companies start with."
-            }
+            {...(loading
+              ? {}
+              : { description: "Add one, such as transport or fuel." })}
             {...(canManage && !loading
               ? {
                   action: (
@@ -478,10 +476,7 @@ function TypeDialog({
           />
         </Field>
 
-        <Field
-          label="What it covers"
-          help="Shown on the claim form, so somebody picks the right one."
-        >
+        <Field label="What it covers">
           <Input
             value={description}
             maxLength={300}
@@ -492,7 +487,7 @@ function TypeDialog({
 
         <Field
           label="Cap a claim, in naira"
-          help="Leave it empty for no cap. Anything over this is refused on the claim form, with the figure shown."
+          help="Leave it empty for no cap. Anything over this is refused on the claim form."
           {...(capBroken
             ? { error: "Enter an amount like 25000 or 25000.00." }
             : {})}
@@ -509,7 +504,7 @@ function TypeDialog({
 
         <Switch
           label="A receipt is needed"
-          description="Turn this off for things that produce no paper: a keke fare, a recharge card."
+          description="Turn this off for things with no paper, like a keke fare."
           checked={requiresReceipt}
           onChange={(e) => set("requiresReceipt", e.target.checked)}
         />

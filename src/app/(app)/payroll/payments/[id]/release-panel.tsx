@@ -144,8 +144,7 @@ export function ReleasePanel({
                 </Button>
               ) : (
                 <p className="text-body-sm text-body">
-                  Somebody who can approve payments has to sign this off. It is
-                  waiting for them.
+                  Somebody who can approve payments has to sign this off.
                 </p>
               )}
             </div>
@@ -186,8 +185,7 @@ export function ReleasePanel({
                   )}
                   {!providerConnected && (
                     <p className="max-w-md text-body-sm text-muted">
-                      Bank transfers are not connected yet. Download the payment
-                      file and upload it to your bank.
+                      Bank transfers are not connected yet.
                     </p>
                   )}
                   {providerConnected && !canApprove && (
@@ -208,26 +206,20 @@ export function ReleasePanel({
                   the same dialog, deliberately: a form that records a date a
                   ledger line is stamped with must not exist twice.
 
-                  Quieter than both controls above and under a question about
-                  the past, because the one thing it must never look like is a
-                  third way to pay. `APPROVE_PAYROLL`, matching the API —
+                  Quieter than both controls above, because the one thing it
+                  must never look like is a third way to pay. `APPROVE_PAYROLL`, matching the API —
                   saying money left the company is a finance act. */}
               {canApprove && (
-                <div className="flex flex-col gap-2 border-t border-line pt-4">
-                  <p className="text-meta text-muted">
-                    Uploaded this file to your bank and watched it go through?
-                  </p>
-                  <div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setRecording(true)}
-                    >
-                      <CheckCircle2 aria-hidden="true" className="size-4" />
-                      Record that your bank paid this
-                    </Button>
-                  </div>
+                <div className="border-t border-line pt-4">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setRecording(true)}
+                  >
+                    <CheckCircle2 aria-hidden="true" className="size-4" />
+                    Record that your bank paid this
+                  </Button>
                 </div>
               )}
             </div>
@@ -258,9 +250,6 @@ export function ReleasePanel({
                 <Ban aria-hidden="true" className="size-3.5" />
                 Stop this batch
               </Button>
-              <span className="text-body-sm text-muted">
-                Nothing goes out and the run can be paid from a new batch.
-              </span>
             </div>
           )}
         </CardBody>
@@ -283,10 +272,7 @@ export function ReleasePanel({
               {headcount} will be paid from {batch.sourceBankName}{" "}
               {batch.sourceAccountMasked}.
             </span>
-            <span>
-              Your name goes on this approval. No money moves: the payment file
-              is the next step.
-            </span>
+            <span>Your name goes on this approval.</span>
           </span>
         }
       />
@@ -374,7 +360,7 @@ function StopDialog({
       open={open}
       onClose={onClose}
       title={`Stop ${reference}?`}
-      description="Nothing goes out. Build a new batch when the records are fixed."
+      description="Build a new batch when the records are fixed."
       size="sm"
       footer={
         <div className="flex justify-end gap-2">

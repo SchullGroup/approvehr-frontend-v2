@@ -640,7 +640,7 @@ export function PayrollRunWizard() {
         tone: "success",
         detail:
           result.run.blockers > 0
-            ? `${result.run.blockers} to fix before this can be approved: whatever stopped them is still there.`
+            ? `${result.run.blockers} to fix before this can be approved.`
             : `${result.run.headcount} ${result.run.headcount === 1 ? "person" : "people"} to be paid.`,
       });
     } catch (caught) {
@@ -807,7 +807,6 @@ export function PayrollRunWizard() {
       toast.push({
         title: `${periodLabel(period)} cancelled`,
         tone: "info",
-        detail: "Prepare it again whenever you're ready to start over.",
       });
       router.push("/payroll");
     } catch (caught) {
@@ -909,22 +908,14 @@ export function PayrollRunWizard() {
                     </Button>
                   </div>
                 </Field>
-                <Field
-                  label="Payment date"
-                  required
-                  help="Most employers pay a few days before month end."
-                >
+                <Field label="Payment date" required>
                   <Input
                     type="date"
                     value={payDate}
                     onChange={(e) => patch({ payDate: e.target.value })}
                   />
                 </Field>
-                <Field
-                  optional
-                  label="Name this run"
-                  help="Useful when a month has more than one."
-                >
+                <Field optional label="Name this run">
                   <Input
                     value={label}
                     placeholder={`${periodLabel(period)} salaries`}
@@ -945,7 +936,7 @@ export function PayrollRunWizard() {
                       disabled={busy !== null}
                       title={
                         run
-                          ? "Preparing again replaces the payslips and settles nothing."
+                          ? "Preparing again replaces the payslips."
                           : undefined
                       }
                     >
@@ -965,8 +956,7 @@ export function PayrollRunWizard() {
                 {approvedAlready && offCycle && (
                   <p className="text-meta leading-relaxed text-warning-text sm:col-span-3 lg:col-span-4">
                     This will make a <strong>separate</strong> payroll for{" "}
-                    {periodLabel(period)}, beside the approved one. Nothing
-                    about the approved run changes.
+                    {periodLabel(period)}, beside the approved one.
                   </p>
                 )}
 
@@ -1002,8 +992,7 @@ export function PayrollRunWizard() {
             <div className="flex flex-col gap-5">
               {!canPrepare && (
                 <Callout tone="neutral" title="Waiting for the payroll team">
-                  Somebody who runs payroll prepares this period. You can review
-                  and approve it once they have.
+                  You can review and approve it once they have.
                 </Callout>
               )}
 
@@ -1062,7 +1051,7 @@ export function PayrollRunWizard() {
                     editable={canPrepare && !reviewSettled}
                     readOnlyReason={
                       reviewSettled
-                        ? "This payroll is approved, so its figures are frozen."
+                        ? "This payroll is approved."
                         : !canPrepare
                           ? "Adjusting a payslip needs the \u201cRun payroll\u201d permission."
                           : null
@@ -1082,7 +1071,7 @@ export function PayrollRunWizard() {
                       toast.push({
                         title: "Saved",
                         tone: "success",
-                        detail: `${summary}. The payroll has been worked out again.`,
+                        detail: `${summary}.`,
                       });
                     }}
                   />
@@ -1284,14 +1273,7 @@ export function PayrollRunWizard() {
               confirmLabel="Cancel this payroll"
               loading={busy === "cancel"}
               title={`Cancel ${periodLabel(run.period)}?`}
-              body={
-                <p>
-                  Nothing has been paid or approved for{" "}
-                  {periodLabel(run.period)}, so there is nothing to undo: this
-                  just marks it cancelled. You can prepare this period again
-                  from scratch whenever you&rsquo;re ready.
-                </p>
-              }
+              body={<p>You can prepare this period again from scratch.</p>}
             />
           )}
         </div>

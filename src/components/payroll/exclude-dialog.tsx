@@ -78,7 +78,6 @@ export function ExcludeFromPayrollDialog({
       open={open}
       onClose={close}
       title={`Leave ${name} off ${periodLabel} payroll`}
-      description="Everybody else gets paid. This person does not, and who decided goes on the record either way."
       size="md"
       footer={
         <div className="flex w-full items-center justify-end gap-2">
@@ -100,7 +99,7 @@ export function ExcludeFromPayrollDialog({
         <Field
           label="Why are they not being paid this period?"
           optional
-          help="Whoever asks this question next year reads exactly what you type here. Leave it blank and the run records that no reason was given."
+          help="Left blank, the run records that no reason was given."
           {...(error ? { error } : {})}
         >
           <Textarea
@@ -113,9 +112,9 @@ export function ExcludeFromPayrollDialog({
 
         <ul className="flex flex-col gap-1.5 rounded-md border border-line bg-canvas p-3">
           {[
-            `${name} gets no payslip on this run, not a payslip for nothing, no payslip at all.`,
+            `${name} gets no payslip on this run.`,
             "Nothing is owed to them by this run. Any loan instalment or expense claim of theirs waits for the next one.",
-            "They are back on next period's payroll automatically. Nothing has to remember to put them there.",
+            "They are back on next period's payroll automatically.",
           ].map((line) => (
             <li
               key={line}

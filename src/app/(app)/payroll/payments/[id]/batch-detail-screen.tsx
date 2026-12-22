@@ -134,7 +134,7 @@ export function BatchDetailScreen({ id }: { id: string }) {
                   ? error.message
                   : live || !DEMO_ENABLED
                     ? "It may have been cancelled, or it belongs to another company."
-                    : "Batches created in another browser are not in this one: demo data is per-browser."
+                    : "Demo data stays in the browser that made it."
               }
               action={
                 <ButtonLink href="/payroll/payments" variant="accent">
@@ -231,8 +231,7 @@ export function BatchDetailScreen({ id }: { id: string }) {
           <Callout tone="warning" title="What happened to this batch">
             <p>{batch.failureReason}</p>
             <p className="mt-2 text-meta text-muted">
-              Fix the records this names, then run the check below again before
-              releasing it.
+              Fix the records this names, then run the check again.
             </p>
           </Callout>
         )}
@@ -322,13 +321,13 @@ export function BatchDetailScreen({ id }: { id: string }) {
             onApprove={() =>
               run(() => actions.approve(batch.id), {
                 title: `${batch.reference} approved`,
-                detail: `${formatKobo(batch.computedTotalKobo)} to ${people(batch.itemCount)}. Nothing has left the account: the payment file is the next step.`,
+                detail: `${formatKobo(batch.computedTotalKobo)} to ${people(batch.itemCount)}.`,
               })
             }
             onRelease={() =>
               run(() => actions.release(batch.id), {
                 title: `${formatKobo(batch.computedTotalKobo)} released to ${people(batch.itemCount)}`,
-                detail: `${batch.reference} is with the payment provider. Payment history has what each person was sent and what came back.`,
+                detail: `${batch.reference} is with the payment provider.`,
               })
             }
             onCancel={(reason) =>
@@ -342,11 +341,7 @@ export function BatchDetailScreen({ id }: { id: string }) {
         )}
 
         <Card>
-          <CardHeader
-            level={2}
-            title="Who is being paid"
-            description="Bank details as they were when this batch was built."
-          />
+          <CardHeader level={2} title="Who is being paid" />
           <div className="hidden sm:block">
             <TableWrap
               className="rounded-none border-0"
@@ -529,12 +524,6 @@ export function BatchDetailScreen({ id }: { id: string }) {
                 <HistoryLine
                   term={batch.providerName ?? "Provider reference"}
                   value={batch.providerRef}
-                />
-              )}
-              {!batch.approvedAt && !batch.submittedAt && (
-                <HistoryLine
-                  term="Money moved"
-                  value="None. Nothing has been sent to a bank from here."
                 />
               )}
             </dl>

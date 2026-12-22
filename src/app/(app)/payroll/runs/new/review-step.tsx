@@ -338,7 +338,7 @@ export function ReviewStep({
             className="border-b border-line px-5 py-3 text-meta text-muted"
           >
             {refreshing
-              ? "Recalculating the payroll. The figures below are the previous ones until it finishes."
+              ? "Recalculating the payroll. The figures below are the previous ones."
               : narrowed
                 ? `Showing ${String(visible.length)} of ${String(payslips.length)} payslips.`
                 : null}
@@ -356,7 +356,7 @@ export function ReviewStep({
           <EmptyState
             compact
             title="No payslips on this payroll"
-            description="Everybody in the period has been left off it. Who, and why, is listed below."
+            description="Everybody in the period has been left off it."
           />
         ) : visible.length === 0 ? (
           <EmptyState
@@ -368,13 +368,12 @@ export function ReviewStep({
                   ? "Nobody has an adjustment yet"
                   : "Nobody has a warning"
             }
-            description={
-              view.query.trim()
-                ? "Try a different name or staff number, or clear the filter."
-                : view.filter === "adjusted"
-                  ? "A figure somebody typed in (overtime, a bonus, PAYE, pension or a deduction) shows here."
-                  : "Everything that needed a look is on the Check step."
-            }
+            {...(view.query.trim()
+              ? {
+                  description:
+                    "Try a different name or staff number, or clear the filter.",
+                }
+              : {})}
             action={
               <Button
                 variant="secondary"
@@ -443,7 +442,7 @@ export function ReviewStep({
                 </Button>
                 <span className="text-meta text-muted">
                   {rest} {rest === 1 ? "payslip is" : "payslips are"} not shown
-                  yet. Search to find somebody directly.
+                  yet.
                 </span>
               </div>
             )}

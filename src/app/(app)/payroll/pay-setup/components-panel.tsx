@@ -123,8 +123,6 @@ const COPY = {
     title: "Allowances",
     add: "Add an allowance",
     empty: "No allowances yet",
-    emptyHint:
-      "An allowance is anything paid on top of salary: a car allowance, a housing top-up, 13th month.",
     icon: <Coins aria-hidden="true" />,
   },
   DEDUCTION: {
@@ -134,8 +132,6 @@ const COPY = {
     title: "Deductions",
     add: "Add a deduction",
     empty: "No deductions yet",
-    emptyHint:
-      "A deduction is anything taken off pay: union dues, a cooperative contribution, a salary advance being recovered.",
     icon: <Scissors aria-hidden="true" />,
   },
 } as const;
@@ -229,9 +225,7 @@ export function ComponentsPanel({ kind }: { kind: PayComponentKind }) {
     <div className="flex flex-col gap-5">
       {DEMO_ENABLED && !components.connected && !components.loading && (
         <Callout tone="warning" title="Demo data, this browser only">
-          These are the {copy.plural} ApproveHR sets up for a new company.
-          Adding or changing one needs the API: a deduction kept in a browser
-          would never reach a payroll run.
+          Adding or changing one needs the API.
         </Callout>
       )}
 
@@ -294,7 +288,7 @@ export function ComponentsPanel({ kind }: { kind: PayComponentKind }) {
                 compact
                 icon={copy.icon}
                 title={search ? "Nothing matches that" : copy.empty}
-                description={search ? "Try a different name." : copy.emptyHint}
+                description={search ? "Try a different name." : undefined}
                 action={
                   !search && components.editable ? (
                     <Button
@@ -558,7 +552,7 @@ function ComponentRow({
                  props, and the label already carries the meaning — the tooltip
                  is the extra sentence, not the only one. The drawer says the
                  same thing in full for anybody not using a mouse. */
-              <span title="Built in. It can be turned off but not removed: payslips already point at it.">
+              <span title="Built in. It can be turned off but not removed.">
                 <Badge size="sm" tone="neutral" className="cursor-help">
                   Built in
                 </Badge>
@@ -675,7 +669,7 @@ function ComponentCard({
               {row.name}
             </span>
             {row.isSystem && (
-              <span title="Built in. It can be turned off but not removed: payslips already point at it.">
+              <span title="Built in. It can be turned off but not removed.">
                 <Badge size="sm" tone="neutral" className="cursor-help">
                   Built in
                 </Badge>
@@ -786,8 +780,6 @@ function AssigneesDrawer({
       toast.push({
         title: `${name} is off ${component?.name ?? "it"}`,
         tone: "success",
-        detail:
-          "A payroll already calculated picks this up when you run it again.",
       });
     } catch (error) {
       toast.push({
@@ -890,8 +882,7 @@ function AssigneesDrawer({
                 Built in, so it cannot be removed
               </p>
               <p className="mt-1 text-body-sm leading-relaxed text-body">
-                Payslips point at it by name. Turning it off stops the next run
-                from charging it and leaves those payslips readable.
+                Turning it off stops the next run from charging it.
               </p>
               {editable && (
                 <Button
@@ -931,7 +922,7 @@ function AssigneesDrawer({
                 {loading
                   ? "Reading the assignments…"
                   : assignMany.editable
-                    ? "Assign it to people above, or add it to somebody from their own record, on the Pay tab."
+                    ? "Assign people above, or add it from their record, on the Pay tab."
                     : "Add it to somebody from their record, on the Pay tab."}
               </p>
             ) : (
@@ -1261,9 +1252,7 @@ function ComponentDialog({
             : "Add a deduction"
       }
       description={
-        editing
-          ? "The code and the kind stay as they are: payslips already point at them."
-          : "Name it the way it should read on a payslip. We work out the code."
+        editing ? undefined : "Name it the way it should read on a payslip."
       }
       footer={
         <>
@@ -1308,11 +1297,7 @@ function ComponentDialog({
         </Field>
 
         {isHmo && (
-          <Field
-            optional
-            label="HMO provider"
-            help="Who the HMO is with. Staff see it next to their member ID."
-          >
+          <Field optional label="HMO provider">
             <Input
               value={draft.provider}
               maxLength={120}
@@ -1343,11 +1328,7 @@ function ComponentDialog({
             label={
               scheduled ? "Amount per payment (₦)" : "Amount each month (₦)"
             }
-            help={
-              scheduled
-                ? "Paid each time it falls due, not every month. Leave it blank if the figure differs by person."
-                : "Leave it blank if the figure differs by person. Most do."
-            }
+            help="Leave it blank if the figure differs by person."
             {...(amountError ? { error: amountError } : {})}
           >
             <Input
@@ -1368,8 +1349,8 @@ function ComponentDialog({
             label={`Percentage of ${basisOf(draft.basis)}`}
             help={
               draft.basis === "PERCENT_OF_GROSS"
-                ? "100 is one whole month's pay, which is what a 13th month is."
-                : "Blank if it comes from an agreement that differs by person."
+                ? "100 is one whole month's pay."
+                : "Blank if it differs by person."
             }
             {...(rateError ? { error: rateError } : {})}
           >
@@ -1507,7 +1488,6 @@ function ScheduleDialog({
       onClose={onClose}
       size="md"
       title={`Change schedule${component ? `: ${component.name}` : ""}`}
-      description="When it falls due. The amount and the tax and pension switches stay as they are."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

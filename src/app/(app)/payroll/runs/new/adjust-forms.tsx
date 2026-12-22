@@ -32,7 +32,6 @@ function ServerRefusal({ message }: { message: string | null }) {
 /* ------------------------------------------------------------------- hours */
 
 export function HoursForm({
-  name,
   periodLabel,
   hourlyKobo,
   rate,
@@ -46,7 +45,6 @@ export function HoursForm({
   onRemove,
   onBack,
 }: {
-  name: string;
   periodLabel: string;
   /** What an hour of this person's time is worth, in kobo. */
   hourlyKobo: number;
@@ -90,10 +88,9 @@ export function HoursForm({
 
       <div className="flex flex-col gap-4">
         <p className="text-body-sm leading-relaxed text-body">
-          Enter the hours {name} worked beyond their normal day. They are paid
-          at the company&rsquo;s weekday overtime rate, on top of gross. Hours
-          entered here replace any overtime already clocked for {periodLabel}:
-          the clocked records are kept, not deleted.
+          Paid at the company&rsquo;s weekday overtime rate, on top of gross.
+          Hours entered here replace any overtime already clocked for{" "}
+          {periodLabel}.
         </p>
 
         <ServerRefusal message={error} />
@@ -246,9 +243,8 @@ export function DaysForm({
       <div className="flex flex-col gap-4">
         <p className="text-body-sm leading-relaxed text-body">
           Pay {name} for the days they worked in {periodLabel} instead of the
-          whole month. Gross is their daily rate times the days, and PAYE,
-          pension and net are worked out again from that. This is for{" "}
-          {periodLabel} only; next month starts from the full month again.
+          whole month. PAYE, pension and net are worked out again from that.
+          This is for {periodLabel} only.
         </p>
 
         <ServerRefusal message={error} />
@@ -393,9 +389,8 @@ export function LoanForm({
 
       <div className="flex flex-col gap-4">
         <p className="text-body-sm leading-relaxed text-body">
-          How much of {name}&rsquo;s loan to take this month. The schedule says{" "}
-          {formatKobo(scheduledKobo)}; they owe {formatKobo(balanceBeforeKobo)}.
-          Taking more shortens the loan. Taking less leaves the rest owing. Only
+          The schedule says {formatKobo(scheduledKobo)}; {name} owes{" "}
+          {formatKobo(balanceBeforeKobo)}. Taking more shortens the loan. Only
           this month changes.
         </p>
 

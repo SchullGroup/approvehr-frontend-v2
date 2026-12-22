@@ -145,8 +145,7 @@ export function ExceptionList({
   if (exceptions.length === 0) {
     return (
       <Callout tone="success" title="Nothing to fix">
-        Every record has what payroll needs, and the figures add up. This run
-        can be approved.
+        {null}
       </Callout>
     );
   }
@@ -643,10 +642,6 @@ export function DiscrepancyPanel({
             </dl>
           </div>
         ))}
-        <p className="text-meta leading-relaxed text-body">
-          These are exact checks with no tolerance. A payment file either
-          balances or it does not.
-        </p>
       </CardBody>
     </Card>
   );
@@ -783,13 +778,13 @@ export function ApprovalConsequences({ run }: { run: PayrollRun }) {
         ...(run.excludedCount > 0
           ? [
               run.excludedCount === 1
-                ? "1 person on the payroll for this period is deliberately not on this run and is paid nothing by it. The reason is recorded against them."
-                : `${run.excludedCount} people on the payroll for this period are deliberately not on this run and are paid nothing by it. The reason is recorded against each of them.`,
+                ? "1 person on the payroll for this period is deliberately not on this run and is paid nothing by it."
+                : `${run.excludedCount} people on the payroll for this period are deliberately not on this run and are paid nothing by it.`,
             ]
           : []),
         "Any loan instalment in this run is taken and the schedule moves to the next month.",
         "Any expense claim in this run is marked paid.",
-        "The payroll settings used are frozen onto the run, so these payslips still explain themselves years from now.",
+        "The payroll settings used are frozen onto the run.",
       ].map((line) => (
         <li key={line} className="flex items-start gap-2.5">
           <span

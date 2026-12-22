@@ -88,7 +88,7 @@ describe("the account to pay into", () => {
 
   it("does not invent one offline", () => {
     render(card({ accounts: null }));
-    expect(screen.getByText(/none to read offline/)).toBeInTheDocument();
+    expect(screen.getByText(/not available offline/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copy number" })).toBeNull();
   });
 

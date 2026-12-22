@@ -63,7 +63,6 @@ export function QuoteWorkings({ slip }: { slip: ComputedPayslip }) {
       level={4}
       dense
       title="How these figures are worked out"
-      hint="The rates and the bands behind the four numbers above."
     >
       <div className="flex flex-col gap-4 text-body-sm">
         {/* --------------------------------------------------------- pension */}
