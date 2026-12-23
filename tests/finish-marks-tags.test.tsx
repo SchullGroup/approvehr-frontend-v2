@@ -175,7 +175,7 @@ describe("the tag", () => {
   });
 });
 
-describe("a card's objective and due date", () => {
+describe("a card's due date", () => {
   const base = (patch: Partial<Issue>): Issue => ({
     ...sampleData().issues.find((i) => i.key === "CHK-10")!,
     ...patch,
@@ -184,12 +184,10 @@ describe("a card's objective and due date", () => {
     render(
       <IssueCard
         issue={issue}
-        epic={null}
         people={people as never}
         statuses={[]}
         today="2026-11-12"
         done={false}
-        subtasks={null}
         dragging={false}
         canMove={false}
         onGrab={vi.fn()}
@@ -198,7 +196,7 @@ describe("a card's objective and due date", () => {
       />,
     );
 
-  it("shows the due date even when it is not late, and the objective as text", () => {
+  it("shows the due date even when it is not late, and leaves the objective to the panel", () => {
     draw(
       base({
         dueDate: "2026-12-12",
@@ -215,14 +213,13 @@ describe("a card's objective and due date", () => {
         },
       }),
     );
-    expect(screen.getByText(/^Due /)).toBeVisible();
-    expect(screen.getByText("Objective: Grow revenue")).toBeVisible();
+    expect(screen.getByText(/^Due/)).toBeVisible();
+    expect(screen.queryByText(/Grow revenue/)).toBeNull();
   });
 
-  it("draws neither for a task with no date and no objective", () => {
+  it("draws none for a task with no date", () => {
     draw(base({ dueDate: null }));
-    expect(screen.queryByText(/^Due /)).toBeNull();
-    expect(screen.queryByText(/^Objective:/)).toBeNull();
+    expect(screen.queryByText(/^Due/)).toBeNull();
   });
 });
 
@@ -235,12 +232,10 @@ describe("the board's card", () => {
     render(
       <IssueCard
         issue={issue}
-        epic={null}
         people={people as never}
         statuses={[]}
         today="2026-11-12"
         done
-        subtasks={null}
         dragging={false}
         canMove={false}
         onGrab={vi.fn()}
@@ -329,7 +324,7 @@ describe("the backlog's row", () => {
 
   it("says nothing about an objective or a date a task does not have", () => {
     backlog(issueWith({ dueDate: null }));
-    expect(screen.queryByText(/^Due /)).toBeNull();
+    expect(screen.queryByText(/^Due/)).toBeNull();
   });
 });
 
