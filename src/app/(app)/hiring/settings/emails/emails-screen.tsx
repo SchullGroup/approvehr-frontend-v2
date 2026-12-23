@@ -1,15 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, ArchiveRestore, Pencil, Plus, Star } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
+  Disclosure,
+  RowActions,
   Skeleton,
+  StatusLine,
   Switch,
   Tabs,
   TextLink,
@@ -23,6 +20,7 @@ import type {
   EmailKind,
   EmailTemplate,
 } from "@/lib/hiring/comms/model";
+import { whyNotSent } from "@/lib/hiring/comms/why-not-sent";
 import { sentenceOf } from "@/lib/hiring/pipeline/errors";
 import {
   useEmailCatalog,
@@ -40,14 +38,13 @@ import { EMAIL_TABS, type EmailTabId } from "./tabs";
  *
  * This is the wording and the settings. An email goes only when a person asks: by
  * moving somebody into a stage that has one, by ticking "send a decline email" when
- * they reject, or by choosing to invite or to tell somebody about an offer. The page
- * says so at the top, because "will this email everybody" is the first question.
+ * they reject, or by choosing to invite or to tell somebody about an offer.
  *
  * ## Whose name it is
  *
  * The sender line is shown, not edited: it is the company's registered name, and the
- * reply-to address is set with the careers page. If either is missing the page says
- * what would stop an email going out, in the API's words.
+ * reply-to address is set with the careers page. While the switch is on and email still
+ * cannot leave, one line under it says why.
  */
 
 /**
@@ -75,7 +72,7 @@ const GROUP_OF: Record<string, EmailTabId> = {
 const groupOf = (kind: string): EmailTabId => GROUP_OF[kind] ?? "candidates";
 
 const TAB_ITEMS: TabItem[] = [
-  { id: "candidates", label: "Applicants and offers" },
+  { id: "candidates", label: "Applications and offers" },
   { id: "interviews", label: "Interviews" },
   { id: "panel", label: "Interview panel" },
 ];
@@ -95,50 +92,42 @@ export function EmailsScreen({
     kind: EmailKind;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(
+    null,
+  );
 
-  async function act(
-    what: () => Promise<unknown>,
-    done: string,
-  ): Promise<boolean> {
+  /** `done` is said only where the page does not already show it. */
+  async function act(id: string, what: () => Promise<unknown>, done?: string) {
     setBusy(true);
+    setRefused(null);
     try {
       await what();
       catalog.reload();
       readiness.reload();
-      toast.push({ title: done, tone: "success" });
-      return true;
+      if (done) toast.push({ title: done, tone: "success" });
     } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail: sentenceOf(error),
-      });
-      return false;
+      setRefused({ id, text: sentenceOf(error) });
     } finally {
       setBusy(false);
     }
   }
 
+  const refusalFor = (id: string) =>
+    refused?.id === id && (
+      <p role="alert" className="mt-1 text-body-sm font-medium text-ink">
+        {refused.text}
+      </p>
+    );
+
   const state = readiness.data;
   const data = catalog.data;
+  const why =
+    state?.enabled === true
+      ? whyNotSent({ blockedBy: state.blockedBy, sender: data?.sender ?? null })
+      : null;
 
   return (
-    <HiringSettingsShell
-      active="/hiring/settings/emails"
-      title="Emails to candidates"
-      action={
-        data && (
-          <Button
-            variant="accent"
-            size="sm"
-            onClick={() => setEditing({ template: null, kind: "STAGE_UPDATE" })}
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-            New email
-          </Button>
-        )
-      }
-    >
+    <HiringSettingsShell title="Emails to candidates">
       {catalog.loading ? (
         <>
           <Skeleton className="h-40 w-full" />
@@ -153,73 +142,48 @@ export function EmailsScreen({
         />
       ) : (
         <>
-          <Card>
-            <CardBody className="flex flex-col gap-4">
-              {state ? (
-                <Switch
-                  label="Send emails to candidates"
-                  description="Your company's own switch. Off, an email somebody asks for is recorded as not sent."
-                  checked={state.enabled}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const on = event.target.checked;
-                    void act(
-                      () => gateway.emails.setEnabled(on),
-                      on
-                        ? "Emails to candidates are on"
-                        : "Emails to candidates are off",
-                    );
-                  }}
-                />
-              ) : (
-                <Skeleton className="h-10 w-full" />
-              )}
-
-              <div className="border-t border-line pt-3 text-body-sm">
-                {data.sender ? (
-                  <p className="text-body">
-                    Emails are sent as{" "}
-                    <span className="font-medium text-ink">
-                      {data.sender.name}
-                    </span>
-                    .{" "}
-                    {data.sender.replyTo
-                      ? `Replies go to ${data.sender.replyTo}.`
-                      : "There is no reply-to address yet."}{" "}
-                    <TextLink href="/hiring/postings/settings">
-                      Change the reply-to address in Careers settings
-                    </TextLink>
-                    .
-                  </p>
-                ) : (
-                  <p className="text-muted">
-                    Emails are sent in your company&apos;s registered name.
-                  </p>
+          <div className="flex flex-col gap-3 text-body-sm text-body">
+            {state ? (
+              <Switch
+                label="Send emails to candidates"
+                {...(state.enabled
+                  ? {}
+                  : {
+                      description:
+                        "An email somebody asks for is recorded as not sent.",
+                    })}
+                checked={state.enabled}
+                disabled={busy}
+                onChange={(event) => {
+                  const on = event.target.checked;
+                  void act("switch", () => gateway.emails.setEnabled(on));
+                }}
+              />
+            ) : (
+              <Skeleton className="h-10 w-full" />
+            )}
+            {refusalFor("switch")}
+            {why && (
+              <p>
+                For now nothing is emailed. {why.text}{" "}
+                {why.fix && (
+                  <>
+                    <TextLink href={why.fix.href}>{why.fix.label}</TextLink>.
+                  </>
                 )}
-                {state?.sender?.note && (
-                  <p className="mt-1 text-meta text-muted">
-                    {state.sender.note}
-                  </p>
-                )}
-              </div>
+              </p>
+            )}
+            {data.sender?.replyTo && (
+              <p>
+                Sent as {data.sender.name}. Replies go to{" "}
+                <span className="wrap-anywhere">{data.sender.replyTo}</span>.{" "}
+                <TextLink href="/hiring/postings/settings">Change</TextLink>
+              </p>
+            )}
+          </div>
 
-              {state && state.blockedBy.length > 0 && (
-                <Callout
-                  tone="warning"
-                  title="An email asked for now would not be sent"
-                >
-                  <ul className="flex list-disc flex-col gap-1 pl-5">
-                    {state.blockedBy.map((reason) => (
-                      <li key={reason}>{reason}</li>
-                    ))}
-                  </ul>
-                </Callout>
-              )}
-            </CardBody>
-          </Card>
-
-          <Tabs items={TAB_ITEMS} value={tab} onChange={changeTab}>
-            <div className="flex flex-col gap-5">
+          <Tabs items={TAB_ITEMS} value={tab} onChange={changeTab} look="plain">
+            <ul className="divide-y divide-line">
               {data.kinds
                 .filter((kind) => groupOf(kind.kind) === tab)
                 .map((kind) => {
@@ -230,76 +194,64 @@ export function EmailsScreen({
                   const archived = rows.filter((t) => t.archived);
                   const hasDefault = live.some((t) => t.isDefault);
                   return (
-                    <Card key={kind.kind}>
-                      <CardHeader
-                        title={kind.label}
-                        description={kind.when}
-                        action={
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() =>
-                              setEditing({ template: null, kind: kind.kind })
-                            }
-                          >
-                            <Plus aria-hidden="true" className="size-3.5" />
-                            New
-                          </Button>
-                        }
-                      />
-                      <CardBody>
-                        <ul className="flex flex-col gap-2">
+                    <li
+                      key={kind.kind}
+                      className="flex flex-col gap-3 py-5 text-body-sm first:pt-1"
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <h3 className="font-medium text-ink">{kind.label}</h3>
+                          <p className="mt-0.5 text-muted">{kind.when}</p>
+                          {!hasDefault && (
+                            <p className="mt-0.5 text-muted">
+                              Uses our wording.
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="shrink-0"
+                          disabled={busy}
+                          aria-label={`Write your own: ${kind.label}`}
+                          onClick={() =>
+                            setEditing({ template: null, kind: kind.kind })
+                          }
+                        >
+                          Write your own
+                        </Button>
+                      </div>
+
+                      {live.length > 0 && (
+                        <ul className="ml-4 divide-y divide-line border-t border-line">
                           {live.map((template) => (
                             <li
                               key={template.id}
-                              className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-line p-3"
+                              className="flex items-start justify-between gap-4 py-3"
                             >
                               <div className="min-w-0">
-                                <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
+                                <p className="font-medium text-ink">
                                   {template.name}
-                                  {template.isDefault && (
-                                    <Badge
-                                      tone="accent"
-                                      size="sm"
-                                      icon={<Star />}
-                                    >
-                                      Used by default
-                                    </Badge>
-                                  )}
                                 </p>
-                                <p className="mt-0.5 truncate text-meta text-muted">
-                                  {template.subject}
-                                </p>
-                                <p className="mt-0.5 text-meta text-faint">
-                                  {template.usedByStages === 0
-                                    ? "No stage sends it"
-                                    : `Sent by ${String(template.usedByStages)} ${template.usedByStages === 1 ? "stage" : "stages"}`}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {!template.isDefault && (
-                                  <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void act(
-                                        () =>
-                                          gateway.emails.update(template.id, {
-                                            isDefault: true,
-                                          }),
-                                        `${template.name} is the default for ${kind.label.toLowerCase()}`,
-                                      )
-                                    }
-                                  >
-                                    Use by default
-                                  </Button>
+                                {template.isDefault && (
+                                  <StatusLine tone="good">In use</StatusLine>
                                 )}
+                                {template.usedByStages > 0 && (
+                                  <p className="text-muted">
+                                    Sent by {template.usedByStages}{" "}
+                                    {template.usedByStages === 1
+                                      ? "stage"
+                                      : "stages"}
+                                  </p>
+                                )}
+                                {refusalFor(template.id)}
+                              </div>
+                              <span className="flex shrink-0 items-center gap-1">
                                 <Button
-                                  variant="secondary"
+                                  variant="outline"
                                   size="sm"
                                   disabled={busy}
+                                  aria-label={`Edit ${template.name}`}
                                   onClick={() =>
                                     setEditing({
                                       template,
@@ -307,88 +259,79 @@ export function EmailsScreen({
                                     })
                                   }
                                 >
-                                  <Pencil
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                  />
                                   Edit
                                 </Button>
+                                <RowActions
+                                  label={`More for ${template.name}`}
+                                  items={[
+                                    {
+                                      label: "Use this one",
+                                      available: !template.isDefault,
+                                      disabled: busy,
+                                      onSelect: () =>
+                                        void act(template.id, () =>
+                                          gateway.emails.update(template.id, {
+                                            isDefault: true,
+                                          }),
+                                        ),
+                                    },
+                                    {
+                                      label: "Archive",
+                                      disabled: busy,
+                                      onSelect: () =>
+                                        void act(
+                                          template.id,
+                                          () =>
+                                            gateway.emails.archive(template.id),
+                                          `${template.name} archived`,
+                                        ),
+                                    },
+                                  ]}
+                                />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {archived.length > 0 && (
+                        <Disclosure
+                          title={`Archived (${String(archived.length)})`}
+                          chevron="start"
+                        >
+                          <ul className="divide-y divide-line">
+                            {archived.map((template) => (
+                              <li
+                                key={template.id}
+                                className="flex items-center justify-between gap-4 py-2"
+                              >
+                                <span className="min-w-0 text-muted">
+                                  {template.name}
+                                  {refusalFor(template.id)}
+                                </span>
                                 <Button
-                                  variant="ghost"
+                                  variant="outline"
                                   size="sm"
                                   disabled={busy}
                                   onClick={() =>
                                     void act(
-                                      () => gateway.emails.archive(template.id),
-                                      `${template.name} archived`,
+                                      template.id,
+                                      () => gateway.emails.restore(template.id),
+                                      `${template.name} restored`,
                                     )
                                   }
                                 >
-                                  <Archive
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                  />
-                                  Archive
+                                  Restore
                                 </Button>
-                              </div>
-                            </li>
-                          ))}
-
-                          {!hasDefault && (
-                            <li className="rounded-md border border-dashed border-line-strong p-3">
-                              <p className="text-body-sm font-medium text-ink">
-                                Built-in wording
-                              </p>
-                              <p className="mt-0.5 text-meta text-muted">
-                                Used when no email of this kind is the default:{" "}
-                                {kind.builtIn.subject}
-                              </p>
-                            </li>
-                          )}
-                        </ul>
-
-                        {archived.length > 0 && (
-                          <details className="mt-3">
-                            <summary className="cursor-pointer text-body-sm text-muted">
-                              Archived ({archived.length})
-                            </summary>
-                            <ul className="mt-2 flex flex-col gap-2">
-                              {archived.map((template) => (
-                                <li
-                                  key={template.id}
-                                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-3"
-                                >
-                                  <span className="text-body-sm text-muted">
-                                    {template.name}
-                                  </span>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void act(
-                                        () =>
-                                          gateway.emails.restore(template.id),
-                                        `${template.name} restored`,
-                                      )
-                                    }
-                                  >
-                                    <ArchiveRestore
-                                      aria-hidden="true"
-                                      className="size-3.5"
-                                    />
-                                    Restore
-                                  </Button>
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        )}
-                      </CardBody>
-                    </Card>
+                              </li>
+                            ))}
+                          </ul>
+                        </Disclosure>
+                      )}
+                    </li>
                   );
                 })}
-            </div>
+            </ul>
           </Tabs>
 
           <EmailTemplateEditor

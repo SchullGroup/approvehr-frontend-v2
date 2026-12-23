@@ -96,20 +96,15 @@ beforeEach(() => {
   getSettings.mockResolvedValue(settings());
 });
 
-/* UAT 23 Nov, U99 / PERF-19: hiring settings were split in two, seven tabs
-   under Hiring settings and this page on its own under Job adverts. */
 describe("one hiring settings area", () => {
-  it("is a tab of Hiring settings, beside the pipeline and email tabs", async () => {
+  it("leads back to the list of settings", async () => {
     mount();
-    await screen.findByText("Not reviewed for your company");
     expect(
-      screen.getByRole("heading", { level: 1, name: "Hiring settings" }),
+      await screen.findByRole("heading", { level: 1, name: "Careers page" }),
     ).toBeInTheDocument();
-    const current = screen.getByRole("link", { name: "Careers page" });
-    expect(current).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Pipelines" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Settings/ })).toHaveAttribute(
       "href",
-      "/hiring/settings/pipelines",
+      "/hiring/settings",
     );
   });
 });
@@ -118,10 +113,7 @@ describe("reading the settings", () => {
   it("says the standard notice has not been reviewed for this company, in the API's own words", async () => {
     mount();
     expect(
-      await screen.findByText("Not reviewed for your company"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
+      await screen.findByText(
         /has not been reviewed for your company\. Have your counsel/,
       ),
     ).toBeInTheDocument();
@@ -129,33 +121,28 @@ describe("reading the settings", () => {
       "Acme Ltd will use the information",
     );
     expect(
-      screen.getByText("What applicants are shown now: the standard wording"),
+      screen.getByText("What applicants see now: our standard wording"),
     ).toBeInTheDocument();
   });
 
-  it("lists, in words, why no confirmation email would go out", async () => {
+  it("says in one line why no confirmation email would go out, and nothing when it would", async () => {
     mount();
     expect(
-      await screen.findByText("No confirmation will be sent right now"),
+      await screen.findByText(
+        "For now it is not sent. There is no address for replies yet. Applications still arrive.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Add a reply-to address/)).toBeInTheDocument();
   });
 
-  it("says a confirmation is queued when nothing blocks it", async () => {
+  it("says nothing of the sort when nothing blocks it, or when the email is switched off", async () => {
     getSettings.mockResolvedValue(
       settings({
         acknowledgement: { enabled: true, willSend: true, blockedBy: [] },
       }),
     );
     mount();
-    expect(
-      await screen.findByText(
-        /A confirmation email is queued for each new application/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("No confirmation will be sent right now"),
-    ).not.toBeInTheDocument();
+    await screen.findByRole("switch", { name: "Email them to say it arrived" });
+    expect(screen.queryByText(/For now it is not sent/)).toBeNull();
   });
 
   it("hides the not-reviewed warning once the company has its own notice", async () => {
@@ -176,11 +163,9 @@ describe("reading the settings", () => {
     );
     mount();
     await screen.findByLabelText(/Your own notice/);
+    expect(screen.queryByText(/has not been reviewed/)).toBeNull();
     expect(
-      screen.queryByText("Not reviewed for your company"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("What applicants are shown now: your notice"),
+      screen.getByText("What applicants see now: your notice"),
     ).toBeInTheDocument();
   });
 });
@@ -199,7 +184,7 @@ describe("changing them", () => {
         name: "Ask applicants to accept the notice",
       }),
     );
-    await user.click(screen.getByRole("button", { name: /Save settings/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
     expect(updateSettings.mock.calls[0]?.[0]).toEqual({
@@ -223,7 +208,7 @@ describe("changing them", () => {
     mount();
     await user.clear(await screen.findByLabelText(/About the company/));
     await user.clear(screen.getByLabelText(/^Website/));
-    await user.click(screen.getByRole("button", { name: /Save settings/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(updateSettings).toHaveBeenCalled());
     expect(updateSettings.mock.calls[0]?.[0]).toEqual({
       description: null,
@@ -234,10 +219,16 @@ describe("changing them", () => {
   it("will not save a colour that is not a colour, a short notice or a bad email, and says where", async () => {
     const user = userEvent.setup();
     mount();
-    await user.type(await screen.findByLabelText(/Accent colour/), "gold");
-    await user.type(screen.getByLabelText(/Reply-to address/), "not-an-email");
+    await user.type(await screen.findByLabelText(/^Colour/), "gold");
+    await user.type(
+      screen.getByLabelText(/Email address for replies/),
+      "not-an-email",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Write your own notice" }),
+    );
     await user.type(screen.getByLabelText(/Your own notice/), "Too short.");
-    await user.click(screen.getByRole("button", { name: /Save settings/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("Use a six-digit colour like #2b3990."),
     ).toBeInTheDocument();
@@ -262,18 +253,18 @@ describe("changing them", () => {
     );
     mount();
     await user.type(await screen.findByLabelText(/^Website/), "nonsense");
-    await user.click(screen.getByRole("button", { name: /Save settings/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("Enter a web address, like https://example.com."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/^Website/)).toHaveValue("nonsense");
-    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("Check the settings.");
   });
 
   it("says when a colour is too pale for white text and what the button will use instead", async () => {
     const user = userEvent.setup();
     mount();
-    await user.type(await screen.findByLabelText(/Accent colour/), "#ffd700");
+    await user.type(await screen.findByLabelText(/^Colour/), "#ffd700");
     expect(screen.getByTestId("accent-swatch")).toHaveStyle({
       backgroundColor: "#ffd700",
     });
@@ -285,20 +276,27 @@ describe("changing them", () => {
   it("says nothing of contrast for a colour that is fine", async () => {
     const user = userEvent.setup();
     mount();
-    await user.type(await screen.findByLabelText(/Accent colour/), "#2b3990");
+    await user.type(await screen.findByLabelText(/^Colour/), "#2b3990");
     expect(screen.queryByTestId("accent-note")).not.toBeInTheDocument();
   });
 
   it("lets the company see its own notice before it saves it", async () => {
     const user = userEvent.setup();
     mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Write your own notice" }),
+    );
     await user.type(
-      await screen.findByLabelText(/Your own notice/),
+      screen.getByLabelText(/Your own notice/),
       "We will keep your application for twelve months and then delete it.",
     );
     expect(screen.getByTestId("notice-in-use")).toHaveTextContent(
       "We will keep your application for twelve months",
     );
+    /* It is not what applicants see until it is saved, and the page says so. */
+    expect(
+      screen.getByText("What applicants will see once you save"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -307,11 +305,9 @@ describe("a demo", () => {
     connected = false;
     mount();
     expect(
-      await screen.findByText("Read-only in demo mode"),
+      await screen.findByText(/read-only in demo mode/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Save settings/ }),
-    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByLabelText(/Name on the page/)).toBeDisabled();
     expect(getSettings).not.toHaveBeenCalled();
   });

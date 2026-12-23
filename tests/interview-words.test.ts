@@ -12,7 +12,6 @@ import {
   groupNotices,
   noticeKindLabel,
   noticeLine,
-  outcomeHeadline,
   outcomeLines,
   senderLine,
 } from "@/lib/hiring/interviews/words";
@@ -146,117 +145,99 @@ describe("no copy claims a message was sent unless the API says it was", () => {
           }),
         ],
       };
-      for (const done of ["booked", "updated", "cancelled"] as const) {
-        const text = [
-          outcomeHeadline(outcome, done).text,
-          ...outcomeLines(outcome).map((line) => line.text),
-        ].join(" ");
-        if (status === "SENT") continue;
-        expect(withoutDenials(text), `${status}/${done}: ${text}`).not.toMatch(
-          /\bsent\b/i,
-        );
-      }
+      const text = outcomeLines(outcome).join(" ");
+      if (status === "SENT") continue;
+      expect(withoutDenials(text), `${status}: ${text}`).not.toMatch(
+        /\bsent\b/i,
+      );
     }
   });
 });
 
 describe("what a booking, change or cancellation says about its messages", () => {
-  it("says nothing was emailed when nothing was asked", () => {
+  it("says nothing was emailed when nothing was asked, whoever is on the list", () => {
     expect(
-      outcomeHeadline(
-        { asked: false, notices: [notice({ status: "NOT_ASKED" })] },
-        "booked",
-      ),
-    ).toEqual({
-      tone: "success",
-      text: "Interview booked. Nothing was emailed.",
-    });
+      outcomeLines({
+        asked: false,
+        notices: [notice({ status: "NOT_ASKED" })],
+      }),
+    ).toEqual(["Nothing was emailed."]);
   });
 
-  it("says queued is not sent", () => {
-    const headline = outcomeHeadline(
-      { asked: true, notices: [notice({ status: "PENDING" })] },
-      "updated",
-    );
-    expect(headline.tone).toBe("info");
-    expect(headline.text).toContain("Queued is not sent");
+  it("says queued is not sent yet", () => {
+    expect(
+      outcomeLines({ asked: true, notices: [notice({ status: "PENDING" })] }),
+    ).toEqual(["Ada Okafor: queued, not sent yet."]);
   });
 
-  it("is a warning when any message was skipped, and a failure when any failed", () => {
+  it("says sent for the person it was sent to, and not for the one beside them", () => {
     expect(
-      outcomeHeadline(
-        {
-          asked: true,
-          notices: [
-            notice({ status: "PENDING" }),
-            notice({ id: "b", status: "SKIPPED" }),
-          ],
-        },
-        "booked",
-      ).tone,
-    ).toBe("warning");
-    expect(
-      outcomeHeadline(
-        {
-          asked: true,
-          notices: [
-            notice({ status: "SKIPPED" }),
-            notice({ id: "b", status: "FAILED" }),
-          ],
-        },
-        "booked",
-      ).tone,
-    ).toBe("danger");
-  });
-
-  it("says the messages were sent only when every one is SENT", () => {
-    expect(
-      outcomeHeadline(
-        {
-          asked: true,
-          notices: [
-            notice({ status: "SENT" }),
-            notice({ id: "b", status: "SENT" }),
-          ],
-        },
-        "cancelled",
-      ).text,
-    ).toBe("Interview cancelled. The messages were sent.");
-  });
-
-  it("gives the candidate a line, then the panelists who got the same answer share one", () => {
-    const lines = outcomeLines({
-      asked: true,
-      notices: [
-        notice({ id: "p1", audience: "PANELIST", recipient: "Chidi Nwosu" }),
-        notice({
-          id: "c",
-          recipient: "Ada Okafor",
-          status: "SKIPPED",
-          note: "not sent: no reply-to address",
-        }),
-        notice({ id: "p2", audience: "PANELIST", recipient: "Emeka Anyanwu" }),
-      ],
-    });
-    expect(lines.map((l) => l.text)).toEqual([
-      "Ada Okafor: skipped. No reply-to address.",
-      "Panelists (Chidi Nwosu, Emeka Anyanwu): queued. The invitation is queued. It is not sent yet.",
+      outcomeLines({
+        asked: true,
+        notices: [
+          notice({ status: "SENT" }),
+          notice({
+            id: "b",
+            audience: "PANELIST",
+            recipient: "Chidi Nwosu",
+            status: "FAILED",
+          }),
+        ],
+      }),
+    ).toEqual([
+      "Ada Okafor: sent.",
+      "Chidi Nwosu: could not be sent. The mail provider did not take it.",
     ]);
   });
 
-  it("shortens a long list of panelists", () => {
-    const lines = outcomeLines({
-      asked: false,
+  it("gives the candidate a line, then the interviewers who got the same answer share one", () => {
+    expect(
+      outcomeLines({
+        asked: true,
+        notices: [
+          notice({ id: "p1", audience: "PANELIST", recipient: "Chidi Nwosu" }),
+          notice({
+            id: "c",
+            recipient: "Ada Okafor",
+            status: "SKIPPED",
+            note: "not sent: no reply-to address",
+          }),
+          notice({
+            id: "p2",
+            audience: "PANELIST",
+            recipient: "Emeka Anyanwu",
+          }),
+        ],
+      }),
+    ).toEqual([
+      "Ada Okafor: not sent. No reply-to address.",
+      "Chidi Nwosu, Emeka Anyanwu: queued, not sent yet.",
+    ]);
+  });
+
+  it("shortens a long list of people", () => {
+    const [line] = outcomeLines({
+      asked: true,
       notices: ["A", "B", "C", "D", "E"].map((name, i) =>
-        notice({
-          id: `p${i}`,
-          audience: "PANELIST",
-          recipient: name,
-          status: "NOT_ASKED",
-        }),
+        notice({ id: `p${i}`, audience: "PANELIST", recipient: name }),
       ),
     });
-    expect(lines[0]?.text).toContain("Panelists (A, B and 3 more): not asked.");
+    expect(line).toBe("A, B and 3 more: queued, not sent yet.");
+  });
+
+  it("never shows the server's own name for a setting", () => {
+    const [line] = outcomeLines({
+      asked: true,
+      notices: [
+        notice({
+          status: "SKIPPED",
+          note: "not sent: mail not configured (an email to a candidate needs RESEND_API_KEY, because it carries a reply-to address)",
+        }),
+      ],
+    });
+    expect(line).toBe(
+      "Ada Okafor: not sent. Email is not set up for ApproveHR yet.",
+    );
   });
 });
 

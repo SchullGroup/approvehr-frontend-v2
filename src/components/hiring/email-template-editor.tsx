@@ -32,8 +32,8 @@ import { useLoaded } from "@/lib/use-loaded";
  * ## What a person can put in it
  *
  * Words, and a handful of fields in curly braces that are filled in for each person:
- * `{candidate_first_name}`, `{job_title}` and a few more. The buttons under the text
- * insert them where the cursor is, and only the ones that exist at the moment this
+ * `{candidate_first_name}`, `{job_title}` and a few more. "Insert a detail" lists them in
+ * words and puts one where the cursor is, and only the ones that exist at the moment this
  * kind of email is sent are offered: an acknowledgement has no interview time.
  *
  * ## It is checked as it is typed, by whoever will check it when it is saved
@@ -77,7 +77,10 @@ export function EmailTemplateEditor({
   const [chosenKind, setChosenKind] = useState<EmailKind>(kind);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
-  const [isDefault, setIsDefault] = useState(false);
+  /* `null` until somebody touches the switch: a kind that has no email of the company's
+     own yet starts with this one in use, which is what writing it is for. */
+  const [defaultChoice, setDefaultChoice] = useState<boolean | null>(null);
+  const [inserting, setInserting] = useState(false);
   const [wasOpen, setWasOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -90,6 +93,14 @@ export function EmailTemplateEditor({
   const lastFocus = useRef<Target>("body");
 
   const info = catalog.kinds.find((entry) => entry.kind === chosenKind);
+  const isDefault =
+    defaultChoice ??
+    (template
+      ? template.isDefault
+      : !catalog.templates.some(
+          (entry) =>
+            entry.kind === chosenKind && entry.isDefault && !entry.archived,
+        ));
 
   /* Each time it opens it starts from the template, or from the built-in wording
      for the kind. Derived while rendering rather than in an effect, so there is no
@@ -102,7 +113,8 @@ export function EmailTemplateEditor({
       setChosenKind(template?.kind ?? kind);
       setSubject(template?.subject ?? start?.builtIn.subject ?? "");
       setBody(template?.body ?? start?.builtIn.body ?? "");
-      setIsDefault(template?.isDefault ?? false);
+      setDefaultChoice(null);
+      setInserting(false);
       setRefused(null);
       setProblems([]);
       setTouched({});
@@ -142,7 +154,7 @@ export function EmailTemplateEditor({
 
   const nameProblem =
     name.trim().length < 2
-      ? "Give the template a name."
+      ? "Give the email a name."
       : name.trim().length > 80
         ? "Keep the name to 80 characters."
         : null;
@@ -234,10 +246,9 @@ export function EmailTemplateEditor({
       onClose={onClose}
       size="xl"
       title={template ? `Edit ${template.name}` : "New email"}
-      description="The words are yours. The sender is always your company's registered name."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button variant="accent" loading={saving} onClick={() => void save()}>
@@ -250,7 +261,6 @@ export function EmailTemplateEditor({
         <div className="flex flex-col gap-4">
           <Field
             label="Name"
-            required
             help="Only your team sees this. It is how you pick the email on a stage."
             {...(nameError ? { error: nameError } : {})}
           >
@@ -265,13 +275,8 @@ export function EmailTemplateEditor({
             />
           </Field>
 
-          {template ? (
-            <p className="text-body-sm text-muted">
-              Kind: <span className="text-ink">{template.kindLabel}</span>. It
-              cannot be changed, because what it may use depends on it.
-            </p>
-          ) : (
-            <Field label="Kind of email" required>
+          {!template && (
+            <Field label="Kind of email">
               <Select
                 value={chosenKind}
                 onChange={(event) => {
@@ -296,9 +301,14 @@ export function EmailTemplateEditor({
               </Select>
             </Field>
           )}
-          {info && <p className="-mt-2 text-meta text-muted">{info.when}</p>}
+          {info && (
+            <p className="-mt-2 text-body-sm text-muted">
+              {template && `${template.kindLabel}. `}
+              {info.when}
+            </p>
+          )}
 
-          <Field label="Subject" required {...errorProp(shown("subject"))}>
+          <Field label="Subject" {...errorProp(shown("subject"))}>
             <Input
               ref={subjectRef}
               value={subject}
@@ -313,7 +323,7 @@ export function EmailTemplateEditor({
             />
           </Field>
 
-          <Field label="Message" required {...errorProp(shown("body"))}>
+          <Field label="Message" {...errorProp(shown("body"))}>
             <Textarea
               ref={bodyRef}
               rows={10}
@@ -331,74 +341,64 @@ export function EmailTemplateEditor({
 
           {info && (
             <div className="flex flex-col gap-2">
-              <p className="text-meta text-muted">
-                Insert a detail that is filled in for each person:
-              </p>
-              <ul className="flex flex-wrap gap-1.5">
-                {info.fields.map((field) => {
-                  const label =
-                    catalog.fields.find((f) => f.name === field)?.label ??
-                    field;
-                  return (
-                    <li key={field}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        title={label}
-                        aria-label={`Insert ${label}`}
-                        onClick={() => insert(field)}
-                      >
-                        {`{${field}}`}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <button
+                type="button"
+                aria-expanded={inserting}
+                className="self-start text-body-sm font-medium text-accent-text underline-offset-2 hover:underline"
+                onClick={() => setInserting((now) => !now)}
+              >
+                Insert a detail
+              </button>
+              {inserting && (
+                <ul className="flex flex-wrap gap-1.5">
+                  {info.fields.map((field) => {
+                    const label =
+                      catalog.fields.find((f) => f.name === field)?.label ??
+                      field;
+                    return (
+                      <li key={field}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          title={`{${field}}`}
+                          aria-label={`Insert ${label}`}
+                          onClick={() => insert(field)}
+                        >
+                          {label}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           )}
 
           <Switch
-            label={`Use this for ${info ? info.label.toLowerCase() : "this kind of"} emails`}
-            description="Sent whenever an email of this kind goes out and no other one is named."
+            label="Use this one"
+            description={`Sent for every "${info ? info.label : "this kind"}" email unless a stage names another.`}
             checked={isDefault}
-            onChange={(event) => setIsDefault(event.target.checked)}
+            onChange={(event) => setDefaultChoice(event.target.checked)}
           />
 
-          {refused && (
-            <Callout tone="danger" title="The server did not accept this">
-              {refused}
-            </Callout>
-          )}
+          {refused && <Callout tone="danger">{refused}</Callout>}
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className="rounded-md border border-line p-3 text-body-sm">
-            <p className="font-medium text-ink">Who it is from</p>
-            {sender ? (
+          <p className="text-body-sm text-body">
+            {sender
+              ? `Sent as ${sender.name}.`
+              : "Sent as your company's registered name."}
+            {sender?.replyTo && ` Replies go to ${sender.replyTo}.`}
+            {sender && !sender.replyTo && (
               <>
-                <p className="mt-1 text-body">
-                  Sent as <span className="text-ink">{sender.name}</span>.
-                  {sender.replyTo
-                    ? ` Replies go to ${sender.replyTo}.`
-                    : " There is no reply-to address yet."}
-                </p>
-                {!sender.replyTo && (
-                  <p className="mt-1 text-warning-text">
-                    Without one, nothing is sent: an email whose replies go
-                    nowhere is not sent.{" "}
-                    <TextLink href="/hiring/postings/settings">
-                      Add it in Careers settings
-                    </TextLink>
-                    .
-                  </p>
-                )}
+                {" "}
+                There is no address for replies yet, and nothing is sent without
+                one.{" "}
+                <TextLink href="/hiring/postings/settings">Add one</TextLink>
               </>
-            ) : (
-              <p className="mt-1 text-muted">
-                The sender is your company&apos;s registered name.
-              </p>
             )}
-          </div>
+          </p>
 
           <EmailPreviewPane
             preview={preview.data}

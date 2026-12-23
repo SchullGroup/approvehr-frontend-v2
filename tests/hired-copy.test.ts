@@ -46,19 +46,16 @@ describe("what recording an acceptance does, before it is pressed", () => {
     expect(words.headline).toBe(
       "They are added to the Hired list. No employee record is created yet.",
     );
-    expect(words.detail).toMatch(/Create it from the Hired list/);
     expect(words.makesEmployee).toBe(false);
   });
 
-  it("says the Hired list is where they stay when the company has no Core HR", () => {
+  it("does not say 'yet' when the company has no Core HR", () => {
     const words = whatAcceptingDoes({
       setting: "HIRED_LIST_ONLY",
       coreHr: false,
     });
     expect(words.headline).toMatch(/does not use Core HR/);
     expect(words.headline).not.toMatch(/yet/);
-    expect(words.detail).toMatch(/Hired list is where they stay/);
-    expect(words.detail).toMatch(/export/);
     expect(words.makesEmployee).toBe(false);
   });
 
@@ -70,8 +67,6 @@ describe("what recording an acceptance does, before it is pressed", () => {
     expect(words.headline).toBe(
       "They are added to the Hired list and their employee record is created now.",
     );
-    expect(words.detail).toMatch(/before the Hired list/);
-    expect(words.detail).toMatch(/your company's setting/);
     expect(words.makesEmployee).toBe(true);
   });
 
@@ -94,7 +89,7 @@ describe("what recording an acceptance does, before it is pressed", () => {
       const words = whatAcceptingDoes(unknown);
       expect(words.headline).toBe("They are added to the Hired list.");
       expect(words.headline).not.toMatch(/employee record is created/);
-      expect(words.detail).toMatch(/Hiring settings/);
+      expect(words.detail).toMatch(/depends on your hiring settings/);
     }
   });
 
@@ -152,7 +147,7 @@ describe("the line shown after an acceptance was recorded", () => {
     );
   });
 
-  it("says which hire this was when the role still has room", () => {
+  it("says which hire this was when the job still has room", () => {
     expect(
       acceptedNotice("Chioma Aduba", {
         employeeId: null,
@@ -161,10 +156,10 @@ describe("the line shown after an acceptance was recorded", () => {
         headcount: 3,
         requisitionFilled: false,
       }),
-    ).toMatch(/That is hire 1 of 3 for this role, so it is still open/);
+    ).toMatch(/That is hire 1 of 3 for this job, so it is still open/);
   });
 
-  it("says the role is filled, and how many others were rejected, when the last hire closes it", () => {
+  it("says the job is filled, and how many others were rejected, when the last hire closes it", () => {
     expect(
       acceptedNotice("Chioma Aduba", {
         employeeId: null,
@@ -173,12 +168,10 @@ describe("the line shown after an acceptance was recorded", () => {
         headcount: 3,
         requisitionFilled: true,
       }),
-    ).toMatch(
-      /4 other candidates still in this pipeline were automatically rejected/,
-    );
+    ).toMatch(/4 other candidates for this job were rejected/);
     expect(
       acceptedNotice("Chioma Aduba", { employeeId: null, rejectedOthers: 1 }),
-    ).toMatch(/1 other candidate still in this pipeline was automatically/);
+    ).toMatch(/1 other candidate for this job was rejected/);
   });
 });
 
@@ -199,10 +192,10 @@ describe("what Create employee says it will do", () => {
     const lines = createEmployeeLines(person()).join(" ");
     expect(lines).toMatch(/An employee record is created for Chioma Aduba/);
     expect(lines).toMatch(/starting 2 Nov 2026/);
-    expect(lines).toMatch(/No invitation to sign in is sent/);
+    expect(lines).toMatch(/not invited to sign in/);
     expect(lines).toMatch(/no onboarding checklist is started/);
     expect(lines).not.toMatch(/Onboarding starts/);
-    expect(lines).toMatch(/sends no email of its own/);
+    expect(lines).toMatch(/not sent any email/);
   });
 });
 

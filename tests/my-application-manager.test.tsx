@@ -143,7 +143,7 @@ describe("the hiring manager's view", () => {
     await screen.findByText("Everyone's scorecards");
     const page = document.body.textContent ?? "";
     expect(page).toContain("Ada Okafor");
-    expect(page).toContain("Operations Analyst (REQ-0004)");
+    expect(page).toContain("Operations Analyst");
     expect(page).not.toMatch(/@/);
     expect(page).not.toMatch(/\+234/);
     expect(

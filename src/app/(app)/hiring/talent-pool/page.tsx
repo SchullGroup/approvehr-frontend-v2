@@ -3,7 +3,7 @@ import { TalentPoolScreen } from "./talent-pool-screen";
 
 export const metadata: Metadata = {
   title: "Talent pool",
-  description: "People kept on file for another role.",
+  description: "Candidates kept in mind for another job.",
 };
 
 export default function TalentPoolPage() {

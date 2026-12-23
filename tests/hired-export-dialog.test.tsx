@@ -42,7 +42,7 @@ function mount(over: Partial<React.ComponentProps<typeof ExportDialog>> = {}) {
 describe("ExportDialog", () => {
   it("says the file is personal data and that each export is logged", () => {
     mount();
-    expect(screen.getByText("This file holds personal data")).toBeTruthy();
+    expect(screen.getByText(/This file holds personal data/)).toBeTruthy();
     expect(screen.getByText(/Each export is logged/)).toBeTruthy();
   });
 

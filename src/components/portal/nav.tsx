@@ -980,7 +980,7 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       feature: "hiring",
     },
     {
-      href: "/hiring/settings/pipelines",
+      href: "/hiring/settings",
       label: "Settings",
       activePrefix: "/hiring/settings",
       activeAlso: ["/hiring/postings/settings"],

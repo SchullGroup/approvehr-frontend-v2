@@ -4,8 +4,8 @@ import type { HiredSettings } from "@/lib/hiring/hired/model";
 import { renderInToasts } from "./pipeline-workspace-helpers";
 
 /**
- * Where the API sends its own wording and availability for the two choices, the screen
- * uses them: the API is the one that knows whether an option is available and why not.
+ * Where the API says whether each of the two choices is available, the screen follows it
+ * and gives its reason: the API is the one that knows.
  */
 
 vi.mock("@/lib/permissions", () => ({
@@ -57,18 +57,14 @@ const settings = (over: Partial<HiredSettings>): HiredSettings => ({
   ...over,
 });
 
+const AT_ONCE = /make their employee record at once/;
+
 describe("the API's own choices", () => {
-  it("are shown in the API's words", async () => {
+  it("are both open when the API says they are", async () => {
     current.settings = settings({});
     renderInToasts(<AcceptedOffersScreen />);
-    expect(
-      await screen.findByRole("radio", {
-        name: /Also make their employee record straight away/,
-      }),
-    ).toBeEnabled();
-    expect(
-      screen.getByText("Nobody is made an employee when an offer is accepted."),
-    ).toBeInTheDocument();
+    for (const name of [/^Add them to Hired$/, AT_ONCE])
+      expect(await screen.findByRole("radio", { name })).toBeEnabled();
   });
 
   it("turn an option off with the API's own reason, not the screen's", async () => {
@@ -95,7 +91,7 @@ describe("the API's own choices", () => {
     });
     renderInToasts(<AcceptedOffersScreen />);
     const old = await screen.findByRole("radio", {
-      name: /Also make their employee record straight away/,
+      name: AT_ONCE,
     });
     expect(old).toBeDisabled();
     expect(
@@ -106,14 +102,14 @@ describe("the API's own choices", () => {
     expect(screen.queryByText(/Off for your company/)).not.toBeInTheDocument();
   });
 
-  it("are not required: a server that sends none gets the screen's own words", async () => {
+  it("are not required: a server that sends none goes by whether there is Core HR", async () => {
     current.settings = settings({});
     (current.settings as HiredSettings).options = undefined as never;
     delete (current.settings as { options?: unknown }).options;
     renderInToasts(<AcceptedOffersScreen />);
     expect(
       await screen.findByRole("radio", {
-        name: /Create their employee record at once/,
+        name: AT_ONCE,
       }),
     ).toBeEnabled();
   });

@@ -1,65 +1,106 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { CalendarCheck } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import {
-  Badge,
-  Card,
-  CardBody,
-  CardHeader,
+  Button,
   EmptyState,
-  SegmentedControl,
+  LEDGER_TABLE,
   LoadState,
+  StatusLine,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  Tabs,
+  TextLink,
+  rowClick,
+  useToast,
+  type StatusTone,
 } from "@/components/ui";
-import { CalendarMenu } from "@/components/hiring/interviews/calendar-menu";
-import { JoinLink } from "@/components/hiring/interviews/join-link";
-import { FitBadge } from "@/components/hiring/screening/fit-badge";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
-  panelistStatus,
-  scorecardDue,
-  stillToCome,
-} from "@/lib/hiring/interviews/due";
-import { useInterviewsGateway } from "@/lib/hiring/interviews/use-interviews";
+  DiaryTable,
+  type InterviewRow,
+} from "@/components/hiring/interviews/diary-table";
+import { JoinButton } from "@/components/hiring/interviews/join-link";
+import { useMyDiary } from "@/components/hiring/interviews/my-diary";
+import { ScorecardDialog } from "@/components/hiring/scorecard-dialog";
+import { SourceBadge } from "@/components/hiring/source-badge";
+import { FitBadge } from "@/components/hiring/screening/fit-badge";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import type {
+  MyApplicationRow,
+  MyInterviewRow,
+} from "@/lib/hiring/comms/model";
 import { viewFromMyRow } from "@/lib/hiring/interviews/wire";
 import { useMyAccess } from "@/lib/hiring/pipeline/use-comms";
 import { usePipelineGateway } from "@/lib/hiring/pipeline/use-pipeline";
-import { useOrgTimezone } from "@/lib/store/session";
-import { formatWeekdayTime, zoneLabel } from "@/lib/time";
+import { useSession } from "@/lib/store/session";
 import { useLoaded } from "@/lib/use-loaded";
 
 /**
- * The interviews an employee was invited to score, and the candidates behind them.
+ * The interviews an employee was asked to run, and the candidates behind them.
  *
  * ## The narrow door
  *
  * This is the whole of hiring that a panelist, or a hiring manager who holds no hiring
- * permission, can reach. They see a candidate's name, the role, the stage, their own
+ * permission, can reach. They see a candidate's name, the job, the stage, their own
  * interviews and a CV. They do not see contact details, salary figures, answers,
- * history or offers, and they cannot move, reject or email anybody. The page says so,
- * once, because "why can I not see more" is the second question after "why can I see
- * this".
+ * history or offers, and they cannot move, reject or email anybody.
  *
- * Which interviews are theirs is the API's answer, never this screen's.
+ * Which interviews are theirs is the API's answer, never this screen's. The API tells a
+ * panelist nothing of what reminders have gone, so nothing here says.
  */
 
-export function MyInterviewsScreen() {
-  const gateway = usePipelineGateway();
-  const interviewsGateway = useInterviewsGateway();
-  const access = useMyAccess();
-  const timeZone = useOrgTimezone();
-  const [which, setWhich] = useState<"waiting" | "all">("waiting");
+type Tab = "coming" | "score" | "past" | "candidates";
 
-  const interviews = useLoaded(
-    `my-interviews:${gateway.mode}:${which}`,
-    true,
-    (signal) =>
-      gateway.mine.interviews(
-        { awaitingMyScorecard: which === "waiting", page: 1, pageSize: 100 },
-        signal,
-      ),
+const howItWent = (row: MyInterviewRow): [StatusTone, string] =>
+  row.status === "CANCELLED"
+    ? ["quiet", "Cancelled"]
+    : row.status === "NO_SHOW"
+      ? ["quiet", "Did not come"]
+      : ["good", "Scorecard in"];
+
+export function MyInterviewsScreen() {
+  const { isConnected } = useSession();
+  const mine = useMyDiary();
+  return (
+    <LedgerPage>
+      <PageHeader
+        title="My interviews"
+        meta={<SourceBadge live={isConnected} />}
+      />
+      <PageBody className="flex flex-col gap-4">
+        <MyInterviews
+          mine={mine}
+          hrefFor={(id) => `/hiring/my-interviews/${id}`}
+        />
+      </PageBody>
+    </LedgerPage>
   );
+}
+
+/** Somebody's own lists: the whole of their page, and "Mine" on the page of everybody's. */
+export function MyInterviews({
+  mine,
+  hrefFor,
+  aside,
+}: {
+  mine: ReturnType<typeof useMyDiary>;
+  /** Where a candidate opens: by application. */
+  hrefFor: (applicationId: string) => string;
+  /** On the tabs' own line, at its right edge. */
+  aside?: ReactNode;
+}) {
+  const gateway = usePipelineGateway();
+  const toast = useToast();
+  const access = useMyAccess();
+  const [chosen, setChosen] = useState<Tab | null>(null);
+  const [scoring, setScoring] = useState<MyInterviewRow | null>(null);
+
   const applications = useLoaded(
     `my-applications:${gateway.mode}`,
     true,
@@ -69,188 +110,203 @@ export function MyInterviewsScreen() {
         signal,
       ),
   );
+  const candidates = applications.data?.rows ?? [];
 
   const nothing = access.data !== null && !access.data.hasAnyAccess;
-  /* A scorecard is due once the interview is over: took place, or its time has passed. */
-  const now = Date.parse(interviewsGateway.now());
-  const owedNow = (row: {
-    status: string;
-    scheduledFor: string;
-    durationMins: number;
-  }): boolean => scorecardDue(row, now);
+  const first: Tab =
+    mine.toScore.length > 0
+      ? "score"
+      : mine.comingUp.length === 0 && candidates.length > 0
+        ? "candidates"
+        : "coming";
+  const tab = chosen ?? first;
+
+  const rowOf = (row: MyInterviewRow): InterviewRow => ({
+    view: viewFromMyRow(row),
+    href: hrefFor(row.applicationId),
+  });
+  const lists: Record<
+    Exclude<Tab, "candidates">,
+    { rows: InterviewRow[]; caption: string; empty: ReactNode }
+  > = {
+    coming: {
+      caption: "Your interviews coming up",
+      rows: mine.comingUp.map((row) => ({
+        ...rowOf(row),
+        action: <JoinButton interview={viewFromMyRow(row)} />,
+      })),
+      empty: <EmptyState mood="nothing" title="Nothing is booked with you" />,
+    },
+    score: {
+      caption: "Interviews waiting for your scorecard",
+      rows: mine.toScore.map((row) => ({
+        ...rowOf(row),
+        status: ["waiting", "Scorecard due"],
+        action: (
+          <Button variant="outline" size="sm" onClick={() => setScoring(row)}>
+            Add scorecard
+          </Button>
+        ),
+      })),
+      empty: <EmptyState mood="caught-up" title="Every scorecard is in" />,
+    },
+    past: {
+      caption: "Your past interviews",
+      rows: mine.past.map((row) => ({ ...rowOf(row), status: howItWent(row) })),
+      empty: (
+        <EmptyState mood="nothing" title="No interview has happened yet" />
+      ),
+    },
+  };
 
   return (
     <>
-      <PageHeader
-        title="My interviews"
-        description="The interviews you were invited to score. You see each candidate's name, the role and their CV, and nothing else about hiring."
-      />
-      <PageBody className="flex flex-col gap-5">
-        {nothing ? (
-          <Card>
-            <EmptyState
-              mood="waiting"
-              icon={<CalendarCheck aria-hidden="true" />}
-              title="No interviews are yours yet"
-              description="When somebody invites you to score an interview, or makes you the hiring manager for a role, it appears here."
-            />
-          </Card>
-        ) : (
-          <>
-            <Card>
-              <CardHeader
-                title="Interviews"
-                action={
-                  <SegmentedControl
-                    label="Show"
-                    value={which}
-                    onChange={setWhich}
-                    options={[
-                      { value: "waiting", label: "Waiting for my scorecard" },
-                      { value: "all", label: "All of mine" },
-                    ]}
-                  />
-                }
-              />
-              <CardBody>
-                {interviews.loading || interviews.error || !interviews.data ? (
-                  /* The one loading and failure rule, as a gate. */
-                  <LoadState
-                    loading={interviews.loading}
-                    error={interviews.error}
-                    subject="my interviews"
-                    onRetry={interviews.reload}
-                    missingMeans="module"
-                    skeleton="list"
-                  >
-                    {null}
-                  </LoadState>
-                ) : interviews.data.rows.length === 0 ? (
-                  <p className="text-body-sm text-muted">
-                    {which === "waiting"
-                      ? "Nothing is waiting for your scorecard."
-                      : "You have not been invited to any interviews."}
-                  </p>
-                ) : (
-                  <ul className="flex flex-col gap-2.5">
-                    {interviews.data.rows.map((row) => (
-                      <li
-                        key={row.interviewId}
-                        className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-line p-3"
-                      >
-                        <div className="min-w-0">
-                          <Link
-                            href={`/hiring/my-interviews/${row.applicationId}`}
-                            className="text-body-sm font-medium text-ink underline-offset-2 hover:underline"
-                          >
-                            {row.candidateName}
-                          </Link>
-                          <p className="mt-0.5 text-meta text-muted">
-                            {row.role}
-                            {row.reference ? ` (${row.reference})` : ""}
-                          </p>
-                          <p className="tabular mt-0.5 text-meta text-muted">
-                            {row.kind} ·{" "}
-                            {formatWeekdayTime(
-                              row.scheduledFor,
-                              row.timeZone ?? timeZone,
-                            )}{" "}
-                            · {zoneLabel(row.timeZone ?? timeZone)} ·{" "}
-                            {row.durationMins} mins
-                            {row.location ? ` · ${row.location}` : ""}
-                          </p>
-                          {stillToCome(row, now) && (
-                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                              <JoinLink url={row.joinUrl ?? null} />
-                              <CalendarMenu
-                                interview={viewFromMyRow(row)}
-                                who="panelist"
-                                getFile={() =>
-                                  interviewsGateway.calendarFile(
-                                    viewFromMyRow(row),
-                                    "panelist",
-                                  )
-                                }
-                              />
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone={panelistStatus(row, now).tone} size="sm">
-                            {panelistStatus(row, now).label}
-                          </Badge>
-                          {row.scorecardIn ? (
-                            <Badge tone="success" size="sm">
-                              Your scorecard is in
-                            </Badge>
-                          ) : owedNow(row) ? (
-                            <Badge tone="danger" size="sm">
-                              Scorecard due
-                            </Badge>
-                          ) : (
-                            <Badge tone="warning" size="sm">
-                              Your scorecard is owed
-                            </Badge>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardBody>
-            </Card>
-
-            {applications.data && applications.data.rows.length > 0 && (
-              <Card>
-                <CardHeader
-                  title="Candidates you can see"
-                  description="People currently in a stage you sit on, or in a role you hire for."
+      {nothing ? (
+        <EmptyState
+          mood="waiting"
+          title="No interviews are yours yet"
+          description="They appear here when somebody asks you to run one, or makes you the hiring manager for a job."
+        />
+      ) : (
+        <>
+          <Tabs
+            look="plain"
+            value={tab}
+            onChange={(next) => setChosen(next as Tab)}
+            aside={aside}
+            items={[
+              {
+                id: "score",
+                label: "Needs your scorecard",
+                ...(mine.toScore.length > 0
+                  ? { count: mine.toScore.length }
+                  : {}),
+              },
+              {
+                id: "coming",
+                label: "Coming up",
+                ...(mine.comingUp.length > 0
+                  ? { count: mine.comingUp.length }
+                  : {}),
+              },
+              { id: "past", label: "Past" },
+              ...(candidates.length > 0
+                ? [
+                    {
+                      id: "candidates",
+                      label: "Candidates",
+                      count: candidates.length,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          {tab === "candidates" ? (
+            <Candidates rows={candidates} hrefFor={hrefFor} />
+          ) : (
+            <LoadState
+              loading={mine.loading}
+              error={mine.error}
+              subject="my interviews"
+              onRetry={mine.reload}
+              missingMeans="module"
+              skeleton="table"
+            >
+              {lists[tab].rows.length > 0 ? (
+                <DiaryTable
+                  caption={lists[tab].caption}
+                  rows={lists[tab].rows}
+                  who="panelist"
+                  over={tab === "past"}
                 />
-                <CardBody>
-                  <ul className="flex flex-col gap-2.5">
-                    {applications.data.rows.map((row) => (
-                      <li
-                        key={row.id}
-                        className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-line p-3"
-                      >
-                        <div className="min-w-0">
-                          <Link
-                            href={`/hiring/my-interviews/${row.id}`}
-                            className="text-body-sm font-medium text-ink underline-offset-2 hover:underline"
-                          >
-                            {row.candidateName}
-                          </Link>
-                          <p className="mt-0.5 text-meta text-muted">
-                            {row.role}
-                            {row.reference ? ` (${row.reference})` : ""}
-                            {row.stageName ? ` · ${row.stageName}` : ""}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {row.roles.map((role) => (
-                            <Badge key={role} tone="neutral" size="sm">
-                              {role}
-                            </Badge>
-                          ))}
-                          {/* Only where the job lets this person see scores. */}
-                          {row.fit && <FitBadge fit={row.fit} />}
-                          {row.scorecardsOwed > 0 && (
-                            <Badge tone="warning" size="sm">
-                              {row.scorecardsOwed === 1
-                                ? "1 scorecard owed"
-                                : `${String(row.scorecardsOwed)} scorecards owed`}
-                            </Badge>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </CardBody>
-              </Card>
-            )}
-          </>
-        )}
-      </PageBody>
+              ) : (
+                lists[tab].empty
+              )}
+            </LoadState>
+          )}
+        </>
+      )}
+
+      <ScorecardDialog
+        open={scoring !== null}
+        onClose={() => setScoring(null)}
+        description="Only you and the hiring manager see what you write."
+        onConfirm={async (input) => {
+          if (!scoring) return;
+          /* A refusal is thrown to the dialog, which keeps what was written. */
+          await gateway.mine.submitScorecard(scoring.interviewId, input);
+          setScoring(null);
+          toast.push({
+            tone: "success",
+            title: `Scorecard saved for ${scoring.candidateName}`,
+          });
+          mine.reload();
+          applications.reload();
+        }}
+      />
     </>
+  );
+}
+
+/** Everybody in a stage they sit on, or up for a job they hire for. */
+function Candidates({
+  rows,
+  hrefFor,
+}: {
+  rows: readonly MyApplicationRow[];
+  hrefFor: (applicationId: string) => string;
+}) {
+  const router = useRouter();
+  /* Only where the job lets this person see scores: the API leaves it out otherwise. */
+  const scored = rows.some((row) => row.fit);
+  return (
+    <TableWrap caption="Candidates you can see" className={LEDGER_TABLE}>
+      <THead>
+        <TH>Person</TH>
+        <TH>Stage</TH>
+        <TH className="max-sm:hidden">You are</TH>
+        {scored && <TH className="max-sm:hidden">Fit</TH>}
+        <TH className="max-md:hidden">Your scorecards</TH>
+      </THead>
+      <TBody>
+        {rows.map((row) => {
+          const href = hrefFor(row.id);
+          return (
+            <TR
+              key={row.id}
+              interactive
+              onClick={rowClick(() => router.push(href))}
+            >
+              <TDPrimary
+                avatar={row.candidateName}
+                avatarTone="accent"
+                title={
+                  <TextLink href={href} className="text-ink">
+                    {row.candidateName}
+                  </TextLink>
+                }
+                subtitle={row.role}
+              />
+              <TD>{row.stageName}</TD>
+              <TD className="max-sm:hidden">{row.roles.join(", ")}</TD>
+              {scored && (
+                <TD className="max-sm:hidden">
+                  {row.fit && <FitBadge fit={row.fit} />}
+                </TD>
+              )}
+              <TD className="max-md:hidden">
+                {row.scorecardsOwed > 0 && (
+                  <StatusLine tone="waiting">
+                    {row.scorecardsOwed === 1
+                      ? "1 to add"
+                      : `${String(row.scorecardsOwed)} to add`}
+                  </StatusLine>
+                )}
+              </TD>
+            </TR>
+          );
+        })}
+      </TBody>
+    </TableWrap>
   );
 }

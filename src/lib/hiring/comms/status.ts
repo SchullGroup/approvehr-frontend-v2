@@ -26,6 +26,9 @@ export const withoutLead = (note: string | null): string | null => {
   if (!note) return null;
   const trimmed = note.replace(/^(not sent|waiting):\s*/i, "").trim();
   if (trimmed === "") return null;
+  /* The server's own name for a setting is not a reason anybody can use. */
+  if (/RESEND_API_KEY/.test(trimmed))
+    return "Email is not set up for ApproveHR yet.";
   const sentence = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
   /* The API writes these as clauses, and a clause on a screen reads as unfinished. */
   return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;

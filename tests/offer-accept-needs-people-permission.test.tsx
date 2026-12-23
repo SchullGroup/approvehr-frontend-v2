@@ -124,9 +124,6 @@ describe("recording that an offer was accepted", () => {
     expect(dialog).toHaveTextContent(
       "They are added to the Hired list. No employee record is created yet.",
     );
-    expect(dialog).toHaveTextContent(
-      "Create it from the Hired list when you are ready",
-    );
     expect(dialog).toHaveTextContent("If this takes the last place on the job");
     /* Nothing has been sent to the API by pressing the button. */
     expect(accept).not.toHaveBeenCalled();
@@ -157,14 +154,12 @@ describe("recording that an offer was accepted", () => {
     /* A role with room for more is not filled by the first, and the banner says
        which hire this was instead of leaving "accepted" to read as "done". */
     expect(
-      screen.getByText(
-        /That is hire 1 of 3 for this role, so it is still open/,
-      ),
+      screen.getByText(/That is hire 1 of 3 for this job, so it is still open/),
     ).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalled();
   });
 
-  it("says the role is filled, and who was rejected, when the last hire closes it", async () => {
+  it("says the job is filled, and who was rejected, when the last hire closes it", async () => {
     granted = new Set(["MANAGE_HIRING"]);
     accept.mockResolvedValue({
       employeeId: null,
@@ -180,9 +175,7 @@ describe("recording that an offer was accepted", () => {
       within(dialog).getByRole("button", { name: "Record accepted" }),
     );
     expect(
-      await screen.findByText(
-        /4 other candidates still in this pipeline were automatically rejected/,
-      ),
+      await screen.findByText(/4 other candidates for this job were rejected/),
     ).toBeInTheDocument();
   });
 
@@ -250,7 +243,7 @@ describe("the sentence, by the company's setting and Core HR", () => {
     {
       name: "default, without Core HR",
       setting: settings({ coreHr: false, coreHrReason: "No Core HR." }),
-      says: /does not use Core HR[\s\S]*Hired list is where they stay/,
+      says: /No employee record is created, because your company does not use Core HR/,
     },
     {
       name: "old behaviour, with Core HR",
@@ -273,7 +266,7 @@ describe("the sentence, by the company's setting and Core HR", () => {
     {
       name: "not read yet",
       setting: null,
-      says: /Whether an employee record is made as well depends on Hiring settings/,
+      says: /Whether an employee record is made as well depends on your hiring settings/,
       saysNot: /created now|No employee record is created yet/,
     },
   ];
@@ -299,7 +292,7 @@ describe("the sentence, by the company's setting and Core HR", () => {
     const dialog = await press(user);
     expect(
       within(dialog).getByRole("link", {
-        name: "Check Accepted offers in Hiring settings",
+        name: "See what your settings say",
       }),
     ).toHaveAttribute("href", "/hiring/settings/accepted-offers");
   });

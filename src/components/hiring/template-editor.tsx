@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
   Callout,
   Checkbox,
@@ -18,13 +17,10 @@ import type { PipelineTemplate } from "@/lib/hiring/pipeline/model";
 import {
   canRequireScorecards,
   isTerminalType,
-  STAGE_TYPE_HELP,
   STAGE_TYPE_LABEL,
-  STAGE_TYPE_TONE,
   type StageType,
 } from "@/lib/hiring/pipeline/stage-types";
 import {
-  firstProblem,
   freshStageName,
   insertionIndex,
   isValid,
@@ -38,28 +34,25 @@ import {
 } from "@/lib/hiring/pipeline/template-rules";
 
 /**
- * Making or changing a pipeline template.
+ * Making or changing a set of stages.
  *
- * ## What a template is, said once and plainly
+ * A job copies one **when it is made**. Changing the set afterwards never touches a job
+ * that is already open: people are partway through those, and moving the stages under them
+ * is not something a settings page should be able to do. The dialog says so once, because
+ * it is the first thing somebody editing one wonders.
  *
- * A role copies a template **when it is created**. Changing a template afterwards
- * never touches a role that is already open: people are partway through those, and
- * moving the stages under them is not something a settings page should be able to
- * do. The dialog says so at the top, because it is the first thing somebody editing
- * a template wonders.
+ * Stages are reordered with buttons that name the stage they move: dragging is faster for
+ * some people and impossible for others.
  *
- * ## Buttons, not dragging
- *
- * Stages are reordered with up and down buttons that name the stage they move.
- * Dragging is faster for some people and impossible for others, and a settings
- * screen has no reason to need it.
- *
- * ## The rules are shown where they bite
- *
- * One Applied stage, first. An ending (Hired or Rejected), last. Each problem
- * appears under the stage that causes it, before Save, in the words the API would
- * use. The API still has the last word, and what it says is shown too.
+ * One Applied stage, first. An ending (Hired or Rejected), last. A problem appears under
+ * the stage that causes it. The API still has the last word, and what it says is shown.
  */
+
+/** Why this one stays, in a few words. */
+const staysBecause = (stage: TemplateStage): string =>
+  stage.type === "APPLIED"
+    ? "New candidates land here, so it stays."
+    : "A job has to end somewhere, so this one stays.";
 
 let local = 0;
 const localId = (): string => {
@@ -114,6 +107,8 @@ export function TemplateEditor({
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  /** Stages whose email choice has been opened. One that has an email is always open. */
+  const [emailOpen, setEmailOpen] = useState<readonly string[]>([]);
 
   /* Each time it opens it starts from the template, or from a sensible blank.
      Derived while rendering rather than in an effect, so there is no frame that
@@ -128,11 +123,16 @@ export function TemplateEditor({
       setRefused(null);
       setTried(false);
       setSaving(false);
+      setEmailOpen([]);
     }
   }
 
   const problems = validateTemplate(name, stages);
   const ok = isValid(problems);
+  /* A problem with a box is said under it. The foot says only what has no box. */
+  const stopped =
+    refused ??
+    (tried && !ok ? (problems.list ?? "Fix what is marked above.") : null);
 
   const patch = (id: string, change: Partial<TemplateStage>) =>
     setStages((list) =>
@@ -171,28 +171,22 @@ export function TemplateEditor({
       open={open}
       onClose={onClose}
       size="lg"
-      title={template ? `Edit ${template.name}` : "New pipeline template"}
-      description="Roles copy a template when they are created. Changing it later does not change roles that are already open."
+      title={template ? `Edit ${template.name}` : "New set of stages"}
+      description="A job copies these when it is made. Jobs already open do not change."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            variant="accent"
-            loading={saving}
-            onClick={() => void save()}
-            aria-describedby={tried && !ok ? "template-problem" : undefined}
-          >
-            Save template
+          <Button variant="accent" loading={saving} onClick={() => void save()}>
+            Save
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         <Field
-          label="Template name"
-          required
+          label="Name"
           {...(tried && problems.name ? { error: problems.name } : {})}
         >
           <Input
@@ -203,43 +197,46 @@ export function TemplateEditor({
           />
         </Field>
 
-        <ol className="flex flex-col gap-3" aria-label="Stages, in order">
+        <ol
+          className="divide-y divide-line border-y border-line"
+          aria-label="Stages, in order"
+        >
           {stages.map((stage, index) => {
+            const called = stage.name || "this stage";
             const stageProblem = problems.stages[stage.id];
             const stay = removalRefusal(stages, stage.id);
             const up = moveRefusal(stages, stage.id, -1);
             const down = moveRefusal(stages, stage.id, 1);
             const available = typesStillAvailable(stages, stage.id);
+            const canEmail =
+              emailOptions.length > 0 && !isTerminalType(stage.type);
+            const showEmail =
+              canEmail &&
+              (Boolean(stage.emailTemplateId) || emailOpen.includes(stage.id));
             return (
-              <li
-                key={stage.id}
-                className="flex flex-col gap-2 rounded-md border border-line p-3"
-              >
-                <div className="flex flex-wrap items-end gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="tabular mb-2 w-5 text-meta text-faint"
-                  >
-                    {index + 1}
-                  </span>
+              <li key={stage.id} className="flex flex-col gap-2 py-3">
+                <div className="flex flex-wrap items-start gap-2">
                   <Field
-                    label="Stage name"
+                    label={`Name of stage ${String(index + 1)}`}
+                    hideLabel
                     className="min-w-40 flex-1"
                     {...(tried && stageProblem ? { error: stageProblem } : {})}
                   >
                     <Input
                       value={stage.name}
                       maxLength={80}
-                      aria-label={`Name of stage ${String(index + 1)}`}
                       onChange={(event) =>
                         patch(stage.id, { name: event.target.value })
                       }
                     />
                   </Field>
-                  <Field label="What it is for" className="w-44">
+                  <Field
+                    label={`What ${stage.name || `stage ${String(index + 1)}`} is for`}
+                    hideLabel
+                    className="w-36"
+                  >
                     <Select
                       value={stage.type}
-                      aria-label={`What ${stage.name || `stage ${String(index + 1)}`} is for`}
                       onChange={(event) =>
                         setStages((list) =>
                           list.map((s) =>
@@ -257,9 +254,9 @@ export function TemplateEditor({
                       ))}
                     </Select>
                   </Field>
-                  <span className="mb-1 flex items-center gap-1">
+                  <span className="flex min-h-10 shrink-0 items-center gap-1">
                     <IconButton
-                      label={`Move ${stage.name || "this stage"} up`}
+                      label={`Move ${called} up`}
                       size="sm"
                       disabled={up !== null}
                       onClick={() =>
@@ -269,7 +266,7 @@ export function TemplateEditor({
                       <ArrowUp aria-hidden="true" />
                     </IconButton>
                     <IconButton
-                      label={`Move ${stage.name || "this stage"} down`}
+                      label={`Move ${called} down`}
                       size="sm"
                       disabled={down !== null}
                       onClick={() =>
@@ -279,7 +276,7 @@ export function TemplateEditor({
                       <ArrowDown aria-hidden="true" />
                     </IconButton>
                     <IconButton
-                      label={`Remove ${stage.name || "this stage"}`}
+                      label={`Remove ${called}`}
                       size="sm"
                       disabled={stay !== null}
                       onClick={() =>
@@ -293,90 +290,79 @@ export function TemplateEditor({
                   </span>
                 </div>
 
-                <p className="flex flex-wrap items-center gap-2 pl-7 text-meta text-muted">
-                  <Badge tone={STAGE_TYPE_TONE[stage.type]} size="sm">
-                    {STAGE_TYPE_LABEL[stage.type]}
-                  </Badge>
-                  {STAGE_TYPE_HELP[stage.type]}
-                </p>
-
-                {emailOptions.length > 0 && !isTerminalType(stage.type) && (
-                  <div className="pl-7">
-                    <Field
-                      label={`Email when somebody is moved into ${stage.name || "this stage"}`}
-                      className="max-w-sm"
-                      help="Choosing one sends nothing. Whoever moves a candidate here is asked whether to send it."
-                    >
-                      <Select
-                        value={stage.emailTemplateId ?? ""}
-                        onChange={(event) =>
-                          patch(stage.id, {
-                            emailTemplateId: event.target.value || null,
-                          })
-                        }
-                      >
-                        <option value="">No email</option>
-                        {emailOptions.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  </div>
+                {stay && (
+                  <p className="text-body-sm text-muted">
+                    {staysBecause(stage)}
+                  </p>
                 )}
 
                 {canRequireScorecards(stage.type) && (
-                  <div className="pl-7">
-                    <Checkbox
-                      label="Needs scorecards before anybody leaves"
-                      description="Everyone who interviewed has to submit a scorecard first."
-                      checked={stage.requiresScorecards}
-                      onChange={(event) =>
-                        patch(stage.id, {
-                          requiresScorecards: event.target.checked,
-                        })
-                      }
-                    />
-                  </div>
+                  <Checkbox
+                    label="Everybody on the panel hands in a scorecard before a candidate moves on"
+                    checked={stage.requiresScorecards}
+                    onChange={(event) =>
+                      patch(stage.id, {
+                        requiresScorecards: event.target.checked,
+                      })
+                    }
+                  />
                 )}
 
-                {stay && (
-                  <p className="pl-7 text-meta text-muted">
-                    Cannot be removed: {lowerFirst(stay)}
-                  </p>
+                {showEmail && (
+                  <Field
+                    label={`Email when somebody is moved into ${called}`}
+                    className="max-w-sm"
+                    help="Whoever moves a candidate here is asked whether to send it."
+                  >
+                    <Select
+                      value={stage.emailTemplateId ?? ""}
+                      onChange={(event) => {
+                        /* Kept open once chosen here, or picking "No email" would
+                           take the list away from under the person. */
+                        setEmailOpen((ids) =>
+                          ids.includes(stage.id) ? ids : [...ids, stage.id],
+                        );
+                        patch(stage.id, {
+                          emailTemplateId: event.target.value || null,
+                        });
+                      }}
+                    >
+                      <option value="">No email</option>
+                      {emailOptions.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+                {canEmail && !showEmail && (
+                  <button
+                    type="button"
+                    aria-label={`Add an email to ${called}`}
+                    className="self-start text-body-sm font-medium text-accent-text underline-offset-2 hover:underline"
+                    onClick={() => setEmailOpen((ids) => [...ids, stage.id])}
+                  >
+                    Add an email
+                  </button>
                 )}
               </li>
             );
           })}
         </ol>
 
-        <div>
-          <Button variant="secondary" size="sm" onClick={add}>
-            <Plus aria-hidden="true" className="size-3.5" />
-            Add a stage
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={add}
+        >
+          <Plus aria-hidden="true" className="size-3.5" />
+          Add a stage
+        </Button>
 
-        {tried && firstProblem(problems) && !ok && (
-          <p
-            id="template-problem"
-            role="alert"
-            className="text-body-sm text-danger-text"
-          >
-            {firstProblem(problems)}
-          </p>
-        )}
-
-        {refused && (
-          <Callout tone="danger" title="The server did not accept this">
-            {refused}
-          </Callout>
-        )}
+        {stopped && <Callout tone="danger">{stopped}</Callout>}
       </div>
     </Modal>
   );
 }
-
-const lowerFirst = (text: string): string =>
-  text.charAt(0).toLowerCase() + text.slice(1);
