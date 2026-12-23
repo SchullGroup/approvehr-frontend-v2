@@ -354,14 +354,6 @@ export type DevicePatch = {
 };
 
 /**
- * What a device secret is for, in words somebody who has never met one can act
- * on. Written once so the registration dialog and the rotation dialog cannot
- * describe it differently.
- */
-export const DEVICE_SECRET_EXPLANATION =
-  "The agent beside the terminal signs every delivery with this. It is shown once and stored in a form we cannot read back, so if it is lost you rotate it and update the agent rather than looking it up.";
-
-/**
  * Why demo mode cannot issue one.
  *
  * Rendered wherever the plaintext would be. The reason matters more than the

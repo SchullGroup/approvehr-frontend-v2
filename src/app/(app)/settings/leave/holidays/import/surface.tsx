@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, CardBody, Field, Select } from "@/components/ui";
+import { Field, Select } from "@/components/ui";
 import { HOLIDAYS } from "@/lib/imports/holidays";
 import type { ImportSurface } from "@/lib/imports/surface";
 import { usePermissions } from "@/lib/permissions";
@@ -39,27 +39,23 @@ function useHolidayYear(requestedYear: number | undefined) {
   return {
     values: { year },
     control: (
-      <Card>
-        <CardBody>
-          <Field
-            label="Year these holidays are for"
-            help="Dates in the file are a day and a month, such as 25/12. Each one is added in this year."
+      <Field
+        label="Year these holidays are for"
+        help="Dates in the file are a day and a month, such as 25/12. Each one is added in this year."
+      >
+        <div className="max-w-40">
+          <Select
+            value={year}
+            onChange={(event) => setYear(event.target.value)}
           >
-            <div className="max-w-40">
-              <Select
-                value={year}
-                onChange={(event) => setYear(event.target.value)}
-              >
-                {yearsAround(thisYear, defaultYear).map((option) => (
-                  <option key={option} value={String(option)}>
-                    {option}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </Field>
-        </CardBody>
-      </Card>
+            {yearsAround(thisYear, defaultYear).map((option) => (
+              <option key={option} value={String(option)}>
+                {option}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </Field>
     ),
   };
 }

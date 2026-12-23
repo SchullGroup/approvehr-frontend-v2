@@ -1,25 +1,40 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AttendancePolicyForm } from "@/app/(app)/settings/attendance/form";
 import { ToastProvider } from "@/components/ui";
 
 /**
- * Settings → Attendance has three tabs connected, and is the one form it always
- * was offline.
+ * Settings → Attendance has three tabs connected, and only the company hours
+ * offline.
  *
- * The company-hours form is not under test here (it has not changed); what is
- * pinned is where the other two sit, that they are absent rather than empty in
- * demo mode, and that a link can open on one of them.
+ * What is pinned is the hours said as a sentence and changed in one save, where
+ * the other two tabs sit, that they are absent rather than empty in demo mode,
+ * and that a link can open on one of them.
  */
 
 const policyState = vi.hoisted(() => ({
   source: "api" as "api" | "demo",
   loading: false,
+  save: vi.fn(),
 }));
 
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+    tabs,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      <h1>{title}</h1>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -39,7 +54,7 @@ vi.mock("@/lib/store/attendance", () => ({
     saving: false,
     editable: true,
     source: policyState.source,
-    save: vi.fn(),
+    save: policyState.save,
     reload: vi.fn(),
   }),
 }));
@@ -75,6 +90,7 @@ vi.mock("@/lib/store/session", () => ({
 beforeEach(() => {
   policyState.source = "api";
   policyState.loading = false;
+  policyState.save.mockReset().mockResolvedValue({});
 });
 
 const mount = (initialTab?: "hours" | "schedules" | "special-days") =>
@@ -94,9 +110,34 @@ describe("Settings → Attendance, connected", () => {
         .getByRole("tab", { name: "Company hours" })
         .getAttribute("aria-selected"),
     ).toBe("true");
-    // The existing form, untouched.
-    expect(screen.getByText("Shift")).toBeTruthy();
-    expect(screen.getByText("Working days")).toBeTruthy();
+    expect(screen.getByText("Monday to Friday")).toBeTruthy();
+    expect(screen.getByText("08:00 to 17:00")).toBeTruthy();
+    expect(screen.getByText("Late after 08:15")).toBeTruthy();
+  });
+
+  it("changes the hours in one save, sending only what changed", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Change hours" }));
+    fireEvent.change(screen.getByLabelText("Starts"), {
+      target: { value: "09:00" },
+    });
+    await user.click(screen.getByRole("checkbox", { name: "Saturday" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(policyState.save).toHaveBeenCalledWith({
+      shiftStart: "09:00",
+      workingWeekdays: [1, 2, 3, 4, 5, 6],
+    });
+  });
+
+  it("will not save a company with no working days", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Change hours" }));
+    for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"])
+      await user.click(screen.getByRole("checkbox", { name: day }));
+    expect(screen.getByText("Choose at least one working day.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   it("moves between them", async () => {
@@ -104,7 +145,7 @@ describe("Settings → Attendance, connected", () => {
     mount();
     await user.click(screen.getByRole("tab", { name: "Schedules" }));
     expect(screen.getByRole("button", { name: "Add schedule" })).toBeTruthy();
-    expect(screen.queryByText("Working days")).toBeNull();
+    expect(screen.queryByText("Late after 08:15")).toBeNull();
 
     await user.click(screen.getByRole("tab", { name: "Special days" }));
     expect(
@@ -112,7 +153,7 @@ describe("Settings → Attendance, connected", () => {
     ).toBeTruthy();
 
     await user.click(screen.getByRole("tab", { name: "Company hours" }));
-    expect(screen.getByText("Working days")).toBeTruthy();
+    expect(screen.getByText("Late after 08:15")).toBeTruthy();
   });
 
   it("opens on the tab a link asked for", () => {
@@ -130,18 +171,17 @@ describe("Settings → Attendance, connected", () => {
   it("waits for the company's hours before showing a tab that starts from them", () => {
     policyState.loading = true;
     mount("schedules");
-    expect(screen.getAllByText("Loading").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Add schedule" })).toBeNull();
   });
 });
 
 describe("Settings → Attendance, offline", () => {
-  it("offers no tabs at all: the form is the page", () => {
+  it("offers no tabs at all: the company hours are the page", () => {
     policyState.source = "demo";
     mount("schedules");
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
-    expect(screen.getByText("Shift")).toBeTruthy();
+    expect(screen.getByText("08:00 to 17:00")).toBeTruthy();
     expect(screen.queryByText("Schedules")).toBeNull();
   });
 });

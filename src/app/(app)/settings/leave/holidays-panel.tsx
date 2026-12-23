@@ -1,29 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  CalendarCheck,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  FileUp,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
-import {
-  Badge,
   Button,
   ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
-  EmptyState,
   IconButton,
-  RowActions,
+  LEDGER_TABLE,
+  LedgerSection,
+  LoadState,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -31,490 +18,272 @@ import {
   THead,
   TR,
   TableWrap,
-  useToast,
-  LoadState,
+  rowClick,
 } from "@/components/ui";
-import { NOTICE_LINK, NoticeLine } from "@/components/portal/notice-line";
-import { ApiError } from "@/lib/api/client";
+import { useOpened } from "@/components/payroll/use-opened";
+import { reasonOf } from "@/components/settings/setting-rows";
+import { HOLIDAY_DELETE_EFFECTS, type PublicHolidayRow } from "@/lib/api/leave";
+import { spokenDay } from "@/lib/api/shifts";
+import { shortDate } from "@/lib/today";
 import {
-  HOLIDAY_DELETE_EFFECTS,
-  UNCONFIRMED_HOLIDAY_EFFECT,
-  type PublicHolidayRow,
-} from "@/lib/api/leave";
-import { useCan } from "@/lib/permissions";
-import { usePublicHolidays, useHolidayMutations } from "@/lib/store/holidays";
+  refreshHolidayYear,
+  useHolidayMutations,
+  usePublicHolidays,
+} from "@/lib/store/holidays";
+import { RowMenu } from "../../people/attendance/page-menu";
+import { ConfirmDates } from "./confirm-dates";
 import { HolidayForm } from "./holiday-form";
 
+const dates = (n: number): string =>
+  `${String(n)} ${n === 1 ? "date" : "dates"}`;
+
 /**
- * Managing the public holiday calendar.
+ * A year's public holidays: a dated list, and a row opens its form.
  *
- * ## Why this is not a preferences panel
+ * Adding or removing a date changes what people are paid. Attendance, overtime,
+ * payroll's unpaid days and the help desk's clock all read this table by date.
  *
- * Five services on the API read `PublicHoliday`: attendance's day status,
- * overtime rates, payroll's unpaid-day count, the help desk's working-hours SLA
- * and the attendance analytics window. Adding a date changes what somebody is
- * paid. That is why writing needs `MANAGE_SETTINGS` and why this card states the
- * consequence rather than assuming somebody reads a tooltip.
- *
- * ## Deleting is the dangerous one, and not for the reason it looks like
- *
- * There is no foreign key from a leave request, a payslip or a timesheet to a
- * holiday — every reader matches on the date — so `DELETE /leave/holidays/:id`
- * has nothing to check, checks nothing, and succeeds. **The API will not stop
- * you deleting a date that a leave request has already been costed against.**
- *
- * What actually happens is a split worth spelling out, and it is in
- * `HOLIDAY_DELETE_EFFECTS` so this dialog and the calendar card cannot drift:
- * the request keeps its stored day count, an approved payroll run keeps its own
- * figures, and everything that recomputes live — the timesheet, overtime, the
- * unpaid days a future run prorates against — quietly starts treating the day as
- * ordinary. A confirm dialog reading "are you sure?" would be a lie by omission,
- * so this one lists all four.
- *
- * The alternative — refusing the delete — is not this screen's to make. The API
- * allows it, an unconfirmed date wrongly added is a real thing that has to be
- * removable, and a UI that pretends an endpoint is stricter than it is teaches
- * somebody the wrong model of their own data.
+ * Deleting is the dangerous one, because nothing refuses it. No request or
+ * payslip points at a holiday, so the API has nothing to check. Leave already
+ * granted and an approved payroll keep their figures; everything worked out live
+ * starts treating the day as ordinary. The dialog says so rather than asking
+ * "are you sure?".
  */
-
-const WEEKDAY = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
-
-const MONTH = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-/** `2026-10-01` → `1 Oct 2026`. UTC, like every other date helper here. */
-function longDate(isoDate: string): string {
-  const date = new Date(`${isoDate}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime())) return isoDate;
-  return `${date.getUTCDate()} ${MONTH[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
-
-function weekdayOf(isoDate: string): string {
-  const date = new Date(`${isoDate}T00:00:00.000Z`);
-  return Number.isNaN(date.getTime()) ? "" : (WEEKDAY[date.getUTCDay()] ?? "");
-}
-
-/* Text, not a colour. The calendar card carries the same distinction as fill
-   against dashed outline. */
-function HolidayStatusBadge({ holiday }: { holiday: PublicHolidayRow }) {
-  /* Neutral for the ordinary case: twelve green pills down a column say
-     "all good" about a list that has no good or bad in it, and leave the one
-     that needs attention no louder than the rest. */
-  return holiday.confirmed ? (
-    <Badge tone="neutral" size="sm">
-      Gazetted
-    </Badge>
-  ) : (
-    <Badge tone="warning" size="sm" dot>
-      Awaiting proclamation
-    </Badge>
-  );
-}
-
-/** Mark confirmed (unconfirmed only), Edit, Remove — one menu on every row, on
-    both layouts. Three buttons on a row was the busiest column on the screen
-    for the least-used acts; "Mark confirmed" is the one that is a task, and it
-    is first. */
-function HolidayRowMenu({
-  holiday,
-  busy,
-  onConfirm,
-  onEdit,
-  onDelete,
+export function HolidaysPanel({
+  year,
+  onYear,
+  adding,
 }: {
-  holiday: PublicHolidayRow;
-  busy: boolean;
-  onConfirm: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
+  year: number;
+  onYear: (year: number) => void;
+  /** Opened by the button in the page's header. */
+  adding: { open: boolean; key: string; close: () => void };
 }) {
-  return (
-    <RowActions
-      label={`More actions for ${holiday.name}`}
-      items={[
-        ...(holiday.confirmed
-          ? []
-          : [
-              {
-                label: "Mark confirmed",
-                icon: <CalendarCheck aria-hidden="true" />,
-                disabled: busy,
-                onSelect: onConfirm,
-              },
-            ]),
-        {
-          label: "Edit",
-          icon: <Pencil aria-hidden="true" />,
-          onSelect: onEdit,
-        },
-        "separator" as const,
-        {
-          label: "Remove",
-          icon: <Trash2 aria-hidden="true" />,
-          tone: "danger" as const,
-          onSelect: onDelete,
-        },
-      ]}
-    />
-  );
-}
-
-export function HolidaysPanel({ defaultYear }: { defaultYear: number }) {
-  const canManage = useCan("MANAGE_SETTINGS");
-  const [year, setYear] = useState(defaultYear);
   const calendar = usePublicHolidays(year);
   const mutations = useHolidayMutations();
-  const toast = useToast();
-
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<PublicHolidayRow | null>(null);
-  const [deleting, setDeleting] = useState<PublicHolidayRow | null>(null);
+  const editing = useOpened<PublicHolidayRow>();
+  const deleting = useOpened<PublicHolidayRow>();
+  const confirming = useOpened<true>();
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  /** Every write reports its own failure. The API's wording is the useful part. */
-  async function run(action: () => Promise<unknown>, success: string) {
+  const unconfirmed = calendar.holidays.filter((row) => !row.confirmed);
+  const suggested = calendar.suggested ?? 0;
+
+  /** Read again, and go to the year a date was put in so it is not out of sight. */
+  const follow = (date: string) => {
+    const at = Number(date.slice(0, 4));
+    calendar.reload();
+    if (at === year) return;
+    refreshHolidayYear(at);
+    onYear(at);
+  };
+
+  const remove = async () => {
+    if (!deleting.about) return;
     setBusy(true);
+    setRefused(null);
     try {
-      await action();
+      await mutations.remove(deleting.about.id);
       calendar.reload();
-      toast.push({ title: success, tone: "success" });
-      return true;
-    } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
-      return false;
+      deleting.close();
+    } catch (caught) {
+      setRefused(reasonOf(caught, "That did not work. Try again."));
     } finally {
       setBusy(false);
     }
-  }
-
-  const awaiting = calendar.awaitingProclamation;
-  const suggested = calendar.suggested;
+  };
 
   return (
     <>
-      <Card>
-        <CardHeader
-          /* Wraps rather than squeezing the description to one word per line:
-             `CardHeader` gives `action` `shrink-0`, and the year nav plus the add
-             button are wider than a phone leaves for prose. */
-          className="flex-wrap"
-          title="Public holidays"
-          description="Adding or removing a date changes what people are paid."
-          action={
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1">
-                <IconButton
-                  label={`Show ${year - 1}`}
-                  size="sm"
-                  className="size-11 sm:size-8"
-                  onClick={() => setYear((y) => y - 1)}
-                >
-                  <ChevronLeft aria-hidden="true" className="size-4" />
-                </IconButton>
-                <span className="tabular min-w-14 text-center text-body-sm font-medium text-ink">
-                  {year}
-                </span>
-                <IconButton
-                  label={`Show ${year + 1}`}
-                  size="sm"
-                  className="size-11 sm:size-8"
-                  onClick={() => setYear((y) => y + 1)}
-                >
-                  <ChevronRight aria-hidden="true" className="size-4" />
-                </IconButton>
-              </div>
-              {canManage && (
-                <ButtonLink
-                  variant="secondary"
-                  size="sm"
-                  className="min-h-11 sm:min-h-8"
-                  href={`/settings/leave/holidays/import?year=${year}`}
-                >
-                  <FileUp aria-hidden="true" className="size-4" />
-                  Import from Excel
-                </ButtonLink>
-              )}
-              {canManage && (
-                <Button
-                  variant="accent"
-                  size="sm"
-                  className="min-h-11 sm:min-h-8"
-                  onClick={() => setAdding(true)}
-                >
-                  <Plus aria-hidden="true" className="size-4" />
-                  Add a holiday
-                </Button>
-              )}
-            </div>
-          }
-        />
-
-        <CardBody className="flex flex-col gap-3 pb-3">
-          {/* Demo mode has one honest gap the connected product does not, and it
-              is exactly the kind of thing somebody would otherwise discover by
-              wondering why a timesheet disagreed with a calendar they just
-              edited. `lib/workflows/attendance.ts` reads the seed array, not this
-              store. */}
-          {DEMO_ENABLED && calendar.source === "demo" && (
-            <Callout tone="warning" title="Demo calendar, this browser only">
-              These are Nigeria&rsquo;s 2026 dates, seeded so the product can be
-              shown without a database. Edits stay in this browser, and the demo
-              attendance timesheet keeps reading the seeded dates rather than
-              these, so a date you add here will not appear on it. Connected
-              there is no such gap: attendance, overtime, payroll and the help
-              desk all read the one table this screen writes to.
-            </Callout>
-          )}
-
-          {awaiting !== null && awaiting > 0 && (
-            /* Plain text, so it is one quiet line with the consequence behind
-               an info icon rather than a coloured block of three paragraphs. */
-            <Callout
-              tone="info"
-              title={`${awaiting} ${awaiting === 1 ? "date is" : "dates are"} not confirmed yet`}
+      <LedgerSection
+        title={String(year)}
+        action={
+          <div className="flex items-center gap-2">
+            <IconButton
+              label={`Show ${String(year - 1)}`}
+              onClick={() => onYear(year - 1)}
             >
-              {[
-                UNCONFIRMED_HOLIDAY_EFFECT.acts,
-                UNCONFIRMED_HOLIDAY_EFFECT.waits,
-                canManage
-                  ? "Confirm one as soon as it is gazetted and both catch up."
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            </Callout>
-          )}
-
-          {canManage && suggested !== null && suggested > 0 && (
-            <NoticeLine tone="accent">
-              <span>
-                {suggested} suggested{" "}
-                {suggested === 1 ? "holiday is" : "holidays are"} waiting in
-                Approvals. None changes anybody&rsquo;s pay until it is
-                approved.
-              </span>
-              <Link href="/approvals" className={NOTICE_LINK}>
-                Open approvals
-              </Link>
-            </NoticeLine>
-          )}
-
-          {!canManage && (
-            <p className="text-body-sm text-muted">
-              Changing the calendar is a settings permission, because it moves
-              pay. Ask whoever manages settings.
-            </p>
-          )}
-        </CardBody>
+              <ChevronLeft aria-hidden="true" className="size-4" />
+            </IconButton>
+            <IconButton
+              label={`Show ${String(year + 1)}`}
+              onClick={() => onYear(year + 1)}
+            >
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </IconButton>
+          </div>
+        }
+      >
+        {/* One thing at a time: the suggestions first, since approving them is
+            what puts the dates on this list. */}
+        {suggested > 0 ? (
+          <Waiting
+            text={`${String(suggested)} suggested ${suggested === 1 ? "holiday" : "holidays"} waiting for approval`}
+          >
+            <ButtonLink href="/approvals" variant="outline" size="sm">
+              Open approvals
+            </ButtonLink>
+          </Waiting>
+        ) : (
+          unconfirmed.length > 0 && (
+            <Waiting text={`${dates(unconfirmed.length)} not confirmed yet`}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => confirming.show(true)}
+              >
+                Check the dates
+              </Button>
+            </Waiting>
+          )
+        )}
 
         <LoadState
           loading={calendar.loading}
           error={calendar.error}
-          subject={`the ${year} holiday calendar`}
+          subject={`the ${String(year)} holiday calendar`}
           onRetry={calendar.reload}
           hasData={calendar.holidays.length > 0}
           skeleton="table"
         >
           {calendar.holidays.length === 0 ? (
-            <EmptyState
-              icon={<CalendarDays aria-hidden="true" />}
-              title={`Nothing on the calendar for ${year}`}
-              description="Until a date is here, attendance treats it as an ordinary working day and payroll prorates it as one."
-              action={
-                canManage ? (
-                  <Button variant="accent" onClick={() => setAdding(true)}>
-                    <Plus aria-hidden="true" className="size-4" />
-                    Add a holiday
-                  </Button>
-                ) : undefined
-              }
-            />
+            <p className="border-t border-line py-4 text-body-sm text-muted">
+              No public holidays on file for {year}.
+            </p>
           ) : (
-            <>
-              <div className="hidden sm:block">
-                <TableWrap
-                  className="rounded-none border-0"
-                  caption={`Public holidays for ${year}`}
-                >
-                  <THead>
-                    <TH>Holiday</TH>
-                    <TH>Date</TH>
-                    <TH>Status</TH>
-                    {canManage && (
-                      <TH align="right">
-                        <span className="sr-only">Actions</span>
-                      </TH>
-                    )}
-                  </THead>
-                  <TBody>
-                    {calendar.holidays.map((holiday) => (
-                      <TR key={holiday.id}>
-                        <TDPrimary
-                          title={holiday.name}
-                          subtitle={weekdayOf(holiday.date)}
-                        />
-                        <TD className="tabular">{longDate(holiday.date)}</TD>
-                        <TD>
-                          <HolidayStatusBadge holiday={holiday} />
-                        </TD>
-                        {canManage && (
-                          <TD align="right">
-                            <HolidayRowMenu
-                              holiday={holiday}
-                              busy={busy}
-                              onConfirm={() =>
-                                void run(
-                                  () => mutations.confirm(holiday.id),
-                                  `${holiday.name} confirmed`,
-                                )
-                              }
-                              onEdit={() => setEditing(holiday)}
-                              onDelete={() => setDeleting(holiday)}
-                            />
-                          </TD>
-                        )}
-                      </TR>
-                    ))}
-                  </TBody>
-                </TableWrap>
-              </div>
-
-              {/* Two lines a row, as on the desktop: the name and its date on the
-                left, the status and the menu on the right. Five lines of label
-                and value pairs per holiday was thirteen holidays of them. */}
-              <ul className="divide-y divide-line sm:hidden">
+            <TableWrap
+              caption={`Public holidays for ${String(year)}`}
+              className={LEDGER_TABLE}
+            >
+              <THead>
+                <TH>Holiday</TH>
+                <TH>Date</TH>
+                <TH>
+                  <span className="sr-only">More</span>
+                </TH>
+              </THead>
+              <TBody>
                 {calendar.holidays.map((holiday) => (
-                  <li
+                  <TR
                     key={holiday.id}
-                    className="flex items-center gap-3 px-4 py-3"
+                    interactive
+                    onClick={rowClick(() => editing.show(holiday))}
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-body-sm font-medium text-ink">
-                        {holiday.name}
-                      </p>
-                      <p className="tabular truncate text-meta text-muted">
-                        {weekdayOf(holiday.date).slice(0, 3)},{" "}
-                        {longDate(holiday.date)}
-                      </p>
-                    </div>
-                    <HolidayStatusBadge holiday={holiday} />
-                    {canManage && (
-                      <HolidayRowMenu
-                        holiday={holiday}
-                        busy={busy}
-                        onConfirm={() =>
-                          void run(
-                            () => mutations.confirm(holiday.id),
-                            `${holiday.name} confirmed`,
-                          )
-                        }
-                        onEdit={() => setEditing(holiday)}
-                        onDelete={() => setDeleting(holiday)}
+                    <TDPrimary
+                      title={
+                        <button
+                          type="button"
+                          onClick={() => editing.show(holiday)}
+                        >
+                          {holiday.name}
+                        </button>
+                      }
+                      subtitle={
+                        holiday.confirmed ? undefined : (
+                          <StatusLine tone="waiting">
+                            Not confirmed yet
+                          </StatusLine>
+                        )
+                      }
+                    />
+                    <TD className="tabular whitespace-nowrap">
+                      <span className="max-sm:hidden">
+                        {spokenDay(holiday.date)}
+                      </span>
+                      {/* A phone has room for "Thu 1 Jan". */}
+                      <span className="sm:hidden">
+                        {spokenDay(holiday.date).slice(0, 3)}{" "}
+                        {shortDate(holiday.date)}
+                      </span>
+                    </TD>
+                    <TD align="right" className="w-12">
+                      <RowMenu
+                        label={`More for ${holiday.name}`}
+                        items={[
+                          {
+                            label: "Delete",
+                            tone: "danger",
+                            onSelect: () => {
+                              setRefused(null);
+                              deleting.show(holiday);
+                            },
+                          },
+                        ]}
                       />
-                    )}
-                  </li>
+                    </TD>
+                  </TR>
                 ))}
-              </ul>
-            </>
+              </TBody>
+            </TableWrap>
           )}
         </LoadState>
-      </Card>
+      </LedgerSection>
 
       <HolidayForm
-        open={adding}
-        onClose={() => setAdding(false)}
+        key={adding.key}
+        open={adding.open}
+        holiday={null}
+        onClose={adding.close}
         onSave={async (body) => {
-          const ok = await run(
-            () => mutations.create(body),
-            `${body.name} added to ${body.date.slice(0, 4)}`,
-          );
-          if (ok) setAdding(false);
+          await mutations.create(body);
+          follow(body.date);
+          adding.close();
         }}
       />
 
-      <HolidayForm
-        open={editing !== null}
-        holiday={editing ?? undefined}
-        onClose={() => setEditing(null)}
-        onSave={async (body) => {
-          const target = editing;
-          if (!target) return;
-          const ok = await run(
-            () => mutations.update(target.id, body),
-            "Saved",
-          );
-          if (ok) setEditing(null);
-        }}
-      />
+      {editing.about && (
+        <HolidayForm
+          key={editing.key}
+          open={editing.open}
+          holiday={editing.about}
+          onClose={editing.close}
+          onSave={async (body) => {
+            if (editing.about) await mutations.update(editing.about.id, body);
+            follow(body.date);
+            editing.close();
+          }}
+        />
+      )}
+
+      {confirming.about && (
+        <ConfirmDates
+          key={confirming.key}
+          open={confirming.open}
+          dates={unconfirmed}
+          onConfirm={async (id) => {
+            await mutations.confirm(id);
+            calendar.reload();
+          }}
+          onClose={confirming.close}
+        />
+      )}
 
       <ConfirmDialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
+        open={deleting.open}
+        onClose={deleting.close}
         loading={busy}
-        tone="danger"
-        title={`Remove ${deleting?.name ?? "this holiday"}?`}
-        confirmLabel="Remove the date"
-        onConfirm={async () => {
-          if (!deleting) return;
-          const ok = await run(
-            () => mutations.remove(deleting.id),
-            `${deleting.name} removed from the calendar`,
-          );
-          if (ok) setDeleting(null);
-        }}
-        body={
-          <span className="flex flex-col gap-2.5">
-            <span>
-              This is a hard delete: the row goes and nothing keeps a trace of
-              it. Four things follow, and none of them is a refusal:
-            </span>
-            <span className="flex flex-col gap-1.5">
-              {HOLIDAY_DELETE_EFFECTS.map((effect) => (
-                <span key={effect} className="flex gap-2">
-                  <span aria-hidden="true" className="text-faint">
-                    &bull;
-                  </span>
-                  <span>{effect}</span>
-                </span>
-              ))}
-            </span>
-            {deleting && !deleting.confirmed && (
-              <span>
-                {deleting.name} is not gazetted yet, so the timesheet and the
-                help desk&rsquo;s clock never counted it. Payroll proration and
-                overtime did.
-              </span>
-            )}
-          </span>
-        }
+        notice={refused}
+        title={`Delete ${deleting.about?.name ?? "this holiday"}?`}
+        confirmLabel="Delete the date"
+        onConfirm={() => void remove()}
+        body={`${HOLIDAY_DELETE_EFFECTS} This cannot be undone.`}
       />
     </>
+  );
+}
+
+function Waiting({
+  text,
+  children,
+}: {
+  text: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-body-sm text-muted">
+      <span>{text}</span>
+      {children}
+    </div>
   );
 }

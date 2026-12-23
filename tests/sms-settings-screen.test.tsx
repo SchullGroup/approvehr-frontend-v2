@@ -25,7 +25,21 @@ vi.mock("@/lib/store/session", () => ({
   useOrgTimezone: () => "Africa/Lagos",
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+    tabs,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      <h1>{title}</h1>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -262,9 +276,9 @@ describe("the overview", () => {
       status({ subscribers: { optedIn: 0, optedOut: 0 } }),
     );
     render(<SmsScreen />);
-    expect(
-      await screen.findByText("Nobody has opted in yet."),
-    ).toBeInTheDocument();
+    const row = (await screen.findByText("Opted in")).closest("li")!;
+    expect(within(row).getByText("Nobody")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("says it did not load, and shows no figures, when the status read fails", async () => {
@@ -303,7 +317,7 @@ describe("the switch", () => {
       screen.getByRole("switch", { name: "Weekly text message" }),
     ).toBeDisabled();
     expect(
-      screen.getByText(/needs the Manage settings permission/),
+      screen.getByText(/needs the “Change company settings” permission/),
     ).toBeInTheDocument();
   });
 });

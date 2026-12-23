@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Modal, Switch } from "@/components/ui";
-import { ApiError } from "@/lib/api/client";
+import { SettingSwitch } from "@/components/settings/setting-rows";
+import { Modal } from "@/components/ui";
 import { useAttendancePolicy } from "@/lib/store/attendance";
 import { FEATURE_COPY, useFeatureSettings } from "@/lib/store/features";
 import { useOvertimePolicy } from "@/lib/store/overtime";
@@ -79,56 +78,5 @@ export function AttendanceSettingsDialog({
         )}
       </div>
     </Modal>
-  );
-}
-
-/** The switch moving is the answer. Only a refusal needs saying. */
-function SettingSwitch({
-  label,
-  description,
-  checked,
-  busy,
-  save,
-}: {
-  label: string;
-  description: string;
-  checked: boolean;
-  busy: boolean;
-  save: (next: boolean) => Promise<unknown>;
-}) {
-  const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-
-  const change = async (next: boolean) => {
-    setSaving(true);
-    setRefused(null);
-    try {
-      await save(next);
-    } catch (caught) {
-      setRefused(
-        caught instanceof ApiError
-          ? caught.message
-          : "That did not save. Try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div>
-      <Switch
-        label={label}
-        description={description}
-        checked={checked}
-        disabled={busy || saving}
-        onChange={(event) => void change(event.target.checked)}
-      />
-      {refused && (
-        <p role="alert" className="mt-2 text-body-sm text-ink">
-          {refused}
-        </p>
-      )}
-    </div>
   );
 }

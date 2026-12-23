@@ -41,7 +41,18 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: () => null,
+  PageHeader: ({
+    action,
+    tabs,
+  }: {
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -68,7 +79,7 @@ const Screen = () => (
 );
 
 beforeEach(() => {
-  mocks.types.mockResolvedValue({ rows: [] });
+  mocks.types.mockResolvedValue([]);
   mocks.connected = true;
 });
 afterEach(() => vi.clearAllMocks());
@@ -76,13 +87,15 @@ afterEach(() => vi.clearAllMocks());
 describe("Approval rules", () => {
   it("connected: states what the server does and offers no switch for it", async () => {
     render(<Screen />);
-    expect(await screen.findByText("Going over an entitlement")).toBeTruthy();
-    expect(screen.getByText(/Never blocks\./)).toBeTruthy();
-    expect(screen.getByText("Pending days")).toBeTruthy();
-    expect(screen.getByText(/Always held back\./)).toBeTruthy();
+    expect(
+      await screen.findByText("Asking for more than is left"),
+    ).toBeTruthy();
+    expect(screen.getByText("Allowed")).toBeTruthy();
+    expect(screen.getByText("Days not decided yet")).toBeTruthy();
+    expect(screen.getByText("Held back")).toBeTruthy();
     expect(
       screen.queryByRole("switch", {
-        name: /Allowed|Blocked|Held back|Not held back/,
+        name: /more than is left|negative balance|not decided yet/i,
       }),
     ).toBeNull();
     expect(
@@ -94,11 +107,13 @@ describe("Approval rules", () => {
     mocks.connected = false;
     render(<Screen />);
     expect(
-      await screen.findByText("Allow approval into a negative balance"),
+      await screen.findByRole("switch", {
+        name: /Allow approval into a negative balance/,
+      }),
     ).toBeTruthy();
     expect(
-      screen.getByText("Hold pending days against the remaining figure"),
+      screen.getByRole("switch", { name: /Hold back days not decided yet/ }),
     ).toBeTruthy();
-    expect(screen.queryByText(/Never blocks\./)).toBeNull();
+    expect(screen.queryByText("Allowed")).toBeNull();
   });
 });

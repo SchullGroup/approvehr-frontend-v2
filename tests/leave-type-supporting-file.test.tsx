@@ -15,10 +15,10 @@ import type { LeaveFileLimits } from "@/lib/api/leave-files";
  * The leave type's two settings on the Leave policies screen: whether a
  * supporting file is required, and whether a reason is.
  *
- * Every field on that table saves as it changes, so what is checked is what is
- * *sent*: the policy alone when it changes (and `OPTIONAL`, never `NONE`, when it
- * is switched off), the number alone when it changes, `null` for "any length",
- * and the reason switch alone. The API refuses a number under any policy but
+ * A row opens its editor and one Save sends what changed, so what is checked is
+ * what is *sent*: the policy alone when it changes (and `OPTIONAL`, never `NONE`,
+ * when it is switched off), the number alone when it changes, `null` for "any
+ * length", and the reason switch alone. The API refuses a number under any policy but
  * Required and clears one itself when the policy moves off it, so sending both
  * would turn a harmless edit into a 422. The old informational evidence flag is
  * not shown beside it, because two switches for one question is how a screen
@@ -76,7 +76,18 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: () => null,
+  PageHeader: ({
+    action,
+    tabs,
+  }: {
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -117,33 +128,32 @@ const type = (over: Partial<LeaveTypeRow> = {}): LeaveTypeRow => ({
   ...over,
 });
 
-const FILE_SWITCH = "Sick supporting file required";
-const REASON_SWITCH = "Sick reason required";
-const AFTER_DAYS = /a supporting file after how many days/;
+const FILE_SWITCH = "Ask for a supporting file";
+const REASON_SWITCH = "Ask for a reason";
+const AFTER_DAYS = /Only when longer than/;
 
-async function open(rows: LeaveTypeRow[]) {
+/** The list, with a type's editor open and its "More" unfolded. */
+async function open(rows: LeaveTypeRow[], name = rows[0]?.name ?? "") {
   mocks.types.mockResolvedValue(rows);
   render(
     <ToastProvider>
       <LeavePolicyForm />
     </ToastProvider>,
   );
-  /* The type's name is on every row, whichever switches it carries. */
-  await screen.findAllByText(rows[0]?.name ?? "");
+  await edit(name);
 }
 
-/** Opens the phone card for a type: it mounts its fields only once open. */
-const openCard = () =>
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: /^Sick.*days a year/,
-      expanded: false,
-    }),
-  );
+async function edit(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "More" }));
+}
 
-/** The table's copy of a control: the phone cards render a second one. */
-const table = (label: string | RegExp) =>
-  screen.getAllByLabelText(label)[0] as HTMLInputElement;
+const control = (label: string | RegExp) =>
+  screen.getByLabelText(label) as HTMLInputElement;
+
+const save = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
 beforeEach(() => {
   mocks.types.mockReset();
@@ -154,17 +164,22 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+const sentOnce = async (body: unknown) => {
+  await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
+  expect(mocks.updateType).toHaveBeenCalledWith("t-sick", body);
+};
+
 describe("the supporting-file switch", () => {
   it("is on for a type that requires one", async () => {
     await open([type({ attachmentPolicy: "REQUIRED" })]);
-    expect(table(FILE_SWITCH).checked).toBe(true);
+    expect(control(FILE_SWITCH).checked).toBe(true);
   });
 
   it.each(["OPTIONAL", "NONE"] as const)(
     "reads %s as off: the product never told them apart",
     async (attachmentPolicy) => {
       await open([type({ attachmentPolicy })]);
-      expect(table(FILE_SWITCH).checked).toBe(false);
+      expect(control(FILE_SWITCH).checked).toBe(false);
     },
   );
 
@@ -176,67 +191,66 @@ describe("the supporting-file switch", () => {
 
   it("sends REQUIRED alone when it is switched on", async () => {
     await open([type()]);
-    fireEvent.click(table(FILE_SWITCH));
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      attachmentPolicy: "REQUIRED",
-    });
+    fireEvent.click(control(FILE_SWITCH));
+    save();
+    await sentOnce({ attachmentPolicy: "REQUIRED" });
   });
 
   it("sends OPTIONAL, never NONE, when it is switched off", async () => {
     await open([
       type({ attachmentPolicy: "REQUIRED", attachmentRequiredOverDays: 2 }),
     ]);
-    fireEvent.click(table(FILE_SWITCH));
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
+    fireEvent.click(control(FILE_SWITCH));
+    save();
     /* A number under Optional is a 422, and the API clears it itself. */
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      attachmentPolicy: "OPTIONAL",
+    await sentOnce({ attachmentPolicy: "OPTIONAL" });
+  });
+
+  it("asks 'longer than how many days' only while on, and sends the pair together", async () => {
+    await open([type({ attachmentPolicy: "OPTIONAL" })]);
+    expect(screen.queryByLabelText(AFTER_DAYS)).toBeNull();
+
+    fireEvent.click(control(FILE_SWITCH));
+    fireEvent.change(control(AFTER_DAYS), { target: { value: "2" } });
+    save();
+    await sentOnce({
+      attachmentPolicy: "REQUIRED",
+      attachmentRequiredOverDays: 2,
     });
   });
 
-  it("asks 'after how many days' only while on, and sends the number alone", async () => {
-    await open([type({ attachmentPolicy: "OPTIONAL" })]);
-    expect(screen.queryAllByLabelText(AFTER_DAYS)).toHaveLength(0);
-
-    fireEvent.click(table(FILE_SWITCH));
-    const days = (
-      await screen.findAllByLabelText(AFTER_DAYS)
-    )[0] as HTMLInputElement;
-    mocks.updateType.mockClear();
-
-    fireEvent.change(days, { target: { value: "2" } });
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      attachmentRequiredOverDays: 2,
-    });
+  it("sends the number alone when only the number changes", async () => {
+    await open([type({ attachmentPolicy: "REQUIRED" })]);
+    fireEvent.change(control(AFTER_DAYS), { target: { value: "2" } });
+    save();
+    await sentOnce({ attachmentRequiredOverDays: 2 });
   });
 
   it("sends null for a request of any length, which is the only way to say so", async () => {
     await open([
       type({ attachmentPolicy: "REQUIRED", attachmentRequiredOverDays: 2 }),
     ]);
-    const days = screen.getAllByLabelText(AFTER_DAYS)[0] as HTMLInputElement;
-    expect(days.value).toBe("2");
-
-    fireEvent.change(days, { target: { value: "" } });
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      attachmentRequiredOverDays: null,
-    });
+    expect(control(AFTER_DAYS).value).toBe("2");
+    fireEvent.change(control(AFTER_DAYS), { target: { value: "" } });
+    save();
+    await sentOnce({ attachmentRequiredOverDays: null });
   });
 
-  it("drops the number from the row when it is switched off", async () => {
+  it("does not send a number of days that is not one", async () => {
+    await open([type({ attachmentPolicy: "REQUIRED" })]);
+    fireEvent.change(control(AFTER_DAYS), { target: { value: "two" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("drops the number when it is switched off", async () => {
     await open([
       type({ attachmentPolicy: "REQUIRED", attachmentRequiredOverDays: 2 }),
     ]);
-    fireEvent.click(table(FILE_SWITCH));
-    await waitFor(() =>
-      expect(screen.queryAllByLabelText(AFTER_DAYS)).toHaveLength(0),
-    );
+    fireEvent.click(control(FILE_SWITCH));
+    expect(screen.queryByLabelText(AFTER_DAYS)).toBeNull();
   });
 
-  it("shows the API's sentence and puts the row back when it is refused", async () => {
+  it("says the API's sentence beside Save and keeps the answers when it is refused", async () => {
     mocks.updateType.mockRejectedValue(
       new ApiError(
         422,
@@ -245,39 +259,22 @@ describe("the supporting-file switch", () => {
       ),
     );
     await open([type()]);
-    fireEvent.click(table(FILE_SWITCH));
+    fireEvent.click(control(FILE_SWITCH));
+    save();
 
+    const dialog = screen.getByRole("dialog");
     expect(
-      await screen.findByText(/a server with no file storage/),
+      await within(dialog).findByText(/a server with no file storage/),
     ).toBeInTheDocument();
-    await waitFor(() => expect(table(FILE_SWITCH).checked).toBe(false));
-  });
-
-  it("is in the phone card too, with its own words", async () => {
-    await open([type({ attachmentPolicy: "REQUIRED" })]);
-    openCard();
-    /* Two copies of the same control: one in the table, one in the card. */
-    const copies = screen.getAllByLabelText(FILE_SWITCH);
-    expect(copies).toHaveLength(2);
-    expect(
-      screen.getAllByText("Supporting file required").length,
-    ).toBeGreaterThan(0);
-    fireEvent.click(copies[1]!);
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      attachmentPolicy: "OPTIONAL",
-    });
+    expect(control(FILE_SWITCH).checked).toBe(true);
   });
 });
 
 describe("where a file cannot be attached at all", () => {
-  it("is not offered at all, and the column goes (UAT 23 Nov, U5)", async () => {
+  it("is not offered at all (UAT 23 Nov, U5)", async () => {
     mocks.limits = limits({ storage: false });
     await open([type()]);
     expect(screen.queryByRole("switch", { name: FILE_SWITCH })).toBeNull();
-    expect(
-      screen.queryByRole("columnheader", { name: "Supporting file" }),
-    ).toBeNull();
   });
 
   it("keeps showing a type that is already required as on, and lets it be switched off", async () => {
@@ -285,16 +282,14 @@ describe("where a file cannot be attached at all", () => {
     await open([
       type({ attachmentPolicy: "REQUIRED", attachmentRequiredOverDays: 2 }),
     ]);
-    expect(table(FILE_SWITCH).checked).toBe(true);
-    expect(table(FILE_SWITCH).disabled).toBe(false);
-    expect(screen.queryByText(/cannot store files yet/)).toBeNull();
+    expect(control(FILE_SWITCH).checked).toBe(true);
+    expect(control(FILE_SWITCH).disabled).toBe(false);
   });
 
-  it("does not disable anything while it is not known whether files can be kept", async () => {
+  it("is offered while it is not known whether files can be kept", async () => {
     mocks.limits = null;
     await open([type()]);
-    expect(table(FILE_SWITCH).disabled).toBe(false);
-    expect(screen.queryByText(/cannot store files yet/)).toBeNull();
+    expect(control(FILE_SWITCH).disabled).toBe(false);
   });
 
   it("allows it where the server takes links and this build is set up to send them", async () => {
@@ -304,8 +299,7 @@ describe("where a file cannot be attached at all", () => {
     );
     mocks.limits = limits({ storage: false, links: true });
     await open([type()]);
-    expect(table(FILE_SWITCH).disabled).toBe(false);
-    expect(screen.queryByText(/cannot store files yet/)).toBeNull();
+    expect(control(FILE_SWITCH).disabled).toBe(false);
   });
 
   it("is not offered where the server takes links and this build has nowhere to send them", async () => {
@@ -317,68 +311,67 @@ describe("where a file cannot be attached at all", () => {
 });
 
 describe("the reason switch", () => {
-  it("shows what the server says, on and off", async () => {
-    await open([
+  it("shows what the server says for the type that was opened", async () => {
+    const rows = [
       type({ reasonRequired: true }),
       type({ id: "t-annual", name: "Annual", reasonRequired: false }),
-    ]);
-    expect(table(REASON_SWITCH).checked).toBe(true);
-    expect(table("Annual reason required").checked).toBe(false);
+    ];
+    await open(rows, "Sick");
+    expect(control(REASON_SWITCH).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    /* The second one opens on its own answers, not the first one's. */
+    await edit("Annual");
+    expect(control(REASON_SWITCH).checked).toBe(false);
   });
 
-  it("sends the reason alone when it changes", async () => {
-    await open([type({ reasonRequired: true })]);
-    fireEvent.click(table(REASON_SWITCH));
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      reasonRequired: false,
-    });
+  it.each([
+    [true, false],
+    [false, true],
+  ])("sends the reason alone: %s becomes %s", async (was, next) => {
+    await open([type({ reasonRequired: was })]);
+    fireEvent.click(control(REASON_SWITCH));
+    save();
+    await sentOnce({ reasonRequired: next });
   });
 
-  it("sends true when it is switched on", async () => {
-    await open([type({ reasonRequired: false })]);
-    fireEvent.click(table(REASON_SWITCH));
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      reasonRequired: true,
-    });
-  });
-
-  it("puts the row back and says the API's sentence when it is refused", async () => {
+  it("says the API's sentence when it is refused", async () => {
     mocks.updateType.mockRejectedValue(
       new ApiError(403, "forbidden", "You cannot change leave settings."),
     );
     await open([type({ reasonRequired: true })]);
-    fireEvent.click(table(REASON_SWITCH));
+    fireEvent.click(control(REASON_SWITCH));
+    save();
     expect(
       await screen.findByText("You cannot change leave settings."),
     ).toBeInTheDocument();
-    await waitFor(() => expect(table(REASON_SWITCH).checked).toBe(true));
-  });
-
-  it("is in the phone card with its own words", async () => {
-    await open([type({ reasonRequired: true })]);
-    openCard();
-    const copies = screen.getAllByLabelText(REASON_SWITCH);
-    expect(copies).toHaveLength(2);
-    expect(screen.getAllByText("Reason required").length).toBeGreaterThan(0);
-    fireEvent.click(copies[1]!);
-    await waitFor(() => expect(mocks.updateType).toHaveBeenCalledTimes(1));
-    expect(mocks.updateType).toHaveBeenCalledWith("t-sick", {
-      reasonRequired: false,
-    });
   });
 
   it("has no switch where the server did not send the setting, rather than one showing a default nobody chose", async () => {
     await open([type({ reasonRequired: null })]);
-    openCard();
-    expect(screen.queryAllByLabelText(REASON_SWITCH)).toHaveLength(0);
-    /* The table says so in a way a screen reader can read. */
-    expect(
-      screen.getByText(/this server does not say whether a reason is required/),
-    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(REASON_SWITCH)).toBeNull();
     /* The file switch beside it is untouched. */
-    expect(screen.getAllByLabelText(FILE_SWITCH).length).toBeGreaterThan(0);
+    expect(control(FILE_SWITCH)).toBeInTheDocument();
+  });
+});
+
+describe("the days", () => {
+  it("sends only what changed", async () => {
+    await open([type({ entitledDays: 10 })]);
+    fireEvent.change(control("Days a year"), { target: { value: "12" } });
+    /* Everybody's balance moves with it, so it says so before it is saved. */
+    expect(
+      screen.getByText(/balance changes as soon as you save/),
+    ).toBeTruthy();
+    save();
+    await sentOnce({ entitledDays: 12 });
+  });
+
+  it("will not carry over more than the days a year", async () => {
+    await open([type({ entitledDays: 10 })]);
+    fireEvent.change(control(/Carried over/), { target: { value: "11" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });
 
@@ -390,50 +383,7 @@ describe("in the demo", () => {
         <LeavePolicyForm />
       </ToastProvider>,
     );
-    await screen.findAllByText("Leave types");
-    expect(screen.queryAllByLabelText(/supporting file required/)).toHaveLength(
-      0,
-    );
-    expect(screen.queryAllByLabelText(/reason required/)).toHaveLength(0);
-    expect(screen.queryByText("Reason")).toBeNull();
-    expect(screen.queryByText("Supporting file")).toBeNull();
-  });
-});
-
-/**
- * UAT 23 Nov, L21 (HR-25): at 1440px the types table was 1167px inside a
- * 1142px card, so the row menu was cut off, and "Required" was written in
- * every row. The headers say it once now, and the number fields are narrower.
- */
-describe("the types table at desktop width", () => {
-  const typesTable = () =>
-    screen
-      .getAllByRole("table")
-      .find((t) => within(t).queryByText("Days a year"))!;
-
-  it("says Required once, in the column headers", async () => {
-    await open([type({ attachmentPolicy: "REQUIRED", reasonRequired: true })]);
-    const grid = typesTable();
-    expect(
-      within(grid).getByRole("columnheader", { name: "Reason required" }),
-    ).toBeInTheDocument();
-    expect(
-      within(grid).getByRole("columnheader", { name: "File required" }),
-    ).toBeInTheDocument();
-    const shown = within(grid)
-      .queryAllByText("Required")
-      .filter((node) => !node.closest(".sr-only"));
-    expect(shown).toEqual([]);
-  });
-
-  it("keeps the number fields narrow", async () => {
-    await open([type()]);
-    for (const label of [
-      "Sick days per year",
-      "Sick carry-over maximum",
-      "Sick minimum notice in days",
-    ]) {
-      expect(table(label).className).toContain("w-16");
-    }
+    await edit("Annual");
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 });
