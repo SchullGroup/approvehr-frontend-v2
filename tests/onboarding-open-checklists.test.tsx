@@ -7,7 +7,7 @@
  * through the API, which says what is still in the way.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
@@ -16,6 +16,7 @@ import type { ApiOnboardingRow } from "@/lib/api/onboarding";
 const list = vi.fn();
 const updateTask = vi.fn();
 const complete = vi.fn();
+let canEdit = true;
 vi.mock("@/lib/api/onboarding", async (original) => ({
   ...(await original<typeof import("@/lib/api/onboarding")>()),
   onboardingApi: {
@@ -31,7 +32,7 @@ vi.mock("@/lib/store/session", async (original) => ({
 }));
 vi.mock("@/lib/permissions", async (original) => ({
   ...(await original<typeof import("@/lib/permissions")>()),
-  useCan: () => true,
+  useCan: () => canEdit,
 }));
 
 import { ServerOnboarding } from "@/app/(app)/people/onboarding/server-onboarding";
@@ -84,6 +85,7 @@ const row = (over: Partial<ApiOnboardingRow> = {}): ApiOnboardingRow => ({
 });
 
 beforeEach(() => {
+  canEdit = true;
   list.mockReset();
   list.mockResolvedValue({ data: [row()], meta: { total: 1 } });
   updateTask.mockReset().mockResolvedValue({});
@@ -97,6 +99,14 @@ const view = () =>
     </ToastProvider>,
   );
 
+/** Somebody's checklist, in the panel their name opens. */
+const openChecklist = async () => {
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Tobi Adeyemi" }),
+  );
+  return within(await screen.findByRole("dialog", { name: "Tobi Adeyemi" }));
+};
+
 describe("onboarding, from the open checklists", () => {
   it("lists open checklists, whatever the person's status", async () => {
     view();
@@ -105,20 +115,20 @@ describe("onboarding, from the open checklists", () => {
       expect.objectContaining({ state: "open" }),
       expect.anything(),
     );
-    expect(screen.getByText("1 of 2 done")).toBeInTheDocument();
-    /* 20 Nov 2026 is before the clock these tests run on. */
-    expect(
-      screen.getByText(/Accountant · Finance · started /),
-    ).toBeInTheDocument();
+    const row = screen.getByRole("row", { name: /Tobi Adeyemi/ });
+    expect(row).toHaveTextContent("Accountant · Finance");
+    expect(row).toHaveTextContent("20 November 2026");
+    expect(row).toHaveTextContent("1 of 2");
+    /* What is next, without opening it. */
+    expect(row).toHaveTextContent("Laptop handed over");
   });
 
   it("ticks a task through the server, and not one the record answers", async () => {
     view();
-    const laptop = await screen.findByRole("checkbox", {
-      name: /Laptop handed over/,
-    });
+    const panel = await openChecklist();
+    const laptop = panel.getByRole("checkbox", { name: /Laptop handed over/ });
     expect(
-      screen.getByRole("checkbox", { name: /Bank details on file/ }),
+      panel.getByRole("checkbox", { name: /Bank details on file/ }),
     ).toBeDisabled();
     await userEvent.click(laptop);
     expect(updateTask).toHaveBeenCalledWith("t1", { completed: true });
@@ -129,15 +139,28 @@ describe("onboarding, from the open checklists", () => {
       new ApiError(422, "unprocessable", "Laptop handed over is still to do."),
     );
     view();
+    const panel = await openChecklist();
     await userEvent.click(
-      await screen.findByRole("button", { name: "Finish onboarding" }),
+      panel.getByRole("button", { name: "Finish onboarding" }),
     );
     expect(complete).toHaveBeenCalledWith("ob1");
     await waitFor(() =>
-      expect(
-        screen.getByText("Laptop handed over is still to do."),
-      ).toBeInTheDocument(),
+      expect(panel.getByRole("alert")).toHaveTextContent(
+        "Laptop handed over is still to do.",
+      ),
     );
+  });
+
+  it("shows the checklist to somebody who cannot edit records, with nothing to press", async () => {
+    canEdit = false;
+    view();
+    const panel = await openChecklist();
+    expect(
+      panel.getByRole("checkbox", { name: /Laptop handed over/ }),
+    ).toBeDisabled();
+    expect(
+      panel.queryByRole("button", { name: "Finish onboarding" }),
+    ).toBeNull();
   });
 
   it("shows no progress, and never NaN, for a checklist with no steps", async () => {
@@ -158,13 +181,14 @@ describe("onboarding, from the open checklists", () => {
     });
     const { container } = view();
     expect(await screen.findByText("Tobi Adeyemi")).toBeInTheDocument();
-    /* 0 of 0 is nothing to measure: no "0 of 0 done", no bar, no percentage. */
-    expect(screen.queryByText(/0 of 0 done/)).toBeNull();
+    /* 0 of 0 is nothing to measure: no "0 of 0", no bar, no percentage. */
+    expect(screen.queryByText(/0 of 0/)).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(container.textContent).not.toMatch(/NaN/);
     /* The way to close it is still there. */
+    const panel = await openChecklist();
     expect(
-      screen.getByRole("button", { name: "Finish onboarding" }),
+      panel.getByRole("button", { name: "Finish onboarding" }),
     ).toBeInTheDocument();
   });
 

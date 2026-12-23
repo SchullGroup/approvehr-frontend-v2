@@ -245,7 +245,7 @@ export function EmployeeRecord({
   leaveRequests,
   leaveLoading = false,
   onStartExit,
-  onSave,
+  onSave: saveRecord,
 }: {
   employee: Employee;
   connected: boolean;
@@ -296,6 +296,17 @@ export function EmployeeRecord({
   const openTab = (id: string) => {
     setTab(id);
     setFocus((was) => ({ asked: was.asked }));
+  };
+  /* The page reads the record again after a save, and this comes back from
+     scratch. So the address keeps the tab, and forgets the field a link named:
+     it would open again, over what was just saved. */
+  const onSave = async (patch: EmployeePatch) => {
+    const saved = await saveRecord(patch);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    url.searchParams.delete("field");
+    window.history.replaceState(window.history.state, "", url);
+    return saved;
   };
   const editing = {
     key: `${tab}-${String(focus.asked)}`,

@@ -49,7 +49,7 @@ import { useLoaded } from "@/lib/use-loaded";
  * This is the whole of hiring that a panelist, or a hiring manager who holds no hiring
  * permission, can reach. They see a candidate's name, the job, the stage, their own
  * interviews and a CV. They do not see contact details, salary figures, answers,
- * history or offers, and they cannot move, reject or email anybody.
+ * history or offers, and they cannot move, turn down or email anybody.
  *
  * Which interviews are theirs is the API's answer, never this screen's. The API tells a
  * panelist nothing of what reminders have gone, so nothing here says.

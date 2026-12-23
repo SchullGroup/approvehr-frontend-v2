@@ -302,7 +302,7 @@ export function CriteriaPanel({
         confirmLabel="Save and score"
         tone="primary"
         loading={saving}
-        body="Everybody who has applied is scored again against these criteria. It can take a while for a big advert, and you can keep working while it runs. Nobody is rejected by a score."
+        body="Everybody who has applied is scored again against these criteria. It can take a while for a big advert, and you can keep working while it runs. Nobody is turned down by a score."
         onConfirm={() => void save()}
       />
     </Card>

@@ -600,7 +600,12 @@ function EmployeeRecordReader({ id }: { id: string }) {
       {canInviteThem && (
         <InviteToSignIn
           open={open === "invite"}
-          onClose={() => setOpen(null)}
+          onClose={(changed) => {
+            setOpen(null);
+            /* Or the header goes on saying they have no login, and offering to
+               invite somebody who has just been invited. */
+            if (changed) record.reload();
+          }}
           employeeId={employee.id}
           name={name}
           email={employee.email ?? null}
@@ -609,7 +614,10 @@ function EmployeeRecordReader({ id }: { id: string }) {
       {canLinkAccount && canLinkThem && (
         <LinkExistingAccount
           open={open === "link"}
-          onClose={() => setOpen(null)}
+          onClose={(linked) => {
+            setOpen(null);
+            if (linked) record.reload();
+          }}
           employeeId={employee.id}
           employeeName={name}
         />

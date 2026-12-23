@@ -141,7 +141,7 @@ export function acceptedNotice(name: string, result: AcceptResult): string {
     const others = result.rejectedOthers === 1 ? "candidate" : "candidates";
     const were = result.rejectedOthers === 1 ? "was" : "were";
     parts.push(
-      `${String(result.rejectedOthers)} other ${others} for this job ${were} rejected, because it is filled.`,
+      `${String(result.rejectedOthers)} other ${others} for this job ${were} turned down, because it is filled.`,
     );
   }
   return parts.join(" ");

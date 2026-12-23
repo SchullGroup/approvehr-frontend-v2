@@ -245,7 +245,7 @@ describe("the styling", () => {
     /* The sign dialog. Hiding it there would be the opposite mistake — that is
        the moment somebody is adopting these exact bytes. */
     const signDialog = screen.slice(screen.indexOf("function SignDialog"));
-    expect(signDialog).toMatch(/Read it first/);
+    expect(signDialog).toMatch(/Read the document first/);
     expect(signDialog).toMatch(/fingerprint/);
     expect(signDialog).not.toMatch(/<Disclosure/);
   });

@@ -517,9 +517,7 @@ describe("Creating employees for many", () => {
     );
     expect(results).toBeInTheDocument();
     const panel = results.closest("div") as HTMLElement;
-    expect(panel.parentElement).toHaveTextContent(
-      "Who could not be done, and why (2)",
-    );
+    expect(panel.parentElement).toHaveTextContent("2 people were not done");
     expect(panel.parentElement).toHaveTextContent(
       "Rae Three: rae@mail.com is already on Rae Threlfall's record (EMP-0007)",
     );

@@ -299,7 +299,7 @@ describe("dragging", () => {
     const person = peopleIn("Sourced")[0] as string;
     dragTo(person, column("Rejected"));
     expect(
-      await screen.findByRole("dialog", { name: `Reject ${person}?` }),
+      await screen.findByRole("dialog", { name: `Turn down ${person}?` }),
     ).toBeInTheDocument();
     /* Nothing has happened to them yet. */
     expect(peopleIn("Sourced")).toContain(person);

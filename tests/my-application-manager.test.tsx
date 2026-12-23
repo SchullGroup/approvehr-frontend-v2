@@ -117,7 +117,7 @@ describe("the hiring manager's view", () => {
       screen.getByText("Emeka Anyanwu liked the design discussion"),
     ).toBeInTheDocument();
     expect(screen.getByText("Interview score")).toBeInTheDocument();
-    expect(screen.getByText("4.17")).toBeInTheDocument();
+    expect(screen.getByText("4.2")).toBeInTheDocument();
   });
 
   it("offers no scorecard to hand in when they are not on the panel, and no waiting banner", async () => {

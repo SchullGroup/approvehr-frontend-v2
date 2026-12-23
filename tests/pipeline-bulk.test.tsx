@@ -197,10 +197,10 @@ describe("turning people down in bulk", () => {
     await ready();
     const [a, b, c] = peopleIn("Sourced") as [string, string, string];
     for (const person of [a, b, c]) await tick(user, person);
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down…" }));
 
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 3 people?",
+      name: "Turn down 3 people?",
     });
     const reject = within(dialog).getByRole("button", { name: "Turn down" });
     expect(reject).toBeDisabled();
@@ -225,7 +225,7 @@ describe("turning people down in bulk", () => {
     const [a, b] = peopleIn("Sourced") as [string, string];
     await tick(user, a);
     await tick(user, b);
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down…" }));
     const dialog = await screen.findByRole("dialog");
     const email = await within(dialog).findByRole("checkbox", {
       name: /Send a decline email to each person/,
@@ -251,7 +251,7 @@ describe("turning people down in bulk", () => {
     const [a, b] = peopleIn("Sourced") as [string, string];
     await tick(user, a);
     await tick(user, b);
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down…" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(
       await within(dialog).findByRole("checkbox", {

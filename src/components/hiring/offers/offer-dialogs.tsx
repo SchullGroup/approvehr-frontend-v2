@@ -349,7 +349,7 @@ export function OfferAnswerDialog({
             </p>
             <p>
               If this takes the last place on the job, the job is marked filled
-              and everybody else still being considered for it is rejected.
+              and everybody else still being considered for it is turned down.
             </p>
           </div>
         ) : (

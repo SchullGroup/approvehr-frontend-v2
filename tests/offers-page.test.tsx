@@ -217,11 +217,11 @@ describe("each offer is a row with one next step", () => {
     expect(screen.getByText("You cannot see offers")).toBeInTheDocument();
   });
 
-  it("says when the candidate has been rejected since", async () => {
+  it("says when the candidate has been turned down since", async () => {
     api.outcome = "REJECTED";
     renderInToasts(<OffersScreen />);
     expect(await row("Chioma D")).toHaveTextContent(
-      "Since rejected for this job",
+      "Since turned down for this job",
     );
   });
 });
@@ -298,7 +298,7 @@ describe("the steps", () => {
       name: "Chioma D accepted",
     });
     expect(done).toHaveTextContent(
-      "2 other candidates for this job were rejected",
+      "2 other candidates for this job were turned down",
     );
     expect(
       within(done).getByRole("link", { name: "See who is hired for this job" }),

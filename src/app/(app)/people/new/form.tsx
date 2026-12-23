@@ -131,6 +131,8 @@ function focusField(field: string) {
 const OWNER: Record<string, string> = {
   firstName: "who",
   lastName: "who",
+  middleName: "who",
+  gender: "who",
   email: "who",
   phone: "who",
   dateOfBirth: "who",
@@ -522,17 +524,14 @@ export function NewEmployeeForm() {
     setRefused(null);
     setBusy(true);
     try {
-      const { id, inviteWarning } = connected
+      const { id, invited, inviteWarning } = connected
         ? await createOnApi()
-        : { id: createLocally(), inviteWarning: null };
+        : { id: createLocally(), invited: false, inviteWarning: null };
 
       setAdded({
         id,
         name,
-        invited:
-          connected && !inviteWarning && draft.email.trim()
-            ? draft.email.trim()
-            : null,
+        invited: invited ? draft.email.trim() : null,
         needsBank,
         inviteWarning,
       });
@@ -558,16 +557,22 @@ export function NewEmployeeForm() {
               message: d.message,
             }))
           : [];
+      /* A message with no input to sit on would be shown nowhere, so anything
+         else the API named is said beside the button. */
+      const onAnInput = fieldErrors.filter(
+        (e) => stepAt(OWNER[e.field] ?? "") >= 0,
+      );
+      const first = onAnInput[0];
 
-      if (fieldErrors.length > 0) {
-        const index = stepAt(OWNER[fieldErrors[0].field] ?? "review");
-        if (index >= 0) stepper.goTo(index);
-        raise(fieldErrors);
+      if (first) {
+        stepper.goTo(stepAt(OWNER[first.field] ?? ""));
+        raise(onAnInput);
       } else {
         setRefused(
-          error instanceof ApiError
-            ? error.message
-            : "They were not added. Try again.",
+          fieldErrors[0]?.message ??
+            (error instanceof ApiError
+              ? error.message
+              : "They were not added. Try again."),
         );
       }
     } finally {
@@ -578,6 +583,8 @@ export function NewEmployeeForm() {
   /** Returns the new record's id, which is a uuid the server chose. */
   async function createOnApi(): Promise<{
     id: string;
+    /** Only what the server says it sent: no word from it is not a yes. */
+    invited: boolean;
     inviteWarning: string | null;
   }> {
     const created = await mutations.create({
@@ -667,6 +674,7 @@ export function NewEmployeeForm() {
     });
     return {
       id: created.id,
+      invited: (created.invited?.sent ?? 0) > 0,
       inviteWarning: inviteWarningFrom(created.invited),
     };
   }
@@ -1282,9 +1290,11 @@ export function NewEmployeeForm() {
                       </Field>
                       <Field
                         label="Tax state"
+                        error={errorFor("taxState")}
                         help="Where their PAYE is sent. Left alone, it is your company's own state."
                       >
                         <Select
+                          data-employee-field="taxState"
                           value={draft.taxState}
                           onChange={(e) => set("taxState", e.target.value)}
                         >
@@ -1401,7 +1411,11 @@ export function NewEmployeeForm() {
                           </Select>
                         )}
                       </Field>
-                      <Field label="NHF number" optional>
+                      <Field
+                        label="NHF number"
+                        optional
+                        error={errorFor("nhfNumber")}
+                      >
                         <Input {...text("nhfNumber")} />
                       </Field>
                     </div>
@@ -1444,7 +1458,12 @@ export function NewEmployeeForm() {
                   rows={[
                     ["Job title", draft.jobTitle.trim()],
                     ["Start date", formatDay(draft.startDate)],
-                    ["Gross pay a month", <Money key="gross" amount={gross} />],
+                    [
+                      "Gross pay a month",
+                      gross === null ? null : (
+                        <Money key="gross" amount={gross} />
+                      ),
+                    ],
                     [
                       "Employment type",
                       types.find((t) => t.value === draft.employmentType)

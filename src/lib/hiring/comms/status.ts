@@ -108,7 +108,7 @@ export function becauseOf(
         ? `Moved into ${stageName}`
         : "Moved into a stage that has a message";
     case "REJECTION":
-      return "Rejected, with a decline email";
+      return "Turned down, with a decline email";
     case "INTERVIEW":
       return "An interview was booked, with an invitation";
     case "OFFER":

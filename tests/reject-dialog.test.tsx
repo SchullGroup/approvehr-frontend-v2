@@ -192,7 +192,7 @@ describe("the reject dialog", () => {
     const offer = {
       label: "Send them a decline email",
       description:
-        "Off unless you tick it. Rejecting never emails anybody by itself.",
+        "Off unless you tick it. Turning somebody down never emails them by itself.",
       blockedBy: [] as string[],
     };
 

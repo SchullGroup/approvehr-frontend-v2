@@ -4,7 +4,7 @@ import { BelowScreen } from "./below-screen";
 export const metadata: Metadata = {
   title: "Below the pass mark",
   description:
-    "Applicants a person should look at, because of a score or an answer. Nobody is rejected until you confirm.",
+    "Applicants a person should look at, because of a score or an answer. Nobody is turned down until you do it.",
 };
 
 /**

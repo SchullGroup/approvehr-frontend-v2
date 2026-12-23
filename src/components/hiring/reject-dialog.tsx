@@ -183,7 +183,7 @@ export function RejectDialog({
                   ))}
                 </ul>
                 <p className="mt-1">
-                  The rejection is still recorded, and the email is recorded as
+                  The decision is still recorded, and the email is recorded as
                   not sent.
                 </p>
               </div>

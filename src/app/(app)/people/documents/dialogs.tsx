@@ -675,7 +675,7 @@ function RemindForm({
           : state.phase === "sent"
             ? `Sent to ${firstName}'s ApproveHR notifications.`
             : state.phase === "no-account"
-              ? `${firstName} has no sign-in yet. Send them this message yourself.`
+              ? `Nothing reached ${firstName}. Send them this message yourself.`
               : state.phase === "failed"
                 ? state.message
                 : undefined

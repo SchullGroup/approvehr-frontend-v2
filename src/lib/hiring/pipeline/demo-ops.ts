@@ -298,7 +298,9 @@ export function moveApp(
       "Nobody is moved into Hired directly. Make an offer and record that they accepted it.",
     );
   if (to.type === "REJECTED")
-    return fail("Use Reject to move somebody here, so a reason is recorded.");
+    return fail(
+      "Use Turn down to move somebody here, so a reason is recorded.",
+    );
 
   const from = book.stages.find((s) => s.id === app.stageId);
   if (from?.requiresScorecards && book.unscored.includes(app.id)) {
@@ -636,7 +638,7 @@ export function updateReason(
     book.reasons.filter((r) => r.active).length <= 1
   )
     return fail(
-      "At least one reason has to stay on, or nobody could be rejected.",
+      "At least one reason has to stay on, or nobody could be turned down.",
     );
   return {
     ok: true,

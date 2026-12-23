@@ -71,7 +71,7 @@ const PRESENCE_OPTIONS: { value: Presence; label: string }[] = [
 ];
 
 export const KNOCKOUT_STATEMENT =
-  "A knockout flags the application for a person to review. It never rejects anyone.";
+  "A knockout flags the application for a person to review. It never turns anyone down.";
 
 export function FormBuilder({
   value,

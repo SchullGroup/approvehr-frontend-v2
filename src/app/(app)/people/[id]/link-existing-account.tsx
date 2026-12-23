@@ -35,7 +35,8 @@ export function LinkExistingAccount({
   open: boolean;
   employeeId: string;
   employeeName: string;
-  onClose: () => void;
+  /** `linked` once a sign-in has been put on this record. */
+  onClose: (linked: boolean) => void;
 }) {
   const toast = useToast();
   const [candidates, setCandidates] = useState<UnlinkedUser[] | null>(null);
@@ -70,7 +71,7 @@ export function LinkExistingAccount({
         title: `${linked.name}'s sign-in is now ${employeeName}`,
         tone: "success",
       });
-      onClose();
+      onClose(true);
     } catch (caught) {
       setFailed(
         caught instanceof ApiError
@@ -85,11 +86,11 @@ export function LinkExistingAccount({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => onClose(false)}
       title={`Link a sign-in to ${employeeName}`}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={() => onClose(false)}>
             Cancel
           </Button>
           <Button

@@ -62,7 +62,7 @@ const CHANNELS = [
 const OUTCOME_LABEL: Record<string, string> = {
   OFFER_MADE: "Offer made",
   HIRED: "Hired",
-  REJECTED: "Rejected",
+  REJECTED: "Turned down",
   WITHDRAWN: "Withdrew",
 };
 

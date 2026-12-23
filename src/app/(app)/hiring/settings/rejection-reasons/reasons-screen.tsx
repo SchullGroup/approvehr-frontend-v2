@@ -70,7 +70,7 @@ export function ReasonsScreen() {
           <EmptyState
             mood="nothing"
             title="No reasons yet"
-            description="Until there is one, nobody can be rejected."
+            description="Until there is one, nobody can be turned down."
           />
         ) : (
           <ul className="divide-y divide-line border-y border-line">
@@ -116,7 +116,7 @@ export function ReasonsScreen() {
                         },
                         {
                           label: "Stop offering it",
-                          hint: "Nobody already rejected changes.",
+                          hint: "Nobody already turned down changes.",
                           available: reason.active && switchedOn > 1,
                           onSelect: () => void offer(reason.id, false),
                         },
@@ -136,7 +136,7 @@ export function ReasonsScreen() {
         )}
         {switchedOn === 1 && (
           <p className="mt-3 text-body-sm text-muted">
-            One reason has to stay on, or nobody could be rejected.
+            One reason has to stay on, or nobody could be turned down.
           </p>
         )}
       </LoadState>

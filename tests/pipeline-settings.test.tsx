@@ -436,7 +436,7 @@ describe("rejection reasons", () => {
     ).toBeNull();
     expect(
       screen.getByText(
-        "One reason has to stay on, or nobody could be rejected.",
+        "One reason has to stay on, or nobody could be turned down.",
       ),
     ).toBeInTheDocument();
   });
@@ -489,7 +489,7 @@ describe("tags", () => {
       name: 'Delete "Strong CV"?',
     });
     expect(dialog).toHaveTextContent(/It comes off \d+ (person|people)\./);
-    expect(dialog).toHaveTextContent("Nobody is rejected, moved or changed");
+    expect(dialog).toHaveTextContent("Nobody is turned down, moved or changed");
     await user.click(
       within(dialog).getByRole("button", { name: "Delete tag" }),
     );

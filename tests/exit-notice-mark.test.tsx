@@ -5,7 +5,7 @@ import type { ApiExit, ApiExitReadiness } from "@/lib/api/offboarding";
 
 /**
  * Where an approver or HR reads an exit, a resignation that came in under the
- * company's notice says so, once, beside the status: `Short notice: 12 of 30
+ * company's notice says so, once, under their name: `Short notice: 12 of 30
  * days`. Only when the server flagged it. It is information for whoever decides,
  * and it changes nothing they can press.
  */
@@ -40,10 +40,22 @@ vi.mock("@/lib/store/offboarding", () => ({
   }),
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title, meta }: { title: string; meta?: React.ReactNode }) => (
+  PageHeader: ({
+    title,
+    meta,
+    subline,
+    action,
+  }: {
+    title: string;
+    meta?: React.ReactNode;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
+  }) => (
     <header>
       <h1>{title}</h1>
       {meta}
+      {subline}
+      {action}
     </header>
   ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
@@ -142,7 +154,7 @@ describe("the short-notice mark on an exit", () => {
     mount();
     const mark = screen.getByText("Short notice: 12 of 30 days");
     expect(mark).toBeInTheDocument();
-    /* Beside the status, in the page header. */
+    /* With the status, in the page header. */
     expect(mark.closest("header")).toContainElement(
       screen.getByText("Waiting for their manager"),
     );
