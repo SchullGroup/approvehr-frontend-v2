@@ -485,7 +485,7 @@ function ProjectShell({
         subline={
           <>
             {archived && <span className="text-ink">Archived</span>}
-            {project.leadId && (
+            {project.leadId && !people.loading && (
               <span>{people.nameOf(project.leadId)} leads</span>
             )}
             {project.memberIds.length > 1 && (

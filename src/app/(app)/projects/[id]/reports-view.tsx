@@ -1,17 +1,15 @@
 "use client";
 
-import { useOrgTimezone } from "@/lib/store/session";
-import { nowHHMMIn } from "@/lib/projects/due";
 import { useMemo } from "react";
+import { Plus } from "lucide-react";
 import {
-  Card,
-  CardBody,
-  CardHeader,
+  Button,
+  EmptyState,
   Select,
-  Stat,
   StackedBar,
   type Segment,
 } from "@/components/ui";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import {
   BurndownChart,
   VelocityChart,
@@ -19,12 +17,13 @@ import {
 } from "@/components/projects/report-charts";
 import { useProject } from "@/components/projects/project-context";
 import { useQueryParam } from "@/components/projects/use-query-param";
+import { sprintFigures } from "@/lib/projects/backlog";
 import { daysLeft } from "@/lib/projects/dates";
 import {
   burndown,
   burndownSprints,
   defaultBurndownSprint,
-  reportTiles,
+  doneInWeek,
   statusBreakdown,
   typeBreakdown,
   velocity,
@@ -35,7 +34,8 @@ import {
   CATEGORY_LABEL,
   CYCLE,
   EFFORT,
-  INITIATIVE,
+  EMPTY,
+  NEW_TASK,
   REPORT_TITLE,
   STAGE,
   TAB_LABEL,
@@ -43,57 +43,50 @@ import {
   TYPE_LABEL,
   count as countNoun,
 } from "@/lib/projects/terms";
-import type { IssueType, StatusCategory } from "@/lib/projects/types";
+import type { IssueType, Sprint, StatusCategory } from "@/lib/projects/types";
+import { shortDate } from "@/lib/today";
 
 /**
- * Reports: how the project is going, worked out from its own issues and sprints.
+ * Progress: how the project is going, worked out from its own tasks and cycles.
  *
- * Nothing here is fetched. The four tiles, the sprint burndown, the velocity
- * history, the workload and the breakdowns are all computed from what the project
- * screen already holds (`lib/projects/reports.ts`), so they are never a refresh
- * behind the board. The filter bar does not apply: a report of a filtered
- * project would quietly be a report of something else.
+ * What is left of the running cycle leads, with the line that got it there.
+ * Under it: who has the open work, how far along the tasks are, and what the
+ * last cycles got through. How many tasks are left and how many are late is
+ * beside the project's name and is not said again.
+ *
+ * Nothing here is fetched. It is all computed from what the project screen
+ * already holds (`lib/projects/reports.ts`), so it is never a refresh behind the
+ * board. The filter does not apply: a report of a filtered project would
+ * quietly be a report of something else.
  */
 
 const CATEGORY_COLOR: Record<StatusCategory, string> = {
-  TODO: "var(--color-faint)",
+  TODO: "var(--color-line-strong)",
   IN_PROGRESS: "var(--color-cat-1)",
-  DONE: "var(--color-cat-2)",
+  DONE: "var(--color-check)",
 };
 
 const TYPE_COLOR: Partial<Record<IssueType, string>> = {
-  TASK: "var(--color-info)",
-  BUG: "var(--color-cat-4)",
-  SUBTASK: "var(--color-faint)",
+  TASK: "var(--color-cat-1)",
+  BUG: "var(--color-warning)",
+  SUBTASK: "var(--color-line-strong)",
 };
 
-function Tone({ bad, children }: { bad: boolean; children: React.ReactNode }) {
-  return (
-    <span className={bad ? "text-warning-text" : undefined}>{children}</span>
-  );
-}
-
-/** "5 effort". The word does not take an s. */
-function effort(n: number): string {
-  return `${n} ${EFFORT.one}`;
-}
+const QUIET = "border-t border-line py-4 text-body-sm text-muted";
 
 export function ReportsView() {
-  const { project, issues, people, today, dayOf } = useProject();
-  const timeZone = useOrgTimezone();
+  const {
+    project,
+    issues,
+    sprints,
+    people,
+    canWork,
+    openCreate,
+    dayOf,
+    today,
+  } = useProject();
   const { statuses } = project;
 
-  const tiles = useMemo(
-    () =>
-      reportTiles({
-        statuses,
-        issues,
-        today,
-        dayOf,
-        nowHHMM: nowHHMMIn(timeZone),
-      }),
-    [statuses, issues, today, dayOf, timeZone],
-  );
   const load = useMemo(
     () => workload({ statuses, issues, nameOf: people.nameOf }),
     [statuses, issues, people.nameOf],
@@ -103,131 +96,117 @@ export function ReportsView() {
     [statuses, issues],
   );
   const byType = useMemo(() => typeBreakdown(issues), [issues]);
+  const types = byType.counts.filter((t) => t.count > 0);
+  const lately = useMemo(
+    () => doneInWeek({ statuses, issues, today, dayOf }),
+    [statuses, issues, today, dayOf],
+  );
+  const pace = useMemo(() => velocity(sprints), [sprints]);
 
-  const scrum = project.type === "SCRUM";
+  if (byStatus.total === 0) {
+    return (
+      <EmptyState
+        title={EMPTY.noTasks}
+        {...(canWork && project.archived !== true
+          ? {
+              action: (
+                <Button variant="outline" onClick={() => openCreate()}>
+                  <Plus aria-hidden="true" className="size-4" />
+                  {NEW_TASK}
+                </Button>
+              ),
+            }
+          : {})}
+      />
+    );
+  }
 
   return (
-    <div className="space-y-5">
-      <h2 className="text-h4 text-ink">{TAB_LABEL.reports}</h2>
+    <div className="space-y-10">
+      <h2 className="sr-only">{TAB_LABEL.reports}</h2>
 
-      {/* No tasks, nothing to add up: no strip of zeros. */}
-      {issues.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Stat
-            label={`Open ${TASK.many}`}
-            value={tiles.open.issues}
-            hint={`${effort(tiles.open.points)} left`}
-          />
-          <Stat
-            label="Done in 7 days"
-            value={tiles.doneInWeek.issues}
-            hint={`${effort(tiles.doneInWeek.points)} finished`}
-          />
-          <Stat
-            label="Overdue"
-            value={<Tone bad={tiles.overdue > 0}>{tiles.overdue}</Tone>}
-          />
-        </div>
-      )}
+      {project.type === "SCRUM" && <CycleProgress />}
 
-      {scrum ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <BurndownPanel />
-          <VelocityPanel />
-        </div>
-      ) : (
-        <p className="text-body-sm text-muted">
-          Cycle progress and pace appear on a board with {CYCLE.many}.
-        </p>
-      )}
+      <div className="grid gap-x-14 gap-y-10 lg:grid-cols-2">
+        <LedgerSection title={REPORT_TITLE.workload}>
+          {load.rows.length === 0 ? (
+            <p className={QUIET}>Nothing is open.</p>
+          ) : (
+            <WorkloadList data={load} people={people} />
+          )}
+        </LedgerSection>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title={REPORT_TITLE.workload}
-            description={
-              load.measure === "points"
-                ? `Open ${EFFORT.one} by person`
-                : `Open ${TASK.many} by person. None has ${EFFORT.one} yet.`
-            }
-          />
-          <CardBody>
-            {load.rows.length === 0 ? (
-              <p className="text-body-sm text-muted">
-                Nothing is open, so nobody has any work on.
-              </p>
-            ) : (
-              <WorkloadList data={load} people={people} />
+        <LedgerSection
+          title={REPORT_TITLE.breakdown}
+          {...(lately > 0
+            ? {
+                action: (
+                  <span className="tabular text-body-sm text-muted">
+                    {lately} done in the last 7 days
+                  </span>
+                ),
+              }
+            : {})}
+        >
+          <div className="space-y-7 border-t border-line pt-5">
+            <StackedBar
+              caption={`${TASK.Many} by ${STAGE.one}`}
+              total={byStatus.total}
+              segments={byStatus.counts.map(({ category, count }): Segment => ({
+                label: CATEGORY_LABEL[category],
+                value: count,
+                color: CATEGORY_COLOR[category],
+              }))}
+            />
+            {/* One kind of work is not a breakdown. */}
+            {types.length > 1 && (
+              <StackedBar
+                caption={`${TASK.Many} by type`}
+                total={byType.total}
+                segments={types.map(({ type, count }): Segment => ({
+                  label: TYPE_LABEL[type],
+                  value: count,
+                  ...(TYPE_COLOR[type] ? { color: TYPE_COLOR[type] } : {}),
+                }))}
+              />
             )}
-          </CardBody>
-        </Card>
+          </div>
+        </LedgerSection>
 
-        <Card>
-          <CardHeader
-            title={REPORT_TITLE.breakdown}
-            {...(byStatus.total === 0
+        {project.type === "SCRUM" && pace.rows.length > 0 && (
+          <LedgerSection
+            title={REPORT_TITLE.pace}
+            {...(pace.average === null
               ? {}
               : {
-                  description: `${countNoun(byStatus.total, "task")} in this project, ${INITIATIVE.many} not counted`,
+                  action: (
+                    <span className="tabular text-body-sm text-muted">
+                      Average {pace.average} {EFFORT.one}
+                    </span>
+                  ),
                 })}
-          />
-          <CardBody className="space-y-6">
-            {byStatus.total === 0 ? (
-              <p className="text-body-sm text-muted">
-                Create a {TASK.one} and its {STAGE.one} and type are counted
-                here.
-              </p>
-            ) : (
-              <>
-                <div>
-                  <h4 className="mb-2 text-body-sm font-semibold text-ink">
-                    By {STAGE.one}
-                  </h4>
-                  <StackedBar
-                    caption={`${TASK.Many} by ${STAGE.one}`}
-                    total={byStatus.total}
-                    segments={byStatus.counts.map(
-                      ({ category, count }): Segment => ({
-                        label: CATEGORY_LABEL[category],
-                        value: count,
-                        color: CATEGORY_COLOR[category],
-                      }),
-                    )}
-                  />
-                </div>
-                <div>
-                  <h4 className="mb-2 text-body-sm font-semibold text-ink">
-                    By type
-                  </h4>
-                  <StackedBar
-                    caption={`${TASK.Many} by type`}
-                    total={byType.total}
-                    segments={byType.counts.map(({ type, count }): Segment => ({
-                      label: TYPE_LABEL[type],
-                      value: count,
-                      ...(TYPE_COLOR[type] ? { color: TYPE_COLOR[type] } : {}),
-                    }))}
-                  />
-                </div>
-              </>
-            )}
-          </CardBody>
-        </Card>
+          >
+            <VelocityChart
+              rows={pace.rows}
+              average={pace.average}
+              projectKey={project.key}
+            />
+          </LedgerSection>
+        )}
       </div>
     </div>
   );
 }
 
-/* --------------------------------------------------------------- burndown -- */
+/* --------------------------------------------------------------- the cycle -- */
 
-function BurndownPanel() {
+/** The cycle: what is left of it, large, and the line that got it there. */
+function CycleProgress() {
   const { project, issues, sprints, today, dayOf } = useProject();
   const list = useMemo(() => burndownSprints(sprints), [sprints]);
   const fallback = useMemo(() => defaultBurndownSprint(sprints), [sprints]);
   const [chosen, setChosen] = useQueryParam("sprint", fallback?.id ?? "");
   const sprint = list.find((s) => s.id === chosen) ?? fallback;
-
-  const clock = sprint ? sprintClock(sprint.endDate, today) : null;
 
   const result: Burndown | null = useMemo(
     () =>
@@ -243,104 +222,79 @@ function BurndownPanel() {
     [sprint, issues, project.statuses, dayOf, today],
   );
 
+  /* Nothing has been started, so there is no cycle to say anything about. What
+     to do about that is on the Plan tab. */
+  if (!sprint || !result) return null;
+
+  const drawn = result.kind === "ok" && result.total > 0;
+  const held = sprintFigures(project.statuses, issues, sprint.id);
+  const clock = sprintClock(sprint, today);
   return (
-    <Card>
-      <CardHeader
-        title={REPORT_TITLE.cycleProgress}
-        action={
-          list.length > 1 ? (
-            <div className="w-full sm:w-56">
-              <Select
-                aria-label={CYCLE.One}
-                value={sprint?.id ?? ""}
-                onChange={(event) => setChosen(event.target.value, "replace")}
-              >
-                {list.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.state === "ACTIVE" ? " (active)" : ""}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          ) : undefined
-        }
-      />
-      <CardBody>
-        {!sprint || !result ? (
-          <p className="text-body-sm text-muted">
-            Start a {CYCLE.one} to see its progress.
+    <section aria-label={REPORT_TITLE.cycleProgress}>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h3 className="text-body-sm font-medium text-muted">
+            {/* The choice beside it already says which cycle. */}
+            {list.length > 1 ? REPORT_TITLE.cycleProgress : sprint.name}
+          </h3>
+          <p className="tabular mt-1 text-h2 text-ink">
+            {drawn
+              ? `${String(result.remaining)} of ${String(result.total)} ${EFFORT.one} left`
+              : `${String(held.doneIssues)} of ${countNoun(held.issues, "task")} done`}
           </p>
-        ) : result.kind === "no-dates" ? (
-          <p className="text-body-sm text-muted">
-            {sprint.name} has no start and end dates, so there is no pace to
-            measure against. Add them on the {TAB_LABEL.backlog} tab and the
-            progress line appears.
-          </p>
-        ) : result.kind === "not-started" ? (
-          <p className="text-body-sm text-muted">
-            {sprint.name} has not started yet.
-          </p>
-        ) : result.total === 0 ? (
-          <p className="text-body-sm text-muted">
-            The {TASK.many} in {sprint.name} have no {EFFORT.one} yet. Give them{" "}
-            {EFFORT.one} and the line starts to move.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <p className="tabular text-body-sm text-body">
-              <span className="font-semibold text-ink">
-                {result.remaining} of {effort(result.total)}
-              </span>{" "}
-              {sprint.state === "CLOSED"
-                ? result.basis === "committed"
-                  ? "committed were left when it closed."
-                  : "were left when it closed."
-                : "left."}
-              {sprint.state === "ACTIVE" && clock ? ` ${clock}` : ""}
-            </p>
-            <BurndownChart data={result} sprintName={sprint.name} />
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
+            {clock}
+            {sprint.startDate && sprint.endDate && (
+              <span className="tabular">
+                {shortDate(sprint.startDate)} – {shortDate(sprint.endDate)}
+              </span>
+            )}
+          </div>
+        </div>
+        {list.length > 1 && (
+          <div className="w-full sm:w-52">
+            <Select
+              aria-label={CYCLE.One}
+              value={sprint.id}
+              onChange={(event) => setChosen(event.target.value, "replace")}
+            >
+              {list.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
           </div>
         )}
-      </CardBody>
-    </Card>
+      </div>
+      {drawn ? (
+        <div className="mt-6">
+          <BurndownChart data={result} sprintName={sprint.name} />
+        </div>
+      ) : (
+        <p className="mt-4 text-body-sm text-muted">
+          {result.kind === "no-dates"
+            ? `A chart needs the ${CYCLE.one}'s start and end dates.`
+            : result.kind === "not-started"
+              ? `It starts on ${shortDate(sprint.startDate ?? today)}.`
+              : `A chart needs ${EFFORT.one} on its ${TASK.many}.`}
+        </p>
+      )}
+    </section>
   );
 }
 
-/** How the running cycle stands against its end date, in a sentence. Null with no end date. */
-function sprintClock(endDate: string | null, today: string): string | null {
-  const left = daysLeft(endDate, today);
+/** How the cycle stands against its end date. Nothing with no end date. */
+function sprintClock(sprint: Sprint, today: string): React.ReactNode {
+  if (sprint.state === "CLOSED")
+    return <StatusLine tone="good">Complete</StatusLine>;
+  const left = daysLeft(sprint.endDate, today);
   if (left === null) return null;
-  if (left > 0)
-    return `${left} ${left === 1 ? "day" : "days"} left in the ${CYCLE.one}.`;
-  if (left === 0) return "It ends today.";
-  return `It ran ${-left} ${left === -1 ? "day" : "days"} over.`;
-}
-
-/* --------------------------------------------------------------- velocity -- */
-
-function VelocityPanel() {
-  const { project, sprints } = useProject();
-  const { rows, average } = useMemo(() => velocity(sprints), [sprints]);
+  const days = `${String(Math.abs(left))} ${Math.abs(left) === 1 ? "day" : "days"}`;
+  if (left < 0) return <StatusLine tone="waiting">{days} over</StatusLine>;
   return (
-    <Card>
-      <CardHeader
-        title={REPORT_TITLE.pace}
-        description={`${EFFORT.One} completed of what was committed, last 6 ${CYCLE.many}`}
-      />
-      <CardBody>
-        {rows.length === 0 ? (
-          <p className="text-body-sm text-muted">
-            Complete a {CYCLE.one} to start tracking pace.
-          </p>
-        ) : (
-          <VelocityChart
-            rows={rows}
-            average={average}
-            projectKey={project.key}
-          />
-        )}
-      </CardBody>
-    </Card>
+    <StatusLine tone="moving">
+      {left === 0 ? "Ends today" : `${days} left`}
+    </StatusLine>
   );
 }

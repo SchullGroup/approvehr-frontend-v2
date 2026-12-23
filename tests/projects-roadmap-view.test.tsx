@@ -42,16 +42,16 @@ describe("the view's place in the project", () => {
 });
 
 describe("the timeline", () => {
-  it("draws a bar for each epic with both dates, labelled with its key and progress", () => {
+  it("draws a bar for each epic with both dates, labelled with its progress", () => {
     renderRoadmap();
     const timeline = screen.getByRole("list", {
       name: "Initiatives on the timeline",
     });
     expect(within(timeline).getAllByRole("listitem")).toHaveLength(3);
     /* The label is written on the bar, visibly, in two layers. */
-    expect(screen.getAllByText("CHK-1 · 47%")).toHaveLength(2);
-    expect(screen.getAllByText("CHK-2 · 68%")).toHaveLength(2);
-    expect(screen.getAllByText("CHK-3 · 0%").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("47%")).toHaveLength(2);
+    expect(screen.getAllByText("68%")).toHaveLength(2);
+    expect(screen.getAllByText("0%").length).toBeGreaterThan(0);
   });
 
   it("says each epic's dates and count in the bar's name and its tooltip", () => {
@@ -152,12 +152,45 @@ describe("epics that need dates", () => {
     const data = sampleData();
     const { ctx } = renderRoadmap(data);
     const strip = screen.getByRole("region", {
-      name: "Initiatives that need dates",
+      name: "Initiatives without dates",
     });
     const button = within(strip).getByRole("button", { name: /CHK-4/ });
     expect(button).toHaveTextContent("Saved cards");
     await userEvent.click(button);
     expect(ctx.openIssue).toHaveBeenCalledWith(epicByKey(data, "CHK-4"));
+  });
+
+  it("sets both dates in one step, and asks for the one that is missing", async () => {
+    const data = sampleData();
+    const { ctx } = renderRoadmap(data);
+    const patch = vi.mocked(ctx.actions.patchIssue);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Set dates for Saved cards" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Saved cards" });
+    const start = within(dialog).getByLabelText(/Start date/);
+    await userEvent.clear(start);
+    await userEvent.type(start, "2026-11-01");
+    await userEvent.clear(within(dialog).getByLabelText(/Due date/));
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Save dates" }),
+    );
+    expect(
+      within(dialog).getByText("Choose the day it is due."),
+    ).toBeInTheDocument();
+    expect(patch).not.toHaveBeenCalled();
+    await userEvent.type(
+      within(dialog).getByLabelText(/Due date/),
+      "2026-11-30",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Save dates" }),
+    );
+    expect(patch).toHaveBeenCalledWith(
+      epicByKey(data, "CHK-4"),
+      { startDate: "2026-11-01", dueDate: "2026-11-30" },
+      { quiet: true },
+    );
   });
 
   it("lists an epic with only one of its two dates", () => {
@@ -170,7 +203,7 @@ describe("epics that need dates", () => {
     };
     renderRoadmap(withHalf);
     const strip = screen.getByRole("region", {
-      name: "Initiatives that need dates",
+      name: "Initiatives without dates",
     });
     expect(
       within(strip).getByRole("button", { name: /CHK-3/ }),
@@ -192,7 +225,7 @@ describe("epics that need dates", () => {
       ),
     });
     expect(
-      screen.queryByRole("region", { name: "Initiatives that need dates" }),
+      screen.queryByRole("region", { name: "Initiatives without dates" }),
     ).not.toBeInTheDocument();
   });
 
@@ -205,15 +238,12 @@ describe("epics that need dates", () => {
       ),
     });
     expect(
-      screen.getByText(/has a start and due date yet/),
-    ).toBeInTheDocument();
-    expect(
       screen.queryByRole("list", { name: "Initiatives on the timeline" }),
     ).not.toBeInTheDocument();
     expect(
       within(
-        screen.getByRole("region", { name: "Initiatives that need dates" }),
-      ).getAllByRole("button"),
+        screen.getByRole("region", { name: "Initiatives without dates" }),
+      ).getAllByRole("listitem"),
     ).toHaveLength(4);
   });
 });
@@ -232,6 +262,7 @@ describe("making an epic", () => {
     expect(
       screen.queryByRole("button", { name: "New initiative" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Set dates/ })).toBeNull();
     /* The timeline is still theirs to read and open. */
     expect(bar(/^CHK-1 /)).toBeInTheDocument();
   });
@@ -287,28 +318,35 @@ describe("an epic with no issues, and a short one", () => {
     renderRoadmap(
       withEpics({ startDate: "2026-10-10", dueDate: "2026-11-20" }),
     );
-    expect(screen.getAllByText("CHK-90 · No tasks").length).toBeGreaterThan(0);
     expect(screen.getByText("No tasks yet")).toBeInTheDocument();
-    expect(screen.queryByText(/CHK-90 · 0%/)).not.toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
   });
 
+  /** The same, with one unfinished task in it so there is a figure to write. */
+  const withTask = (dates: Partial<Issue>): ProjectData => {
+    const data = withEpics(dates);
+    const one = data.issues.find((i) => i.key === "CHK-19")!;
+    return {
+      ...data,
+      issues: data.issues.map((i) =>
+        i.id === one.id ? { ...i, epicId: "extra-0" } : i,
+      ),
+    };
+  };
+
   it("writes the label beside a bar too short to hold it, and not inside it", () => {
-    renderRoadmap(
-      withEpics({ startDate: "2026-10-20", dueDate: "2026-10-24" }),
-    );
+    renderRoadmap(withTask({ startDate: "2026-10-20", dueDate: "2026-10-24" }));
     const short = bar(/^CHK-90 /);
     expect(short).toHaveStyle({ width: "40px" });
-    expect(within(short).queryByText(/CHK-90/)).not.toBeInTheDocument();
-    const outside = screen.getAllByText("CHK-90 · No tasks");
+    expect(within(short).queryByText("0%")).not.toBeInTheDocument();
+    const outside = screen.getAllByText("0%");
     expect(outside).toHaveLength(1);
     expect(outside[0]!.parentElement).toBe(short.closest("li"));
   });
 
   it("puts that label on the left when the right would run off the end", () => {
-    renderRoadmap(
-      withEpics({ startDate: "2027-01-29", dueDate: "2027-01-31" }),
-    );
-    const [label] = screen.getAllByText("CHK-90 · No tasks");
+    renderRoadmap(withTask({ startDate: "2027-01-29", dueDate: "2027-01-31" }));
+    const [label] = screen.getAllByText("0%");
     expect(label!.style.right).not.toBe("");
     expect(label!.style.left).toBe("");
   });

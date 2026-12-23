@@ -8,7 +8,7 @@ import {
   niceStep,
   pointsAxis,
   pointsOf,
-  reportTiles,
+  doneInWeek,
   sprintShortName,
   statusBreakdown,
   typeBreakdown,
@@ -118,80 +118,43 @@ function ok(result: Burndown) {
   return result;
 }
 
-describe("the four tiles", () => {
-  /* Hand-counted from the sample. Non-epic issues: 18 stories, tasks and bugs and
-     4 sub-tasks, 22 in all. Done: CHK-5..9 (5 issues), 11, 13, 15 and one sub-task. */
-  const tiles = reportTiles({
-    statuses,
-    issues: data.issues,
-    today: TODAY,
-    dayOf,
+describe("what was done lately", () => {
+  it("counts what was finished in the last seven days, subtasks included", () => {
+    /* Done 4, 2 and 1 days ago, and a sub-task 3 days ago. */
+    expect(
+      doneInWeek({ statuses, issues: data.issues, today: TODAY, dayOf }),
+    ).toBe(4);
   });
 
-  it("counts open issues and the points still to do", () => {
-    /* 22 issues, 9 done (8 top-level and 1 sub-task) = 13 open. Open top-level
-       points: 8+2+3+5 (this sprint) + 3+8+5+8+2+2 = 46. */
-    expect(tiles.open).toEqual({ issues: 13, points: 46 });
+  it("leaves initiatives out", () => {
+    const epic = finished(TODAY, { type: "EPIC" });
+    expect(doneInWeek({ statuses, issues: [epic], today: TODAY, dayOf })).toBe(
+      0,
+    );
   });
 
-  it("counts what was finished in the last seven days, and its points", () => {
-    /* Done 4, 2 and 1 days ago, and a sub-task 3 days ago: 3+5+1 = 9 points. */
-    expect(tiles.doneInWeek).toEqual({ issues: 4, points: 9 });
-  });
-
-  it("counts what is past its due date and not done", () => {
-    /* The receipt bug was due two days ago. The load test is due in five. */
-    expect(tiles.overdue).toBe(1);
-  });
-
-  it("leaves epics out of every figure", () => {
-    const epic = issue({ type: "EPIC", dueDate: "2026-01-01", points: null });
-    const withEpic = reportTiles({
-      statuses,
-      issues: [...data.issues, epic],
-      today: TODAY,
-      dayOf,
-    });
-    expect(withEpic).toEqual(tiles);
-  });
-
-  it("counts a sub-task as an issue and never adds its points", () => {
-    const parent = issue({ type: "STORY", points: 5 });
-    const sub = issue({ type: "SUBTASK", parentId: parent.id, points: 3 });
-    const t = reportTiles({
-      statuses,
-      issues: [parent, sub],
-      today: TODAY,
-      dayOf,
-    });
-    expect(t.open).toEqual({ issues: 2, points: 5 });
-    expect(pointsOf([parent, sub])).toBe(5);
-  });
-
-  it("takes done from the status's category, not its name", () => {
-    const shipped = {
-      ...statuses.find((s) => s.name === "Done")!,
-      name: "Shipped",
-    };
-    const renamed = statuses.map((s) => (s.id === shipped.id ? shipped : s));
-    const t = reportTiles({
-      statuses: renamed,
-      issues: [finished(TODAY, { points: 2 }), issue({ points: 4 })],
-      today: TODAY,
-      dayOf,
-    });
-    expect(t.open).toEqual({ issues: 1, points: 4 });
-    expect(t.doneInWeek).toEqual({ issues: 1, points: 2 });
+  it("takes done from the stage's group, not its name", () => {
+    const renamed = statuses.map((s) =>
+      s.name === "Done" ? { ...s, name: "Shipped" } : s,
+    );
+    expect(
+      doneInWeek({
+        statuses: renamed,
+        issues: [finished(TODAY, { points: 2 }), issue({ points: 4 })],
+        today: TODAY,
+        dayOf,
+      }),
+    ).toBe(1);
   });
 
   describe("the seven-day window", () => {
     const count = (day: string) =>
-      reportTiles({
+      doneInWeek({
         statuses,
         issues: [finished(day, { points: 1 })],
         today: TODAY,
         dayOf,
-      }).doneInWeek.issues;
+      });
 
     it("takes today and the six days before it", () => {
       expect(count(TODAY)).toBe(1);
@@ -210,52 +173,21 @@ describe("the four tiles", () => {
         doneAt: "2026-10-08T23:30:00.000Z",
       });
       const t = (fn: (i: string) => string | null) =>
-        reportTiles({ statuses, issues: [late], today: TODAY, dayOf: fn });
-      expect(t(dayOf).doneInWeek.issues).toBe(0);
-      expect(t(lagos).doneInWeek.issues).toBe(1);
+        doneInWeek({ statuses, issues: [late], today: TODAY, dayOf: fn });
+      expect(t(dayOf)).toBe(0);
+      expect(t(lagos)).toBe(1);
     });
 
     it("does not count work that is no longer done, or has no time", () => {
       const reopened = issue({ doneAt: `${TODAY}T08:00:00.000Z` });
       const untimed = issue({ statusId: DONE, doneAt: null });
-      const t = reportTiles({
+      const t = doneInWeek({
         statuses,
         issues: [reopened, untimed],
         today: TODAY,
         dayOf,
       });
-      expect(t.doneInWeek.issues).toBe(0);
-    });
-  });
-
-  describe("the overdue rule", () => {
-    const overdue = (over: Partial<Issue>) =>
-      reportTiles({ statuses, issues: [issue(over)], today: TODAY, dayOf })
-        .overdue;
-
-    it("is a due date before today on an issue that is not done", () => {
-      expect(overdue({ dueDate: addDays(TODAY, -1) })).toBe(1);
-      expect(overdue({ dueDate: addDays(TODAY, -90), statusId: PROG })).toBe(1);
-    });
-
-    it("is not due today, or later, or without a date", () => {
-      expect(overdue({ dueDate: TODAY })).toBe(0);
-      expect(overdue({ dueDate: addDays(TODAY, 1) })).toBe(0);
-      expect(overdue({ dueDate: null })).toBe(0);
-    });
-
-    it("is not an issue that was done, however late", () => {
-      expect(
-        overdue({ dueDate: addDays(TODAY, -30), statusId: DONE, doneAt: NOW }),
-      ).toBe(0);
-    });
-  });
-
-  it("reads zero from an empty project", () => {
-    expect(reportTiles({ statuses, issues: [], today: TODAY, dayOf })).toEqual({
-      open: { issues: 0, points: 0 },
-      doneInWeek: { issues: 0, points: 0 },
-      overdue: 0,
+      expect(t).toBe(0);
     });
   });
 });
@@ -700,16 +632,12 @@ describe("workload", () => {
     expect(w.max).toBe(26);
   });
 
-  it("agrees with the open tile", () => {
+  it("covers every open task once", () => {
     const points = w.rows.reduce((n, r) => n + r.points, 0);
     const issues = w.rows.reduce((n, r) => n + r.issues, 0);
-    const tiles = reportTiles({
-      statuses,
-      issues: data.issues,
-      today: TODAY,
-      dayOf,
-    });
-    expect([points, issues]).toEqual([tiles.open.points, tiles.open.issues]);
+    /* 22 tasks and subtasks, 9 of them done. Open effort, subtasks never
+       counted: 8+2+3+5 (this cycle) + 3+8+5+8+2+2 = 46. */
+    expect([points, issues]).toEqual([46, 13]);
   });
 
   it("puts more points first, then more issues, then people before unassigned, then by name", () => {
