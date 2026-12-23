@@ -172,6 +172,13 @@ const DEMO_COPY: Record<
       "Approve a requisition before it opens, and an offer before it goes out.",
     section: "people",
   },
+  SEE_RESTRICTED_JOBS: {
+    label: "See restricted jobs",
+    description:
+      "Open a job marked restricted, without being on its access list.",
+    section: "people",
+    sensitive: true,
+  },
   APPROVE_EMPLOYMENT_CHANGE: {
     label: "Approve promotions and transfers",
     description:
@@ -243,6 +250,11 @@ const DEMO_COPY: Record<
     description: "Items held by anybody in a department they head.",
     section: "people",
   },
+  VIEW_EQUIPMENT_BRANCH: {
+    label: "See their branch's equipment",
+    description: "Items held by anybody working out of an office they run.",
+    section: "people",
+  },
   VIEW_EQUIPMENT_OWN: {
     label: "See their own equipment",
     description: "The items on their own desk. Everybody should have this.",
@@ -287,6 +299,11 @@ const DEMO_COPY: Record<
     description: "Repairs raised by anybody in a department they head.",
     section: "people",
   },
+  VIEW_REPAIRS_BRANCH: {
+    label: "See their branch's repairs",
+    description: "Repairs raised by anybody working out of an office they run.",
+    section: "people",
+  },
   VIEW_REPAIRS_OWN: {
     label: "See their own repair requests",
     description: "The repairs they raised, and where each one has got to.",
@@ -308,6 +325,12 @@ const DEMO_COPY: Record<
     label: "Approve leave for their department",
     description:
       "Decide requests from anybody in a department they head, including people who do not report to them directly.",
+    section: "timeOff",
+  },
+  APPROVE_LEAVE_BRANCH: {
+    label: "Approve leave for their branch",
+    description:
+      "Decide requests from anybody working out of an office they run, whatever team they are on.",
     section: "timeOff",
   },
   START_EXIT_DEPARTMENT: {
@@ -437,6 +460,7 @@ const DEMO_SCOPE_ORDER: PermissionScope[] = [
   "own",
   "team",
   "department",
+  "branch",
   "all",
 ];
 
@@ -444,6 +468,7 @@ const DEMO_SCOPE_TITLES: Record<PermissionScope, string> = {
   own: "Their own",
   team: "Their reports",
   department: "Their department",
+  branch: "Their branch",
   all: "Everyone",
 };
 
@@ -1126,6 +1151,8 @@ export function useRoleMembers(roleId: string | null, query = "") {
   /* Re-ask when somebody comes back to the window. Not in the key below,
      so the answer is replaced without the screen flashing a skeleton. */
   const revalidation = useRevalidation();
+  const [asked, setAsked] = useState(0);
+  const reload = useCallback(() => setAsked((n) => n + 1), []);
   useEffect(() => {
     if (!roleId || !isConnected) return;
     let cancelled = false;
@@ -1160,7 +1187,7 @@ export function useRoleMembers(roleId: string | null, query = "") {
       cancelled = true;
       controller.abort();
     };
-  }, [roleId, isConnected, query, want, revalidation]);
+  }, [roleId, isConnected, query, want, revalidation, asked]);
 
   if (isConnected) {
     const fresh = live && live.key === want ? live : null;
@@ -1169,10 +1196,12 @@ export function useRoleMembers(roleId: string | null, query = "") {
       total: fresh?.total ?? 0,
       loading: roleId !== null && fresh === null,
       error: fresh?.error ?? null,
+      reload,
     };
   }
 
-  if (!roleId) return { members: [], total: 0, loading: false, error: null };
+  if (!roleId)
+    return { members: [], total: 0, loading: false, error: null, reload };
 
   const all = demoMembers(state, roleId)
     .map(demoAccount)
@@ -1191,7 +1220,96 @@ export function useRoleMembers(roleId: string | null, query = "") {
     total: matched.length,
     loading: false,
     error: null,
+    reload,
   };
+}
+
+/** One account, and every role it is in. */
+export type PersonAccess = RoleMember & { roleIds: string[] };
+
+/**
+ * Everybody who can sign in, with the roles each of them holds.
+ *
+ * The same reads `useAssignableAccounts` makes, turned round: the membership of
+ * every role, keyed by person. Unlike that picker, one role that fails to answer
+ * fails the whole list, because a person shown without a role they do hold is a
+ * wrong statement about who can move money.
+ */
+export function usePeopleWithAccess(roleIds: string[]) {
+  const { isConnected } = useSession();
+  const state = useSyncExternalStore(
+    demo.subscribe,
+    demo.read,
+    demo.getServerSnapshot,
+  );
+  const key = roleIds.join(",");
+  const [asked, setAsked] = useState(0);
+  const [loaded, setLoaded] = useState<{
+    people: PersonAccess[] | null;
+    error: ApiError | null;
+  }>({ people: null, error: null });
+
+  const revalidation = useRevalidation();
+  useEffect(() => {
+    if (!isConnected || key === "") return;
+    let cancelled = false;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const ids = key.split(",");
+        const members = await Promise.all(
+          ids.map((id) => permissionsApi.everyMember(id, controller.signal)),
+        );
+        if (cancelled) return;
+        setLoaded({ people: byPerson(ids, members), error: null });
+      } catch (error) {
+        if (cancelled) return;
+        setLoaded((was) => ({
+          ...was,
+          error: error instanceof ApiError ? error : null,
+        }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [isConnected, key, asked, revalidation]);
+
+  const demoPeople = useMemo(() => {
+    if (isConnected) return [];
+    const ids = key === "" ? [] : key.split(",");
+    return byPerson(
+      ids,
+      ids.map((id) =>
+        demoMembers(state, id)
+          .map(demoAccount)
+          .filter((account): account is RoleMember => account !== null),
+      ),
+    );
+  }, [isConnected, key, state]);
+
+  return {
+    people: isConnected ? (loaded.people ?? []) : demoPeople,
+    loading: isConnected && loaded.people === null && loaded.error === null,
+    error: isConnected ? loaded.error : null,
+    reload: useCallback(() => {
+      setLoaded((was) => ({ ...was, error: null }));
+      setAsked((n) => n + 1);
+    }, []),
+  };
+}
+
+function byPerson(ids: string[], members: RoleMember[][]): PersonAccess[] {
+  const people = new Map<string, PersonAccess>();
+  ids.forEach((roleId, index) => {
+    for (const member of members[index] ?? []) {
+      const known = people.get(member.userId);
+      if (known) known.roleIds.push(roleId);
+      else people.set(member.userId, { ...member, roleIds: [roleId] });
+    }
+  });
+  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

@@ -25,7 +25,7 @@ describe("a person's record", () => {
       expect(record).not.toContain(other);
     }
     expect(read("src/components/people/editable-section.tsx")).toContain(
-      '{f.emptyLabel ?? "Not recorded"}',
+      '(f.emptyLabel ?? "Not recorded")',
     );
   });
   it("shows the start date as a date", () => {

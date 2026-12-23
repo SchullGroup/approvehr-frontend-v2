@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ts from "typescript";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,14 +17,15 @@ import { demoScreening } from "@/lib/hiring/screening/demo-store";
  *    and nothing here may describe it as anything cleverer or send a CV anywhere.
  * 2. **No verdicts.** A person is "below the pass mark" or "needs a look", never
  *    "failed" or "eliminated", and nothing is said to have been done to them.
- * 3. **"Rejected" is a person's act.** Every sentence with the word in it is
- *    either the person's own action (a button, a dialog they opened, a result they
- *    asked for) or says nobody is rejected. A new sentence has to be added to the
- *    list below on purpose, which is the point.
+ * 3. **Turning somebody down is a person's act.** Every sentence that says it is either
+ *    the person's own action or says nobody is. A new one has to be added on purpose.
+ *
+ * And one for the whole of Recruitment: it has one word for it, "turn down". A screen
+ * with a "Reject" and a "Turn down" on it reads as two different things.
  */
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/hiring/postings/demo-advert-req-01",
 }));
@@ -44,6 +45,7 @@ const FILES = [
   "components/hiring/screening",
   "app/(app)/hiring/postings/[id]/below-pass-mark",
   "app/(app)/hiring/postings/[id]/assessment-scores",
+  "app/(app)/hiring/candidates",
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -99,43 +101,25 @@ function copyIn(file: string): { text: string; line: number }[] {
 
 const BANNED_ANYWHERE =
   /\bAI\b|artificial intelligence|machine learning|\bLLM\b|\bGPT\b|chatbot|algorithm|neural|predict|sentiment/i;
+/* A file can fail a virus check. A person never "failed". */
 const VERDICTS =
-  /\bfailed\b|eliminat|disqualif|not good enough|unsuitable|auto-?reject|automatically reject|screened out/i;
+  /\bfailed\b(?! the virus check)|eliminat|disqualif|not good enough|unsuitable|auto-?reject|automatically reject|screened out/i;
+
+/** Every screening sentence allowed to say it: a person's own act, or that nobody is. */
+const MAY_SAY_TURN_DOWN: RegExp[] = [
+  /nobody (is|was) turned down/i,
+  /turns nobody down/i,
+  /^turn(ed)? down$/i,
+];
 
 /**
- * Every sentence allowed to say "reject": the person's own action, or a statement
- * that nobody is. Add to this on purpose.
+ * Where Recruitment still says "reject": the end of the board, which is a stage with
+ * that name, and the two settings pages named after the people in it.
  */
 const MAY_SAY_REJECT: RegExp[] = [
-  /nobody is rejected/i,
-  /nobody was rejected/i,
-  /never rejects/i,
-  /it flags\. it never/i,
-  /rejecting never emails/i,
-  /then reject the rest/i,
-  /before anybody is turned down/i,
-  /^Reject…?$/,
-  /^Rejected$/,
-  /Reject \$\{/,
-  /^Reject$/,
-  /rejects? anybody/i,
-  /being rejected/i,
-  /rejected because of it/i,
-  /where people are turned down/i,
-  /keep in the running anybody who should stay/i,
-  /rejected by a score/i,
-  /\breject\b.*\bthe rest\b/i,
-  /rejected until a person confirms/i,
-  /If you reject/i,
-  /Rejecting /,
-  /rejections? /i,
-  /the decision is yours/i,
-  /rejected: /i,
-  /not rejected/i,
-  /and reject$/i,
-  /Fit \d+/,
-  /^Reject… ?$/,
-  /reject people/i,
+  /\bRejected stage\b/,
+  /^Rejection reasons$/,
+  /rejected (and withdrawn )?candidates/i,
 ];
 
 describe("what is written", () => {
@@ -169,18 +153,40 @@ describe("what is written", () => {
     expect(found).toEqual([]);
   });
 
-  it("says 'reject' only as a person's own act, or to say nobody is", () => {
+  it("says 'turned down' only as a person's own act, or to say nobody is", () => {
     const found = files.flatMap((file) =>
       copyIn(file)
         .filter(
           (entry) =>
-            /reject/i.test(entry.text) &&
-            !MAY_SAY_REJECT.some((allowed) => allowed.test(entry.text)),
+            /turn(ed|s|ing)? (\w+ )?down/i.test(entry.text) &&
+            !MAY_SAY_TURN_DOWN.some((allowed) => allowed.test(entry.text)),
         )
         .map(
           (entry) =>
             `${path.relative(SRC, file)}:${String(entry.line)} ${entry.text}`,
         ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("has one word for it across Recruitment", () => {
+    const found = [
+      "app/(app)/hiring",
+      "components/hiring",
+      "lib/hiring",
+    ].flatMap((dir) =>
+      sourceFiles(path.join(SRC, dir)).flatMap((file) =>
+        copyIn(file)
+          .filter(
+            (entry) =>
+              /\breject/i.test(entry.text) &&
+              !MAY_SAY_REJECT.some((allowed) => allowed.test(entry.text)),
+          )
+          .map(
+            (entry) =>
+              `${path.relative(SRC, file)}:${String(entry.line)} ${entry.text}`,
+          ),
+      ),
     );
     expect(found).toEqual([]);
   });
@@ -207,8 +213,8 @@ const { ScreeningWorkbench } =
   await import("@/components/hiring/screening/screening-workbench");
 const { BelowScreen } =
   await import("@/app/(app)/hiring/postings/[id]/below-pass-mark/below-screen");
-const { ApplicationsScreen } =
-  await import("@/app/(app)/hiring/postings/applications/applications-screen");
+const { CandidatesScreen } =
+  await import("@/app/(app)/hiring/candidates/candidates-screen");
 
 beforeEach(() => {
   window.localStorage?.clear?.();
@@ -229,51 +235,55 @@ describe("what is drawn", () => {
     await screen.findByTestId("pass-mark-count");
     expect(text()).not.toMatch(BANNED_ANYWHERE);
     expect(text()).not.toMatch(VERDICTS);
-    expect(text()).toMatch(/Nobody is rejected until a person confirms it/);
-    expect(text()).toMatch(/It flags\. It never rejects\./);
+    expect(text()).toMatch(/Nobody is turned down until a person does it/);
+    expect(text()).toMatch(/It flags\. It turns nobody down\./);
   });
 
-  it("the list below the pass mark says nobody is rejected until you confirm", async () => {
+  it("the list below the pass mark says nobody is turned down until you do it", async () => {
     render(
       <ToastProvider>
         <BelowScreen id="demo-advert-req-01" />
       </ToastProvider>,
     );
-    await screen.findAllByText("Below the pass mark");
+    await screen.findByText(/Nobody is turned down until you do it\./);
+    await screen.findAllByRole("button", { name: /^Keep/ });
     expect(text()).not.toMatch(BANNED_ANYWHERE);
     expect(text()).not.toMatch(VERDICTS);
-    /* Before anybody acts, the only rejecting on the page is the button. */
-    const before = text().replace(/Nobody is rejected until you confirm\./, "");
-    expect(before).not.toMatch(/rejected/i);
+    /* Before anybody acts, that sentence is the only one saying it. */
+    const before = text().replace(
+      /Nobody is turned down until you do it\./,
+      "",
+    );
+    expect(before).not.toMatch(/rejected|turned down/i);
   });
 
-  it("a queue row, opened out, says what it says and no more", async () => {
+  it("a new applicant, with how the score was worked out open, says what it says and no more", async () => {
     const user = userEvent.setup();
     render(
       <ToastProvider>
-        <ApplicationsScreen initialPostingId="demo-advert-req-01" />
+        <CandidatesScreen posting="demo-advert-req-01" status="" />
       </ToastProvider>,
     );
-    await waitFor(() =>
-      expect(
-        screen.getAllByText(/^Applied \d{1,2} [A-Z][a-z]{2} 2026/).length,
-      ).toBeGreaterThan(0),
+    await user.click(
+      await screen.findByRole("button", { name: "How this was worked out" }),
     );
-    for (const button of screen.getAllByRole("button", {
-      name: "How this score was worked out",
-    })) {
-      await user.click(button);
-    }
-    await waitFor(() =>
-      expect(screen.getAllByTestId("explanation").length).toBeGreaterThan(3),
-    );
+    expect(
+      screen.getByText(/Advice only: a person decides\./),
+    ).toBeInTheDocument();
     expect(text()).not.toMatch(BANNED_ANYWHERE);
     expect(text()).not.toMatch(VERDICTS);
-    /* The only "rejected" on a queue page is the sentence saying nobody is. */
-    const rest = text().replace(
-      /Nobody is rejected until a person confirms it\./g,
-      "",
+    expect(text()).not.toMatch(/rejected|turned down/i);
+  });
+
+  it("nor does the list of everybody", async () => {
+    render(
+      <ToastProvider>
+        <CandidatesScreen posting="demo-advert-req-01" status="ALL" />
+      </ToastProvider>,
     );
-    expect(rest).not.toMatch(/rejected/i);
+    await screen.findByRole("table", { name: "Candidates" });
+    expect(text()).not.toMatch(BANNED_ANYWHERE);
+    expect(text()).not.toMatch(VERDICTS);
+    expect(text()).not.toMatch(/rejected/i);
   });
 });

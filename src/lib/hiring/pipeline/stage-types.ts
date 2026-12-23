@@ -51,7 +51,7 @@ export const STAGE_TYPE_HELP: Record<StageType, string> = {
   HIRED:
     "Offer accepted. Nobody is dragged here: accepting an offer puts them here.",
   REJECTED:
-    "Not taken forward, or withdrew. Moving somebody here rejects them.",
+    "Not taken forward, or withdrew. Moving somebody here turns them down.",
 };
 
 /** A stage somebody leaves the process in, rather than passes through. */

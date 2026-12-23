@@ -72,7 +72,7 @@ export function Ai2Chat() {
       />
 
       <CardBody className="flex flex-col gap-4">
-        <UsageGauge compact />
+        <UsageGauge />
 
         {chat.turns.length === 0 && !chat.sending && !chat.capped ? (
           <div className="flex flex-col gap-3">
@@ -112,7 +112,7 @@ export function Ai2Chat() {
         )}
 
         {chat.error && (
-          <Callout tone="danger" title="No answer">
+          <Callout tone="danger">
             <p>{chat.error}</p>
             {!chat.sending && (
               <Button

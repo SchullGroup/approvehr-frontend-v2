@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Card, CardBody, Spinner, TextLink } from "@/components/ui";
+import { Spinner, TextLink } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import { workTrackersApi } from "@/lib/api/work-trackers";
@@ -72,23 +72,19 @@ export function ConnectReturn() {
         ]}
       />
       <PageBody>
-        <Card>
-          <CardBody className="flex items-center gap-3 text-body-sm text-body">
-            {failed ? (
-              <p>
-                {failed}{" "}
-                <TextLink href="/settings/integrations">
-                  Back to integrations
-                </TextLink>
-              </p>
-            ) : (
-              <>
-                <Spinner size="sm" />
-                Finishing the connection…
-              </>
-            )}
-          </CardBody>
-        </Card>
+        {failed ? (
+          <p role="alert" className="text-body-sm text-ink">
+            {failed}{" "}
+            <TextLink href="/settings/integrations">
+              Back to integrations
+            </TextLink>
+          </p>
+        ) : (
+          <p className="flex items-center gap-3 text-body-sm text-body">
+            <Spinner size="sm" />
+            Finishing the connection
+          </p>
+        )}
       </PageBody>
     </>
   );

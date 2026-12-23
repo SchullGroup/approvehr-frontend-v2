@@ -1,19 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Banknote,
-  CalendarClock,
-  History as HistoryIcon,
-  Landmark,
-  Laptop,
-  LogOut,
-  Phone,
-  Receipt,
-  ShieldAlert,
-  ShieldCheck,
-  UserRound,
-} from "lucide-react";
+import { UserRound } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { passwordAccepted } from "@/lib/api/account";
 import { PasswordField } from "@/components/portal/password-field";
@@ -22,23 +10,18 @@ import {
   Badge,
   Button,
   ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  DescriptionList,
   EmptyState,
   LoadFailure,
   LoadState,
+  Modal,
   Money,
   ProgressMeter,
   Skeleton,
   Tabs,
   useToast,
 } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { SessionRoleBadge } from "@/components/portal/role-badge";
 import { useSession } from "@/lib/store/session";
 import { useEmployee, useEmployeeMutations } from "@/lib/store/employees-api";
 import { PayrollStatusCard } from "@/components/people/payroll-status-card";
@@ -52,12 +35,8 @@ import { LettersFromHr } from "@/app/(app)/people/queries/entries";
 import { ConductPanel } from "@/app/(app)/people/[id]/conduct";
 import { EmploymentHistoryPanel } from "@/app/(app)/people/[id]/employment-history";
 import { TYPE_LABELS, enumKey } from "@/app/(app)/people/[id]/record";
-import {
-  fullName,
-  payrollGapsFor,
-  type Employee,
-  type PayrollGap,
-} from "@/lib/types";
+import { fullName, payrollGapsFor, type Employee } from "@/lib/types";
+import { formatDay } from "@/lib/time";
 import { self } from "@/lib/api/self";
 import { PROFILE_TABS, isProfileTab, type ProfileTab } from "./tabs";
 import { HealthCoverCard } from "./health-cover-card";
@@ -221,118 +200,97 @@ export function ProfileScreen({ initialTab }: { initialTab: ProfileTab }) {
   }
 
   const name = fullName(employee);
-  /* Split by what payroll actually does, not just "is it filled in" — a
-     missing bank account stops your pay; a missing pension PIN or TIN does
-     not. See `payrollGapsFor`. */
-  const gaps = payrollGapsFor(employee);
-  const blockingGaps = gaps.filter((g) => g.blocking);
-  const advisoryGaps = gaps.filter((g) => !g.blocking);
-  const gapSentence = [
-    blockingGaps.length > 0
-      ? `${blockingGaps.map((g) => g.label).join(", ")}. You cannot be paid until ${
-          blockingGaps.length > 1 ? "these are" : "this is"
-        } added.`
-      : null,
-    advisoryGaps.length > 0
-      ? `${advisoryGaps.map((g) => g.label).join(", ")} recommended, but will not stop your pay.`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  /* Only what stops their pay. A tax or pension number nobody has added yet
+     says so on the Pay tab, where it is. */
+  const blocking = payrollGapsFor(employee).filter((gap) => gap.blocking);
+  const canFix = !employee.bankAccount;
 
   return (
     <>
-      <PageHeader title="My profile" />
-
-      <PageBody className="flex flex-col gap-6">
-        {/* Identity */}
-        <Card>
-          <CardBody className="flex flex-wrap items-center gap-4">
-            <Avatar name={name} src={employee.avatarUrl} size="lg" />
-            {/* `basis-48` so the demo badge wraps onto its own line at 375px
-                rather than crushing this column. `flex-1` alone has a basis of
-                0, so it loses every fight with a badge that cannot wrap and the
-                name ends up one word per line. */}
-            <div className="min-w-0 flex-1 basis-48">
-              <p className="text-body-lg font-semibold text-ink">{name}</p>
-              <p className="text-body-sm text-body">
-                {employee.jobTitle} · {employee.department}
-              </p>
-              <p className="mt-1 text-body-sm text-muted">
-                Staff number {employee.employeeNo} · {employee.location}
-              </p>
-              {/* Job title and role are different facts and both belong here.
-                  "Talent Acquisition Lead" is what they do; "HR manager" is what
-                  the software lets them do, and it is the second one that
-                  explains why this screen looks the way it does. */}
-              <SessionRoleBadge size="md" className="mt-2.5" />
-            </div>
-            {DEMO_ENABLED && mode === "offline" && (
-              <Badge tone="warning" size="sm">
-                Demo · this browser only
-              </Badge>
+      <PageHeader
+        portrait={<Avatar name={name} src={employee.avatarUrl} size="lg" />}
+        title={name}
+        meta={
+          DEMO_ENABLED &&
+          mode === "offline" && (
+            <Badge tone="warning" size="sm">
+              Demo · this browser only
+            </Badge>
+          )
+        }
+        subline={
+          <>
+            {employee.jobTitle && <span>{employee.jobTitle}</span>}
+            {employee.department && <span>{employee.department}</span>}
+            <span className="tabular">{employee.employeeNo}</span>
+            {employee.startDate && (
+              <span>Started {formatDay(employee.startDate)}</span>
             )}
-          </CardBody>
-        </Card>
+          </>
+        }
+      />
 
-        {/* The one thing on this page that might need doing. Shown only when
-            it does, and as a list of fields plus a button — not a paragraph
-            explaining what proration is.
-
-            Outside the tabs on purpose: Rule 5 refuses to put anything that
-            stops a payroll behind a click. */}
-        {gaps.length > 0 && (
-          <MissingDetails
-            gaps={gaps}
-            gapSentence={gapSentence}
-            /* Bank account is the only one of the three the person can fix
-               themselves; the other two are the company's to enter. So the
-               button appears only when it would go somewhere useful. */
-            onFixBank={employee.bankAccount ? undefined : () => change("pay")}
-          />
+      <PageBody className="flex flex-col gap-8">
+        {/* Outside the tabs: nothing that stops somebody being paid may be
+            behind a click. */}
+        {blocking.length > 0 && !(tab === "pay" && canFix) && (
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <StatusLine tone="waiting" className="whitespace-normal">
+              {canFix
+                ? "Add your bank account so you can be paid"
+                : `Your people team still has to add your ${blocking
+                    .map((gap) => gap.label.toLowerCase())
+                    .join(" and ")}`}
+            </StatusLine>
+            {/* The bank account is the only one of these the person can add
+                themselves, so the button is only there when it leads somewhere. */}
+            {canFix && (
+              <Button size="sm" variant="accent" onClick={() => change("pay")}>
+                Add bank account
+              </Button>
+            )}
+          </div>
         )}
 
-        {/* A letter waiting for a reply is something that needs the person, so it is outside the
-            tabs, like the missing details above. Renders nothing unless the company runs
-            queries and one has been issued to this person, and never shows a subject line. */}
+        {/* Renders nothing unless the company runs queries and one has been
+            issued to this person, and never shows a subject line. */}
         <LettersFromHr />
 
         <Tabs items={TAB_ITEMS} value={tab} onChange={change}>
           {tab === "details" && (
-            <div className="flex flex-col gap-6">
-              {/* `MyDetails` replaced `ContactPanel`, which wrote through
-                  `useEmployeeStore().update` — the HR path, needing
-                  `EDIT_RECORDS`. An employee holds none, so pressing save there
-                  answered 403 while the screen said "Saved". This one calls
-                  `PATCH /employees/me`, which is the route that exists for it. */}
+            <div className="flex flex-col gap-10 pt-3">
+              {/* `PATCH /employees/me`: some of it saves at once and some goes
+                  to be checked. HR's own path needs a permission staff do not
+                  hold. */}
               <MyDetails me={employee} only="immediate" />
-              <div className="grid gap-6 lg:grid-cols-2">
-                <EmploymentCard employee={employee} />
-                <SecurityCard onSignOut={signOut} apiMode={mode === "api"} />
-                {/* Renders nothing unless the company has switched the weekly
-                    text on, or this person is already opted in and may need to
-                    stop it. The number offered is the one on their record. */}
-                <TextMessagesCard phone={employee.phone} />
-              </div>
-
-              {/* The employee's own door out, and the last thing on the tab for
-                  the obvious reason.
-
-                  `Resign` renders nothing when the sign-in has no staff record,
-                  so it needs no guard here; it puts the door behind a closed
-                  reveal and an exit already under way in front of one. */}
+              <Employment employee={employee} />
+              <SignInSection onSignOut={signOut} apiMode={mode === "api"} />
+              {/* Renders nothing unless the company has switched the weekly
+                  text on, or this person is already opted in and may need to
+                  stop it. The number offered is the one on their record. */}
+              <TextMessagesCard phone={employee.phone} />
+              {/* The employee's own door out, last. It renders nothing when the
+                  sign-in has no staff record. */}
               <Resign />
             </div>
           )}
 
           {tab === "pay" && (
-            <div className="flex flex-col gap-6">
-              {/* Renders nothing unless this person is not paid through payroll,
-                  or the reader may edit records and so may say so. The
-                  company's own administrator is who this is for: they have a
-                  record and no salary. Saved through the HR path, which needs
-                  `EDIT_RECORDS`, so it only ever appears for somebody who holds
-                  it. */}
+            <div className="flex flex-col gap-10 pt-3">
+              <PayFigure grossMonthly={employee.grossMonthly} />
+              <MyDetails
+                me={employee}
+                only="approval"
+                openOn={canFix ? "bank" : undefined}
+              />
+              {/* Renders nothing offline, and nothing on an API that predates
+                  it. The API takes the employee from the session. */}
+              <HealthCoverCard />
+              {/* One component knows what a loan looks like to the person
+                  repaying it. */}
+              {loansEnabled && <MyLoans />}
+              {/* Renders nothing unless this person is not paid through
+                  payroll, or the reader may edit records and so may say so. */}
               <PayrollStatusCard
                 self
                 employee={employee}
@@ -341,44 +299,13 @@ export function ProfileScreen({ initialTab }: { initialTab: ProfileTab }) {
                   record.reload();
                 }}
               />
-              <div className="grid gap-6 lg:grid-cols-2">
-                <PayCard grossMonthly={employee.grossMonthly} />
-                {/* Renders nothing offline, and nothing on an API that predates
-                    it. Everybody on staff may read their own: the API takes the
-                    employee from the session. */}
-                <HealthCoverCard />
-              </div>
-              {/* Same replacement as the Details tab, and this is the half that
-                  matters: `BankPanel` wrote an account number straight to the
-                  record. Now it is proposed, and payroll agrees before the
-                  salary goes anywhere new. */}
-              <MyDetails
-                me={employee}
-                only="approval"
-                title="What your pay is worked out from"
-                description="You can change any of these. Payroll checks them before they take effect, because your salary is paid on them."
-              />
-              {/* Composed, not reimplemented: `MyLoans` is exported from its own
-                  module so there is one component that knows what a loan looks
-                  like to the person repaying it. */}
-              {loansEnabled && <MyLoans />}
             </div>
           )}
 
           {tab === "time-off" && (
-            <div
-              className={cn(
-                "grid gap-6",
-                shiftsEnabled ? "lg:grid-cols-3" : "lg:grid-cols-2",
-              )}
-            >
-              <TimeOffCard employeeId={employeeId} />
-              {/* Same principle as `MyLoans`: one component knows what a rota
-                  looks like to the person working it. It is wider than the
-                  balance because it carries the only thing on this tab that
-                  might need an answer today — a colleague asking to be covered
-                  on Thursday. */}
-              {shiftsEnabled && <MyRota className="lg:col-span-2" />}
+            <div className="flex flex-col gap-10 pt-3">
+              <LeaveLeft employeeId={employeeId} />
+              {shiftsEnabled && <MyRota />}
             </div>
           )}
 
@@ -406,207 +333,122 @@ export function ProfileScreen({ initialTab }: { initialTab: ProfileTab }) {
 
 /* -------------------------------------------------------------------------- */
 
-const TAB_META: Record<ProfileTab, { label: string; icon: React.ReactNode }> = {
-  details: { label: "Details", icon: <UserRound aria-hidden="true" /> },
-  pay: { label: "Pay", icon: <Banknote aria-hidden="true" /> },
-  "time-off": { label: "Leave", icon: <CalendarClock aria-hidden="true" /> },
-  conduct: { label: "Conduct", icon: <ShieldAlert aria-hidden="true" /> },
-  history: { label: "History", icon: <HistoryIcon aria-hidden="true" /> },
-  equipment: { label: "Things I hold", icon: <Laptop aria-hidden="true" /> },
+const TAB_LABEL: Record<ProfileTab, string> = {
+  details: "Details",
+  pay: "Pay",
+  "time-off": "Leave",
+  conduct: "Conduct",
+  history: "History",
+  equipment: "Things I hold",
 };
 
-const TAB_ITEMS = PROFILE_TABS.map((id) => ({ id, ...TAB_META[id] }));
+const TAB_ITEMS = PROFILE_TABS.map((id) => ({ id, label: TAB_LABEL[id] }));
 
 /* -------------------------------------------------------------------------- */
 
-/**
- * What payroll is still waiting on, above the tabs and never inside one.
- *
- * `onFixBank` is absent rather than a no-op when the missing fields are the
- * company's to enter — a Pension PIN and a TIN are not things the person
- * reading this can type, and a button that lands them on a panel with nothing
- * to do on it is worse than no button. The Employment card on `details` already
- * says to ask the people team.
- */
-function MissingDetails({
-  gaps,
-  gapSentence,
-  onFixBank,
-}: {
-  gaps: PayrollGap[];
-  gapSentence: string;
-  onFixBank?: (() => void) | undefined;
-}) {
+/** What the company keeps about the job. Read-only here: HR changes these. */
+function Employment({ employee }: { employee: Employee }) {
+  const rows: [string, string | null][] = [
+    ["Job title", employee.jobTitle],
+    ["Department", employee.department],
+    [
+      "Employment type",
+      TYPE_LABELS[enumKey(employee.employmentType)] ?? employee.employmentType,
+    ],
+    ["Started", employee.startDate ? formatDay(employee.startDate) : null],
+    ["Work location", employee.location],
+    ["Tax state", employee.taxState],
+  ];
   return (
-    <Card>
-      <CardBody className="flex flex-wrap items-center gap-4">
-        {/* Same basis, and it matters more here: this row now carries a
-            button as well as the meter, and both refuse to shrink. */}
-        <div className="min-w-0 flex-1 basis-48">
-          <p className="font-semibold text-ink">
-            {gaps.length} {gaps.length === 1 ? "detail" : "details"} missing
-          </p>
-          <p className="mt-1 text-body-sm text-body">{gapSentence}</p>
-        </div>
-        {onFixBank && (
-          <Button size="sm" variant="accent" onClick={onFixBank}>
-            <Landmark aria-hidden="true" className="size-4" />
-            Add your bank account
-          </Button>
-        )}
-        <ProgressMeter
-          value={Math.round(((5 - Math.min(5, gaps.length)) / 5) * 100)}
-          label="Record complete"
-          className="w-40"
-        />
-      </CardBody>
-    </Card>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/** Employment facts. Read-only: the company owns these. */
-function EmploymentCard({ employee }: { employee: Employee }) {
-  return (
-    <Card>
-      <CardHeader
-        title="Employment"
-        level={3}
-        description="Ask your people team to change any of these."
-      />
-      <CardBody>
-        <DescriptionList
-          items={[
-            { term: "Job title", value: employee.jobTitle },
-            { term: "Department", value: employee.department },
-            {
-              term: "Employment type",
-              value:
-                TYPE_LABELS[enumKey(employee.employmentType)] ??
-                employee.employmentType,
-            },
-            { term: "Started", value: employee.startDate },
-            { term: "Work location", value: employee.location },
-            { term: "Tax state", value: employee.taxState },
-            {
-              term: "Pension PIN",
-              value: employee.pensionPin ?? "Not on file",
-            },
-            {
-              term: "Pension provider",
-              value: employee.pensionProvider ?? "Not on file",
-            },
-          ]}
-        />
-      </CardBody>
-    </Card>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/* -------------------------------------------------------------------------- */
-
-/* -------------------------------------------------------------------------- */
-
-function PayCard({ grossMonthly }: { grossMonthly: number | null }) {
-  return (
-    <Card>
-      <CardHeader title="Your pay" level={3} />
-      <CardBody className="flex flex-col gap-3">
-        <div>
-          <p className="text-body-sm text-muted">Gross each month</p>
-          <p className="text-[1.25rem] font-semibold text-ink">
-            <Money amount={grossMonthly} />
-          </p>
-        </div>
-        {/* `self-start` because the card is half the row now that Pay is its
-            own tab, and a flex column stretches its children — a secondary
-            link 480px wide reads as a banner rather than a button. */}
-        <ButtonLink
-          href="/payroll/payslips"
-          variant="secondary"
-          size="sm"
-          className="self-start"
-        >
-          <Receipt aria-hidden="true" className="size-4" />
-          My payslips
-        </ButtonLink>
-      </CardBody>
-    </Card>
-  );
-}
-
-/**
- * Through `useEmployeeLeaveBalances` — the same dual-mode hook `/people/leave`
- * and `book-leave.tsx` read — rather than the localStorage-only
- * `useLeaveBalances`. That one has no connected branch at all, so a signed-in
- * employee on a real company used to see a balance computed from this
- * browser's demo requests instead of their actual entitlement.
- */
-function TimeOffCard({ employeeId }: { employeeId: string }) {
-  const { balances, loading } = useEmployeeLeaveBalances(employeeId);
-  const annual = balances.find((b) => b.leaveType === "Annual") ?? balances[0];
-
-  return (
-    <Card>
-      <CardHeader title="Leave" level={3} />
-      <CardBody className="flex flex-col gap-3">
-        {loading ? (
-          <Skeleton className="h-14 w-full" />
-        ) : annual ? (
-          <div>
-            <p className="text-body-sm text-muted">
-              {annual.leaveType} days left
-            </p>
-            <p className="text-[1.25rem] font-semibold text-ink">
-              {annual.remaining}
-              <span className="ml-1 text-body-sm font-normal text-muted">
-                of {annual.entitled}
-              </span>
-            </p>
-            {annual.pending > 0 && (
-              <p className="mt-1 text-body-sm text-muted">
-                {annual.pending} waiting for approval
-              </p>
-            )}
+    <LedgerSection title="Employment">
+      <dl className="grid border-t border-line lg:grid-cols-2 lg:gap-x-12">
+        {rows.map(([label, value]) => (
+          <div
+            key={label}
+            className="flex min-w-0 items-baseline gap-4 border-b border-line py-2.5 text-body-sm"
+          >
+            <dt className="w-32 shrink-0 text-muted sm:w-40">{label}</dt>
+            <dd className="min-w-0 break-words text-ink">
+              {value || <span className="text-muted">Not added</span>}
+            </dd>
           </div>
-        ) : (
-          <p className="text-body-sm text-muted">No balance on record yet.</p>
-        )}
-        <ButtonLink
-          href="/people/leave"
-          variant="secondary"
-          size="sm"
-          className="self-start"
-        >
-          <CalendarClock aria-hidden="true" className="size-4" />
+        ))}
+      </dl>
+    </LedgerSection>
+  );
+}
+
+function PayFigure({ grossMonthly }: { grossMonthly: number | null }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div>
+        <p className="text-body-sm text-muted">Gross each month</p>
+        <div className="mt-1">
+          <Money amount={grossMonthly} size="xl" />
+        </div>
+      </div>
+      <ButtonLink href="/payroll/payslips" variant="outline" size="sm">
+        My payslips
+      </ButtonLink>
+    </div>
+  );
+}
+
+/** Every balance they have, and the way to use one. */
+function LeaveLeft({ employeeId }: { employeeId: string }) {
+  const { balances, loading } = useEmployeeLeaveBalances(employeeId);
+
+  return (
+    <LedgerSection
+      title="Leave left"
+      action={
+        <ButtonLink href="/people/leave" variant="outline" size="sm">
           Book time off
         </ButtonLink>
-      </CardBody>
-    </Card>
+      }
+    >
+      {loading ? (
+        <Skeleton className="h-14 w-full" />
+      ) : balances.length === 0 ? (
+        <p className="border-t border-line py-3 text-body-sm text-muted">
+          Nothing set up for you yet
+        </p>
+      ) : (
+        <ul className="grid gap-x-12 gap-y-5 border-t border-line pt-4 sm:grid-cols-2">
+          {balances.map((balance) => (
+            <li key={balance.leaveType}>
+              <ProgressMeter
+                label={balance.leaveType}
+                value={balance.remaining}
+                max={balance.entitled > 0 ? balance.entitled : 1}
+                size="sm"
+                valueLabel={
+                  <>
+                    {balance.remaining}
+                    <span className="text-muted"> of {balance.entitled}</span>
+                  </>
+                }
+              />
+              {balance.pending > 0 && (
+                <p className="mt-1 text-meta text-muted">
+                  {balance.pending} waiting for approval
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </LedgerSection>
   );
 }
 
 /**
- * Password and sessions.
+ * Changing the password, and ending every other sign-in.
  *
- * "Sign out everywhere" is here rather than buried in Settings because the
- * person who needs it is the person who thinks somebody else is in their
- * account, and they will look for it on their own page.
- *
- * The password form is inline rather than a link to `/settings/password`. That
- * route does not exist, and a nav or a button pointing at a page that is not
- * there is the specific thing this project keeps catching itself doing — the
- * footer's four legal links 404'd for weeks. Two fields in a card is also
- * simply less work for the person than a page change.
- *
- * It is on `details` rather than a fifth tab because somebody looking for their
- * password looks under the tab about themselves, and one more tab to hold three
- * buttons is the nav sprawl Rule 2 is about, one level down.
+ * Both sign this browser out too, because the API ends every session: leaving
+ * the page up would show somebody a screen whose every request is refused.
  */
-function SecurityCard({
+function SignInSection({
   onSignOut,
   apiMode,
 }: {
@@ -615,30 +457,97 @@ function SecurityCard({
 }) {
   const toast = useToast();
   const [changing, setChanging] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  async function signOutEverywhere() {
+    setEnding(true);
+    setRefused(null);
+    try {
+      await self.signOutEverywhere();
+      toast.push({ title: "Signed out on every device", tone: "success" });
+      await onSignOut();
+    } catch {
+      setRefused("That did not go through. Try again.");
+    } finally {
+      setEnding(false);
+    }
+  }
+
+  /* The demo has no password to change and no sessions to end, and offering
+     either would be a lie. */
+  if (!apiMode) return null;
+
+  return (
+    <LedgerSection title="Signing in">
+      <ul className="divide-y divide-line border-y border-line">
+        <li className="flex items-center justify-between gap-6 py-3 text-body-sm">
+          <span className="text-ink">Password</span>
+          <Button size="sm" variant="outline" onClick={() => setChanging(true)}>
+            Change password
+          </Button>
+        </li>
+        <li className="flex items-center justify-between gap-6 py-3 text-body-sm">
+          <span className="text-ink">Lost a phone or laptop?</span>
+          <Button
+            size="sm"
+            variant="outline"
+            loading={ending}
+            onClick={() => void signOutEverywhere()}
+          >
+            Sign out everywhere
+          </Button>
+        </li>
+      </ul>
+      {refused && (
+        <p role="alert" className="mt-3 text-body-sm text-ink">
+          {refused}
+        </p>
+      )}
+      <ChangePassword
+        open={changing}
+        onClose={() => setChanging(false)}
+        onChanged={async () => {
+          toast.push({
+            title: "Password changed. Sign in with the new one",
+            tone: "success",
+          });
+          await onSignOut();
+        }}
+      />
+    </LedgerSection>
+  );
+}
+
+function ChangePassword({
+  open,
+  onClose,
+  onChanged,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+}) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [busy, setBusy] = useState<"password" | "sessions" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const ready = current !== "" && passwordAccepted(next);
 
-  async function changePassword() {
-    setBusy("password");
+  const close = () => {
+    setCurrent("");
+    setNext("");
+    setError(null);
+    onClose();
+  };
+
+  async function submit() {
+    if (!ready) return;
+    setBusy(true);
     setError(null);
     try {
       await self.changePassword(current, next);
-      toast.push({
-        title: "Password changed",
-        tone: "success",
-        detail: "You've been signed out everywhere, including here.",
-      });
-      setCurrent("");
-      setNext("");
-      setChanging(false);
-      /* `changePassword` on the backend revokes every session on success,
-         including this one, via the same `signOutEverywhere` the button below
-         calls. Signing out locally keeps this screen honest about that —
-         otherwise the token in memory stays syntactically valid for up to
-         fifteen minutes while every request behind it is already refused. */
-      await onSignOut();
+      await onChanged();
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -646,117 +555,55 @@ function SecurityCard({
           : new ApiError(0, "unknown", "Something went wrong. Try again."),
       );
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
-  }
-
-  async function signOutEverywhere() {
-    setBusy("sessions");
-    try {
-      await self.signOutEverywhere();
-      toast.push({ title: "Signed out on every device", tone: "success" });
-      await onSignOut();
-    } catch {
-      toast.push({ title: "Could not sign you out", tone: "danger" });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  /* Nothing here works without a server. The demo has no password to change
-     and no sessions to end, and offering either would be a lie. */
-  if (!apiMode) {
-    return (
-      <Card>
-        <CardHeader title="Security" level={3} />
-        <CardBody>
-          <p className="text-body-sm text-muted">
-            Sign in with a password to change it or to end other sessions.
-          </p>
-        </CardBody>
-      </Card>
-    );
   }
 
   return (
-    <Card>
-      <CardHeader title="Security" level={3} />
-      <CardBody className="flex flex-col gap-3">
-        {changing ? (
-          <>
-            {/* `currentPassword`/`newPassword` are the API's field names
-                (`changePasswordSchema`); a wrong-current-password or
-                already-your-password refusal carries no field at all, so it
-                needs the banner rather than being lost under a field nobody
-                is looking at. */}
-            {error && error.fieldErrors.length === 0 && (
-              <Callout tone="danger" title="That did not work">
-                {error.message}
-              </Callout>
-            )}
-            <PasswordField
-              label="Current password"
-              autoComplete="current-password"
-              showRules={false}
-              value={current}
-              onChange={setCurrent}
-              error={error?.messageFor("currentPassword")}
-            />
-            <PasswordField
-              label="New password"
-              autoComplete="new-password"
-              value={next}
-              onChange={setNext}
-              error={error?.messageFor("newPassword")}
-              onEnter={() => void changePassword()}
-            />
-            <div className="flex gap-2">
-              <Button
-                variant="accent"
-                size="sm"
-                disabled={!current || !passwordAccepted(next) || busy !== null}
-                onClick={() => void changePassword()}
-              >
-                {busy === "password" ? "Changing…" : "Change password"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setChanging(false);
-                  setError(null);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setChanging(true)}
-            >
-              <ShieldCheck aria-hidden="true" className="size-4" />
-              Change password
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy !== null}
-              onClick={() => void signOutEverywhere()}
-            >
-              <LogOut aria-hidden="true" className="size-4" />
-              {busy === "sessions" ? "Signing out…" : "Sign out everywhere"}
-            </Button>
-            <p className="text-body-sm text-muted">
-              <Phone aria-hidden="true" className="mr-1 inline size-3.5" />
-              Lost your phone? Sign out everywhere, then change your password.
-            </p>
-          </>
+    <Modal
+      open={open}
+      onClose={close}
+      title="Change password"
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            variant="accent"
+            loading={busy}
+            disabled={!ready}
+            onClick={() => void submit()}
+          >
+            Change password
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <PasswordField
+          label="Current password"
+          autoComplete="current-password"
+          showRules={false}
+          value={current}
+          onChange={setCurrent}
+          error={error?.messageFor("currentPassword")}
+        />
+        <PasswordField
+          label="New password"
+          autoComplete="new-password"
+          value={next}
+          onChange={setNext}
+          error={error?.messageFor("newPassword")}
+          onEnter={() => void submit()}
+        />
+        {/* A wrong current password carries no field at all, so it is said here. */}
+        {error && error.fieldErrors.length === 0 && (
+          <p role="alert" className="text-body-sm text-ink">
+            {error.message}
+          </p>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </Modal>
   );
 }

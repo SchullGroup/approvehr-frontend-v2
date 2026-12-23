@@ -107,11 +107,12 @@ function Schedule({
       }}
       getFile={(interview) => gateway.calendarFile(interview, "staff")}
       candidateName={who.candidateName}
+      stageName={who.stageName}
       timeZone={timeZone}
       now={gateway.now()}
       stagePanel={panel}
       people={directory.people}
-      peopleLoading={directory.loading}
+      peopleLoading={directory.loading || mail.loading}
       panelSupported={supported}
       readiness={supported ? readiness.data : null}
       explainer={explainer.data}

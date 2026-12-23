@@ -34,7 +34,7 @@ export function MyObjectivesCard() {
                   {goal.progress}%
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-sunken">
+              <div className="h-1 w-full overflow-hidden rounded-full bg-sunken">
                 <div
                   className="h-full rounded-full bg-accent"
                   style={{ width: `${String(Math.min(100, goal.progress))}%` }}

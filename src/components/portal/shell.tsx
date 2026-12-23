@@ -997,6 +997,7 @@ const SheetContext = createContext(false);
 
 export function PageHeader({
   title,
+  portrait,
   breadcrumb,
   action,
   meta,
@@ -1009,6 +1010,8 @@ export function PageHeader({
   /** See `PageWidth`. Must match the page's `PageBody`. */
   width?: PageWidth;
   title: string;
+  /** The person this page is about, to the left of their name. */
+  portrait?: React.ReactNode;
   breadcrumb?: { href: string; label: string }[];
   action?: React.ReactNode;
   /** Small status chips shown beside the title. */
@@ -1185,37 +1188,42 @@ export function PageHeader({
               figure ? "items-end pt-1 pb-1" : "items-start pb-5",
             )}
           >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1
-                  className={cn(
-                    figure
-                      ? "text-body-sm font-medium text-muted"
-                      : "text-h3 text-ink",
-                  )}
-                >
-                  {title}
-                </h1>
-                {meta}
-              </div>
-              {figure && <div className="mt-1">{figure}</div>}
-              {subline && figure ? (
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
-                  {subline}
+            <div
+              className={cn("min-w-0", portrait && "flex items-center gap-4")}
+            >
+              {portrait}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1
+                    className={cn(
+                      figure
+                        ? "text-body-sm font-medium text-muted"
+                        : "text-h3 text-ink",
+                    )}
+                  >
+                    {title}
+                  </h1>
+                  {meta}
                 </div>
-              ) : subline ? (
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
-                  {subline}
-                </p>
-              ) : null}
-              {description && (
-                /* `max-w-2xl` so a sentence does not run the full width of a
+                {figure && <div className="mt-1">{figure}</div>}
+                {subline && figure ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
+                    {subline}
+                  </div>
+                ) : subline ? (
+                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
+                    {subline}
+                  </p>
+                ) : null}
+                {description && (
+                  /* `max-w-2xl` so a sentence does not run the full width of a
                  desktop — a line somebody has to track across 1600px is a line
                  they skip, which defeats the point of having written it. */
-                <p className="mt-1.5 max-w-2xl text-body-sm leading-relaxed text-body">
-                  {description}
-                </p>
-              )}
+                  <p className="mt-1.5 max-w-2xl text-body-sm leading-relaxed text-body">
+                    {description}
+                  </p>
+                )}
+              </div>
             </div>
             {action && (
               /* Wraps, and is allowed to shrink.

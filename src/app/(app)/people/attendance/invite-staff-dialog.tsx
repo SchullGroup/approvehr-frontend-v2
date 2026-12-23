@@ -4,12 +4,12 @@ import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import {
   Button,
-  Callout,
   Checkbox,
   Input,
   Modal,
   Select,
-  Spinner,
+  Skeleton,
+  StatusLine,
   TextLink,
 } from "@/components/ui";
 import type { BulkInviteResult } from "@/lib/api/invites";
@@ -160,20 +160,32 @@ export function InviteStaffDialog({
       <Modal
         open={open}
         onClose={onClose}
-        title="Invitations sent"
+        title={
+          result.sent.length === 0
+            ? "Nobody was invited"
+            : `${String(result.sent.length)} ${result.sent.length === 1 ? "person" : "people"} invited`
+        }
         size="lg"
-        footer={<Button onClick={onClose}>Done</Button>}
+        footer={
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        }
       >
         <div className="flex flex-col gap-4">
           {result.sent.length > 0 && (
-            <Callout tone="success" title={`${result.sent.length} invited`}>
-              {result.sent
-                .map((s) => `${s.firstName} ${s.lastName}`)
-                .join(", ")}
-              {result.sent.some((s) => s.delivery)
-                ? ". They can clock in as soon as they set a password."
-                : ". They can set a password from the link in their email and clock in as soon as they do."}
-            </Callout>
+            <div>
+              <p className="text-body-sm text-ink">
+                {result.sent
+                  .map((s) => `${s.firstName} ${s.lastName}`)
+                  .join(", ")}
+              </p>
+              <p className="mt-1 text-body-sm text-muted">
+                {result.sent.some((s) => s.delivery)
+                  ? "They can sign in once they set a password."
+                  : "The link in their email lets them set a password and sign in."}
+              </p>
+            </div>
           )}
 
           {/* Present only while no mail transport is wired, and never in
@@ -198,17 +210,14 @@ export function InviteStaffDialog({
 
           {result.failed.length > 0 && (
             <div className="flex flex-col gap-2">
-              <p className="text-body-sm font-medium text-ink">
-                {result.failed.length} could not be invited
-              </p>
-              <ul className="flex flex-col gap-1.5">
+              <StatusLine tone="waiting" strong>
+                {`${String(result.failed.length)} could not be invited`}
+              </StatusLine>
+              <ul className="divide-y divide-line border-y border-line">
                 {result.failed.map((f) => (
-                  <li
-                    key={f.employeeId}
-                    className="text-body-sm text-danger-text"
-                  >
-                    <span className="font-medium text-ink">{f.name}</span>
-                    <span className="text-body">{", " + f.message}</span>
+                  <li key={f.employeeId} className="py-2.5 text-body-sm">
+                    <span className="block font-medium text-ink">{f.name}</span>
+                    <span className="text-body">{f.message}</span>
                   </li>
                 ))}
               </ul>
@@ -226,32 +235,28 @@ export function InviteStaffDialog({
       title="Invite staff to sign in"
       size="lg"
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-body-sm text-muted">
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant="accent"
+            loading={busy}
+            disabled={ready.length === 0 || busy || !roleId}
+            onClick={submit}
+          >
             {ready.length === 0
-              ? "Nobody chosen yet"
-              : `${ready.length} ${ready.length === 1 ? "person" : "people"} will be invited`}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
-              Cancel
-            </Button>
-            <Button
-              variant="accent"
-              loading={busy}
-              disabled={ready.length === 0 || busy || !roleId}
-              onClick={submit}
-            >
-              Send {ready.length > 0 ? ready.length : ""} invitation
-              {ready.length === 1 ? "" : "s"}
-            </Button>
-          </div>
-        </div>
+              ? "Send invitations"
+              : ready.length === 1
+                ? "Send 1 invitation"
+                : `Send ${String(ready.length)} invitations`}
+          </Button>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
         {banner && (
-          <p role="status" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {banner}
           </p>
         )}
@@ -259,7 +264,7 @@ export function InviteStaffDialog({
         {roles.length > 0 && (
           <div className="flex items-center gap-3">
             <label
-              className="text-body-sm font-medium text-ink"
+              className="shrink-0 text-body-sm font-medium text-ink"
               htmlFor="invite-role"
             >
               Sign in as
@@ -285,28 +290,31 @@ export function InviteStaffDialog({
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
           />
           <Input
+            type="search"
             value={query}
-            placeholder="Search by name or job title"
+            aria-label="Find somebody by name or job"
+            placeholder="Find somebody"
             className="pl-9"
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
 
         {candidates === null ? (
-          <div className="flex items-center gap-2 py-6 text-body-sm text-muted">
-            <Spinner size="sm" />
-            Loading who does not have a login yet
+          <div className="flex flex-col gap-3 py-2">
+            {[0, 1, 2, 3].map((line) => (
+              <Skeleton key={line} className="h-9 w-full" />
+            ))}
           </div>
         ) : list.length === 0 ? (
           <p className="text-body-sm text-body">
-            Everybody already has a login, or nobody is on file yet.
+            Everybody already has a login.
           </p>
         ) : visible.length === 0 ? (
           <p className="text-body-sm text-body">
             Nobody matches &ldquo;{query.trim()}&rdquo;.
           </p>
         ) : (
-          <ul className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line">
+          <ul className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto border-y border-line">
             {visible.map((person) => {
               const picked = person.employeeId in emails;
               const email = emails[person.employeeId] ?? "";
@@ -315,7 +323,7 @@ export function InviteStaffDialog({
               return (
                 <li
                   key={person.employeeId}
-                  className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                  className="flex flex-wrap items-center justify-between gap-3 py-2.5"
                 >
                   <Checkbox
                     label={person.name}
@@ -341,7 +349,7 @@ export function InviteStaffDialog({
                       placeholder="their.name@company.com"
                       disabled={busy}
                       aria-invalid={badFormat}
-                      className="w-64"
+                      className="w-full sm:w-64"
                       onChange={(e) =>
                         setEmail(person.employeeId, e.target.value)
                       }
@@ -355,19 +363,17 @@ export function InviteStaffDialog({
 
         {invalid && (
           <p className="text-body-sm text-danger-text">
-            One of those addresses is not complete yet.
+            One of those addresses is not complete.
           </p>
         )}
 
         <p className="text-body-sm text-muted">
-          Can&rsquo;t find somebody?{" "}
+          Not on the list?{" "}
           <TextLink
             href={`/people/new?from=${encodeURIComponent("/people/attendance")}`}
-            className="font-normal"
           >
-            Add them to the company first
+            Add them to the company
           </TextLink>
-          , then come back here.
         </p>
       </div>
     </Modal>

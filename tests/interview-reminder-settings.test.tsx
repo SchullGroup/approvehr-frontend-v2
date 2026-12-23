@@ -88,7 +88,10 @@ const open = async (
   return gateway.current as InterviewsGateway;
 };
 
-/** The four "how long before" boxes in page order: candidate early and late, panel early and late. */
+/**
+ * The "how long before" boxes in page order: candidate early and late, then the panel's.
+ * One that is switched off has no box, so the panel has one until its earlier is on.
+ */
 const before = (nth: number) =>
   screen.getAllByRole("textbox", { name: "How long before" })[
     nth
@@ -97,9 +100,9 @@ const unit = (nth: number) =>
   screen.getAllByRole("combobox", { name: "Unit" })[nth] as HTMLSelectElement;
 const nudge = (which: "First" | "Second") =>
   screen.getByRole("textbox", {
-    name: new RegExp(`${which} nudge, hours after the interview ends`),
+    name: new RegExp(`${which} reminder, hours after the interview ends`),
   }) as HTMLInputElement;
-const save = () => screen.getByRole("button", { name: "Save reminders" });
+const save = () => screen.getByRole("button", { name: "Save" });
 const savedWith = (g: InterviewsGateway) =>
   (g.saveReminderSettings as ReturnType<typeof vi.fn>).mock
     .calls[0]?.[0] as ReminderSettings;
@@ -109,12 +112,12 @@ beforeEach(() => {
 });
 
 describe("the page", () => {
-  it("has a card for the candidate, one for the panel and one for the nudges, each with the one plain line", async () => {
+  it("has the candidate, the panel and missing scorecards, and says once that no invitation means no reminder", async () => {
     await open();
     for (const title of [
       "Reminders to the candidate",
       "Reminders to the panel",
-      "Scorecard nudges",
+      "Missing scorecards",
     ])
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     expect(
@@ -123,12 +126,11 @@ describe("the page", () => {
     expect(
       screen.getAllByRole("switch", { name: "Later reminder" }),
     ).toHaveLength(2);
-    /* Four reminders and the nudge: every one says it only follows a sent invitation. */
     expect(
       screen.getAllByText(
-        /Only sent for interviews where you chose to send the invitation\./,
+        /An interview booked without an invitation has no reminders\./,
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(1);
   });
 
   it("puts no explainer under the title, and no audit-log claim", async () => {
@@ -154,7 +156,14 @@ describe("the page", () => {
   });
 
   it("shows the times as the company has them, in the unit they read best in, with the limits the server gave", async () => {
+    const user = userEvent.setup();
     await open();
+    expect(
+      screen.getAllByRole("textbox", { name: "How long before" }),
+    ).toHaveLength(3);
+    await user.click(
+      screen.getAllByRole("switch", { name: "Earlier reminder" })[1]!,
+    );
     expect([0, 1, 2, 3].map((n) => before(n).value)).toEqual([
       "24",
       "1",
@@ -208,10 +217,10 @@ describe("the page", () => {
         /This server does not keep reminder settings yet/,
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save reminders" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
-  it("warns, with the server's reasons, when no reminder would be sent right now", async () => {
+  it("says in one line, with where to fix it, when no reminder would be sent right now", async () => {
     await open(
       viewOf({
         willSend: false,
@@ -219,13 +228,14 @@ describe("the page", () => {
       }),
     );
     expect(
-      screen.getByText("No reminder would be sent right now"),
+      screen.getByText(
+        /For now no reminder is sent\. There is no address for replies yet\./,
+      ),
     ).toBeInTheDocument();
-    /* Both the reasons and the sentence after them are behind the mark beside
-       the title, in words the page carries for anybody who cannot hover. */
-    expect(
-      screen.getByText(/No reply-to address is set in Careers settings\./),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add one" })).toHaveAttribute(
+      "href",
+      "/hiring/postings/settings",
+    );
     expect(
       screen.getByText(/recorded as skipped, with the reason/),
     ).toBeInTheDocument();
@@ -233,9 +243,7 @@ describe("the page", () => {
 
   it("says nothing of the sort when mail would go, or when the server does not say", async () => {
     await open(viewOf({ willSend: true }));
-    expect(
-      screen.queryByText("No reminder would be sent right now"),
-    ).toBeNull();
+    expect(screen.queryByText(/For now no reminder is sent/)).toBeNull();
   });
 
   it("says what has gone against the day's limit, and what is held back, where the server says", async () => {
@@ -252,7 +260,7 @@ describe("the page", () => {
     );
     expect(
       screen.getByText(
-        /24 of 2,000 emails to candidates and panelists were sent/,
+        /24 of the 2,000 hiring emails your company may send in a day/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -265,18 +273,15 @@ describe("the page", () => {
 
   it("says nothing of a limit the server does not report", async () => {
     await open(viewOf({ usage: null }));
-    expect(screen.queryByText("Sending today")).toBeNull();
+    expect(screen.queryByText(/your company may send in a day/)).toBeNull();
   });
 });
 
 describe("changing them", () => {
-  it("does nothing until something changes: the buttons are off and nothing says unsaved", async () => {
+  it("offers nothing to save until something changes", async () => {
     await open();
-    expect(save()).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Discard changes" }),
-    ).toBeDisabled();
-    expect(screen.queryByText("Unsaved changes")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
   });
 
   it("saves what was typed as whole minutes, with each switch as it was left", async () => {
@@ -289,7 +294,6 @@ describe("changing them", () => {
     await user.click(
       screen.getAllByRole("switch", { name: "Earlier reminder" })[1]!,
     );
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await user.click(save());
     await waitFor(() => expect(g.saveReminderSettings).toHaveBeenCalled());
     expect(savedWith(g)).toEqual({
@@ -315,8 +319,12 @@ describe("changing them", () => {
   it("saves no second nudge when its switch is off, and hides its box", async () => {
     const user = userEvent.setup();
     const g = await open();
-    await user.click(screen.getByRole("switch", { name: "A second nudge" }));
-    expect(screen.queryByRole("textbox", { name: /Second nudge/ })).toBeNull();
+    await user.click(
+      screen.getByRole("switch", { name: "Remind them once more" }),
+    );
+    expect(
+      screen.queryByRole("textbox", { name: /Second reminder/ }),
+    ).toBeNull();
     await user.click(save());
     await waitFor(() => expect(g.saveReminderSettings).toHaveBeenCalled());
     expect(savedWith(g).scorecardNudge.secondAfterHours).toBeNull();
@@ -341,7 +349,7 @@ describe("changing them", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "The first nudge goes at most 2 days after the interview ends.",
+        "The first reminder goes at most 2 days after the interview ends.",
       ),
     ).toBeInTheDocument();
     expect(g.saveReminderSettings).not.toHaveBeenCalled();
@@ -350,6 +358,9 @@ describe("changing them", () => {
   it("holds the pair in order: the earlier reminder has to be longer before than the later one", async () => {
     const user = userEvent.setup();
     const g = await open();
+    await user.click(
+      screen.getAllByRole("switch", { name: "Earlier reminder" })[1]!,
+    );
     fireEvent.change(before(2), { target: { value: "2" } });
     fireEvent.change(before(3), { target: { value: "3" } });
     await user.click(save());
@@ -367,7 +378,7 @@ describe("changing them", () => {
     fireEvent.change(nudge("Second"), { target: { value: "12" } });
     await user.click(save());
     expect(
-      screen.getByText("The second nudge has to come after the first."),
+      screen.getByText("The second reminder has to come after the first."),
     ).toBeInTheDocument();
     expect(g.saveReminderSettings).not.toHaveBeenCalled();
   });
@@ -410,11 +421,11 @@ describe("changing them", () => {
       ),
     ).toBeInTheDocument();
     expect(before(1)).toHaveValue("30");
-    expect(screen.queryByText("The reminders were not saved")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(g.saveReminderSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("says a refusal that names no box once, at the top, as the API wrote it", async () => {
+  it("says a refusal that names no box once, beside Save, as the API wrote it", async () => {
     const user = userEvent.setup();
     await open(undefined, {
       saveReminderSettings: vi.fn(async () => {
@@ -427,21 +438,18 @@ describe("changing them", () => {
     });
     fireEvent.change(before(0), { target: { value: "30" } });
     await user.click(save());
-    expect(
-      await screen.findByText("You need the following to do that: Settings."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("The reminders were not saved"),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You need the following to do that: Settings.",
+    );
   });
 
   it("discards what was typed", async () => {
     const user = userEvent.setup();
     await open();
     fireEvent.change(before(0), { target: { value: "72" } });
-    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
     expect(before(0)).toHaveValue("24");
-    expect(screen.queryByText("Unsaved changes")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   it("goes back to the standard times in one press, when the company's are not them", async () => {
@@ -454,7 +462,6 @@ describe("changing them", () => {
     );
     expect(before(0)).toHaveValue("24");
     expect(unit(0)).toHaveValue("hours");
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(save()).toBeEnabled();
   });
 
@@ -465,10 +472,11 @@ describe("changing them", () => {
     ).toBeNull();
   });
 
-  it("is wrapped in the same settings frame as the others, with its own tab", async () => {
+  it("leads back to the list of settings", async () => {
     await open();
-    const tab = screen.getByRole("link", { name: "Interview reminders" });
-    expect(tab).toHaveAttribute("href", "/hiring/settings/interviews");
-    expect(tab).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Settings/ })).toHaveAttribute(
+      "href",
+      "/hiring/settings",
+    );
   });
 });

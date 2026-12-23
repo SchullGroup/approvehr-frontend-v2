@@ -214,11 +214,8 @@ describe("the numbers", () => {
     });
     open(notice({ mandatory: true }));
     await screen.findByText("Person b");
-    expect(screen.getByText("Must read")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /Staff are expected to open this one. 5 people have not yet/,
-      ),
+      screen.getByText(/Must read. 5 people have not opened it/),
     ).toBeInTheDocument();
   });
 });

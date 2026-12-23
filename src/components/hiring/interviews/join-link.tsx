@@ -1,7 +1,8 @@
 "use client";
 
 import { Copy, ExternalLink } from "lucide-react";
-import { useToast } from "@/components/ui";
+import { ButtonLink, useToast } from "@/components/ui";
+import type { InterviewView } from "@/lib/hiring/interviews/model";
 
 /**
  * The link to an online interview: open it, or copy it. Nothing at all without one.
@@ -47,5 +48,26 @@ export function JoinLink({ url }: { url: string | null }) {
         Copy link
       </button>
     </span>
+  );
+}
+
+/** The same link as the one button of a row. Nothing for an interview with no call. */
+export function JoinButton({
+  interview,
+}: {
+  interview: Pick<InterviewView, "joinUrl" | "candidateName">;
+}) {
+  if (!interview.joinUrl) return null;
+  return (
+    <ButtonLink
+      href={interview.joinUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      variant="outline"
+      size="sm"
+      aria-label={`Join the call with ${interview.candidateName}`}
+    >
+      Join
+    </ButtonLink>
   );
 }

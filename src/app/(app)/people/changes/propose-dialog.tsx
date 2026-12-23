@@ -336,11 +336,7 @@ export function ProposeChangeDialog({
           </Callout>
         )}
 
-        {failure && (
-          <Callout tone="danger" title="That was refused">
-            {failure}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure}</Callout>}
       </div>
     </Modal>
   );

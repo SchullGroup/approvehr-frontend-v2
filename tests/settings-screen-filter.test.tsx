@@ -22,9 +22,23 @@ vi.mock("@/components/portal/shell", () => ({
   ),
 }));
 
+/* The one request the answers beside the names come from. */
+const FACTS = {
+  company: { rcNumber: true, addressLine: true, taxState: true },
+  locations: { total: 4 },
+  leave: { types: 0, holidays: 0, year: 2026 },
+  pay: { settings: true, bankAccounts: 1, hasPrimaryBankAccount: true },
+  access: {
+    roles: 6,
+    canApprovePayroll: 2,
+    usersWithoutRole: 0,
+    unlinkedAccounts: 0,
+  },
+};
+
 vi.mock("@/lib/store/setup-checklist", () => ({
   useSetupChecklist: () => ({
-    facts: {},
+    facts: FACTS,
     loading: state.loading,
     error: null,
     source: "api",
@@ -75,7 +89,7 @@ vi.mock("@/app/(app)/settings/checklist", () => {
 });
 
 vi.mock("@/app/(app)/settings/billing-card", () => ({
-  BillingCard: () => <div>Billing card</div>,
+  BillingRow: () => <li>Billing line</li>,
   useBillingStatus: () => state.billing,
 }));
 
@@ -107,7 +121,7 @@ describe("one Settings page in six groups (U43)", () => {
       "People",
       "Time and leave",
       "Pay",
-      "Access",
+      "Access and security",
       "System",
     ]);
   });
@@ -120,7 +134,7 @@ describe("one Settings page in six groups (U43)", () => {
       ["Time and leave", "Leave policies", "/settings/leave"],
       ["Pay", "Payroll settings", "/settings/payroll"],
       ["Pay", "Bank accounts", "/settings/bank-accounts"],
-      ["Access", "Access", "/settings/roles"],
+      ["Access and security", "Access", "/settings/roles"],
     ] as const) {
       const link = within(group(where)).getByRole("link", {
         name: new RegExp(title),
@@ -130,9 +144,16 @@ describe("one Settings page in six groups (U43)", () => {
     expect(screen.queryByText(/Setting up/)).toBeNull();
   });
 
+  it("offers one next step, in its own words, and never a list", () => {
+    render(<SettingsScreen />);
+    const next = screen.getByRole("region", { name: "Next step" });
+    expect(next.textContent).toContain("No leave types yet.");
+    expect(within(next).getAllByRole("link")).toHaveLength(1);
+  });
+
   it("lists every page once", () => {
     render(<SettingsScreen />);
-    /* The one Next step card repeats a page's link on purpose. */
+    /* The one next step repeats a page's link on purpose. */
     const hrefs = screen
       .getAllByRole("link")
       .filter((link) => !link.closest('section[aria-label="Next step"]'))
@@ -140,16 +161,16 @@ describe("one Settings page in six groups (U43)", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it("says beside a setup page where it stands, in plain words", () => {
+  it("says beside a page what it is set to", () => {
     render(<SettingsScreen />);
-    const leave = within(group("Time and leave")).getByRole("link", {
-      name: /Leave policies/,
-    });
-    expect(leave.textContent).toContain("Not set up");
-    const pay = within(group("Pay")).getByRole("link", {
-      name: /Payroll settings/,
-    });
-    expect(pay.textContent).toContain("Done");
+    const said = (where: string, name: RegExp) =>
+      within(group(where)).getByRole("link", { name }).textContent;
+    expect(said("Company", /Work locations/)).toContain("4 locations");
+    expect(said("Pay", /Bank accounts/)).toContain("1 account");
+    expect(said("Access and security", /^Access/)).toContain("6 roles");
+    expect(said("Time and leave", /Leave policies/)).toContain(
+      "No leave types yet",
+    );
   });
 
   it("leaves out departments while the company has them off", () => {
@@ -207,17 +228,17 @@ describe("settings filter box", () => {
     expect(screen.getByText("Overtime policy")).toBeTruthy();
   });
 
-  it("shows the billing card only when it is on this person's screen", async () => {
+  it("shows the billing line only when it is on this person's screen", async () => {
     state.billing = { status: "ACTIVE" };
     const { unmount } = render(<SettingsScreen />);
     await type("renew");
-    expect(screen.getByText("Billing card")).toBeTruthy();
+    expect(screen.getByText("Billing line")).toBeTruthy();
     unmount();
 
     state.billing = null;
     render(<SettingsScreen />);
     await type("renew");
-    expect(screen.queryByText("Billing card")).toBeNull();
+    expect(screen.queryByText("Billing line")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(
       "Nothing in settings matches",
     );

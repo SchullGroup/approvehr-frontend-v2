@@ -1,3 +1,5 @@
+import { cn } from "@/lib/cn";
+import { CAREERS_THEME } from "@/lib/marketing/careers-theme";
 import { SITE_URL } from "@/lib/marketing/site";
 
 /**
@@ -17,16 +19,18 @@ export default function CareersLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-sand text-slate-soft">
+    <div
+      className={cn(
+        CAREERS_THEME,
+        "flex min-h-dvh flex-col bg-sand text-slate-soft",
+      )}
+    >
       <main id="main" className="flex-1">
         {children}
       </main>
-      <footer
-        data-testid="careers-footer"
-        className="border-t border-sand-line px-4 py-5"
-      >
-        <p className="container-page text-meta text-slate-muted">
-          Careers page powered by{" "}
+      <footer data-testid="careers-footer" className="px-4 py-6">
+        <p className="container-page text-body-sm text-slate-muted">
+          Powered by{" "}
           <a
             href={SITE_URL}
             className="underline underline-offset-2 hover:text-slate"

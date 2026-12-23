@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoPipeline } from "@/lib/hiring/pipeline/demo-store";
 import { pipelineViewState } from "@/lib/hiring/pipeline/use-view";
 import {
   cardOf,
+  choose,
   column,
   dragTo,
   peopleIn,
@@ -50,16 +51,15 @@ const ready = () =>
 
 /** The stage emails have been read, so a move knows to ask. */
 const knowsStages = () =>
-  screen.findByRole("button", { name: /Stage emails and interview panels/ });
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 
 beforeEach(() => {
   window.localStorage?.clear?.();
   demoPipeline.reset();
   pipelineViewState.reset();
 });
-
-const menuFor = (person: string) =>
-  within(cardOf(person)).getByLabelText(`Move ${person} to…`);
 
 describe("moving into a stage with a message", () => {
   it("asks first, says which email, and moves nobody until it is answered", async () => {
@@ -68,7 +68,7 @@ describe("moving into a stage with a message", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Shortlisted");
+    await choose(user, person, "Move to Shortlisted");
 
     const dialog = await screen.findByRole("dialog", {
       name: `Move ${person} to Shortlisted?`,
@@ -91,14 +91,11 @@ describe("moving into a stage with a message", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Shortlisted");
+    await choose(user, person, "Move to Shortlisted");
     await user.click(
       await screen.findByRole("button", { name: "Move without emailing" }),
     );
-    expect(
-      await screen.findByText(`${person} moved to Shortlisted`),
-    ).toBeInTheDocument();
-    expect(peopleIn("Shortlisted")).toContain(person);
+    await waitFor(() => expect(peopleIn("Shortlisted")).toContain(person));
     expect(demoPipeline.current().emails).toHaveLength(0);
     expect(screen.queryByText(/The email to/)).not.toBeInTheDocument();
   });
@@ -109,7 +106,7 @@ describe("moving into a stage with a message", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Shortlisted");
+    await choose(user, person, "Move to Shortlisted");
     await user.click(
       await screen.findByRole("button", { name: "Move and email" }),
     );
@@ -138,7 +135,7 @@ describe("moving into a stage with a message", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Interview");
+    await choose(user, person, "Move to Interview");
     await user.click(
       await screen.findByRole("button", { name: "Move and email" }),
     );
@@ -158,7 +155,7 @@ describe("moving into a stage with a message", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Shortlisted");
+    await choose(user, person, "Move to Shortlisted");
     const dialog = await screen.findByRole("dialog");
     expect(
       await within(dialog).findByText("It would not be sent right now"),
@@ -185,9 +182,7 @@ describe("moving into a stage with a message", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Move without emailing" }),
     );
-    expect(
-      await screen.findByText(`${person} moved to Shortlisted`),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(peopleIn("Shortlisted")).toContain(person));
   });
 });
 
@@ -198,10 +193,8 @@ describe("moving into a stage with no message", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Pre-screening");
-    expect(
-      await screen.findByText(`${person} moved to Pre-screening`),
-    ).toBeInTheDocument();
+    await choose(user, person, "Move to Pre-screening");
+    await waitFor(() => expect(peopleIn("Pre-screening")).toContain(person));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(demoPipeline.current().emails).toHaveLength(0);
   });
@@ -260,7 +253,7 @@ describe("moving many people", () => {
     expect(
       await screen.findByText("Moved to Shortlisted: 2 people."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/queued to send/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
     expect(demoPipeline.current().emails).toHaveLength(0);
   });
 
@@ -283,7 +276,7 @@ describe("moving many people", () => {
     expect(
       await screen.findByText(/nothing is sent from a practice board/i),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/queued to send/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
     expect(demoPipeline.current().emails).toHaveLength(2);
   });
 });
@@ -295,14 +288,16 @@ describe("rejecting one person", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Reject…");
+    await choose(user, person, "Turn down");
     const dialog = await screen.findByRole("dialog");
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Does not meet the must-haves",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
+    expect(
+      await screen.findByText(`${person} turned down`),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText(
         "The reason is on their record. Nothing was sent to them.",
@@ -317,7 +312,7 @@ describe("rejecting one person", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Sourced")[0] as string;
-    await user.selectOptions(menuFor(person), "Reject…");
+    await choose(user, person, "Turn down");
     const dialog = await screen.findByRole("dialog");
     await user.click(
       await within(dialog).findByRole("checkbox", {
@@ -328,8 +323,10 @@ describe("rejecting one person", () => {
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Does not meet the must-haves",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
+    expect(
+      await screen.findByText(`${person} turned down`),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText(
         /The email to .* was not sent\. Nothing is sent from a practice board/,

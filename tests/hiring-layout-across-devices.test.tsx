@@ -35,54 +35,58 @@ const source = (relative: string) =>
   readFileSync(path.join(process.cwd(), relative), "utf8");
 
 describe("the candidate page", () => {
-  const screen = source(
-    "src/app/(app)/hiring/candidates/[id]/candidate-screen.tsx",
-  );
+  const parts = [
+    "candidate-screen.tsx",
+    "in-pipeline.tsx",
+    "application-parts.tsx",
+  ].map((file) => source(`src/app/(app)/hiring/candidates/[id]/${file}`));
 
-  it("has one column below lg that is allowed to shrink, so a long address cannot widen the page", () => {
-    expect(screen).toMatch(
-      /className="grid grid-cols-1 gap-6 lg:grid-cols-\[300px_minmax\(0,1fr\)\]/,
-    );
-    expect(screen).toMatch(/<aside className="flex min-w-0 flex-col/);
+  it("is one column at every width, so a long address cannot widen the page", () => {
+    /* It was a rail beside a column, and the rail's floor was the address. */
+    for (const part of parts) expect(part).not.toMatch(/lg:grid-cols-/);
   });
 
   it("wraps an email address and a name rather than cutting them off with an ellipsis", () => {
     /* `truncate` hid the end of the one thing a recruiter copies. */
-    const start = screen.indexOf("function Contact(");
-    const contact = screen.slice(
-      start,
-      screen.indexOf("const SOURCE_LABEL", start),
+    expect(parts[2]).toMatch(
+      /<TextLink href=\{`mailto:\$\{email\}`\} className="break-all">/,
     );
-    expect(contact).toContain("break-all");
-    expect(contact).not.toContain("truncate");
-    expect(screen).toMatch(/text-h4 break-words text-ink/);
+    for (const part of parts) expect(part).not.toContain("truncate");
+  });
+});
+
+describe("somebody's card on a job", () => {
+  it("wraps the name beside a menu that never shrinks, on the board and on a phone alike", () => {
+    const card = source("src/components/hiring/board/candidate-card.tsx");
+    expect(
+      card.match(/className="min-w-0 flex-1 [^"]*break-words/g)?.length,
+    ).toBe(2);
+    expect(card).toMatch(/<span className="flex shrink-0 items-center">/);
+    for (const file of [
+      "src/components/hiring/kanban-board.tsx",
+      "src/app/(app)/hiring/requisitions/[id]/phone-stages.tsx",
+    ])
+      expect(source(file)).toContain("<CandidateCard");
+  });
+
+  it("shows the tick box and the menu where there is no pointer to bring them out", () => {
+    expect(source("src/components/hiring/board/candidate-card.tsx")).toContain(
+      "[@media(pointer:coarse)]:opacity-100",
+    );
   });
 });
 
 describe("rows of words and controls", () => {
   it.each([
     [
-      "an interview in the diary",
-      "src/app/(app)/hiring/interviews/real-diary.tsx",
-    ],
-  ])("%s puts its words on a line of their own below sm", (_label, file) => {
-    const row = source(file);
-    expect(row).toContain("basis-full");
-    /* The date and the status stay together on the first line. */
-    expect(row).toMatch(/order-1 flex w-16 shrink-0/);
-    expect(row).toMatch(/order-2 ml-auto/);
-  });
-
-  it.each([
-    [
       "a rejection reason",
       "src/app/(app)/hiring/settings/rejection-reasons/reasons-screen.tsx",
-      /<div className="min-w-48 flex-1">\s*<p className="flex flex-wrap items-center gap-2 text-body-sm text-ink">/,
+      /<div className="min-w-48 flex-1">\s*<p className="font-medium text-ink">/,
     ],
     [
       "a tag",
       "src/app/(app)/hiring/settings/tags/tags-screen.tsx",
-      /<div className="min-w-48 flex-1">\s*<Tag>/,
+      /<div className="min-w-48 flex-1">\s*<p className="font-medium text-ink">/,
     ],
     [
       "a pipeline stage",
@@ -102,17 +106,12 @@ describe("rows of words and controls", () => {
     [
       "a share link",
       "src/components/hiring/share-links.tsx",
-      /<div className="min-w-48 flex-1">\s*<p className="text-body-sm font-medium text-ink">/,
+      /<div className="min-w-0 flex-1">\s*<p className="text-body-sm font-medium break-words text-ink">/,
     ],
     [
-      "the stage-email summary",
-      "src/components/hiring/stage-comms.tsx",
-      /<span className="flex flex-wrap items-center gap-1\.5">\s*<Badge/,
-    ],
-    [
-      "an applicant's email",
-      "src/app/(app)/hiring/requisitions/[id]/screening.tsx",
-      /max-w-full items-center gap-1 font-normal break-all/,
+      "a new applicant's email",
+      "src/app/(app)/hiring/candidates/new-applicants.tsx",
+      /<span className="flex flex-wrap items-center gap-x-4 gap-y-1">\s*<span>Applied[\s\S]{0,80}<ContactLine/,
     ],
   ])(
     "%s wraps instead of running past its card on a 320px phone",
@@ -120,13 +119,6 @@ describe("rows of words and controls", () => {
       expect(source(file)).toMatch(shape);
     },
   );
-
-  it("never lets the switch beside a rejection reason shrink under the reason's text", () => {
-    const row = source(
-      "src/app/(app)/hiring/settings/rejection-reasons/reasons-screen.tsx",
-    );
-    expect(row).toMatch(/label="Offered"\s+className="shrink-0"/);
-  });
 
   it("never lets the four stage buttons shrink under the stage's badges", () => {
     const row = source("src/components/hiring/requisition-stages.tsx");

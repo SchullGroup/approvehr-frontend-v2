@@ -87,7 +87,7 @@ export function ShareLinks({
                 className="flex items-center justify-between gap-4 py-3"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-body-sm font-medium text-ink">
+                  <p className="text-body-sm font-medium break-words text-ink">
                     {link.label}
                   </p>
                   {/* The address once is enough: the rest only add where the

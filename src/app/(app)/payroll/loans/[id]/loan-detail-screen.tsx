@@ -582,15 +582,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
         action={
           deciding ? (
             <>
-              <RowActions
-                label="More actions for this loan"
-                items={[
-                  {
-                    label: "Change the terms",
-                    onSelect: () => setCountering(loan),
-                  },
-                ]}
-              />
               <Button variant="outline" onClick={() => setDeclining(loan)}>
                 Decline
               </Button>
@@ -601,6 +592,15 @@ export function LoanDetailScreen({ id }: { id: string }) {
               >
                 Approve loan
               </Button>
+              <RowActions
+                label="More actions for this loan"
+                items={[
+                  {
+                    label: "Change the terms",
+                    onSelect: () => setCountering(loan),
+                  },
+                ]}
+              />
             </>
           ) : pending && own ? (
             <Button variant="outline" onClick={() => setDeclining(loan)}>
@@ -608,6 +608,11 @@ export function LoanDetailScreen({ id }: { id: string }) {
             </Button>
           ) : (active && canRecord && oldest) || managing ? (
             <>
+              {active && canRecord && oldest && (
+                <Button variant="outline" onClick={() => setPaying(oldest)}>
+                  Record a payment
+                </Button>
+              )}
               {active && canDecide && (
                 <RowActions
                   label="More actions for this loan"
@@ -630,11 +635,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
                     },
                   ]}
                 />
-              )}
-              {active && canRecord && oldest && (
-                <Button variant="outline" onClick={() => setPaying(oldest)}>
-                  Record a payment
-                </Button>
               )}
             </>
           ) : undefined

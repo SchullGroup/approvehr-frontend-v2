@@ -82,6 +82,28 @@
   padding-right: 0;
 }
 
+/* A row's own menu is part of the row until it is wanted. */
+[data-sheet]
+  :is(td, li)
+  button[aria-haspopup="menu"]:not(:hover, [aria-expanded="true"]) {
+  background: transparent;
+}
+
+/* Closer columns on a phone, so the last one is not pushed off the side. */
+@media (max-width: 639px) {
+  [data-sheet]
+    [data-table]:not([data-boxed])
+    :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 0.5rem;
+  }
+  [data-sheet] [data-table]:not([data-boxed]) :is(th, td):first-child {
+    padding-right: 0.5rem;
+  }
+  [data-sheet] [data-table]:not([data-boxed]) :is(th, td):last-child {
+    padding-left: 0.5rem;
+  }
+}
+
 /* Figures stand on the page, side by side, with the line that ties them. */
 [data-sheet] [data-stat] {
   border-width: 1px 0 0;

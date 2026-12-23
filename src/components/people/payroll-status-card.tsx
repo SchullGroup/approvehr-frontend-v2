@@ -1,16 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Field,
-  Input,
-  useToast,
-} from "@/components/ui";
+import { Button, Field, Input } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
 import { useCan } from "@/lib/permissions";
 import type { EmployeePatch } from "@/lib/store/employees-api";
@@ -42,36 +34,36 @@ export function PayrollStatusCard({
   employee,
   onSave,
   self = false,
+  children,
 }: {
   employee: Employee;
   onSave: (patch: EmployeePatch) => Promise<unknown>;
   /** The reader is looking at their own record, so the sentences say "you" and not "they". */
   self?: boolean;
+  /** Another exception for the same person, as a second row. */
+  children?: React.ReactNode;
 }) {
   const canEdit = useCan("EDIT_RECORDS");
-  const toast = useToast();
   const notPaid = employee.notOnPayroll === true;
   const [editing, setEditing] = useState(false);
   const [reason, setReason] = useState(employee.notOnPayrollReason ?? "");
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   if (!canEdit && !notPaid) return null;
 
-  const save = async (patch: EmployeePatch, done: string) => {
+  const save = async (patch: EmployeePatch) => {
     setBusy(true);
+    setRefused(null);
     try {
       await onSave(patch);
       setEditing(false);
-      toast.push({ title: done, tone: "success" });
     } catch (error) {
-      toast.push({
-        title: "That was not saved",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+      setRefused(
+        error instanceof ApiError
+          ? error.message
+          : "That was not saved. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -83,15 +75,13 @@ export function PayrollStatusCard({
   };
 
   return (
-    <Card>
-      <CardHeader title="Payroll" />
-      <CardBody className="flex flex-col gap-4">
+    <LedgerSection title="Payroll">
+      <div className="border-y border-line py-3">
         {editing ? (
-          <>
+          <div className="flex max-w-lg flex-col gap-4">
             <Field
               label={`Why ${self ? "are you" : "are they"} not paid through payroll?`}
               optional
-              help="For example: Company administrator."
             >
               <Input
                 value={reason}
@@ -106,10 +96,10 @@ export function PayrollStatusCard({
                 variant="accent"
                 disabled={busy}
                 onClick={() =>
-                  void save(
-                    { notOnPayroll: true, notOnPayrollReason: reason.trim() },
-                    notPaid ? "Reason updated" : "Not paid through payroll",
-                  )
+                  void save({
+                    notOnPayroll: true,
+                    notOnPayrollReason: reason.trim(),
+                  })
                 }
               >
                 {notPaid ? "Save" : "Leave off payroll"}
@@ -123,50 +113,50 @@ export function PayrollStatusCard({
                 Cancel
               </Button>
             </div>
-          </>
-        ) : notPaid ? (
-          <>
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="neutral" size="sm">
-                  Not paid through payroll
-                </Badge>
-                {employee.notOnPayrollReason && (
-                  <span className="text-body-sm text-ink">
-                    {employee.notOnPayrollReason}
-                  </span>
-                )}
-              </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0 text-body-sm">
+              <p className="font-medium text-ink">
+                {notPaid ? "Not paid through payroll" : "On every payroll"}
+              </p>
+              {notPaid && employee.notOnPayrollReason && (
+                <p className="mt-0.5 text-muted">
+                  {employee.notOnPayrollReason}
+                </p>
+              )}
             </div>
-            {canEdit && (
+            {canEdit && notPaid && (
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="secondary" onClick={open}>
+                <Button size="sm" variant="ghost" onClick={open}>
                   Edit reason
                 </Button>
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   disabled={busy}
                   onClick={() =>
-                    void save(
-                      { notOnPayroll: false, notOnPayrollReason: "" },
-                      "Paid through payroll again",
-                    )
+                    void save({ notOnPayroll: false, notOnPayrollReason: "" })
                   }
                 >
                   Pay through payroll again
                 </Button>
               </div>
             )}
-          </>
-        ) : (
-          <div>
-            <Button size="sm" variant="secondary" onClick={open}>
-              Not paid through payroll
-            </Button>
+            {canEdit && !notPaid && (
+              <Button size="sm" variant="outline" onClick={open}>
+                Not paid through payroll
+              </Button>
+            )}
           </div>
         )}
-      </CardBody>
-    </Card>
+        {refused && (
+          <p role="alert" className="mt-3 text-body-sm text-ink">
+            {refused}
+          </p>
+        )}
+      </div>
+      {children && <div className="border-b border-line py-3">{children}</div>}
+    </LedgerSection>
   );
 }

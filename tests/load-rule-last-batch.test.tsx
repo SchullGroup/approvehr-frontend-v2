@@ -185,10 +185,11 @@ const SCREENS = [
     name: "the cover requests",
     key: "swaps" as const,
     draw: async () => {
-      const { SwapPanel } = await import("@/app/(app)/people/shifts/swaps");
-      return <SwapPanel />;
+      const { PastCoverRequests } =
+        await import("@/app/(app)/people/shifts/swaps");
+      return <PastCoverRequests open onClose={() => {}} onChanged={() => {}} />;
     },
-    empty: "Nothing waiting",
+    empty: "Nobody has asked for cover.",
     failed: "The cover requests did not load",
   },
   {
@@ -221,8 +222,8 @@ const SCREENS = [
         await import("@/app/(app)/surveys/surveys-screen");
       return <SurveysScreen />;
     },
-    empty: "None yet",
-    failed: "The surveys you are running did not load",
+    empty: "No surveys yet",
+    failed: "Your company's surveys did not load",
   },
 ];
 

@@ -2,52 +2,28 @@
 
 import { useState } from "react";
 import { Button, Field, Input, Modal, Select, Switch } from "@/components/ui";
+import { Refusal, reasonOf } from "@/components/settings/setting-rows";
 import type {
   ApiAttendanceDevice,
   ApiWorkLocation,
 } from "@/lib/api/attendance";
 
 /**
- * Registering or editing one terminal.
+ * Adding or editing one terminal.
  *
- * ## The serial number is frozen after registration
+ * The serial number is frozen once it is added. It is what the agent sends to
+ * say which machine a delivery came from, so changing it would silently stop
+ * every delivery, and the API has no route to. Editing shows it, greyed, so it
+ * can be compared with the sticker.
  *
- * It is what the agent puts in `X-ApproveHR-Device`, so it is the device's
- * identity rather than a label. Changing it would silently stop every delivery
- * from a machine somebody is standing next to, with nothing on either side
- * saying why — and the API has no route to change it. Editing shows it, greyed,
- * so the person can read it off the screen and compare it with the sticker.
+ * The office matters because a tap takes its place of work from the terminal
+ * that recorded it.
  *
- * ## Why the office matters more than it looks
+ * "Accepting deliveries" is not the same as switching a terminal off. This is for
+ * a unit away being repaired; switching off is the deliberate one, on the row.
  *
- * A punch inherits its work location from the device that recorded it. That is
- * the whole reason the agent never has to know any of our ids: somebody taps a
- * box on a wall, and the timesheet says which branch the day was worked at. A
- * device with no office still records attendance; it just cannot say where.
- *
- * ## `active` is not the same as switching a device off
- *
- * `active` is a temporary state for a unit that is away being repaired — it
- * still exists, it is still yours, and turning it back on is one switch. The
- * archive on the row is the deliberate one, and it is what the ingestion
- * endpoint refuses by name. Both refuse a delivery; only one of them is a
- * sentence somebody wrote down.
+ * The screen gives this a new `key` each time it opens.
  */
-
-type Draft = {
-  serialNumber: string;
-  label: string;
-  workLocationId: string;
-  active: boolean;
-};
-
-const toDraft = (device?: ApiAttendanceDevice): Draft => ({
-  serialNumber: device?.serialNumber ?? "",
-  label: device?.label ?? "",
-  workLocationId: device?.workLocationId ?? "",
-  active: device?.active ?? true,
-});
-
 export type DeviceDraft = {
   serialNumber: string;
   label: string;
@@ -63,34 +39,36 @@ export function DeviceForm({
   onClose,
   onSave,
 }: {
-  device?: ApiAttendanceDevice;
+  /** Null when adding. */
+  device: ApiAttendanceDevice | null;
   locations: ApiWorkLocation[];
   open: boolean;
   onClose: () => void;
+  /** Rejects with the reason it was refused. */
   onSave: (draft: DeviceDraft) => Promise<void>;
 }) {
-  const editing = device !== undefined;
-  const [draft, setDraft] = useState<Draft>(() => toDraft(device));
+  const [serial, setSerial] = useState(device?.serialNumber ?? "");
+  const [name, setName] = useState(device?.label ?? "");
+  const [office, setOffice] = useState(device?.workLocationId ?? "");
+  const [active, setActive] = useState(device?.active ?? true);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
-
-  const serialNumber = draft.serialNumber.trim();
-  const label = draft.label.trim();
-  const canSave = label !== "" && (editing || serialNumber !== "");
+  const serialNumber = serial.trim();
+  const label = name.trim();
 
   async function save() {
     setBusy(true);
+    setRefused(null);
     try {
       await onSave({
         serialNumber,
         label,
-        workLocationId:
-          draft.workLocationId === "" ? null : draft.workLocationId,
-        active: draft.active,
+        workLocationId: office === "" ? null : office,
+        active,
       });
-    } finally {
+    } catch (caught) {
+      setRefused(reasonOf(caught));
       setBusy(false);
     }
   }
@@ -99,76 +77,54 @@ export function DeviceForm({
     <Modal
       open={open}
       onClose={onClose}
-      size="md"
-      title={editing ? `Edit ${device.label}` : "Register a terminal"}
-      description={
-        editing
-          ? undefined
-          : "One for each machine on a wall. Registering it produces the secret its agent signs with."
-      }
+      size="sm"
+      title={device ? device.label : "Add a terminal"}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+        <>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            disabled={!canSave}
+            disabled={label === "" || (!device && serialNumber === "")}
             loading={busy}
             onClick={() => void save()}
           >
-            {editing ? "Save" : "Register it"}
+            {device ? "Save" : "Add terminal"}
           </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-5">
+        <Field label="Name">
+          <Input
+            value={name}
+            autoFocus
+            placeholder="Front gate"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
         <Field
           label="Serial number"
-          required={!editing}
           help={
-            editing
-              ? "Fixed once registered, it is what the agent sends to say which machine a delivery came from."
-              : "As printed on the unit. Copy it exactly: this is what the agent sends to identify itself, character for character."
+            device
+              ? "It cannot be changed: it is how the terminal is recognised."
+              : "Copy it exactly from the sticker on the unit. It is how the terminal is recognised."
           }
         >
           <Input
-            value={draft.serialNumber}
-            disabled={editing}
-            autoFocus={!editing}
+            value={serial}
+            disabled={device !== null}
             placeholder="ZK-4500-A1938274"
-            onChange={(e) => {
-              const value = e.target.value;
-              set("serialNumber", value);
-            }}
+            onChange={(e) => setSerial(e.target.value)}
           />
         </Field>
-
-        <Field
-          label="Name"
-          required
-          help="What people here call it. It appears on every refusal the agent gets, so make it findable in a building."
-        >
-          <Input
-            value={draft.label}
-            autoFocus={editing}
-            placeholder="Front gate"
-            onChange={(e) => {
-              const value = e.target.value;
-              set("label", value);
-            }}
-          />
-        </Field>
-
         <Field
           optional
-          label="Where it stands"
-          help="A tap inherits this office, which is how a timesheet says where the day was worked without the agent knowing anything about our records."
+          label="Office"
+          help="A tap on this terminal counts as a day worked at this office."
         >
-          <Select
-            value={draft.workLocationId}
-            onChange={(e) => set("workLocationId", e.target.value)}
-          >
+          <Select value={office} onChange={(e) => setOffice(e.target.value)}>
             <option value="">Not set</option>
             {locations.map((location) => (
               <option key={location.id} value={location.id}>
@@ -177,25 +133,20 @@ export function DeviceForm({
             ))}
           </Select>
         </Field>
-
-        {editing && (
-          <div className="rounded-lg border border-line bg-canvas p-4">
-            <Switch
-              label="Accepting deliveries"
-              {...(draft.active
-                ? {}
-                : {
-                    description:
-                      "Deliveries are refused while this is off. Use it for a unit away being repaired, nothing it already sent is affected, and anything its agent buffers arrives when you turn it back on.",
-                  })}
-              checked={draft.active}
-              onChange={(e) => {
-                const next = e.target.checked;
-                set("active", next);
-              }}
-            />
-          </div>
+        {device && (
+          <Switch
+            label="Accepting deliveries"
+            {...(active
+              ? {}
+              : {
+                  description:
+                    "Off, everything it sends is refused. It keeps its own record and sends it all when you turn this back on.",
+                })}
+            checked={active}
+            onChange={(e) => setActive(e.target.checked)}
+          />
         )}
+        <Refusal>{refused}</Refusal>
       </div>
     </Modal>
   );

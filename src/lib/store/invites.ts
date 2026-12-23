@@ -185,7 +185,7 @@ export function useInviteDelivery(): {
  * No demo mirror, same reasoning as `useInvites`: these are real accounts
  * that already exist, not something a browser with no server can honestly
  * simulate. `link` and `createEmployee` are the two ways this list shrinks —
- * see `unlinked-accounts.tsx` for where both are offered.
+ * see `link-record.tsx` for where both are offered.
  */
 export type UnlinkedAccountsState = {
   accounts: UnlinkedUser[];

@@ -1,17 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
 import {
-  Button,
-  Card,
+  Callout,
   ConfirmDialog,
   EmptyState,
-  Field,
-  Input,
-  Tag,
-  useToast,
   LoadState,
+  RowActions,
 } from "@/components/ui";
 import { sentenceOf } from "@/lib/hiring/pipeline/errors";
 import type { Tag as TagRecord } from "@/lib/hiring/pipeline/model";
@@ -19,37 +14,37 @@ import {
   usePipelineGateway,
   useTags,
 } from "@/lib/hiring/pipeline/use-pipeline";
+import { AddName, Refusal, RenameRow } from "../named-list";
 import { HiringSettingsShell } from "../settings-shell";
 
 /**
  * The tags a company puts on candidates.
  *
- * A tag belongs to the **person**, not to one application, so it is still there
- * when they apply for something else. Deleting one takes it off everybody who has
- * it, and the dialog says how many that is before it happens.
+ * A tag belongs to the **person**, not to one application, so it is still there when they
+ * apply for something else. Deleting one takes it off everybody who has it, and the dialog
+ * says how many that is before it happens.
  */
+
+const people = (n: number): string =>
+  `${String(n)} ${n === 1 ? "person" : "people"}`;
 
 export function TagsScreen() {
   const gateway = usePipelineGateway();
   const tags = useTags();
-  const toast = useToast();
-  const [name, setName] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
   const [removing, setRemoving] = useState<TagRecord | null>(null);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  async function run(what: () => Promise<unknown>, done?: string) {
+  async function run(what: () => Promise<unknown>) {
     setBusy(true);
-    setProblem(null);
+    setRefused(null);
     try {
       await what();
       tags.reload();
-      if (done) toast.push({ title: done, tone: "success" });
       return true;
     } catch (error) {
-      setProblem(sentenceOf(error));
+      setRefused(sentenceOf(error));
       return false;
     } finally {
       setBusy(false);
@@ -57,43 +52,18 @@ export function TagsScreen() {
   }
 
   return (
-    <HiringSettingsShell active="/hiring/settings/tags" title="Tags">
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (name.trim() === "") return;
-          void run(
-            () => gateway.tags.create(name.trim()),
-            `"${name.trim()}" added`,
-          ).then((ok) => {
-            if (ok) setName("");
-          });
-        }}
-      >
-        <Field label="New tag" className="min-w-64 flex-1">
-          <Input
-            value={name}
-            maxLength={40}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Strong CV"
-          />
-        </Field>
-        <Button
-          type="submit"
-          variant="accent"
-          loading={busy && name !== ""}
-          disabled={name.trim() === ""}
-        >
-          Add tag
-        </Button>
-      </form>
-
-      {problem && (
-        <p role="alert" className="text-body-sm text-danger-text">
-          {problem}
-        </p>
-      )}
+    <HiringSettingsShell title="Tags">
+      <div className="flex flex-col gap-2">
+        <AddName
+          label="New tag"
+          placeholder="Strong CV"
+          maxLength={40}
+          button="Add tag"
+          busy={busy}
+          onAdd={(name) => run(() => gateway.tags.create(name))}
+        />
+        {removing === null && <Refusal>{refused}</Refusal>}
+      </div>
 
       <LoadState
         loading={tags.loading}
@@ -103,113 +73,81 @@ export function TagsScreen() {
         skeleton="list"
       >
         {tags.items.length === 0 ? (
-          <Card>
-            <EmptyState
-              title="No tags yet"
-              description="Add the first one above, then put it on people from the board."
-            />
-          </Card>
+          <EmptyState mood="nothing" title="No tags yet" />
         ) : (
-          <Card>
-            <ul className="divide-y divide-line">
-              {tags.items.map((tag) => (
-                <li
-                  key={tag.id}
-                  className="flex flex-wrap items-center gap-3 px-4 py-3"
-                >
-                  {renaming === tag.id ? (
-                    <form
-                      className="flex min-w-64 flex-1 flex-wrap items-center gap-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void run(
-                          () => gateway.tags.rename(tag.id, draft.trim()),
-                          "Tag renamed",
-                        ).then((ok) => {
+          <ul className="divide-y divide-line border-y border-line">
+            {tags.items.map((tag) => (
+              <li
+                key={tag.id}
+                className="flex min-h-14 flex-wrap items-center gap-3 py-2 text-body-sm"
+              >
+                {renaming === tag.id ? (
+                  <RenameRow
+                    name={tag.name}
+                    maxLength={40}
+                    busy={busy}
+                    onCancel={() => setRenaming(null)}
+                    onSave={(name) =>
+                      void run(() => gateway.tags.rename(tag.id, name)).then(
+                        (ok) => {
                           if (ok) setRenaming(null);
-                        });
-                      }}
-                    >
-                      <Input
-                        value={draft}
-                        maxLength={40}
-                        aria-label={`Rename ${tag.name}`}
-                        className="min-w-48 flex-1"
-                        onChange={(event) => setDraft(event.target.value)}
-                      />
-                      <Button
-                        type="submit"
-                        size="sm"
-                        variant="secondary"
-                        disabled={draft.trim() === "" || busy}
-                      >
-                        Save
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setRenaming(null)}
-                      >
-                        Cancel
-                      </Button>
-                    </form>
-                  ) : (
-                    <>
-                      <div className="min-w-48 flex-1">
-                        <Tag>{tag.name}</Tag>
-                        {tag.uses !== undefined && (
-                          <span className="ml-2 text-meta text-muted">
-                            On {tag.uses} {tag.uses === 1 ? "person" : "people"}
-                          </span>
-                        )}
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Rename ${tag.name}`}
-                        onClick={() => {
-                          setRenaming(tag.id);
-                          setDraft(tag.name);
-                        }}
-                      >
-                        <Pencil aria-hidden="true" className="size-3.5" />
-                        Rename
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Delete ${tag.name}`}
-                        onClick={() => setRemoving(tag)}
-                      >
-                        <Trash2 aria-hidden="true" className="size-3.5" />
-                        Delete
-                      </Button>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Card>
+                        },
+                      )
+                    }
+                  />
+                ) : (
+                  <>
+                    <div className="min-w-48 flex-1">
+                      <p className="font-medium text-ink">{tag.name}</p>
+                      {Boolean(tag.uses) && (
+                        <p className="text-muted">On {people(tag.uses ?? 0)}</p>
+                      )}
+                    </div>
+                    <RowActions
+                      label={`More for ${tag.name}`}
+                      items={[
+                        {
+                          label: "Rename",
+                          onSelect: () => setRenaming(tag.id),
+                        },
+                        {
+                          label: "Delete",
+                          tone: "danger",
+                          onSelect: () => {
+                            setRefused(null);
+                            setRemoving(tag);
+                          },
+                        },
+                      ]}
+                    />
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </LoadState>
 
       <ConfirmDialog
         open={removing !== null}
-        onClose={() => setRemoving(null)}
+        onClose={() => {
+          setRemoving(null);
+          setRefused(null);
+        }}
         title={removing ? `Delete "${removing.name}"?` : "Delete tag?"}
         body={
-          removing?.uses
-            ? `It comes off ${String(removing.uses)} ${removing.uses === 1 ? "person" : "people"}. Nobody is rejected, moved or changed in any other way.`
-            : "Nobody has it, so nobody is affected."
+          <>
+            {removing?.uses
+              ? `It comes off ${people(removing.uses)}. Nobody is turned down, moved or changed in any other way.`
+              : "Nobody has it, so nobody is affected."}
+            {refused && <Callout tone="danger">{refused}</Callout>}
+          </>
         }
         confirmLabel="Delete tag"
         loading={busy}
         onConfirm={() => {
           if (!removing) return;
-          void run(
-            () => gateway.tags.remove(removing.id),
-            `"${removing.name}" deleted`,
-          ).then((ok) => {
+          void run(() => gateway.tags.remove(removing.id)).then((ok) => {
             if (ok) setRemoving(null);
           });
         }}

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AttendanceScreen } from "@/app/(app)/people/attendance/attendance-screen";
 import type { ApiAttendancePolicy } from "@/lib/api/attendance";
@@ -6,7 +6,8 @@ import type { ApiAttendancePolicy } from "@/lib/api/attendance";
 /**
  * Who gets "Your day-by-day record", with its way to say a day is wrong.
  *
- * It used to render only when the reader could not see the company roster, so a
+ * Under their clock for an employee; a view of its own for somebody who also
+ * reads other people's days. It used to render only when the reader could not see the company roster, so a
  * manager or somebody in HR, the people who see everybody else's day, had no way
  * to say their own was wrong. The decision is the same for them as for anybody
  * (HR decides) except that nobody decides their own, which the API enforces, so
@@ -49,27 +50,39 @@ vi.mock("@/components/portal/my-clock-card", () => ({
   MyClockCard: () => null,
 }));
 vi.mock("@/components/portal/bulk-invite", () => ({
-  BulkInviteButton: () => null,
+  useBulkInvite: () => ({
+    offered: false,
+    waiting: 0,
+    start: () => undefined,
+    dialog: null,
+  }),
 }));
 vi.mock("@/components/portal/shell", () => ({
   PageHeader: ({
     title,
     action,
+    tabs,
   }: {
     title: string;
     action?: React.ReactNode;
+    tabs?: React.ReactNode;
   }) => (
     <header>
       <h1>{title}</h1>
       {action}
+      {tabs}
     </header>
   ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <main>{children}</main>
+  ),
 }));
-vi.mock("@/app/(app)/people/attendance/capability-bar", () => ({
-  AttendanceSettingsButton: () => null,
+vi.mock("@/app/(app)/people/attendance/attendance-settings", () => ({
+  AttendanceSettingsDialog: () => null,
+  useMaySetAttendance: () => false,
 }));
 vi.mock("@/app/(app)/people/attendance/after-hours-panel", () => ({
   AfterHoursPanel: () => null,
@@ -132,6 +145,10 @@ beforeEach(() => {
   who.can = new Set();
 });
 
+/** For somebody with a roster, their own days are a view of their own. */
+const openYourDays = () =>
+  fireEvent.click(screen.getByRole("tab", { name: "Your days" }));
+
 const ownRecord = () => screen.queryAllByLabelText("Your day-by-day record");
 
 describe("the attendance screen's own-record panel", () => {
@@ -140,19 +157,21 @@ describe("the attendance screen's own-record panel", () => {
     expect(ownRecord()).toHaveLength(1);
   });
 
-  it("reaches somebody in HR, below the company roster and not instead of it", () => {
+  it("reaches somebody in HR, beside the company roster and not instead of it", () => {
     who.can = new Set(["EDIT_RECORDS"]);
     render(<AttendanceScreen />);
+    openYourDays();
     expect(ownRecord()).toHaveLength(1);
-    /* The roster view is still there: the toggle that only a roster reader gets. */
-    expect(screen.getByRole("radio", { name: "Timesheet" })).toBeTruthy();
+    /* The roster views are still there, which only a roster reader gets. */
+    expect(screen.getByRole("tab", { name: "Timesheet" })).toBeTruthy();
   });
 
   it("reaches a manager who can see their team but not edit records", () => {
     who.isManager = true;
     render(<AttendanceScreen />);
+    openYourDays();
     expect(ownRecord()).toHaveLength(1);
-    expect(screen.getByRole("radio", { name: "Today" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Today" })).toBeTruthy();
   });
 
   it("does not reach an administrator with no staff record, who has no days of their own", () => {
@@ -160,6 +179,7 @@ describe("the attendance screen's own-record panel", () => {
     who.employeeId = null;
     render(<AttendanceScreen />);
     expect(ownRecord()).toHaveLength(0);
-    expect(screen.getByRole("radio", { name: "Today" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Your days" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Today" })).toBeTruthy();
   });
 });

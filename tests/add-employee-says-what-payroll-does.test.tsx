@@ -9,7 +9,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { FEATURE_COPY, SKIP_CONSEQUENCE } from "@/lib/store/features";
+import { FEATURE_COPY } from "@/lib/store/features";
 
 const slip = {
   grossKobo: 60000000,
@@ -33,20 +33,10 @@ vi.mock("@/components/payroll/quote-workings", () => ({
   QuoteWorkings: () => null,
 }));
 
-import { FirstPayslip } from "@/app/(app)/people/new/form";
+import { FirstPayslip } from "@/app/(app)/people/new/first-payslip";
 
-describe("what skipping a group says", () => {
-  it("says PAYE is still deducted, not that it will not show", () => {
-    expect(SKIP_CONSEQUENCE.taxSetup).not.toMatch(/will not show PAYE/);
-    expect(SKIP_CONSEQUENCE.taxSetup).toMatch(/PAYE is still deducted/);
-  });
-  it("says a missing RSA PIN does not hold back their pay", () => {
-    expect(SKIP_CONSEQUENCE.pensionSetup).not.toMatch(/hold them back/);
-    expect(SKIP_CONSEQUENCE.pensionSetup).toMatch(
-      /does not hold back their pay/,
-    );
-  });
-  it("does not say a record switch turns PAYE or pension off", () => {
+describe("what a record switch says", () => {
+  it("does not say it turns PAYE or pension off", () => {
     expect(FEATURE_COPY.taxSetup.line).not.toMatch(/show no PAYE/);
     expect(FEATURE_COPY.pensionSetup.line).not.toMatch(
       /no pension is deducted/,
@@ -60,7 +50,7 @@ describe("the first payslip preview", () => {
     const row = (label: string) =>
       screen.getByText(label).parentElement?.textContent ?? "";
     expect(row("PAYE")).toContain("−₦88,677.50");
-    expect(row("Net monthly")).toContain("₦463,322.50");
+    expect(row("Take-home")).toContain("₦463,322.50");
     expect(screen.queryByText("NHF")).toBeNull();
     expect(screen.queryByText(/₦-/)).toBeNull();
   });

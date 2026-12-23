@@ -158,7 +158,6 @@ const SEES_COMPANY: readonly PermissionKey[] = [
 ];
 
 const EVERYONE: readonly RoleTier[] = ["owner", "admin", "custom", "staff"];
-const RUNS_THE_COMPANY: readonly RoleTier[] = ["owner", "admin", "custom"];
 
 export const WIDGETS: readonly WidgetSpec[] = [
   /* ------------------------------------------------------------- attention */
@@ -271,7 +270,7 @@ export const WIDGETS: readonly WidgetSpec[] = [
     blurb:
       "Committed and not yet paid out: staff loans, approved expenses, overtime awaiting approval.",
     group: "pay",
-    span: "half",
+    span: "quarter",
     source: "dashboard",
     permission: "VIEW_SALARIES",
     defaultFor: ["owner", "admin", "custom"],
@@ -393,7 +392,7 @@ export const WIDGETS: readonly WidgetSpec[] = [
     title: "Your last payslip",
     blurb: "What you took home, and whether the money has actually left.",
     group: "you",
-    span: "quarter",
+    span: "half",
     source: "dashboard",
     defaultFor: ["staff"],
   },

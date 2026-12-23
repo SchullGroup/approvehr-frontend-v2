@@ -191,7 +191,7 @@ export function DashboardScreen() {
         <SetupCard />
         <CompleteDetailsPrompt />
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-10">
           {sections.map((section) => (
             <div key={section.key} className={SECTION_CLASS[section.key]}>
               {section.widgets.map((widget) => {
@@ -266,21 +266,22 @@ export const MAX_METRICS = 4;
 
 const SECTION_CLASS: Readonly<Record<SectionKey, string>> = {
   lead: "flex flex-col gap-4",
-  metrics: "flex flex-wrap gap-3 sm:gap-4",
+  /* One hairline strip of figures. Its cells are the figures themselves, so a
+     widget may put one in it or three. Nothing to show is no strip at all. */
+  metrics:
+    "grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5 lg:grid-cols-4 not-has-[[data-figure]]:hidden",
   banner: "flex flex-col gap-4",
-  cards: "flex flex-wrap gap-4",
+  cards: "flex flex-wrap gap-x-14 gap-y-12",
   foot: "flex flex-col gap-4",
 };
 
 const CELL_CLASS: Readonly<Record<SectionKey, string>> = {
   lead: "grid min-w-0",
-  /* 9.5rem is what two tiles need on a 390px phone. Grow, so three tiles in a
-     row of four are three wider tiles and not three tiles and a gap. */
-  metrics: "grid min-w-0 grow basis-[9.5rem]",
+  metrics: "contents",
   banner: "grid min-w-0",
   /* One column below `xl`; two from there. A hair under half, so two cells plus
      the gap never add up to more than the row and wrap by a rounding error. */
-  cards: "grid min-w-0 grow basis-full xl:basis-[calc(50%-0.55rem)]",
+  cards: "grid min-w-0 grow basis-full xl:basis-[calc(50%-1.8rem)]",
   foot: "grid min-w-0",
 };
 

@@ -23,7 +23,7 @@ import { ROLE_LABEL } from "./model";
  */
 
 const WHAT_THEY_CANNOT_DO =
-  "They never see contact details, pay, answers to questions, history or offers, and they cannot move, reject, email or make offers to anybody.";
+  "They never see contact details, pay, answers to questions, history or offers, and they cannot move, turn down, email or make offers to anybody.";
 
 const RUNS_IT = [
   "This job, and every application for it: name, stage and a link to the CV",

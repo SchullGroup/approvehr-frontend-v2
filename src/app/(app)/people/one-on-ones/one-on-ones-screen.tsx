@@ -2,22 +2,19 @@
 
 import { formatDay } from "@/lib/time";
 import { useState } from "react";
-import { CalendarClock, Lock, MessagesSquare, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { MessagesSquare, Plus } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
   Field,
   Modal,
   SegmentedControl,
   Select,
-  Stat,
+  StatusLine,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
@@ -25,6 +22,8 @@ import {
   TextLink,
   useToast,
   LoadState,
+  rowClick,
+  type StatusTone,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
@@ -41,6 +40,7 @@ import {
   useOneOnOneMutations,
   useWhoICanStartWith,
 } from "@/lib/store/one-on-ones";
+import { useSession } from "@/lib/store/session";
 import { useCan, useIsManager } from "@/lib/permissions";
 
 /**
@@ -91,15 +91,12 @@ const CADENCE_WORDS: Record<ApiCadence, string> = {
   QUARTERLY: "Every quarter",
 };
 
-const STATE_TONE: Record<
-  ApiCoverageState,
-  "success" | "warning" | "danger" | "neutral"
-> = {
-  UP_TO_DATE: "success",
-  OVERDUE: "danger",
-  NEVER_MET: "warning",
-  NO_SERIES: "warning",
-  NO_MANAGER: "neutral",
+const STATE_DOT: Record<ApiCoverageState, StatusTone> = {
+  UP_TO_DATE: "good",
+  OVERDUE: "waiting",
+  NEVER_MET: "waiting",
+  NO_SERIES: "quiet",
+  NO_MANAGER: "quiet",
 };
 
 export function OneOnOnesScreen() {
@@ -120,14 +117,8 @@ export function OneOnOnesScreen() {
   return (
     <>
       <PageHeader
-        breadcrumb={[{ href: "/people", label: "People" }]}
         title="One-to-ones"
-        meta={
-          <span className="inline-flex items-center gap-1 text-meta text-faint">
-            <Lock aria-hidden="true" className="size-3.5" />
-            Private to the two people in them
-          </span>
-        }
+        subline={<span>Only the two people in one can read it</span>}
         action={
           /* Absent, not present-and-refusing — twice over.
              ----------------------------------------------------------------
@@ -159,7 +150,7 @@ export function OneOnOnesScreen() {
               onChange={(value) => setTab(value as "mine" | "coverage")}
               options={[
                 { value: "mine", label: "Mine" },
-                { value: "coverage", label: "Coverage" },
+                { value: "coverage", label: "Whole company" },
               ]}
             />
           ) : undefined
@@ -186,6 +177,17 @@ export function OneOnOnesScreen() {
   );
 }
 
+/** With no API there is nothing to show but the reason. */
+function NotConnected({ why }: { why: string }) {
+  return (
+    <EmptyState
+      plain
+      icon={<MessagesSquare aria-hidden="true" />}
+      title={why}
+    />
+  );
+}
+
 function Mine({
   read,
   isManager,
@@ -193,13 +195,9 @@ function Mine({
   read: ReturnType<typeof useMyOneOnOnes>;
   isManager: boolean;
 }) {
-  if (!read.available) {
-    return (
-      <Callout tone="info" title="This needs the API">
-        {read.refusal}
-      </Callout>
-    );
-  }
+  const router = useRouter();
+  const { employeeId: me } = useSession();
+  if (!read.available) return <NotConnected why={read.refusal} />;
   /* The one loading and failure rule, as a gate. */
   if (read.error || read.loading || !read.data) {
     return (
@@ -216,89 +214,75 @@ function Mine({
     );
   }
   if (read.data.length === 0) {
-    /* Two different nils, and they need two different sentences.
-       -------------------------------------------------------------------
-       A manager with none has something to do, and the button above says
-       what. Somebody with no reports has nothing to do here at all, and the
-       old copy — "if you manage somebody, start one with them" — was advice
-       they could not follow next to a button that refused them. Say who
-       starts it instead, so the screen is an answer rather than a dead end.
-
-       They mostly will not see this: the sidebar row is gone for them now.
-       This is the URL, the bookmark and the stale link. */
+    /* Two different nils: a manager has something to do and the button above
+       says what; somebody with no reports is waiting on their own manager. */
     return isManager ? (
       <EmptyState
         icon={<MessagesSquare aria-hidden="true" />}
-        title="You have not started any yet"
-        description="Start one with somebody who reports to you. They will see it too, and so will the notes: there is no private half."
+        title="No one-to-ones yet"
+        description="Start one with somebody who reports to you."
       />
     ) : (
       <EmptyState
         mood="waiting"
         icon={<MessagesSquare aria-hidden="true" />}
-        title="You are not in any one-to-ones yet"
-        description="A one-to-one follows the reporting line, and the manager starts it. If you would find a regular check-in useful, ask yours to set one up. It will appear here, and only the two of you will ever read it."
+        title="No one-to-ones yet"
+        description="Your manager starts one, and it shows up here."
       />
     );
   }
 
-  const active = read.data.filter((series) => series.active);
-  const stopped = read.data.filter((series) => !series.active);
-
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {active.map((series) => (
-          <SeriesCard key={series.id} series={series} />
-        ))}
-      </div>
-      {stopped.length > 0 && (
-        <Card>
-          <CardHeader level={2} title="Stopped" />
-          <CardBody className="flex flex-wrap gap-2">
-            {stopped.map((series) => (
-              <TextLink
-                key={series.id}
-                href={`/people/one-on-ones/${series.id}`}
-                className="text-body-sm font-normal"
-              >
-                {series.employeeName}
-              </TextLink>
-            ))}
-          </CardBody>
-        </Card>
-      )}
-    </div>
+  /* Whatever is slipping first, then the ones still running, then stopped. */
+  const rows = [...read.data].sort(
+    (a, b) =>
+      Number(b.active) - Number(a.active) ||
+      (b.overdueDays ?? 0) - (a.overdueDays ?? 0),
   );
-}
 
-function SeriesCard({ series }: { series: ApiOneOnOne }) {
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title={
-          <TextLink href={`/people/one-on-ones/${series.id}`}>
-            {series.employeeName}
-          </TextLink>
-        }
-        description={`with ${series.managerName} · ${series.cadenceLabel}`}
-        action={<Due series={series} />}
-      />
-      <CardBody className="flex flex-wrap items-center gap-4">
-        <span className="text-meta text-faint">
-          {series.meetings === 0
-            ? "No meetings yet"
-            : `${series.meetings} ${series.meetings === 1 ? "meeting" : "meetings"}`}
-        </span>
-        {series.openActions > 0 && (
-          <Badge tone="info" size="sm">
-            {series.openActions} open{" "}
-            {series.openActions === 1 ? "action" : "actions"}
-          </Badge>
-        )}
-      </CardBody>
-    </Card>
+    <TableWrap>
+      <THead>
+        <TH>Person</TH>
+        <TH className="hidden sm:table-cell">How often</TH>
+        <TH>Next</TH>
+        <TH className="hidden sm:table-cell" align="right">
+          To do
+        </TH>
+      </THead>
+      <TBody>
+        {rows.map((series) => {
+          const other =
+            me !== null && me === series.employeeId
+              ? series.managerName
+              : series.employeeName;
+          const href = `/people/one-on-ones/${series.id}`;
+          return (
+            <TR
+              key={series.id}
+              interactive
+              onClick={rowClick(() => router.push(href))}
+            >
+              <TDPrimary
+                avatar={other}
+                title={<TextLink href={href}>{other}</TextLink>}
+                subtitle={
+                  series.meetings === 0
+                    ? "No meetings yet"
+                    : `${series.meetings} ${series.meetings === 1 ? "meeting" : "meetings"}`
+                }
+              />
+              <TD className="hidden sm:table-cell">{series.cadenceLabel}</TD>
+              <TD>
+                <Due series={series} />
+              </TD>
+              <TD className="tabular hidden sm:table-cell" align="right">
+                {series.openActions > 0 ? series.openActions : ""}
+              </TD>
+            </TR>
+          );
+        })}
+      </TBody>
+    </TableWrap>
   );
 }
 
@@ -310,49 +294,35 @@ function SeriesCard({ series }: { series: ApiOneOnOne }) {
  * so this renders a third thing rather than picking one of the two.
  */
 function Due({ series }: { series: ApiOneOnOne }) {
+  if (!series.active) return <StatusLine tone="quiet">Stopped</StatusLine>;
   if (series.lastHeldOn === null) {
+    return <StatusLine tone="waiting">Not met yet</StatusLine>;
+  }
+  const late = series.overdueDays ?? 0;
+  if (late > 0) {
     return (
-      <Badge tone="warning" size="sm" dot>
-        Not met yet
-      </Badge>
+      <StatusLine tone="waiting">
+        {late} {late === 1 ? "day" : "days"} overdue
+      </StatusLine>
     );
   }
-  if ((series.overdueDays ?? 0) > 0) {
-    return (
-      <Badge tone="danger" size="sm" dot>
-        {series.overdueDays} days overdue
-      </Badge>
-    );
-  }
-  return (
-    <Badge tone="success" size="sm" icon={<CalendarClock aria-hidden="true" />}>
-      Due {formatDay(series.nextDueOn)}
-    </Badge>
-  );
+  return <StatusLine tone="good">{formatDay(series.nextDueOn)}</StatusLine>;
 }
 
 /**
- * Who is meeting and who is not — and not a word of what was said.
+ * Who is meeting and who is not, and not a word of what was said.
  *
  * The API carries no note and no item in this response by construction; a
  * backend assertion reads the whole thing as JSON and fails if one appears.
- * This screen therefore cannot leak one, which is the point of putting the
- * boundary there rather than here.
  */
 function Coverage({ read }: { read: ReturnType<typeof useOneOnOneCoverage> }) {
-  if (!read.available) {
-    return (
-      <Callout tone="info" title="This needs the API">
-        {read.refusal}
-      </Callout>
-    );
-  }
+  if (!read.available) return <NotConnected why={read.refusal} />;
   if (read.error || read.loading || !read.data) {
     return (
       <LoadState
         loading={read.loading}
         error={read.error}
-        subject="coverage"
+        subject="one-to-ones across the company"
         onRetry={read.reload}
         missingMeans="module"
         skeleton="table"
@@ -365,90 +335,30 @@ function Coverage({ read }: { read: ReturnType<typeof useOneOnOneCoverage> }) {
   const { rows, counts } = read.data;
 
   return (
-    <div className="flex flex-col gap-6">
-      <Callout tone="info" title="This report has no content in it">
-        It says who is having one-to-ones and when they last met. Nobody outside
-        a one-to-one can read what was said in it, including you.
-      </Callout>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label="Up to date"
-          value={String(counts.upToDate)}
-          hint={`of ${String(counts.people)} people`}
-        />
-        <Stat
-          label="Overdue"
-          value={String(counts.overdue)}
-          hint="Have one, and it has slipped"
-        />
-        <Stat
-          label="Never met"
-          value={String(counts.neverMet)}
-          hint="Set up, never sat down"
-        />
-        <Stat
-          label="None set up"
-          value={String(counts.noSeries)}
-          hint={
-            counts.noManager > 0
-              ? `${String(counts.noManager)} more have no manager`
-              : "Their manager starts one"
-          }
-        />
-      </div>
-
-      <div className="hidden sm:block">
-        <TableWrap>
-          <THead>
-            <TR>
-              <TH>Person</TH>
-              <TH>Manager</TH>
-              <TH>Cadence</TH>
-              <TH>Last met</TH>
-              <TH>State</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {rows.map((row) => (
-              <CoverageRow key={row.employeeId} row={row} />
-            ))}
-          </TBody>
-        </TableWrap>
-      </div>
-
-      <ul className="divide-y divide-line rounded-lg border border-line bg-surface sm:hidden">
-        {rows.map((row) => (
-          <li key={row.employeeId} className="flex flex-col gap-2 p-4">
-            <div>
-              <p className="text-body-sm font-medium text-ink">
-                {row.employeeName}
-              </p>
-              <p className="text-meta text-faint">{row.jobTitle}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
-              <span>
-                Manager:{" "}
-                {row.managerName ?? <span className="text-faint">Nobody</span>}
-              </span>
-              <span>
-                {row.cadenceLabel ?? (
-                  <span className="text-faint">Not set up</span>
-                )}
-              </span>
-              <span>
-                Last met:{" "}
-                {row.lastHeldOn ?? <span className="text-faint">Never</span>}
-              </span>
-            </div>
-            <div>
-              <Badge tone={STATE_TONE[row.state]} size="sm" dot>
-                {COVERAGE_LABELS[row.state]}
-              </Badge>
-            </div>
-          </li>
-        ))}
-      </ul>
+    <div className="flex flex-col gap-4">
+      <p className="text-body-sm text-muted">
+        <span className="font-medium text-ink">
+          {counts.upToDate} of {counts.people}
+        </span>{" "}
+        up to date
+        {counts.overdue > 0 && ` · ${counts.overdue} overdue`}
+        {counts.neverMet > 0 && ` · ${counts.neverMet} never met`}
+        {counts.noSeries > 0 && ` · ${counts.noSeries} not set up`}
+      </p>
+      <TableWrap>
+        <THead>
+          <TH>Person</TH>
+          <TH className="hidden md:table-cell">Manager</TH>
+          <TH className="hidden lg:table-cell">How often</TH>
+          <TH className="hidden sm:table-cell">Last met</TH>
+          <TH>Status</TH>
+        </THead>
+        <TBody>
+          {rows.map((row) => (
+            <CoverageRow key={row.employeeId} row={row} />
+          ))}
+        </TBody>
+      </TableWrap>
     </div>
   );
 }
@@ -456,21 +366,24 @@ function Coverage({ read }: { read: ReturnType<typeof useOneOnOneCoverage> }) {
 function CoverageRow({ row }: { row: ApiCoverageRow }) {
   return (
     <TR>
-      <TD>
-        <span className="font-medium text-body">{row.employeeName}</span>
-        <span className="block text-meta text-faint">{row.jobTitle}</span>
+      <TDPrimary
+        avatar={row.employeeName}
+        title={row.employeeName}
+        subtitle={row.jobTitle}
+      />
+      <TD className="hidden md:table-cell">{row.managerName ?? "Nobody"}</TD>
+      {/* Absent, not "0 days": a pair with no standing one-to-one has no
+          cadence, which is a different fact from one set to weekly. */}
+      <TD className="hidden lg:table-cell">
+        {row.cadenceLabel ?? "Not set up"}
       </TD>
-      <TD>{row.managerName ?? <span className="text-faint">Nobody</span>}</TD>
-      <TD>
-        {/* Absent, not "—0 days": a pair with no standing one-to-one has no
-            cadence, which is a different fact from one set to weekly. */}
-        {row.cadenceLabel ?? <span className="text-faint">Not set up</span>}
+      <TD className="tabular hidden sm:table-cell">
+        {row.lastHeldOn ? formatDay(row.lastHeldOn) : "Never"}
       </TD>
-      <TD>{row.lastHeldOn ?? <span className="text-faint">Never</span>}</TD>
       <TD>
-        <Badge tone={STATE_TONE[row.state]} size="sm" dot>
+        <StatusLine tone={STATE_DOT[row.state]}>
           {COVERAGE_LABELS[row.state]}
-        </Badge>
+        </StatusLine>
       </TD>
     </TR>
   );
@@ -526,11 +439,10 @@ function StartDialog({
      "should be impossible" is how a dialog ends up with a select containing
      one option that says "Choose somebody". A team can also be archived
      between the sidebar answering and this opening. Say which it is. */
-  const whoHelp = reports.loading
-    ? "Finding who reports to you…"
-    : people.length === 0
-      ? "Nobody reports to you at the moment, so there is nobody to start one with."
-      : "Everybody who reports to you.";
+  const whoHelp =
+    !reports.loading && people.length === 0
+      ? "Nobody reports to you at the moment."
+      : null;
   const whoError =
     reports.error && !reports.loading
       ? "Could not load who reports to you. Close this and try again."
@@ -541,7 +453,7 @@ function StartDialog({
     setFailure(null);
     try {
       await mutations.start(employeeId, cadence);
-      toast.push({ tone: "success", title: "Started" });
+      toast.push({ tone: "success", title: "One-to-one started" });
       onDone();
     } catch (error) {
       setFailure(
@@ -559,9 +471,11 @@ function StartDialog({
       open={open}
       onClose={onClose}
       title="Start a one-to-one"
-      description="It follows the reporting line, so it has to be somebody who reports to you."
       footer={
-        <div className="flex items-center gap-2">
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             variant="accent"
             loading={busy}
@@ -570,16 +484,13 @@ function StartDialog({
           >
             Start it
           </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
         <Field
           label="Who"
-          help={whoHelp}
+          {...(whoHelp ? { help: whoHelp } : {})}
           {...(whoError ? { error: whoError } : {})}
         >
           <Select
@@ -615,14 +526,13 @@ function StartDialog({
             ))}
           </Select>
         </Field>
-        <p className="text-meta text-faint">
-          Both of you will see it, and the notes in it. There is no private
-          half.
+        <p className="text-body-sm text-muted">
+          You both see it, and the notes in it.
         </p>
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>

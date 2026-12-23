@@ -465,6 +465,9 @@ export type CandidateListParams = {
   page?: number;
   pageSize?: number;
   q?: string;
+  /** `createdAt` or `lastName`. */
+  sort?: string;
+  order?: "asc" | "desc";
 };
 
 /**
@@ -500,6 +503,9 @@ export type InterviewListParams = {
   requisitionId?: string;
   from?: string;
   to?: string;
+  /** `scheduledFor` or `createdAt`. */
+  sort?: string;
+  order?: "asc" | "desc";
 };
 
 export type ScheduleInterviewBody = {

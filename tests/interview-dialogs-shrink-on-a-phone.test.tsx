@@ -126,7 +126,7 @@ describe("the interview dialogs", () => {
     expect(classes(row)).toEqual(
       expect.arrayContaining([
         "grid-cols-1",
-        "sm:grid-cols-2",
+        "sm:grid-cols-3",
         "[&>*]:min-w-0",
       ]),
     );
@@ -147,7 +147,7 @@ describe("the interview dialogs", () => {
       </ToastProvider>,
     );
     expectShrinkSafe(
-      await screen.findByRole("dialog", { name: "Reschedule this interview" }),
+      await screen.findByRole("dialog", { name: "Change this interview" }),
     );
   });
 

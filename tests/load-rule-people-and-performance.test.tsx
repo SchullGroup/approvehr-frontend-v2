@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
+import type { ApiRepairRequest } from "@/lib/api/assets";
 
 /**
  * Five more screens on the one loading and failure rule.
@@ -31,9 +32,10 @@ const state = vi.hoisted(() => ({
     reload: () => {},
   },
   faults: {
-    requests: [] as unknown[],
+    requests: [] as ApiRepairRequest[],
     loading: false,
     error: null as unknown,
+    reload: () => {},
   },
   checklist: {
     rows: [] as unknown[],
@@ -100,7 +102,6 @@ vi.mock("@/lib/store/performance", async (importActual) => ({
 }));
 vi.mock("@/lib/store/assets", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/store/assets")>()),
-  useRepairRequests: () => state.faults,
   useRepairActions: () => ({ advance: async () => {} }),
 }));
 vi.mock("@/lib/store/offboarding", async (importActual) => ({
@@ -139,7 +140,10 @@ beforeEach(() => {
 /* A screen that answers "nothing" by drawing nothing at all: the empty card was
    taken out, so there is no sentence to look for, only the loading and failure
    rule to hold to. */
-const DRAWS_NOTHING_WHEN_EMPTY = new Set(["the skills framework"]);
+const DRAWS_NOTHING_WHEN_EMPTY = new Set([
+  "the skills framework",
+  "the reported faults",
+]);
 
 const SCREENS = [
   {
@@ -181,7 +185,7 @@ const SCREENS = [
     draw: async () => {
       const { FaultQueuePanel } =
         await import("@/app/(app)/people/assets/fault-queue");
-      return <FaultQueuePanel />;
+      return <FaultQueuePanel faults={state.faults} />;
     },
     empty: "Nothing is waiting",
     failed: "The reported faults did not load",
@@ -261,7 +265,7 @@ describe("the reported faults heading", () => {
   const draw = async () => {
     const { FaultQueuePanel } =
       await import("@/app/(app)/people/assets/fault-queue");
-    return render(<FaultQueuePanel />);
+    return render(<FaultQueuePanel faults={state.faults} />);
   };
 
   it("does not say nothing is waiting while the faults are still loading", async () => {
@@ -276,11 +280,9 @@ describe("the reported faults heading", () => {
     expect(screen.queryByText(/Nothing is waiting\./)).not.toBeInTheDocument();
   });
 
-  it("carries no caption once the read has answered with nothing open", async () => {
+  it("is not drawn at all once the read has answered with nothing", async () => {
     await draw();
-    /* The empty state says it; the heading does not say it a second time. */
-    expect(screen.queryByText(/Nothing is waiting\./)).not.toBeInTheDocument();
-    expect(screen.getByText("Nothing is waiting")).toBeInTheDocument();
+    expect(screen.queryByText("Reported faults")).not.toBeInTheDocument();
   });
 
   it("carries no count of what is open", async () => {
@@ -301,10 +303,44 @@ describe("the reported faults heading", () => {
         returnedAt: null,
         closedAt: null,
         nextStatuses: [],
+        mayConfirmReturn: false,
       },
     ];
     await draw();
     expect(screen.getByText("Screen flickers")).toBeInTheDocument();
     expect(screen.queryByText(/still to deal with/)).not.toBeInTheDocument();
+  });
+
+  it("offers the server's next step as a button and the rest in the menu", async () => {
+    const { FaultRow } = await import("@/app/(app)/people/assets/fault-queue");
+    const moved = vi.fn();
+    const request: ApiRepairRequest = {
+      id: "f1",
+      assetId: "a1",
+      assetTag: "LAP-001",
+      assetName: "Laptop",
+      raisedById: "e1",
+      raisedByName: "Ada",
+      fault: "Screen flickers",
+      status: "REPORTED",
+      statusLabel: "Reported",
+      note: null,
+      raisedAt: "2026-12-01T09:00:00.000Z",
+      updatedAt: "2026-12-01T09:00:00.000Z",
+      returnedAt: null,
+      closedAt: null,
+      nextStatuses: ["UNDER_REVIEW", "IN_REPAIR", "REJECTED"],
+      mayConfirmReturn: false,
+    };
+    const { rerender } = render(<FaultRow request={request} onMove={moved} />);
+    screen.getByRole("button", { name: "Start looking at it" }).click();
+    expect(moved).toHaveBeenCalledWith(request, "UNDER_REVIEW");
+    screen.getByRole("button", { name: "More for Laptop" }).click();
+    expect(await screen.findAllByRole("menuitem")).toHaveLength(2);
+    /* Somebody who may move nothing is offered nothing. */
+    rerender(
+      <FaultRow request={{ ...request, nextStatuses: [] }} onMove={moved} />,
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

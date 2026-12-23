@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonLink, Callout } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import type { DeliveryHint } from "@/lib/api/account";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
@@ -40,19 +40,14 @@ export function DeliveryNote({
   const clock = formatDateTime(hint.expiresAt, timeZone);
 
   return (
-    <Callout tone="warning" title="No email was sent" className="mt-5">
-      <p>
-        This server cannot send email yet, so use the link here instead.
-        {clock !== "—" ? ` It stops working at ${clock}.` : ""}
+    <div className="mt-4 flex flex-col items-start gap-5">
+      <p className="text-muted">
+        No email was sent. Use this link instead
+        {clock !== "—" ? `, before ${clock}` : ""}.
       </p>
-      <ButtonLink
-        href={href(hint.token)}
-        variant="secondary"
-        size="sm"
-        className="mt-3"
-      >
+      <ButtonLink href={href(hint.token)} variant="outline">
         {action}
       </ButtonLink>
-    </Callout>
+    </div>
   );
 }

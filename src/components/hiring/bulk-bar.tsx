@@ -57,7 +57,7 @@ const ALL_CHOICES: BulkChoice[] = [
 const BUTTONS: { choice: BulkChoice; label: string; icon?: React.ReactNode }[] =
   [
     { choice: "move", label: "Move to…" },
-    { choice: "reject", label: "Reject…" },
+    { choice: "reject", label: "Turn down…" },
     {
       choice: "tag",
       label: "Add a tag…",

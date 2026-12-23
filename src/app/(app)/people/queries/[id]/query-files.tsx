@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Download, Paperclip, Trash2 } from "lucide-react";
 import { QueryRow, QueryRows } from "@/components/queries/list-row";
-import { Button, FileField, IconButton, useToast } from "@/components/ui";
+import { Button, FileField, IconButton } from "@/components/ui";
 import { downloadBlob } from "@/lib/api/download";
 import {
   QUERY_LIMITS,
@@ -47,6 +47,7 @@ export function QueryFiles({
   canRemove,
   onChanged,
   addLabel = "Attach a file",
+  addHelp,
 }: {
   queryId: string;
   role: QueryFileRole;
@@ -56,15 +57,13 @@ export function QueryFiles({
   /** Re-read the query: the server answers a file write with the file, not the query. */
   onChanged: () => Promise<void>;
   addLabel?: string;
+  /** Said before the kinds of file, behind the same icon. */
+  addHelp?: string;
 }) {
-  const toast = useToast();
   const actions = useQueryActions();
   const [opening, setOpening] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [picked, setPicked] = useState<InlineFile | null>(null);
-  const [reading, setReading] = useState(false);
-  const [attaching, setAttaching] = useState(false);
   /* A new key is a new, empty file box: the box clears itself on an attach. */
   const [box, setBox] = useState(0);
 
@@ -89,7 +88,6 @@ export function QueryFiles({
     try {
       await actions.removeFile(queryId, file.id);
       await onChanged();
-      toast.push({ tone: "info", title: "File removed" });
     } catch (error) {
       setProblem(actionMessage(error, "the file"));
     } finally {
@@ -97,24 +95,20 @@ export function QueryFiles({
     }
   }
 
-  async function attach() {
-    if (!picked) return;
-    setAttaching(true);
+  /* Choosing a file is attaching it: it appears in the list, with the way to take it off again. */
+  async function attach(file: InlineFile) {
     setProblem(null);
     try {
       await actions.addFile(queryId, {
         role,
-        filename: picked.filename,
-        contentBase64: picked.contentBase64,
+        filename: file.filename,
+        contentBase64: file.contentBase64,
       });
-      setPicked(null);
-      setBox((n) => n + 1);
       await onChanged();
-      toast.push({ tone: "success", title: "File attached" });
     } catch (error) {
       setProblem(actionMessage(error, "the file"));
     } finally {
-      setAttaching(false);
+      setBox((n) => n + 1);
     }
   }
 
@@ -122,6 +116,25 @@ export function QueryFiles({
 
   return (
     <div className="flex flex-col gap-3">
+      {canAdd &&
+        (full ? (
+          <p className="text-body-sm text-muted">
+            A query can carry at most {QUERY_LIMITS.filesPerSide} files on this
+            side.
+          </p>
+        ) : (
+          <FileField
+            key={box}
+            label={addLabel}
+            help={`${addHelp ? `${addHelp} ` : ""}A PDF, a photo or a Word file, up to 10 MB.`}
+            accept={QUERY_FILE_ACCEPT}
+            maxBytes={QUERY_LIMITS.fileBytes}
+            onAttached={(file) => {
+              if (file) void attach(file);
+            }}
+          />
+        ))}
+
       {files.length > 0 && (
         <QueryRows label="Files">
           {files.map((file) => (
@@ -148,7 +161,7 @@ export function QueryFiles({
                     onClick={() => void open(file)}
                   >
                     <Download aria-hidden="true" className="size-4" />
-                    <span>Download</span>
+                    Download
                   </Button>
                   {canRemove && (
                     <IconButton
@@ -166,39 +179,8 @@ export function QueryFiles({
         </QueryRows>
       )}
 
-      {canAdd &&
-        (full ? (
-          <p className="text-body-sm text-muted">
-            A query can carry at most {QUERY_LIMITS.filesPerSide} files on this
-            side.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <FileField
-              key={box}
-              label={addLabel}
-              help="A PDF, a photo or a Word file, up to 10 MB."
-              accept={QUERY_FILE_ACCEPT}
-              maxBytes={QUERY_LIMITS.fileBytes}
-              onAttached={setPicked}
-              onBusyChange={setReading}
-            />
-            <div>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!picked || reading}
-                loading={attaching}
-                onClick={() => void attach()}
-              >
-                Attach it
-              </Button>
-            </div>
-          </div>
-        ))}
-
       {problem && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {problem}
         </p>
       )}

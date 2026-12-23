@@ -11,7 +11,7 @@ import type { ApiFeatures } from "@/lib/api/setup";
 
 /**
  * The company's birthday greetings switch: how the store reads it, and the row
- * on "Turn on more features".
+ * on Features.
  *
  * It emails every employee once a year, so the cases are about the places it
  * could read as on without anybody having chosen it (while the store loads, from
@@ -143,7 +143,7 @@ const screenMocks = vi.hoisted(() => ({
   source: "api" as "api" | "demo",
 }));
 
-describe("the row on Turn on more features", () => {
+describe("the row on Features", () => {
   async function renderScreen() {
     vi.doMock("next/navigation", () => ({
       useSearchParams: () => new URLSearchParams(),
@@ -155,9 +155,6 @@ describe("the row on Turn on more features", () => {
       PageBody: ({ children }: { children: React.ReactNode }) => (
         <div>{children}</div>
       ),
-    }));
-    vi.doMock("@/hooks/use-url-tab", () => ({
-      useUrlTab: () => ["advanced", vi.fn()],
     }));
     vi.doMock("@/lib/store/features", async (original) => ({
       ...(await original<typeof import("@/lib/store/features")>()),
@@ -178,7 +175,7 @@ describe("the row on Turn on more features", () => {
       await import("@/app/(app)/settings/features/features-screen");
     return render(
       <ToastProvider>
-        <FeaturesScreen initialTab="advanced" />
+        <FeaturesScreen />
       </ToastProvider>,
     );
   }

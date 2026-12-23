@@ -280,7 +280,6 @@ export function PipelineWorkspace({
    */
   async function moveNew(row: ScreeningRow, stageId: string) {
     if (!queue) return;
-    const to = moveTargets.find((column) => column.stageId === stageId);
     setMoveBusy(true);
     try {
       await queue.screenIn(row.id, { stageId });
@@ -310,7 +309,7 @@ export function PipelineWorkspace({
       setRejecting(null);
       const said = noticeSentence(result.email, card.name);
       toast.push({
-        title: `${card.name} rejected`,
+        title: `${card.name} turned down`,
         tone:
           said && (said.tone === "warning" || said.tone === "danger")
             ? "warning"
@@ -705,7 +704,7 @@ export function PipelineWorkspace({
                     ? "Send a decline email to each person"
                     : "Send them a decline email",
                 description:
-                  "Off unless you tick it. Rejecting never emails anybody by itself.",
+                  "Off unless you tick it. Turning somebody down never emails them by itself.",
                 blockedBy: readiness.data?.blockedBy ?? [],
               }
             : null

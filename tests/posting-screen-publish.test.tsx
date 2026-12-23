@@ -6,8 +6,9 @@ import { ApiError } from "@/lib/api/client";
 import type { ApiForm, ApiFormQuestion } from "@/lib/api/careers";
 
 /**
- * An advert can be published from its own page (UAT 23 Nov, U99 / PERF-19). The
- * page used to say it could only be published "from Job adverts".
+ * An advert that has no job is published from its own page (UAT 23 Nov, U99 /
+ * PERF-19): there is nowhere else for it. One that has a job is published from the
+ * job's page; see `job-screen.test.tsx`.
  */
 
 vi.mock("next/navigation", () => ({
@@ -183,7 +184,7 @@ const links = (live = true) => ({
 const mount = () =>
   render(
     <ToastProvider>
-      <PostingScreen id="post-1" />
+      <PostingScreen id="post-1" initialPart={null} />
     </ToastProvider>,
   );
 
@@ -210,48 +211,65 @@ beforeEach(() => {
 });
 
 describe("publishing from the advert", () => {
-  it("offers Publish on a draft, asks first, then publishes this advert", async () => {
+  it("asks first, publishes this advert, then offers the links to share it with", async () => {
     publishPosting.mockResolvedValue(posting());
     const user = userEvent.setup();
     mount();
-    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Publish advert" }),
+    );
     expect(publishPosting).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent(
       "Run payroll for four hundred people every month.",
     );
+    getPosting.mockResolvedValue(posting());
     await user.click(
       within(dialog).getByRole("button", { name: "Publish it" }),
     );
     await waitFor(() => expect(publishPosting).toHaveBeenCalledWith("post-1"));
     expect(
-      await screen.findByText("Payroll Analyst is live"),
+      await screen.findByRole("dialog", { name: "Share this job" }),
     ).toBeInTheDocument();
+    expect(await screen.findAllByTestId("share-link")).toHaveLength(2);
   });
 
-  it("no longer sends somebody to Job adverts to publish", async () => {
-    mount();
-    await screen.findByRole("button", { name: "Publish" });
-    expect(screen.queryByText(/published from/)).toBeNull();
-  });
-
-  it("says why it was refused, in the server's words", async () => {
+  it("says why it was refused, in the server's words, and shares nothing", async () => {
     publishPosting.mockRejectedValue(
       new ApiError(409, "conflict", "The role is not approved yet."),
     );
     const user = userEvent.setup();
     mount();
-    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Publish advert" }),
+    );
     await user.click(screen.getByRole("button", { name: "Publish it" }));
     expect(
       await screen.findByText("The role is not approved yet."),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Share this job" })).toBeNull();
   });
 
-  it("is not offered on a live advert", async () => {
+  it("is not offered on a live advert, which is shared instead", async () => {
     getPosting.mockResolvedValue(posting());
     mount();
-    await screen.findByText(/It is live at/);
-    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: "Share advert" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish advert" })).toBeNull();
+  });
+
+  it("puts one that was taken down back up: there is no other page to do it from", async () => {
+    getPosting.mockResolvedValue(
+      posting({ status: "CLOSED", acceptingApplications: false }),
+    );
+    publishPosting.mockResolvedValue(posting());
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("button", { name: "Advertise again" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Publish it" }));
+    await waitFor(() => expect(publishPosting).toHaveBeenCalledWith("post-1"));
   });
 });

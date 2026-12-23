@@ -98,8 +98,8 @@ const SCREENS = [
         await import("@/app/(app)/hiring/settings/pipelines/templates-screen");
       return <TemplatesScreen />;
     },
-    empty: "No templates yet",
-    failed: "The templates did not load",
+    empty: "No stages yet",
+    failed: "The stages did not load",
   },
 ];
 

@@ -1,47 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FilterBar } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
+import { FilterBar, Tabs } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
   useEquipment,
-  useRepairs,
+  useRepairRequests,
   type AssetListParams,
-  type EquipmentItem,
-  type RepairListParams,
 } from "@/lib/store/assets";
 import { useListQuery } from "@/lib/use-list-query";
+import { isOpenFault } from "./fault-queue";
 import { ItemPanel } from "./item-panel";
 import { RegisterTable } from "./register-table";
-import { RepairsPanel, type RepairFilter } from "./repairs-panel";
+import { RepairsTab } from "./repairs-panel";
 
 /**
- * What a Departmental Lead sees at `/people/assets`.
+ * What a department lead sees: their team's equipment and its repairs, to read.
  *
- * The feedback's own table, the middle row: *"View Department Equipment /
- * View Repair Requests"*, ticked for the Departmental Lead and dashed for
- * everything that changes a record. `VIEW_EQUIPMENT_DEPARTMENT` and
- * `VIEW_REPAIRS_DEPARTMENT` have existed on this role since the permissions
- * matrix shipped; nothing before this screen ever read the first one, and
- * the API narrows both to the reader's own department on its own — this
- * component asks for nothing scoped and gets back only what it is allowed
- * to. (The API also has a real branch tier a Branch Manager could use here;
- * this repo's frontend permission catalogue does not expose branch
- * permissions at all yet, for equipment or anything else, so that role still
- * lands on the plain own-kit view below. Wider, pre-existing gap, not this
- * screen's to close.)
- *
- * Deliberately **not** `Register` with a wider filter. That component also
- * renders company-wide totals (`useEquipmentSummary`, never scoped), a
- * "kinds" tab for managing categories, and create/edit/archive actions — none
- * of which this role holds, and offering them would be a set of buttons the
- * API refuses the moment they are pressed. `RegisterTable`, `ItemPanel` and
- * `RepairsPanel` are reused as-is, `canEdit={false}` throughout, because all
- * three already take that flag and degrade to a read view on their own —
- * see `ItemPanel`'s own gate on `onHandOver`/`onEdit`/`onArchive`.
+ * It asks for nothing narrower and the API answers with their department only. The
+ * company's totals are not on it, because `useEquipmentSummary` is never narrowed
+ * and would state somebody else's figures as theirs.
  */
 export function TeamEquipment() {
+  const [tab, setTab] = useState<"register" | "repairs">("register");
+  const [panelId, setPanelId] = useState<string | null>(null);
   const list = useListQuery<Record<string, never>>({
     filters: {},
     sort: "tag",
@@ -60,77 +42,83 @@ export function TeamEquipment() {
   );
 
   const register = useEquipment(params);
-  const [repairFilter, setRepairFilter] = useState<RepairFilter>("open");
-  const repairs = useRepairs({
-    state: repairFilter,
-  } as RepairListParams);
-
-  const [panelId, setPanelId] = useState<string | null>(null);
-  const loadError = register.error ?? repairs.error;
+  const faults = useRepairRequests();
+  const open = faults.requests.filter(isOpenFault);
+  const searching = Boolean(list.params.q);
 
   return (
     <>
-      <PageHeader title="Equipment" />
+      <PageHeader
+        title="Team equipment"
+        {...(register.total && !searching
+          ? {
+              subline: (
+                <span>
+                  {register.total === 1
+                    ? "1 thing"
+                    : `${register.total} things`}
+                </span>
+              ),
+            }
+          : {})}
+      />
       <PageBody className="flex flex-col gap-6">
-        {loadError && (
-          <LoadFailure subject="your team's equipment" error={loadError} />
+        <Tabs
+          items={[
+            { id: "register", label: "Everything" },
+            {
+              id: "repairs",
+              label: "Repairs",
+              ...(open.length > 0 ? { count: open.length } : {}),
+            },
+          ]}
+          value={tab}
+          onChange={(next) => setTab(next as typeof tab)}
+        />
+        {tab === "register" ? (
+          <RegisterTable
+            caption="Your team's equipment, who has it and where it is"
+            items={register.items}
+            loading={register.loading}
+            error={register.error}
+            onRetry={register.reload}
+            onOpen={(item) => setPanelId(item.id)}
+            empty={{
+              title: searching
+                ? "Nothing matches that"
+                : "Your team has no equipment",
+            }}
+            paging={{
+              sort: list.sort,
+              order: list.order,
+              onSort: list.toggleSort,
+              page: list.page,
+              pageSize: list.pageSize,
+              total: register.total,
+              onPageChange: list.setPage,
+              onPageSizeChange: list.setPageSize,
+            }}
+            filters={
+              (Boolean(register.total) || searching) && (
+                <FilterBar
+                  search={list.search}
+                  onSearchChange={list.setSearch}
+                  searchPlaceholder="Name, tag or serial"
+                  searchLabel="Search by tag, name, serial number, make or model"
+                />
+              )
+            }
+          />
+        ) : (
+          <RepairsTab faults={faults} />
         )}
-
-        <RegisterTable
-          title="Your team's equipment"
-          description="Assigning or editing equipment needs the full register, ask whoever manages it."
-          items={register.items}
-          loading={register.loading}
-          onOpen={(item: EquipmentItem) => setPanelId(item.id)}
-          paging={{
-            sort: list.sort,
-            order: list.order,
-            onSort: list.toggleSort,
-            page: list.page,
-            pageSize: list.pageSize,
-            total: register.total,
-            onPageChange: list.setPage,
-            onPageSizeChange: list.setPageSize,
-          }}
-          filters={
-            <FilterBar
-              search={list.search}
-              onSearchChange={list.setSearch}
-              searchPlaceholder="Tag, name or serial"
-              searchLabel="Search by tag, name, serial number, make or model"
-              count={register.total}
-              noun={["thing", "things"]}
-            />
-          }
-        />
-
-        <RepairsPanel
-          repairs={repairs.repairs}
-          loading={repairs.loading}
-          canEdit={false}
-          filter={repairFilter}
-          onFilterChange={setRepairFilter}
-          onFinish={() => {
-            /* canEdit is false, so RepairsPanel never renders the control
-               that would call this. */
-          }}
-        />
       </PageBody>
 
       <ItemPanel
         itemId={panelId}
         open={panelId !== null}
-        canEdit={false}
+        faults={open}
         onClose={() => setPanelId(null)}
-        onEdit={() => {}}
-        onHandOver={() => {}}
-        onTakeBack={() => {}}
-        onLogRepair={() => {}}
-        onArchive={() => {}}
-        onRestore={() => {}}
-        onSetStatus={() => {}}
-        onFixed={() => {}}
-        onFinishRepair={() => {}}
       />
     </>
   );

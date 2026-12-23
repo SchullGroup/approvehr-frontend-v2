@@ -10,8 +10,8 @@ import type { ImportSurface } from "@/lib/imports/surface";
  * refer to get created.
  *
  * `prerequisites` is keyed by the `missing` keys the API returns. Add a key there
- * and the callout appears with the names in it; add it here too and it gets a
- * link to where they are made.
+ * and it is asked about with the names in it; add it here too and it says what
+ * happens without them, and where they are made.
  */
 export const EMPLOYEE_IMPORT_SURFACE: ImportSurface = {
   dictionary: EMPLOYEES,
@@ -20,29 +20,28 @@ export const EMPLOYEE_IMPORT_SURFACE: ImportSurface = {
   home: { href: "/people", label: "See your people" },
   prerequisites: {
     departments: {
-      title: "Some departments do not exist yet",
-      consequence: "will be skipped until they exist.",
-      action: { href: "/people/departments", label: "Add the departments" },
+      one: "department is not set up yet",
+      many: "departments are not set up yet",
+      otherwise: "Without one, the people in it are added with no department.",
+      action: { href: "/people/departments", label: "Open Departments" },
     },
     salaryGrades: {
-      title: "Some salary grades do not exist yet",
-      consequence: "will be skipped.",
-      action: { href: "/payroll/pay-setup", label: "Add the grades" },
+      one: "salary grade is not set up yet",
+      many: "salary grades are not set up yet",
+      otherwise: "Without one, the people on it are added with no grade.",
+      action: { href: "/payroll/pay-setup", label: "Open Pay setup" },
     },
   },
+  sameForMany: ["department", "jobTitle", "startDate", "bankName"],
   refusalWithoutApi: DEMO_ENABLED
     ? "This is demo mode. The file has been read and checked as far as a browser can, and that is where it stops: writing five hundred salaries into this browser would put a staff list in one laptop that no payroll run will ever see."
     : "",
   linkedStats: [
     {
       key: "managersLinked",
-      label: "Reporting lines set",
-      hint: "managers matched by staff number or name",
+      one: "manager matched",
+      many: "managers matched",
     },
-    {
-      key: "invited",
-      label: "Invited",
-      hint: "rows carrying both a role and an email",
-    },
+    { key: "invited", one: "person invited", many: "people invited" },
   ],
 };

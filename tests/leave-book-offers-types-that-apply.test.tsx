@@ -57,7 +57,7 @@ vi.mock("@/lib/store/leave-api", () => ({
       { ...base, id: "t-pat", name: "Paternity", eligibleGender: "male" },
     ],
   }),
-  useLeaveBalancesFor: () => ({ of: () => undefined }),
+  useEmployeeLeaveBalances: () => ({ balances: [], loading: false }),
   useLeaveMutations: () => ({ create: vi.fn(), connected: true }),
 }));
 vi.mock("@/lib/store/leave-files", () => ({

@@ -1,24 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { FileSignature, Info, Send, ShieldCheck } from "lucide-react";
+import { FileSignature, Send } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Disclosure,
+  Drawer,
   EmptyState,
+  Fact,
+  Facts,
   Field,
   Input,
   Modal,
+  StatusLine,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  Tabs,
   Textarea,
   useToast,
-  FilterBar,
-  Select,
   LoadState,
+  rowClick,
+  type StatusTone,
 } from "@/components/ui";
 import { ExportButton } from "@/components/portal/export-button";
 import { PageBody, PageHeader } from "@/components/portal/shell";
@@ -40,7 +47,12 @@ import {
 } from "@/lib/store/signatures";
 import { useCan } from "@/lib/permissions";
 import { useOrgTimezone } from "@/lib/store/session";
-import { todayIn } from "@/lib/time";
+import {
+  formatDateShort,
+  formatDateTime,
+  formatDay,
+  todayIn,
+} from "@/lib/time";
 
 /**
  * Documents to sign, and documents sent for signature.
@@ -86,17 +98,26 @@ import { todayIn } from "@/lib/time";
  * `SIGNATURE_KIND` stays wherever a signature is explained.
  */
 
-/** Also used by `people/documents/employee-file.tsx`, so a signature's status
-    badge cannot read one colour on that drawer and another here. */
-export const TONE: Record<
-  ApiSignatureStatus,
-  "warning" | "success" | "danger" | "neutral"
-> = {
-  PENDING: "warning",
-  SIGNED: "success",
-  DECLINED: "danger",
-  CANCELLED: "neutral",
+const DOT: Record<ApiSignatureStatus, StatusTone> = {
+  PENDING: "waiting",
+  SIGNED: "good",
+  DECLINED: "quiet",
+  CANCELLED: "quiet",
 };
+
+/** Where a document has got to. Also drawn on somebody's file, so the two agree. */
+export function SignatureStatus({ record }: { record: ApiSignature }) {
+  const late = overdueBy(record, useOrgTimezone());
+  const words =
+    late === null
+      ? record.status === "PENDING" && record.dueDate
+        ? `${STATUS_LABELS.PENDING}, due ${formatDay(record.dueDate)}`
+        : STATUS_LABELS[record.status]
+      : late === 0
+        ? "Due today"
+        : `${late} ${late === 1 ? "day" : "days"} overdue`;
+  return <StatusLine tone={DOT[record.status]}>{words}</StatusLine>;
+}
 
 /**
  * How many days late a pending document is, or null.
@@ -109,9 +130,6 @@ export const TONE: Record<
  * it against a timestamp makes a document due today read as overdue from one
  * minute past midnight, and the reader is looking at a calendar rather than a
  * clock.
- *
- * Exported for the same reason `TONE` is — `employee-file.tsx`'s signature
- * rows show the same overdue badge this screen does.
  */
 export function overdueBy(
   record: ApiSignature,
@@ -136,13 +154,21 @@ export function SignaturesScreen() {
   const all = useSignatures();
   const [signing, setSigning] = useState<ApiSignature | null>(null);
   const [sending, setSending] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const read = tab === "mine" ? mine : all;
+  const opened =
+    [...(mine.data ?? []), ...(all.data ?? [])].find(
+      (record) => record.id === openId,
+    ) ?? null;
+  const reload = () => {
+    mine.reload();
+    all.reload();
+  };
 
   return (
     <>
       <PageHeader
-        breadcrumb={[{ href: "/people", label: "People" }]}
         title="Signatures"
         action={
           /* Absent without the permission rather than present and refusing —
@@ -157,36 +183,21 @@ export function SignaturesScreen() {
           ) : undefined
         }
       />
-      <PageBody>
-        <FilterBar
-          applied={
-            tab === "all"
-              ? [
-                  {
-                    label: "Show",
-                    value: canManage ? "Everything" : "Sent and signed",
-                    onClear: () => setTab("mine"),
-                  },
-                ]
-              : []
-          }
-        >
-          <Field label="What to show">
-            <Select
-              value={tab}
-              onChange={(event) => setTab(event.target.value as "mine" | "all")}
-            >
-              <option value="mine">Waiting on me</option>
-              <option value="all">
-                {canManage ? "Everything" : "Sent and signed"}
-              </option>
-            </Select>
-          </Field>
-        </FilterBar>
+      <PageBody className="flex flex-col gap-4">
+        <Tabs
+          items={[
+            { id: "mine", label: "To sign" },
+            { id: "all", label: canManage ? "Everything sent" : "All of mine" },
+          ]}
+          value={tab}
+          onChange={(next) => setTab(next as "mine" | "all")}
+        />
         {!read.available ? (
-          <Callout tone="info" title="This needs the API">
-            {read.refusal}
-          </Callout>
+          <EmptyState
+            plain
+            icon={<FileSignature aria-hidden="true" />}
+            title={read.refusal}
+          />
         ) : read.error || read.loading || !read.data ? (
           /* The one loading and failure rule. This screen lists a whole
              module, so a 404 is the API not carrying it rather than a record
@@ -203,43 +214,56 @@ export function SignaturesScreen() {
             {null}
           </LoadState>
         ) : read.data.length === 0 ? (
-          /* Bare `EmptyState` has no edges of its own — see `feedback.tsx`.
-             `approvals/inbox.tsx` wraps every empty state in a `Card` for
-             exactly that reason; this one hadn't been. */
-          <Card>
-            <EmptyState
-              mood={tab === "mine" ? "caught-up" : "nothing"}
-              icon={<FileSignature aria-hidden="true" />}
-              title={
-                tab === "mine"
-                  ? "Nothing is waiting on your signature"
-                  : "Nothing has been sent for signature yet"
-              }
-              {...(tab === "all" && canManage
-                ? {
-                    /* Points at the control rather than describing the
-                       capability. The old copy said a contract "can be
-                       sent", which was true and was not actionable, on a
-                       screen that until now had no way to send one. */
-                    description:
-                      "Use “Send for signature” above to put a contract, offer letter or policy in front of somebody.",
-                  }
-                : {})}
-            />
-          </Card>
+          <EmptyState
+            mood={tab === "mine" ? "caught-up" : "nothing"}
+            icon={<FileSignature aria-hidden="true" />}
+            title={
+              tab === "mine"
+                ? "Nothing to sign"
+                : "Nothing has been sent for signature yet"
+            }
+            {...(tab === "all" && canManage
+              ? {
+                  description:
+                    "Send somebody a contract, an offer letter or a policy.",
+                }
+              : {})}
+          />
         ) : (
-          <div className="flex flex-col gap-4">
-            {read.data.map((record) => (
-              <SignatureCard
-                key={record.id}
-                record={record}
-                onSign={() => setSigning(record)}
-                onChanged={read.reload}
-              />
-            ))}
-          </div>
+          <TableWrap>
+            <THead>
+              <TH>Document</TH>
+              {tab === "all" && (
+                <TH className="hidden md:table-cell">Who signs</TH>
+              )}
+              <TH className="hidden sm:table-cell">Status</TH>
+              <TH>
+                <span className="sr-only">Actions</span>
+              </TH>
+            </THead>
+            <TBody>
+              {read.data.map((record) => (
+                <SignatureRow
+                  key={record.id}
+                  record={record}
+                  showSigner={tab === "all"}
+                  onOpen={() => setOpenId(record.id)}
+                  onSign={() => setSigning(record)}
+                />
+              ))}
+            </TBody>
+          </TableWrap>
         )}
       </PageBody>
+      <SignatureDrawer
+        record={opened}
+        onClose={() => setOpenId(null)}
+        onSign={(record) => {
+          setOpenId(null);
+          setSigning(record);
+        }}
+        onChanged={reload}
+      />
       {signing && (
         <SignDialog
           /* Keyed so signing a different document remounts with fresh
@@ -274,110 +298,175 @@ export function SignaturesScreen() {
   );
 }
 
-function SignatureCard({
+function SignatureRow({
   record,
+  showSigner,
+  onOpen,
+  onSign,
+}: {
+  record: ApiSignature;
+  showSigner: boolean;
+  onOpen: () => void;
+  onSign: () => void;
+}) {
+  return (
+    <TR interactive onClick={rowClick(onOpen)}>
+      <TDPrimary
+        title={
+          <button type="button" onClick={onOpen} className="text-left">
+            {record.title}
+          </button>
+        }
+        subtitle={
+          <span className="sm:hidden">
+            <SignatureStatus record={record} />
+          </span>
+        }
+      />
+      {showSigner && (
+        <TD className="hidden md:table-cell">
+          {record.mine ? "You" : record.signerName}
+        </TD>
+      )}
+      <TD className="hidden whitespace-nowrap sm:table-cell">
+        <SignatureStatus record={record} />
+      </TD>
+      <TD align="right">
+        {/* The API's own answer to "is this yours", never a permission. */}
+        {record.mine && record.status === "PENDING" ? (
+          <Button size="sm" variant="outline" onClick={onSign}>
+            Read and sign
+          </Button>
+        ) : null}
+      </TD>
+    </TR>
+  );
+}
+
+/**
+ * One document: what it is, where it has got to, and what can be done. The
+ * fingerprint is named and one press away; the Sign dialog is where it is
+ * unavoidable, because that is where the decision happens.
+ */
+function SignatureDrawer({
+  record: live,
+  onClose,
   onSign,
   onChanged,
 }: {
-  record: ApiSignature;
-  onSign: () => void;
+  record: ApiSignature | null;
+  onClose: () => void;
+  onSign: (record: ApiSignature) => void;
   onChanged: () => void;
 }) {
+  /* Kept while the drawer slides away, when the parent has already let go. */
+  const [record, setRecord] = useState(live);
+  if (live && live !== record) setRecord(live);
+
   const mutations = useSignatureMutations();
   const toast = useToast();
   const timeZone = useOrgTimezone();
   const [busy, setBusy] = useState(false);
+
+  if (!record) return null;
   const [first, second] = fingerprintHalves(record.documentSha256);
-  const overdueDays = overdueBy(record, timeZone);
-  /* "due 2026-08-01" for something not yet late, and nothing at all for
-     something settled: a due date on a document signed last month is noise,
-     and on one taken back it is noise about a document that no longer
-     exists. */
-  const due =
-    record.status === "PENDING" && record.dueDate && overdueDays === null
-      ? `due ${record.dueDate}`
-      : null;
+  const pending = record.status === "PENDING";
+
+  const takeBack = async () => {
+    setBusy(true);
+    try {
+      await mutations.cancel(record.id);
+      toast.push({ tone: "success", title: `${record.title} taken back` });
+      onClose();
+      onChanged();
+    } catch (error) {
+      toast.push({
+        tone: "danger",
+        title:
+          error instanceof ApiError ? error.message : "Could not take it back.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title={record.title}
-        description={
-          record.mine
-            ? `Sent to you${due ? ` · ${due}` : ""}`
-            : `For ${record.signerName}${due ? ` · ${due}` : ""}`
-        }
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Before the status badge, because it is the one thing on this
-                card that asks for something today. A row reading "Waiting to
-                be signed · due 2026-08-01" made the reader do the date
-                arithmetic; nine of them made them do it nine times. */}
-            {overdueDays !== null && (
-              <Badge tone="danger" size="sm" dot>
-                {overdueDays === 0
-                  ? "Due today"
-                  : `${String(overdueDays)} ${overdueDays === 1 ? "day" : "days"} overdue`}
-              </Badge>
-            )}
-            <Badge tone={TONE[record.status]} size="sm" dot>
-              {STATUS_LABELS[record.status]}
-            </Badge>
-          </div>
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
-        {record.message && (
-          <p className="text-body-sm text-body">{record.message}</p>
-        )}
-
-        {record.status === "SIGNED" && (
-          <Callout
-            tone="success"
-            title={`Signed by ${record.signedName ?? ""}`}
-            icon={<ShieldCheck aria-hidden="true" />}
-          >
-            <p>
-              {record.signedAt
-                ? `${record.signedAt.replace("T", " ").replace(/\.\d+Z$/, "")} UTC`
-                : ""}
-            </p>
-            {/* The wording that person was actually shown, from the record —
-                not today's copy of the constant. */}
-            {record.agreedWording && (
-              <p className="mt-1 text-meta">{record.agreedWording}</p>
-            )}
-          </Callout>
-        )}
-
-        {record.status === "DECLINED" && record.declineReason && (
-          <Callout tone="warning" title="Declined">
-            {record.declineReason}
-          </Callout>
-        )}
-
-        {/* Named, one press away, on the same screen — see the file header for
-            why it is no longer two monospace lines in every row. `dense`
-            because this sits inside a list of cards rather than heading a
-            section of one. */}
-        <Disclosure
-          dense
-          title="Document fingerprint"
-          hint="The SHA-256 of the exact bytes. What the signature is over, and how the certificate identifies it."
-        >
-          <p className="font-mono text-meta text-body">{first}</p>
-          <p className="font-mono text-meta text-body">{second}</p>
-        </Disclosure>
-
-        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+    <Drawer
+      open={live !== null}
+      onClose={onClose}
+      title={record.title}
+      footer={
+        pending ? (
+          record.mine ? (
+            <div className="flex w-full items-center justify-end gap-2">
+              <DeclineButton
+                record={record}
+                onChanged={() => {
+                  onClose();
+                  onChanged();
+                }}
+              />
+              <Button variant="accent" onClick={() => onSign(record)}>
+                Sign it
+              </Button>
+            </div>
+          ) : (
+            <div className="flex w-full justify-end">
+              <Button
+                variant="outline"
+                loading={busy}
+                onClick={() => void takeBack()}
+              >
+                Take it back
+              </Button>
+            </div>
+          )
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SignatureStatus record={record} />
           <ExportButton
             label="Read the document"
             download={() => signaturesApi.document(record.id, record.title)}
           />
+        </div>
+        {record.message && (
+          <p className="text-body-sm text-body">{record.message}</p>
+        )}
+        <Facts>
+          <Fact label="Who signs">
+            {record.mine ? "You" : record.signerName}
+          </Fact>
+          <Fact label="Sent">
+            {formatDateShort(record.createdAt, timeZone)}
+          </Fact>
+          {record.dueDate && (
+            <Fact label="Due">{formatDay(record.dueDate)}</Fact>
+          )}
           {record.status === "SIGNED" && (
+            <>
+              <Fact label="Signed as">{record.signedName}</Fact>
+              {record.signedAt && (
+                <Fact label="Signed at">
+                  {formatDateTime(record.signedAt, timeZone)}
+                </Fact>
+              )}
+            </>
+          )}
+          {record.status === "DECLINED" && record.declineReason && (
+            <Fact label="Why they declined">{record.declineReason}</Fact>
+          )}
+        </Facts>
+        {record.status === "SIGNED" && (
+          <div className="flex flex-col items-start gap-3">
+            {/* The wording that person was actually shown, from the record. */}
+            {record.agreedWording && (
+              <p className="text-body-sm text-muted">{record.agreedWording}</p>
+            )}
             <ExportButton
-              label="Certificate"
+              label="Download the certificate"
               download={() =>
                 signaturesApi.certificate(
                   record.id,
@@ -385,48 +474,14 @@ function SignatureCard({
                 )
               }
             />
-          )}
-          {/* The API's own answer to "is this yours", never a permission. */}
-          {record.mine && record.status === "PENDING" && (
-            <>
-              <Button variant="accent" onClick={onSign}>
-                <FileSignature aria-hidden="true" className="size-4" />
-                Sign it
-              </Button>
-              <DeclineButton record={record} onChanged={onChanged} />
-            </>
-          )}
-          {!record.mine && record.status === "PENDING" && (
-            <Button
-              variant="ghost"
-              loading={busy}
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  try {
-                    await mutations.cancel(record.id);
-                    toast.push({ tone: "success", title: "Taken back" });
-                    onChanged();
-                  } catch (error) {
-                    toast.push({
-                      tone: "danger",
-                      title:
-                        error instanceof ApiError
-                          ? error.message
-                          : "Could not take it back.",
-                    });
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
-            >
-              Take it back
-            </Button>
-          )}
-        </div>
-      </CardBody>
-    </Card>
+          </div>
+        )}
+        <Disclosure title="Document fingerprint">
+          <p className="font-mono text-meta text-body">{first}</p>
+          <p className="font-mono text-meta text-body">{second}</p>
+        </Disclosure>
+      </div>
+    </Drawer>
   );
 }
 
@@ -446,7 +501,7 @@ function DeclineButton({
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
+      <Button variant="ghost" onClick={() => setOpen(true)}>
         Decline
       </Button>
       {/* No `{open && (...)}` wrapper around the `Modal` itself: that wrapping
@@ -499,10 +554,7 @@ function DeclineButton({
         }
       >
         <div className="flex flex-col gap-4">
-          <Field
-            label="Why"
-            help="Required, it is the only thing the sender gets."
-          >
+          <Field label="Why">
             <Textarea
               rows={3}
               value={reason}
@@ -510,9 +562,9 @@ function DeclineButton({
             />
           </Field>
           {failure && (
-            <Callout tone="danger" title="That was refused">
+            <p role="alert" className="text-body-sm text-ink">
               {failure}
-            </Callout>
+            </p>
           )}
         </div>
       </Modal>
@@ -548,7 +600,7 @@ function SignDialog({
     <Modal
       open
       onClose={onClose}
-      title={`Sign, ${record.title}`}
+      title={`Sign ${record.title}`}
       footer={
         <div className="flex items-center gap-2">
           <Button
@@ -561,7 +613,10 @@ function SignDialog({
                 setFailure(null);
                 try {
                   await mutations.sign(record.id, typedName);
-                  toast.push({ tone: "success", title: "Signed" });
+                  toast.push({
+                    tone: "success",
+                    title: `${record.title} signed`,
+                  });
                   onDone();
                 } catch (error) {
                   setFailure(
@@ -585,28 +640,22 @@ function SignDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <Callout
-          tone="info"
-          title="Read it first"
-          icon={<Info aria-hidden="true" />}
-        >
-          Open the document before you sign. What you are signing is the exact
-          file with this fingerprint:
-          <span className="mt-1 block font-mono text-meta">{first}</span>
-          <span className="block font-mono text-meta">{second}</span>
-        </Callout>
-
-        <ExportButton
-          label="Read the document"
-          download={() => signaturesApi.document(record.id, record.title)}
-        />
+        <div className="flex flex-col items-start gap-3">
+          <ExportButton
+            label="Read the document first"
+            download={() => signaturesApi.document(record.id, record.title)}
+          />
+          {/* The exact file being signed, named where the decision is made. */}
+          <p className="text-meta text-muted">
+            You are signing the exact file with this fingerprint:
+            <span className="mt-1 block font-mono">{first}</span>
+            <span className="block font-mono">{second}</span>
+          </p>
+        </div>
 
         <p className="text-body-sm text-body">{SIGNING_WORDING}</p>
 
-        <Field
-          label="Type your full name"
-          help={`As it appears on your record, ${record.signerName}.`}
-        >
+        <Field label="Type your full name">
           <Input
             value={typedName}
             onChange={(event) => setTypedName(event.target.value)}
@@ -617,9 +666,9 @@ function SignDialog({
         <p className="text-meta text-faint">{SIGNATURE_KIND}</p>
 
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>

@@ -24,15 +24,16 @@ import {
 } from "@/lib/api/careers";
 import type { FormDefinition } from "@/lib/marketing/apply-form";
 import { payRange } from "@/lib/marketing/careers";
+import { useCan } from "@/lib/permissions";
 import {
   DEMO_SETTINGS,
   useCareersSettings,
-  usePosting,
   usePostingForm,
 } from "@/lib/store/careers-form";
 import { useScreeningGateway } from "@/lib/hiring/screening/use-gateway";
 import { useCriteria, usePassMark } from "@/lib/hiring/screening/use-screening";
 import { formatDay } from "@/lib/time";
+import { mayLeave } from "@/lib/use-unsaved-guard";
 import type { AdvertControls } from "./advert-controls";
 
 /**
@@ -78,13 +79,16 @@ export function AdvertPanel({
 }) {
   const settings = useCareersSettings();
   const live = liveOf(posting).state === "LIVE";
+  /* Not `editable`, which is also false in a demo, where the form can be changed.
+     Somebody who only approves may read both, and every save would be refused. */
+  const canManage = useCan("MANAGE_HIRING");
 
-  if (part) {
+  if (part && canManage) {
     return (
       <div className="flex flex-col gap-6">
         <button
           type="button"
-          onClick={() => onPart(null)}
+          onClick={() => mayLeave() && onPart(null)}
           className="-ml-1 inline-flex min-h-9 items-center gap-1 self-start rounded-sm pr-2 text-body-sm font-medium text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent-text"
         >
           <ChevronLeft aria-hidden="true" className="size-4" />
@@ -108,11 +112,19 @@ export function AdvertPanel({
 
   return (
     <div className="flex max-w-3xl flex-col gap-10">
-      <Words posting={posting} controls={controls} editable={editable} />
-      <FormLine postingId={posting.id} onOpen={() => onPart("form")} />
+      <Words
+        posting={posting}
+        controls={controls}
+        editable={editable}
+        canPreview={canManage}
+      />
+      <FormLine
+        postingId={posting.id}
+        onOpen={canManage ? () => onPart("form") : undefined}
+      />
       <ScreeningLine
         postingId={posting.id}
-        onOpen={() => onPart("screening")}
+        onOpen={canManage ? () => onPart("screening") : undefined}
       />
     </div>
   );
@@ -124,14 +136,14 @@ function Words({
   posting,
   controls,
   editable,
+  canPreview,
 }: {
   posting: ApiPosting;
   controls: AdvertControls;
   editable: boolean;
+  /** The preview page is kept to whoever runs hiring. */
+  canPreview: boolean;
 }) {
-  /* The list has everything but the full text on some reads; the advert itself
-     is asked for so what is shown is what applicants read. */
-  const full = usePosting(posting.id).posting ?? posting;
   const [open, setOpen] = useState(false);
   const download = useDownload();
   const shown = liveOf(posting);
@@ -147,7 +159,7 @@ function Words({
     posting.location,
     pay,
   ].filter(Boolean);
-  const long = full.description.length > 420;
+  const long = posting.description.length > 420;
 
   return (
     <LedgerSection
@@ -164,6 +176,7 @@ function Words({
             items={[
               {
                 label: "Preview as an applicant",
+                available: canPreview,
                 href: `/hiring/postings/${posting.id}/preview`,
               },
               {
@@ -216,8 +229,8 @@ function Words({
           {posting.title}
         </h3>
         <p className="mt-0.5 text-body-sm text-muted">{facts.join(" · ")}</p>
-        {full.summary && full.summary !== posting.title && (
-          <p className="mt-4 text-body-sm text-ink">{full.summary}</p>
+        {posting.summary && posting.summary !== posting.title && (
+          <p className="mt-4 text-body-sm text-ink">{posting.summary}</p>
         )}
         <p
           className={
@@ -226,7 +239,7 @@ function Words({
               : "mt-3 text-body-sm leading-relaxed whitespace-pre-line text-body"
           }
         >
-          {full.description}
+          {posting.description}
         </p>
         {long && (
           <button
@@ -248,16 +261,19 @@ function FormLine({
   onOpen,
 }: {
   postingId: string;
-  onOpen: () => void;
+  /** Left out for somebody who may only read it. */
+  onOpen: (() => void) | undefined;
 }) {
   const form = usePostingForm(postingId);
   return (
     <LedgerSection
       title="Application form"
       action={
-        <Button variant="outline" size="sm" onClick={onOpen}>
-          Edit
-        </Button>
+        onOpen && (
+          <Button variant="outline" size="sm" onClick={onOpen}>
+            Edit
+          </Button>
+        )
       }
     >
       <div className="border-t border-line pt-4">
@@ -284,7 +300,8 @@ function ScreeningLine({
   onOpen,
 }: {
   postingId: string;
-  onOpen: () => void;
+  /** Left out for somebody who may only read it. */
+  onOpen: (() => void) | undefined;
 }) {
   const gateway = useScreeningGateway();
   const criteria = useCriteria(postingId);
@@ -300,9 +317,11 @@ function ScreeningLine({
     <LedgerSection
       title="Screening"
       action={
-        <Button variant="outline" size="sm" onClick={onOpen}>
-          {on ? "Edit" : "Set up"}
-        </Button>
+        onOpen && (
+          <Button variant="outline" size="sm" onClick={onOpen}>
+            {on ? "Edit" : "Set up"}
+          </Button>
+        )
       }
     >
       <div className="border-t border-line pt-4">
@@ -319,7 +338,9 @@ function ScreeningLine({
                 ? `Looks for ${join(words.slice(0, 4))}${words.length > 4 ? ` and ${String(words.length - 4)} more` : ""}.`
                 : "On."
               : "Off. Applicants are listed newest first."}
-            {gateway.supports.passMark && <PassMarkWords postingId={postingId} />}
+            {gateway.supports.passMark && (
+              <PassMarkWords postingId={postingId} />
+            )}
           </p>
         </LoadState>
       </div>

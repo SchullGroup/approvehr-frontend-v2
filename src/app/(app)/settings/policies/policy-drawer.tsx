@@ -1,38 +1,56 @@
 "use client";
 
-import { Drawer, Spinner } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
+import { useState } from "react";
+import { Button, Drawer, LoadState } from "@/components/ui";
 import { usePolicyText } from "@/lib/store/conduct";
+import { refusalText } from "../setting-rows";
 
 /**
- * One handbook section, open and readable.
+ * One handbook section, open and readable, and the Accept button when it is
+ * waiting on the person reading it.
  *
- * Shared by the handbook screen and by `MyPolicies` on `/profile`, because the
- * two want the same thing for different reasons — one is reviewing what was
- * published, the other is reading it before accepting it — and a second copy
- * would eventually render the text differently in the place that matters more.
+ * Accepting is only offered here, under the words themselves, and not on the list:
+ * what is recorded is that somebody accepted this text.
  *
- * `footer` is where the Accept button goes when there is one. Somebody asked to
- * accept a policy should be able to accept it from inside the policy, not have
- * to close it and find the button again.
+ * ## What a click is worth
+ *
+ * A click plus an IP address is not a signature, and nothing here implies
+ * otherwise. If a customer ever needs a real one, `acknowledgePolicy` on the API is
+ * the single adapter point and nothing here changes.
  */
 export function PolicyDrawer({
   policyId,
   title,
   subtitle,
-  footer,
   open,
   onClose,
+  onAccept,
 }: {
-  /** `null` while closed — `usePolicyText` already tolerates that. */
-  policyId: string | null;
+  policyId: string;
   title: string;
-  subtitle?: string;
-  footer?: React.ReactNode;
+  subtitle?: string | undefined;
   open: boolean;
   onClose: () => void;
+  /** Given only while this person still has to accept it. */
+  onAccept?: (() => Promise<unknown>) | undefined;
 }) {
   const detail = usePolicyText(policyId);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  const accept = async () => {
+    if (!onAccept) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      await onAccept();
+      onClose();
+    } catch (caught) {
+      setRefused(refusalText(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Drawer
@@ -41,20 +59,38 @@ export function PolicyDrawer({
       title={title}
       size="xl"
       {...(subtitle ? { description: subtitle } : {})}
-      {...(footer ? { footer } : {})}
+      {...(onAccept && detail.policy
+        ? {
+            footer: (
+              <>
+                <p
+                  role={refused ? "alert" : undefined}
+                  className={`mr-auto min-w-48 flex-1 text-body-sm ${refused ? "text-ink" : "text-muted"}`}
+                >
+                  {refused ?? "The date is kept with your name."}
+                </p>
+                <Button
+                  variant="accent"
+                  loading={busy}
+                  onClick={() => void accept()}
+                >
+                  Accept
+                </Button>
+              </>
+            ),
+          }
+        : {})}
     >
-      {detail.loading ? (
-        <div className="flex items-center gap-2 text-body-sm text-muted">
-          <Spinner size="sm" />
-          Loading
-        </div>
-      ) : detail.error ? (
-        <LoadFailure subject="this handbook section" error={detail.error} />
-      ) : (
+      <LoadState
+        loading={detail.loading}
+        error={detail.error}
+        subject="this section"
+        skeleton="list"
+      >
         <p className="whitespace-pre-wrap text-body leading-relaxed">
           {detail.policy?.body ?? "This section has no text."}
         </p>
-      )}
+      </LoadState>
     </Drawer>
   );
 }

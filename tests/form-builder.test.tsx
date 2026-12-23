@@ -311,7 +311,7 @@ describe("what each kind lets you set", () => {
 });
 
 describe("knockout", () => {
-  it("states beside the switch that it flags for a person and never rejects anyone", () => {
+  it("states beside the switch that it flags for a person and never turns anyone down", () => {
     render(
       <Harness
         initial={withQuestions(
@@ -323,7 +323,7 @@ describe("knockout", () => {
     const toggle = inside.getByRole("switch", { name: "Knockout question" });
     expect(toggle).toHaveAccessibleDescription(KNOCKOUT_STATEMENT);
     expect(KNOCKOUT_STATEMENT).toBe(
-      "A knockout flags the application for a person to review. It never rejects anyone.",
+      "A knockout flags the application for a person to review. It never turns anyone down.",
     );
   });
 

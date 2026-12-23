@@ -57,10 +57,11 @@ describe("a refused save on My profile", () => {
   it("puts the API's message under the field it names", async () => {
     const user = userEvent.setup();
     renderInToasts(<MyDetails me={me} only="immediate" />);
+    await user.click(screen.getByRole("button", { name: "Edit contact" }));
     const phone = screen.getByLabelText("Phone");
     await user.clear(phone);
     await user.type(phone, "call me maybe");
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("Enter a Nigerian phone number."),
     ).toBeInTheDocument();

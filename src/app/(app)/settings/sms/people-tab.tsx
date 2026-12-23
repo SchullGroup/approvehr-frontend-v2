@@ -1,18 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare, Plus } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import {
-  Badge,
-  Button,
   ConfirmDialog,
   EmptyState,
   Field,
   FilterBar,
+  LEDGER_TABLE,
   LoadState,
   Pagination,
-  RowActions,
   Select,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -23,6 +22,8 @@ import {
   useToast,
   type AppliedFilter,
 } from "@/components/ui";
+import { useOpened } from "@/components/payroll/use-opened";
+import { reasonOf } from "@/components/settings/setting-rows";
 import { cn } from "@/lib/cn";
 import {
   hrMayRecordConsent,
@@ -39,33 +40,22 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { useSmsSubscriptions } from "@/lib/store/sms";
 import { formatDateShort } from "@/lib/time";
 import { useListQuery } from "@/lib/use-list-query";
-import { useAction } from "@/lib/use-action";
+import { RowMenu } from "../../people/attendance/page-menu";
 import { RecordConsentDialog, type ConsentTarget } from "./consent-dialog";
 
 /**
  * Who has said yes, who has said no, and how.
  *
- * ## What each row says
+ * The number is masked to its last four digits and is never shown in full to
+ * anybody but the person it belongs to.
  *
- * A person, the state, the number masked to its last four digits, how consent was
- * given (or how it was withdrawn), and what happened to their last text. Two short
- * lines at most in a cell. The number is never shown in full to anybody but the
- * person it belongs to.
+ * HR cannot undo an opt-out the employee made, by the app, by STOP or by the
+ * stop link. Only they can opt back in, so that row offers nothing and says why.
+ * An opt-out HR recorded can be taken back by HR. Opting somebody out is always
+ * open.
  *
- * ## The menu says what HR cannot do
- *
- * **HR cannot undo an opt-out the employee made**, by the app, by STOP or by the
- * stop link. Only they can opt back in. That row's "Record written consent" is
- * listed and dimmed with the reason, and not hidden: hiding it would leave a reader
- * wondering where it went. An opt-out HR recorded can be taken back by HR. Opting
- * somebody out is always open.
- *
- * ## What is not here, and why
- *
- * No search: the API's list takes a page and a state and nothing else. The state
- * filter is behind the icon, with the chip outside it, so a narrowed list says so.
+ * No search: the API's list takes a page and a state and nothing else.
  */
-
 const STATE_FILTERS: { value: "" | SmsSubscriptionState; label: string }[] = [
   { value: "", label: "Everyone" },
   { value: "OPTED_IN", label: "Opted in" },
@@ -74,22 +64,25 @@ const STATE_FILTERS: { value: "" | SmsSubscriptionState; label: string }[] = [
 
 type Filters = { state: "" | SmsSubscriptionState };
 
-export function PeopleTab({ onChanged }: { onChanged: () => void }) {
+export function PeopleTab({
+  consenting,
+  onChanged,
+}: {
+  /** Opened by the button in the page's header, or from a row. */
+  consenting: ReturnType<typeof useOpened<ConsentTarget | "choose">>;
+  onChanged: () => void;
+}) {
   const timeZone = useOrgTimezone();
   const toast = useToast();
-  const { run, pending } = useAction();
   const list = useListQuery<Filters>({ filters: { state: "" }, pageSize: 25 });
   const subs = useSmsSubscriptions({
     page: list.page,
     pageSize: list.pageSize,
     ...(list.filters.state ? { state: list.filters.state } : {}),
   });
-
-  /* `"choose"` is HR picking a person, an object is a row's own. */
-  const [consenting, setConsenting] = useState<ConsentTarget | "choose" | null>(
-    null,
-  );
-  const [stopping, setStopping] = useState<ApiSmsSubscription | null>(null);
+  const stopping = useOpened<ApiSmsSubscription>();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const applied: AppliedFilter[] = list.filters.state
     ? [
@@ -109,63 +102,58 @@ export function PeopleTab({ onChanged }: { onChanged: () => void }) {
   };
 
   function recorded(result: ApiSmsChange) {
-    setConsenting(null);
+    consenting.close();
     changed();
+    /* What happens next is not on the row, so it is said, in the API's words. */
     toast.push({
-      /* A consent that nothing can act on yet is worth a second look; one that
-         will be confirmed by text is the system working. */
-      tone: result.confirmationQueued ? "success" : "warning",
+      tone: "info",
       title: result.changed ? "Consent recorded" : "Already on",
       detail: result.note,
     });
   }
 
   async function confirmOptOut() {
-    if (!stopping) return;
-    const row = stopping;
-    const outcome = await run(() => smsApi.recordOptOut(row.employeeId), {
-      success: `${row.name} is opted out`,
-      subject: "the opt-out",
-      onDone: changed,
-    });
-    if (outcome.ok) setStopping(null);
+    if (!stopping.about) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      await smsApi.recordOptOut(stopping.about.employeeId);
+      changed();
+      stopping.close();
+    } catch (caught) {
+      setRefused(reasonOf(caught, "That did not work. Try again."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const rows = subs.data?.data ?? [];
 
   return (
     <div className="flex flex-col gap-4">
-      <FilterBar
-        applied={applied}
-        onClearAll={list.clearFilters}
-        count={subs.data?.meta.total}
-        noun={["person", "people"]}
-        actions={
-          <Button
-            size="sm"
-            variant="accent"
-            onClick={() => setConsenting("choose")}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            Record written consent
-          </Button>
-        }
-      >
-        <Field label="State">
-          <Select
-            value={list.filters.state}
-            onChange={(event) =>
-              list.setFilter("state", event.target.value as Filters["state"])
-            }
-          >
-            {STATE_FILTERS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </FilterBar>
+      {(rows.length > 0 || applied.length > 0) && (
+        <FilterBar
+          applied={applied}
+          onClearAll={list.clearFilters}
+          count={subs.data?.meta.total}
+          noun={["person", "people"]}
+        >
+          <Field label="State">
+            <Select
+              value={list.filters.state}
+              onChange={(event) =>
+                list.setFilter("state", event.target.value as Filters["state"])
+              }
+            >
+              {STATE_FILTERS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </FilterBar>
+      )}
 
       <LoadState
         loading={subs.loading}
@@ -176,35 +164,34 @@ export function PeopleTab({ onChanged }: { onChanged: () => void }) {
         skeleton="table"
       >
         {rows.length === 0 ? (
-          <EmptyState
-            compact
-            icon={<MessageSquare aria-hidden="true" />}
-            title={applied.length > 0 ? "Nothing matches" : "Nobody yet"}
-            description={
-              applied.length > 0
-                ? "Clear the filter to see everyone."
-                : "People opt in on their own profile. You can record a signed form for them."
-            }
-          />
+          applied.length > 0 ? (
+            <p className="text-body-sm text-muted">Nothing matches.</p>
+          ) : (
+            <EmptyState
+              icon={<MessageSquare aria-hidden="true" />}
+              title="Nobody yet"
+              description="People opt in on their own profile. You can record a signed form for them."
+            />
+          )
         ) : (
           <div
             aria-busy={subs.refreshing}
             className={cn(
-              "overflow-hidden rounded-lg border border-line bg-surface transition-opacity",
+              "transition-opacity",
               subs.refreshing && "opacity-60",
             )}
           >
             <TableWrap
               caption="People and their text message consent"
-              className="rounded-none border-0"
+              className={LEDGER_TABLE}
             >
               <THead>
                 <TH>Person</TH>
-                <TH>State</TH>
-                <TH>Number</TH>
                 <TH>Consent</TH>
-                <TH>Last text</TH>
-                <TH />
+                <TH className="max-md:hidden">Last text</TH>
+                <TH align="right">
+                  <span className="sr-only">Actions</span>
+                </TH>
               </THead>
               <TBody>
                 {rows.map((row) => (
@@ -213,46 +200,52 @@ export function PeopleTab({ onChanged }: { onChanged: () => void }) {
                     row={row}
                     timeZone={timeZone}
                     onConsent={() =>
-                      setConsenting({ id: row.employeeId, name: row.name })
+                      consenting.show({ id: row.employeeId, name: row.name })
                     }
-                    onOptOut={() => setStopping(row)}
+                    onOptOut={() => {
+                      setRefused(null);
+                      stopping.show(row);
+                    }}
                   />
                 ))}
               </TBody>
             </TableWrap>
-            <Pagination
-              page={list.page}
-              pageSize={list.pageSize}
-              total={subs.data?.meta.total}
-              onPageChange={list.setPage}
-              onPageSizeChange={list.setPageSize}
-              noun={["person", "people"]}
-              loading={subs.refreshing}
-            />
+            {(subs.data?.meta.total ?? 0) > list.pageSize && (
+              <Pagination
+                page={list.page}
+                pageSize={list.pageSize}
+                total={subs.data?.meta.total}
+                onPageChange={list.setPage}
+                onPageSizeChange={list.setPageSize}
+                noun={["person", "people"]}
+                loading={subs.refreshing}
+              />
+            )}
           </div>
         )}
       </LoadState>
 
-      {consenting !== null && (
+      {consenting.about && (
         <RecordConsentDialog
-          target={consenting === "choose" ? null : consenting}
-          onClose={() => setConsenting(null)}
+          key={consenting.key}
+          open={consenting.open}
+          target={consenting.about === "choose" ? null : consenting.about}
+          onClose={consenting.close}
           onDone={recorded}
         />
       )}
 
-      {stopping && (
-        <ConfirmDialog
-          open
-          tone="primary"
-          title={`Record an opt-out for ${stopping.name}?`}
-          body="They stop getting the weekly text straight away. You can record written consent again later."
-          confirmLabel="Record opt-out"
-          loading={pending}
-          onClose={() => setStopping(null)}
-          onConfirm={() => void confirmOptOut()}
-        />
-      )}
+      <ConfirmDialog
+        open={stopping.open}
+        tone="primary"
+        title={`Record an opt-out for ${stopping.about?.name ?? "this person"}?`}
+        body="They stop getting the weekly text straight away. You can record written consent again later."
+        confirmLabel="Record opt-out"
+        loading={busy}
+        notice={refused}
+        onClose={stopping.close}
+        onConfirm={() => void confirmOptOut()}
+      />
     </div>
   );
 }
@@ -271,9 +264,12 @@ function Row({
   const optedIn = row.state === "OPTED_IN";
   const how = optedIn ? howOptedIn(row) : howOptedOut(row);
   const at = optedIn ? row.optedInAt : row.optedOutAt;
-  const detail = [how.by, at ? formatDateShort(at, timeZone) : ""]
-    .filter((part) => part !== "")
-    .join(", ");
+  const detail = [
+    at && `, ${formatDateShort(at, timeZone)}`,
+    how.by && `. ${how.by}`,
+  ]
+    .filter(Boolean)
+    .join("");
 
   const consent = hrMayRecordConsent(row);
   const stop = hrMayRecordOptOut(row);
@@ -281,43 +277,41 @@ function Row({
 
   return (
     <TR>
-      <TDPrimary title={row.name} subtitle={row.employeeNo} />
+      <TDPrimary
+        title={row.name}
+        subtitle={<span className="tabular">{row.phoneMasked}</span>}
+      />
       <TD>
-        <Badge tone={optedIn ? "accent" : "neutral"} size="sm">
+        <StatusLine tone={optedIn ? "good" : "quiet"}>
           {optedIn ? "Opted in" : "Opted out"}
-        </Badge>
-      </TD>
-      <TD className="tabular whitespace-nowrap">{row.phoneMasked}</TD>
-      <TD>
-        <span className="block whitespace-nowrap text-body-sm text-ink">
-          {how.how}
+        </StatusLine>
+        <span className="mt-0.5 block text-meta text-muted">
+          <span>{how.how}</span>
+          {detail}
         </span>
-        {detail && (
-          <span className="mt-0.5 block whitespace-nowrap text-meta text-muted">
-            {detail}
+        {/* Nothing to offer: say why in one quiet line, not an empty menu. */}
+        {!consent.allowed && !stop.allowed && (
+          <span className="mt-0.5 block max-w-80 text-meta text-muted">
+            {consent.why}
           </span>
         )}
       </TD>
-      <TD>
+      <TD className="max-md:hidden">
         {last && row.lastMessage ? (
           <>
-            <Badge tone={last.attention ? "warning" : "neutral"} size="sm">
+            <span className={last.attention ? "text-ink" : "text-body"}>
               {last.label}
-            </Badge>
-            <span className="mt-1 block whitespace-nowrap text-meta text-muted">
+            </span>
+            <span className="mt-0.5 block text-meta text-muted">
               {last.kind}, {formatDateShort(row.lastMessage.at, timeZone)}
             </span>
           </>
         ) : (
-          <span className="text-body-sm text-muted">No text yet</span>
+          <span className="text-muted">None yet</span>
         )}
       </TD>
       <TD align="right">
-        {/* Nothing to offer: say why in one quiet line, not an empty menu. */}
-        {!consent.allowed && !stop.allowed && (
-          <span className="text-meta text-muted">{consent.why}</span>
-        )}
-        <RowActions
+        <RowMenu
           label={`More actions for ${row.name}`}
           items={[
             {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ConfirmDialog, useToast } from "@/components/ui";
+import { ConfirmDialog } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { lendingApi, type ApiLoan } from "@/lib/api/lending";
 
@@ -25,7 +25,6 @@ export function EarlyRepayDialog({
   loan: ApiLoan;
   onAsked: () => void;
 }) {
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -39,7 +38,6 @@ export function EarlyRepayDialog({
     setProblem(null);
     try {
       await lendingApi.askToRepayEarly(loan.id);
-      toast.push({ tone: "success", title: "Request sent" });
       onClose();
       onAsked();
     } catch (caught) {

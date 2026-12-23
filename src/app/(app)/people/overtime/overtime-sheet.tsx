@@ -4,13 +4,12 @@ import { useCallback, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import {
   Avatar,
-  Badge,
   Button,
-  Card,
   EmptyState,
   Input,
   LoadState,
   SentScene,
+  StatusLine,
   SuccessDialog,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
@@ -196,12 +195,10 @@ export function OvertimeSheet({
         hasData={people.length > 0}
       >
         {people.length === 0 ? (
-          <Card>
-            <EmptyState title="Nobody is in your department yet" />
-          </Card>
+          <EmptyState plain title="Nobody is in your department yet" />
         ) : (
-          <Card>
-            <div className="flex items-end gap-4 px-5 pt-4 pb-2">
+          <div>
+            <div className="flex items-end gap-4 pb-2">
               {people.length > SEARCH_FROM && (
                 <Input
                   type="search"
@@ -226,29 +223,27 @@ export function OvertimeSheet({
               ))}
             </div>
 
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-line border-y border-line">
               {shown.map((person) => (
                 <li
                   key={person.employeeId}
-                  className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:gap-4"
+                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:gap-4"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar name={person.name} size="sm" />
+                    <Avatar name={person.name} size="sm" tone="accent" />
                     <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm font-medium text-ink">
-                        <span className="truncate">{person.name}</span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
+                        <span className="truncate font-medium text-ink">
+                          {person.name}
+                        </span>
                         {person.status && (
-                          <Badge
-                            tone={STATUS_TONE[person.status]}
-                            size="sm"
-                            dot
-                          >
+                          <StatusLine tone={STATUS_TONE[person.status]}>
                             {STATUS_LABEL[person.status]}
-                          </Badge>
+                          </StatusLine>
                         )}
-                      </p>
+                      </div>
                       {person.status === "DECLINED" && person.declinedReason ? (
-                        <p className="text-meta text-danger-text">
+                        <p className="text-meta text-body">
                           {person.declinedReason}
                         </p>
                       ) : (
@@ -297,13 +292,13 @@ export function OvertimeSheet({
                 </li>
               ))}
               {shown.length === 0 && (
-                <li className="px-5 py-6 text-center text-body-sm text-muted">
+                <li className="py-6 text-body-sm text-muted">
                   Nobody by that name.
                 </li>
               )}
             </ul>
 
-            <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-t border-line bg-surface px-5 py-3">
+            <div className="sticky bottom-0 -mt-px flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface py-4">
               <div>
                 <p role="status" className="tabular text-body-sm text-muted">
                   {locked ? (
@@ -320,7 +315,7 @@ export function OvertimeSheet({
                   )}
                 </p>
                 {failed && (
-                  <p role="alert" className="text-body-sm text-danger-text">
+                  <p role="alert" className="text-body-sm text-ink">
                     {failed}
                   </p>
                 )}
@@ -336,7 +331,7 @@ export function OvertimeSheet({
                 </Button>
               )}
             </div>
-          </Card>
+          </div>
         )}
       </LoadState>
 

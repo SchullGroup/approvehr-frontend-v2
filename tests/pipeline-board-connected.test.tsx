@@ -1,10 +1,15 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { ApiBoardColumn } from "@/lib/api/pipeline";
 import { pipelineViewState } from "@/lib/hiring/pipeline/use-view";
-import { cardOf, peopleIn, renderInToasts } from "./pipeline-workspace-helpers";
+import {
+  choose,
+  openMenu,
+  peopleIn,
+  renderInToasts,
+} from "./pipeline-workspace-helpers";
 
 /**
  * The board against the API (faked at its edge): what it asks for and what it
@@ -258,20 +263,14 @@ describe("moving a card", () => {
     open();
     await ready();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(
-      within(cardOf(person)).getByLabelText(`Move ${person} to…`),
-      "Interview",
-    );
-    expect(
-      await screen.findByText(`${person} moved to Interview`),
-    ).toBeInTheDocument();
+    await choose(user, person, "Move to Interview");
+    await waitFor(() => expect(peopleIn("Interview")).toContain(person));
     /* Said outright: the API sends a stage's message unless told not to. */
     expect(api.move).toHaveBeenCalledWith(
       expect.stringMatching(/^a0/),
       "s2",
       false,
     );
-    expect(peopleIn("Interview")).toContain(person);
     expect(
       screen.getByRole("region", { name: "Applied, 59 people" }),
     ).toBeVisible();
@@ -292,10 +291,7 @@ describe("moving a card", () => {
     open();
     await ready();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(
-      within(cardOf(person)).getByLabelText(`Move ${person} to…`),
-      "Interview",
-    );
+    await choose(user, person, "Move to Interview");
     expect(
       await screen.findByText(`${person} was not moved`),
     ).toBeInTheDocument();
@@ -309,18 +305,15 @@ describe("moving a card", () => {
     ).toBeVisible();
   });
 
-  it("does not offer Hired, which an accepted offer fills, and offers Reject instead", async () => {
+  it("does not offer Hired, which an accepted offer fills, and turns people down instead", async () => {
+    const user = userEvent.setup();
     open();
     await ready();
-    const person = peopleIn("Applied")[0] as string;
-    const menu = within(cardOf(person)).getByLabelText(
-      `Move ${person} to…`,
-    ) as HTMLSelectElement;
-    expect([...menu.options].map((o) => o.text)).toEqual([
-      "Move to…",
-      "Applied",
-      "Interview",
-      "Reject…",
+    const items = await openMenu(user, peopleIn("Applied")[0] as string);
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Move to Interview",
+      "Tags and talent pool",
+      "Turn down",
     ]);
   });
 });

@@ -1,101 +1,95 @@
 /**
- * Colours for shift blocks.
+ * Colours for shift squares.
  *
  * ## Colour is never the only signal
  *
- * Every block also carries the shift's **short name** — `N`, `E`, `L` — which is
- * exactly why `shortName` is a required field on the API capped at four
- * characters. A rota distinguished by colour alone is unreadable to about one
- * man in twelve, and unreadable to everybody once it is photocopied and pinned
- * to a wall, which is what actually happens to rotas.
+ * Every square also carries the shift's name, or its **short name** where there
+ * is no room (`N`, `E`, `L`), which is why `shortName` is a required field on the
+ * API capped at four characters. A rota told apart by colour alone is unreadable
+ * to about one man in twelve, and to everybody once it is photocopied and pinned
+ * to a wall.
  *
- * ## Why these six and not a generated hue ramp
+ * ## Light in the morning, dark at night
  *
- * Each entry pairs a background from the app's palette with `text-ink` on top,
- * and every one of those pairs is already checked in `scripts/verify-contrast.ts`
- * — `surface`, `sunken`, and the five `*-soft` grounds. A generated ramp would
- * look better and would put text on a colour nothing has measured, and
- * `HANDOVER.md` is explicit that contrast you cannot measure is contrast you
- * cannot promise. So: no new tokens, no new checks needed, no unverified pair.
+ * One hue that deepens through the day, and ink for a shift that runs past
+ * midnight. Six unrelated colours made the grid the loudest thing in the
+ * product, and green and ochre mean "done" and "waiting" everywhere else.
  *
- * The strong colour appears only as a 3px bar and a legend swatch. Both are
- * decorative — remove them and the grid still reads.
- *
- * A seventh shift wraps round to the first. Two shifts sharing a colour is
- * survivable precisely because the label carries the meaning; running out of
- * verified colours and inventing one is not.
+ * A seventh shift wraps round. Two shifts sharing a colour is survivable because
+ * the label carries the meaning.
  */
 
 export type ShiftColour = {
-  /** Background and hairline for the block. Carries `text-ink` at 17:1. */
+  /** The square: its ground, its hairline and the words on it. */
   block: string;
-  /** The 3px identity bar. Decorative. */
-  bar: string;
-  /** The legend swatch, and the dot on a preview strip. Decorative. */
+  /** The small key beside a name. Decorative. */
   swatch: string;
 };
 
-const PALETTE: ShiftColour[] = [
-  {
-    block: "bg-accent-soft border-accent-line",
-    bar: "bg-accent",
-    swatch: "bg-accent",
-  },
-  {
-    block: "bg-success-soft border-success-line",
-    bar: "bg-success-strong",
-    swatch: "bg-success-strong",
-  },
-  {
-    block: "bg-info-soft border-info-line",
-    bar: "bg-info",
-    swatch: "bg-info",
-  },
-  {
-    block: "bg-warning-soft border-warning-line",
-    bar: "bg-warning",
-    swatch: "bg-warning",
-  },
-  {
-    block: "bg-cat-5/10 border-cat-5/30",
-    bar: "bg-cat-5",
-    swatch: "bg-cat-5",
-  },
-  {
-    block: "bg-sunken border-line-strong",
-    bar: "bg-muted",
-    swatch: "bg-muted",
-  },
-];
+const DAY: ShiftColour = {
+  block: "border-accent-line bg-accent-soft text-ink",
+  swatch: "border border-accent-line bg-accent-soft",
+};
+const LATER: ShiftColour = {
+  block: "border-accent-line bg-accent-line text-ink",
+  swatch: "border border-accent-line bg-accent-line",
+};
+const NIGHT: ShiftColour = {
+  block: "border-line-strong bg-fill-strong text-white",
+  swatch: "border border-line-strong bg-fill-strong",
+};
+const DEEP: ShiftColour = {
+  block: "border-accent bg-accent text-white",
+  swatch: "border border-accent bg-accent",
+};
+const GREY: ShiftColour = {
+  block: "border-line-strong bg-sunken text-ink",
+  swatch: "border border-line-strong bg-sunken",
+};
+const PLAIN: ShiftColour = {
+  block: "border-line-strong bg-surface text-ink",
+  swatch: "border border-line-strong bg-surface",
+};
+
+const BY_DAY = [DAY, LATER, GREY, PLAIN, DEEP, NIGHT];
+const BY_NIGHT = [NIGHT, DEEP, GREY, PLAIN, LATER, DAY];
 
 /** What an unknown shift id gets. Never a blank square. */
-export const UNKNOWN_SHIFT: ShiftColour = PALETTE[5] as ShiftColour;
+export const UNKNOWN_SHIFT: ShiftColour = PLAIN;
 
 /**
- * Colours by shift id, assigned by position.
+ * Colours by shift id, assigned in the order the shifts start.
  *
- * Position rather than a hash of the id, and the reason is that a hash is worse
- * where it matters: with three shifts and six colours a hash collides about a
- * third of the time, and two of three shifts the same colour is exactly the
- * outcome a palette exists to avoid. Position guarantees six distinct ones.
- *
- * Sorted by start time before the assignment so the order is a property of the
- * shifts rather than of whichever endpoint the caller happened to read — the
- * rota includes archived shifts and the catalogue does not, and a legend that
- * recoloured itself between two screens would look like a bug.
+ * Order rather than a hash of the id: with three shifts and six colours a hash
+ * collides about a third of the time. Sorted here, so it is a property of the
+ * shifts and not of whichever endpoint the caller read: the rota includes
+ * archived shifts and the catalogue does not, so those are coloured last.
  */
 export function shiftColours(
-  shifts: readonly { id: string; startTime?: string }[],
+  shifts: readonly {
+    id: string;
+    startTime?: string;
+    crossesMidnight?: boolean;
+    archived?: boolean;
+  }[],
 ): Map<string, ShiftColour> {
   const ordered = [...shifts].sort(
     (a, b) =>
+      Number(a.archived ?? false) - Number(b.archived ?? false) ||
       (a.startTime ?? "").localeCompare(b.startTime ?? "") ||
       a.id.localeCompare(b.id),
   );
   const map = new Map<string, ShiftColour>();
-  ordered.forEach((shift, index) => {
-    map.set(shift.id, PALETTE[index % PALETTE.length] as ShiftColour);
-  });
+  const used = new Set<ShiftColour>();
+  for (const shift of ordered) {
+    const wanted = shift.crossesMidnight ? BY_NIGHT : BY_DAY;
+    const colour =
+      wanted.find((option) => !used.has(option)) ??
+      wanted[map.size % wanted.length] ??
+      PLAIN;
+    used.add(colour);
+    map.set(shift.id, colour);
+  }
   return map;
 }
 

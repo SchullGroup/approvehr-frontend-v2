@@ -85,7 +85,7 @@ const SCREENS = [
     },
     set: (patch: { loading?: boolean; error?: unknown }) =>
       Object.assign(state.changes, patch),
-    empty: "Nothing waiting",
+    empty: "No changes waiting",
     failed: "Promotions and transfers did not load",
   },
   {
@@ -97,7 +97,7 @@ const SCREENS = [
     },
     set: (patch: { loading?: boolean; error?: unknown }) =>
       Object.assign(state.probation, patch),
-    empty: "No probations ending",
+    empty: "No probations ending in the next 30 days",
     failed: "The probation list did not load",
   },
   {
@@ -109,7 +109,7 @@ const SCREENS = [
     },
     set: (patch: { loading?: boolean; error?: unknown }) =>
       Object.assign(state.directory, patch),
-    empty: "Nothing missing",
+    empty: "Every record is complete",
     failed: "The incomplete records did not load",
   },
 ] as const;

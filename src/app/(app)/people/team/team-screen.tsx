@@ -3,24 +3,27 @@
 import { useState } from "react";
 import { Users } from "lucide-react";
 import {
-  Badge,
-  Card,
   Drawer,
-  DrawerSection,
   EmptyState,
+  Fact,
+  Facts,
+  LedgerSection,
   LoadState,
+  StatusLine,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
   TableWrap,
+  TextLink,
+  rowClick,
 } from "@/components/ui";
 import type { ApiTeamMember } from "@/lib/api/team";
-import { useMyTeam } from "@/lib/store/team";
-import { useOrgTimezone } from "@/lib/store/session";
-import { formatDate } from "@/lib/time";
 import { leaveLabel } from "@/lib/leave-label";
+import { useMyTeam } from "@/lib/store/team";
+import { formatDay } from "@/lib/time";
 
 /**
  * My team (U22, SELF-6, HR-13).
@@ -61,42 +64,38 @@ export function MyTeamScreen() {
           description="The people who report to you, and anybody in a department you head, are listed here."
         />
       ) : (
-        <Card>
-          <TableWrap
-            className="border-0"
-            caption="The people you lead, with their department and leave"
-          >
-            <THead>
-              <TH>Name</TH>
-              <TH>Department</TH>
-              <TH>Leave</TH>
-            </THead>
-            <TBody>
-              {(team.data ?? []).map((person) => (
-                <TR key={person.id}>
-                  <th scope="row" className="px-4 py-3 text-left font-normal">
+        <TableWrap caption="The people you lead, with their department and leave">
+          <THead>
+            <TH>Name</TH>
+            <TH className="hidden md:table-cell">Department</TH>
+            <TH align="right">Annual leave left</TH>
+          </THead>
+          <TBody>
+            {(team.data ?? []).map((person) => (
+              <TR key={person.id} onClick={rowClick(() => setOpen(person))}>
+                <TDPrimary
+                  avatar={person.name}
+                  title={
                     <button
                       type="button"
                       onClick={() => setOpen(person)}
-                      className="text-body-sm font-medium text-accent-text underline-offset-4 hover:underline"
+                      className="cursor-pointer text-left underline-offset-4 hover:underline"
                     >
                       {person.name}
                     </button>
-                    {person.jobTitle && (
-                      <span className="block text-meta text-muted">
-                        {person.jobTitle}
-                      </span>
-                    )}
-                  </th>
-                  <TD>{person.department?.name ?? "No department"}</TD>
-                  <TD>
-                    <LeaveSummary person={person} />
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </TableWrap>
-        </Card>
+                  }
+                  {...(person.jobTitle ? { subtitle: person.jobTitle } : {})}
+                />
+                <TD className="hidden md:table-cell">
+                  {person.department?.name ?? "—"}
+                </TD>
+                <TD align="right">
+                  <LeaveLeft person={person} />
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </TableWrap>
       )}
       <Drawer
         open={open !== null}
@@ -110,84 +109,99 @@ export function MyTeamScreen() {
   );
 }
 
-function balanceLine(balance: ApiTeamMember["leaveBalances"][number]): string {
-  const type = leaveLabel(balance.leaveType);
-  return balance.entitled === undefined
-    ? `${String(balance.remaining)} days of ${type} left`
-    : `${String(balance.remaining)} of ${String(balance.entitled)} days of ${type} left`;
-}
+const days = (n: number) => `${String(n)} ${n === 1 ? "day" : "days"}`;
 
-function LeaveSummary({ person }: { person: ApiTeamMember }) {
-  const annual =
-    person.leaveBalances.find((b) => /annual/i.test(b.leaveType)) ??
-    person.leaveBalances[0];
+/** "12 of 20 days", or only what is left where the allowance is not known. */
+const left = (balance: ApiTeamMember["leaveBalances"][number]) =>
+  balance.entitled === undefined
+    ? days(balance.remaining)
+    : `${String(balance.remaining)} of ${days(balance.entitled)}`;
+
+function LeaveLeft({ person }: { person: ApiTeamMember }) {
+  const annual = person.leaveBalances.find((b) => /annual/i.test(b.leaveType));
   return (
-    <span className="flex flex-col gap-1 text-body-sm">
+    <span className="tabular flex flex-col items-end gap-0.5">
+      {annual && <span className="text-ink">{left(annual)}</span>}
       {person.onLeaveToday && (
-        <Badge tone="neutral" size="sm">
-          On leave today
-        </Badge>
+        <StatusLine tone="waiting">On leave today</StatusLine>
       )}
-      {annual && <span className="text-muted">{balanceLine(annual)}</span>}
+      {!annual && !person.onLeaveToday && "—"}
     </span>
   );
 }
 
 function MemberDetails({ person }: { person: ApiTeamMember }) {
-  const timeZone = useOrgTimezone();
   const date = (iso: string | null) =>
-    iso ? formatDate(iso.slice(0, 10), timeZone) : null;
-  const rows: [string, string | null][] = [
+    iso ? formatDay(iso.slice(0, 10)) : null;
+  const rows: [string, React.ReactNode][] = [
+    [
+      "Email",
+      person.email && (
+        <TextLink key="email" href={`mailto:${person.email}`}>
+          {person.email}
+        </TextLink>
+      ),
+    ],
+    [
+      "Phone",
+      person.phone && (
+        <TextLink key="phone" href={`tel:${person.phone}`}>
+          {person.phone}
+        </TextLink>
+      ),
+    ],
     ["Staff number", person.employeeNo],
-    ["Email", person.email],
-    ["Phone", person.phone],
-    ["Department", person.department?.name ?? null],
-    ["Reports to", person.manager?.name ?? null],
-    ["Location", person.workLocation?.name ?? null],
+    ["Department", person.department?.name],
+    ["Reports to", person.manager?.name],
+    ["Location", person.workLocation?.name],
     ["Started", date(person.startDate)],
     ["Probation ends", date(person.probationEndsAt)],
     ["Leaving", date(person.endDate)],
   ];
   return (
-    <div className="flex flex-col gap-5">
-      <DrawerSection title="Details">
-        <dl className="grid gap-2 text-body-sm">
-          {rows
-            .filter((row): row is [string, string] => row[1] !== null)
-            .map(([label, value]) => (
-              <div key={label} className="flex justify-between gap-3">
-                <dt className="text-muted">{label}</dt>
-                <dd className="min-w-0 break-words text-right text-ink">
-                  {value}
-                </dd>
-              </div>
-            ))}
-        </dl>
-      </DrawerSection>
-      <DrawerSection title="Leave">
-        {person.onLeaveToday && (
-          <p className="text-body-sm text-ink">On leave today.</p>
-        )}
-        {person.leaveBalances.length > 0 && (
-          <ul className="flex flex-col gap-1 text-body-sm">
+    <div className="flex flex-col gap-8">
+      {person.onLeaveToday && (
+        <StatusLine tone="waiting">On leave today</StatusLine>
+      )}
+      <Facts>
+        {rows
+          .filter(([, value]) => Boolean(value))
+          .map(([label, value]) => (
+            <Fact key={label} label={label}>
+              {value}
+            </Fact>
+          ))}
+      </Facts>
+      {person.leaveBalances.length > 0 && (
+        <LedgerSection title="Leave left">
+          <Facts>
             {person.leaveBalances.map((balance) => (
-              <li key={balance.leaveType}>{balanceLine(balance)}</li>
+              <Fact
+                key={balance.leaveType}
+                label={leaveLabel(balance.leaveType)}
+              >
+                {left(balance)}
+              </Fact>
             ))}
-          </ul>
-        )}
-        {person.upcomingLeave.length > 0 ? (
-          <ul className="mt-2 flex flex-col gap-1 text-body-sm">
+          </Facts>
+        </LedgerSection>
+      )}
+      {person.upcomingLeave.length > 0 && (
+        <LedgerSection title="Coming up">
+          <Facts>
             {person.upcomingLeave.map((leave) => (
-              <li key={`${leave.startDate}-${leave.endDate}`}>
-                {leave.leaveType ? `${leave.leaveType}: ` : ""}
-                {date(leave.startDate)} to {date(leave.endDate)}
-              </li>
+              <Fact
+                key={`${leave.startDate}-${leave.endDate}`}
+                label={leave.leaveType ? leaveLabel(leave.leaveType) : "Leave"}
+              >
+                {leave.startDate === leave.endDate
+                  ? date(leave.startDate)
+                  : `${date(leave.startDate) ?? ""} to ${date(leave.endDate) ?? ""}`}
+              </Fact>
             ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-body-sm text-muted">No leave coming up.</p>
-        )}
-      </DrawerSection>
+          </Facts>
+        </LedgerSection>
+      )}
     </div>
   );
 }

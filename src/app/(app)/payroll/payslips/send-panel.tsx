@@ -147,7 +147,6 @@ export function SendPayslips({
       />
 
       <div className="flex items-center gap-2 max-sm:[&>button]:flex-1">
-        {menu}
         {/* Nobody left to send to is nothing to press. */}
         {reachable !== 0 && (
           <Button
@@ -160,6 +159,7 @@ export function SendPayslips({
             {sendLabel(reachable)}
           </Button>
         )}
+        {menu}
       </div>
 
       <ConfirmDialog

@@ -103,7 +103,7 @@ export function RejectDialog({
       open={open}
       onClose={onClose}
       size="md"
-      title={title ?? `Reject ${subject}?`}
+      title={title ?? `Turn down ${subject}?`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -183,7 +183,7 @@ export function RejectDialog({
                   ))}
                 </ul>
                 <p className="mt-1">
-                  The rejection is still recorded, and the email is recorded as
+                  The decision is still recorded, and the email is recorded as
                   not sent.
                 </p>
               </div>

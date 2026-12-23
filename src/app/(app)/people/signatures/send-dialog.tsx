@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Send } from "lucide-react";
 import {
   Button,
-  Callout,
   Field,
   FileField,
   Input,
@@ -116,7 +115,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
    */
   const wrongType =
     file !== null && file.mimeType !== SIGNABLE_CONTENT_TYPE
-      ? `That is a ${file.mimeType || "file of unknown type"}. Only a PDF can be sent for signature, it is the one format that renders the same for the signer as it does for you.`
+      ? `That is a ${file.mimeType || "file of unknown type"}. Only a PDF can be sent for signature.`
       : null;
 
   const ready =
@@ -166,7 +165,6 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
       open={open}
       onClose={onClose}
       title="Send a document for signature"
-      description="They are asked to read it and adopt it as their signature. Nobody else can sign it for them."
       footer={
         <div className="flex items-center gap-2">
           <Button
@@ -200,11 +198,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
           />
         </Field>
 
-        <Field
-          label="What it is"
-          required
-          help="They see this as the name of the document. “Employment contract” or “Staff handbook 2026”, not the filename."
-        >
+        <Field label="What it is" required>
           <Input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
@@ -217,21 +211,17 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
           required
           accept={SIGNABLE_ACCEPT}
           maxBytes={MAX_SIGNABLE_BYTES}
-          help={`PDF, up to ${String(Math.floor(MAX_SIGNABLE_BYTES / 1024 / 1024))}MB. The signature is over these exact bytes, so the file is kept whole with the record.`}
+          help={`PDF, up to ${String(Math.floor(MAX_SIGNABLE_BYTES / 1024 / 1024))}MB.`}
           onAttached={setFile}
           onBusyChange={setReading}
         />
         {wrongType && (
-          <Callout tone="danger" title="That file cannot be sent">
+          <p role="alert" className="text-body-sm text-ink">
             {wrongType}
-          </Callout>
+          </p>
         )}
 
-        <Field
-          label="A note to them"
-          optional
-          help="Shown with the document. Say what it is for and what happens after they sign."
-        >
+        <Field label="A note to them" optional>
           <Textarea
             rows={3}
             value={message}
@@ -240,14 +230,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
           />
         </Field>
 
-        <Field
-          label="Due by"
-          optional
-          /* Optional, and it says what it does — because it does less than
-             people assume. Nothing expires, nothing is enforced; it is the
-             date the screen counts against so a chase has a fact behind it. */
-          help="Nothing expires on this date. It is what “overdue” is measured against."
-        >
+        <Field label="Due by" optional>
           <Input
             type="date"
             value={dueDate}
@@ -258,9 +241,9 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
         <p className="text-meta text-faint">{SIGNATURE_KIND}</p>
 
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>

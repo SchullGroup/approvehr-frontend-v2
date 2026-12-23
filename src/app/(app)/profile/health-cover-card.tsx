@@ -72,37 +72,26 @@ export function HealthCoverCard() {
 }
 
 function HealthCover({ data }: { data: ApiMyHealthCover }) {
-  const nothing = data.covers.length === 0 && data.memberNumber === null;
+  /* No cover and no card: there is nothing here to read or to do. */
+  if (data.covers.length === 0 && data.memberNumber === null) return null;
 
   return (
     <Card>
-      <CardHeader
-        title="Your HMO"
-        level={3}
-        description="Ask your people team to change any of it."
-      />
+      <CardHeader title="Your HMO" level={3} />
       <CardBody className="flex flex-col gap-5">
-        {nothing ? (
+        <MemberId value={data.memberNumber} />
+        {data.covers.map((cover, index) => (
+          <CoverBlock
+            key={`${cover.source}-${cover.name}-${String(index)}`}
+            cover={cover}
+            /* Only name the cover when there is more than one to tell apart. */
+            titled={data.covers.length > 1}
+          />
+        ))}
+        {data.covers.length === 0 && (
           <p className="text-body-sm text-muted">
-            Your company hasn&apos;t set up an HMO for you.
+            You are not on an HMO plan right now.
           </p>
-        ) : (
-          <>
-            <MemberId value={data.memberNumber} />
-            {data.covers.map((cover, index) => (
-              <CoverBlock
-                key={`${cover.source}-${cover.name}-${String(index)}`}
-                cover={cover}
-                /* Only name the cover when there is more than one to tell apart. */
-                titled={data.covers.length > 1}
-              />
-            ))}
-            {data.covers.length === 0 && (
-              <p className="text-body-sm text-muted">
-                You are not on an HMO plan right now.
-              </p>
-            )}
-          </>
         )}
       </CardBody>
     </Card>

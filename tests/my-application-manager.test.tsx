@@ -117,7 +117,7 @@ describe("the hiring manager's view", () => {
       screen.getByText("Emeka Anyanwu liked the design discussion"),
     ).toBeInTheDocument();
     expect(screen.getByText("Interview score")).toBeInTheDocument();
-    expect(screen.getByText("4.17")).toBeInTheDocument();
+    expect(screen.getByText("4.2")).toBeInTheDocument();
   });
 
   it("offers no scorecard to hand in when they are not on the panel, and no waiting banner", async () => {
@@ -143,7 +143,7 @@ describe("the hiring manager's view", () => {
     await screen.findByText("Everyone's scorecards");
     const page = document.body.textContent ?? "";
     expect(page).toContain("Ada Okafor");
-    expect(page).toContain("Operations Analyst (REQ-0004)");
+    expect(page).toContain("Operations Analyst");
     expect(page).not.toMatch(/@/);
     expect(page).not.toMatch(/\+234/);
     expect(

@@ -83,12 +83,12 @@ describe("reading", () => {
     expect(screen.getByText("No criteria yet")).toBeInTheDocument();
   });
 
-  it("says it is advice, and that nobody is rejected until a person confirms", async () => {
+  it("says it is advice, and that nobody is turned down until a person does it", async () => {
     open();
     await ready();
     expect(screen.getByText("Screening is advice for a person")).toBeVisible();
     expect(
-      screen.getByText(/Nobody is rejected until a person confirms it/),
+      screen.getByText(/Nobody is turned down until a person does it/),
     ).toBeVisible();
   });
 
@@ -133,7 +133,7 @@ describe("editing and saving", () => {
       name: "Save these as version 4?",
     });
     expect(dialog).toHaveTextContent("scored again");
-    expect(dialog).toHaveTextContent("Nobody is rejected by a score");
+    expect(dialog).toHaveTextContent("Nobody is turned down by a score");
     expect(current.gateway.criteria.save).not.toHaveBeenCalled();
     await user.click(
       within(dialog).getByRole("button", { name: "Save and score" }),
@@ -514,7 +514,7 @@ describe("what the progress bar says it is doing", () => {
     );
   });
 
-  it("says a new pass mark changes nobody's score, and rejects nobody", async () => {
+  it("says a new pass mark changes nobody's score, and turns nobody down", async () => {
     const { RescoreBar } =
       await import("@/components/hiring/screening/rescore-progress");
     render(<RescoreBar progress={running("PASS_MARK")} />);
@@ -523,7 +523,7 @@ describe("what the progress bar says it is doing", () => {
       "Working out who is below the new pass mark",
     );
     expect(note).toHaveTextContent(
-      "Nobody's score changes and nobody is rejected",
+      "Nobody's score changes and nobody is turned down",
     );
     expect(note).not.toHaveTextContent("Scores change to the new version");
   });

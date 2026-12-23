@@ -1,32 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  BadgeCheck,
-  Banknote,
-  CalendarDays,
-  Clock3,
-  Heart,
-  IdCard,
-  Landmark,
-  MapPin,
-  ShieldCheck,
-  Sparkles,
-  UserRound,
-} from "lucide-react";
-import {
-  Badge,
-  Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  Disclosure,
-  Field,
-  Input,
-  Select,
-  useToast,
-} from "@/components/ui";
+import { Button, Field, Input, Select } from "@/components/ui";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
 import { NIGERIAN_STATES } from "@/lib/reference/lists";
@@ -38,37 +14,19 @@ import {
   useMyRequiredDetails,
 } from "@/lib/store/my-record";
 import { useOrgTimezone } from "@/lib/store/session";
-import { todayIn } from "@/lib/time";
+import { formatDay, todayIn } from "@/lib/time";
 import type { Employee } from "@/lib/types";
 
 /**
- * Your own details, in the two tiers the API actually enforces.
+ * Your own details, to read, with one section open for changes at a time.
  *
- * ## Why the screen is grouped rather than listed
+ * Every value is on the page, because most visits are to look something up.
+ * Anything pay is worked out from goes to payroll first, and date of birth and
+ * gender go to HR; the section says so while it is open, before anybody types.
  *
- * The record has thirty-odd fields on it. A form that shows all of them at once
- * is the shape this product is sold against — the incumbent's own employee page
- * is exactly that, and nobody can find anything on it. So: **one open group,
- * the rest closed, each closed line saying what is inside and whether anything
- * in it needs attention.**
- *
- * "How to reach you" is open by default because it is the reason most people
- * come here. Pay and statutory is closed, and its closed line carries the
- * count of anything waiting — a reveal that hides something outstanding is the
- * failure mode `PARITY.md` Rule 5 names, so the pending banner sits *outside*
- * every group.
- *
- * ## The two tiers are stated before the field, not after the refusal
- *
- * Every group says which it is, in the closed line and again inside. Somebody
- * editing their account number should know payroll will look at it **before**
- * they type, not learn it from a toast afterwards — a rule this codebase
- * already follows for a frozen objective and a locked appraiser.
- *
- * The API is still the gate. `self-service.ts` decides the tier and this
- * mirrors it for the reader; a field moved there and not here shows up as a
- * refusal naming who can, which is the honest failure rather than a wrong
- * promise.
+ * The API is still the gate. `self-service.ts` decides which is which and this
+ * mirrors it for the reader; a field moved there and not here comes back as a
+ * refusal naming who can change it.
  */
 
 /** Mirrors `SELF_IMMEDIATE` on the API. Changing one means changing both. */
@@ -114,98 +72,66 @@ const EMPTY: Draft = {
   nin: "",
 };
 
+type Tab = "immediate" | "approval";
+
 type Group = {
   id: string;
   title: string;
-  icon: React.ReactNode;
-  tier: "immediate" | "approval";
-  /**
-   * Which tab the group is on, when that is not the same as its tier. The tabs
-   * split on "what your pay is worked out from", and date of birth and gender
-   * are checked first without being pay: they belong with your other details.
-   */
-  tab?: "immediate" | "approval";
-  /** Replaces the tier's badge and note, for a group payroll is not who checks. */
-  badge?: string;
-  hint?: string;
+  /** Which tab it is on: what your pay is worked out from, or the rest. */
+  tab: Tab;
+  /** One line shown while it is open, for a section somebody checks first. */
+  note?: string;
   fields: (keyof Draft)[];
 };
 
-/** Which group a field belongs to, and which tier that group is. */
+const PAYROLL_CHECKS = "Payroll checks this before it changes.";
+
 const GROUPS: Group[] = [
   {
     id: "contact",
-    title: "How to reach you",
-    icon: <UserRound aria-hidden="true" className="size-4" />,
-    tier: "immediate" as const,
-    fields: ["phone", "addressLine"] as (keyof Draft)[],
-  },
-  {
-    id: "marital",
-    title: "Marital status",
-    icon: <Heart aria-hidden="true" className="size-4" />,
-    tier: "immediate",
-    fields: ["maritalStatus"],
-  },
-  {
-    id: "religion",
-    title: "Religion",
-    icon: <Sparkles aria-hidden="true" className="size-4" />,
-    tier: "immediate",
-    fields: ["religion"],
-  },
-  {
-    /* Checked first, by the people who can edit records: gender decides
-       whether maternity or paternity leave is on your balance, and date of
-       birth is what pension and retirement are worked out from. Mirrors
-       `SELF_NEEDS_APPROVAL` on the API. */
-    id: "identity",
-    title: "Date of birth and gender",
-    icon: <CalendarDays aria-hidden="true" className="size-4" />,
-    tier: "approval",
+    title: "Contact",
     tab: "immediate",
-    badge: "HR checks this",
-    hint: "HR checks these before they change: leave and pension are worked out from them.",
-    fields: ["dateOfBirth", "gender"],
+    fields: ["phone", "addressLine"],
+  },
+  {
+    id: "about",
+    title: "About you",
+    tab: "immediate",
+    fields: [
+      "dateOfBirth",
+      "gender",
+      "maritalStatus",
+      "religion",
+      "stateOfOrigin",
+      "lgaOfOrigin",
+    ],
   },
   {
     id: "kin",
     title: "Next of kin",
-    icon: <ShieldCheck aria-hidden="true" className="size-4" />,
-    tier: "immediate" as const,
-    fields: [
-      "nextOfKinName",
-      "nextOfKinRelationship",
-      "nextOfKinPhone",
-    ] as (keyof Draft)[],
-  },
-  {
-    id: "origin",
-    title: "Where you are from",
-    icon: <MapPin aria-hidden="true" className="size-4" />,
-    tier: "immediate" as const,
-    fields: ["stateOfOrigin", "lgaOfOrigin"] as (keyof Draft)[],
+    tab: "immediate",
+    fields: ["nextOfKinName", "nextOfKinRelationship", "nextOfKinPhone"],
   },
   {
     id: "bank",
     title: "Where your salary is paid",
-    icon: <Landmark aria-hidden="true" className="size-4" />,
-    tier: "approval" as const,
-    fields: ["bankName", "bankAccount"] as (keyof Draft)[],
+    tab: "approval",
+    note: PAYROLL_CHECKS,
+    fields: ["bankName", "bankAccount"],
   },
   {
     id: "pension",
     title: "Pension",
-    icon: <Banknote aria-hidden="true" className="size-4" />,
-    tier: "approval" as const,
-    fields: ["pensionProvider", "pensionPin"] as (keyof Draft)[],
+    tab: "approval",
+    note: PAYROLL_CHECKS,
+    fields: ["pensionProvider", "pensionPin"],
   },
   {
     id: "statutory",
     title: "Tax and identity numbers",
-    icon: <IdCard aria-hidden="true" className="size-4" />,
-    tier: "approval" as const,
-    fields: ["tin", "nhfNumber", "nin"] as (keyof Draft)[],
+    tab: "approval",
+    note: PAYROLL_CHECKS,
+    fields: ["tin", "nhfNumber", "nin"],
   },
 ];
 
@@ -218,22 +144,24 @@ const LABEL: Record<keyof Draft, string> = {
   religion: "Religion",
   dateOfBirth: "Date of birth",
   gender: "Gender",
-  nextOfKinName: "Their name",
+  nextOfKinName: "Name",
   nextOfKinRelationship: "Relationship",
-  nextOfKinPhone: "Their phone",
+  nextOfKinPhone: "Phone",
   bankName: "Bank",
   bankAccount: "Account number",
   pensionProvider: "Pension provider",
   pensionPin: "Pension PIN",
-  tin: "Tax identification number",
+  tin: "TIN",
   nhfNumber: "NHF number",
-  nin: "National identity number",
+  nin: "NIN",
 };
 
-/** Checked by HR rather than payroll — the "Date of birth and gender" group. */
-const HR_CHECKS = new Set<string>(
-  GROUPS.find((group) => group.id === "identity")?.fields ?? [],
-);
+/**
+ * Checked by HR rather than payroll. Gender decides whether maternity or
+ * paternity leave is on somebody's balance, and date of birth is what pension
+ * and retirement are worked out from. Mirrors `SELF_NEEDS_APPROVAL` on the API.
+ */
+const HR_CHECKS = new Set<string>(["dateOfBirth", "gender"]);
 
 /** The fixed answers, in the API's words. Mirrors `employeeFields` there. */
 type ChoiceField = "maritalStatus" | "gender" | "religion";
@@ -261,133 +189,221 @@ const CHOICES: Record<ChoiceField, readonly (readonly [string, string])[]> = {
   ],
 };
 
+const NEEDED = "Your company needs this.";
+
+/** A blank string for anything not on the record. */
+function draftFrom(me: Employee | null): Draft {
+  if (!me) return EMPTY;
+  const row = me as unknown as Record<string, unknown>;
+  return Object.fromEntries(
+    (Object.keys(EMPTY) as (keyof Draft)[]).map((key) => [
+      key,
+      typeof row[key] === "string" ? row[key] : "",
+    ]),
+  ) as Draft;
+}
+
+/** What a saved value reads as. */
+function shown(key: keyof Draft, value: string): string {
+  if (value === "") return "";
+  if (key === "dateOfBirth") return formatDay(value);
+  if (key in CHOICES) {
+    return (
+      CHOICES[key as ChoiceField].find(([one]) => one === value)?.[1] ?? value
+    );
+  }
+  return value;
+}
+
 export function MyDetails({
   me,
   only,
-  title,
-  description,
+  openOn,
 }: {
   me: Employee | null;
   /**
-   * Which tier to render. The profile is already split into a Details tab and
-   * a Pay tab, and the tiers land on exactly that line — contact details on
-   * one, everything payroll checks on the other. Rendering both in one card
-   * would put the account number on the tab people open to fix a phone number.
+   * Which half to show. The profile has a Details tab and a Pay tab, and the
+   * account number does not belong on the one people open to fix a phone number.
    */
-  only?: "immediate" | "approval";
-  title?: string;
-  description?: string;
+  only: Tab;
+  /** The section to start open, for arriving from a button that names it. */
+  openOn?: string | undefined;
 }) {
-  const toast = useToast();
   const pending = useMyPendingChanges();
   const { save, editable } = useMyRecordMutations();
-  const requiredDetails = useMyRequiredDetails();
-  const timeZone = useOrgTimezone();
+  const required = useMyRequiredDetails();
 
-  const initial = useMemo<Draft>(() => {
-    if (!me) return EMPTY;
-    const row = me as unknown as Record<string, unknown>;
-    const text = (key: keyof Draft) =>
-      typeof row[key] === "string" ? (row[key] as string) : "";
-    return {
-      ...EMPTY,
-      phone: text("phone"),
-      addressLine: text("addressLine"),
-      stateOfOrigin: text("stateOfOrigin"),
-      lgaOfOrigin: text("lgaOfOrigin"),
-      maritalStatus: text("maritalStatus"),
-      religion: text("religion"),
-      dateOfBirth: text("dateOfBirth"),
-      gender: text("gender"),
-      nextOfKinName: text("nextOfKinName"),
-      nextOfKinRelationship: text("nextOfKinRelationship"),
-      nextOfKinPhone: text("nextOfKinPhone"),
-      bankName: text("bankName"),
-      bankAccount: text("bankAccount"),
-      pensionProvider: text("pensionProvider"),
-      pensionPin: text("pensionPin"),
-      tin: text("tin"),
-      nhfNumber: text("nhfNumber"),
-      nin: text("nin"),
-    };
-  }, [me]);
+  const [open, setOpen] = useState<string | null>(openOn ?? null);
+  /* Saved on this visit, ahead of the record being read again. */
+  const [saved, setSaved] = useState<Partial<Draft>>({});
+  const record = useMemo(() => ({ ...draftFrom(me), ...saved }), [me, saved]);
 
-  const [draft, setDraft] = useState<Draft>(initial);
-  /**
-   * What "unchanged" means right now.
-   *
-   * Not `initial`, which is derived from the employee record and does not move
-   * until that refetches. Without this the footer kept reading "1 change:
-   * Phone" after a successful save, and Save stayed lit — so the only feedback
-   * that the save worked was a toast that had already gone.
-   *
-   * A field sent for approval joins the baseline too. It is *submitted*, which
-   * is not the same as unsaved, and the "waiting" badge on the field is what
-   * carries the distinction — leaving it counted as an unsaved change would
-   * invite somebody to press save again and supersede their own request.
-   */
-  const [baseline, setBaseline] = useState<Draft>(initial);
-  const [open, setOpen] = useState<string | null>(
-    () =>
-      GROUPS.find((group) => !only || (group.tab ?? group.tier) === only)?.id ??
-      null,
-  );
-  const [busy, setBusy] = useState(false);
-  /* The API's own message for each field it refused, shown under that field
-     rather than only in a toast (U61). Cleared as the field is changed. */
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  if (!me) return null;
 
-  const set = (key: keyof Draft, value: string) => {
-    setDraft((current) => ({ ...current, [key]: value }));
-    setFieldErrors((current) => {
-      if (!(key in current)) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
-  };
-
-  /* Only what moved. Sending the whole draft would raise an approval for every
-     sensitive field on the record every time somebody corrects their phone. */
-  const changed = (Object.keys(draft) as (keyof Draft)[]).filter(
-    (key) => draft[key] !== baseline[key],
-  );
-
-  /**
-   * Fields with something already waiting, by field — not just which fields.
-   * The masked before/after summary lives here too, so it can render *at* the
-   * field itself, not only in the Callout above the groups. That Callout
-   * stays (Rule 5: a closed group must not hide something outstanding), but
-   * it sits above every group and scrolls out of view the moment you open one
-   * and start reading a specific field — which is exactly the state somebody
-   * is in when they need to know what they already proposed for *this* one.
-   */
   const waiting = new Map(
     pending.changes.map((change) => [change.field, change]),
   );
+  /* HR chose what must be filled in. One already sent for checking counts. */
+  const isBlank = (key: keyof Draft) =>
+    required.required.has(key) &&
+    record[key].trim() === "" &&
+    !waiting.has(key);
 
-  /**
-   * Required details on this tab still blank.
-   *
-   * HR chose them (Settings → Required details), and the API refuses to empty
-   * one. Saving waits for them here, so a person filling in their phone is told
-   * what else the company needs at the moment they are looking at the form. A
-   * detail already sent for HR's approval counts as given.
-   */
-  const shownFields = GROUPS.filter(
-    (group) => !only || (group.tab ?? group.tier) === only,
-  ).flatMap((group) => group.fields);
-  const isRequired = (key: keyof Draft) => requiredDetails.required.has(key);
-  const blank = shownFields.filter(
-    (key) => isRequired(key) && draft[key].trim() === "" && !waiting.has(key),
+  const groups = GROUPS.filter((group) => group.tab === only);
+  const needing = groups.filter((group) => group.fields.some(isBlank));
+
+  return (
+    <div className="flex flex-col gap-10">
+      <LoadFailure
+        subject="what you have waiting"
+        error={pending.error}
+        onRetry={pending.reload}
+      />
+
+      {!editable && (
+        <StatusLine tone="quiet" className="whitespace-normal">
+          {SELF_SERVICE_OFFLINE}
+        </StatusLine>
+      )}
+
+      {groups.map((group) =>
+        open === group.id && editable ? (
+          <EditGroup
+            key={group.id}
+            group={group}
+            record={record}
+            isRequired={(key) => required.required.has(key)}
+            waiting={waiting}
+            onSave={save}
+            onCancel={() => setOpen(null)}
+            onSaved={(applied) => {
+              setSaved((was) => ({ ...was, ...applied }));
+              pending.reload();
+              required.reload();
+              /* On to the next section the company is waiting for, if any. */
+              const next = needing.find((one) => one.id !== group.id);
+              setOpen(next?.id ?? null);
+            }}
+          />
+        ) : (
+          <LedgerSection
+            key={group.id}
+            title={group.title}
+            {...(editable
+              ? {
+                  action: (
+                    <Button
+                      size="sm"
+                      variant={needing[0] === group ? "accent" : "outline"}
+                      aria-label={`${needing.includes(group) ? "Fill in" : "Edit"} ${group.title.toLowerCase()}`}
+                      onClick={() => setOpen(group.id)}
+                    >
+                      {needing.includes(group) ? "Fill in" : "Edit"}
+                    </Button>
+                  ),
+                }
+              : {})}
+          >
+            <dl className="grid border-t border-line lg:grid-cols-2 lg:gap-x-12">
+              {group.fields.map((key) => {
+                const value = shown(key, record[key]);
+                const change = waiting.get(key);
+                return (
+                  <div
+                    key={key}
+                    className="flex min-w-0 items-baseline gap-4 border-b border-line py-2.5 text-body-sm"
+                  >
+                    <dt className="w-32 shrink-0 text-muted sm:w-40">
+                      {LABEL[key]}
+                    </dt>
+                    <dd className="min-w-0 break-words text-ink">
+                      {value || (
+                        <span className="text-muted">
+                          {isBlank(key)
+                            ? "Your company needs this"
+                            : "Not added"}
+                        </span>
+                      )}
+                      {/* The API's own masked summary: "••••4471 → ••••5566". */}
+                      {change && (
+                        <StatusLine
+                          tone="moving"
+                          className="mt-1 whitespace-normal"
+                        >
+                          With {HR_CHECKS.has(key) ? "HR" : "payroll"}:{" "}
+                          {change.summary}
+                        </StatusLine>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </LedgerSection>
+        ),
+      )}
+    </div>
   );
+}
+
+type Waiting = ReadonlyMap<string, { summary: string }>;
+
+/** One section, open for changes. Only what moved is sent. */
+function EditGroup({
+  group,
+  record,
+  isRequired,
+  waiting,
+  onSave,
+  onSaved,
+  onCancel,
+}: {
+  group: Group;
+  record: Draft;
+  isRequired: (key: keyof Draft) => boolean;
+  waiting: Waiting;
+  onSave: ReturnType<typeof useMyRecordMutations>["save"];
+  onSaved: (applied: Partial<Draft>) => void;
+  onCancel: () => void;
+}) {
+  const timeZone = useOrgTimezone();
+  const [draft, setDraft] = useState(record);
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [refused, setRefused] = useState<string | null>(null);
+
+  const set = (key: keyof Draft, value: string) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setErrors((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([one]) => one !== key),
+      ),
+    );
+  };
 
   async function submit() {
-    if (changed.length === 0 || blank.length > 0) return;
+    const blank = group.fields.filter(
+      (key) => isRequired(key) && draft[key].trim() === "" && !waiting.has(key),
+    );
+    if (blank.length > 0) {
+      setErrors(Object.fromEntries(blank.map((key) => [key, NEEDED])));
+      return;
+    }
+    /* Only what moved. Sending the section whole would raise a check for every
+       field in it each time somebody corrected one. */
+    const changed = group.fields.filter((key) => draft[key] !== record[key]);
+    if (changed.length === 0) {
+      onCancel();
+      return;
+    }
+
     setBusy(true);
-    const patch: Record<string, unknown> = {};
-    for (const key of changed) patch[key] = draft[key].trim() || null;
-    const result = await save(patch);
+    setRefused(null);
+    const result = await onSave(
+      Object.fromEntries(
+        changed.map((key) => [key, draft[key].trim() || null]),
+      ),
+    );
     setBusy(false);
 
     if (!result.ok) {
@@ -397,338 +413,141 @@ export function MyDetails({
           one.message,
         ]),
       );
-      setFieldErrors(onFields);
-      toast.push({
-        title: "That did not save",
-        tone: "danger",
-        detail:
-          Object.keys(onFields).length > 0
-            ? "Check the fields marked below."
-            : (result.error?.message ?? SELF_SERVICE_OFFLINE),
-      });
+      setErrors(onFields);
+      if (Object.keys(onFields).length === 0) {
+        setRefused(result.error?.message ?? SELF_SERVICE_OFFLINE);
+      }
       return;
     }
-    setFieldErrors({});
 
-    const { applied, pending: raised, refused } = result.outcome;
-    pending.reload();
-    requiredDetails.reload();
-    /* Everything the API accepted — written or proposed — is the new baseline.
-       Anything it refused stays flagged as an unsaved change, which is honest:
-       it did not go anywhere. */
-    const accepted = new Set<string>([
-      ...applied,
-      ...raised.map((one) => one.field),
-    ]);
-    setBaseline((current) => {
-      const next = { ...current };
-      for (const key of changed) {
-        if (accepted.has(key)) next[key] = draft[key];
-      }
-      return next;
-    });
-
-    /* Three outcomes, said as one sentence each rather than a generic "Saved".
-       A person who changed two things and had one held needs to know which. */
-    if (applied.length > 0 && raised.length === 0) {
-      toast.push({ title: "Saved", tone: "success" });
-    } else if (raised.length > 0) {
-      /* Named after who actually decides: date of birth and gender go to HR,
-         and anything pay is worked out from goes to payroll. */
-      const who = raised.every((one) => HR_CHECKS.has(one.field))
-        ? "HR"
-        : "payroll";
-      toast.push({
-        title:
-          applied.length > 0
-            ? `Some saved, some sent to ${who}`
-            : `Sent to ${who}`,
-        tone: "success",
-        detail: `${raised.map((one) => one.label).join(", ")} ${
-          raised.length === 1 ? "changes" : "change"
-        } once ${who} agrees. Nothing has moved yet.`,
-      });
+    const { applied, refused: turnedDown } = result.outcome;
+    /* A detail the API will not take from the person it belongs to. The rest of
+       the section went through, so it stays open only to say so. */
+    if (turnedDown.length > 0) {
+      setRefused(
+        turnedDown[0]?.reason ?? "Some of that is not yours to change.",
+      );
+      return;
     }
-    if (refused.length > 0) {
-      toast.push({
-        title: "Some of that is not yours to change",
-        tone: "warning",
-        detail: refused[0]?.reason,
-      });
-    }
+    onSaved(
+      Object.fromEntries(
+        changed
+          .filter((key) => applied.includes(key))
+          .map((key) => [key, draft[key].trim()]),
+      ),
+    );
   }
 
-  if (!me) return null;
+  const control = (key: keyof Draft) => {
+    const value = draft[key];
+    const pick = (event: { target: { value: string } }) =>
+      set(key, event.target.value);
+
+    if (key in CHOICES) {
+      const choices = CHOICES[key as ChoiceField];
+      return (
+        <Select value={value} onChange={pick}>
+          {/* Blank sends null, which clears it. Somebody who would rather not
+              say must be able to take a value back off their record. */}
+          <option value="">
+            {isRequired(key) ? "Choose one" : "Prefer not to say"}
+          </option>
+          {/* Typed by HR before this list existed: offered as itself. */}
+          {record[key] !== "" &&
+            !choices.some(([one]) => one === record[key]) && (
+              <option value={record[key]}>{record[key]}</option>
+            )}
+          {choices.map(([one, label]) => (
+            <option key={one} value={one}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      );
+    }
+    if (key === "stateOfOrigin" || key === "bankName") {
+      const options =
+        key === "bankName"
+          ? banksIncluding(record.bankName).map((bank) => bank.label)
+          : [...NIGERIAN_STATES];
+      return (
+        <Select value={value} onChange={pick}>
+          <option value="">Choose one</option>
+          {options.map((one) => (
+            <option key={one} value={one}>
+              {one}
+            </option>
+          ))}
+        </Select>
+      );
+    }
+    return (
+      <Input
+        value={value}
+        onChange={pick}
+        {...(key === "dateOfBirth"
+          ? { type: "date", max: todayIn(timeZone) }
+          : {})}
+      />
+    );
+  };
 
   return (
-    <div className="flex flex-col gap-4">
-      <LoadFailure
-        subject="what you have waiting"
-        error={pending.error}
-        onRetry={pending.reload}
-      />
-
-      {/* Outside every group on purpose: a reveal that hides something
-          outstanding is the one thing PARITY.md Rule 5 forbids. */}
-      {pending.changes.length > 0 && (
-        <Callout
-          tone="info"
-          icon={<Clock3 aria-hidden="true" />}
-          title={
-            /* Named after who decides, as the toast is: date of birth and
-               gender go to HR, anything pay is worked out from to payroll. */
-            `${pending.changes.length === 1 ? "One change is" : `${pending.changes.length} changes are`} with ${
-              pending.changes.every((change) => HR_CHECKS.has(change.field))
-                ? "HR"
-                : "payroll"
-            }`
-          }
-        >
-          <ul className="mt-1 flex flex-col gap-1">
-            {pending.changes.map((change) => (
-              <li key={change.id} className="text-body-sm">
-                <span className="font-medium text-ink">{change.label}</span>
-                <span className="text-muted"> · {change.summary}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-meta text-muted">
-            Your record still shows the old value until somebody agrees.
-          </p>
-        </Callout>
-      )}
-
-      {!editable && (
-        <Callout tone="warning" title="Read-only here">
-          {SELF_SERVICE_OFFLINE}
-        </Callout>
-      )}
-
-      <Card>
-        <CardHeader
-          level={2}
-          title={title ?? "Your details"}
-          description={
-            description ??
-            "Contact details are yours to change. Anything your pay is worked out from, payroll checks first."
-          }
-        />
-        <CardBody className="flex flex-col gap-2">
-          {GROUPS.filter(
-            (group) => !only || (group.tab ?? group.tier) === only,
-          ).map((group) => {
-            const held = group.fields.filter((f) => waiting.has(f)).length;
-            const needed = group.fields.filter((f) => blank.includes(f)).length;
-            const edited = group.fields.filter(
-              (f) => draft[f] !== baseline[f],
-            ).length;
-            return (
-              <Disclosure
-                key={group.id}
-                /* Single-open, which is the point: the record has thirty-odd
-                   fields and the reason this screen is not the incumbent's is
-                   that only one group is ever in front of you. */
-                open={open === group.id}
-                onToggle={() =>
-                  setOpen((current) => (current === group.id ? null : group.id))
-                }
-                title={
-                  <span className="flex items-center gap-2">
-                    <span className="text-accent-text">{group.icon}</span>
-                    {group.title}
-                  </span>
-                }
-                meta={
-                  <span className="flex items-center gap-1.5">
-                    {group.tier === "approval" && (
-                      <Badge tone="neutral" size="sm">
-                        {group.badge ?? "Payroll checks this"}
-                      </Badge>
-                    )}
-                    {needed > 0 && (
-                      <Badge tone="warning" size="sm" dot>
-                        Needs filling in
-                      </Badge>
-                    )}
-                    {held > 0 && (
-                      <Badge tone="info" size="sm" dot>
-                        {held} waiting
-                      </Badge>
-                    )}
-                    {edited > 0 && (
-                      <Badge tone="warning" size="sm">
-                        {edited} unsaved
-                      </Badge>
-                    )}
-                  </span>
-                }
-                /* The card's own description says once which details payroll
-                   checks; it is not repeated on every section (UAT 23 Nov,
-                   L15: SELF-20). */
-                hint={group.hint}
-              >
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {group.fields.flatMap((key) => {
-                    const field = (
-                      <Field
-                        key={key}
-                        label={LABEL[key]}
-                        required={isRequired(key)}
-                        error={fieldErrors[key]}
-                        {...(waiting.has(key)
-                          ? {
-                              /* The API's own masked summary — "••••4471 →
-                                   ••••5566" — not a generic sentence. Reading
-                                   the value here is the point: it is what the
-                                   Callout above already says, repeated where
-                                   somebody is actually looking when a group is
-                                   open and the page has scrolled past it. */
-                              help: `Already with payroll: ${waiting.get(key)?.summary}. Saving again replaces it.`,
-                            }
-                          : {})}
-                      >
-                        {key in CHOICES ? (
-                          <Select
-                            value={draft[key]}
-                            disabled={!editable}
-                            onChange={(event) => set(key, event.target.value)}
-                          >
-                            {/* Blank sends null, which clears it. Somebody
-                                  who would rather not say must be able to take
-                                  a value back off their record. */}
-                            <option value="">
-                              {isRequired(key)
-                                ? "Choose one"
-                                : "Prefer not to say"}
-                            </option>
-                            {key === "religion" &&
-                              initial.religion !== "" &&
-                              !CHOICES.religion.some(
-                                ([value]) => value === initial.religion,
-                              ) && (
-                                <option value={initial.religion}>
-                                  {initial.religion}
-                                </option>
-                              )}
-                            {CHOICES[key as ChoiceField].map(
-                              ([value, label]) => (
-                                <option key={value} value={value}>
-                                  {label}
-                                </option>
-                              ),
-                            )}
-                          </Select>
-                        ) : key === "dateOfBirth" ? (
-                          <Input
-                            type="date"
-                            value={draft[key]}
-                            max={todayIn(timeZone)}
-                            disabled={!editable}
-                            onChange={(event) => set(key, event.target.value)}
-                          />
-                        ) : key === "stateOfOrigin" ? (
-                          <Select
-                            value={draft[key]}
-                            disabled={!editable}
-                            onChange={(event) => set(key, event.target.value)}
-                          >
-                            <option value="">Not recorded</option>
-                            {NIGERIAN_STATES.map((state) => (
-                              <option key={state} value={state}>
-                                {state}
-                              </option>
-                            ))}
-                          </Select>
-                        ) : key === "bankName" ? (
-                          <Select
-                            value={draft[key]}
-                            disabled={!editable}
-                            onChange={(event) => set(key, event.target.value)}
-                          >
-                            <option value="">Not recorded</option>
-                            {banksIncluding(initial.bankName).map((bank) => (
-                              <option key={bank.label} value={bank.label}>
-                                {bank.label}
-                              </option>
-                            ))}
-                          </Select>
-                        ) : (
-                          <Input
-                            value={draft[key]}
-                            disabled={!editable}
-                            onChange={(event) => set(key, event.target.value)}
-                          />
-                        )}
-                      </Field>
-                    );
-
-                    /* BE-10: confirms the account once both fields beside it
-                       are filled in. Placed after `bankAccount` rather than
-                       inside its `Field` — a live confirmation is not the
-                       field's own help text. */
-                    if (key !== "bankAccount") return [field];
-                    return [
-                      field,
-                      <div key={`${key}-verify`} className="sm:col-span-2">
-                        <AccountVerificationHint
-                          bankName={draft.bankName}
-                          accountNumber={draft.bankAccount}
-                        />
-                      </div>,
-                    ];
-                  })}
-                </div>
-              </Disclosure>
-            );
-          })}
-        </CardBody>
-
-        <CardBody className="flex flex-wrap items-center justify-between gap-3 border-t border-line">
-          <p className="text-meta text-muted">
-            {blank.length > 0 ? (
-              /* Said where the disabled button is, so nobody presses it and
-                 wonders. */
-              <span className="text-warning-text">
-                Fill in {blank.map((key) => LABEL[key]).join(", ")} first: your
-                company needs {blank.length === 1 ? "it" : "them"}.
-              </span>
-            ) : changed.length === 0 ? (
-              <span className="flex items-center gap-1.5">
-                <BadgeCheck aria-hidden="true" className="size-3.5" />
-                Nothing changed yet
-              </span>
-            ) : (
-              /* Names what will happen to each half before the press, not
-                 after — the same rule the payroll approval dialog follows. */
-              `${String(changed.length)} ${changed.length === 1 ? "change" : "changes"}: ${changed
-                .map((key) => LABEL[key])
-                .join(", ")}`
-            )}
-          </p>
-          <div className="flex gap-2">
-            {changed.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setDraft(baseline)}
-              >
-                Undo
-              </Button>
-            )}
-            <Button
-              variant="accent"
-              size="sm"
-              loading={busy}
-              disabled={
-                !editable || changed.length === 0 || blank.length > 0 || busy
-              }
-              onClick={() => void submit()}
+    <LedgerSection title={group.title}>
+      <form
+        className="border-y border-line py-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <div className="grid max-w-3xl gap-x-6 gap-y-4 sm:grid-cols-2">
+          {group.fields.map((key) => (
+            <Field
+              key={key}
+              label={LABEL[key]}
+              required={isRequired(key)}
+              error={errors[key]}
+              {...(HR_CHECKS.has(key)
+                ? { help: "HR checks this before it changes." }
+                : {})}
             >
-              Save changes
-            </Button>
-          </div>
-        </CardBody>
-      </Card>
-    </div>
+              {control(key)}
+            </Field>
+          ))}
+          {group.id === "bank" && (
+            <div className="empty:hidden sm:col-span-2">
+              <AccountVerificationHint
+                bankName={draft.bankName}
+                accountNumber={draft.bankAccount}
+              />
+            </div>
+          )}
+        </div>
+
+        {refused && (
+          <p role="alert" className="mt-4 text-body-sm text-ink">
+            {refused}
+          </p>
+        )}
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" variant="accent" loading={busy}>
+            Save
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          {group.note && (
+            <span className="text-body-sm text-muted">{group.note}</span>
+          )}
+        </div>
+      </form>
+    </LedgerSection>
   );
 }

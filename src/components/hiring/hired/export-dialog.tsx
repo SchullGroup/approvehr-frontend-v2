@@ -82,15 +82,15 @@ export function ExportDialog({
       open={open}
       onClose={onClose}
       size="md"
-      title="Export the Hired list"
+      title="Export the people you have hired"
       description={`A spreadsheet of ${scope}: ${people(total)}.`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             loading={busy}
             disabled={options === null || over || total === 0}
             onClick={() => onExport([...extras])}
@@ -101,9 +101,7 @@ export function ExportDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <Callout tone="warning" title="This file holds personal data">
-          {EXPORT_PRIVACY}
-        </Callout>
+        <p className="text-body-sm text-body">{EXPORT_PRIVACY}</p>
 
         {loading && (
           <>
@@ -115,9 +113,7 @@ export function ExportDialog({
         )}
 
         {loadError && !options && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {loadError.message}
-          </p>
+          <Callout tone="danger">{loadError.message}</Callout>
         )}
 
         {options && (
@@ -149,18 +145,12 @@ export function ExportDialog({
             )}
 
             {over && capSentence && (
-              <p role="alert" className="text-body-sm text-danger-text">
-                {capSentence}
-              </p>
+              <Callout tone="danger">{capSentence}</Callout>
             )}
           </>
         )}
 
-        {error && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {error}
-          </p>
-        )}
+        {error && <Callout tone="danger">{error}</Callout>}
       </div>
     </Modal>
   );

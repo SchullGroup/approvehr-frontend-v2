@@ -452,8 +452,8 @@ export function PostingEditor({
 
         {linkIsFixed ? (
           <p className="text-body-sm break-all text-muted">
-            Its link stays {careersPath(posting.publicPath)}, because people have
-            it already.
+            Its link stays {careersPath(posting.publicPath)}, because people
+            have it already.
           </p>
         ) : (
           <Field

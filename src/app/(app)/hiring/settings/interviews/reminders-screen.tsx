@@ -3,20 +3,19 @@
 import { useState } from "react";
 import {
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Field,
-  FieldRow,
   Input,
+  LedgerSection,
   Select,
   Skeleton,
   Switch,
+  TextLink,
   useToast,
 } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { ApiError } from "@/lib/api/client";
+import { whyNotSent } from "@/lib/hiring/comms/why-not-sent";
 import { useInterviewsGateway } from "@/lib/hiring/interviews/use-interviews";
 import {
   UNITS,
@@ -33,47 +32,38 @@ import {
   type Unit,
 } from "@/lib/hiring/interviews/reminders";
 import { useLoaded } from "@/lib/use-loaded";
-import { HiringSettingsShell } from "../settings-shell";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
+import { HiringSettingsShell, SaveBar } from "../settings-shell";
 
 /**
  * When people are reminded about an interview, and when a scorecard is chased.
  *
  * ## These are defaults, and they only ever follow an invitation that was sent
  *
- * Nothing on this page sends anything. Each line says, in the same words, the one
- * condition that applies to all of them: a reminder goes only for an interview where the
- * invitation was sent. An interview booked with "Don't send" has none, whatever is set
- * here.
+ * Nothing on this page sends anything. An interview booked without an invitation has no
+ * reminders, whatever is set here, and the page says so once.
  *
  * ## What a change here reaches
  *
  * What is chosen here decides what is planned **when an invitation is sent**. Reminders
  * already planned keep the times they were planned with; one switched off here is not
- * sent when its time comes. The page says so once, near the top.
+ * sent when its time comes.
  *
  * ## Saved on purpose, checked against the server's own limits
  *
- * A change is a button, not a keystroke: what is typed is checked against the limits the
- * server gave (how long before, how many hours after) and put under its box before
- * anything is sent, and a refusal from the server lands under the same box with what was
- * typed kept.
+ * What is typed is checked against the limits the server gave and put under its box
+ * before anything is sent, and a refusal from the server lands under the same box with
+ * what was typed kept.
  */
 
-const ONLY_AFTER_INVITATION =
-  "Only sent for interviews where you chose to send the invitation.";
-
-type Section = {
-  title: string;
-  slots: {
-    key: "candidateEarly" | "candidateLate" | "panelistEarly" | "panelistLate";
-    field: SettingsField;
-    label: string;
-    help: string;
-    range: "earlyMinutes" | "lateMinutes";
-  }[];
+type Slot = {
+  key: "candidateEarly" | "candidateLate" | "panelistEarly" | "panelistLate";
+  field: SettingsField;
+  label: string;
+  range: "earlyMinutes" | "lateMinutes";
 };
 
-const SECTIONS: Section[] = [
+const SECTIONS: { title: string; slots: Slot[] }[] = [
   {
     title: "Reminders to the candidate",
     slots: [
@@ -81,14 +71,12 @@ const SECTIONS: Section[] = [
         key: "candidateEarly",
         field: "candidate.early",
         label: "Earlier reminder",
-        help: ONLY_AFTER_INVITATION,
         range: "earlyMinutes",
       },
       {
         key: "candidateLate",
         field: "candidate.late",
         label: "Later reminder",
-        help: ONLY_AFTER_INVITATION,
         range: "lateMinutes",
       },
     ],
@@ -100,26 +88,19 @@ const SECTIONS: Section[] = [
         key: "panelistEarly",
         field: "panelist.early",
         label: "Earlier reminder",
-        help: ONLY_AFTER_INVITATION,
         range: "earlyMinutes",
       },
       {
         key: "panelistLate",
         field: "panelist.late",
         label: "Later reminder",
-        help: ONLY_AFTER_INVITATION,
         range: "lateMinutes",
       },
     ],
   },
 ];
 
-const UNIT_LABEL: Record<Unit, string> = {
-  minutes: "minutes",
-  hours: "hours",
-  days: "days",
-};
-
+/** One reminder: on or off, and how long before while it is on. */
 function Before({
   slot,
   box,
@@ -128,7 +109,7 @@ function Before({
   disabled,
   onChange,
 }: {
-  slot: Section["slots"][number];
+  slot: Slot;
   box: BeforeDraft;
   view: ReminderSettingsView;
   error: string | undefined;
@@ -140,47 +121,92 @@ function Before({
     <div className="flex flex-col gap-3">
       <Switch
         label={slot.label}
-        description={slot.help}
         checked={box.enabled}
         disabled={disabled}
         onChange={(event) =>
           onChange({ ...box, enabled: event.currentTarget.checked })
         }
       />
-      <div className="max-w-sm">
-        <FieldRow phone="pair">
-          <Field label="How long before" {...(error ? { error } : {})}>
-            <Input
-              inputMode="decimal"
-              value={box.amount}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ ...box, amount: event.currentTarget.value })
-              }
-            />
-          </Field>
-          <Field label="Unit">
-            <Select
-              value={box.unit}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ ...box, unit: event.currentTarget.value as Unit })
-              }
-            >
-              {UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {UNIT_LABEL[unit]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </FieldRow>
-        <p className="mt-1.5 text-meta text-muted">
-          From {durationWords(range.min)} to {durationWords(range.max)} before
-          the interview.
-        </p>
-      </div>
+      {/* A time that is refused is shown even for one that is off: it is saved either
+          way, and a reason with no box to fix would be a dead end. */}
+      {(box.enabled || error) && (
+        <Field label="How long before" hideLabel {...(error ? { error } : {})}>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-20">
+              <Input
+                inputMode="decimal"
+                value={box.amount}
+                disabled={disabled}
+                onChange={(event) =>
+                  onChange({ ...box, amount: event.currentTarget.value })
+                }
+              />
+            </div>
+            <Field label="Unit" hideLabel className="w-32">
+              <Select
+                value={box.unit}
+                disabled={disabled}
+                onChange={(event) =>
+                  onChange({ ...box, unit: event.currentTarget.value as Unit })
+                }
+              >
+                {UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <span className="flex items-center gap-1.5 text-body-sm text-body">
+              before
+              <InfoTooltip
+                id={`${slot.key}-range`}
+                label="How early it can go"
+                text={`From ${durationWords(range.min)} to ${durationWords(range.max)} before the interview.`}
+              />
+            </span>
+          </div>
+        </Field>
+      )}
     </div>
+  );
+}
+
+/** One reminder about a scorecard: so many hours after the interview ends. */
+function After({
+  id,
+  label,
+  value,
+  limit,
+  error,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  limit: string;
+  error: string | undefined;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label={label} hideLabel {...(error ? { error } : {})}>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-20">
+          <Input
+            inputMode="numeric"
+            value={value}
+            disabled={disabled}
+            onChange={(event) => onChange(event.currentTarget.value)}
+          />
+        </div>
+        <span className="flex items-center gap-1.5 text-body-sm text-body">
+          hours after the interview ends
+          <InfoTooltip id={id} label="How late it can go" text={limit} />
+        </span>
+      </div>
+    </Field>
   );
 }
 
@@ -250,22 +276,28 @@ export function InterviewRemindersScreen() {
     }
   }
 
+  useUnsavedGuard(dirty);
+
   const update = (next: SettingsDraft) => {
     setEdited(next);
     setRefused(null);
   };
 
+  const mail = view
+    ? whyNotSent({ blockedBy: view.willSend === false ? view.blockedBy : [] })
+    : null;
+
+  /* Said only when there is something to say, and never beside the line above it that
+     already says nothing can go. */
+  const usage =
+    view?.usage &&
+    !mail &&
+    (view.usage.sentLast24Hours > 0 || view.usage.waiting > 0)
+      ? view.usage
+      : null;
+
   return (
-    <HiringSettingsShell
-      active="/hiring/settings/interviews"
-      title="Interview reminders"
-      {...(DEMO_ENABLED && gateway.mode === "demo"
-        ? {
-            description:
-              "This is a practice workspace: nothing is sent, and these choices stay in this browser.",
-          }
-        : {})}
-    >
+    <HiringSettingsShell title="Interview reminders">
       {loaded.loading ? (
         <>
           <Skeleton className="h-40 w-full" />
@@ -279,46 +311,41 @@ export function InterviewRemindersScreen() {
           missingMeans="module"
         />
       ) : !view || !draft ? (
-        <Card>
-          <CardBody>
-            <p className="text-body-sm text-body">
-              This server does not keep reminder settings yet, so there is
-              nothing to change here.
-            </p>
-          </CardBody>
-        </Card>
+        <p className="text-body-sm text-body">
+          This server does not keep reminder settings yet, so there is nothing
+          to change here.
+        </p>
       ) : (
         <>
-          {view.willSend === false && (
-            <Callout tone="warning" title="No reminder would be sent right now">
-              <ul className="flex list-disc flex-col gap-1 pl-5">
-                {view.blockedBy.map((reason) => (
-                  <li key={reason}>{reason}</li>
-                ))}
-              </ul>
-              <p className="mt-2">
-                Each one is recorded as skipped, with the reason, instead of
-                being sent.
+          <div className="flex flex-col gap-2 text-body-sm text-body">
+            <p>
+              An interview booked without an invitation has no reminders.
+              Reminders already planned keep their times. One you switch off is
+              not sent when its time comes.
+            </p>
+            {mail && (
+              <p>
+                For now no reminder is sent. {mail.text}{" "}
+                {mail.fix && (
+                  <>
+                    <TextLink href={mail.fix.href}>{mail.fix.label}</TextLink>
+                    .{" "}
+                  </>
+                )}
+                Each one is recorded as skipped, with the reason.
               </p>
-            </Callout>
-          )}
-
-          {refused?.general && (
-            <Callout tone="danger" title="The reminders were not saved">
-              {refused.general}
-            </Callout>
-          )}
-
-          <p className="text-body-sm text-muted">
-            What you choose here is used when an invitation is sent. Reminders
-            already planned keep their times. One you switch off is not sent
-            when its time comes.
-          </p>
+            )}
+            {DEMO_ENABLED && gateway.mode === "demo" && (
+              <p>
+                This is a practice workspace: nothing is sent, and these choices
+                stay in this browser.
+              </p>
+            )}
+          </div>
 
           {SECTIONS.map((section) => (
-            <Card key={section.title}>
-              <CardHeader title={section.title} />
-              <CardBody className="flex flex-col gap-6">
+            <LedgerSection key={section.title} title={section.title}>
+              <div className="flex flex-col gap-6">
                 {section.slots.map((slot) => (
                   <Before
                     key={slot.key}
@@ -330,162 +357,115 @@ export function InterviewRemindersScreen() {
                     onChange={(next) => update({ ...draft, [slot.key]: next })}
                   />
                 ))}
-              </CardBody>
-            </Card>
+              </div>
+            </LedgerSection>
           ))}
 
-          <Card>
-            <CardHeader title="Scorecard nudges" />
-            <CardBody className="flex flex-col gap-5">
-              <Switch
-                label="Nudge a panelist whose scorecard is not in"
-                description={`${ONLY_AFTER_INVITATION} A nudge is not sent once the scorecard is in.`}
-                checked={draft.nudge.enabled}
-                disabled={busy}
-                onChange={(event) =>
-                  update({
-                    ...draft,
-                    nudge: {
-                      ...draft.nudge,
-                      enabled: event.currentTarget.checked,
-                    },
-                  })
-                }
-              />
-              <div className="max-w-xs">
-                <Field
-                  label="First nudge, hours after the interview ends"
-                  {...(problemOf("nudge.first")
-                    ? { error: problemOf("nudge.first") as string }
-                    : {})}
-                >
-                  <Input
-                    inputMode="numeric"
-                    suffix="hours"
+          <LedgerSection title="Missing scorecards">
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-3">
+                <Switch
+                  label="Remind a panelist whose scorecard is not in"
+                  checked={draft.nudge.enabled}
+                  disabled={busy}
+                  onChange={(event) =>
+                    update({
+                      ...draft,
+                      nudge: {
+                        ...draft.nudge,
+                        enabled: event.currentTarget.checked,
+                      },
+                    })
+                  }
+                />
+                {(draft.nudge.enabled || problemOf("nudge.first")) && (
+                  <After
+                    id="nudge-first-range"
+                    label="First reminder, hours after the interview ends"
                     value={draft.nudge.first}
+                    limit={`From ${hoursWords(view.bounds.nudgeFirstHours.min)} to ${hoursWords(view.bounds.nudgeFirstHours.max)}.`}
+                    error={problemOf("nudge.first")}
+                    disabled={busy}
+                    onChange={(first) =>
+                      update({ ...draft, nudge: { ...draft.nudge, first } })
+                    }
+                  />
+                )}
+              </div>
+              {(draft.nudge.enabled || problemOf("nudge.second")) && (
+                <div className="flex flex-col gap-3">
+                  <Switch
+                    label="Remind them once more"
+                    checked={draft.nudge.secondOn}
                     disabled={busy}
                     onChange={(event) =>
                       update({
                         ...draft,
                         nudge: {
                           ...draft.nudge,
-                          first: event.currentTarget.value,
+                          secondOn: event.currentTarget.checked,
                         },
                       })
                     }
                   />
-                </Field>
-                <p className="mt-1.5 text-meta text-muted">
-                  From {hoursWords(view.bounds.nudgeFirstHours.min)} to{" "}
-                  {hoursWords(view.bounds.nudgeFirstHours.max)}.
-                </p>
-              </div>
-              <Switch
-                label="A second nudge"
-                description="If the scorecard is still not in."
-                checked={draft.nudge.secondOn}
-                disabled={busy}
-                onChange={(event) =>
-                  update({
-                    ...draft,
-                    nudge: {
-                      ...draft.nudge,
-                      secondOn: event.currentTarget.checked,
-                    },
-                  })
-                }
-              />
-              {draft.nudge.secondOn && (
-                <div className="max-w-xs">
-                  <Field
-                    label="Second nudge, hours after the interview ends"
-                    {...(problemOf("nudge.second")
-                      ? { error: problemOf("nudge.second") as string }
-                      : {})}
-                  >
-                    <Input
-                      inputMode="numeric"
-                      suffix="hours"
+                  {draft.nudge.secondOn && (
+                    <After
+                      id="nudge-second-range"
+                      label="Second reminder, hours after the interview ends"
                       value={draft.nudge.second}
+                      limit={`After the first, and at most ${hoursWords(view.bounds.nudgeSecondHours.max)}.`}
+                      error={problemOf("nudge.second")}
                       disabled={busy}
-                      onChange={(event) =>
-                        update({
-                          ...draft,
-                          nudge: {
-                            ...draft.nudge,
-                            second: event.currentTarget.value,
-                          },
-                        })
+                      onChange={(second) =>
+                        update({ ...draft, nudge: { ...draft.nudge, second } })
                       }
                     />
-                  </Field>
-                  <p className="mt-1.5 text-meta text-muted">
-                    After the first, and at most{" "}
-                    {hoursWords(view.bounds.nudgeSecondHours.max)}.
-                  </p>
+                  )}
                 </div>
               )}
-            </CardBody>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          {view.usage && (
-            <Card>
-              <CardHeader title="Sending today" />
-              <CardBody className="flex flex-col gap-1.5 text-body-sm text-body">
+          {(usage || (!isStandard && standard)) && (
+            <div className="flex flex-col items-start gap-3 border-t border-line pt-4 text-body-sm text-muted">
+              {!isStandard && standard && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    update(standard);
+                    setTried(false);
+                  }}
+                >
+                  Use the standard times
+                </Button>
+              )}
+              {usage && (
                 <p>
-                  {view.usage.sentLast24Hours.toLocaleString()} of{" "}
-                  {view.usage.dailyLimit.toLocaleString()} emails to candidates
-                  and panelists were sent in the last 24 hours. That is the most
-                  your company may send in a day.
+                  {usage.sentLast24Hours.toLocaleString("en-NG")} of the{" "}
+                  {usage.dailyLimit.toLocaleString("en-NG")} hiring emails your
+                  company may send in a day have gone in the last 24 hours.
+                  {usage.waiting > 0 &&
+                    ` ${usage.waiting.toLocaleString("en-NG")} waiting to go${usage.remindersPlanned > 0 ? `, ${usage.remindersPlanned.toLocaleString("en-NG")} of them reminders planned for later` : ""}.`}
+                  {usage.dueNow > 0 &&
+                    ` ${usage.dueNow.toLocaleString("en-NG")} ${usage.dueNow === 1 ? "is" : "are"} due now and held back, by the daily limit or because mail is down.`}
                 </p>
-                <p>
-                  {view.usage.waiting.toLocaleString()} waiting to go,{" "}
-                  {view.usage.remindersPlanned.toLocaleString()} of them
-                  reminders planned for a time that has not come.
-                  {view.usage.dueNow > 0
-                    ? ` ${view.usage.dueNow.toLocaleString()} are due now and held back, by the daily limit or because mail is down.`
-                    : ""}
-                </p>
-              </CardBody>
-            </Card>
+              )}
+            </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="accent"
-              loading={busy}
-              disabled={!dirty}
-              onClick={() => void save()}
-            >
-              Save reminders
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={!dirty || busy}
-              onClick={() => {
-                setEdited(null);
-                setTried(false);
-                setRefused(null);
-              }}
-            >
-              Discard changes
-            </Button>
-            {!isStandard && standard && (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  update(standard);
-                  setTried(false);
-                }}
-              >
-                Use the standard times
-              </Button>
-            )}
-            {dirty && (
-              <span className="text-body-sm text-muted">Unsaved changes</span>
-            )}
-          </div>
+          <SaveBar
+            dirty={dirty}
+            saving={busy}
+            refused={refused?.general ?? null}
+            onSave={() => void save()}
+            onDiscard={() => {
+              setEdited(null);
+              setTried(false);
+              setRefused(null);
+            }}
+          />
         </>
       )}
     </HiringSettingsShell>

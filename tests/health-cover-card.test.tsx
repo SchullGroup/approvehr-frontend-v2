@@ -85,12 +85,10 @@ describe("when there is nothing to show", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/loading your hmo/i);
   });
 
-  it("says plainly that the company has not set one up", () => {
+  it("is not there for somebody with no HMO: there is nothing to read or do", () => {
     mocks.read = answer({ data: { memberNumber: null, covers: [] } });
     mount();
-    expect(
-      screen.getByText(/your company hasn.t set up an hmo for you/i),
-    ).toBeInTheDocument();
+    expect(screen.queryByText("Your HMO")).toBeNull();
   });
 });
 

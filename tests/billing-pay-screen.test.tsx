@@ -163,9 +163,8 @@ describe("choosing a plan", () => {
     await user.click(screen.getByRole("radio", { name: /Growth/ }));
     await user.click(screen.getByRole("radio", { name: "3 months" }));
 
-    expect(
-      screen.getByText("₦50,000 × 3 months = ₦150,000"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("₦50,000 × 3 months")).toBeInTheDocument();
+    expect(screen.getByText("₦150,000")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -649,7 +648,7 @@ describe("copying the account number (fix round 1, item 3)", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows a success toast when the clipboard write succeeds", async () => {
+  it("says so on the button when the clipboard write succeeds", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", {
@@ -670,9 +669,7 @@ describe("copying the account number (fix round 1, item 3)", () => {
     );
 
     expect(writeText).toHaveBeenCalledWith("1234567890");
-    expect(
-      await screen.findByText("Account number copied"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
   });
 
   it("shows the fallback message when the clipboard write fails", async () => {

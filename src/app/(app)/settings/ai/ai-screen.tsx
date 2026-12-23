@@ -2,279 +2,255 @@
 
 import Link from "next/link";
 import {
-  CircleDashed,
-  ListChecks,
-  MessageSquareText,
-  MessagesSquare,
-  Sparkles,
-  TrendingUp,
-} from "lucide-react";
-import {
-  Badge,
-  ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
+  Button,
   Disclosure,
-  Spinner,
+  LedgerSection,
+  Modal,
+  Skeleton,
+  StatusLine,
 } from "@/components/ui";
+import { useOpened } from "@/components/payroll/use-opened";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { UsageGauge } from "@/components/ai/usage-gauge";
+import { SettingRow, SettingRows } from "@/components/settings/setting-rows";
 import { useCan } from "@/lib/permissions";
 import { useAssistantAvailable } from "@/lib/store/ai";
+import { useAi2Usage } from "@/lib/store/ai2-usage";
+import { formatDateShort } from "@/lib/time";
 
 /**
- * The assistant: what it does, whether it is on, and how it is switched on.
- * No form here — the credential is an environment variable read at boot, so a
- * field here could only look like it saves a key and not. This page exists so
- * the feature is discoverable at all: other screens render `null` when no
- * assistant is wired, which left nowhere saying it existed.
+ * The assistant: whether it is on, how much of it is used, and where it is.
+ *
+ * No form here: the credential is an environment variable read at boot, so a
+ * field could only look like it saves a key and not. This page exists so the
+ * feature can be found at all. Other screens draw nothing when no assistant is
+ * wired, which left nowhere saying it existed.
  */
 
 /** Everywhere it appears, and what each one is built from. */
 const USES = [
   {
-    icon: <MessagesSquare aria-hidden="true" />,
-    title: "A conversation about your own records",
+    title: "Ask about your own records",
     where: "Assistant, in the sidebar",
-    from: "Whatever the lookups it runs return, and they run as you, with your permissions. It can offer to make a change, described from your records; nothing happens until you press Confirm.",
+    from: "Whatever the lookups it runs return. They run as you, with your permissions.",
     href: "/assistant",
   },
   {
-    icon: <ListChecks aria-hidden="true" />,
-    title: "Objectives under a company goal",
-    where: "Objectives → a company objective → Suggest objectives",
+    title: "Suggest objectives under a company goal",
+    where: "Objectives, on a company objective",
     from: "The goal's own title and description, and nothing else.",
     href: "/performance/kpis",
   },
   {
-    icon: <MessageSquareText aria-hidden="true" />,
-    title: "A progress note from a headline",
-    where: "Objectives → a target → record progress",
-    from: "The headline you type. Fewer than ten characters is refused: a note written from “did work” would be entirely invention.",
+    title: "Write a progress note from a headline",
+    where: "Objectives, when recording progress",
+    from: "The headline you type. Fewer than ten characters is refused.",
     href: "/performance/kpis",
   },
   {
-    icon: <TrendingUp aria-hidden="true" />,
-    title: "Development areas on an appraisal",
-    where: "An appraisal form, beside the competency scores",
-    from: "Only competencies scored below their target. Somebody meeting every target is refused rather than handed a weakness invented to fill the panel.",
+    title: "Suggest development areas on an appraisal",
+    where: "The appraisal form, beside the competency scores",
+    from: "Only the competencies scored below target, and the targets.",
     href: "/performance",
   },
 ];
 
 export function AiScreen() {
-  const { available, loading, assistant, reason } = useAssistantAvailable();
+  const { available, loading, assistant } = useAssistantAvailable();
   const canManage = useCan("MANAGE_SETTINGS");
+  const usage = useAi2Usage();
+  const how = useOpened<true>();
 
   return (
     <>
       <PageHeader
         breadcrumb={[{ href: "/settings", label: "Settings" }]}
         title="Assistant"
+        subline={
+          loading ? undefined : (
+            <StatusLine tone={available ? "good" : "quiet"}>
+              {available ? "On" : "Off"}
+            </StatusLine>
+          )
+        }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        <p className="max-w-prose text-body-sm text-body">
-          A conversation about your own records, plus suggested objectives,
-          drafted progress notes and development areas. Every suggestion is a
-          draft somebody edits and submits themselves, and every change is one
-          somebody confirms.
-        </p>
-
-        <Card>
-          <CardHeader
-            title="Status"
-            action={
-              loading ? (
-                <Spinner size="sm" />
-              ) : (
-                <Badge tone={available ? "success" : "neutral"} size="sm" dot>
-                  {available ? "On" : "Off"}
-                </Badge>
-              )
-            }
-          />
-          <CardBody className="flex flex-col gap-2">
-            {loading ? (
-              <p className="flex items-center gap-2 text-body-sm text-muted">
-                <Spinner size="sm" />
-                Asking the server
-              </p>
-            ) : available ? (
-              <>
-                <p className="text-body-sm text-body">
-                  Suggestions are available across the product.
-                </p>
-                {assistant && (
-                  <p className="text-body-sm text-muted">
-                    Answering: <span className="text-ink">{assistant}</span>
-                  </p>
-                )}
-                <UsageGauge className="mt-2" />
-              </>
-            ) : (
-              <>
-                <p className="flex items-start gap-2 text-body-sm text-body">
-                  <CircleDashed
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-faint"
+      <PageBody className="flex flex-col gap-10">
+        {loading ? (
+          <Skeleton className="h-24 w-full" />
+        ) : available ? (
+          (assistant || usage) && (
+            <SettingRows>
+              {assistant && (
+                <SettingRow label="Answered by" value={assistant} />
+              )}
+              {usage && (
+                <>
+                  <SettingRow
+                    label="Used today"
+                    note="Starts again at midnight UTC"
+                    value={`${String(usage.day.usedPercent)}%`}
                   />
-                  <span>
-                    {reason ??
-                      "No assistant is connected. Everything below still works; you write it yourself."}
-                  </span>
-                </p>
-                <p className="text-body-sm text-muted">
-                  Nothing is broken while it is off. The Suggest buttons are not
-                  rendered at all rather than shown and refused, so no screen
-                  offers something it cannot do.
-                </p>
-              </>
-            )}
-          </CardBody>
-        </Card>
-
-        {!available && !loading && canManage && (
-          <Callout tone="info" title="Switching it on">
-            <p>
-              The credential is an environment variable on the API, read once at
-              boot: there is deliberately no field for it on this page, because
-              a box that looks like it saves a key and does not is worse than no
-              box.
+                  {/* The month resets at UTC midnight too, so its date is
+                      written in UTC: the company's own zone would round it to
+                      the wrong day on either side. */}
+                  <SettingRow
+                    label="Used this month"
+                    note={`Starts again on ${formatDateShort(usage.month.periodEnd, "UTC")}`}
+                    value={`${String(usage.month.usedPercent)}%`}
+                  />
+                </>
+              )}
+            </SettingRows>
+          )
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-prose min-w-0 text-body-sm text-body">
+              No assistant is connected. Everything below still works; you write
+              it yourself.
+              {!canManage && " Whoever manages your settings can turn it on."}
             </p>
-            <p className="mt-2">
-              Set <code className="text-ink">GEMINI_API_KEY</code> on the API
-              and restart it.{" "}
-              <code className="text-ink">ANTHROPIC_API_KEY</code> is read the
-              same way; with both set, Gemini answers and the API logs a warning
-              saying so. Everything below starts working immediately: nothing
-              else has to be configured.
-            </p>
-          </Callout>
-        )}
-
-        {!available && !loading && !canManage && (
-          <Callout tone="neutral" title="Switching it on">
-            This needs a credential set on the server, which is not something
-            this screen can do. Whoever manages your settings can turn it on.
-          </Callout>
-        )}
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-meta font-semibold text-muted">What it does</h2>
-
-          {USES.map((use) => (
-            <Card key={use.title}>
-              <CardBody className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
-                <span
-                  aria-hidden="true"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text [&>svg]:size-4"
-                >
-                  {use.icon}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <h3 className="text-body-sm font-semibold text-ink">
-                    {use.title}
-                  </h3>
-                  <p className="mt-0.5 text-meta text-muted">{use.where}</p>
-                  <p className="mt-1.5 text-body-sm text-body">{use.from}</p>
-                </span>
-                <ButtonLink href={use.href} variant="ghost" size="sm">
-                  Go there
-                </ButtonLink>
-              </CardBody>
-            </Card>
-          ))}
-        </section>
-
-        <Disclosure
-          title="What is sent, and what is not"
-          level={2}
-          hint="Suggestions send no name, no salary, no written comment. Asking a question sends more, and a conversation is kept nowhere."
-        >
-          <div className="flex flex-col gap-3 text-body-sm text-body">
-            <p>
-              A suggestion request carries a short list of stated facts and the
-              instruction. It does not carry the summary sentence that names the
-              person: that is assembled here, shown to you beside the
-              suggestion, and never put in the request.
-            </p>
-            <p>
-              So a request about somebody&rsquo;s development areas sends the
-              competencies scored below target and the targets. It does not send
-              their name, their pay, their written comments, or anything about
-              anybody else.
-            </p>
-            <p>
-              Nothing a suggestion produces is ever saved on its own. It lands
-              in a field, somebody edits it, and the ordinary Save writes it
-              under their name: there is no endpoint that accepts a suggestion
-              directly, on purpose.
-            </p>
-
-            <p>
-              <strong className="font-semibold text-ink">
-                Asking a question is different, and sends more.
-              </strong>{" "}
-              To answer &ldquo;who has no bank account&rdquo; the assistant is
-              sent the names it found. To answer a question about pay, it is
-              sent the figures. Only ever what the person asking could already
-              see on a screen: the lookups run as them, with their permissions,
-              and a salary is withheld from somebody who may not view salaries
-              rather than sent and then hidden.
-            </p>
-            <p>
-              It reads. There is no lookup that writes, changes or approves
-              anything, and every answer names the records it came from so the
-              working can be checked. Account numbers, pension PINs and TINs are
-              never sent at all: the assistant is told only whether each one is
-              on file.
-            </p>
-
-            <p>
-              <strong className="font-semibold text-ink">
-                It can also offer to make a change, and never make one.
-              </strong>{" "}
-              In a conversation it may propose something: deciding a leave
-              request, starting an appraisal period, posting an announcement. A
-              proposal is only a description: the summary and the details beside
-              the button are read out of your own records by the server, not
-              written by the model, and the change happens on your press and on
-              nothing else. The same permissions apply, so it can only ever
-              offer you something you could have done yourself.
-            </p>
-
-            <p>
-              A conversation is not stored anywhere. The whole exchange is sent
-              again on every turn so that no transcript has to be kept, and
-              closing the page ends it: there is nothing to go back to, by
-              design.
-            </p>
-            <p className="text-muted">
-              Whichever provider is answering is named in the{" "}
-              {/* Not prefetched: `/dpa` is served by the landing site and the
-                  proxy answers it with a redirect there, which a prefetch
-                  would turn into a blocked cross-origin request. */}
-              <Link
-                href="/dpa"
-                prefetch={false}
-                className="text-accent-text underline hover:text-ink"
+            {canManage && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => how.show(true)}
               >
-                data processing agreement
-              </Link>{" "}
-              along with what reaches it.
-            </p>
+                How to switch it on
+              </Button>
+            )}
           </div>
-        </Disclosure>
+        )}
 
-        <p className="flex items-center gap-2 text-meta text-muted">
-          <Sparkles aria-hidden="true" className="size-3.5" />
-          Every suggestion is a draft. Nothing is submitted, scored or recorded
-          without somebody reading it first.
-        </p>
+        <LedgerSection title="Where it helps">
+          <SettingRows>
+            {USES.map((use) => (
+              <SettingRow
+                key={use.title}
+                label={use.title}
+                note={use.where}
+                href={use.href}
+              />
+            ))}
+          </SettingRows>
+          <p className="mt-3 text-body-sm text-muted">
+            Every suggestion is a draft. Nothing is submitted, scored or
+            recorded without somebody reading it first.
+          </p>
+        </LedgerSection>
+
+        <Disclosure title="What is sent, and what is not" level={2}>
+          <WhatIsSent />
+        </Disclosure>
       </PageBody>
+
+      {how.about && (
+        <Modal
+          open={how.open}
+          onClose={how.close}
+          size="sm"
+          title="Switch the assistant on"
+          footer={
+            <Button variant="accent" onClick={how.close}>
+              Done
+            </Button>
+          }
+        >
+          <ol className="flex list-decimal flex-col gap-3 pl-5 text-body-sm text-body">
+            <li>
+              Whoever runs your server sets{" "}
+              <code className="text-ink">GEMINI_API_KEY</code> or{" "}
+              <code className="text-ink">ANTHROPIC_API_KEY</code> on the API.
+              With both set, Gemini answers.
+            </li>
+            <li>They restart the API. This page then says On.</li>
+          </ol>
+        </Modal>
+      )}
     </>
+  );
+}
+
+/** Privacy, use by use. Cut the words here, never a fact. */
+function WhatIsSent() {
+  return (
+    <div className="flex max-w-prose flex-col gap-6 text-body-sm text-body">
+      <Part title="A suggestion">
+        <dl className="flex flex-col gap-3">
+          {USES.slice(1).map((use) => (
+            <div key={use.title}>
+              <dt className="text-ink">{use.title}</dt>
+              <dd>{use.from}</dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          No name, no pay, no written comment, and nothing about anybody else.
+          The sentence that names the person is put together here, shown to you
+          beside the suggestion, and never sent.
+        </p>
+        <p>
+          A suggestion is never saved on its own. It lands in a field, somebody
+          edits it, and Save writes it under their name.
+        </p>
+      </Part>
+      <Part title="A question sends more">
+        <p>
+          To answer &ldquo;who has no bank account&rdquo; it is sent the names
+          it found. To answer a question about pay, it is sent the figures. Only
+          ever what the person asking could already see: the lookups run as
+          them, with their permissions, and a salary is withheld from somebody
+          who may not view salaries.
+        </p>
+        <p>
+          Account numbers, pension PINs and TINs are never sent. It is told only
+          whether each one is on file. Every answer names the records it came
+          from.
+        </p>
+      </Part>
+      <Part title="A change is only ever offered">
+        <p>
+          It may offer to decide a leave request, start an appraisal period or
+          post an announcement. The details beside the button are read from your
+          own records, not written by the assistant, and nothing happens until
+          you press Confirm. It can only offer what you could have done
+          yourself.
+        </p>
+      </Part>
+      <Part title="Conversations are not kept">
+        <p>
+          The whole exchange is sent again on every turn, so no transcript is
+          stored. Closing the page ends it.
+        </p>
+      </Part>
+      <p className="text-muted">
+        Who is answering, and what reaches them, is in the{" "}
+        {/* Not prefetched: `/dpa` is served by the landing site and the proxy
+            answers it with a redirect there, which a prefetch would turn into
+            a blocked cross-origin request. */}
+        <Link
+          href="/dpa"
+          prefetch={false}
+          className="text-accent-text underline underline-offset-2 hover:text-ink"
+        >
+          data processing agreement
+        </Link>
+        .
+      </p>
+    </div>
+  );
+}
+
+function Part({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="font-semibold text-ink">{title}</h3>
+      {children}
+    </section>
   );
 }

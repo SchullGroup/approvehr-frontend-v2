@@ -129,7 +129,7 @@ function show(
   return onCandidateReminders;
 }
 
-const SWITCH = "Don't remind the candidate about this interview";
+const SWITCH = /^Remind /;
 
 describe("what is planned and what went", () => {
   it("lists each reminder with its name, who it is for, and the day and time on the company's clock", () => {
@@ -375,9 +375,9 @@ describe("the candidate's switch for one interview", () => {
   it("offers it to people who manage hiring, saying the panel's reminders are not changed", () => {
     show(view(reminders([item()])));
     const box = screen.getByRole("switch", { name: SWITCH });
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
     expect(
-      screen.getByText("The panel's reminders are not changed."),
+      screen.getByText("The interviewers' reminders are not changed."),
     ).toBeInTheDocument();
   });
 
@@ -416,13 +416,13 @@ describe("the candidate's switch for one interview", () => {
     );
   });
 
-  it("is checked when the candidate's reminders are off, and asks to turn them back on", async () => {
+  it("is off when the candidate's reminders are off, and asks to turn them back on", async () => {
     const user = userEvent.setup();
     const onCandidateReminders = show(
       view(reminders([panel("Chidi Nwosu")]), { candidateReminders: false }),
     );
     const box = screen.getByRole("switch", { name: SWITCH });
-    expect(box).toBeChecked();
+    expect(box).not.toBeChecked();
     /* The panel's reminders are still listed. */
     expect(screen.getByText("Chidi Nwosu")).toBeInTheDocument();
     await user.click(box);
@@ -510,6 +510,7 @@ beforeEach(() => {
   gateway.current = fake();
 });
 
+/** The reminders are behind the row's own line about its messages. */
 function card(
   interview: InterviewView,
   over: Partial<React.ComponentProps<typeof InterviewsCard>> = {},
@@ -530,6 +531,7 @@ function card(
       />
     </ToastProvider>,
   );
+  fireEvent.click(screen.getByRole("button", { name: /Emails and reminders/ }));
 }
 
 const reminderSwitch = () => screen.getByRole("switch", { name: SWITCH });
@@ -563,7 +565,7 @@ describe("the switch, through the card", () => {
     card(planned(), { onChanged });
     await user.click(reminderSwitch());
     /* Before any answer: the candidate's are already off the list, the panel's are not. */
-    expect(reminderSwitch()).toBeChecked();
+    expect(reminderSwitch()).not.toBeChecked();
     expect(
       screen.queryByText("Reminder to the candidate (earlier)"),
     ).toBeNull();
@@ -581,10 +583,10 @@ describe("the switch, through the card", () => {
       expect.objectContaining({ id: "iv-1" }),
       false,
     );
-    expect(reminderSwitch()).toBeChecked();
+    expect(reminderSwitch()).not.toBeChecked();
   });
 
-  it("asks to turn them back on from the switch that is checked", async () => {
+  it("asks to turn them back on from the switch that is off", async () => {
     const user = userEvent.setup();
     const setCandidateReminders = vi.fn(async (): Promise<ChangeResult> => ({
       interview: planned(),
@@ -620,7 +622,7 @@ describe("the switch, through the card", () => {
         "Only an interview that has not happened yet can be changed.",
       ),
     );
-    expect(reminderSwitch()).not.toBeChecked();
+    expect(reminderSwitch()).toBeChecked();
     expect(
       screen.getByText("Reminder to the candidate (earlier)"),
     ).toBeInTheDocument();
@@ -680,11 +682,13 @@ describe("what a booking, a reschedule or a cancellation says about the reminder
       </ToastProvider>,
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Reschedule this interview",
+      name: "Change this interview",
     });
     const time = dialog.querySelector("input[type=time]") as HTMLInputElement;
     fireEvent.change(time, { target: { value: "11:30" } });
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
     return screen.findByRole("dialog", { name: "Interview updated" });
   };
 
@@ -801,21 +805,22 @@ describe("booking with the invitation: reminders", () => {
     );
   };
 
-  it("offers the candidate's switch only once the invitation is to be sent", async () => {
+  const EMAIL = /^Email Chioma/;
+
+  it("offers the candidate's switch, on, only once the invitation is to be sent", async () => {
     const user = userEvent.setup();
     renderSchedule();
     const dialog = await screen.findByRole("dialog", {
       name: "Schedule an interview",
     });
+    await user.click(within(dialog).getByRole("button", { name: "More" }));
     expect(within(dialog).queryByRole("switch", { name: SWITCH })).toBeNull();
-    await user.click(
-      within(dialog).getByRole("radio", {
-        name: /^Send the invitation with a calendar file/,
-      }),
-    );
+    await user.click(within(dialog).getByRole("switch", { name: EMAIL }));
     const box = within(dialog).getByRole("switch", { name: SWITCH });
-    expect(box).not.toBeChecked();
-    expect(dialog).toHaveTextContent(/The panel's reminders are not changed/);
+    expect(box).toBeChecked();
+    expect(dialog).toHaveTextContent(
+      /The interviewers' reminders are not changed/,
+    );
   });
 
   it("sends nothing about reminders unless the switch was used", async () => {
@@ -824,33 +829,26 @@ describe("booking with the invitation: reminders", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Schedule an interview",
     });
-    await user.click(
-      within(dialog).getByRole("radio", {
-        name: /^Send the invitation with a calendar file/,
-      }),
-    );
+    await user.click(within(dialog).getByRole("switch", { name: EMAIL }));
     fillIn(dialog);
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalled());
     expect(
       (onConfirm.mock.calls[0] as unknown as [Record<string, unknown>])[0],
     ).not.toHaveProperty("candidateReminders");
   });
 
-  it("asks for the candidate's reminders off when the switch is on, and only when sending", async () => {
+  it("asks for the candidate's reminders off when the switch is off, and only when sending", async () => {
     const user = userEvent.setup();
     const onConfirm = renderSchedule();
     const dialog = await screen.findByRole("dialog", {
       name: "Schedule an interview",
     });
-    await user.click(
-      within(dialog).getByRole("radio", {
-        name: /^Send the invitation with a calendar file/,
-      }),
-    );
+    await user.click(within(dialog).getByRole("switch", { name: EMAIL }));
+    await user.click(within(dialog).getByRole("button", { name: "More" }));
     await user.click(within(dialog).getByRole("switch", { name: SWITCH }));
     fillIn(dialog);
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalled());
     expect(
       (onConfirm.mock.calls[0] as unknown as [Record<string, unknown>])[0],
@@ -863,17 +861,12 @@ describe("booking with the invitation: reminders", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Schedule an interview",
     });
-    await user.click(
-      within(dialog).getByRole("radio", {
-        name: /^Send the invitation with a calendar file/,
-      }),
-    );
+    await user.click(within(dialog).getByRole("switch", { name: EMAIL }));
+    await user.click(within(dialog).getByRole("button", { name: "More" }));
     await user.click(within(dialog).getByRole("switch", { name: SWITCH }));
-    await user.click(
-      within(dialog).getByRole("radio", { name: /^Don't send/ }),
-    );
+    await user.click(within(dialog).getByRole("switch", { name: EMAIL }));
     fillIn(dialog);
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalled());
     expect(
       (onConfirm.mock.calls[0] as unknown as [Record<string, unknown>])[0],
@@ -886,13 +879,9 @@ describe("booking with the invitation: reminders", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Schedule an interview",
     });
-    await user.click(
-      within(dialog).getByRole("radio", {
-        name: /^Send the invitation with a calendar file/,
-      }),
-    );
+    await user.click(within(dialog).getByRole("switch", { name: EMAIL }));
     fillIn(dialog);
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     const done = await screen.findByRole("dialog", {
       name: "Interview booked",
     });

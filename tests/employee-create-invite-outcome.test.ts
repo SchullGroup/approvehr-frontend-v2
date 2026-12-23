@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inviteWarningFrom } from "@/app/(app)/people/new/form";
+import { inviteWarningFrom } from "@/app/(app)/people/new/invite-outcome";
 import type { ApiCreateInviteOutcome } from "@/lib/api/endpoints";
 
 /**

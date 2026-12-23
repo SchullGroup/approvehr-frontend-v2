@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { STALE_NOTE } from "@/lib/hiring/screening/score";
 import { explanation, fakeGateway } from "./screening-helpers";
 
 /**
@@ -25,26 +26,42 @@ beforeEach(() => {
   current.gateway = fakeGateway();
 });
 
+/** A scored person's explanation, with how it was worked out unfolded. */
+const openWorkings = async () => {
+  render(<ExplanationView explanation={explanation()} />);
+  await userEvent.click(
+    screen.getByRole("button", { name: "How this was worked out" }),
+  );
+};
+
 describe("a scored person", () => {
-  it("writes the score, the formula, the version and the coverage", () => {
+  it("writes the score, that it is advice, and how it was worked out", () => {
     render(<ExplanationView explanation={explanation()} />);
     const view = screen.getByTestId("explanation");
-    expect(view).toHaveTextContent("Fit score 72 out of 100");
+    expect(view).toHaveTextContent("72");
     expect(view).toHaveTextContent(
-      "How it is worked out: Credit earned out of the weight that could be judged.",
+      "Fit score out of 100. Advice only: a person decides.",
     );
-    expect(view).toHaveTextContent("version 3 of the criteria");
-    expect(view).toHaveTextContent("It could judge 80% of what you asked for.");
-    expect(view).toHaveTextContent("It decides nothing");
+    expect(view).toHaveTextContent(
+      "Credit earned out of the weight that could be judged.",
+    );
+    expect(view).toHaveTextContent("Version 3 of the criteria.");
   });
 
-  it("warns that a low coverage is not the whole picture", () => {
-    render(<ExplanationView explanation={explanation({ coverage: 30 })} />);
-    expect(screen.getByText(/not as the whole picture/)).toBeInTheDocument();
+  it("says so when the CV covered little of what was asked, and only then", () => {
+    const { unmount } = render(
+      <ExplanationView explanation={explanation({ coverage: 30 })} />,
+    );
+    expect(
+      screen.getByText("The CV only covered 30% of what you asked for."),
+    ).toBeInTheDocument();
+    unmount();
+    render(<ExplanationView explanation={explanation({ coverage: 80 })} />);
+    expect(screen.queryByText(/only covered/)).toBeNull();
   });
 
-  it("gives each thing asked for a verdict", () => {
-    render(<ExplanationView explanation={explanation()} />);
+  it("gives each thing asked for a verdict", async () => {
+    await openWorkings();
     const must = screen.getByRole("region", { name: "Must-have skills" });
     expect(within(must).getByText("Payroll")).toBeInTheDocument();
     expect(within(must).getByText("Matched")).toBeInTheDocument();
@@ -111,8 +128,8 @@ describe("a scored person", () => {
     ).toBeInTheDocument();
   });
 
-  it("leaves 'unknown' out of the score and says so, not as a miss", () => {
-    render(<ExplanationView explanation={explanation()} />);
+  it("leaves 'unknown' out of the score and says so, not as a miss", async () => {
+    await openWorkings();
     const years = screen.getByRole("region", { name: "Years of experience" });
     expect(within(years).getByText("Unknown")).toBeInTheDocument();
     expect(
@@ -122,8 +139,8 @@ describe("a scored person", () => {
     expect(years).toHaveTextContent("Left out: nothing in it could be judged");
   });
 
-  it("says how much of the 100 each part carries, out of the parts judged", () => {
-    render(<ExplanationView explanation={explanation()} />);
+  it("says how much of the 100 each part carries, out of the parts judged", async () => {
+    await openWorkings();
     expect(
       screen.getByRole("region", { name: "Must-have skills" }),
     ).toHaveTextContent("Counts for 77 of the 100");
@@ -132,7 +149,7 @@ describe("a scored person", () => {
     ).toHaveTextContent("Counts for 23 of the 100");
   });
 
-  it("says a stale score is from an older version, and which", () => {
+  it("says a stale score is from an older version", () => {
     render(
       <ExplanationView
         explanation={explanation({
@@ -142,13 +159,13 @@ describe("a scored person", () => {
         })}
       />,
     );
-    const note = screen.getByText("Scored with an older version").parentElement;
-    expect(note).toHaveTextContent("version 2");
-    expect(note).toHaveTextContent("now on version 3");
-    expect(note).toHaveTextContent("A new score is on its way");
+    expect(screen.getByText(STALE_NOTE)).toBeInTheDocument();
+    expect(screen.getByTestId("explanation")).toHaveTextContent(
+      "Version 2 of the criteria.",
+    );
   });
 
-  it("says where somebody stands against the pass mark, and that a person decides", () => {
+  it("says where somebody stands against the pass mark, and why", () => {
     render(
       <ExplanationView
         explanation={explanation({
@@ -160,9 +177,11 @@ describe("a scored person", () => {
         })}
       />,
     );
-    const note = screen.getByText("Below the pass mark").parentElement;
-    expect(note).toHaveTextContent("Fit 41, and the pass mark is 50");
-    expect(note).toHaveTextContent("A person decides what happens next.");
+    expect(screen.getByText("Below the pass mark")).toBeInTheDocument();
+    expect(
+      screen.getByText("Fit 41, and the pass mark is 50"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/a person decides/)).toBeInTheDocument();
   });
 
   it("says who kept somebody in the running, and why", () => {
@@ -182,10 +201,9 @@ describe("a scored person", () => {
       />,
     );
     expect(
-      screen.getByText("Kept in the running").parentElement,
-    ).toHaveTextContent(
-      "Fatima Bello kept them in the running, and said: Strong portfolio",
-    );
+      screen.getByText("Kept in the running by Fatima Bello: Strong portfolio"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Below the pass mark")).toBeNull();
   });
 });
 

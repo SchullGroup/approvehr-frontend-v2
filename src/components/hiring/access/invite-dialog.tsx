@@ -340,11 +340,7 @@ export function InviteDialog({
           </>
         )}
 
-        {failure && (
-          <Callout tone="danger" title="Not done">
-            {failure}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure}</Callout>}
       </div>
     </Modal>
   );

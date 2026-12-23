@@ -1,23 +1,32 @@
 "use client";
 
 import { BackHome } from "@/components/portal/require-permission";
-import { formatMoney } from "@/components/ui/money-format";
 import { Lock } from "lucide-react";
 import {
   AreaChart,
-  BarChart,
+  Button,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
-  DonutChart,
   EmptyState,
+  Field,
   Money,
+  Select,
   Skeleton,
-  Spinner,
-  Stat,
-  StatGrid,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  TextLink,
 } from "@/components/ui";
+import {
+  Fact,
+  FactStrip,
+  Facts,
+  LEDGER_TABLE,
+  LedgerSection,
+} from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { usePermissions } from "@/lib/permissions";
 import { useReports } from "@/lib/store/insights";
@@ -25,7 +34,6 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDay, formatMonth, todayIn } from "@/lib/time";
 import { employmentTypeLabel, naira } from "@/lib/api/insights";
 import { monthLabel } from "@/lib/api/overtime";
-import { Field, Select } from "@/components/ui";
 import { useMemo, useState } from "react";
 
 /** `2026-08`, in UTC — the same key the API's `period` query parameter takes. */
@@ -109,15 +117,13 @@ export function ReportsScreen() {
       <>
         <PageHeader title="Reports" />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Lock aria-hidden="true" />}
-              title="You cannot see reports"
-              description="Reports show company-wide headcount and operational figures, so it is kept to specific people. Ask whoever manages access to add the export permission to your role."
-              action={<BackHome />}
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<Lock aria-hidden="true" />}
+            title="You cannot see reports"
+            description="Ask whoever manages access in your company."
+            action={<BackHome />}
+          />
         </PageBody>
       </>
     );
@@ -156,8 +162,8 @@ function Reports() {
   const { data, loading, error, reload } = useReports(effectivePeriod);
 
   const monthPicker = (
-    <div className="min-w-44">
-      <Field label="Month">
+    <div className="w-44">
+      <Field label="Month" hideLabel>
         <Select
           value={effectivePeriod}
           onChange={(event) => setPeriod(event.target.value)}
@@ -177,11 +183,9 @@ function Reports() {
       <>
         <PageHeader title="Reports" />
         <PageBody>
-          <div className="flex items-center gap-3 py-16">
-            <Spinner />
-            <span className="text-body-sm text-muted">
-              Working out the figures…
-            </span>
+          <div role="status" aria-label="Loading reports">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="mt-10 h-48 w-full" />
           </div>
         </PageBody>
       </>
@@ -190,25 +194,10 @@ function Reports() {
 
   if (error || !data) {
     return (
-      <>
-        <PageHeader title="Reports" />
-        <PageBody>
-          <Card>
-            <CardBody className="flex flex-col items-start gap-3">
-              <p className="text-ink">
-                {error ?? "The reports did not load. Try again in a moment."}
-              </p>
-              <button
-                type="button"
-                onClick={reload}
-                className="text-body-sm font-medium text-accent-text underline"
-              >
-                Try again
-              </button>
-            </CardBody>
-          </Card>
-        </PageBody>
-      </>
+      <Unavailable
+        message={error ?? "The reports did not load. Try again in a moment."}
+        onRetry={reload}
+      />
     );
   }
 
@@ -238,350 +227,253 @@ function Reports() {
    */
   if (!headcount || !operationalLoad || !workforce) {
     return (
-      <>
-        <PageHeader title="Reports" />
-        <PageBody>
-          <Card>
-            <CardBody className="flex flex-col items-start gap-3">
-              <p className="text-ink">
-                This report came back without all of its figures, so it is not
-                shown rather than shown with gaps in it. Nothing is wrong with
-                your data.
-              </p>
-              <p className="text-body-sm text-muted">
-                It usually means the server is mid-deploy. Try again in a
-                minute; if it keeps happening, it needs looking at.
-              </p>
-              <button
-                type="button"
-                onClick={reload}
-                className="text-body-sm font-medium text-accent-text underline"
-              >
-                Try again
-              </button>
-            </CardBody>
-          </Card>
-        </PageBody>
-      </>
+      <Unavailable
+        message="Some of these figures did not arrive. Try again in a minute."
+        onRetry={reload}
+      />
     );
   }
   const totalPeople = headcount.byDepartment.reduce((s, d) => s + d.count, 0);
-  /* The employment-mix whole, which is not necessarily `totalPeople` — see the
-     donut below. */
-  const byEmploymentType = headcount.byEmploymentType.reduce(
-    (s, t) => s + t.count,
-    0,
-  );
   const totalGross =
     payrollByDepartment?.reduce((s, d) => s + d.grossKobo, 0) ?? 0;
+
+  const paid = new Map(
+    (payrollByDepartment ?? []).map((row) => [row.department, row]),
+  );
+  /* One table answers what three charts made you compare by eye: is a
+     department expensive because it is big, or because it is expensive? */
+  const departments = headcount.byDepartment
+    .map((row) => ({ ...row, pay: paid.get(row.name) ?? null }))
+    .sort((a, b) => b.count - a.count);
+  const gross = grossBreakdown
+    ? [
+        { label: "Basic", kobo: grossBreakdown.basicKobo },
+        { label: "Housing", kobo: grossBreakdown.housingKobo },
+        { label: "Transport", kobo: grossBreakdown.transportKobo },
+        { label: "Allowances", kobo: grossBreakdown.allowancesKobo },
+      ].filter((row) => row.kobo > 0)
+    : [];
+  const waiting = [
+    {
+      label: "Decisions",
+      value: operationalLoad.approvalsPending,
+      href: "/approvals",
+    },
+    {
+      label: "Leave requests",
+      value: operationalLoad.leaveRequests,
+      href: "/people/leave",
+    },
+    {
+      label: "Help requests",
+      value: operationalLoad.ticketsOpen,
+      href: "/help",
+    },
+    {
+      label: "Attendance corrections",
+      value: operationalLoad.attendanceCorrections,
+      href: "/people/attendance",
+    },
+  ].filter((row) => row.value > 0);
 
   return (
     <>
       <PageHeader
         title="Reports"
         action={
-          <div className="flex flex-wrap items-end gap-3">
-            {/* These charts answer a fixed set of questions about one month.
-                Anything else is the builder's job, and a screen nobody can
-                find is a screen nobody has. */}
-            <ButtonLink size="sm" variant="secondary" href="/reports/builder">
+          <>
+            {monthPicker}
+            {/* These answer a fixed set of questions about one month. Anything
+                else is the builder's job, and a screen nobody can find is a
+                screen nobody has. */}
+            <ButtonLink variant="outline" href="/reports/builder">
               Build a report
             </ButtonLink>
-            {monthPicker}
-          </div>
+          </>
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        <StatGrid>
-          {/* One base for every headcount here (U95 / PERF-15: "On the payroll
-              62", "Employed now 63" and "Employment mix 61" on one page). The
-              API's own figure and day where it sends them. */}
-          <Stat
-            label="Employed"
-            value={(headcount.base?.total ?? totalPeople).toLocaleString()}
-            {...(headcount.base
-              ? { hint: `On ${formatDay(headcount.base.asOf)}` }
-              : {})}
-          />
-          <Stat
-            label="Departments"
-            value={headcount.byDepartment.length.toLocaleString()}
-          />
-          {payrollByDepartment && (
-            <Stat
-              label="Gross this period"
-              value={<Money amount={naira(totalGross)} decimals size="xl" />}
-            />
-          )}
-          <Stat
-            label="Waiting for a decision"
-            value={operationalLoad.approvalsPending.toLocaleString()}
-          />
-        </StatGrid>
-        {headcount.base && (
-          <p className="-mt-3 text-meta text-muted">
-            {`Every headcount on this page counts the same ${headcount.base.total.toLocaleString()} people. ${headcount.base.rule} The trend counts each month's end on its own.`}
-          </p>
+      <PageBody className="flex flex-col gap-12">
+        <FactStrip
+          facts={[
+            /* One base for every headcount here (U95 / PERF-15: "On the payroll
+               62", "Employed now 63" and "Employment mix 61" on one page). The
+               API's own figure and day where it sends them. */
+            {
+              label: headcount.base
+                ? `Employed on ${formatDay(headcount.base.asOf)}`
+                : "Employed",
+              value: (headcount.base?.total ?? totalPeople).toLocaleString(),
+            },
+            payrollByDepartment !== null && {
+              label: "Gross pay",
+              value: (
+                <Money amount={naira(totalGross)} decimals size="inherit" />
+              ),
+            },
+            /* Left out, not zero. A company with nobody has no turnover rate,
+               and 0% would claim it retains everybody. */
+            workforce.turnoverBp !== null && {
+              label: `Turnover, ${String(workforce.turnoverWindowMonths)} months`,
+              value: `${(workforce.turnoverBp / 100).toFixed(1)}%`,
+            },
+            workforce.averageTenureMonths !== null && {
+              label: "Average time here",
+              value: tenure(workforce.averageTenureMonths),
+            },
+          ]}
+        />
+
+        {/* Nothing is drawn without the real dates: an invented shape here is
+            one an owner would quote in a board meeting. */}
+        {workforce.trend.length > 0 && (
+          <LedgerSection title="People over time">
+            <div className="pt-5">
+              <AreaChart
+                caption="Headcount at each month end"
+                height={180}
+                format={(n: number) => n.toLocaleString()}
+                points={workforce.trend.map((row) => ({
+                  label: formatMonth(row.month),
+                  value: row.headcount,
+                }))}
+              />
+            </div>
+          </LedgerSection>
         )}
 
-        {/* ---- Who works here, over time --------------------------------- */}
-        <Card>
-          <CardHeader
-            title="Headcount over time"
-            level={3}
-            description={
-              workforce.trend.length > 0
-                ? `Employed at each month end, and who joined or left.`
-                : undefined
-            }
-          />
-          <CardBody className="flex flex-col gap-5">
-            {workforce.trend.length === 0 ? (
-              /* Offline. An invented shape here would be the `Feb: 182 … Aug:
-                 264` chart this product already removed once, on a screen an
-                 owner would quote in a board meeting. */
-              <p className="text-body-sm leading-relaxed text-muted">
-                A trend needs everybody&rsquo;s start and end dates from the
-                server. There is nothing here to draw one from that would be
-                true of any company.
-              </p>
+        <LedgerSection title="By department">
+          {departments.length === 0 ? (
+            <p className="py-4 text-muted">
+              Nobody is assigned to a department yet.
+            </p>
+          ) : (
+            <TableWrap
+              className={LEDGER_TABLE}
+              caption="People and gross pay in each department"
+            >
+              <THead>
+                <TH>Department</TH>
+                <TH className="text-right">People</TH>
+                {payrollByDepartment && (
+                  <>
+                    <TH className="text-right">Gross pay</TH>
+                    <TH className="hidden text-right sm:table-cell">
+                      Per person
+                    </TH>
+                  </>
+                )}
+              </THead>
+              <TBody>
+                {departments.map((row) => (
+                  <TR key={row.name}>
+                    <TDPrimary title={row.name} />
+                    <TD className="tabular text-right">
+                      {row.count.toLocaleString()}
+                    </TD>
+                    {payrollByDepartment && (
+                      <>
+                        <TD className="tabular text-right">
+                          {row.pay ? (
+                            <Money amount={naira(row.pay.grossKobo)} decimals />
+                          ) : (
+                            <span className="text-muted">Not paid</span>
+                          )}
+                        </TD>
+                        <TD className="tabular hidden text-right sm:table-cell">
+                          {/* Absent, not zero: a gross figure with nobody
+                              behind it has no "per person". */}
+                          {row.pay && row.pay.headcount > 0 && (
+                            <Money
+                              amount={
+                                naira(row.pay.grossKobo) / row.pay.headcount
+                              }
+                              decimals
+                            />
+                          )}
+                        </TD>
+                      </>
+                    )}
+                  </TR>
+                ))}
+              </TBody>
+            </TableWrap>
+          )}
+        </LedgerSection>
+
+        <div className="grid gap-x-14 gap-y-12 lg:grid-cols-2">
+          <LedgerSection title="What gross pay is made of">
+            {grossBreakdown ? (
+              <Facts>
+                {gross.map((row) => (
+                  <Fact key={row.label} label={row.label}>
+                    <Money amount={naira(row.kobo)} decimals />
+                  </Fact>
+                ))}
+                <Fact label="Employer pension, on top">
+                  <Money
+                    amount={naira(grossBreakdown.employerPensionKobo)}
+                    decimals
+                  />
+                </Fact>
+              </Facts>
             ) : (
-              <>
-                <AreaChart
-                  caption="Headcount at each month end"
-                  height={160}
-                  format={(n: number) => n.toLocaleString()}
-                  points={workforce.trend.map((row) => ({
-                    label: formatMonth(row.month),
-                    value: row.headcount,
-                  }))}
-                />
-                <StatGrid columns={3}>
-                  <Stat
-                    label="Employed now"
-                    value={workforce.headcountNow.toLocaleString()}
-                  />
-                  <Stat
-                    label="Turnover"
-                    /* Null, not zero. A company with nobody has no turnover
-                       rate, and 0% would claim it retains everybody. */
-                    value={
-                      workforce.turnoverBp === null
-                        ? "—"
-                        : `${(workforce.turnoverBp / 100).toFixed(1)}%`
-                    }
-                    hint={`over ${String(workforce.turnoverWindowMonths)} months`}
-                  />
-                  <Stat
-                    label="Average time here"
-                    value={
-                      workforce.averageTenureMonths === null
-                        ? "—"
-                        : tenure(workforce.averageTenureMonths)
-                    }
-                    hint="people employed now"
-                  />
-                </StatGrid>
-              </>
+              <NoRunYet />
             )}
-          </CardBody>
-        </Card>
+          </LedgerSection>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* ---- Payroll cost by department ------------------------------- */}
-          <Card>
-            <CardHeader
-              title="Payroll cost by department"
-              level={3}
-              description={
-                payrollByDepartment
-                  ? "Gross pay for the period, from the payslips the run produced."
-                  : undefined
-              }
-            />
-            <CardBody>
-              {payrollByDepartment && payrollByDepartment.length > 0 ? (
-                <BarChart
-                  caption="Gross pay by department for the period"
-                  colorBy="series"
-                  format={(n) => formatMoney(n, "NGN", { decimals: true })}
-                  points={payrollByDepartment.map((d) => ({
-                    label: d.department,
-                    value: naira(d.grossKobo),
-                  }))}
-                />
-              ) : (
-                <NoRunYet />
-              )}
-            </CardBody>
-          </Card>
+          <LedgerSection title="How people are employed">
+            {headcount.byEmploymentType.length > 0 ? (
+              <Facts>
+                {headcount.byEmploymentType.map((row) => (
+                  <Fact key={row.type} label={employmentTypeLabel(row.type)}>
+                    {row.count.toLocaleString()}
+                  </Fact>
+                ))}
+              </Facts>
+            ) : (
+              <p className="py-4 text-muted">
+                Nobody has an employment type recorded yet.
+              </p>
+            )}
+          </LedgerSection>
 
-          {/* ---- Where gross goes ---------------------------------------- */}
-          <Card>
-            <CardHeader title="Where gross goes" level={3} />
-            <CardBody>
-              {grossBreakdown ? (
-                <div className="flex flex-col gap-4">
-                  <DonutChart
-                    caption="How gross pay divides for the period"
-                    centreLabel="Gross"
-                    format={(n) => formatMoney(n, "NGN", { decimals: true })}
-                    points={[
-                      {
-                        label: "Basic",
-                        value: naira(grossBreakdown.basicKobo),
-                      },
-                      {
-                        label: "Housing",
-                        value: naira(grossBreakdown.housingKobo),
-                      },
-                      {
-                        label: "Transport",
-                        value: naira(grossBreakdown.transportKobo),
-                      },
-                      {
-                        label: "Allowances",
-                        value: naira(grossBreakdown.allowancesKobo),
-                      },
-                    ]}
-                  />
-                  <p className="text-body-sm text-muted">
-                    Employer pension of{" "}
-                    <Money
-                      amount={naira(grossBreakdown.employerPensionKobo)}
-                      decimals
-                    />{" "}
-                    is a cost on top of this, not a slice of it.
-                  </p>
-                </div>
-              ) : (
-                <NoRunYet />
-              )}
-            </CardBody>
-          </Card>
-
-          {/* ---- Cost per head ------------------------------------------- */}
-          <Card>
-            <CardHeader
-              title="Cost per head by department"
-              level={3}
-              description="Gross pay for the period divided by the people it covered."
-            />
-            <CardBody>
-              {/* `headcount` has been on `payrollByDepartment` the whole time
-                  and nothing has ever read it — the card above maps `grossKobo`
-                  alone, so the one question both department charts exist to
-                  answer together ("is Engineering expensive because it is big,
-                  or because it is expensive?") needed a reader to hold twelve
-                  numbers from two cards in their head.
-
-                  Sorted, unlike the two above, because this is a ranking rather
-                  than a per-department lookup — and the ordering mismatch
-                  between the other two cards is exactly what made comparing
-                  them by eye unreliable. */}
-              {payrollByDepartment && payrollByDepartment.length > 0 ? (
-                <BarChart
-                  caption="Average gross pay per person, by department, for the period"
-                  colorBy="series"
-                  format={(n) => formatMoney(n, "NGN", { decimals: true })}
-                  points={[...payrollByDepartment]
-                    .map((d) => ({
-                      label: d.department,
-                      /* Absent, not zero. A department with a gross figure and
-                         no headcount is a division by nothing — the honest
-                         answer is "no figure", and `BarChart` now renders that
-                         as an empty dashed track rather than a bar at the
-                         floor. */
-                      value:
-                        d.headcount > 0
-                          ? naira(d.grossKobo) / d.headcount
-                          : null,
-                    }))
-                    .sort((a, b) => (b.value ?? -1) - (a.value ?? -1))}
-                />
-              ) : (
-                <NoRunYet />
-              )}
-            </CardBody>
-          </Card>
-
-          {/* ---- Headcount ----------------------------------------------- */}
-          <Card>
-            <CardHeader title="Headcount by department" level={3} />
-            <CardBody>
-              {headcount.byDepartment.length > 0 ? (
-                <BarChart
-                  caption="People per department"
-                  points={headcount.byDepartment.map((d) => ({
-                    label: d.name,
-                    value: d.count,
-                  }))}
-                />
-              ) : (
-                <p className="text-muted">
-                  Nobody is assigned to a department yet.
-                </p>
-              )}
-            </CardBody>
-          </Card>
-
-          {/* ---- Operational load ---------------------------------------- */}
-          <Card>
-            <CardHeader title="Operational load" level={3} />
-            <CardBody className="grid grid-cols-2 gap-5">
-              <Load
-                label="Leave requests"
-                value={operationalLoad.leaveRequests}
-              />
-              <Load
-                label="Open help requests"
-                value={operationalLoad.ticketsOpen}
-              />
-              <Load
-                label="Waiting for a decision"
-                value={operationalLoad.approvalsPending}
-              />
-              <Load
-                label="Attendance corrections"
-                value={operationalLoad.attendanceCorrections}
-              />
-            </CardBody>
-          </Card>
-
-          {/* ---- Employment mix ------------------------------------------ */}
-          <Card>
-            <CardHeader title="Employment mix" level={3} />
-            <CardBody>
-              {/* Moved out of "Operational load", where it did not belong.
-                  Those four figures are unrelated queue depths in unrelated
-                  units — a number you act on, one at a time. These are
-                  **mutually exclusive parts of one whole** that sum to the
-                  headcount, and putting the two kinds of fact under one heading
-                  invited exactly the arithmetic a donut does for you. */}
-              {headcount.byEmploymentType.length > 0 ? (
-                <DonutChart
-                  caption="People by employment type"
-                  /* The sum of THIS chart's own segments, not `totalPeople`.
-                     `totalPeople` is summed from `byDepartment`, and somebody
-                     with no department is absent from that and present here —
-                     so the two disagree in exactly the company most likely to
-                     be reading this card. A ring whose centre does not equal
-                     its arcs is the §1.1 defect this product is sold against. */
-                  centreLabel={`${String(byEmploymentType)} ${byEmploymentType === 1 ? "person" : "people"}`}
-                  points={headcount.byEmploymentType.map((t) => ({
-                    label: employmentTypeLabel(t.type),
-                    value: t.count,
-                  }))}
-                />
-              ) : (
-                <p className="text-muted">
-                  Nobody has an employment type recorded yet.
-                </p>
-              )}
-            </CardBody>
-          </Card>
+          {waiting.length > 0 && (
+            <LedgerSection title="Waiting now">
+              <Facts>
+                {waiting.map((row) => (
+                  <Fact key={row.label} label={row.label}>
+                    <TextLink href={row.href}>
+                      {row.value.toLocaleString()}
+                    </TextLink>
+                  </Fact>
+                ))}
+              </Facts>
+            </LedgerSection>
+          )}
         </div>
+      </PageBody>
+    </>
+  );
+}
+
+function Unavailable({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <>
+      <PageHeader title="Reports" />
+      <PageBody className="flex flex-col items-start gap-4">
+        <p role="alert" className="text-ink">
+          {message}
+        </p>
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
       </PageBody>
     </>
   );
@@ -598,24 +490,14 @@ function Reports() {
  */
 function NoRunYet() {
   return (
-    <div className="flex flex-col items-start gap-3 py-2">
-      <p className="text-body">
-        No payroll has been run for this period, so there are no costs to
-        report.
-      </p>
-      <ButtonLink href="/payroll/runs/new" variant="secondary" size="sm">
-        Start a payroll run
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <span className="text-body-sm text-muted">
+        No payroll for this month yet.
+      </span>
+      <ButtonLink href="/payroll/runs/new" variant="outline" size="sm">
+        Run payroll
       </ButtonLink>
-    </div>
-  );
-}
-
-function Load({ label, value }: { label: string; value: number }) {
-  return (
-    <div>
-      <p className="text-h3 text-ink">{value.toLocaleString()}</p>
-      <p className="mt-0.5 text-body-sm text-muted">{label}</p>
-    </div>
+    </p>
   );
 }
 

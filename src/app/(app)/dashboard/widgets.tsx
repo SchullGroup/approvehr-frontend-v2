@@ -1,21 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import {
-  AlertTriangle,
-  ArrowRight,
-  BadgeCheck,
-  CalendarClock,
-  CalendarDays,
-  Inbox,
-  Hourglass,
-  TrendingDown,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   AreaChart,
-  Badge,
   BarChart,
   ButtonLink,
   Card,
@@ -26,6 +14,7 @@ import {
   Money,
   ProgressMeter,
   Spinner,
+  StatusLine,
 } from "@/components/ui";
 import { AskPanel } from "@/components/portal/ask-panel";
 import { MyClockCard } from "@/components/portal/my-clock-card";
@@ -45,7 +34,6 @@ import {
   type DashboardData,
   type ReportsData,
 } from "@/lib/api/insights";
-import { cn } from "@/lib/cn";
 import { useCan } from "@/lib/permissions";
 import { formatMonth } from "@/lib/time";
 
@@ -90,16 +78,38 @@ type WidgetComponent = (props: WidgetProps) => React.ReactNode;
 /** A card with a heading, for the widgets that are a card. */
 function Panel({
   title,
+  open,
   children,
 }: {
   title: string;
   /** Accepted so callers can keep their wording; the card shows the title and the figures. */
   description?: string;
+  /** The page behind the card, as one quiet link beside its title. */
+  open?: { href: string; label: string };
   children: React.ReactNode;
 }) {
   return (
     <Card as="article" className="h-full">
-      <CardHeader title={title} level={3} />
+      <CardHeader
+        title={title}
+        level={3}
+        {...(open
+          ? {
+              action: (
+                <Link
+                  href={open.href}
+                  className="group inline-flex items-center gap-1 text-body-sm font-medium text-accent-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+                >
+                  {open.label}
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="size-3.5 transition-transform group-hover:translate-x-0.5"
+                  />
+                </Link>
+              ),
+            }
+          : {})}
+      />
       <CardBody>{children}</CardBody>
     </Card>
   );
@@ -135,13 +145,8 @@ const MyQueue: WidgetComponent = ({ dashboard }) => {
   return (
     <Tile
       href="/approvals"
-      icon={<Inbox aria-hidden="true" className="size-3.5" />}
       label="Waiting on you"
       value={String(me.waitingOnMe)}
-      /* Colour only when there is something to act on, and never colour alone
-         — the hint beside it says the same thing in words. A tinted chip on a
-         permanent zero would teach people to stop reading the tint. */
-      tone={me.waitingOnMe > 0 ? "accent" : "neutral"}
       /* Drawn as zero deliberately: a nil queue is a true answer, unlike a
          zero standing in for an absence. It carries no sentence of its own. */
       {...(me.waitingOnMe > 0
@@ -169,7 +174,6 @@ const StatHeadcount: WidgetComponent = ({ dashboard }) =>
             hint: `${String(dashboard.headcount.startingThisMonth)} started this month`,
           }
         : {})}
-      icon={<Users aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
 
@@ -179,7 +183,6 @@ const StatApprovals: WidgetComponent = ({ dashboard }) =>
       href="/approvals"
       label="Waiting for a decision"
       value={dashboard.approvals.waiting.toLocaleString()}
-      tone={dashboard.approvals.overdue > 0 ? "warning" : "neutral"}
       {...(dashboard.approvals.overdue > 0
         ? { hint: `${String(dashboard.approvals.overdue)} past their deadline` }
         : dashboard.approvals.oldestWaitingDays !== null
@@ -187,7 +190,6 @@ const StatApprovals: WidgetComponent = ({ dashboard }) =>
               hint: `Oldest has waited ${String(dashboard.approvals.oldestWaitingDays)} days`,
             }
           : {})}
-      icon={<BadgeCheck aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
 
@@ -199,11 +201,9 @@ const StatRecords: WidgetComponent = ({ dashboard }) => {
       href="/people"
       label="Records to finish"
       value={headcount.incomplete.toLocaleString()}
-      tone={headcount.incomplete > 0 ? "warning" : "neutral"}
       {...(headcount.incomplete > 0
         ? { hint: "Missing a bank account or pension PIN" }
         : {})}
-      icon={<AlertTriangle aria-hidden="true" className="size-3.5" />}
     />
   );
 };
@@ -215,7 +215,6 @@ const StatAttendance: WidgetComponent = ({ dashboard }) =>
       label="Not accounted for today"
       value={dashboard.today.unaccountedFor.toLocaleString()}
       hint={`${String(dashboard.today.clockedIn + dashboard.today.late)} clocked in · ${String(dashboard.today.onLeave)} on leave`}
-      icon={<CalendarClock aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
 
@@ -234,7 +233,7 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
   return (
     <Panel
       title="Who is in today"
-      description={`Of ${String(today.expected)} expected.`}
+      open={{ href: "/people/attendance", label: "Attendance" }}
     >
       <DonutChart
         size={168}
@@ -247,7 +246,13 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
           { label: "On time", value: today.clockedIn },
           { label: "Late", value: today.late },
           { label: "On leave", value: today.onLeave },
-          { label: "Not accounted for", value: today.unaccountedFor },
+          {
+            label: "Not accounted for",
+            value: today.unaccountedFor,
+            /* The part nobody has answered for yet, so it is the track and not
+               a colour: a ring filled in blue at 9am said everybody was in. */
+            color: "var(--color-line-strong)",
+          },
         ]}
         caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} on time, ${String(today.late)} late, ${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
       />
@@ -257,13 +262,7 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
 
 /* -------------------------------------------------------------------- pay */
 
-/** How far a run has got, out of four: made, reviewed, approved, paid. */
-const RUN_STEP: Record<string, number> = {
-  DRAFT: 1,
-  IN_REVIEW: 2,
-  APPROVED: 3,
-  PAID: 4,
-};
+const PAID = "PAID";
 
 const PayrollMonth: WidgetComponent = ({ dashboard }) => {
   const payroll = dashboard.payroll;
@@ -272,89 +271,85 @@ const PayrollMonth: WidgetComponent = ({ dashboard }) => {
      is a real answer and gets a card. */
   if (payroll === undefined) return null;
 
-  return (
-    <Panel title="This month's payroll">
-      {payroll === null ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-body">
-            No run has been prepared for this month yet.
-          </p>
+  if (payroll === null) {
+    return (
+      <Panel title="This month's payroll">
+        <div className="flex flex-col items-start gap-4">
+          <p className="text-h3 font-semibold text-ink">Not started yet</p>
           {/* `VIEW_SALARIES` got the card; preparing is `RUN_PAYROLL`, which is
               a different permission on purpose. Absent, not disabled. */}
           {canRunPayroll && (
-            <ButtonLink href="/payroll/runs/new" variant="accent" size="sm">
+            <ButtonLink href="/payroll/runs/new" variant="accent">
               Start this month&rsquo;s payroll
-              <ArrowRight aria-hidden="true" className="size-4" />
             </ButtonLink>
           )}
         </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <Money amount={naira(payroll.netKobo)} decimals size="xl" />
-            <Badge
-              tone={payroll.status === "APPROVED" ? "accent" : "neutral"}
-              size="sm"
-            >
-              {runStatusLabel(payroll.status)}
-            </Badge>
-          </div>
-          <p className="text-body-sm text-muted">
-            Net pay for {payroll.employeeCount}{" "}
-            {payroll.employeeCount === 1 ? "person" : "people"}
-          </p>
-          <div
-            role="progressbar"
-            aria-label="How far this month's payroll has got"
-            aria-valuemin={0}
-            aria-valuemax={4}
-            aria-valuenow={RUN_STEP[payroll.status] ?? 0}
-            className="flex gap-1.5"
-          >
-            {[1, 2, 3, 4].map((step) => (
-              <span
-                key={step}
-                className={cn(
-                  "h-1.5 flex-1 rounded-full",
-                  step <= (RUN_STEP[payroll.status] ?? 0)
-                    ? "bg-accent"
-                    : "bg-sunken",
-                )}
-              />
-            ))}
-          </div>
-          <ButtonLink href="/payroll" variant="secondary" size="sm">
-            Open payroll
-          </ButtonLink>
-        </div>
-      )}
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel
+      title="This month's payroll"
+      open={{ href: "/payroll", label: "Open payroll" }}
+    >
+      <Money amount={naira(payroll.netKobo)} decimals size="xl" />
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <StatusLine tone={payroll.status === PAID ? "good" : "waiting"}>
+          {runStatusLabel(payroll.status)}
+        </StatusLine>
+        <span className="text-body-sm text-muted">
+          {payroll.employeeCount}{" "}
+          {payroll.employeeCount === 1 ? "person" : "people"}
+        </span>
+      </div>
     </Panel>
   );
 };
 
+/**
+ * What the company has committed and not paid out, as figures beside the
+ * headcount. A nil is not drawn: nothing owed is nothing to open.
+ */
 const MoneyOwed: WidgetComponent = ({ dashboard }) => {
   const money = dashboard.money;
   if (!money) return null;
+  const owed = [
+    {
+      href: "/payroll/loans",
+      label: "Staff loans",
+      kobo: money.loansOutstandingKobo,
+    },
+    {
+      href: "/payroll/expenses",
+      label: "Expenses to pay",
+      kobo: money.expensesApprovedUnpaidKobo,
+    },
+    {
+      href: "/people/overtime",
+      label: "Overtime to approve",
+      kobo: money.overtimeAwaitingApprovalKobo,
+    },
+  ].filter((row) => row.kobo > 0);
+  if (owed.length === 0) return null;
   return (
-    <Panel title="Money owed" description="Committed but not yet paid out.">
-      <div className="flex flex-col gap-3">
-        <Owed
-          href="/payroll/loans"
-          label="Staff loans outstanding"
-          kobo={money.loansOutstandingKobo}
+    <>
+      {owed.map((row) => (
+        <Tile
+          key={row.href}
+          href={row.href}
+          label={row.label}
+          value={
+            <Money
+              amount={naira(row.kobo)}
+              decimals
+              size="inherit"
+              className="[&_span]:font-semibold"
+            />
+          }
         />
-        <Owed
-          href="/payroll/expenses"
-          label="Approved expenses not yet paid"
-          kobo={money.expensesApprovedUnpaidKobo}
-        />
-        <Owed
-          href="/people/overtime"
-          label="Overtime waiting for approval"
-          kobo={money.overtimeAwaitingApprovalKobo}
-        />
-      </div>
-    </Panel>
+      ))}
+    </>
   );
 };
 
@@ -462,7 +457,6 @@ const StatTurnover: WidgetComponent = ({ reports, reportsLoading }) => {
       label="Turnover"
       value={`${(workforce.turnoverBp / 100).toFixed(1)}%`}
       hint={`Leavers against average headcount, last ${String(workforce.turnoverWindowMonths)} months`}
-      icon={<TrendingDown aria-hidden="true" className="size-3.5" />}
     />
   );
 };
@@ -480,7 +474,6 @@ const StatTenure: WidgetComponent = ({ reports, reportsLoading }) => {
           : `${String(Math.round(months))} mths`
       }
       hint="Over the people here now, not leavers"
-      icon={<Hourglass aria-hidden="true" className="size-3.5" />}
     />
   );
 };
@@ -615,13 +608,17 @@ const MyPay: WidgetComponent = ({ dashboard }) => {
      which would say the company paid them nothing. */
   if (!pay) return null;
   return (
-    <Tile
-      href="/payroll/payslips"
-      icon={<Wallet aria-hidden="true" className="size-3.5" />}
-      label="Last payslip"
-      value={formatKobo(pay.netKobo)}
-      hint={`${monthLabel(pay.period)} · ${pay.paid ? "paid" : "approved, not yet paid"}`}
-    />
+    <Panel
+      title="Last payslip"
+      open={{ href: "/payroll/payslips", label: "Payslips" }}
+    >
+      <p className="tabular text-h2 leading-none font-semibold text-ink">
+        {formatKobo(pay.netKobo)}
+      </p>
+      <p className="mt-2 text-body-sm text-muted">
+        {`${monthLabel(pay.period)} · ${pay.paid ? "paid" : "approved, not yet paid"}`}
+      </p>
+    </Panel>
   );
 };
 
@@ -631,26 +628,10 @@ const MyLeave: WidgetComponent = ({ dashboard }) => {
      with no days left. */
   if (leave.length === 0) return null;
   return (
-    <Link
-      href="/people/leave"
-      className="group flex min-w-0 flex-col gap-3 h-full rounded-xl border border-line bg-surface p-4 transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text sm:p-5"
+    <Panel
+      title="Leave left"
+      open={{ href: "/people/leave", label: "Book time off" }}
     >
-      <span className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-sunken text-muted"
-        >
-          <CalendarDays className="size-3.5" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-meta text-muted">
-          Leave left
-        </span>
-        <ArrowRight
-          aria-hidden="true"
-          className="size-4 shrink-0 text-faint transition-transform group-hover:translate-x-0.5"
-        />
-      </span>
-
       {/* Every type, named, in the order the API sent them. Picking one would
           be a guess about which is "your leave", and re-sorting by what has
           been used would move the rows under somebody between two visits.
@@ -670,7 +651,7 @@ const MyLeave: WidgetComponent = ({ dashboard }) => {
           Somebody who has taken their annual leave has used a thing they are
           owed, and reddening the bar for it would be the product
           editorialising about time off. */}
-      <ul className="flex flex-1 flex-col justify-evenly gap-2.5">
+      <ul className="flex flex-col gap-4">
         {leave.map((row) => (
           <li key={row.leaveType}>
             <ProgressMeter
@@ -691,7 +672,7 @@ const MyLeave: WidgetComponent = ({ dashboard }) => {
           </li>
         ))}
       </ul>
-    </Link>
+    </Panel>
   );
 };
 
@@ -796,75 +777,39 @@ export const WIDGET_COMPONENTS: Readonly<Record<string, WidgetComponent>> = {
  */
 function Tile({
   href,
-  icon,
   label,
   value,
   hint,
-  tone = "neutral",
 }: {
   href?: string;
-  icon: React.ReactNode;
   label: string;
-  value: string;
+  value: React.ReactNode;
   hint?: string;
-  tone?: "neutral" | "accent" | "warning";
 }) {
-  /* One quiet colour for every tile. A tinted chip on some of them taught
-     people to read colour as alarm, and the figure is what matters. */
-  void tone;
-  const chip = "bg-sunken text-muted";
-
-  /* Two returns rather than one polymorphic element: `Link` requires `href`,
-     so a shared component variable widens it to `string | undefined` and does
-     not typecheck. The body is shared; only the shell differs. */
-  const shell = cn(
-    "group flex min-w-0 flex-col gap-3 h-full rounded-xl border border-line bg-surface p-4 sm:p-5",
-    href &&
-      "transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
-  );
   const body = (
     <>
-      <span className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className={cn(
-            /* Not on a phone: two tiles across leave each about 140px of text,
-               and a chip, a label and an arrow in that width left "On the pa…". */
-            "hidden size-7 shrink-0 items-center justify-center rounded-lg sm:flex",
-            chip,
-          )}
-        >
-          {icon}
-        </span>
-        <span className="min-w-0 flex-1 text-meta text-muted sm:truncate">
-          {label}
-        </span>
-        {href && (
-          <ArrowRight
-            aria-hidden="true"
-            className="size-4 shrink-0 text-faint transition-transform group-hover:translate-x-0.5"
-          />
-        )}
+      <span className="block text-meta text-muted">{label}</span>
+      <span className="tabular mt-0.5 block text-body-lg font-semibold break-words text-ink underline-offset-4 group-hover:underline">
+        {value}
       </span>
-      <span className="flex flex-col gap-1.5">
-        {/* `break-words` rather than `truncate`: a long money figure is the
-            whole point of the tile, so it wraps rather than losing its tail. */}
-        <span className="text-h3 leading-none font-semibold break-words text-ink sm:text-h2">
-          {value}
-        </span>
-        {hint !== undefined && (
-          <span className="text-meta text-faint">{hint}</span>
-        )}
-      </span>
+      {hint !== undefined && (
+        <span className="block text-meta text-muted">{hint}</span>
+      )}
     </>
   );
 
   return href ? (
-    <Link href={href} className={shell}>
+    <Link
+      data-figure=""
+      href={href}
+      className="group min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-text"
+    >
       {body}
     </Link>
   ) : (
-    <div className={shell}>{body}</div>
+    <div data-figure="" className="min-w-0">
+      {body}
+    </div>
   );
 }
 
@@ -881,30 +826,6 @@ function Figure({
       <p className="text-h3 text-ink">{value.toLocaleString()}</p>
       <p className="mt-0.5 text-body-sm text-muted">{label}</p>
     </div>
-  );
-}
-
-function Owed({
-  href,
-  label,
-  kobo,
-}: {
-  href: string;
-  label: string;
-  kobo: number;
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex items-center justify-between gap-3 rounded-md px-1 py-1 transition-colors hover:bg-canvas"
-    >
-      <span className="text-body-sm text-body">{label}</span>
-      <Money
-        amount={naira(kobo)}
-        decimals
-        className="text-body-sm font-medium"
-      />
-    </Link>
   );
 }
 

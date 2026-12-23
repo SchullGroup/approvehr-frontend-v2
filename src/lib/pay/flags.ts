@@ -197,7 +197,7 @@ export function assignmentLine(assignment: {
   if (assignment.amountKobo !== null) {
     return `${money(assignment.amountKobo)} ${amountPeriod(assignment.schedule)}${suffix}`;
   }
-  return "From the component default";
+  return "The usual amount";
 }
 
 /* ------------------------------------------------------ the two kind labels */

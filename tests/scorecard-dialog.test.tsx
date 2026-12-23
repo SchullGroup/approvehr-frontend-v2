@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ScorecardDialog } from "@/components/hiring/scorecard-dialog";
@@ -25,13 +25,14 @@ const score = (label: string) =>
   screen.getByRole("combobox", { name: `Score for ${label}` });
 const weight = (label: string) =>
   screen.getByRole("textbox", { name: `Weight for ${label}` });
+/** Weights, and rating something that is not on the list, are under one line. */
+const more = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "More" }));
 
 describe("the score so far", () => {
-  it("asks for a rating before it shows a score", () => {
+  it("shows no score until something is rated", () => {
     setup();
-    expect(
-      screen.getByText("Rate something to see the score it comes to."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Score so far/)).toBeNull();
   });
 
   it("is the plain average while every weight is 1", async () => {
@@ -47,6 +48,7 @@ describe("the score so far", () => {
     const { user } = setup();
     await user.selectOptions(score("Technical depth"), "5");
     await user.selectOptions(score("Communication"), "3");
+    await more(user);
     await user.clear(weight("Technical depth"));
     await user.type(weight("Technical depth"), "2");
     /* (5 x 2 + 3 x 1) / 3 = 4.33 */
@@ -68,6 +70,7 @@ describe("handing it in", () => {
   it("sends each rating with its weight, and the recommendation and notes as written", async () => {
     const { user, onConfirm } = setup();
     await user.selectOptions(score("Technical depth"), "5");
+    await more(user);
     await user.clear(weight("Technical depth"));
     await user.type(weight("Technical depth"), "2");
     await user.selectOptions(score("Culture fit"), "3");
@@ -93,11 +96,12 @@ describe("handing it in", () => {
   it("refuses a weight of zero, which would drop the rating from the score", async () => {
     const { user, onConfirm } = setup();
     await user.selectOptions(score("Communication"), "4");
+    await more(user);
     await user.clear(weight("Communication"));
     await user.type(weight("Communication"), "0");
-    expect(
-      screen.getByText("Fix the weights to see the score."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Score so far/)).toBeNull();
+    /* Put away, it comes back so the problem can be seen. */
+    await user.click(screen.getByRole("button", { name: "Less" }));
     await user.click(screen.getByRole("button", { name: "Submit" }));
     expect(
       screen.getByText(
@@ -132,6 +136,7 @@ describe("handing it in", () => {
 
   it("lets a person rate something else, by name, and sends it", async () => {
     const { user, onConfirm } = setup();
+    await more(user);
     await user.click(
       screen.getByRole("button", { name: "Rate something else" }),
     );
@@ -152,6 +157,7 @@ describe("handing it in", () => {
 
   it("asks for a name on something rated but not named", async () => {
     const { user, onConfirm } = setup();
+    await more(user);
     await user.click(
       screen.getByRole("button", { name: "Rate something else" }),
     );
@@ -181,9 +187,6 @@ describe("handing it in", () => {
         "This interview was cancelled. There is nothing to score.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("The scorecard was not accepted"),
-    ).toBeInTheDocument();
     expect(score("Communication")).toHaveValue("4");
   });
 });
@@ -206,10 +209,6 @@ describe("opening it again", () => {
       <ScorecardDialog open onClose={() => undefined} onConfirm={vi.fn()} />,
     );
     await waitFor(() => expect(score("Communication")).toHaveValue(""));
-    expect(
-      within(screen.getByRole("dialog")).getByText(
-        "Rate something to see the score it comes to.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Score so far/)).toBeNull();
   });
 });

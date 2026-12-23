@@ -1,26 +1,22 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { Pencil, X } from "lucide-react";
 import {
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Disclosure,
   Field,
   Input,
   Money,
   Picker,
   Select,
   type PickerOption,
-  useToast,
 } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
 import { koboFromDecimal, naira } from "@/lib/api/payroll";
 import { useCan } from "@/lib/permissions";
 import { validateEmployee } from "@/lib/store/employees";
 import type { EmployeePatch } from "@/lib/store/employees-api";
+import { formatDay } from "@/lib/time";
 import type { Employee } from "@/lib/types";
 
 /*
@@ -118,10 +114,6 @@ function seedFrom(
 export type EditableGroup = {
   id: string;
   title: string;
-  /** A small lucide icon, rendered before the title on the closed line. */
-  icon?: React.ReactNode;
-  /** One line under the title, when the group needs explaining. */
-  hint?: string;
 };
 
 export type EditableField = {
@@ -170,18 +162,6 @@ export type EditableField = {
   required?: boolean;
   /** Rendered when the value is absent and the section is not being edited. */
   emptyLabel?: string;
-  /**
-   * The empty state actually stops something — red rather than the muted
-   * default every other gap gets.
-   *
-   * Reserve this for a field `payrollGapsFor` marks `blocking: true` (today,
-   * only `bankAccount`: no account, no payslip). Every other gap on this page
-   * — a pension PIN, a TIN, a date of birth, a home address — is worth
-   * recording but does not stop anybody being paid, and a record with six
-   * fields left blank should not read as six emergencies. Muted is still a
-   * fact worth noticing, not a claim that something is broken.
-   */
-  emptyIsUrgent?: boolean;
   /** Formats the stored value for display. */
   format?: (v: unknown) => React.ReactNode;
   /**
@@ -231,40 +211,21 @@ export type EditableField = {
 
 export function EditableSection({
   title,
-  description,
   employee,
   fields,
-  columns = 2,
   groups,
   onSave,
   openOnField,
 }: {
   title: string;
-  description?: string;
   employee: Employee;
   fields: EditableField[];
-  columns?: 1 | 2;
   /**
-   * Collapsible groups for the fields, in the order they should appear.
+   * Named parts of the section, in order, for one long enough to need them.
    *
-   * ## Why a record page needs these and a form does not
-   *
-   * The employee record carries thirty-odd fields across its tabs, and the
-   * incumbent this product is sold against shows all of them at once — which is
-   * why nobody can find anything on it. Tabs were the first cut. Inside a tab,
-   * "Payment and statutory" alone is eight fields, most of which are fine, and
-   * the reader is looking for the one that is not.
-   *
-   * So each group's closed line carries its own state, and names what is
-   * missing rather than counting it: "2 missing" makes somebody open the group
-   * to find out which, which is the click this exists to save.
-   *
-   * ## Every group opens while editing
-   *
-   * `Disclosure` unmounts what it hides. A collapsed group during an edit means
-   * a validation error on a field nobody can see, and a Save that refuses with
-   * the reason off screen — the exact dead end this codebase has a rule
-   * against. Collapsing earns its place while reading, not while writing.
+   * They used to fold away, and the closed line said nothing about what was in
+   * it, so finding one number meant opening each in turn. A record is read to
+   * look something up: every value is on the page.
    */
   groups?: EditableGroup[];
   /** Commits the changed fields. Rejecting with an `ApiError` is expected. */
@@ -280,7 +241,6 @@ export function EditableSection({
    */
   openOnField?: string | undefined;
 }) {
-  const toast = useToast();
   const canEdit = useCan("EDIT_RECORDS");
   /* Initial state rather than an effect: the section must render editable on
      its first paint, and setting it from an effect would flash the read-only
@@ -338,6 +298,8 @@ export function EditableSection({
   );
   const [errors, setErrors] = useState<SectionError[]>([]);
   const [busy, setBusy] = useState(false);
+  /* A refusal that belongs to no one field, said beside Save. */
+  const [refused, setRefused] = useState<string | null>(null);
   /* Which `allowOther` fields are explicitly showing their free-text input,
      by key. Kept apart from `isCustomValue`: picking "Other (specify)" clears
      the draft value ready for typing, and if that were the only signal the
@@ -367,6 +329,7 @@ export function EditableSection({
     setText(seed.text);
     setBaseline(seed.draft);
     setErrors([]);
+    setRefused(null);
     /* Reset rather than seeded: a custom value already on the record shows
        its free-text input anyway, via `isCustomValue` below, with no explicit
        toggle needed. */
@@ -379,6 +342,7 @@ export function EditableSection({
     setText({});
     setBaseline({});
     setErrors([]);
+    setRefused(null);
     setOtherFields({});
     setEditing(false);
   }
@@ -456,19 +420,16 @@ export function EditableSection({
       return;
     }
 
-    const count = Object.keys(patch).length;
     setBusy(true);
+    setRefused(null);
     try {
       await onSave(patch);
+      /* The section goes back to reading with the new value in it, which is
+         the whole of the news. */
       setEditing(false);
-      toast.push({
-        title: `${title} updated`,
-        tone: "success",
-        detail: `${count} field${count > 1 ? "s" : ""} changed.`,
-      });
     } catch (error) {
       /* The API answers with the field and the sentence. Put both where the
-         person is looking rather than in a toast they have to translate. */
+         person is looking. */
       const fieldErrors =
         error instanceof ApiError
           ? error.fieldErrors
@@ -481,14 +442,11 @@ export function EditableSection({
 
       if (fieldErrors.length > 0) setErrors(fieldErrors);
       else {
-        toast.push({
-          title: "That did not save",
-          tone: "danger",
-          detail:
-            error instanceof ApiError
-              ? error.message
-              : "Something went wrong. Try again.",
-        });
+        setRefused(
+          error instanceof ApiError
+            ? error.message
+            : "That did not save. Try again.",
+        );
       }
     } finally {
       setBusy(false);
@@ -502,24 +460,36 @@ export function EditableSection({
     const value = valueOf(f);
 
     if (!editing || f.locked) {
+      const empty = value === null || value === undefined || value === "";
       return (
-        <div key={String(f.key)}>
-          <dt className="text-meta text-muted">{f.label}</dt>
-          <dd className="mt-0.5 text-body-sm text-ink">
-            {value === null || value === undefined || value === "" ? (
-              <span
-                className={
-                  f.emptyIsUrgent
-                    ? "font-medium text-warning-text"
-                    : "text-muted"
-                }
-              >
-                {f.emptyLabel ?? "Not recorded"}
-              </span>
+        <div
+          key={String(f.key)}
+          className={
+            editing
+              ? "py-1"
+              : "flex min-w-0 items-baseline gap-4 border-b border-line py-2.5"
+          }
+        >
+          <dt
+            className={
+              editing
+                ? "text-body-sm text-muted"
+                : "w-32 shrink-0 text-body-sm text-muted sm:w-40"
+            }
+          >
+            {f.label}
+          </dt>
+          <dd
+            className={`min-w-0 text-body-sm break-words ${empty ? "text-muted" : "text-ink"} ${editing ? "mt-1" : ""}`}
+          >
+            {empty ? (
+              (f.emptyLabel ?? "Not recorded")
             ) : f.type === "money" ? (
               <Money amount={naira(Number(value))} />
             ) : f.format ? (
               f.format(value)
+            ) : f.type === "date" ? (
+              formatDay(String(value))
             ) : (
               String(value)
             )}
@@ -634,88 +604,72 @@ export function EditableSection({
           )}
         </Field>
         {f.extraWhileEditing && (
-          <div className={columns === 2 ? "sm:col-span-2" : undefined}>
-            {f.extraWhileEditing(draft)}
-          </div>
+          <div className="sm:col-span-2">{f.extraWhileEditing(draft)}</div>
         )}
       </Fragment>
     );
   };
 
-  const listClass =
-    columns === 2
-      ? "grid gap-x-8 gap-y-4 sm:grid-cols-2"
-      : "flex flex-col gap-4";
+  const parts = [
+    { id: "", title: "", own: fields.filter((f) => !f.group) },
+    ...(groups ?? []).map((group) => ({
+      ...group,
+      own: fields.filter((f) => f.group === group.id),
+    })),
+  ].filter((part) => part.own.length > 0);
 
   return (
-    <Card>
-      <CardHeader
-        title={title}
-        description={description}
-        action={
-          editing ? (
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={cancel}>
-                <X aria-hidden="true" className="size-3.5" />
-                Cancel
-              </Button>
-              <Button
-                /* Blue: Save is the primary action of this section. It read
-                   as pale green while `approve` was the green secondary,
-                   which made the most-used button on the record the hardest
-                   one to see. `approve` is for approving, not for saving. */
-                variant="accent"
-                size="sm"
-                onClick={() => void save()}
-                loading={busy}
-              >
-                Save
-              </Button>
-            </div>
-          ) : canEdit ? (
-            <Button variant="secondary" size="sm" onClick={open}>
-              <Pencil aria-hidden="true" className="size-3.5" />
-              Edit
-            </Button>
-          ) : null
-        }
-      />
-      <CardBody>
-        {groups && groups.length > 0 ? (
-          <div className="flex flex-col gap-2">
-            {fields.some((f) => !f.group) && (
-              <dl className={listClass}>
-                {fields.filter((f) => !f.group).map(renderField)}
-              </dl>
+    <LedgerSection
+      title={title}
+      action={
+        canEdit && !editing ? (
+          <Button variant="outline" size="sm" onClick={open}>
+            Edit
+          </Button>
+        ) : null
+      }
+    >
+      <div className="@container flex flex-col gap-7">
+        {parts.map((part) => (
+          <div key={part.id}>
+            {part.title && (
+              <h3 className="mb-2 text-body-sm font-medium text-ink">
+                {part.title}
+              </h3>
             )}
-            {groups.map((group, index) => {
-              const own = fields.filter((f) => f.group === group.id);
-              if (own.length === 0) return null;
-              return (
-                <Disclosure
-                  key={group.id}
-                  {...(editing ? { open: true } : {})}
-                  defaultOpen={index === 0}
-                  level={4}
-                  title={
-                    <span className="flex items-center gap-2">
-                      {group.icon ? (
-                        <span className="text-accent-text">{group.icon}</span>
-                      ) : null}
-                      {group.title}
-                    </span>
-                  }
-                  {...(group.hint ? { hint: group.hint } : {})}
-                >
-                  <dl className={listClass}>{own.map(renderField)}</dl>
-                </Disclosure>
-              );
-            })}
+            <dl
+              className={
+                editing
+                  ? "grid gap-x-8 gap-y-5 @xl:grid-cols-2"
+                  : "grid gap-x-12 border-t border-line @3xl:grid-cols-2"
+              }
+            >
+              {part.own.map(renderField)}
+            </dl>
           </div>
-        ) : (
-          <dl className={listClass}>{fields.map(renderField)}</dl>
-        )}
-      </CardBody>
-    </Card>
+        ))}
+      </div>
+
+      {editing && (
+        <div className="sticky bottom-0 z-10 mt-6 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line bg-surface py-3">
+          {refused && (
+            <p role="alert" className="mr-auto text-body-sm text-ink">
+              {refused}
+            </p>
+          )}
+          <Button variant="ghost" size="sm" onClick={cancel} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant="accent"
+            size="sm"
+            onClick={() => void save()}
+            loading={busy}
+          >
+            Save
+          </Button>
+        </div>
+      )}
+    </LedgerSection>
   );
 }

@@ -93,7 +93,7 @@ export function ProbationScreen() {
                   <THead>
                     <TH>Employee</TH>
                     <TH className="hidden sm:table-cell">Ends</TH>
-                    <TH>Status</TH>
+                    <TH className="hidden sm:table-cell">Status</TH>
                     {mayDecide && (
                       <TH align="right">
                         <span className="sr-only">Decide</span>
@@ -110,17 +110,20 @@ export function ProbationScreen() {
                               {row.name}
                             </TextLink>
                           }
-                          subtitle={row.jobTitle}
+                          subtitle={
+                            <>
+                              {row.jobTitle}
+                              <span className="block sm:hidden">
+                                <Ends row={row} />
+                              </span>
+                            </>
+                          }
                         />
                         <TD className="tabular hidden text-muted sm:table-cell">
                           {formatDay(row.probationEndsAt)}
                         </TD>
-                        <TD>
-                          <StatusLine
-                            tone={row.daysRemaining <= 7 ? "waiting" : "quiet"}
-                          >
-                            {whenItEnds(row.daysRemaining)}
-                          </StatusLine>
+                        <TD className="hidden sm:table-cell">
+                          <Ends row={row} />
                         </TD>
                         {mayDecide && (
                           <TD align="right">
@@ -350,5 +353,13 @@ function ProbationSettings({
         )}
       </div>
     </Modal>
+  );
+}
+
+function Ends({ row }: { row: { daysRemaining: number } }) {
+  return (
+    <StatusLine tone={row.daysRemaining <= 7 ? "waiting" : "quiet"}>
+      {whenItEnds(row.daysRemaining)}
+    </StatusLine>
   );
 }

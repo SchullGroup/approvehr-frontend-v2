@@ -442,34 +442,24 @@ describe("adding a line", () => {
 
 /* -------------------------------------------------------------------------- */
 
-describe("the pay summary strip", () => {
-  it("is not drawn for somebody with no monthly salary and nothing added", () => {
-    mocks.grossMonthlyKobo = null;
-    mocks.assignments = [];
-    mount();
-
-    /* Four figures that all say "not yet" is a table of blanks. */
-    expect(screen.queryByText("Salary a month")).toBeNull();
-    expect(screen.queryByText("Take-home this month")).toBeNull();
-    expect(screen.queryByText("Not set yet")).toBeNull();
-    /* What to do next is still there. */
-    expect(screen.getByRole("button", { name: /add a line/i })).toBeTruthy();
+describe("the pay figures", () => {
+  /* They are the section above this one on the record: gross, what comes off
+     and take-home. A second set here only ever repeated them. */
+  it("are not repeated beside the lines, with a salary or without", () => {
+    for (const gross of [null, 40_000_000]) {
+      mocks.grossMonthlyKobo = gross;
+      mocks.assignments = [line({ id: "a", name: "Transport" })];
+      const { unmount } = mount();
+      expect(screen.queryByText("Salary a month")).toBeNull();
+      expect(screen.queryByText("Take-home this month")).toBeNull();
+      unmount();
+    }
   });
 
-  it("is drawn once there is a salary, even with no lines", () => {
-    mocks.grossMonthlyKobo = 40_000_000;
+  it("leave one way to add a line when there is nothing yet", () => {
     mocks.assignments = [];
     mount();
-
-    expect(screen.getByText("Salary a month")).toBeTruthy();
-    expect(screen.getByText("Take-home this month")).toBeTruthy();
-  });
-
-  it("is drawn when there is a line to add up, even before a salary", () => {
-    mocks.grossMonthlyKobo = null;
-    mocks.assignments = [line({ id: "a", name: "Transport" })];
-    mount();
-
-    expect(screen.getByText("Salary a month")).toBeTruthy();
+    expect(screen.getByText("Nothing on top of salary.")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: /add a/i })).toHaveLength(1);
   });
 });

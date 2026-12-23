@@ -1,14 +1,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileSignature, FileText, Plus } from "lucide-react";
 import {
-  Badge,
+  Archive,
+  Bell,
+  FileText,
+  History,
+  Plus,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import {
   Button,
-  Checkbox,
   ConfirmDialog,
   Drawer,
   EmptyState,
+  LedgerSection,
+  RowActions,
   TextLink,
   useToast,
   LoadState,
@@ -16,17 +24,13 @@ import {
 import { ExportButton } from "@/components/portal/export-button";
 import { ApiError } from "@/lib/api/client";
 import type { ApiDocument, ApiDocumentRequest } from "@/lib/api/documents";
-import {
-  STATUS_LABELS,
-  signaturesApi,
-  type ApiSignature,
-} from "@/lib/api/signatures";
+import { signaturesApi, type ApiSignature } from "@/lib/api/signatures";
 import { useCan } from "@/lib/permissions";
 import { addedNotice, useEmployeeFile } from "@/lib/store/documents";
 import { useSignatures } from "@/lib/store/signatures";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
-import { TONE, overdueBy } from "../signatures/signatures-screen";
+import { SignatureStatus } from "../signatures/signatures-screen";
 import {
   AddDocumentModal,
   AttachDocumentModal,
@@ -173,126 +177,119 @@ export function EmployeeFileDrawer({
             {null}
           </LoadState>
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-10">
             {outstanding.length > 0 && (
-              <section className="flex flex-col gap-2">
-                <h3 className="text-body-sm font-semibold text-ink">
-                  Still waiting on {outstanding.length}
-                </h3>
-                {outstanding.map((request) => (
-                  <RequestRow
-                    showQuery
-                    key={request.id}
-                    request={request}
-                    actions={
-                      <>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setReminding(request)}
-                        >
-                          Remind
-                        </Button>
-                        {file.editable && (
-                          <>
+              <LedgerSection title="Asked for">
+                <ul className="divide-y divide-line border-b border-line">
+                  {outstanding.map((request) => (
+                    <RequestRow
+                      showQuery
+                      key={request.id}
+                      request={request}
+                      actions={
+                        <>
+                          {file.editable && (
                             <Button
-                              variant="approve"
+                              variant="outline"
                               size="sm"
                               onClick={() => setAttaching(request)}
                             >
                               Attach
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setWaiving(request)}
-                            >
-                              Drop
-                            </Button>
-                          </>
-                        )}
-                      </>
-                    }
-                  />
-                ))}
-              </section>
+                          )}
+                          <RowActions
+                            label={`More for ${request.name}`}
+                            items={[
+                              {
+                                label: "Remind",
+                                icon: <Bell />,
+                                onSelect: () => setReminding(request),
+                              },
+                              {
+                                label: "Stop asking",
+                                icon: <X />,
+                                tone: "danger",
+                                onSelect: () => setWaiving(request),
+                                available: file.editable,
+                              },
+                            ]}
+                          />
+                        </>
+                      }
+                    />
+                  ))}
+                </ul>
+              </LedgerSection>
             )}
 
-            <section className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-body-sm font-semibold text-ink">On file</h3>
-                <Checkbox
-                  label="Show past documents"
-                  checked={includeArchived}
-                  onChange={(e) => {
-                    const next = e.target.checked;
-                    setIncludeArchived(next);
-                  }}
+            <LedgerSection
+              title="On file"
+              action={
+                <RowActions
+                  label="More for this file"
+                  items={[
+                    {
+                      label: includeArchived
+                        ? "Hide past documents"
+                        : "Show past documents",
+                      icon: <History />,
+                      onSelect: () => setIncludeArchived(!includeArchived),
+                    },
+                  ]}
                 />
-              </div>
-
+              }
+            >
               {documents.length === 0 ? (
                 <EmptyState
                   compact
                   icon={<FileText aria-hidden="true" />}
                   title="Nothing on file"
-                  description="Add a contract, an ID, a certificate, or ask them for one."
                 />
               ) : (
-                documents.map((document) => (
-                  <DocumentRow
-                    key={document.id}
-                    document={document}
-                    action={
-                      file.editable && !document.archived ? (
-                        <>
-                          {!document.verified && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={verifyingId === document.id}
-                              onClick={() => {
-                                setVerifyingId(document.id);
-                                void file
-                                  .verify(document.id)
-                                  .then(() => {
-                                    onChanged();
-                                    toast.push({
-                                      title: "Marked as checked",
-                                      tone: "success",
-                                    });
-                                  })
-                                  .catch(report)
-                                  .finally(() => setVerifyingId(null));
-                              }}
-                            >
-                              Mark as checked
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setRemoving(document)}
-                          >
-                            Remove
-                          </Button>
-                        </>
-                      ) : undefined
-                    }
-                  />
-                ))
+                <ul className="divide-y divide-line border-b border-line">
+                  {documents.map((document) => (
+                    <DocumentRow
+                      key={document.id}
+                      document={document}
+                      menu={[
+                        {
+                          label: "Mark as checked",
+                          icon: <ShieldCheck />,
+                          available:
+                            file.editable &&
+                            !document.archived &&
+                            !document.verified,
+                          disabled: verifyingId === document.id,
+                          onSelect: () => {
+                            setVerifyingId(document.id);
+                            void file
+                              .verify(document.id)
+                              .then(() => onChanged())
+                              .catch(report)
+                              .finally(() => setVerifyingId(null));
+                          },
+                        },
+                        {
+                          label: "Move to past documents",
+                          icon: <Archive />,
+                          available: file.editable && !document.archived,
+                          onSelect: () => setRemoving(document),
+                        },
+                      ]}
+                    />
+                  ))}
+                </ul>
               )}
-            </section>
+            </LedgerSection>
 
             {mySignatures.length > 0 && (
-              <section className="flex flex-col gap-2">
-                <h3 className="text-body-sm font-semibold text-ink">
-                  Signatures
-                </h3>
-                {mySignatures.map((record) => (
-                  <SignatureRow key={record.id} record={record} />
-                ))}
-              </section>
+              <LedgerSection title="Signatures">
+                <ul className="divide-y divide-line border-b border-line">
+                  {mySignatures.map((record) => (
+                    <SignatureRow key={record.id} record={record} />
+                  ))}
+                </ul>
+              </LedgerSection>
             )}
           </div>
         )}
@@ -357,11 +354,10 @@ export function EmployeeFileDrawer({
       <ConfirmDialog
         open={removing !== null}
         onClose={() => setRemoving(null)}
-        title={`Remove ${removing?.name ?? ""}?`}
-        confirmLabel="Remove"
-        tone="danger"
+        title={`Move ${removing?.name ?? ""} to past documents?`}
+        confirmLabel="Move it"
         loading={busy}
-        body="Archived, not deleted: it stays under past documents. Refused if it is the answer to a request that was received."
+        body="It is kept, and you can still find it under past documents."
         onConfirm={() => {
           if (!removing) return;
           setBusy(true);
@@ -389,49 +385,23 @@ export function EmployeeFileDrawer({
  */
 function SignatureRow({ record }: { record: ApiSignature }) {
   const timeZone = useOrgTimezone();
-  const overdueDays = overdueBy(record, timeZone);
-
-  const secondary = [
+  const when =
     record.status === "SIGNED" && record.signedAt
-      ? `Signed ${formatDateShort(record.signedAt, timeZone)}`
-      : null,
-    record.status === "DECLINED" && record.declineReason
-      ? `Declined: ${record.declineReason}`
-      : null,
-    record.status === "PENDING" && record.dueDate
-      ? `Due ${formatDateShort(record.dueDate, timeZone)}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+      ? formatDateShort(record.signedAt, timeZone)
+      : record.status === "DECLINED" && record.declineReason
+        ? record.declineReason
+        : null;
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3">
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sunken text-muted [&>svg]:size-4"
-      >
-        <FileSignature />
-      </span>
+    <li className="flex flex-wrap items-center gap-3 py-3">
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-          {record.title}
-          {overdueDays !== null && overdueDays > 0 && (
-            <Badge tone="danger" size="sm" dot>
-              {overdueDays === 0
-                ? "Due today"
-                : `${String(overdueDays)} ${overdueDays === 1 ? "day" : "days"} overdue`}
-            </Badge>
-          )}
-          <Badge tone={TONE[record.status]} size="sm" dot>
-            {STATUS_LABELS[record.status]}
-          </Badge>
+        <p className="text-body-sm font-medium text-ink">{record.title}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-body-sm text-muted">
+          <SignatureStatus record={record} />
+          {when}
         </p>
-        {secondary && (
-          <p className="mt-0.5 text-body-sm text-muted">{secondary}</p>
-        )}
       </div>
-      <div className="flex shrink-0 flex-wrap gap-1.5">
+      <div className="flex shrink-0 items-center gap-2">
         <ExportButton
           label="Read"
           download={() => signaturesApi.document(record.id, record.title)}
@@ -448,6 +418,6 @@ function SignatureRow({ record }: { record: ApiSignature }) {
           />
         )}
       </div>
-    </div>
+    </li>
   );
 }

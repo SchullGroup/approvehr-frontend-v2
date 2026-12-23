@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PermissionKey } from "@/lib/permission-keys";
 import { asIsoDay } from "@/app/(app)/people/attendance/history/day";
@@ -35,6 +41,9 @@ vi.mock("@/components/portal/shell", () => ({
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <main>{children}</main>
+  ),
 }));
 
 const { HistoryScreen } =
@@ -49,16 +58,21 @@ beforeEach(() => {
   window.localStorage?.clear?.();
 });
 
+/** Everybody that day is on screen once their groups are drawn. */
+const dayDrawn = () => screen.findByText("Tuesday, 18 Aug 2026");
+const menus = () => screen.queryAllByRole("button", { name: /^Actions for / });
+
 describe("who is offered the button", () => {
-  it("shows a correction control on each row of a past day to somebody with EDIT_RECORDS", async () => {
+  it("offers a correction for each person on a past day to somebody with EDIT_RECORDS", async () => {
     held = new Set<PermissionKey>(["EDIT_RECORDS"]);
     render(<HistoryScreen initialDate={PAST_DAY} />);
 
-    await screen.findByText(/^Roster ·/);
-    const buttons = screen.getAllByRole("button", {
-      name: /^(Correct|Record) .+'s day$/,
-    });
-    expect(buttons.length).toBeGreaterThan(5);
+    await dayDrawn();
+    await waitFor(() => expect(menus().length).toBeGreaterThan(5));
+    fireEvent.click(menus()[0]!);
+    expect(
+      screen.getByRole("menuitem", { name: /^(Correct|Record) the day$/ }),
+    ).toBeTruthy();
   });
 
   it("shows nothing at all to a manager who cannot edit records", async () => {
@@ -67,11 +81,20 @@ describe("who is offered the button", () => {
     manager = true;
     render(<HistoryScreen initialDate={PAST_DAY} />);
 
-    await screen.findByText(/^Roster ·/);
-    expect(
-      screen.queryByRole("button", { name: /^(Correct|Record) .+'s day$/ }),
-    ).toBeNull();
-    expect(screen.queryByText("Actions")).toBeNull();
+    await dayDrawn();
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem").length).toBeGreaterThan(5),
+    );
+    /* Somebody who worked their day off has a way to their overtime, and that
+       is all anybody's menu holds. */
+    expect(menus().length).toBeLessThan(5);
+    for (const menu of menus()) {
+      fireEvent.click(menu);
+      expect(
+        screen.getAllByRole("menuitem").map((item) => item.textContent),
+      ).toEqual(["Check overtime"]);
+      fireEvent.click(menu);
+    }
   });
 });
 
@@ -79,14 +102,16 @@ describe("correcting the day", () => {
   it("opens the shared form for that day, refuses a clock-out before the clock-in, then saves", async () => {
     held = new Set<PermissionKey>(["EDIT_RECORDS"]);
     render(<HistoryScreen initialDate={PAST_DAY} />);
-    await screen.findByText(/^Roster ·/);
+    await dayDrawn();
 
     /* Somebody who has a clock-in that day. */
-    const [first] = screen.getAllByRole("button", {
-      name: /^Correct .+'s day$/,
+    const onTime = await screen.findByRole("region", { name: "On time" });
+    const [first] = within(onTime).getAllByRole("button", {
+      name: /^Actions for /,
     });
     expect(first).toBeDefined();
     fireEvent.click(first!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Correct the day" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/18 Aug/);
@@ -111,14 +136,12 @@ describe("correcting the day", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    /* Twice: the table and the narrow-screen list both draw the row. */
+    /* The reason stays with the person, behind the mark beside their name. */
     expect(
-      (
-        await screen.findAllByText(
-          /Corrected: Fixed after checking the door log/,
-        )
-      ).length,
-    ).toBeGreaterThan(0);
+      await screen.findByRole("button", {
+        name: /Corrected: Fixed after checking the door log/,
+      }),
+    ).toBeInTheDocument();
   });
 });
 

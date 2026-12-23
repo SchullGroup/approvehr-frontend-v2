@@ -1,15 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { KeyRound } from "lucide-react";
-import {
-  Button,
-  Callout,
-  Field,
-  Modal,
-  Select,
-  Spinner,
-} from "@/components/ui";
+import { Button, Field, Modal, Select, Spinner } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { invitesApi } from "@/lib/api/invites";
 import { permissionsApi } from "@/lib/api/permissions";
@@ -82,7 +74,7 @@ export function InviteToSignIn({
   email,
   onClose,
 }: {
-  /* Controlled by `InviteToSignInButton`. This dialog stays mounted at all
+  /* Controlled by the record page. This dialog stays mounted at all
      times so its own exit animation can run when `open` goes false, rather
      than the button unmounting the whole subtree the instant it does. */
   open: boolean;
@@ -90,7 +82,8 @@ export function InviteToSignIn({
   name: string;
   /** From the record. Null sends them to the editor rather than a text box. */
   email: string | null;
-  onClose: () => void;
+  /** `changed` once an invitation has gone or been cancelled here. */
+  onClose: (changed: boolean) => void;
 }) {
   const [roles, setRoles] = useState<{ id: string; name: string }[] | null>(
     null,
@@ -112,6 +105,7 @@ export function InviteToSignIn({
     undefined,
   );
   const [revoked, setRevoked] = useState(false);
+  const close = () => onClose(sent !== null || revoked);
   /**
    * Whether this server can send email at all.
    *
@@ -245,6 +239,7 @@ export function InviteToSignIn({
     try {
       await invitesApi.revoke(pending.userId);
       setPending(null);
+      setRevoked(true);
       setSent(
         await invitesApi.send(
           employeeId,
@@ -269,25 +264,19 @@ export function InviteToSignIn({
     return (
       <Modal
         open={open}
-        onClose={onClose}
+        onClose={close}
         title="Invitation sent"
-        footer={<Button onClick={onClose}>Done</Button>}
+        footer={<Button onClick={close}>Done</Button>}
       >
         <div className="flex flex-col gap-4">
           {/* Two different facts, and the old copy asserted the wrong one
               whenever no transport was wired: it promised an email that was
               never sent. */}
-          {noEmail ? (
-            <Callout tone="warning" title={`${name}'s account is ready`}>
-              This server cannot send email, so nothing has been sent to them.
-              Take the link below and pass it on yourself.
-            </Callout>
-          ) : (
-            <Callout tone="success" title={`${name} was invited`}>
-              They can set a password from the link in their email and sign in
-              as soon as they do.
-            </Callout>
-          )}
+          <p className="text-body-sm text-body">
+            {noEmail
+              ? `${name}'s account is ready, but no email was sent: this server cannot send any. Pass the link on yourself.`
+              : `${name} can set a password from the link in the email.`}
+          </p>
 
           {/* Offered on both branches. Where no transport is wired this is the
               only way in; where one is, it is the way in when the email does
@@ -300,7 +289,7 @@ export function InviteToSignIn({
             {...(noEmail
               ? {}
               : {
-                  hint: "If it does not reach them, take a link and send it yourself.",
+                  hint: "If the email does not reach them, send them this.",
                 })}
           />
 
@@ -320,14 +309,12 @@ export function InviteToSignIn({
     return (
       <Modal
         open={open}
-        onClose={onClose}
+        onClose={close}
         title="They have no work email"
-        footer={<Button onClick={onClose}>Close</Button>}
+        footer={<Button onClick={close}>Close</Button>}
       >
         <p className="text-body-sm leading-relaxed text-body">
-          An invitation goes to the address on somebody&rsquo;s record, so there
-          is nowhere to send this one. Add a work email to {name} under Personal
-          details, then come back.
+          Add a work email to {name} under Personal, then invite them.
         </p>
       </Modal>
     );
@@ -336,7 +323,7 @@ export function InviteToSignIn({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       title={pending ? `${name} has been invited` : `Invite ${name} to sign in`}
       footer={
         /* Revoke sits on the left, away from the action somebody came to
@@ -355,7 +342,7 @@ export function InviteToSignIn({
             <span />
           )}
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
+            <Button variant="ghost" onClick={close} disabled={busy}>
               Close
             </Button>
             {pending === undefined ? null : pending ? (
@@ -383,7 +370,7 @@ export function InviteToSignIn({
     >
       <div className="flex flex-col gap-4">
         {failed && (
-          <p role="status" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {failed}
           </p>
         )}
@@ -392,17 +379,13 @@ export function InviteToSignIn({
             and then explains that nothing happened is the shape of failure this
             whole change is about. */}
         {noEmail && delivery?.note && (
-          <Callout tone="warning" title="No email will be sent">
-            {delivery.note}
-          </Callout>
+          <p className="text-body-sm text-body">{delivery.note}</p>
         )}
 
         {revoked && (
-          <Callout tone="info" title="That invitation is cancelled">
-            The old link no longer works. If the address was wrong, fix it on
-            their record first: an invitation always goes to the address on
-            file.
-          </Callout>
+          <p role="status" className="text-body-sm text-body">
+            Cancelled. The old link no longer works.
+          </p>
         )}
 
         {pending === undefined ? (
@@ -423,11 +406,10 @@ export function InviteToSignIn({
               password yet.
             </p>
             {pending.expired && (
-              <Callout tone="warning" title="That link has expired">
-                {noEmail
-                  ? "Take a new link below."
-                  : "Sending it again issues a fresh one, or take a link below."}
-              </Callout>
+              <p className="text-body-sm text-body">
+                That link has expired.{" "}
+                {noEmail ? "Take a new one below." : "Send it again."}
+              </p>
             )}
             {/* This is the state somebody is looking at when they have been
                 told the email never arrived: the account exists, the person
@@ -440,8 +422,8 @@ export function InviteToSignIn({
               replacesEmail={!noEmail}
               hint={
                 noEmail
-                  ? "They have an account waiting. This is the link that lets them set a password."
-                  : "If the email never reached them, this is the way in."
+                  ? "Send them this to set a password."
+                  : "If the email never reached them, send them this."
               }
             />
             {pending.email !== email && email && (
@@ -449,28 +431,27 @@ export function InviteToSignIn({
                  exactly the case somebody hits when they came here to correct
                  an address, so it says which button does what rather than
                  leaving them to guess. */
-              <Callout tone="warning" title="Their record says something else">
-                The record now reads{" "}
-                <span className="font-medium">{email}</span>. Sending it again
-                still goes to {pending.email}.
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-body-sm text-body">
+                <p>
+                  Their record now says{" "}
+                  <span className="font-medium text-ink">{email}</span>.
+                </p>
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
-                  className="mt-2"
                   loading={busy}
                   disabled={busy}
                   onClick={() => void sendToRecordAddress()}
                 >
                   Send to {email} instead
                 </Button>
-              </Callout>
+              </div>
             )}
           </div>
         ) : (
           <p className="text-body-sm leading-relaxed text-body">
-            Sent to <span className="font-medium text-ink">{email}</span>, which
-            is the address on their record. Change it there if it is wrong.
+            Goes to <span className="font-medium text-ink">{email}</span>.
           </p>
         )}
 
@@ -480,10 +461,7 @@ export function InviteToSignIn({
             Reading the roles
           </span>
         ) : (
-          <Field
-            label="Sign in as"
-            help="What they can see and do. You can only give out a role whose permissions you hold yourself."
-          >
+          <Field label="Sign in as" help="What they can see and do.">
             <Select
               value={roleId}
               disabled={busy}
@@ -499,34 +477,5 @@ export function InviteToSignIn({
         )}
       </div>
     </Modal>
-  );
-}
-
-/** The button, so the record page does not carry the open/closed state. */
-export function InviteToSignInButton({
-  employeeId,
-  name,
-  email,
-}: {
-  employeeId: string;
-  name: string;
-  email: string | null;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <Button variant="secondary" size="sm" block onClick={() => setOpen(true)}>
-        <KeyRound aria-hidden="true" className="size-3.5" />
-        Invite them to sign in
-      </Button>
-      <InviteToSignIn
-        open={open}
-        employeeId={employeeId}
-        name={name}
-        email={email}
-        onClose={() => setOpen(false)}
-      />
-    </>
   );
 }

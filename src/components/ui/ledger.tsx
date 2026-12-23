@@ -206,6 +206,8 @@ export type LedgerStep = {
   state: "done" | "now" | "next";
   /** Where this step is done, when that is another page the reader may use. */
   href?: string | undefined;
+  /** Go back to this step, when the steps are all on this one page. */
+  onSelect?: (() => void) | undefined;
 };
 
 const STATE_WORD = { done: "Done", now: "Now", next: "Next" } as const;
@@ -289,6 +291,17 @@ export function StepRail({
                       >
                         {step.label}
                       </Link>
+                    </>
+                  ) : step.onSelect ? (
+                    <>
+                      <span className="@2xl:hidden">{step.label}</span>
+                      <button
+                        type="button"
+                        onClick={step.onSelect}
+                        className="hidden cursor-pointer text-left underline-offset-4 hover:underline @2xl:inline"
+                      >
+                        {step.label}
+                      </button>
                     </>
                   ) : (
                     step.label

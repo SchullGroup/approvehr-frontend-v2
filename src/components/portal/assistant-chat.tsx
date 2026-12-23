@@ -83,7 +83,7 @@ export function AssistantChat() {
       />
 
       <CardBody className="flex flex-col gap-4">
-        <UsageGauge compact />
+        <UsageGauge />
 
         {chat.turns.length === 0 && !chat.sending && !chat.capped ? (
           <div className="flex flex-col gap-3">
@@ -128,7 +128,7 @@ export function AssistantChat() {
         )}
 
         {chat.error && (
-          <Callout tone="danger" title="That turn did not go through">
+          <Callout tone="danger">
             <p>{chat.error}</p>
             {!chat.sending && (
               <Button
@@ -365,7 +365,7 @@ function Proposal({
       )}
 
       {turn.actionError && (
-        <Callout tone="danger" title="It was not done" className="mt-3">
+        <Callout tone="danger" className="mt-3">
           {turn.actionError}
         </Callout>
       )}

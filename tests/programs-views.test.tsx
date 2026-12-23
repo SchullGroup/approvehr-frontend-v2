@@ -166,6 +166,15 @@ const master = () => viewerOf(WHO.master);
 
 /* ------------------------------------------------------------- Master -- */
 
+/** The count above the list: "14 tasks match". */
+const matching = (count: number) =>
+  screen.getByText(
+    (_, element) =>
+      element?.textContent ===
+      `${String(count)} ${count === 1 ? "task matches" : "tasks match"}`,
+    { selector: "p" },
+  );
+
 describe("the Master view: who is let in", () => {
   it("shows its tabs and figures to somebody who holds the grant", () => {
     render(<MasterScreen />);
@@ -290,9 +299,7 @@ describe("All tasks", () => {
       category: ["DONE"],
       limit: 200,
     });
-    expect(document.body).toHaveTextContent(
-      new RegExp(`\\b${done.total} tasks\\b`),
-    );
+    expect(matching(done.total)).toBeInTheDocument();
     expect(screen.getByText("Newsletter, week 45")).toBeInTheDocument();
     expect(screen.queryByText("Newsletter, week 46")).not.toBeInTheDocument();
   });
@@ -301,9 +308,7 @@ describe("All tasks", () => {
     search = new URLSearchParams("view=tasks&bucket=overdue");
     render(<MasterScreen />);
     const overdue = workRollup(scene, master(), NOW).totals.overdue;
-    expect(document.body).toHaveTextContent(
-      new RegExp(`\\b${overdue} tasks\\b`),
-    );
+    expect(matching(overdue)).toBeInTheDocument();
   });
 
   it("offers no 'any not started / in progress / done' groups to pick", async () => {
@@ -574,7 +579,7 @@ describe("a program's Tasks", () => {
       bucket: "dueThisWeek",
       limit: 200,
     }).total;
-    expect(document.body).toHaveTextContent(new RegExp(`\\b${total} tasks`));
+    expect(matching(total)).toBeInTheDocument();
   });
 });
 

@@ -8,16 +8,16 @@ import { belowRow, fakeGateway, passMark } from "./screening-helpers";
 /**
  * The list of people below the pass mark, where a person confirms.
  *
- * What these hold: it says nobody is rejected until you confirm, every row says why
+ * What these hold: it says nobody is turned down until you do it, every row says why
  * it is there, ticking everything shown offers everyone matching with the exact
- * count and asks, rejecting needs a reason from the company's list, the decline
- * email tick starts off and only a ticked box sends it, a person can keep somebody
+ * count and asks, turning down needs a reason from the company's list, the email
+ * tick starts off and only a ticked box sends it, a person can keep somebody
  * in the running with a reason that is required, and rows that were decided drop
  * off the list.
  */
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/hiring/postings/demo-advert-req-01/below-pass-mark",
 }));
@@ -76,7 +76,7 @@ const open = () =>
     </ToastProvider>,
   );
 
-const ready = () => screen.findByText("Applicant 1");
+const ready = () => screen.findByRole("link", { name: "Applicant 1" });
 
 const bar = () =>
   screen.getByRole("region", {
@@ -113,12 +113,12 @@ beforeEach(() => {
 });
 
 describe("what it says", () => {
-  it("says nobody is rejected until you confirm", async () => {
+  it("says nobody is turned down until you do it, and how many this is of how many", async () => {
     open();
     await ready();
     expect(
-      screen.getByText(
-        /These people are below the pass mark\. Nobody is rejected until you confirm\./,
+      await screen.findByText(
+        "412 of 4,210 applicants. Nobody is turned down until you do it.",
       ),
     ).toBeInTheDocument();
   });
@@ -145,38 +145,10 @@ describe("what it says", () => {
     expect(screen.getByText("One answer raised a flag")).toBeInTheDocument();
     expect(screen.getByText(/Right to work in Nigeria\?/)).toBeInTheDocument();
     expect(screen.getByText(/Answered No\./)).toBeInTheDocument();
-    expect(screen.getAllByText("Below the pass mark").length).toBeGreaterThan(
-      0,
-    );
-  });
-
-  it("shows the score, the assessment and the count of those waiting in the header", async () => {
-    current.gateway.below.list.mockImplementation(async () => ({
-      rows: [
-        belowRow(1, { summary: { ...belowRow(1).summary, assessment: 44 } }),
-      ],
-      total: 1,
-      next: null,
-    }));
-    open();
-    await ready();
-    expect(screen.getByText("Fit 31")).toBeInTheDocument();
-    expect(screen.getByText("Assessment 44%")).toBeInTheDocument();
-    expect(await screen.findByText("412 of 4,210 waiting")).toBeInTheDocument();
-  });
-
-  it("opens the explanation of a score only when asked", async () => {
-    const user = userEvent.setup();
-    open();
-    await ready();
-    expect(current.gateway.explanation).not.toHaveBeenCalled();
-    await user.click(
-      screen.getAllByRole("button", {
-        name: "How this score was worked out",
-      })[0] as HTMLElement,
-    );
-    await waitFor(() =>
-      expect(current.gateway.explanation).toHaveBeenCalledTimes(1),
+    /* The rest of what they sent, and how a score was worked out, is on their record. */
+    expect(screen.getByRole("link", { name: "Applicant 1" })).toHaveAttribute(
+      "href",
+      "/hiring/candidates/a1?kind=applicant",
     );
   });
 
@@ -270,9 +242,6 @@ describe("narrowing it", () => {
     expect(
       screen.queryByRole("combobox", { name: "Where they are" }),
     ).toBeNull();
-    expect(
-      screen.queryByText(/already in the pipeline are here too/),
-    ).toBeNull();
   });
 
   it("says somebody already in the pipeline is, with their stage", async () => {
@@ -286,13 +255,9 @@ describe("narrowing it", () => {
     }));
     open();
     await ready();
-    expect(
-      screen.getByText("In the pipeline: Phone screen"),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText(/In the pipeline/)).toHaveLength(1);
-    expect(
-      screen.getByText(/already in the pipeline are here too/),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText(/^At /).map((n) => n.textContent)).toEqual([
+      "At Phone screen",
+    ]);
   });
 });
 
@@ -305,9 +270,7 @@ describe("selecting", () => {
     expect(
       screen.queryByRole("button", { name: /Select all 412 matching/ }),
     ).not.toBeInTheDocument();
-    await user.click(
-      screen.getByRole("checkbox", { name: "Select everyone shown" }),
-    );
+    await user.click(screen.getByRole("checkbox", { name: "Everyone here" }));
     expect(within(bar()).getByText("2 people selected")).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", {
@@ -331,7 +294,7 @@ describe("selecting", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers only reject and clear: there is nothing else to do to a flagged list", async () => {
+  it("offers only turning down and clear: there is nothing else to do to a flagged list", async () => {
     const user = userEvent.setup();
     open();
     await ready();
@@ -342,27 +305,24 @@ describe("selecting", () => {
       within(bar())
         .getAllByRole("button")
         .map((b) => b.textContent?.trim()),
-    ).toEqual(["Reject…", "Clear"]);
+    ).toEqual(["Turn down", "Clear"]);
   });
 });
 
-describe("rejecting, which a person does", () => {
-  it("needs a reason from the company's list, and says the decision is theirs", async () => {
+describe("turning down, which a person does", () => {
+  it("needs a reason from the company's list", async () => {
     const user = userEvent.setup();
     open();
     await ready();
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
-    expect(dialog).toHaveTextContent(
-      "The decision is yours and is recorded under your name",
-    );
     const confirm = within(dialog).getByRole("button", {
-      name: "Reject 1 person",
+      name: "Turn down",
     });
     expect(confirm).toBeDisabled();
     await user.selectOptions(
@@ -372,28 +332,28 @@ describe("rejecting, which a person does", () => {
     expect(confirm).toBeEnabled();
   });
 
-  it("starts with the decline email box unticked, every time it opens", async () => {
+  it("starts with the email box unticked, every time it opens", async () => {
     const user = userEvent.setup();
     open();
     await ready();
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     let dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     const box = within(dialog).getByRole("checkbox", {
-      name: /Send decline emails/,
+      name: /^Email them/,
     });
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(box).toBeChecked();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
-    dialog = await screen.findByRole("dialog", { name: "Reject 1 person?" });
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
+    dialog = await screen.findByRole("dialog", { name: "Turn 1 person down?" });
     expect(
-      within(dialog).getByRole("checkbox", { name: /Send decline emails/ }),
+      within(dialog).getByRole("checkbox", { name: /^Email them/ }),
     ).not.toBeChecked();
   });
 
@@ -404,17 +364,15 @@ describe("rejecting, which a person does", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Does not meet the requirements for the role",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 1 person" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     await waitFor(() =>
       expect(current.gateway.below.reject).toHaveBeenCalledTimes(1),
     );
@@ -432,16 +390,16 @@ describe("rejecting, which a person does", () => {
     expect(typeof request?.idempotencyKey).toBe("string");
   });
 
-  it("sends decline emails only when the box was ticked in that dialog", async () => {
+  it("emails them only when the box was ticked in that dialog", async () => {
     const user = userEvent.setup();
     open();
     await ready();
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
@@ -452,11 +410,9 @@ describe("rejecting, which a person does", () => {
       "Thin CV",
     );
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /Send decline emails/ }),
+      within(dialog).getByRole("checkbox", { name: /^Email them/ }),
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 1 person" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     await waitFor(() =>
       expect(current.gateway.below.reject).toHaveBeenCalledTimes(1),
     );
@@ -467,32 +423,29 @@ describe("rejecting, which a person does", () => {
     });
   });
 
-  it("says emails are queued, not sent, when they can leave", async () => {
+  it("says emails are waiting to send, never that they were sent", async () => {
     const user = userEvent.setup();
     open();
     await ready();
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Not enough relevant experience",
     );
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /Send decline emails/ }),
+      within(dialog).getByRole("checkbox", { name: /^Email them/ }),
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 1 person" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     expect(
-      await screen.findByText(
-        /3 emails were queued to send\. Queued is not sent/,
-      ),
+      await screen.findByText("3 emails are waiting to send."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/emails? (was|were) sent/)).toBeNull();
   });
 
   it("says no email was sent, and why, when the dialog had said none would leave", async () => {
@@ -507,24 +460,22 @@ describe("rejecting, which a person does", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Not enough relevant experience",
     );
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /Send decline emails/ }),
+      within(dialog).getByRole("checkbox", { name: /^Email them/ }),
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 1 person" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     const note = await screen.findByText(/No email was sent\./);
     expect(note).toHaveTextContent("Add a reply-to address.");
     expect(note).toHaveTextContent("each email is recorded as not sent");
-    expect(screen.queryByText(/were queued to send/)).toBeNull();
+    expect(screen.queryByText(/waiting to send/)).toBeNull();
   });
 
   it("offers no email box when the server sends no emails to candidates", async () => {
@@ -535,23 +486,21 @@ describe("rejecting, which a person does", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     expect(
-      within(dialog).queryByRole("checkbox", { name: /Send decline emails/ }),
+      within(dialog).queryByRole("checkbox", { name: /^Email them/ }),
     ).not.toBeInTheDocument();
   });
 
-  it("rejects everyone matching with the count that was confirmed, as a filter", async () => {
+  it("turns down everyone matching with the count that was confirmed, as a filter", async () => {
     bigList();
     const user = userEvent.setup();
     open();
     await ready();
-    await user.click(
-      screen.getByRole("checkbox", { name: "Select everyone shown" }),
-    );
+    await user.click(screen.getByRole("checkbox", { name: "Everyone here" }));
     await user.click(
       screen.getByRole("button", {
         name: "Select all 412 matching these filters",
@@ -560,17 +509,15 @@ describe("rejecting, which a person does", () => {
     await user.click(
       await screen.findByRole("button", { name: "Select all 412" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 412 people?",
+      name: "Turn 412 people down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Does not meet the requirements for the role",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 412 people" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     await waitFor(() =>
       expect(current.gateway.below.reject).toHaveBeenCalledTimes(1),
     );
@@ -596,26 +543,24 @@ describe("rejecting, which a person does", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Not enough relevant experience",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 1 person" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     expect(
       await within(dialog).findByText(/it was 412 people and is now 400/),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("dialog", { name: "Reject 1 person?" }),
+      screen.getByRole("dialog", { name: "Turn 1 person down?" }),
     ).toBeInTheDocument();
   });
 
-  it("drops the people it rejected off the list, and says who could not be done", async () => {
+  it("drops the people it turned down off the list, and says who could not be done", async () => {
     let rejected = false;
     current.gateway.below.list.mockImplementation(async () =>
       rejected
@@ -637,22 +582,18 @@ describe("rejecting, which a person does", () => {
     const user = userEvent.setup();
     open();
     await ready();
-    await user.click(
-      screen.getByRole("checkbox", { name: "Select everyone shown" }),
-    );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(screen.getByRole("checkbox", { name: "Everyone here" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 2 people?",
+      name: "Turn 2 people down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Not enough relevant experience",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 2 people" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     expect(
-      await screen.findByText(/Rejected: 1 of 2 people\./),
+      await screen.findByText(/Turned down: 1 of 2 people\./),
     ).toBeInTheDocument();
     expect(screen.getByText(/An offer is out\./)).toBeInTheDocument();
     await waitFor(() =>
@@ -662,7 +603,7 @@ describe("rejecting, which a person does", () => {
     );
   });
 
-  it("says nobody was rejected when the action is refused", async () => {
+  it("says nobody was turned down when the action is refused", async () => {
     current.gateway.below.reject.mockImplementation(async () => {
       throw new ApiError(
         422,
@@ -676,18 +617,18 @@ describe("rejecting, which a person does", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select Applicant 1" }),
     );
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 1 person?",
+      name: "Turn 1 person down?",
     });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Not enough relevant experience",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Reject 1 person" }),
-    );
-    expect(await screen.findByText("Nobody was rejected")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
+    expect(
+      await screen.findByText("Nobody was turned down"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -697,13 +638,13 @@ describe("keeping somebody in the running", () => {
     open();
     await ready();
     await user.click(
-      screen.getByRole("button", { name: /Keep in the running: Applicant 1/ }),
+      screen.getByRole("button", { name: /^Keep\s*Applicant 1$/ }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Keep Applicant 1 in the running?",
+      name: "Keep Applicant 1?",
     });
     const keep = within(dialog).getByRole("button", {
-      name: "Keep in the running",
+      name: "Keep",
     });
     expect(keep).toBeDisabled();
     await user.type(
@@ -733,18 +674,16 @@ describe("keeping somebody in the running", () => {
     open();
     await ready();
     await user.click(
-      screen.getByRole("button", { name: /Keep in the running: Applicant 1/ }),
+      screen.getByRole("button", { name: /^Keep\s*Applicant 1$/ }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Keep Applicant 1 in the running?",
+      name: "Keep Applicant 1?",
     });
     await user.type(
       within(dialog).getByRole("textbox", { name: /Why they stay/ }),
       "  Strong portfolio ",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Keep in the running" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Keep" }));
     await waitFor(() =>
       expect(current.gateway.below.keep).toHaveBeenCalledWith(
         "a1",
@@ -769,7 +708,7 @@ describe("keeping somebody in the running", () => {
     open();
     await ready();
     await user.click(
-      screen.getByRole("button", { name: /Keep in the running: Applicant 1/ }),
+      screen.getByRole("button", { name: /^Keep\s*Applicant 1$/ }),
     );
     let dialog = await screen.findByRole("dialog");
     await user.type(
@@ -778,7 +717,7 @@ describe("keeping somebody in the running", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await user.click(
-      screen.getByRole("button", { name: /Keep in the running: Applicant 2/ }),
+      screen.getByRole("button", { name: /^Keep\s*Applicant 2$/ }),
     );
     dialog = await screen.findByRole("dialog");
     expect(
@@ -798,16 +737,14 @@ describe("keeping somebody in the running", () => {
     open();
     await ready();
     await user.click(
-      screen.getByRole("button", { name: /Keep in the running: Applicant 1/ }),
+      screen.getByRole("button", { name: /^Keep\s*Applicant 1$/ }),
     );
     const dialog = await screen.findByRole("dialog");
     await user.type(
       within(dialog).getByRole("textbox", { name: /Why they stay/ }),
       "strong",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Keep in the running" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Keep" }));
     expect(
       await within(dialog).findByText(
         "That person has already been decided on.",

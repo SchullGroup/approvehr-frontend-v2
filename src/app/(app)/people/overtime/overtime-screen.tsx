@@ -1,45 +1,31 @@
 "use client";
 
-import { sourceNote } from "@/lib/demo";
-import { Fragment, useMemo, useState } from "react";
-import { AlarmClock, Clock, TriangleAlert } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
-  Avatar,
-  Badge,
+  ApprovedScene,
   Button,
   ButtonLink,
-  Card,
-  CardFooter,
-  CardHeader,
   EmptyState,
-  Money,
-  SegmentedControl,
-  Select,
-  Spinner,
-  TBody,
-  TD,
-  TDPrimary,
-  TH,
-  THead,
-  TR,
-  TableWrap,
-  useToast,
-  RowActions,
+  LedgerHead,
   LoadState,
+  Money,
+  Select,
+  Skeleton,
+  SuccessDialog,
+  Tabs,
+  useHasAnswered,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import {
-  KIND_LABEL,
-  STATUS_LABEL,
-  dayLabel,
   hoursLabel,
   monthLabel,
   naira,
   recentPeriods,
-  spokenHours,
 } from "@/lib/api/overtime";
+import { sourceNote } from "@/lib/demo";
 import type { OvertimePolicy, OvertimeStatus } from "@/lib/overtime/derive";
+import { workedOutLine } from "@/lib/overtime/worked-out";
 import { usePermissions } from "@/lib/permissions";
 import {
   currentPeriod,
@@ -48,38 +34,34 @@ import {
   type OvertimeRow,
 } from "@/lib/store/overtime";
 import { useToday } from "@/lib/use-today";
+import { PageMenu } from "../attendance/page-menu";
+import { useOpened } from "../attendance/use-opened";
 import { DeclineOvertimeModal } from "./decline-overtime";
 import { MyOvertime } from "./my-overtime";
+import { OvertimeList } from "./overtime-list";
 import { OvertimeSheet } from "./overtime-sheet";
-import { KIND_TONE, STATUS_TONE } from "./tone";
 
 /**
  * Overtime.
  *
  * ## There is no "submit a claim" button, and that is the whole design
  *
- * Every row here came from a clock-out later than a shift end. The primary
- * action is **Work out this month's overtime**, which reads attendance and
- * writes what it finds — because a figure somebody types is a figure somebody
- * can round up, and the clock is already recorded. Anybody looking for the claim
- * form should find the answer in the button instead of in a paragraph.
+ * Every row here came from a clock-out later than a shift end, or, where the
+ * company does it that way, from the head of a department typing the month's
+ * hours. The clock's way is one button that reads attendance and writes what it
+ * finds, because a figure somebody types about themselves is a figure somebody
+ * can round up.
  *
- * ## One route, two readers
+ * ## One route, three readers
  *
- * `VIEW_SALARIES` sees everybody's and can act on it. Anybody else sees their
- * own, on the same URL, because a link a colleague sends should open for them
- * too. That is the parity rule about one route per concept, rendered by role.
+ * `VIEW_SALARIES` sees everybody's and can act on it. The head of a department
+ * who enters hours gets the sheet. Anybody else sees their own, on the same URL,
+ * because a link a colleague sends should open for them too.
  *
- * ## The two things people get wrong about overtime
+ * ## What leads
  *
- * Both are said in words where they occur rather than in a legend:
- *
- * 1. **Waiting is not paid.** The month's pending count sits above the
- *    table, because the moment to notice it is before the payroll run rather
- *    than in the run's exception list.
- * 2. **A capped day is a question, not a short payment.** Six hours is what the
- *    policy allows in one day; twenty is somebody who went home without
- *    clocking out. The row says so and offers the timesheet.
+ * What is waiting, in money: waiting is not paid, and the moment to notice it is
+ * before the payroll run rather than in the run's list of problems.
  */
 export function OvertimeScreen({
   startWith = null,
@@ -100,86 +82,54 @@ export function OvertimeScreen({
     (policyLoading && !policyError && !permissions.has("VIEW_SALARIES"))
   ) {
     return (
-      <>
+      <LedgerPage>
         <PageHeader title="Overtime" />
-        <PageBody>
-          <span className="flex items-center gap-2 text-body-sm text-muted">
-            <Spinner size="sm" />
-            Loading
+        <PageBody className="flex flex-col gap-10">
+          <span role="status" className="sr-only">
+            Loading overtime
           </span>
+          <Skeleton className="h-24 w-56" />
+          <Skeleton className="h-64 w-full" />
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
 
   if (permissions.has("VIEW_SALARIES")) {
     return <AllOvertime period={period} onPeriod={setPeriod} />;
   }
-  return policy.mayEnter ? (
-    <DepartmentOvertime policy={policy} period={period} onPeriod={setPeriod} />
-  ) : (
-    <OwnOvertime />
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/** What a staff member sees on this URL. Their own hours, and nothing else. */
-function OwnOvertime() {
   return (
-    <>
-      <PageHeader title="Overtime" />
-      <PageBody>
-        <MyOvertime
-          fallback={
-            <Card>
-              <EmptyState
-                plain
-                icon={<AlarmClock aria-hidden="true" />}
-                title="No overtime on this sign-in"
-                description="This account has no staff record, so there are no clock-outs to work overtime out from."
-              />
-            </Card>
-          }
-        />
-      </PageBody>
-    </>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-const FILTERS: { value: OvertimeStatus | "ALL"; label: string }[] = [
-  { value: "ALL", label: "All" },
-  { value: "PENDING", label: "Waiting" },
-  { value: "APPROVED", label: "Approved" },
-  { value: "DECLINED", label: "Declined" },
-  { value: "PAID", label: "On a payslip" },
-];
-
-/** A head of department: the month's hours for their people, and nothing else. */
-function DepartmentOvertime({
-  policy,
-  period,
-  onPeriod,
-}: {
-  policy: OvertimePolicy;
-  period: string;
-  onPeriod: (period: string) => void;
-}) {
-  return (
-    <>
+    <LedgerPage>
       <PageHeader
         title="Overtime"
-        action={<MonthSelect value={period} onChange={onPeriod} />}
+        action={
+          policy.mayEnter && <MonthSelect value={period} onChange={setPeriod} />
+        }
       />
       <PageBody>
-        {/* Another month is another sheet: nothing typed carries over. */}
-        <OvertimeSheet key={period} period={period} policy={policy} />
+        {policy.mayEnter ? (
+          /* The head of a department: the month's hours for their people.
+             Another month is another sheet, so nothing typed carries over. */
+          <OvertimeSheet key={period} period={period} policy={policy} />
+        ) : (
+          <MyOvertime />
+        )}
       </PageBody>
-    </>
+    </LedgerPage>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+
+type Filter = OvertimeStatus | "ALL";
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "ALL", label: "All" },
+  { id: "PENDING", label: "Waiting" },
+  { id: "APPROVED", label: "Approved" },
+  { id: "DECLINED", label: "Declined" },
+  { id: "PAID", label: "On a payslip" },
+];
 
 function MonthSelect({
   value,
@@ -191,7 +141,7 @@ function MonthSelect({
   const today = useToday();
   const periods = useMemo(() => recentPeriods(today, 12), [today]);
   return (
-    <div className="w-44">
+    <div className="w-38 sm:w-44">
       <Select
         aria-label="Month"
         value={value}
@@ -210,6 +160,23 @@ function MonthSelect({
   );
 }
 
+/** What some rows come to: the money, the hours and how many people. */
+const sumOf = (rows: readonly OvertimeRow[]) => ({
+  amountKobo: rows.reduce((sum, row) => sum + row.amountKobo, 0),
+  minutes: rows.reduce((sum, row) => sum + row.minutes, 0),
+  people: new Set(rows.map((row) => row.employeeId)).size,
+});
+type Sum = ReturnType<typeof sumOf>;
+
+const peopleWords = (count: number) =>
+  `${String(count)} ${count === 1 ? "person" : "people"}`;
+
+const hoursFor = (sum: Sum) =>
+  `${hoursLabel(sum.minutes)} for ${peopleWords(sum.people)}`;
+
+const reasonOf = (caught: unknown): string =>
+  caught instanceof ApiError ? caught.message : "That did not work. Try again.";
+
 function AllOvertime({
   period,
   onPeriod,
@@ -218,644 +185,388 @@ function AllOvertime({
   onPeriod: (period: string) => void;
 }) {
   const { permissions } = usePermissions();
-  const toast = useToast();
-
-  const today = useToday();
-  const [status, setStatus] = useState<OvertimeStatus | "ALL">("ALL");
+  const [status, setStatus] = useState<Filter>("ALL");
   const [working, setWorking] = useState(false);
   /** Typing the hours, where heads of department do that and this person may too. */
   const [entering, setEntering] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [declining, setDeclining] = useState<OvertimeRow | null>(null);
-  /* Frozen separately from `declining` itself: this is the dialog's `key`, so
-     closing (declining -> null) must not change it — only a genuinely
-     different row should remount the dialog and start it on an empty box. */
-  const [decliningKey, setDecliningKey] = useState<string | undefined>(
-    undefined,
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(
+    null,
   );
-  if (declining && declining.id !== decliningKey) {
-    setDecliningKey(declining.id);
-  }
+  /** What the button at the top came to, where the list cannot show it. */
+  const [said, setSaid] = useState<string | null>(null);
+  const declining = useOpened<OvertimeRow>();
+  /** The month just approved in one press, held while the moment is up. */
+  const done = useOpened<Sum>();
 
   const overtime = useOvertime({ period, status });
-  const { policy, awaitingApproval, shown } = overtime;
+  const { policy, rows } = overtime;
+  const answered = useHasAnswered(overtime.loading);
+  const month = monthLabel(period);
+  /** "December": for a button, where the year is already on the page. */
+  const monthName = month.split(" ")[0] ?? month;
 
   /*
-   * Holding RUN_PAYROLL is not enough to be offered this — the company also
-   * has to be running overtime at all. `POST /overtime/detect` answers 422
-   * "Overtime is switched off. Turn it on in Settings before working it out."
-   * and the screen used to render that button twice above the very card that
-   * says the feature is off, so the primary action on the page was one the API
-   * would always turn down.
-   *
-   * `policyKnown` is what keeps this from flickering: until the policy has
-   * arrived, `enabled` is a default rather than an answer, and hiding the
-   * button on a default would take it away from a company that does run
-   * overtime for as long as the request is in flight.
+   * Holding RUN_PAYROLL is not enough to be offered this: the company also has to
+   * be running overtime at all, or `POST /overtime/detect` answers 422. While the
+   * policy has not arrived, `enabled` is a default rather than an answer, and
+   * hiding the button on a default would take it away from a company that does
+   * run overtime for as long as the request is in flight.
    */
   const canWorkOut =
     permissions.has("RUN_PAYROLL") &&
     (!overtime.policyKnown || policy.enabled) &&
     !policy.manualEntry;
   const canDecide = permissions.has("APPROVE_LEAVE_ALL");
+  const mayEnter = policy.mayEnter === true;
+  const onSheet = entering && mayEnter;
+  const off = overtime.policyKnown && !policy.enabled;
 
   /* Whatever this person may decide on this page, as one press. */
-  const waiting = overtime.rows.filter(
+  const mine = rows.filter(
     (row) =>
       row.status === "PENDING" && row.employeeId !== overtime.ownEmployeeId,
   );
-  const approveWaiting = async () => {
-    setWorking(true);
-    await run(
-      async () => {
-        const refused = await overtime.approveMany(
-          waiting.map((row) => row.id),
-        );
-        if (refused.length > 0)
-          throw new ApiError(422, "unprocessable", refused.join(" "));
-      },
-      `${monthLabel(period)} overtime approved`,
-      "Some are still waiting",
-    );
-    setWorking(false);
+  const approvesAll = policy.manualEntry && canDecide && mine.length > 0;
+
+  const changeMonth = (next: string) => {
+    setSaid(null);
+    setRefused(null);
+    onPeriod(next);
   };
 
-  const thisMonth = currentPeriod(today);
-
-  /** Every failure shows the API's own words — they name who and what. */
-  const run = async (
-    action: () => Promise<unknown>,
-    done: string,
-    not = "That did not work",
-  ) => {
-    try {
-      await action();
-      toast.push({ title: done, tone: "success" });
-      return true;
-    } catch (caught) {
-      toast.push({
-        title: not,
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
-      return false;
-    }
-  };
-
-  const workOutNow = async () => {
+  const approveAll = async () => {
     setWorking(true);
+    setSaid(null);
     try {
-      const result = await overtime.workOut(period);
-      if (result.found === 0) {
-        toast.push({
-          tone: "info",
-          title: `No overtime in ${monthLabel(period)}`,
-          detail: `Nobody clocked out more than ${policy.graceMinutes} minutes past their shift.`,
-        });
-      } else {
-        toast.push({
-          tone: "success",
-          title: `${result.written} ${result.written === 1 ? "day" : "days"} worked out`,
-          detail:
-            result.skippedPaid > 0
-              ? `${result.skippedPaid} already on a payslip, left alone.`
-              : undefined,
-        });
-      }
+      const why = await overtime.approveMany(mine.map((row) => row.id));
+      if (why.length > 0) setSaid(`Some are still waiting. ${why.join(" ")}`);
+      else done.show(sumOf(mine));
     } catch (caught) {
-      toast.push({
-        title: "Could not work it out",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
+      setSaid(reasonOf(caught));
     } finally {
       setWorking(false);
     }
   };
 
-  const workOutButton = (
+  const approveOne = async (row: OvertimeRow) => {
+    setBusy(row.id);
+    setRefused(null);
+    try {
+      await overtime.approve(row.id);
+    } catch (caught) {
+      setRefused({ id: row.id, why: reasonOf(caught) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const workOut = async () => {
+    setWorking(true);
+    setSaid(null);
+    try {
+      const result = await overtime.workOut(period);
+      setSaid(
+        workedOutLine(result, { month, graceMinutes: policy.graceMinutes }),
+      );
+    } catch (caught) {
+      setSaid(reasonOf(caught));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  /* One main button: decide what is waiting, or else fill the month in. */
+  const main = onSheet ? (
+    <Button variant="outline" onClick={() => setEntering(false)}>
+      Back to the list
+    </Button>
+  ) : approvesAll ? (
     <Button
       variant="accent"
-      size="sm"
       loading={working}
-      onClick={() => void workOutNow()}
+      onClick={() => void approveAll()}
     >
-      <Clock aria-hidden="true" className="size-4" />
-      {period === thisMonth
-        ? "Work out this month's overtime"
-        : `Work out ${monthLabel(period)}`}
+      {`Approve hours for ${peopleWords(sumOf(mine).people)}`}
     </Button>
-  );
+  ) : canWorkOut ? (
+    <Button variant="accent" loading={working} onClick={() => void workOut()}>
+      {`Work out ${monthName}`}
+    </Button>
+  ) : mayEnter ? (
+    <Button variant="accent" onClick={() => setEntering(true)}>
+      Enter hours
+    </Button>
+  ) : null;
+
+  if (off && answered && rows.length === 0 && status === "ALL") {
+    return (
+      <LedgerPage>
+        <PageHeader title="Overtime" />
+        <PageBody>
+          <EmptyState
+            plain
+            title="Overtime is switched off"
+            action={
+              permissions.has("MANAGE_SETTINGS") ? (
+                <ButtonLink variant="accent" href="/settings/overtime">
+                  Turn on overtime
+                </ButtonLink>
+              ) : undefined
+            }
+          />
+        </PageBody>
+      </LedgerPage>
+    );
+  }
 
   return (
-    <>
+    <LedgerPage>
       <PageHeader
         title="Overtime"
         meta={
-          sourceNote(overtime.connected) && (
-            <Badge tone="warning" size="sm" dot>
+          sourceNote(overtime.connected) ? (
+            <span className="text-meta text-muted">
               {sourceNote(overtime.connected)}
-            </Badge>
-          )
+            </span>
+          ) : undefined
         }
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <MonthSelect value={period} onChange={onPeriod} />
-            {canWorkOut && workOutButton}
-            {policy.mayEnter && (
-              <Button
-                variant={
-                  entering || (canDecide && waiting.length > 0)
-                    ? "secondary"
-                    : "accent"
-                }
-                size="sm"
-                onClick={() => setEntering((was) => !was)}
-              >
-                {entering ? "Back to the list" : "Enter hours"}
-              </Button>
-            )}
-            {!entering &&
-              policy.manualEntry &&
-              canDecide &&
-              waiting.length > 0 && (
-                <Button
-                  variant="accent"
-                  size="sm"
-                  loading={working}
-                  onClick={() => void approveWaiting()}
-                >
-                  Approve{" "}
-                  {waiting.length === 1
-                    ? waiting[0]?.name
-                    : `all ${String(waiting.length)}`}
-                </Button>
-              )}
-          </div>
+          <>
+            <MonthSelect value={period} onChange={changeMonth} />
+            {main}
+            <PageMenu
+              label="Overtime actions"
+              items={[
+                {
+                  label: "Enter hours",
+                  available: mayEnter && approvesAll && !onSheet,
+                  onSelect: () => setEntering(true),
+                },
+                { label: "Overtime settings", href: "/settings/overtime" },
+                { label: "Monthly payroll", href: "/payroll" },
+              ]}
+            />
+          </>
+        }
+        tabs={
+          onSheet ? undefined : (
+            <Tabs
+              look="plain"
+              items={FILTERS}
+              value={status}
+              onChange={(next) => {
+                setRefused(null);
+                setStatus(next as Filter);
+              }}
+            />
+          )
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        {overtime.policyKnown && !policy.enabled && (
-          <Card>
-            <EmptyState
-              plain
-              icon={<AlarmClock aria-hidden="true" />}
-              title="Overtime is switched off"
-              action={
-                permissions.has("MANAGE_SETTINGS") ? (
-                  <ButtonLink variant="accent" href="/settings/overtime">
-                    Turn on overtime
-                  </ButtonLink>
-                ) : undefined
-              }
-            />
-          </Card>
+      <PageBody className="flex flex-col gap-10">
+        {said && (
+          <p role="status" className="text-body-sm text-ink">
+            {said}
+          </p>
         )}
 
-        {entering && policy.mayEnter && (
+        {onSheet ? (
           <OvertimeSheet
             key={period}
             period={period}
             policy={policy}
             onSent={overtime.reload}
           />
-        )}
-
-        {!(entering && policy.mayEnter) && (
-          <Card>
-            <CardHeader
-              title={monthLabel(period)}
-              description={
-                overtime.loading ? (
-                  "Reading the month…"
-                ) : overtime.error || shown.count === 0 ? undefined : (
-                  <>
-                    {!policy.manualEntry && (
-                      <>
-                        {shown.count} {shown.count === 1 ? "day" : "days"}{" "}
-                        ·{" "}
-                      </>
-                    )}
-                    {hoursLabel(shown.minutes)} ·{" "}
-                    <Money amount={naira(shown.amountKobo)} decimals />
-                  </>
-                )
-              }
-              action={
-                <SegmentedControl
-                  label="Show"
-                  options={FILTERS.map((option) =>
-                    option.value === "PENDING" && awaitingApproval.count > 0
-                      ? {
-                          ...option,
-                          label: `${option.label} ${String(awaitingApproval.count)}`,
-                        }
-                      : option,
-                  )}
-                  value={status}
-                  onChange={setStatus}
+        ) : (
+          <LoadState
+            loading={overtime.loading}
+            error={overtime.error}
+            subject={`the overtime for ${month}`}
+            onRetry={overtime.reload}
+            skeleton="table"
+            hasData={rows.length > 0}
+            className="flex flex-col gap-10"
+          >
+            {rows.length === 0 ? (
+              <Nothing
+                status={status}
+                month={month}
+                policy={policy}
+                canWorkOut={canWorkOut}
+              />
+            ) : (
+              <>
+                <Lead rows={rows} status={status} month={month} />
+                <OvertimeList
+                  rows={rows}
+                  policy={policy}
+                  month={month}
+                  ownEmployeeId={overtime.ownEmployeeId}
+                  canDecide={canDecide}
+                  busy={busy}
+                  refused={refused}
+                  onApprove={(row) => void approveOne(row)}
+                  onDecline={declining.show}
                 />
-              }
-            />
-
-            {/* The one loading and failure rule. While the month was being read
-              this said "Nothing worked out for" it, and after a failure it said
-              so under the failure card. */}
-            <LoadState
-              loading={overtime.loading}
-              error={overtime.error}
-              subject={`the overtime for ${monthLabel(period)}`}
-              onRetry={overtime.reload}
-              skeleton="table"
-              hasData={overtime.rows.length > 0}
-              className="p-5"
-            >
-              {overtime.rows.length === 0 ? (
-                <EmptyState
-                  mood={status === "ALL" ? "nothing" : "search"}
-                  icon={<Clock aria-hidden="true" />}
-                  title={
-                    status === "ALL"
-                      ? policy.manualEntry
-                        ? `No overtime for ${monthLabel(period)} yet`
-                        : `Nothing worked out for ${monthLabel(period)}`
-                      : `No ${(FILTERS.find((f) => f.value === status)?.label ?? "").toLowerCase()} overtime in ${monthLabel(period)}`
-                  }
-                  description={
-                    status === "ALL" && policy.manualEntry
-                      ? "Heads of department enter it and send it here for approval."
-                      : status === "ALL" && !canWorkOut
-                        ? "Somebody who runs payroll works the month out from attendance."
-                        : undefined
-                  }
-                  action={
-                    status !== "ALL" ? (
-                      <Button size="sm" onClick={() => setStatus("ALL")}>
-                        Show every status
-                      </Button>
-                    ) : canWorkOut ? (
-                      workOutButton
-                    ) : undefined
-                  }
-                />
-              ) : (
-                <>
-                  <div className="hidden sm:block">
-                    <TableWrap
-                      className="rounded-none border-0 border-t"
-                      caption={`Overtime in ${monthLabel(period)}`}
-                    >
-                      <THead>
-                        <TH>Who</TH>
-                        <TH>{policy.manualEntry ? "Entered by" : "Day"}</TH>
-                        <TH align="right">Hours</TH>
-                        <TH>Kind</TH>
-                        <TH align="right">Comes to</TH>
-                        <TH>Status</TH>
-                        <TH>
-                          <span className="sr-only-focusable">Decision</span>
-                        </TH>
-                      </THead>
-                      <TBody>
-                        {overtime.rows.map((row) => (
-                          <Fragment key={row.id}>
-                            <OvertimeTableRow
-                              row={row}
-                              policy={policy}
-                              own={row.employeeId === overtime.ownEmployeeId}
-                              canDecide={canDecide}
-                              busy={busy === row.id}
-                              onApprove={async () => {
-                                setBusy(row.id);
-                                await run(
-                                  () => overtime.approve(row.id),
-                                  "Approved",
-                                );
-                                setBusy(null);
-                              }}
-                              onDecline={() => setDeclining(row)}
-                            />
-                          </Fragment>
-                        ))}
-                      </TBody>
-                    </TableWrap>
-                  </div>
-
-                  <ul className="divide-y divide-line border-t border-line sm:hidden">
-                    {overtime.rows.map((row) => (
-                      <OvertimeCard
-                        key={row.id}
-                        row={row}
-                        policy={policy}
-                        own={row.employeeId === overtime.ownEmployeeId}
-                        canDecide={canDecide}
-                        busy={busy === row.id}
-                        onApprove={async () => {
-                          setBusy(row.id);
-                          await run(() => overtime.approve(row.id), "Approved");
-                          setBusy(null);
-                        }}
-                        onDecline={() => setDeclining(row)}
-                      />
-                    ))}
-                  </ul>
-                </>
-              )}
-            </LoadState>
-
-            <CardFooter>
-              <div className="min-w-0">
-                <p className="text-body-sm text-muted">
-                  Approved hours go on that month&rsquo;s payroll.
-                </p>
-                {/* The API caps a page at 100 rows. Saying so beats a total that
-                  quietly disagrees with the rows above it. */}
-                {overtime.total > overtime.rows.length && (
-                  <p className="mt-1 text-body-sm text-muted">
-                    The first {overtime.rows.length} of {overtime.total} days
-                    are shown, and the figures above cover those.
-                  </p>
-                )}
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <ButtonLink size="sm" href="/settings/overtime">
-                  Settings
-                </ButtonLink>
-                <ButtonLink size="sm" href="/payroll">
-                  Monthly payroll
-                </ButtonLink>
-              </div>
-            </CardFooter>
-          </Card>
+              </>
+            )}
+            {/* The API caps a page at 100 rows. Saying so beats a total that
+                quietly disagrees with the rows under it. */}
+            {overtime.total > rows.length && (
+              <p className="text-body-sm text-muted">
+                {`The first ${String(rows.length)} of ${String(overtime.total)} are shown and counted.`}
+              </p>
+            )}
+          </LoadState>
         )}
       </PageBody>
 
-      <DeclineOvertimeModal
-        key={decliningKey}
-        open={declining !== null}
-        row={declining}
-        onClose={() => setDeclining(null)}
-        onDecline={async (reason) => {
-          if (!declining) return;
-          const target = declining;
-          setBusy(target.id);
-          const ok = await run(
-            () => overtime.decline(target.id, reason),
-            "Turned down. They can see why.",
-          );
-          setBusy(null);
-          if (ok) setDeclining(null);
-        }}
-      />
-    </>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-function OvertimeTableRow({
-  row,
-  policy,
-  own,
-  canDecide,
-  busy,
-  onApprove,
-  onDecline,
-}: {
-  row: OvertimeRow;
-  policy: OvertimePolicy;
-  own: boolean;
-  canDecide: boolean;
-  busy: boolean;
-  onApprove: () => void;
-  onDecline: () => void;
-}) {
-  /* The uncapped figure is only known where the derivation ran locally. Where it
-     is, it is the useful half of the sentence — twenty hours reads as a
-     forgotten clock-out in a way "capped" alone does not. */
-  const cappedLine =
-    row.rawMinutes !== null && row.rawMinutes > row.minutes
-      ? `The clock said ${hoursLabel(row.rawMinutes)}. Capped at ${spokenHours(policy.dailyCapMinutes)}. Check whether they forgot to clock out.`
-      : `Capped at ${spokenHours(policy.dailyCapMinutes)}. Check whether they forgot to clock out.`;
-
-  const hasNote = row.atCap || row.declinedReason !== null;
-
-  return (
-    <>
-      <TR className={hasNote ? "[&>*]:pb-1.5" : undefined}>
-        <TDPrimary
-          avatar={row.name}
-          title={row.name}
-          subtitle={row.employeeNo ?? undefined}
+      {declining.value && (
+        <DeclineOvertimeModal
+          key={`decline-${String(declining.key)}`}
+          open={declining.open}
+          row={declining.value}
+          onClose={declining.hide}
+          onDecline={(reason) =>
+            overtime.decline(declining.value?.id ?? "", reason)
+          }
         />
-        <TD className="tabular whitespace-nowrap">
-          {row.wholeMonth
-            ? policy.manualEntry
-              ? (row.enteredBy ?? "By hand")
-              : "Whole month"
-            : dayLabel(row.onDate)}
-        </TD>
-        <TD
-          align="right"
-          className="tabular whitespace-nowrap font-medium text-ink"
-        >
-          {hoursLabel(row.minutes)}
-        </TD>
-        <TD>
-          <Badge tone={KIND_TONE[row.kind]} size="sm">
-            {KIND_LABEL[row.kind]} {row.rate}&times;
-          </Badge>
-        </TD>
-        <TD align="right" className="whitespace-nowrap">
-          <Money amount={naira(row.amountKobo)} decimals />
-        </TD>
-        <TD>
-          <Badge tone={STATUS_TONE[row.status]} size="sm" dot>
-            {STATUS_LABEL[row.status]}
-          </Badge>
-        </TD>
-        <TD>
-          <div className="flex justify-end gap-1.5 whitespace-nowrap">
-            {row.status === "PAID" ? null : own ? (
-              /* The API refuses this and so does the interface. A button that
-                 answers "you cannot approve your own overtime" was a design
-                 failure one click earlier. */
-              <span className="text-body-sm text-muted">
-                Yours: somebody else approves it
-              </span>
-            ) : !canDecide ? null : (
-              <RowActions
-                label={`More actions for ${row.name}'s overtime`}
-                items={[
-                  ...(row.status !== "APPROVED"
-                    ? [
-                        {
-                          label: "Approve",
-                          disabled: busy,
-                          onSelect: onApprove,
-                        },
-                      ]
-                    : []),
-                  ...(row.status !== "DECLINED"
-                    ? [
-                        {
-                          label: "Decline",
-                          disabled: busy,
-                          onSelect: onDecline,
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            )}
-          </div>
-        </TD>
-      </TR>
-
-      {hasNote && (
-        <TR>
-          <TD colSpan={7} className="pt-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              {row.atCap && (
-                <>
-                  <span className="flex items-center gap-2 text-body-sm text-body">
-                    <TriangleAlert
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-warning-text"
-                    />
-                    {cappedLine}
-                  </span>
-                  <ButtonLink size="sm" href="/people/attendance">
-                    Fix record
-                  </ButtonLink>
-                </>
-              )}
-              {row.declinedReason && (
-                <span className="text-body-sm text-body">
-                  Turned down &mdash; {row.declinedReason}
-                </span>
-              )}
-            </div>
-          </TD>
-        </TR>
       )}
-    </>
+
+      {done.value && (
+        <SuccessDialog
+          key={`done-${String(done.key)}`}
+          open={done.open}
+          onClose={done.hide}
+          scene={<ApprovedScene />}
+          tone="green"
+          title={`${monthName} overtime approved`}
+          /* The hours, not the money: the API prices typed hours again as they
+             are approved, so the figure from before may not be what was
+             approved. The list behind this has the real one. */
+          figure={
+            <span className="tabular text-h2 font-semibold tracking-[-0.03em]">
+              {hoursLabel(done.value.minutes)}
+            </span>
+          }
+          line={`${peopleWords(done.value.people)}, on ${monthName}'s payroll`}
+          actions={
+            <>
+              {permissions.has("RUN_PAYROLL") && (
+                <ButtonLink variant="accent" href="/payroll">
+                  Go to payroll
+                </ButtonLink>
+              )}
+              <Button
+                variant={permissions.has("RUN_PAYROLL") ? "ghost" : "accent"}
+                onClick={done.hide}
+              >
+                Done
+              </Button>
+            </>
+          }
+        />
+      )}
+    </LedgerPage>
   );
 }
 
-/** `OvertimeTableRow`'s sibling: the same entry, as a card instead of a row. */
-function OvertimeCard({
-  row,
-  policy,
-  own,
-  canDecide,
-  busy,
-  onApprove,
-  onDecline,
+/**
+ * What is waiting, or what the month comes to once nothing is.
+ *
+ * Declined hours are never in the total: they are not paid.
+ */
+function Lead({
+  rows,
+  status,
+  month,
 }: {
-  row: OvertimeRow;
-  policy: OvertimePolicy;
-  own: boolean;
-  canDecide: boolean;
-  busy: boolean;
-  onApprove: () => void;
-  onDecline: () => void;
+  rows: readonly OvertimeRow[];
+  status: Filter;
+  month: string;
 }) {
-  const cappedLine =
-    row.rawMinutes !== null && row.rawMinutes > row.minutes
-      ? `The clock said ${hoursLabel(row.rawMinutes)}. Capped at ${spokenHours(policy.dailyCapMinutes)}. Check whether they forgot to clock out.`
-      : `Capped at ${spokenHours(policy.dailyCapMinutes)}. Check whether they forgot to clock out.`;
+  const waiting = rows.filter((row) => row.status === "PENDING");
+  const settled = rows.filter(
+    (row) => row.status === "APPROVED" || row.status === "PAID",
+  );
+  const all = status === "ALL";
+  const lead = all ? (waiting.length > 0 ? waiting : settled) : rows;
+  if (lead.length === 0) return null;
+  const sum = sumOf(lead);
+  const label = FILTERS.find((filter) => filter.id === status)?.label;
 
   return (
-    <li className="flex flex-col gap-2 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar name={row.name} size="sm" />
-          <div className="min-w-0">
-            <p className="font-medium text-ink">{row.name}</p>
-            {row.employeeNo && (
-              <p className="text-meta text-muted">{row.employeeNo}</p>
-            )}
-          </div>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="tabular font-medium text-ink">
-            {hoursLabel(row.minutes)}
-          </p>
-          <p className="tabular text-body-sm text-muted">
-            <Money amount={naira(row.amountKobo)} decimals />
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="tabular text-body-sm text-muted">
-          {row.wholeMonth
-            ? `By ${row.enteredBy ?? "hand"}`
-            : dayLabel(row.onDate)}
-        </span>
-        <Badge tone={KIND_TONE[row.kind]} size="sm">
-          {KIND_LABEL[row.kind]} {row.rate}&times;
-        </Badge>
-        <Badge tone={STATUS_TONE[row.status]} size="sm" dot>
-          {STATUS_LABEL[row.status]}
-        </Badge>
-      </div>
-
-      {row.atCap && (
-        <p className="flex items-start gap-2 text-body-sm text-body">
-          <TriangleAlert
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-warning-text"
-          />
-          {cappedLine}
-        </p>
-      )}
-      {row.atCap && (
-        <div>
-          <ButtonLink size="sm" href="/people/attendance">
-            Fix record
-          </ButtonLink>
-        </div>
-      )}
-      {row.declinedReason && (
-        <p className="text-body-sm text-body">
-          Turned down &mdash; {row.declinedReason}
-        </p>
-      )}
-
-      {row.status === "PAID" ? null : own ? (
-        <p className="text-body-sm text-muted">
-          Yours: somebody else approves it
-        </p>
-      ) : (
-        canDecide && (
-          <div className="flex gap-1.5">
-            {row.status !== "APPROVED" && (
-              <Button
-                variant="approve"
+    <LedgerHead
+      title={
+        all
+          ? waiting.length > 0
+            ? "Waiting for approval"
+            : `Overtime in ${month}`
+          : `${label ?? ""} in ${month}`
+      }
+      figure={
+        <Money
+          amount={naira(sum.amountKobo)}
+          decimals
+          quietKobo
+          size="figure"
+        />
+      }
+      subline={
+        <>
+          <span>{hoursFor(sum)}</span>
+          {all && waiting.length > 0 && settled.length > 0 && (
+            <span>
+              <Money
+                amount={naira(sumOf(settled).amountKobo)}
+                decimals
                 size="sm"
-                loading={busy}
-                onClick={onApprove}
-              >
-                Approve
-              </Button>
-            )}
-            {row.status !== "DECLINED" && (
-              <Button size="sm" disabled={busy} onClick={onDecline}>
-                Decline
-              </Button>
-            )}
-          </div>
-        )
-      )}
-    </li>
+              />{" "}
+              already approved
+            </span>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+function Nothing({
+  status,
+  month,
+  policy,
+  canWorkOut,
+}: {
+  status: Filter;
+  month: string;
+  policy: OvertimePolicy;
+  canWorkOut: boolean;
+}) {
+  if (status !== "ALL") {
+    const label = FILTERS.find((filter) => filter.id === status)?.label ?? "";
+    return (
+      <EmptyState
+        plain
+        title={
+          status === "PAID"
+            ? `None of ${month} is on a payslip`
+            : `Nothing ${label.toLowerCase()} in ${month}`
+        }
+      />
+    );
+  }
+  return (
+    <EmptyState
+      plain
+      title={`No overtime for ${month} yet`}
+      description={
+        policy.manualEntry
+          ? "Heads of department enter it and send it here for approval."
+          : canWorkOut
+            ? undefined
+            : "Whoever runs payroll works the month out from attendance."
+      }
+    />
   );
 }

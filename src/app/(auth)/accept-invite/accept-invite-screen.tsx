@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
-import { Button, Callout } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { account, passwordAccepted } from "@/lib/api/account";
 import { markSignedIn } from "@/lib/store/session";
+import { AuthRefusal, AuthTitle } from "@/components/portal/auth-parts";
 import { PasswordField } from "@/components/portal/password-field";
 import {
   COLLABORATOR_HOME,
@@ -35,9 +36,15 @@ export function AcceptInviteScreen({ token }: { token: string | null }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  /** Pressed before the password was long enough. */
+  const [missing, setMissing] = useState(false);
 
   async function submit() {
-    if (!token || !passwordAccepted(password) || busy) return;
+    if (!token || busy) return;
+    if (!passwordAccepted(password)) {
+      setMissing(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -64,10 +71,9 @@ export function AcceptInviteScreen({ token }: { token: string | null }) {
   if (!token) {
     return (
       <>
-        <h1 className="text-h2 text-ink">This link is incomplete</h1>
-        <p className="mt-4 text-muted">
-          Ask whoever invited you to send it again.
-        </p>
+        <AuthTitle lead="Ask whoever invited you to send it again.">
+          This link is incomplete
+        </AuthTitle>
       </>
     );
   }
@@ -77,56 +83,45 @@ export function AcceptInviteScreen({ token }: { token: string | null }) {
       ? error
       : null;
 
+  if (deadLink) {
+    return (
+      <AuthTitle lead={deadLink.message}>This link no longer works</AuthTitle>
+    );
+  }
+
   return (
     <>
-      <h1 className="text-h2 text-ink">Set your password</h1>
-      <p className="mt-2 text-body-sm text-muted">
-        One more step and you are in.
-      </p>
+      <AuthTitle lead="One more step and you are in.">
+        Set your password
+      </AuthTitle>
 
-      {deadLink && (
-        <Callout
-          tone="danger"
-          title="This link no longer works"
-          className="mt-5"
-        >
-          <p>{deadLink.message}</p>
-        </Callout>
-      )}
-
-      {error && !deadLink && error.fieldErrors.length === 0 && (
-        <Callout
-          tone="danger"
-          title={
-            error.code === "rate_limited"
-              ? "Too many attempts"
-              : "That did not work"
-          }
-          className="mt-5"
-        >
-          {error.message}
-        </Callout>
-      )}
-
-      <div className="mt-6 flex flex-col gap-4">
+      <form
+        noValidate
+        className="mt-8 flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
         <PasswordField
           label="Password"
           autoComplete="new-password"
           value={password}
           onChange={setPassword}
-          error={error?.messageFor("newPassword")}
-          onEnter={() => void submit()}
+          error={
+            error?.messageFor("newPassword") ??
+            (missing && !passwordAccepted(password)
+              ? "Use at least 8 characters."
+              : undefined)
+          }
         />
-
-        <Button
-          variant="accent"
-          disabled={!passwordAccepted(password) || deadLink !== null}
-          loading={busy}
-          onClick={() => void submit()}
-        >
-          {busy ? "Setting it up…" : "Create my account"}
+        <AuthRefusal
+          error={error && error.fieldErrors.length === 0 ? error : null}
+        />
+        <Button type="submit" variant="accent" loading={busy}>
+          Create my account
         </Button>
-      </div>
+      </form>
     </>
   );
 }

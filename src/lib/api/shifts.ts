@@ -621,7 +621,7 @@ export function timesLabel(shift: {
   endTime: string;
   crossesMidnight: boolean;
 }): string {
-  return `${shift.startTime} – ${shift.endTime}${
+  return `${shift.startTime} to ${shift.endTime}${
     shift.crossesMidnight ? ", next day" : ""
   }`;
 }

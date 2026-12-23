@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { QueryRow, QueryRows } from "@/components/queries/list-row";
 import { QuerySection } from "@/components/queries/section";
+import { TextLink } from "@/components/ui";
 import { EXIT_KINDS } from "@/lib/api/offboarding";
 import type { ApiQueryDetail } from "@/lib/api/queries";
 import {
@@ -36,8 +36,7 @@ export function LinkedRecords({ detail }: { detail: ApiQueryDetail }) {
   return (
     <QuerySection
       title="Linked records"
-      description="Made in their own part of ApproveHR and noted as following this query."
-      info="A query makes none of them."
+      info="Made in their own part of ApproveHR and noted as following this query. A query makes none of them."
     >
       <QueryRows label="Linked records">
         {leads.map((lead) => (
@@ -52,12 +51,12 @@ export function LinkedRecords({ detail }: { detail: ApiQueryDetail }) {
               </>
             }
             trailing={
-              <Link
+              <TextLink
                 href={leadHref(lead, detail.subject.id)}
-                className="text-body-sm font-medium text-accent-text underline-offset-2 hover:underline"
+                className="text-body-sm"
               >
                 Open it
-              </Link>
+              </TextLink>
             }
           />
         ))}

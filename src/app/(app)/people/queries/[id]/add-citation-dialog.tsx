@@ -1,15 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  Field,
-  Input,
-  Modal,
-  Select,
-  Spinner,
-  useToast,
-} from "@/components/ui";
+import { Button, Field, Input, Modal, Select, Spinner } from "@/components/ui";
 import { QUERY_DATE_MAX, QUERY_DATE_MIN } from "@/lib/api/queries";
 import {
   CITATION_KINDS,
@@ -87,7 +79,6 @@ function AddCitationForm({
   onClose: () => void;
   onAdded: () => Promise<void>;
 }) {
-  const toast = useToast();
   const actions = useQueryActions();
   const [kind, setKind] = useState<CitationKind | "">("");
   const [chosen, setChosen] = useState("");
@@ -122,8 +113,6 @@ function AddCitationForm({
     try {
       await actions.addCitation(queryId, body);
       await onAdded();
-      /* An act, never what was cited. */
-      toast.push({ tone: "success", title: "Reference added" });
       onClose();
     } catch (error) {
       /* The server's own sentence, with what was chosen still on the form. */
@@ -139,14 +128,19 @@ function AddCitationForm({
       onClose={() => {
         if (!busy) onClose();
       }}
-      title={`Add a reference about ${subject.name}`}
+      title="Add a reference"
       size="md"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={() => void add()} disabled={!body} loading={busy}>
+          <Button
+            variant="accent"
+            onClick={() => void add()}
+            disabled={!body}
+            loading={busy}
+          >
             Add the reference
           </Button>
         </>
@@ -227,7 +221,7 @@ function AddCitationForm({
         )}
 
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}

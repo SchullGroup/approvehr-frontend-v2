@@ -739,7 +739,7 @@ describe("the record's own reads", () => {
       },
     ]);
     expect(log.map((e) => e.because)).toEqual([
-      "Rejected, with a decline email",
+      "Turned down, with a decline email",
       "Moved into Interview",
     ]);
   });

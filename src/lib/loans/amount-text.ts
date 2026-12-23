@@ -13,3 +13,10 @@ export function groupAmount(text: string): string {
     .replace(/\B(?=(\d{3})+$)/g, ",");
   return kobo ? `${grouped}.${kobo}` : grouped;
 }
+
+/**
+ * What was typed in a naira box, as a number. Keeps the kobo: dropping every
+ * character that is not a digit turned "1,500,000.50" into 150,000,050.
+ */
+export const nairaTyped = (text: string): number =>
+  Number(text.replace(/[^\d.]/g, "")) || 0;

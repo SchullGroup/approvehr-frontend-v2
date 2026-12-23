@@ -41,27 +41,26 @@ export function AcceptOfferDialog({
       title={`Record that ${name} accepted?`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="approve" loading={busy} onClick={onConfirm}>
+          <Button variant="accent" loading={busy} onClick={onConfirm}>
             Record accepted
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 text-body-sm text-body">
-        <p>This marks the offer as accepted and {name} as hired.</p>
-        <p className="font-medium text-ink">{words.headline}</p>
+        <p>{words.headline}</p>
         {words.detail && <p>{words.detail}</p>}
         <p>
           If this takes the last place on the job, the job is marked filled and
-          everybody else still in its pipeline is rejected.
+          everybody else still being considered for it is turned down.
         </p>
         {!known && (
           <p>
             <TextLink href="/hiring/settings/accepted-offers">
-              Check Accepted offers in Hiring settings
+              See what your settings say
             </TextLink>
           </p>
         )}

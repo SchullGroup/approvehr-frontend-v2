@@ -901,7 +901,7 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       href: "/payroll/payments",
       label: "Wallet",
       icon: <Wallet aria-hidden="true" />,
-      permission: "RUN_PAYROLL",
+      anyPermission: ["RUN_PAYROLL", "APPROVE_PAYROLL"],
     },
     {
       /* Money, not paperwork — "Payslips" above is the other half and the two
@@ -911,7 +911,7 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       href: "/payroll/payments/history",
       label: "Payment history",
       icon: <History aria-hidden="true" />,
-      permission: "RUN_PAYROLL",
+      anyPermission: ["RUN_PAYROLL", "APPROVE_PAYROLL"],
     },
     {
       /* `statutory-screen.tsx` gates on `VIEW_SALARIES`, same reasoning as
@@ -980,7 +980,7 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       feature: "hiring",
     },
     {
-      href: "/hiring/settings/pipelines",
+      href: "/hiring/settings",
       label: "Settings",
       activePrefix: "/hiring/settings",
       activeAlso: ["/hiring/postings/settings"],

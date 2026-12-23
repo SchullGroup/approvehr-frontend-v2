@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import { Lock } from "lucide-react";
 import { ButtonLink, EmptyState, Skeleton } from "@/components/ui";
 import { ApplyForm } from "@/components/marketing/apply/apply-form";
+import { cn } from "@/lib/cn";
+import { CAREERS_THEME } from "@/lib/marketing/careers-theme";
 import { RoleView } from "@/components/marketing/role-view";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
@@ -170,7 +172,10 @@ export function PostingPreview({ id }: { id: string }) {
       <PageBody className="flex flex-col gap-4">
         <div
           data-testid="posting-preview"
-          className="overflow-hidden rounded-xl bg-sand text-slate-soft"
+          className={cn(
+            CAREERS_THEME,
+            "overflow-hidden rounded-xl border border-line bg-sand text-slate-soft",
+          )}
         >
           <RoleView
             role={role}

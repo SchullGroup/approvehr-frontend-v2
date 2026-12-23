@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Printer, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import {
   Button,
   ButtonLink,
-  Card,
   EmptyState,
   LoadState,
   Select,
@@ -28,7 +27,7 @@ import { useCan } from "@/lib/permissions";
 import { useLiveCompanyProfile } from "@/lib/store/company";
 import { useCompanyReport } from "@/lib/store/company-report";
 import { useOrgTimezone } from "@/lib/store/session";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, readableDates } from "@/lib/time";
 import { DepartmentsTab } from "./departments-tab";
 import { Overview } from "./overview";
 import { PrintBody, PrintHeading } from "./print-layout";
@@ -131,7 +130,7 @@ export function CompanyReportScreen({
           title="Company reports"
           action={
             report ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <>
                 {report.cycles.length > 1 && (
                   <Select
                     aria-label="Appraisal period"
@@ -150,7 +149,7 @@ export function CompanyReportScreen({
                 )}
                 {canPrint && report.cycle && (
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     loading={printing}
                     onClick={() => {
                       void savePdf();
@@ -159,40 +158,34 @@ export function CompanyReportScreen({
                     {/* It opens the browser's print dialog, where "Save as
                         PDF" is one of the choices: it said "Download PDF" and
                         downloaded nothing (UAT 23 Nov, L12 / PERF-34). */}
-                    <Printer aria-hidden="true" className="size-4" />
                     Print or save as PDF
                   </Button>
                 )}
-              </div>
+              </>
             ) : undefined
           }
         />
       </div>
 
-      <PageBody className="flex flex-col gap-8">
+      <PageBody className="flex flex-col gap-10">
         {!canSee ? (
-          <Card>
-            <EmptyState
-              plain
-              icon={<Users aria-hidden="true" />}
-              title="This report covers the whole company"
-              description="It compares everyone's scores, so it is only open to people who can see every employee's record."
-              action={
-                <ButtonLink href="/performance" variant="secondary">
-                  Your own performance
-                </ButtonLink>
-              }
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<Users aria-hidden="true" />}
+            title="This report covers the whole company"
+            description="It is open to people who can see every staff record."
+            action={
+              <ButtonLink href="/performance" variant="outline">
+                Your own performance
+              </ButtonLink>
+            }
+          />
         ) : !detail.available ? (
-          <Card>
-            <EmptyState
-              plain
-              icon={<Users aria-hidden="true" />}
-              title="Company reports need the live system"
-              description="Every figure in them is counted over the whole company by the server, so there is nothing to show without it."
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<Users aria-hidden="true" />}
+            title="Company reports need the live system"
+          />
         ) : (
           <LoadState
             loading={detail.loading}
@@ -205,10 +198,7 @@ export function CompanyReportScreen({
             {report && (
               <>
                 {printError && (
-                  <p
-                    role="alert"
-                    className="no-print text-body-sm text-danger-text"
-                  >
+                  <p role="alert" className="no-print text-body-sm text-ink">
                     {printError}
                   </p>
                 )}
@@ -224,9 +214,6 @@ export function CompanyReportScreen({
                 {report.coverage.cells.length > 0 && (
                   <CoverageStrip cells={report.coverage.cells} />
                 )}
-                {report.coverage.notMeasured.length > 0 && (
-                  <NotMeasuredLine items={report.coverage.notMeasured} />
-                )}
                 <div className="no-print">
                   <Tabs items={TAB_ITEMS} value={tab} onChange={changeTab}>
                     {tab === "overview" && <Overview report={report} />}
@@ -236,6 +223,9 @@ export function CompanyReportScreen({
                   </Tabs>
                 </div>
                 <PrintBody report={report} />
+                {report.coverage.notMeasured.length > 0 && (
+                  <NotMeasuredLine items={report.coverage.notMeasured} />
+                )}
               </>
             )}
           </LoadState>
@@ -257,7 +247,7 @@ export function CompanyReportScreen({
 function Masthead({ report, zone }: { report: CompanyReport; zone: string }) {
   const cycle = report.cycle;
   return (
-    <p className="text-meta text-muted">
+    <p className="-mb-6 text-body-sm text-muted">
       {cycle ? (
         <>
           <span className="font-medium text-ink">{cycle.name}.</span>{" "}
@@ -265,8 +255,7 @@ function Masthead({ report, zone }: { report: CompanyReport; zone: string }) {
           {cycle.marksMayMove ? ". Scores can still move." : "."}{" "}
         </>
       ) : null}
-      Worked out from ApproveHR records by fixed rules,{" "}
-      {formatDateTime(report.asOf, zone)}.
+      {formatDateTime(report.asOf, zone)}
     </p>
   );
 }
@@ -309,13 +298,10 @@ function HeadlineBlock({ headline }: { headline: ReportHeadline }) {
         </span>
       </h2>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="max-w-3xl text-body-md text-body">
-          <span className="font-medium text-ink">First step.</span>{" "}
-          {headline.firstStep.sentence}
-        </p>
+        <p className="max-w-3xl text-body">{headline.firstStep.sentence}</p>
         {headline.firstStep.action && (
           <span className="no-print">
-            <ButtonLink href={headline.firstStep.action.href} variant="primary">
+            <ButtonLink href={headline.firstStep.action.href} variant="accent">
               {headline.firstStep.action.label}
             </ButtonLink>
           </span>
@@ -334,15 +320,23 @@ function HeadlineBlock({ headline }: { headline: ReportHeadline }) {
  */
 function CoverageStrip({ cells }: { cells: CoverageCell[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-4">
+    <dl className="grid gap-x-14 border-t border-line sm:grid-cols-2">
       {cells.map((cell) => (
         <div
           key={cell.key}
-          className="flex min-w-0 flex-col gap-0.5 bg-surface p-4"
+          className="flex items-baseline justify-between gap-6 border-b border-line py-2.5"
         >
-          <dt className="text-meta text-muted">{cell.label}</dt>
-          <dd className="text-h4 text-ink">{ofLabel(cell)}</dd>
-          {cell.note && <dd className="text-meta text-muted">{cell.note}</dd>}
+          <dt className="min-w-0 text-body-sm text-ink">
+            {cell.label}
+            {cell.note && (
+              <span className="block text-muted">
+                {readableDates(cell.note)}
+              </span>
+            )}
+          </dt>
+          <dd className="tabular shrink-0 text-body-sm font-semibold text-ink">
+            {ofLabel(cell)}
+          </dd>
         </div>
       ))}
     </dl>
@@ -356,8 +350,10 @@ function NotMeasuredLine({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-meta font-medium text-ink">What we did not measure</p>
-      <ul className="flex flex-col gap-0.5 text-meta text-muted">
+      <p className="text-body-sm font-semibold text-ink">
+        What we did not measure
+      </p>
+      <ul className="flex flex-col gap-0.5 text-body-sm text-muted">
         {items.map((item) => (
           <li key={item.what}>
             {item.what}. {item.why}

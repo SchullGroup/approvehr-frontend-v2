@@ -7,6 +7,7 @@ import { demoGateway } from "@/lib/hiring/pipeline/demo-gateway";
 import { pipelineViewState } from "@/lib/hiring/pipeline/use-view";
 import {
   cardOf,
+  choose,
   column,
   peopleIn,
   renderInToasts,
@@ -189,19 +190,19 @@ describe("selecting", () => {
   });
 });
 
-describe("rejecting in bulk", () => {
+describe("turning people down in bulk", () => {
   it("needs a reason, records it on each person, and says how many were done", async () => {
     const user = userEvent.setup();
     open();
     await ready();
     const [a, b, c] = peopleIn("Sourced") as [string, string, string];
     for (const person of [a, b, c]) await tick(user, person);
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down…" }));
 
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 3 people?",
+      name: "Turn down 3 people?",
     });
-    const reject = within(dialog).getByRole("button", { name: "Reject" });
+    const reject = within(dialog).getByRole("button", { name: "Turn down" });
     expect(reject).toBeDisabled();
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
@@ -209,7 +210,9 @@ describe("rejecting in bulk", () => {
     );
     await user.click(reject);
 
-    expect(await screen.findByText("Rejected: 3 people.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Turned down: 3 people."),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(peopleIn("Rejected")).toEqual(expect.arrayContaining([a, b, c])),
     );
@@ -222,7 +225,7 @@ describe("rejecting in bulk", () => {
     const [a, b] = peopleIn("Sourced") as [string, string];
     await tick(user, a);
     await tick(user, b);
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down…" }));
     const dialog = await screen.findByRole("dialog");
     const email = await within(dialog).findByRole("checkbox", {
       name: /Send a decline email to each person/,
@@ -232,10 +235,12 @@ describe("rejecting in bulk", () => {
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Salary expectation above the band",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText("Rejected: 2 people.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
+    expect(
+      await screen.findByText("Turned down: 2 people."),
+    ).toBeInTheDocument();
     /* Not ticked, so not asked for: the result says nothing about emails. */
-    expect(screen.queryByText(/queued to send/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
     expect(screen.queryByText(/not queued/i)).not.toBeInTheDocument();
   });
 
@@ -246,7 +251,7 @@ describe("rejecting in bulk", () => {
     const [a, b] = peopleIn("Sourced") as [string, string];
     await tick(user, a);
     await tick(user, b);
-    await user.click(within(bar()).getByRole("button", { name: "Reject…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Turn down…" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(
       await within(dialog).findByRole("checkbox", {
@@ -257,10 +262,12 @@ describe("rejecting in bulk", () => {
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Salary expectation above the band",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText("Rejected: 2 people.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
+    expect(
+      await screen.findByText("Turned down: 2 people."),
+    ).toBeInTheDocument();
     /* Never "sent", never "queued": the book has no mail, and says why. */
-    expect(screen.queryByText(/queued to send/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
     expect(
       await screen.findByText(/nothing is sent from a practice board/i),
     ).toBeInTheDocument();
@@ -290,12 +297,10 @@ describe("rejecting in bulk", () => {
         "Moved to Shortlisted: 2 of 3 people. 1 could not be done.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Who could not be done, and why \(1\)/),
-    ).toBeInTheDocument();
     const refused = screen
-      .getByText(/Who could not be done, and why/)
+      .getByText("1 person was not done")
       .closest("details") as HTMLElement;
+    expect(refused).toHaveAttribute("open");
     expect(refused).toHaveTextContent("Ifeanyi Obi");
     expect(refused).toHaveTextContent("has an interview with no scorecard yet");
   });
@@ -443,11 +448,7 @@ describe("tags on one person", () => {
     open();
     await ready();
     const person = peopleIn("Sourced")[0] as string;
-    await user.click(
-      within(cardOf(person)).getByRole("button", {
-        name: `Tags and talent pool for ${person}`,
-      }),
-    );
+    await choose(user, person, "Tags and talent pool");
     const dialog = await screen.findByRole("dialog", {
       name: `Tags for ${person}`,
     });
@@ -455,14 +456,14 @@ describe("tags on one person", () => {
       within(dialog).getByRole("checkbox", { name: "Strong CV" }),
     );
     await waitFor(() =>
-      expect(within(cardOf(person)).getByText("Strong CV")).toBeInTheDocument(),
+      expect(within(cardOf(person)).getByText(/Strong CV/)).toBeInTheDocument(),
     );
     await user.click(
       within(dialog).getByRole("checkbox", { name: "Strong CV" }),
     );
     await waitFor(() =>
       expect(
-        within(cardOf(person)).queryByText("Strong CV"),
+        within(cardOf(person)).queryByText(/Strong CV/),
       ).not.toBeInTheDocument(),
     );
   });
@@ -472,11 +473,7 @@ describe("tags on one person", () => {
     open();
     await ready();
     const person = peopleIn("Sourced")[0] as string;
-    await user.click(
-      within(cardOf(person)).getByRole("button", {
-        name: `Tags and talent pool for ${person}`,
-      }),
-    );
+    await choose(user, person, "Tags and talent pool");
     const dialog = await screen.findByRole("dialog");
     await user.type(
       within(dialog).getByLabelText("New tag"),
@@ -487,7 +484,7 @@ describe("tags on one person", () => {
     );
     await waitFor(() =>
       expect(
-        within(cardOf(person)).getByText("Shortlist for March"),
+        within(cardOf(person)).getByText(/Shortlist for March/),
       ).toBeInTheDocument(),
     );
   });
@@ -497,11 +494,7 @@ describe("tags on one person", () => {
     open();
     await ready();
     const person = peopleIn("Sourced")[0] as string;
-    await user.click(
-      within(cardOf(person)).getByRole("button", {
-        name: `Tags and talent pool for ${person}`,
-      }),
-    );
+    await choose(user, person, "Tags and talent pool");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(
       "Only keep people the company has a reason to contact",
@@ -514,7 +507,7 @@ describe("tags on one person", () => {
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        within(cardOf(person)).getByText("Talent pool"),
+        within(cardOf(person)).getByText(/Talent pool/),
       ).toBeInTheDocument(),
     );
   });
@@ -524,7 +517,7 @@ describe("tags on one person", () => {
     open();
     await ready();
     expect(
-      within(cardOf("Zainab Yusuf")).getByText("Strong CV"),
+      within(cardOf("Zainab Yusuf")).getByText(/Strong CV/),
     ).toBeInTheDocument();
   });
 });

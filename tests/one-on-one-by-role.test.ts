@@ -166,7 +166,8 @@ describe("the screen", () => {
   it("does not tell somebody with no reports to start one", () => {
     /* The old empty state read "If you manage somebody, start one with them",
        next to a button that refused them. Advice that cannot be followed. */
-    expect(screen).toMatch(/the manager starts it/);
+    expect(screen).toMatch(/return isManager \? \(/);
+    expect(screen).toMatch(/Your manager starts one, and it shows up here/);
   });
 });
 

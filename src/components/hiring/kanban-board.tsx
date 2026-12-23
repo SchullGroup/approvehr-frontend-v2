@@ -336,4 +336,3 @@ export function MoreFresh({ fresh }: { fresh: FreshApplicants }) {
     </li>
   );
 }
-

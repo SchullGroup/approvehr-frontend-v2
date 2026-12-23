@@ -1,385 +1,364 @@
 "use client";
 
-import Link from "next/link";
-import { CalendarClock, Inbox, Lock, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { Plus } from "lucide-react";
 import {
-  Avatar,
-  Badge,
   Button,
-  ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
-  Skeleton,
-  Stat,
-  StatGrid,
-  TextLink,
-  useToast,
   LoadState,
+  SegmentedControl,
+  Skeleton,
+  Tabs,
+  useToast,
+  type RowActionItem,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { SourceBadge } from "@/components/hiring/source-badge";
-import { usePermissions } from "@/lib/permissions";
 import {
-  countOrDash,
-  pipelineSnapshot,
-  useScreeningBacklog,
-} from "@/lib/store/hiring";
-import { cardById } from "@/lib/mock/hiring";
-import { employeeById } from "@/lib/mock/people";
-import { fullName } from "@/lib/types";
-import { useOrgTimezone, useSession } from "@/lib/store/session";
-import { formatDate, formatTime } from "@/lib/time";
-import { CalendarMenu } from "@/components/hiring/interviews/calendar-menu";
-import { JoinLink } from "@/components/hiring/interviews/join-link";
-import { INTERVIEW_KIND_LABEL } from "@/lib/api/recruitment";
-import { demoPlan, demoRoster } from "@/lib/hiring/interviews/demo-gateway";
-import { viewOf } from "@/lib/hiring/interviews/demo-ops";
-import { useDemoInterviews } from "@/lib/hiring/interviews/demo-store";
-import { useInterviewsGateway } from "@/lib/hiring/interviews/use-interviews";
-import { RealDiary } from "./real-diary";
+  DiaryTable,
+  type InterviewRow,
+} from "@/components/hiring/interviews/diary-table";
+import {
+  InterviewChanges,
+  type Change,
+} from "@/components/hiring/interviews/interview-changes";
+import { JoinButton } from "@/components/hiring/interviews/join-link";
+import { INTERVIEW_STATUS } from "@/components/hiring/interviews/interview-card";
+import { useMyDiary } from "@/components/hiring/interviews/my-diary";
+import { PickCandidate } from "@/components/hiring/interviews/pick-candidate";
+import {
+  useDiary,
+  usePastInterviews,
+  type DiaryRow,
+} from "@/components/hiring/interviews/use-diary";
+import {
+  ScheduleInterview,
+  type ScheduleFor,
+} from "@/components/hiring/schedule-interview";
+import { ScorecardDialog } from "@/components/hiring/scorecard-dialog";
+import { SourceBadge } from "@/components/hiring/source-badge";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { candidateHref } from "@/lib/hiring/candidate-href";
+import type { ScorecardInput } from "@/lib/hiring/comms/model";
+import type { InterviewView } from "@/lib/hiring/interviews/model";
+import { usePermissions } from "@/lib/permissions";
+import { useInterviewMutations } from "@/lib/store/recruitment";
+import { useSession } from "@/lib/store/session";
+import {
+  MyInterviews,
+  MyInterviewsScreen,
+} from "../my-interviews/my-interviews-screen";
 
 /**
- * Interviews.
+ * Every interview, by what has to be done about it.
  *
- * ## What is live here, and why it is a backlog rather than a diary
- *
- * `Interview` and `Scorecard` are real Prisma models and neither has a route —
- * `/api/v1/careers` covers adverts and the applications they bring in, and stops
- * there. So the diary and the scorecards below are seeded in both modes, and
- * each panel says so.
- *
- * What *is* live is the thing that decides whether there will be interviews next
- * week: how many people are sitting unscreened. Nobody gets interviewed before
- * somebody has read their application, so a full queue at the top of this page is
- * the most useful true statement it can make — and it comes from
- * `/careers/analytics`, one request, no list.
- *
- * ## Nothing on this page pretends to send anything
- *
- * "Send reminder" used to be a button with no handler, which is the quiet
- * version of the failure the badges exist to prevent: it looked like it worked.
- * It now answers, and what it says is that nothing was sent. The seeded diary
- * links to records that do exist rather than offering a "Join" that joins
- * nothing.
+ * Somebody with interviews of their own can look at only those, and starts there while
+ * one of them needs something. A person who holds no hiring permission has only those,
+ * and sees the same page with nothing else on it.
  */
 export function InterviewsScreen() {
   const { can, loading } = usePermissions();
 
   if (loading) {
     return (
-      <>
+      <LedgerPage>
         <PageHeader title="Interviews" />
         <PageBody>
-          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-64 w-full" />
           <span className="sr-only-focusable">Loading interviews</span>
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
-
-  if (!can("MANAGE_HIRING") && !can("APPROVE_HIRING")) {
-    return (
-      <>
-        <PageHeader title="Interviews" />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Lock aria-hidden="true" />}
-              title="You cannot see interviews"
-              description="An interview record names a candidate and what was said about them, so it is kept to whoever hires or approves hiring. Ask whoever manages access to add one of those to your role."
-              action={
-                <ButtonLink href="/hiring" variant="secondary" size="sm">
-                  Back to hiring
-                </ButtonLink>
-              }
-            />
-          </Card>
-        </PageBody>
-      </>
-    );
-  }
-
-  return <Diary />;
+  if (!can("MANAGE_HIRING") && !can("APPROVE_HIRING"))
+    return <MyInterviewsScreen />;
+  return <Diary canManage={can("MANAGE_HIRING")} />;
 }
 
-/* -------------------------------------------------------------------------- */
+type Tab = "coming" | "finish" | "past";
 
-const KIND_LABEL: Record<string, string> = {
-  recruiter_screen: "Recruiter screen",
-  technical: "Technical",
-  panel: "Panel",
-  final: "Final",
-};
+/** What the staff route takes: the same scorecard, with the blank parts left out. */
+const scorecardBody = (input: ScorecardInput) => ({
+  recommendation: input.recommendation,
+  ...(input.notes.trim() ? { notes: input.notes.trim() } : {}),
+  ratings: input.ratings.map((rating) => ({
+    competency: rating.competency,
+    score: rating.score,
+    weight: rating.weight,
+    ...(rating.comment.trim() ? { comment: rating.comment.trim() } : {}),
+  })),
+});
 
-function Diary() {
-  const backlog = useScreeningBacklog();
-  const { isConnected } = useSession();
-  const timeZone = useOrgTimezone();
-  const pipeline = pipelineSnapshot();
+function Diary({ canManage }: { canManage: boolean }) {
+  /* The API takes a scorecard only from somebody with an employee record. */
+  const { isConnected, employeeId } = useSession();
   const toast = useToast();
+  const { submitScorecard } = useInterviewMutations();
+  const diary = useDiary();
+  const mine = useMyDiary();
 
-  /* The practice book, so an interview booked or cancelled on a record shows here. */
-  const interviewBook = useDemoInterviews();
-  const interviewsGateway = useInterviewsGateway();
-  const scheduled = interviewBook.interviews
-    .filter((iv) => iv.status === "SCHEDULED")
-    .sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
+  const [chosen, setChosen] = useState<Tab | null>(null);
+  const [whose, setWhose] = useState<"mine" | "everyone" | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [booking, setBooking] = useState<ScheduleFor | null>(null);
+  const [change, setChange] = useState<Change | null>(null);
+  const [scoring, setScoring] = useState<InterviewView | null>(null);
 
-  /* Scorecards owed — the thing that actually blocks a pipeline. */
-  const owed = pipeline.cards.flatMap((card) =>
-    card.scorecards
-      .filter((scorecard) => !scorecard.submittedAt)
-      .flatMap((scorecard) => {
-        /* `card.interviews` is already this application's, so the completed
-           one is the interview the scorecard is owed for. */
-        const interview = card.interviews.find(
-          (iv) => iv.status === "completed",
-        );
-        return interview ? [{ interview, card, scorecard }] : [];
-      }),
+  const waiting = mine.toScore.length + mine.comingUp.length > 0;
+  const hasOwn = waiting || mine.past.length > 0;
+  const view = whose ?? (waiting ? "mine" : "everyone");
+  const reload = () => {
+    diary.reload();
+    mine.reload();
+  };
+
+  const first: Tab =
+    diary.comingUp.length === 0 && diary.toFinish.length > 0
+      ? "finish"
+      : "coming";
+  const tab = chosen ?? first;
+  const settled = !diary.loading && !mine.loading;
+
+  const menuFor = (row: DiaryRow): RowActionItem[] => [
+    {
+      label: "Open the job",
+      available: row.jobHref !== null,
+      ...(row.jobHref ? { href: row.jobHref } : {}),
+    },
+    {
+      label: "Change the time or place",
+      available: canManage && row.view.status === "SCHEDULED",
+      onSelect: () => setChange({ what: "move", interview: row.view }),
+    },
+    "separator",
+    {
+      label: "Cancel the interview",
+      tone: "danger",
+      available: canManage && row.view.status === "SCHEDULED",
+      onSelect: () => setChange({ what: "cancel", interview: row.view }),
+    },
+  ];
+
+  const comingUp: InterviewRow[] = diary.comingUp.map((row) => ({
+    view: row.view,
+    href: row.href,
+    action: <JoinButton interview={row.view} />,
+    menu: menuFor(row),
+  }));
+  const toFinish: InterviewRow[] = diary.toFinish.map((row) => {
+    const waits = row.view.status === "SCHEDULED";
+    return {
+      view: row.view,
+      href: row.href,
+      status: ["waiting", waits ? "Needs closing" : "No scorecard"],
+      action:
+        canManage && waits ? (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Close the interview with ${row.view.candidateName}`}
+            onClick={() => setChange({ what: "close", interview: row.view })}
+          >
+            Close
+          </Button>
+        ) : canManage && isConnected && employeeId ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setScoring(row.view)}
+          >
+            Add scorecard
+          </Button>
+        ) : null,
+      menu: menuFor(row),
+    };
+  });
+  const schedule = (
+    <Button variant="accent" size="sm" onClick={() => setPicking(true)}>
+      <Plus aria-hidden="true" className="size-4" />
+      Schedule interview
+    </Button>
   );
+  const none = comingUp.length + toFinish.length === 0;
+  const theirs = hasOwn ? (
+    <SegmentedControl
+      label="Whose interviews"
+      value={view}
+      onChange={setWhose}
+      options={[
+        { value: "mine", label: "Mine" },
+        { value: "everyone", label: "Everyone" },
+      ]}
+    />
+  ) : undefined;
 
   return (
-    <>
+    <LedgerPage>
       <PageHeader
-        breadcrumb={[
-          { href: "/hiring", label: "Hiring" },
-          { href: "/hiring/interviews", label: "Interviews" },
-        ]}
         title="Interviews"
+        meta={<SourceBadge live={isConnected} />}
+        action={canManage ? schedule : undefined}
       />
-
-      <PageBody className="flex flex-col gap-5">
-        {/* The live half. One endpoint, and the only figures on this page that
-            came from a database. */}
-        <Card>
-          <CardHeader
-            title="Before anybody gets interviewed"
-            action={<SourceBadge live={backlog.live} />}
+      <PageBody className="flex flex-col gap-4">
+        {!settled ? (
+          <LoadState loading error={null} subject="interviews" skeleton="table">
+            {null}
+          </LoadState>
+        ) : view === "mine" ? (
+          <MyInterviews
+            mine={mine}
+            hrefFor={(id) => candidateHref(id, "application")}
+            aside={theirs}
           />
-          <CardBody className="flex flex-col gap-4">
-            {/* The one loading and failure rule. The three counts read 0, and
-                "queue is clear", while the backlog was still being read; after
-                a failure they read a dash under a failure card. */}
-            <LoadState
-              loading={backlog.loading}
-              error={backlog.error}
-              subject="the screening backlog"
-              onRetry={backlog.reload}
-              skeleton="stats"
-            >
-              <StatGrid columns={3}>
-                <Link
-                  href="/hiring/postings/applications?status=RECEIVED"
-                  className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <Stat
-                    label="Waiting to be screened"
-                    value={countOrDash(backlog.error, backlog.numbers.waiting)}
-                    icon={<TriangleAlert aria-hidden="true" />}
-                    {...(backlog.error ? { hint: "could not be loaded" } : {})}
-                    className="transition-colors group-hover:border-accent"
-                  />
-                </Link>
-                <Link
-                  href="/hiring/postings/applications?status=ADVANCED"
-                  className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <Stat
-                    label="Screened in"
-                    value={countOrDash(backlog.error, backlog.numbers.advanced)}
-                    {...(backlog.error ? { hint: "could not be loaded" } : {})}
-                    className="transition-colors group-hover:border-accent"
-                  />
-                </Link>
-                <Link
-                  href="/hiring/postings/applications?status=ALL"
-                  className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <Stat
-                    label="People who applied"
-                    value={countOrDash(
-                      backlog.error,
-                      backlog.numbers.applications,
-                    )}
-                    className="transition-colors group-hover:border-accent"
-                  />
-                </Link>
-              </StatGrid>
-              {backlog.numbers.waiting > 0 && (
-                <ButtonLink
-                  href="/hiring/postings/applications"
-                  variant="accent"
-                  size="sm"
-                  className="self-start"
-                >
-                  <Inbox aria-hidden="true" className="size-3.5" />
-                  Screen {backlog.numbers.waiting} waiting
-                </ButtonLink>
-              )}
-            </LoadState>
-          </CardBody>
-        </Card>
-
-        {isConnected ? (
-          <RealDiary />
         ) : (
           <>
-            {owed.length > 0 && (
-              <Card>
-                <CardHeader
-                  title="Scorecards owed"
-                  description="A candidate cannot leave the interview stage until these are in."
-                  action={<SourceBadge live={false} />}
-                />
-                <CardBody className="flex flex-col gap-2.5">
-                  {owed.map(({ interview, card, scorecard }) => {
-                    const who = employeeById(scorecard.interviewerId);
-                    const name = who ? fullName(who) : "Unknown";
-                    return (
-                      <div
-                        key={scorecard.id}
-                        className="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3"
-                      >
-                        <Avatar name={name} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-body-sm font-medium text-ink">
-                            {name} owes a scorecard
-                          </p>
-                          <p className="text-meta text-body">
-                            {KIND_LABEL[interview.kind] ?? interview.kind} with{" "}
-                            {fullName(card.candidate)} ·{" "}
-                            {card.requisition.title}
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            toast.push({
-                              title: "Nothing was sent",
-                              tone: "info",
-                              detail:
-                                "Demo mode: nobody was reminded. Ask " +
-                                `${name.split(" ")[0]} directly.`,
-                            })
-                          }
-                        >
-                          Send reminder
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </CardBody>
-              </Card>
-            )}
-
-            <Card>
-              <CardHeader
-                title="Upcoming"
-                action={<SourceBadge live={false} />}
-              />
-              <CardBody className="flex flex-col gap-2.5">
-                {scheduled.length === 0 && (
+            <Tabs
+              look="plain"
+              value={tab}
+              onChange={(next) => setChosen(next as Tab)}
+              aside={theirs}
+              items={[
+                {
+                  id: "coming",
+                  label: "Coming up",
+                  ...(comingUp.length > 0 ? { count: comingUp.length } : {}),
+                },
+                {
+                  id: "finish",
+                  label: "To finish",
+                  ...(toFinish.length > 0 ? { count: toFinish.length } : {}),
+                },
+                { id: "past", label: "Past" },
+              ]}
+            />
+            {tab === "past" ? (
+              <Past />
+            ) : (
+              <LoadState
+                loading={false}
+                error={diary.error}
+                subject="interviews"
+                onRetry={reload}
+                skeleton="table"
+                hasData={!none}
+              >
+                {tab === "coming" ? (
+                  comingUp.length > 0 ? (
+                    <DiaryTable
+                      caption="Interviews coming up"
+                      rows={comingUp}
+                      who="staff"
+                    />
+                  ) : (
+                    <EmptyState
+                      mood={none ? "start" : "nothing"}
+                      title="Nothing is booked"
+                    />
+                  )
+                ) : toFinish.length > 0 ? (
+                  <DiaryTable
+                    caption="Interviews to finish"
+                    rows={toFinish}
+                    who="staff"
+                  />
+                ) : (
                   <EmptyState
-                    compact
-                    icon={<CalendarClock aria-hidden="true" />}
-                    title="Nothing scheduled"
-                    description="Interviews you book will appear here."
+                    mood="caught-up"
+                    title="Every interview is finished"
                   />
                 )}
-
-                {scheduled.map((iv) => {
-                  const card = cardById(iv.applicationId);
-                  if (!card) return null;
-                  /* `formatDate` gives "5 September 2026" — day and month
-                     split off it rather than a fresh Intl call, so the chip
-                     and the time below agree on which zone's day this is.
-                     Before this, the month came from a browser-local Intl
-                     call and the day number from a raw `getDate()` (also
-                     browser-local) — consistent with each other, but never
-                     with the company's own clock. */
-                  const [day, month] = formatDate(
-                    iv.scheduledFor,
-                    timeZone,
-                  ).split(" ");
-                  return (
-                    /* A plain wrapper. The two links are siblings, never nested —
-                       an outer link wrapping an inner one breaks hydration and
-                       renders the page blank with nothing useful in the console. */
-                    <div
-                      key={iv.id}
-                      className="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:bg-canvas"
-                    >
-                      <div className="flex w-16 shrink-0 flex-col items-center rounded-md bg-sunken px-2 py-1.5">
-                        <span className="text-meta text-muted">
-                          {month ? month.slice(0, 3) : ""}
-                        </span>
-                        <span className="tabular text-h4 leading-none text-ink">
-                          {day}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="text-body-sm font-medium text-ink">
-                          <TextLink href={`/hiring/candidates/${card.id}`}>
-                            {fullName(card.candidate)}
-                          </TextLink>
-                        </p>
-                        <p className="text-meta text-muted">
-                          {INTERVIEW_KIND_LABEL[iv.kind]} ·{" "}
-                          <TextLink
-                            href={`/hiring/requisitions/${card.requisitionId}`}
-                            className="font-normal"
-                          >
-                            {card.requisition.title}
-                          </TextLink>
-                        </p>
-                        <p className="tabular mt-0.5 text-meta text-muted">
-                          {formatTime(iv.scheduledFor, timeZone)} ·{" "}
-                          {iv.durationMins} mins
-                          {iv.location ? ` · ${iv.location}` : ""} ·{" "}
-                          {iv.seats
-                            .map((seat) => demoRoster().nameOf(seat))
-                            .join(", ")}
-                        </p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2">
-                          <JoinLink url={iv.joinUrl} />
-                          <CalendarMenu
-                            interview={viewOf(iv, demoRoster(), demoPlan())}
-                            who="staff"
-                            getFile={() =>
-                              interviewsGateway.calendarFile(
-                                viewOf(iv, demoRoster(), demoPlan()),
-                                "staff",
-                              )
-                            }
-                          />
-                        </div>
-                      </div>
-
-                      <Badge tone="info" size="sm" dot>
-                        Scheduled
-                      </Badge>
-
-                      <ButtonLink
-                        href={`/hiring/candidates/${card.id}`}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        Open record
-                      </ButtonLink>
-                    </div>
-                  );
-                })}
-              </CardBody>
-            </Card>
+              </LoadState>
+            )}
           </>
         )}
       </PageBody>
-    </>
+
+      <PickCandidate
+        open={picking}
+        onClose={() => setPicking(false)}
+        onPick={(who) => {
+          setPicking(false);
+          setBooking(who);
+        }}
+      />
+      <ScheduleInterview
+        who={booking}
+        onClose={() => setBooking(null)}
+        onScheduled={() => {
+          setWhose("everyone");
+          setChosen("coming");
+          reload();
+        }}
+      />
+      <InterviewChanges
+        change={change}
+        onClose={() => setChange(null)}
+        onChanged={(how) => {
+          /* It leaves this list for Past, so this is what says it went. */
+          if (how === "no_show")
+            toast.push({ tone: "success", title: "Marked as did not come" });
+          reload();
+        }}
+      />
+      <ScorecardDialog
+        open={scoring !== null}
+        onClose={() => setScoring(null)}
+        {...(scoring ? { description: `For ${scoring.candidateName}` } : {})}
+        onConfirm={async (input) => {
+          if (!scoring) return;
+          /* A refusal is thrown to the dialog, which keeps what was written. */
+          await submitScorecard(scoring.id, scorecardBody(input));
+          setScoring(null);
+          toast.push({
+            tone: "success",
+            title: `Scorecard saved for ${scoring.candidateName}`,
+          });
+          reload();
+        }}
+      />
+    </LedgerPage>
+  );
+}
+
+const PAGE = 50;
+
+/** Asked for only when somebody looks: it is three questions to the server. */
+function Past() {
+  const [size, setSize] = useState(PAGE);
+  const past = usePastInterviews(size);
+  return (
+    <LoadState
+      loading={past.loading}
+      error={past.error}
+      subject="past interviews"
+      onRetry={past.reload}
+      skeleton="table"
+      hasData={past.rows.length > 0}
+    >
+      {past.rows.length === 0 ? (
+        <EmptyState mood="nothing" title="No interview has happened yet" />
+      ) : (
+        <div className="flex flex-col items-start gap-4 [&>div]:w-full">
+          <DiaryTable
+            caption="Interviews that are over"
+            who="staff"
+            over
+            rows={past.rows.map((row) => ({
+              view: row.view,
+              href: row.href,
+              status: INTERVIEW_STATUS[row.view.status],
+            }))}
+          />
+          {past.more && size < 200 && (
+            <Button
+              variant="outline"
+              size="sm"
+              loading={past.loading}
+              onClick={() => setSize((was) => Math.min(was + PAGE, 200))}
+            >
+              Show earlier interviews
+            </Button>
+          )}
+        </div>
+      )}
+    </LoadState>
   );
 }

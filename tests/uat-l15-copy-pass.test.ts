@@ -22,9 +22,9 @@ const visible = (path: string) =>
 describe("words a person reads", () => {
   const gone = [
     ["app/(app)/people/leave/book-leave.tsx", "Raise request"],
-    ["app/(app)/people/leave/holiday-calendar.tsx", "awaiting proclamation"],
-    ["app/(app)/people/leave/holiday-calendar.tsx", "Awaiting proclamation"],
-    ["app/(app)/people/leave/holiday-calendar.tsx", "read these dates"],
+    ["app/(app)/people/leave/public-holidays.tsx", "awaiting proclamation"],
+    ["app/(app)/people/leave/public-holidays.tsx", "Awaiting proclamation"],
+    ["app/(app)/people/leave/public-holidays.tsx", "read these dates"],
     ["app/(app)/settings/leave/holidays-panel.tsx", "awaiting proclamation"],
     ["app/(app)/settings/leave/holidays-panel.tsx", "read these dates"],
     ["app/(app)/settings/leave/holiday-form.tsx", "awaiting proclamation"],
@@ -64,13 +64,5 @@ describe("how long a help desk ticket has waited", () => {
   it("is whole hours inside a day", () => {
     expect(formatWorkingMinutes(150, 480)).toBe("3 working hours");
     expect(formatWorkingMinutes(60, 480)).toBe("1 working hour");
-  });
-});
-
-describe("the import's count of other columns", () => {
-  it("says one column in the singular", () => {
-    expect(read("components/imports/import-flow.tsx")).toContain(
-      '"The other column is optional."',
-    );
   });
 });
