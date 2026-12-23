@@ -29,7 +29,9 @@ export function RunTrack({ points }: { points: readonly TrackPoint[] }) {
               aria-hidden="true"
               className={cn(
                 "mx-2.5 h-0.5 min-w-4 flex-1 rounded-full sm:min-w-8",
-                points[i - 1]?.state === "done" ? "bg-accent" : "bg-line-strong",
+                points[i - 1]?.state === "done"
+                  ? "bg-accent"
+                  : "bg-line-strong",
               )}
             />
           )}
