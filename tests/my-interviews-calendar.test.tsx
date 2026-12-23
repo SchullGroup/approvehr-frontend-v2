@@ -49,57 +49,50 @@ beforeEach(() => {
   download.mockReset();
 });
 
+/** Open one of the page's lists, once it has been read. */
+async function tab(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await screen.findByRole("table");
+  await user.click(screen.getByRole("tab", { name }));
+}
+
 describe("my interviews: join and calendar", () => {
-  it("shows the link to join and an Add to calendar menu for an interview still to come", async () => {
+  it("shows the link to join and the calendars for an interview still to come", async () => {
     const user = userEvent.setup();
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
     renderInToasts(<MyInterviewsScreen />);
-    await user.click(await screen.findByRole("radio", { name: "All of mine" }));
-    const rows = await screen.findAllByRole("listitem");
-    const coming = rows.find((row) => within(row).queryByText("Coming up"));
-    expect(coming).toBeDefined();
-    const row = coming as HTMLElement;
+    await tab(user, /Coming up/);
     expect(
-      within(row).getByRole("link", { name: /Join the call/ }),
+      screen.getByRole("link", { name: /^Join the call/ }),
     ).toHaveAttribute("href", "https://meet.google.com/abc-defg-hij");
+    await user.click(screen.getByRole("button", { name: /^More for/ }));
     await user.click(
-      within(row).getByRole("button", { name: /Add to calendar/ }),
+      await screen.findByRole("menuitem", { name: "Add to Google Calendar" }),
     );
-    const google = await screen.findByRole("menuitem", {
-      name: "Google Calendar",
-    });
-    const query = new URL(google.getAttribute("href") ?? "").searchParams;
+    const query = new URL(String(opened.mock.calls[0]?.[0])).searchParams;
     expect(query.get("text")).toContain("Technical interview:");
     expect(query.get("details")).toContain("My interviews");
     expect(query.get("details")).not.toMatch(/@|\+234|salary/i);
+    opened.mockRestore();
   });
 
   it("offers no calendar for an interview that already took place", async () => {
     const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
-    await user.click(await screen.findByRole("radio", { name: "All of mine" }));
-    const rows = await screen.findAllByRole("listitem");
-    const happened = rows.find((row) => within(row).queryByText("Took place"));
-    expect(happened).toBeDefined();
+    await tab(user, /Needs your scorecard/);
     expect(
-      within(happened as HTMLElement).queryByRole("button", {
-        name: /Add to calendar/,
-      }),
-    ).toBeNull();
+      await screen.findByRole("button", { name: "Add scorecard" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^More for/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Join/ })).toBeNull();
   });
 
   it("downloads a calendar file made for a panelist, labelled as a practice copy", async () => {
     const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
-    await user.click(await screen.findByRole("radio", { name: "All of mine" }));
-    const rows = await screen.findAllByRole("listitem");
-    const row = rows.find((r) =>
-      within(r).queryByText("Coming up"),
-    ) as HTMLElement;
+    await tab(user, /Coming up/);
+    await user.click(screen.getByRole("button", { name: /^More for/ }));
     await user.click(
-      within(row).getByRole("button", { name: /Add to calendar/ }),
-    );
-    await user.click(
-      await screen.findByRole("menuitem", { name: /Download \.ics/ }),
+      await screen.findByRole("menuitem", { name: "Download calendar file" }),
     );
     await waitFor(() => expect(download).toHaveBeenCalled());
     const [filename, blob] = download.mock.calls[0] as [string, Blob];
@@ -126,47 +119,39 @@ describe("my interviews: join and calendar", () => {
 
 describe("my interviews: a scorecard that is due", () => {
   it("says Scorecard due for an interview that took place, and nothing about reminders it cannot know", async () => {
-    const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
-    await user.click(await screen.findByRole("radio", { name: "All of mine" }));
-    const due = await screen.findByText("Scorecard due");
-    const row = due.closest("li") as HTMLElement;
-    expect(within(row).getByText("Took place")).toBeInTheDocument();
+    const row = (await screen.findAllByText("Scorecard due"))[0]?.closest(
+      "tr",
+    ) as HTMLElement;
     /* The API tells a panelist nothing of what has been sent to them, so nothing here says. */
     expect(row).not.toHaveTextContent(/reminder|nudge/i);
-    expect(
-      within(row).queryByRole("button", { name: /Add to calendar/ }),
-    ).toBeNull();
   });
 
-  it("keeps 'owed' for an interview still to come: nothing is due before it happens", async () => {
+  it("does not list an interview still to come as due: nothing is due before it happens", async () => {
     const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
-    await user.click(await screen.findByRole("radio", { name: "All of mine" }));
-    const owed = await screen.findByText("Your scorecard is owed");
-    const row = owed.closest("li") as HTMLElement;
-    expect(within(row).getByText("Coming up")).toBeInTheDocument();
-    expect(row).not.toHaveTextContent("Reminder");
+    await tab(user, /Coming up/);
+    expect(screen.queryByText("Scorecard due")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add scorecard" })).toBeNull();
   });
 
   it("says Scorecard due on the candidate's own page too, in the same words", async () => {
     renderInToasts(<MyApplicationScreen id="app-11" />);
-    const due = await screen.findByText(/Scorecard due\./);
-    expect(due.parentElement).toHaveTextContent(
-      "Scorecard due. The interview is over and yours is not in.",
-    );
-    expect(due.parentElement).not.toHaveTextContent(/reminder|nudge/i);
+    const row = (await screen.findByText("Scorecard due")).closest(
+      "li",
+    ) as HTMLElement;
+    expect(row).not.toHaveTextContent(/reminder|nudge/i);
   });
 
   it("says nothing about a scorecard being due for an interview whose scorecard is in", async () => {
     const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
-    await user.click(await screen.findByRole("radio", { name: "All of mine" }));
-    const inRow = (await screen.findByText("Your scorecard is in")).closest(
-      "li",
+    await tab(user, /Past/);
+    const row = (await screen.findByText("Scorecard in")).closest(
+      "tr",
     ) as HTMLElement;
-    expect(inRow).not.toHaveTextContent("Reminder");
-    expect(inRow).not.toHaveTextContent("Scorecard due");
+    expect(row).not.toHaveTextContent("Reminder");
+    expect(row).not.toHaveTextContent("Scorecard due");
   });
 });
 
@@ -191,24 +176,22 @@ describe("my interviews: an interview whose time has passed", () => {
     passed();
     const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
-    await user.click(await screen.findByRole("radio", { name: "All of mine" }));
-    const over = (await screen.findByText("Time has passed")).closest(
-      "li",
-    ) as HTMLElement;
-    expect(within(over).getByText("Scorecard due")).toBeInTheDocument();
-    expect(within(over).queryByText("Coming up")).toBeNull();
+    /* It joins the one that took place, on the list of scorecards to add. */
     expect(
-      within(over).queryByRole("link", { name: /Join the call/ }),
-    ).toBeNull();
+      await screen.findAllByRole("button", { name: "Add scorecard" }),
+    ).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: /^Join/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^More for/ })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Coming up" }));
     expect(
-      within(over).queryByRole("button", { name: /Add to calendar/ }),
-    ).toBeNull();
+      await screen.findByText("Nothing is booked with you"),
+    ).toBeInTheDocument();
   });
 
   it("is the same on the candidate's own page", async () => {
     passed();
     renderInToasts(<MyApplicationScreen id="app-01" />);
-    expect(await screen.findByText("Time has passed")).toBeInTheDocument();
+    expect(await screen.findByText("Scorecard due")).toBeInTheDocument();
     expect(screen.queryByText("Coming up")).toBeNull();
     expect(screen.queryByRole("link", { name: /Join the call/ })).toBeNull();
     expect(

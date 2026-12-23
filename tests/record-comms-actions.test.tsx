@@ -551,7 +551,7 @@ describe("what the record says", () => {
         ],
       }),
     );
-    expect(screen.getByText(/Invited to score it:/).textContent).toContain(
+    expect(screen.getByText(/^With/).textContent).toContain(
       "Chidi Nwosu (scorecard in), Emeka Anyanwu (waiting)",
     );
     expect(screen.getByText("1 of 2 scorecards in")).toBeInTheDocument();
@@ -614,7 +614,9 @@ describe("booking an interview", () => {
   });
 
   const book = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole("button", { name: "Schedule" }));
+    await user.click(
+      screen.getByRole("button", { name: "Schedule interview" }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "Schedule an interview",
     });
@@ -639,13 +641,11 @@ describe("booking an interview", () => {
     open(application({ stageId: "s4", stageName: "Interview" }));
     await knowsStages();
     const dialog = await book(user);
-    expect(dialog).toHaveTextContent(
-      "The stage's panel is invited: Chidi Nwosu.",
-    );
+    expect(dialog).toHaveTextContent("Chidi Nwosu");
     expect(
-      within(dialog).getByRole("radio", { name: /^Don't send/ }),
-    ).toBeChecked();
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+      within(dialog).getByRole("switch", { name: /^Email Chioma/ }),
+    ).not.toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     await waitFor(() => expect(rec.scheduleInterview).toHaveBeenCalled());
     const [applicationId, body] = rec.scheduleInterview.mock.calls[0] as [
       string,
@@ -675,8 +675,12 @@ describe("booking an interview", () => {
       within(dialog).getByLabelText(/Join link/),
       "https://meet.google.com/abc-defg-hij",
     );
-    await user.type(within(dialog).getByLabelText(/Location/), "Boardroom");
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Both" }));
+    await user.type(
+      within(dialog).getByLabelText("Room or address"),
+      "Boardroom",
+    );
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     await waitFor(() => expect(rec.scheduleInterview).toHaveBeenCalled());
     expect(rec.scheduleInterview.mock.calls[0]?.[1]).toMatchObject({
       joinUrl: "https://meet.google.com/abc-defg-hij",
@@ -691,17 +695,14 @@ describe("booking an interview", () => {
     await knowsStages();
     const dialog = await book(user);
     await user.click(
-      within(dialog).getByRole("button", { name: "Choose who is invited" }),
-    );
-    await user.click(
       within(dialog).getByRole("combobox", {
-        name: /Add somebody: Invited to score this interview/,
+        name: /Add somebody: Running this interview/,
       }),
     );
     await user.click(
       await screen.findByRole("option", { name: /Emeka Anyanwu/ }),
     );
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     await waitFor(() => expect(rec.scheduleInterview).toHaveBeenCalled());
     expect(rec.scheduleInterview.mock.calls[0]?.[1]).toMatchObject({
       panelistIds: ["p1", "p2"],
@@ -742,11 +743,9 @@ describe("booking an interview", () => {
     await knowsStages();
     const dialog = await book(user);
     await user.click(
-      within(dialog).getByRole("radio", {
-        name: /^Send the invitation with a calendar file/,
-      }),
+      within(dialog).getByRole("switch", { name: /^Email Chioma/ }),
     );
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     await waitFor(() => expect(rec.scheduleInterview).toHaveBeenCalled());
     expect(rec.scheduleInterview.mock.calls[0]?.[1]).toMatchObject({
       sendInvite: true,
@@ -754,12 +753,11 @@ describe("booking an interview", () => {
     const done = await screen.findByRole("dialog", {
       name: "Interview booked",
     });
-    expect(done).toHaveTextContent("Chioma Aduba: queued.");
+    expect(done).toHaveTextContent("Chioma Aduba: queued, not sent yet.");
     expect(done).toHaveTextContent(
-      "Chidi Nwosu: skipped. This panelist has no email address.",
+      "Chidi Nwosu: not sent. This panelist has no email address.",
     );
-    expect(done).toHaveTextContent("so it was not sent");
-    expect(done).not.toHaveTextContent("were sent");
+    expect(done).not.toHaveTextContent(": sent");
   });
 
   it("falls back to the candidate's own email when the server says nothing about the panel", async () => {
@@ -774,15 +772,13 @@ describe("booking an interview", () => {
     await knowsStages();
     const dialog = await book(user);
     await user.click(
-      within(dialog).getByRole("radio", {
-        name: /^Send the invitation with a calendar file/,
-      }),
+      within(dialog).getByRole("switch", { name: /^Email Chioma/ }),
     );
-    await user.click(within(dialog).getByRole("button", { name: "Schedule" }));
+    await user.click(within(dialog).getByRole("button", { name: /^Schedule/ }));
     const done = await screen.findByRole("dialog", {
       name: "Interview booked",
     });
-    expect(done).toHaveTextContent("Chioma Aduba: queued.");
+    expect(done).toHaveTextContent("Chioma Aduba: queued, not sent yet.");
   });
 });
 
@@ -926,6 +922,7 @@ describe("handing in a scorecard from the record", () => {
       }),
       "5",
     );
+    await user.click(within(dialog).getByRole("button", { name: "More" }));
     await user.clear(
       within(dialog).getByRole("textbox", {
         name: "Weight for Technical depth",

@@ -62,19 +62,6 @@ describe("the candidate page", () => {
 describe("rows of words and controls", () => {
   it.each([
     [
-      "an interview in the diary",
-      "src/app/(app)/hiring/interviews/real-diary.tsx",
-    ],
-  ])("%s puts its words on a line of their own below sm", (_label, file) => {
-    const row = source(file);
-    expect(row).toContain("basis-full");
-    /* The date and the status stay together on the first line. */
-    expect(row).toMatch(/order-1 flex w-16 shrink-0/);
-    expect(row).toMatch(/order-2 ml-auto/);
-  });
-
-  it.each([
-    [
       "a rejection reason",
       "src/app/(app)/hiring/settings/rejection-reasons/reasons-screen.tsx",
       /<div className="min-w-48 flex-1">\s*<p className="flex flex-wrap items-center gap-2 text-body-sm text-ink">/,

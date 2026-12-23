@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { CalendarPlus, ChevronDown, Copy, Download } from "lucide-react";
-import { useToast } from "@/components/ui";
+import { useToast, type RowAction } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { downloadBlob } from "@/lib/api/download";
 import {
@@ -58,39 +58,16 @@ type Props = {
   className?: string;
 };
 
-export function CalendarMenu({
+const FAILED_COPY =
+  "Your browser would not let this page copy. Select it and copy it by hand.";
+
+/** Save the calendar file, and copy the link: what the button and a row's menu share. */
+function useCalendarActs({
   interview,
-  who,
   getFile,
-  copyLink = true,
-  className,
-}: Props) {
-  const [open, setOpen] = useState(false);
-  const { mounted, closing } = useDismiss(open, 170);
-  const [busy, setBusy] = useState(false);
+}: Pick<Props, "interview" | "getFile">) {
   const toast = useToast();
-  const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const first = useRef<HTMLAnchorElement>(null);
-
-  /* Escape closes it and gives focus back; opening it puts focus on the first choice. */
-  useEffect(() => {
-    if (!open) return;
-    first.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  if (interview.status !== "SCHEDULED") return null;
-
-  const event = eventFor(interview, who);
-  const close = () => setOpen(false);
+  const [busy, setBusy] = useState(false);
 
   async function download() {
     setBusy(true);
@@ -113,26 +90,95 @@ export function CalendarMenu({
       });
     } finally {
       setBusy(false);
-      close();
     }
   }
 
   async function copy() {
-    const link = interview.joinUrl;
-    close();
-    if (!link) return;
+    if (!interview.joinUrl) return;
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(interview.joinUrl);
       toast.push({ title: "Join link copied", tone: "success" });
     } catch {
       toast.push({
         title: "The link was not copied",
         tone: "danger",
-        detail:
-          "Your browser would not let this page copy. Select it and copy it by hand.",
+        detail: FAILED_COPY,
       });
     }
   }
+
+  return { busy, download, copy };
+}
+
+/** The same choices as items of a row's own menu, for an interview still to come. */
+export function useCalendarItems({
+  interview,
+  who,
+  getFile,
+}: Pick<Props, "interview" | "who" | "getFile">): RowAction[] {
+  const { busy, download, copy } = useCalendarActs({ interview, getFile });
+  const open = (url: string) => () => {
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+  const event = eventFor(interview, who);
+  const available = interview.status === "SCHEDULED";
+  return [
+    {
+      label: "Copy the join link",
+      available: available && Boolean(interview.joinUrl),
+      onSelect: () => void copy(),
+    },
+    {
+      label: "Add to Google Calendar",
+      available,
+      onSelect: open(googleCalendarUrl(event)),
+    },
+    {
+      label: "Add to Outlook",
+      available,
+      onSelect: open(outlookCalendarUrl(event)),
+    },
+    {
+      label: "Download calendar file",
+      available,
+      disabled: busy,
+      onSelect: () => void download(),
+    },
+  ];
+}
+
+export function CalendarMenu({
+  interview,
+  who,
+  getFile,
+  copyLink = true,
+  className,
+}: Props) {
+  const [open, setOpen] = useState(false);
+  const { mounted, closing } = useDismiss(open, 170);
+  const { busy, download, copy } = useCalendarActs({ interview, getFile });
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLAnchorElement>(null);
+
+  /* Escape closes it and gives focus back; opening it puts focus on the first choice. */
+  useEffect(() => {
+    if (!open) return;
+    first.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  if (interview.status !== "SCHEDULED") return null;
+
+  const event = eventFor(interview, who);
+  const close = () => setOpen(false);
 
   const item =
     "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-body-sm text-body hover:bg-canvas hover:text-ink focus-visible:bg-canvas focus-visible:text-ink focus-visible:outline-none disabled:opacity-60";
@@ -195,7 +241,7 @@ export function CalendarMenu({
               type="button"
               role="menuitem"
               disabled={busy}
-              onClick={() => void download()}
+              onClick={() => void download().then(close)}
               className={item}
             >
               <Download aria-hidden="true" className="size-3.5" />
@@ -205,7 +251,10 @@ export function CalendarMenu({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => void copy()}
+                onClick={() => {
+                  close();
+                  void copy();
+                }}
                 className={item}
               >
                 <Copy aria-hidden="true" className="size-3.5" />
