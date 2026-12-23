@@ -217,11 +217,6 @@ const ORDER: Record<TeamStanding, number> = {
   acknowledged: 7,
 };
 
-export const isWaiting = (row: TeamRow) =>
-  row.standing === "started" ||
-  row.standing === "to-write" ||
-  row.standing === "to-finalise";
-
 type TeamProgress = {
   employeeId: string;
   locked: boolean;

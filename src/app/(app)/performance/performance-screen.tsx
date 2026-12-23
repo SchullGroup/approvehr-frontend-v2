@@ -37,7 +37,6 @@ import { ScoringSettingsBody } from "./overview/how-scores";
 import { Lead, StepRows } from "./overview/lead";
 import { PeriodsTable } from "./overview/periods-table";
 import {
-  isWaiting,
   leadingPeriod,
   ownPeriods,
   periodStep,
