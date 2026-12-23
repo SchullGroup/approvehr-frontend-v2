@@ -1178,6 +1178,7 @@ function RolesStep({
       <CreateRoleDialog
         open={creating}
         roles={roles.roles}
+        catalogue={roles.catalogue}
         held={access.permissions}
         from={null}
         onClose={() => setCreating(false)}

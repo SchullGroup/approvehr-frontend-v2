@@ -61,7 +61,7 @@ const noop = () => {};
 function editor(props: {
   role: RoleView | null;
   open: boolean;
-  onSave?: (patch: Record<string, unknown>) => Promise<boolean>;
+  onSave?: (patch: Record<string, unknown>) => Promise<unknown>;
 }) {
   return (
     <RoleEditor
@@ -70,6 +70,7 @@ function editor(props: {
       catalogue={catalogue}
       held={new Set(["RUN_PAYROLL", "VIEW_SALARIES", "VIEW_AUDIT"]) as never}
       canManage
+      startEditing
       roleIds={[]}
       onClose={noop}
       onSave={props.onSave ?? (() => Promise.resolve(true))}
