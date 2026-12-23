@@ -1,86 +1,55 @@
 "use client";
 
 import { useState } from "react";
+import { Bell, FileText, FolderOpen, Plus, Users, X } from "lucide-react";
 import {
-  AlertTriangle,
-  FileText,
-  Plus,
-  Search,
-  Users,
-  Bell,
-  FolderOpen,
-} from "lucide-react";
-import {
-  AttentionMark,
-  Badge,
   Button,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
-  Field,
-  Input,
-  SegmentedControl,
-  Stat,
-  StatGrid,
-  useToast,
-  RowActions,
-  Tabs,
+  FilterBar,
   LoadState,
+  RowActions,
+  SegmentedControl,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  Tabs,
+  rowClick,
+  useToast,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import type { ApiComplianceRow, ApiDocumentRequest } from "@/lib/api/documents";
+import { QueryOriginLine } from "@/components/queries/linked-query";
+import type { ApiDocumentRequest } from "@/lib/api/documents";
 import { useCan } from "@/lib/permissions";
-import {
-  complianceSentence,
-  firstNameOf,
-  useDocumentRegister,
-  useExpiringDocuments,
-} from "@/lib/store/documents";
+import { firstNameOf, useDocumentRegister } from "@/lib/store/documents";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { AskForDocumentModal, RemindModal, WaiveModal } from "./dialogs";
-import { RequestRow } from "./document-rows";
+import { RequestStatus } from "./document-rows";
 import { EmployeeFileDrawer } from "./employee-file";
 
 /**
- * The HR side of documents: what is on file, and what is outstanding.
+ * The HR side of documents: what has been asked for and not received, and
+ * anybody's file.
  *
- * ## Why the compliance list is at the top
- *
- * "Adaeze's work permit is due in 12 days" is the most valuable sentence on
- * this screen, and it is worth more than the register beneath it — an expired
- * permit is a problem that surfaces when somebody official asks, and the only
- * defence is a list a person looked at before then. So it leads, it is phrased
- * as a sentence rather than a table cell, and every row carries the button that
- * deals with it.
- *
- * The list also says, in one line from the API, what it does **not** yet cover:
- * a document's own renewal date is not recorded anywhere, so today this is what
- * has been asked for and not received. That line comes from the response, not
- * from here, so it cannot drift from what the query actually did.
- *
- * ## The chase button
- *
- * Remind sends a real notification, through the same inbox that asking used the
- * first time (`POST /documents/requests/:id/remind`), and the dialog says who
- * it reached. Only when nobody could be told (no sign-in, so no inbox, or the
- * company switched the notice off) does it fall back to a message to copy: see
- * `chaseMessage` in
- * `lib/store/documents.ts`.
+ * One table of what is outstanding, latest first, each row with the button that
+ * deals with it. "Remind" sends a real notification through the inbox that
+ * asking used (`POST /documents/requests/:id/remind`); only when nobody could
+ * be told does the dialog fall back to a message to copy.
  */
-type DocumentsTab = "received" | "waiting" | "files";
+type DocumentsTab = "waiting" | "files";
 
 export function DocumentsScreen() {
   const canEdit = useCan("EDIT_RECORDS");
 
-  const [tab, setTab] = useState<DocumentsTab>("received");
-  const [windowDays, setWindowDays] = useState<"7" | "30" | "90">("30");
+  const [tab, setTab] = useState<DocumentsTab>("waiting");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"dueOn" | "name">("dueOn");
   const [limit, setLimit] = useState(25);
 
-  const expiring = useExpiringDocuments(Number(windowDays));
   const register = useDocumentRegister({
     status: "OPEN",
     pageSize: limit,
@@ -104,6 +73,7 @@ export function DocumentsScreen() {
   const [waiving, setWaiving] = useState<ApiDocumentRequest | null>(null);
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [peopleQuery, setPeopleQuery] = useState("");
+  const [peopleLimit, setPeopleLimit] = useState(25);
 
   /* The nav is filtered by permission, so this is close to unreachable — but a
      typed URL must not render an empty register that looks like "nothing
@@ -116,8 +86,7 @@ export function DocumentsScreen() {
           <EmptyState
             plain
             icon={<FileText aria-hidden="true" />}
-            title="This is the HR register"
-            description="Your own documents, and anything the company is asking you for, are on your documents page."
+            title="This page is for HR"
             action={<ButtonLink href="/documents">My documents</ButtonLink>}
           />
         </PageBody>
@@ -128,31 +97,43 @@ export function DocumentsScreen() {
   const people = employees.map((employee) => ({
     id: employee.id,
     name: `${employee.firstName} ${employee.lastName}`,
+    jobTitle: employee.jobTitle,
+    department: employee.department,
   }));
 
-  const matchedPeople = people
-    .filter((person) =>
-      peopleQuery.trim()
-        ? person.name.toLowerCase().includes(peopleQuery.trim().toLowerCase())
-        : true,
-    )
-    .slice(0, 8);
+  const matched = people.filter((person) =>
+    person.name.toLowerCase().includes(peopleQuery.trim().toLowerCase()),
+  );
+  const matchedPeople = matched.slice(0, peopleLimit);
 
-  const reloadAll = () => {
-    void register.reload();
-    void expiring.reload();
-  };
+  const remind = (request: ApiDocumentRequest) =>
+    setReminding({
+      id: request.id,
+      employeeName: request.employeeName,
+      name: request.name,
+      dueOn: request.dueOn,
+      daysLeft: request.daysLeft,
+    });
+
+  const late = register.requests.filter((request) => request.overdue).length;
 
   return (
     <>
       <PageHeader
         title="Documents"
-        meta={
-          register.editable || !DEMO_ENABLED ? undefined : (
-            <Badge tone="warning" size="sm">
-              Demo · read-only
-            </Badge>
-          )
+        subline={
+          register.total > 0 ? (
+            <>
+              <span>
+                <span className="font-medium text-ink">
+                  {register.total} outstanding
+                </span>{" "}
+                from {register.peopleWaitingOn}{" "}
+                {register.peopleWaitingOn === 1 ? "person" : "people"}
+              </span>
+              {late > 0 && <span>{late} late</span>}
+            </>
+          ) : undefined
         }
         action={
           register.editable ? (
@@ -165,120 +146,22 @@ export function DocumentsScreen() {
       />
 
       <PageBody className="flex flex-col gap-6">
-        <StatGrid>
-          <Stat
-            label="Late"
-            value={String(expiring.counts.overdue)}
-            {...(expiring.counts.overdue > 0
-              ? {
-                  trend: { direction: "down" as const, label: "Past the date" },
-                }
-              : {})}
-          />
-          <Stat
-            label={`Due in ${expiring.windowDays} days`}
-            value={String(expiring.counts.dueSoon)}
-          />
-          <Stat
-            label="People who owe you"
-            value={String(register.peopleWaitingOn)}
-          />
-          <Stat label="Documents outstanding" value={String(register.total)} />
-        </StatGrid>
-
         <Tabs
           items={[
-            {
-              id: "received",
-              label: "Not yet received",
-              ...(expiring.counts.overdue + expiring.counts.dueSoon > 0
-                ? { count: expiring.counts.overdue + expiring.counts.dueSoon }
-                : {}),
-            },
-            {
-              id: "waiting",
-              label: "Waiting on people",
-              ...(register.peopleWaitingOn > 0
-                ? { count: register.peopleWaitingOn }
-                : {}),
-            },
-            { id: "files", label: "Open a file" },
+            { id: "waiting", label: "Asked for" },
+            { id: "files", label: "Staff files" },
           ]}
           value={tab}
           onChange={(next) => setTab(next as DocumentsTab)}
         />
 
-        {/* The part worth the whole screen. */}
-        {tab === "received" && (
-          <Card>
-            <CardHeader
-              title="Not yet received"
-              description={expiring.note ?? undefined}
-              action={
-                <SegmentedControl
-                  label="How far ahead to look"
-                  value={windowDays}
-                  onChange={setWindowDays}
-                  options={[
-                    { value: "7", label: "7 days" },
-                    { value: "30", label: "30 days" },
-                    { value: "90", label: "90 days" },
-                  ]}
-                />
-              }
-            />
-            {expiring.error || expiring.loading ? (
-              /* The one loading and failure rule, as a gate. */
-              <LoadState
-                loading={expiring.loading}
-                error={expiring.error}
-                subject="the documents coming up for renewal"
-                onRetry={expiring.reload}
-                skeleton="list"
-                className="p-5"
-              >
-                {null}
-              </LoadState>
-            ) : expiring.rows.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<AlertTriangle aria-hidden="true" />}
-                title={`Nothing due in the next ${expiring.windowDays} days`}
-              />
-            ) : (
-              <CardBody className="flex flex-col gap-2">
-                {expiring.rows.map((row) => (
-                  <ComplianceLine
-                    key={`${row.kind}-${row.requestId ?? row.documentId ?? row.employeeId}`}
-                    row={row}
-                    editable={register.editable}
-                    onRemind={() =>
-                      setReminding({
-                        id: row.requestId,
-                        employeeName: row.employeeName,
-                        name: row.name,
-                        dueOn: row.dueOn,
-                        daysLeft: row.daysLeft,
-                      })
-                    }
-                    onAskAgain={() =>
-                      setAsking({ employeeId: row.employeeId, name: row.name })
-                    }
-                    onOpenFile={() => setOpenFile(row.employeeId)}
-                  />
-                ))}
-              </CardBody>
-            )}
-          </Card>
-        )}
-
-        {/* Everything outstanding, including the undated ones the list above
-            cannot show. */}
         {tab === "waiting" && (
-          <Card>
-            <CardHeader
-              title="Waiting on people"
-              action={
+          <div className="flex flex-col gap-4">
+            <FilterBar
+              search={q}
+              onSearchChange={setQ}
+              searchPlaceholder="Search documents"
+              actions={
                 <SegmentedControl
                   label="Order"
                   value={sort}
@@ -290,157 +173,193 @@ export function DocumentsScreen() {
                 />
               }
             />
-            <CardBody className="flex flex-col gap-3">
-              <Field label="Search by document" hideLabel>
-                <Input
-                  value={q}
-                  placeholder="Search by document: work permit, certificate"
-                  icon={<Search aria-hidden="true" />}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setQ(next);
-                  }}
-                />
-              </Field>
-
-              {register.error ||
-              (register.loading && register.requests.length === 0) ? (
-                <LoadState
-                  loading={register.loading}
-                  error={register.error}
-                  subject="the documents you have asked for"
-                  onRetry={register.reload}
-                  skeleton="list"
-                >
-                  {null}
-                </LoadState>
-              ) : register.requests.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={<FileText aria-hidden="true" />}
-                  title="Nobody owes you anything"
-                />
-              ) : (
-                <>
-                  {register.requests.map((request) => (
-                    <RequestRow
-                      showQuery
-                      key={request.id}
-                      request={request}
-                      showPerson
-                      actions={
-                        <RowActions
-                          label={`More actions for ${request.name}`}
-                          items={[
-                            {
-                              label: "Remind",
-                              icon: (
-                                <Bell aria-hidden="true" className="size-4" />
-                              ),
-                              onSelect: () =>
-                                setReminding({
-                                  id: request.id,
-                                  employeeName: request.employeeName,
-                                  name: request.name,
-                                  dueOn: request.dueOn,
-                                  daysLeft: request.daysLeft,
-                                }),
-                            },
-                            {
-                              label: "Open file",
-                              icon: (
-                                <FolderOpen
-                                  aria-hidden="true"
-                                  className="size-4"
-                                />
-                              ),
-                              onSelect: () => setOpenFile(request.employeeId),
-                            },
-                            ...(register.editable
-                              ? [
-                                  "separator" as const,
-                                  {
-                                    label: "Drop this request",
-                                    tone: "danger" as const,
-                                    onSelect: () => setWaiving(request),
-                                  },
-                                ]
-                              : []),
-                          ]}
+            {register.error ||
+            (register.loading && register.requests.length === 0) ? (
+              <LoadState
+                loading={register.loading}
+                error={register.error}
+                subject="the documents you have asked for"
+                onRetry={register.reload}
+                skeleton="table"
+              >
+                {null}
+              </LoadState>
+            ) : register.requests.length === 0 ? (
+              <EmptyState
+                {...(q.trim() ? {} : { mood: "caught-up" as const })}
+                icon={<FileText aria-hidden="true" />}
+                title={
+                  q.trim()
+                    ? "No document matches that"
+                    : "Nobody owes you anything"
+                }
+              />
+            ) : (
+              <>
+                <TableWrap>
+                  <THead>
+                    <TH>Person</TH>
+                    <TH className="hidden sm:table-cell">Document</TH>
+                    <TH>Due</TH>
+                    <TH>
+                      <span className="sr-only">Actions</span>
+                    </TH>
+                  </THead>
+                  <TBody>
+                    {register.requests.map((request) => (
+                      <TR
+                        key={request.id}
+                        interactive
+                        onClick={rowClick(() =>
+                          setOpenFile(request.employeeId),
+                        )}
+                      >
+                        <TDPrimary
+                          avatar={request.employeeName}
+                          title={request.employeeName}
+                          subtitle={
+                            <>
+                              <span className="sm:hidden">{request.name}</span>
+                              <span className="hidden sm:inline">
+                                {request.employeeNo}
+                              </span>
+                            </>
+                          }
                         />
-                      }
-                    />
-                  ))}
-                  {register.total > register.requests.length && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="self-start"
-                      onClick={() => setLimit((current) => current + 25)}
-                    >
-                      Show more ({register.total - register.requests.length}{" "}
-                      left)
-                    </Button>
-                  )}
-                </>
-              )}
-
-              {!register.editable && (
-                <p className="text-body-sm text-muted">
-                  Asking and dropping need the API: the person is notified when
-                  you ask, and a request kept in this browser reaches nobody.
-                </p>
-              )}
-            </CardBody>
-          </Card>
+                        <TD className="hidden sm:table-cell">
+                          <span className="block text-ink">{request.name}</span>
+                          {request.reason && (
+                            <span className="block text-meta text-muted">
+                              {request.reason}
+                            </span>
+                          )}
+                          <QueryOriginLine
+                            queryId={request.queryId}
+                            className="text-meta text-muted"
+                          />
+                        </TD>
+                        <TD className="whitespace-nowrap">
+                          <RequestStatus request={request} />
+                        </TD>
+                        <TD align="right">
+                          <span className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="hidden sm:inline-flex"
+                              onClick={() => remind(request)}
+                            >
+                              Remind
+                            </Button>
+                            <RowActions
+                              label={`More for ${request.name}`}
+                              items={[
+                                {
+                                  label: "Remind",
+                                  icon: <Bell />,
+                                  onSelect: () => remind(request),
+                                },
+                                {
+                                  label: "Open their file",
+                                  icon: <FolderOpen />,
+                                  onSelect: () =>
+                                    setOpenFile(request.employeeId),
+                                },
+                                "separator",
+                                {
+                                  label: "Stop asking",
+                                  icon: <X />,
+                                  tone: "danger",
+                                  onSelect: () => setWaiving(request),
+                                  available: register.editable,
+                                },
+                              ]}
+                            />
+                          </span>
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </TableWrap>
+                {register.total > register.requests.length && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => setLimit((current) => current + 25)}
+                  >
+                    Show {register.total - register.requests.length} more
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         )}
 
-        {/* The other half of the question: what is actually on somebody's file. */}
         {tab === "files" && (
-          <Card>
-            <CardHeader title="Open somebody’s file" />
-            <CardBody className="flex flex-col gap-3">
-              <Field label="Search people" hideLabel>
-                <Input
-                  value={peopleQuery}
-                  placeholder="Search people"
-                  icon={<Search aria-hidden="true" />}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setPeopleQuery(next);
-                  }}
-                />
-              </Field>
-
-              {matchedPeople.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={<Users aria-hidden="true" />}
-                  title="Nobody matches that"
-                />
-              ) : (
-                <ul className="flex flex-col gap-1.5">
-                  {matchedPeople.map((person) => (
-                    <li
-                      key={person.id}
-                      className="flex items-center justify-between gap-3 rounded-md border border-line p-3"
-                    >
-                      <span className="min-w-0 truncate text-ink">
-                        {person.name}
-                      </span>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setOpenFile(person.id)}
+          <div className="flex flex-col gap-4">
+            <FilterBar
+              search={peopleQuery}
+              onSearchChange={setPeopleQuery}
+              searchPlaceholder="Search people"
+            />
+            {matchedPeople.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Users aria-hidden="true" />}
+                title="Nobody matches that"
+              />
+            ) : (
+              <>
+                <TableWrap>
+                  <THead>
+                    <TH>Person</TH>
+                    <TH className="hidden sm:table-cell">Department</TH>
+                    <TH>
+                      <span className="sr-only">Open</span>
+                    </TH>
+                  </THead>
+                  <TBody>
+                    {matchedPeople.map((person) => (
+                      <TR
+                        key={person.id}
+                        interactive
+                        onClick={rowClick(() => setOpenFile(person.id))}
                       >
-                        Open file
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardBody>
-          </Card>
+                        <TDPrimary
+                          avatar={person.name}
+                          title={person.name}
+                          subtitle={person.jobTitle}
+                        />
+                        <TD className="hidden sm:table-cell">
+                          {person.department}
+                        </TD>
+                        <TD align="right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setOpenFile(person.id)}
+                          >
+                            Open file
+                          </Button>
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </TableWrap>
+                {matched.length > matchedPeople.length && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => setPeopleLimit((current) => current + 25)}
+                  >
+                    Show {matched.length - matchedPeople.length} more
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         )}
       </PageBody>
 
@@ -452,12 +371,10 @@ export function DocumentsScreen() {
         onAsk={async (body) => {
           const created = await register.ask(body);
           setAsking(null);
-          void expiring.reload();
           if (created.notifiedEmployee) {
             toast.push({
               title: `Asked ${firstNameOf(created.employeeName)}`,
               tone: "success",
-              detail: "It is in their ApproveHR inbox.",
             });
           } else {
             /* Honest, and actionable: HR would otherwise wait on somebody who
@@ -466,7 +383,7 @@ export function DocumentsScreen() {
               title: `${firstNameOf(created.employeeName)} was not told`,
               tone: "warning",
               detail:
-                "They may not have a sign-in yet. Use Remind to get the message to them.",
+                "They have no sign-in yet. Remind gives you a message to copy.",
             });
           }
         }}
@@ -487,79 +404,15 @@ export function DocumentsScreen() {
           if (!waiving) return;
           await register.waive(waiving.id, reason);
           setWaiving(null);
-          void expiring.reload();
-          toast.push({ title: "Dropped", tone: "success" });
+          toast.push({ title: "No longer asking for it", tone: "success" });
         }}
       />
 
       <EmployeeFileDrawer
         employeeId={openFile}
         onClose={() => setOpenFile(null)}
-        onChanged={reloadAll}
+        onChanged={() => void register.reload()}
       />
     </>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/**
- * One compliance row, as a sentence.
- *
- * The two `kind`s get different buttons because they are different problems. A
- * document we asked for and did not get needs the person chased. A document
- * whose own date is running out needs a fresh one asked for — which is why
- * `kind: "DOCUMENT"` is handled here already, before the column exists.
- */
-function ComplianceLine({
-  row,
-  editable,
-  onRemind,
-  onAskAgain,
-  onOpenFile,
-}: {
-  row: ApiComplianceRow;
-  editable: boolean;
-  onRemind: () => void;
-  onAskAgain: () => void;
-  onOpenFile: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-body-sm font-medium text-ink">
-          {complianceSentence(row)}
-          {row.overdue && (
-            <AttentionMark
-              className="ml-1.5"
-              text={
-                row.kind === "DOCUMENT"
-                  ? "Already expired."
-                  : "Already overdue."
-              }
-            />
-          )}
-        </p>
-        <p className="mt-0.5 text-body-sm text-muted">
-          {row.employeeName} · {row.employeeNo}
-        </p>
-      </div>
-      <div className="flex shrink-0 flex-wrap gap-1.5">
-        {row.kind === "DOCUMENT" ? (
-          editable && (
-            <Button variant="accent" size="sm" onClick={onAskAgain}>
-              Ask for a new one
-            </Button>
-          )
-        ) : (
-          <Button variant="accent" size="sm" onClick={onRemind}>
-            Remind
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" onClick={onOpenFile}>
-          Open file
-        </Button>
-      </div>
-    </div>
   );
 }

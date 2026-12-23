@@ -1,20 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Lock, MessagesSquare, Plus, Trash2 } from "lucide-react";
+import { CalendarX2, Check, MessagesSquare, Plus, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Checkbox,
+  Disclosure,
   EmptyState,
   Field,
   Input,
+  LedgerSection,
   Modal,
+  RowActions,
   Select,
+  StatusLine,
   Textarea,
   useToast,
   LoadState,
@@ -24,7 +23,6 @@ import { ApiError } from "@/lib/api/client";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { formatDay, todayIn } from "@/lib/time";
 import {
-  SHARED_NOTES_NOTE,
   meetingState,
   oneOnOneTitle,
   type ApiItemKind,
@@ -66,18 +64,13 @@ export function OneOnOneScreen({ seriesId }: { seriesId: string }) {
   return (
     <>
       <PageHeader
-        breadcrumb={[
-          { href: "/people", label: "People" },
-          { href: "/people/one-on-ones", label: "One-to-ones" },
-        ]}
+        breadcrumb={[{ href: "/people/one-on-ones", label: "One-to-ones" }]}
         title={series ? oneOnOneTitle(series, me) : "One-to-one"}
-        meta={
-          <span className="inline-flex items-center gap-1 text-meta text-faint">
-            <Lock aria-hidden="true" className="size-3.5" />
-            {series
-              ? `${series.managerName} and ${series.employeeName} · ${series.cadenceLabel}`
-              : "Private to the two people in it"}
-          </span>
+        subline={
+          <>
+            {series && <span>{series.cadenceLabel}</span>}
+            <span>Only the two of you can read this</span>
+          </>
         }
         action={
           read.data ? (
@@ -87,16 +80,18 @@ export function OneOnOneScreen({ seriesId }: { seriesId: string }) {
               onClick={() => setScheduling(true)}
             >
               <Plus aria-hidden="true" className="size-4" />
-              Put one in the diary
+              Add a meeting
             </Button>
           ) : undefined
         }
       />
       <PageBody>
         {!read.available ? (
-          <Callout tone="info" title="This needs the API">
-            {read.refusal}
-          </Callout>
+          <EmptyState
+            plain
+            icon={<MessagesSquare aria-hidden="true" />}
+            title={read.refusal}
+          />
         ) : read.error || read.loading || !read.data ? (
           /* The one loading and failure rule, as a gate. The 403 sentence is
              the API's and is shown as written — see the header. */
@@ -112,19 +107,10 @@ export function OneOnOneScreen({ seriesId }: { seriesId: string }) {
         ) : read.data.length === 0 ? (
           <EmptyState
             icon={<MessagesSquare aria-hidden="true" />}
-            title="Nothing in the diary yet"
-            description="Put the first one in. Either of you can, and both of you will see it."
+            title="No meetings yet"
           />
         ) : (
-          <div className="flex flex-col gap-5">
-            {read.data.map((meeting) => (
-              <Meeting
-                key={meeting.id}
-                meeting={meeting}
-                onChanged={read.reload}
-              />
-            ))}
-          </div>
+          <Meetings meetings={read.data} onChanged={read.reload} />
         )}
       </PageBody>
       {/* No `{scheduling && (...)}` gate — `Modal` inside decides visibility
@@ -143,12 +129,64 @@ export function OneOnOneScreen({ seriesId }: { seriesId: string }) {
   );
 }
 
+/**
+ * What is coming or still open is written out in full; what has been held is a
+ * closed line, because it is read once in a while and never first.
+ */
+function Meetings({
+  meetings,
+  onChanged,
+}: {
+  meetings: ApiOneOnOneMeeting[];
+  onChanged: () => void;
+}) {
+  const open = meetings
+    .filter((meeting) => meeting.heldAt === null)
+    .sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
+  const held = meetings.filter((meeting) => meeting.heldAt !== null);
+
+  return (
+    <div className="flex flex-col gap-10">
+      {open.map((meeting) => (
+        <Meeting key={meeting.id} meeting={meeting} onChanged={onChanged} />
+      ))}
+      {held.length > 0 && (
+        <LedgerSection title="Past meetings">
+          <div className="divide-y divide-line border-b border-line">
+            {held.map((meeting, index) => (
+              <Disclosure
+                key={meeting.id}
+                title={formatDay(meeting.scheduledFor)}
+                meta={itemsLine(meeting)}
+                defaultOpen={open.length === 0 && index === 0}
+              >
+                <Meeting meeting={meeting} onChanged={onChanged} inside />
+              </Disclosure>
+            ))}
+          </div>
+        </LedgerSection>
+      )}
+    </div>
+  );
+}
+
+/** "2 still to do", or nothing. */
+function itemsLine(meeting: ApiOneOnOneMeeting): string | undefined {
+  const left = meeting.items.filter(
+    (item) => item.kind === "ACTION" && item.doneAt === null,
+  ).length;
+  return left > 0 ? `${left} still to do` : undefined;
+}
+
 function Meeting({
   meeting,
   onChanged,
+  inside = false,
 }: {
   meeting: ApiOneOnOneMeeting;
   onChanged: () => void;
+  /** Within a past meeting's own line, which already says the date. */
+  inside?: boolean;
 }) {
   const mutations = useOneOnOneMutations();
   const toast = useToast();
@@ -160,12 +198,13 @@ function Meeting({
   const dirty = notes !== (meeting.notes ?? "");
   const state = meetingState(meeting, todayIn(useOrgTimezone()));
 
-  const run = async (work: () => Promise<unknown>, done: string) => {
+  /** `done` is null where the page itself shows what happened. */
+  const run = async (work: () => Promise<unknown>, done: string | null) => {
     setBusy(true);
     setFailure(null);
     try {
       await work();
-      toast.push({ tone: "success", title: done });
+      if (done) toast.push({ tone: "success", title: done });
       onChanged();
     } catch (error) {
       setFailure(
@@ -181,142 +220,106 @@ function Meeting({
   const actions = meeting.items.filter((item) => item.kind === "ACTION");
   const points = meeting.items.filter((item) => item.kind === "TALKING_POINT");
 
-  return (
-    <Card>
-      <CardHeader
-        level={2}
-        title={meeting.scheduledFor}
-        {...(state === "held"
-          ? {}
-          : {
-              description:
-                "Not marked as held, so it does not count towards coverage.",
-            })}
-        action={
-          <Badge tone={state === "held" ? "success" : "neutral"} size="sm" dot>
-            {state === "held"
-              ? "Held"
-              : state === "missed"
-                ? "Not marked as held"
-                : "Coming up"}
-          </Badge>
-        }
-      />
-      <CardBody className="flex flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <Field label="Notes" help={SHARED_NOTES_NOTE}>
-            <Textarea
-              rows={4}
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="What you talked about."
-            />
-          </Field>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={busy}
-              disabled={!dirty}
-              onClick={() =>
-                void run(
-                  () => mutations.updateMeeting(meeting.id, { notes }),
-                  "Notes saved",
-                )
-              }
-            >
-              Save the notes
-            </Button>
-            {/* Deliberately its own control. Saving notes must never mark a
-                meeting held — held is what the coverage report counts. */}
-            <Checkbox
-              label="We had this one"
-              checked={meeting.heldAt !== null}
-              disabled={busy}
-              onChange={(event) =>
-                void run(
-                  () =>
-                    mutations.updateMeeting(meeting.id, {
-                      held: event.target.checked,
-                    }),
-                  event.target.checked ? "Marked as held" : "No longer held",
-                )
-              }
-            />
-            {state === "upcoming" && (
-              <Button
-                size="sm"
-                variant="ghost"
-                loading={busy}
-                onClick={() =>
-                  void run(
-                    () => mutations.cancelMeeting(meeting.id),
-                    "Taken out of the diary",
-                  )
-                }
-              >
-                Cancel it
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3 border-t border-line pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-body-sm font-medium text-body">
-              Actions and talking points
-            </p>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setAdding(true)}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              Add
-            </Button>
-          </div>
-          {meeting.items.length === 0 ? (
-            <p className="text-meta text-faint">Nothing yet.</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {actions.map((item) => (
-                <Item
-                  key={item.id}
-                  item={item}
-                  busy={busy}
-                  onDone={(done) =>
-                    void run(
-                      () => mutations.setItemDone(item.id, done),
-                      done ? "Done" : "Put back",
-                    )
-                  }
-                  onRemove={() =>
-                    void run(() => mutations.removeItem(item.id), "Removed")
-                  }
-                />
-              ))}
-              {points.map((item) => (
-                <Item
-                  key={item.id}
-                  item={item}
-                  busy={busy}
-                  onRemove={() =>
-                    void run(() => mutations.removeItem(item.id), "Removed")
-                  }
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {failure && (
-          <Callout tone="danger" title="That was refused">
-            {failure}
-          </Callout>
+  const body = (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col items-start gap-2">
+        <Field label="Notes" className="w-full">
+          <Textarea
+            rows={inside ? 3 : 4}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="What you talked about"
+          />
+        </Field>
+        {/* Its own act, and only once there is something to save. Saving notes
+            must never mark a meeting held: held is what the company list
+            counts. */}
+        {dirty && (
+          <Button
+            size="sm"
+            variant="accent"
+            loading={busy}
+            onClick={() =>
+              void run(
+                () => mutations.updateMeeting(meeting.id, { notes }),
+                "Notes saved",
+              )
+            }
+          >
+            Save notes
+          </Button>
         )}
-      </CardBody>
+      </div>
+
+      {meeting.items.length > 0 && (
+        <ul className="divide-y divide-line border-y border-line">
+          {[...actions, ...points].map((item) => (
+            <Item
+              key={item.id}
+              item={item}
+              busy={busy}
+              {...(item.kind === "ACTION"
+                ? {
+                    onDone: (done: boolean) =>
+                      void run(
+                        () => mutations.setItemDone(item.id, done),
+                        null,
+                      ),
+                  }
+                : {})}
+              onRemove={() =>
+                void run(() => mutations.removeItem(item.id), null)
+              }
+            />
+          ))}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {state !== "held" && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => mutations.updateMeeting(meeting.id, { held: true }),
+                "Marked as held",
+              )
+            }
+          >
+            <Check aria-hidden="true" className="size-4" />
+            We had this one
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
+          <Plus aria-hidden="true" className="size-4" />
+          Add something to do or discuss
+        </Button>
+        {state === "held" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => mutations.updateMeeting(meeting.id, { held: false }),
+                "No longer marked as held",
+              )
+            }
+          >
+            We did not have this one
+          </Button>
+        )}
+      </div>
+
+      {failure && (
+        <p role="alert" className="text-body-sm text-ink">
+          {failure}
+        </p>
+      )}
       {/* No `{adding && (...)}` gate, for the same reason as `ScheduleDialog`
-          above — `meeting.id` is always available regardless of `adding`. */}
+          above: `Modal` decides from `open`. */}
       <AddItemDialog
         open={adding}
         meetingId={meeting.id}
@@ -326,7 +329,40 @@ function Meeting({
           onChanged();
         }}
       />
-    </Card>
+    </div>
+  );
+
+  if (inside) return body;
+
+  return (
+    <LedgerSection
+      title={formatDay(meeting.scheduledFor)}
+      action={
+        <span className="flex items-center gap-2">
+          <StatusLine tone={state === "missed" ? "waiting" : "moving"}>
+            {state === "missed" ? "Did you have it?" : "Coming up"}
+          </StatusLine>
+          <RowActions
+            label={`More for ${formatDay(meeting.scheduledFor)}`}
+            items={[
+              {
+                label: "Cancel this meeting",
+                icon: <CalendarX2 />,
+                disabled: busy,
+                available: state === "upcoming",
+                onSelect: () =>
+                  void run(
+                    () => mutations.cancelMeeting(meeting.id),
+                    "Meeting cancelled",
+                  ),
+              },
+            ]}
+          />
+        </span>
+      }
+    >
+      <div className="border-t border-line pt-4">{body}</div>
+    </LedgerSection>
   );
 }
 
@@ -342,40 +378,39 @@ function Item({
   onRemove: () => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center gap-2">
-      {item.kind === "ACTION" && onDone ? (
-        <Checkbox
-          label={item.text}
-          checked={item.doneAt !== null}
-          disabled={busy}
-          onChange={(event) => onDone(event.target.checked)}
-        />
-      ) : (
-        <span className="text-body-sm text-body">{item.text}</span>
-      )}
-      {item.kind === "ACTION" ? (
-        <>
-          {/* An action always has an owner — the API refuses one without. */}
-          <Badge tone="neutral" size="sm">
-            {item.ownerName}
-          </Badge>
-          {item.dueDate && (
-            <span className="text-meta text-faint">
-              by {formatDay(item.dueDate)}
-            </span>
-          )}
-        </>
-      ) : (
-        <Badge tone="neutral" size="sm">
-          To discuss
-        </Badge>
-      )}
+    <li className="flex items-center gap-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        {item.kind === "ACTION" && onDone ? (
+          <Checkbox
+            label={
+              <span className={item.doneAt !== null ? "text-muted" : ""}>
+                {item.text}
+              </span>
+            }
+            /* An action always has an owner: the API refuses one without. */
+            description={[
+              item.ownerName,
+              item.dueDate ? `by ${formatDay(item.dueDate)}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            checked={item.doneAt !== null}
+            disabled={busy}
+            onChange={(event) => onDone(event.target.checked)}
+          />
+        ) : (
+          <>
+            <p className="text-body-sm font-medium text-ink">{item.text}</p>
+            <p className="text-meta text-muted">To discuss</p>
+          </>
+        )}
+      </div>
       <button
         type="button"
         onClick={onRemove}
         disabled={busy}
         aria-label={`Remove: ${item.text}`}
-        className="ml-auto text-faint hover:text-body"
+        className="flex size-8 shrink-0 items-center justify-center rounded-md text-faint transition-colors hover:bg-sunken hover:text-ink"
       >
         <Trash2 aria-hidden="true" className="size-4" />
       </button>
@@ -404,9 +439,12 @@ function ScheduleDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title="Put one in the diary"
+      title="Add a meeting"
       footer={
-        <div className="flex items-center gap-2">
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             variant="accent"
             loading={busy}
@@ -417,7 +455,7 @@ function ScheduleDialog({
                 setFailure(null);
                 try {
                   await mutations.schedule(seriesId, day);
-                  toast.push({ tone: "success", title: "In the diary" });
+                  toast.push({ tone: "success", title: "Meeting added" });
                   onDone();
                 } catch (error) {
                   setFailure(
@@ -433,17 +471,11 @@ function ScheduleDialog({
           >
             Add it
           </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
-        <Field
-          label="Which day"
-          help="A one-to-one is a day, not a time, moving it from two o'clock to four is the same meeting."
-        >
+        <Field label="Which day">
           <Input
             type="date"
             value={day}
@@ -451,9 +483,9 @@ function ScheduleDialog({
           />
         </Field>
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>
@@ -493,7 +525,10 @@ function AddItemDialog({
       onClose={onClose}
       title="Add to this one-to-one"
       footer={
-        <div className="flex items-center gap-2">
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             variant="accent"
             loading={busy}
@@ -525,10 +560,7 @@ function AddItemDialog({
             <Check aria-hidden="true" className="size-4" />
             Add it
           </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
@@ -552,24 +584,20 @@ function AddItemDialog({
         </Field>
         {kind === "ACTION" && (
           <>
-            <Field label="By when" help="Optional.">
+            <Field label="By when" optional>
               <Input
                 type="date"
                 value={dueDate}
                 onChange={(event) => setDueDate(event.target.value)}
               />
             </Field>
-            <p className="text-meta text-faint">
-              It will be yours. An action belongs to one of the two people in
-              the one-to-one, work for anybody else belongs where they will see
-              it.
-            </p>
+            <p className="text-body-sm text-muted">It will be yours to do.</p>
           </>
         )}
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>

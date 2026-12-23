@@ -466,11 +466,9 @@ function Result({ result }: { result: ApiReportResult }) {
             <div className="hidden sm:block">
               <TableWrap>
                 <THead>
-                  <TR>
-                    {result.columns.map((column) => (
-                      <TH key={column.key}>{column.label}</TH>
-                    ))}
-                  </TR>
+                  {result.columns.map((column) => (
+                    <TH key={column.key}>{column.label}</TH>
+                  ))}
                 </THead>
                 <TBody>
                   {result.rows.map((row, index) => (

@@ -144,7 +144,6 @@ function AskForDocumentForm({
       open={open}
       onClose={onClose}
       title="Ask for a document"
-      description="They get it in their ApproveHR inbox with a link to attach it."
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
@@ -174,7 +173,7 @@ function AskForDocumentForm({
     >
       <div className="flex flex-col gap-4">
         {error && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {error}
           </p>
         )}
@@ -196,14 +195,11 @@ function AskForDocumentForm({
           </Select>
         </Field>
 
-        <Field
-          label="What you need"
-          required
-          help="Work permit, NYSC certificate, degree."
-        >
+        <Field label="What you need" required>
           <Input
             value={name}
             autoFocus
+            placeholder="Work permit"
             onChange={(e) => {
               const next = e.target.value;
               setName(next);
@@ -213,10 +209,7 @@ function AskForDocumentForm({
 
         <CategoryField value={category} onChange={setCategory} />
 
-        <Field
-          label="Why you need it"
-          help="They see this. One line is enough."
-        >
+        <Field optional label="Why you need it">
           <Textarea
             rows={2}
             value={reason}
@@ -227,11 +220,7 @@ function AskForDocumentForm({
           />
         </Field>
 
-        <Field
-          optional
-          label="Needed by"
-          help="Leave it blank and nobody is reminded to bring it in."
-        >
+        <Field optional label="Needed by">
           <Input
             type="date"
             value={dueOn}
@@ -335,7 +324,7 @@ function AttachDocumentForm({
             Cancel
           </Button>
           <Button
-            variant="approve"
+            variant="accent"
             disabled={!ready || busy}
             onClick={() => {
               setBusy(true);
@@ -361,7 +350,7 @@ function AttachDocumentForm({
     >
       <div className="flex flex-col gap-4">
         {error && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {error}
           </p>
         )}
@@ -521,7 +510,7 @@ function AddDocumentForm({
     >
       <div className="flex flex-col gap-4">
         {error && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {error}
           </p>
         )}
@@ -554,7 +543,6 @@ function AddDocumentForm({
         {canNotify && (
           <Checkbox
             label="Tell them"
-            description="Sends them a notification that a document was added to their file. They can open it under Documents."
             checked={notify}
             onChange={(e) => {
               const next = e.target.checked;
@@ -687,7 +675,7 @@ function RemindForm({
           : state.phase === "sent"
             ? `Sent to ${firstName}'s ApproveHR notifications.`
             : state.phase === "no-account"
-              ? `Nothing reached ${firstName}'s ApproveHR notifications, and ${firstName} may not have a sign-in yet. Copy this into WhatsApp or email instead.`
+              ? `${firstName} has no sign-in yet. Send them this message yourself.`
               : state.phase === "failed"
                 ? state.message
                 : undefined
@@ -801,22 +789,18 @@ function WaiveForm({
                 .finally(() => setBusy(false));
             }}
           >
-            {busy ? "Dropping…" : "Drop it"}
+            {busy ? "Stopping…" : "Stop asking"}
           </Button>
         </div>
       }
     >
       <div className="flex flex-col gap-4">
         {error && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {error}
           </p>
         )}
-        <Field
-          label="Why it is no longer needed"
-          required
-          help="Kept on the record. A gap nobody can explain is worse than the missing document."
-        >
+        <Field label="Why it is no longer needed" required>
           <Textarea
             rows={3}
             value={reason}

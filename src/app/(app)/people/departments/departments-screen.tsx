@@ -132,7 +132,6 @@ export function DepartmentsScreen() {
     () => departments.flat.filter((unit) => !unit.archived),
     [departments.flat],
   );
-  const departmentCount = liveUnits.filter((unit) => unit.depth === 0).length;
 
   /**
    * The whole company's monthly cost — or null, when this reader may not see
