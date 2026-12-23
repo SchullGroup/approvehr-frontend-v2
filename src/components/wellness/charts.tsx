@@ -22,7 +22,7 @@ export function WeekBars({
   className,
 }: {
   points: Point[];
-  /** Which column is today, drawn in green. -1 for none. */
+  /** Which column is today, drawn darker than the rest. -1 for none. */
   todayIndex: number;
   format?: (value: number) => string;
   caption: string;
@@ -38,8 +38,8 @@ export function WeekBars({
       caption={caption}
       tones={points.map((_, index) =>
         index === todayIndex
-          ? "var(--color-well-green-text)"
-          : "var(--color-well-peri-text)",
+          ? "var(--color-accent)"
+          : "var(--color-well-peri)",
       )}
       {...(className ? { className } : {})}
     />
@@ -48,10 +48,10 @@ export function WeekBars({
 
 const LEVEL_CLASS = [
   "bg-sunken",
-  "bg-well-green-text/35",
-  "bg-well-green-text/55",
-  "bg-well-green-text/78",
-  "bg-well-green-text",
+  "bg-accent/30",
+  "bg-accent/50",
+  "bg-accent/75",
+  "bg-accent",
 ] as const;
 
 export function HeatMap({
@@ -75,7 +75,7 @@ export function HeatMap({
   className?: string;
 }) {
   return (
-    <figure className={cn("mx-auto min-w-0 max-w-2xl", className)}>
+    <figure className={cn("min-w-0", className)}>
       <div
         role="img"
         aria-label={`${label}, last ${String(columns.length)} weeks: logged on ${String(loggedCount)} of ${String(total)} days.`}
