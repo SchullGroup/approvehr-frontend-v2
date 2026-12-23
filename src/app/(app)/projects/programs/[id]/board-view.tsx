@@ -249,6 +249,8 @@ function cardNote(row: WorkRow): string {
 
 function Card({ row, today }: { row: WorkRow; today: string }) {
   const people = usePeople();
+  /* The list names its own people, so a card never waits for the directory. */
+  const names = new Map(row.assignees.map((a) => [a.id, a.name]));
   return (
     <BoardCard
       id={row.id}

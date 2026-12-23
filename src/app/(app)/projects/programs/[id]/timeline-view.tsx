@@ -163,11 +163,11 @@ export function TimelineView() {
                 {undated.map((row) => (
                   <li
                     key={row.id}
-                    className="relative flex min-h-11 items-center gap-4 text-body-sm"
+                    className="relative flex min-h-11 flex-col justify-center py-2 text-body-sm sm:flex-row sm:items-center sm:gap-4 sm:py-0"
                   >
                     <Link
                       href={taskHref(row)}
-                      className="min-w-0 flex-1 truncate py-2.5 font-medium text-ink after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text"
+                      className="min-w-0 truncate font-medium text-ink after:absolute sm:flex-1 after:inset-0 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text"
                     >
                       {row.title}
                     </Link>
