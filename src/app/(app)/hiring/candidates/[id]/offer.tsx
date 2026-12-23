@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { nairaTyped } from "@/lib/loans/amount-text";
 import {
   Button,
   Checkbox,
@@ -360,7 +361,7 @@ function OfferDialog({
   const [amount, setAmount] = useState("");
   const [startDate, setStartDate] = useState("");
   const [busy, setBusy] = useState(false);
-  const parsed = Number(amount.replace(/\D/g, "")) || 0;
+  const parsed = nairaTyped(amount);
 
   return (
     <Modal
@@ -429,7 +430,7 @@ function EditOfferDialog({
   );
   const [startDate, setStartDate] = useState(offer.startDate);
   const [busy, setBusy] = useState(false);
-  const parsed = Number(amount.replace(/\D/g, "")) || 0;
+  const parsed = nairaTyped(amount);
 
   const body: UpdateOfferBody = {};
   if (parsed > 0 && kobo(parsed) !== offer.grossMonthlyKobo)

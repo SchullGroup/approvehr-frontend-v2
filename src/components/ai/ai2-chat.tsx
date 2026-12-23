@@ -112,7 +112,7 @@ export function Ai2Chat() {
         )}
 
         {chat.error && (
-          <Callout tone="danger" title="No answer">
+          <Callout tone="danger">
             <p>{chat.error}</p>
             {!chat.sending && (
               <Button

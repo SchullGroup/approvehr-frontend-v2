@@ -293,7 +293,9 @@ describe("starting a draft", () => {
     held = new Set(["DRAFT_QUERIES"]);
     await open("Draft a query");
     expect(
-      screen.getByText(/You write the letter and HR reviews and issues it/),
+      screen.getByText(
+        /You write the letter about somebody who reports to you\. HR reviews and issues it/,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Issue a query" })).toBeNull();
   });

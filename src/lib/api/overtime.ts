@@ -294,10 +294,13 @@ export const overtimeApi = {
 
   /** `period` is `YYYY-MM`. Reads attendance; writes one row per person per day. */
   workOut: (period: string) =>
-    request<{ found: number; written: number; skippedPaid: number }>(
-      "/overtime/detect",
-      { method: "POST", body: { period } },
-    ),
+    request<{
+      found: number;
+      written: number;
+      skippedPaid: number;
+      /** Stayed late with no pay set, so there is no hour to price. */
+      noPay?: string[];
+    }>("/overtime/detect", { method: "POST", body: { period } }),
 
   /** The month for the people the reader enters overtime for. Hours, never money. */
   sheet: (period: string, signal?: AbortSignal) =>

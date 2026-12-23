@@ -5,16 +5,16 @@ import { PageHeader } from "@/components/portal/shell";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MessageSquareText } from "lucide-react";
+import { BarChart3, MessageSquareText } from "lucide-react";
 import {
   Callout,
-  Card,
   EmptyState,
   Field,
   FilterBar,
   LoadState,
   RowActions,
   Select,
+  StatusLine,
   Switch,
   TBody,
   TD,
@@ -24,7 +24,6 @@ import {
   TR,
   TableWrap,
   Tabs,
-  TextLink,
   rowClick,
   type AppliedFilter,
   type TabItem,
@@ -36,7 +35,6 @@ import {
   type ApiQuerySummary,
   type QueryRegisterState,
 } from "@/lib/api/queries";
-import { queryHref } from "@/lib/api/query-ties";
 import { useCan } from "@/lib/permissions";
 import {
   DEMO_QUERY_HEADING,
@@ -47,8 +45,9 @@ import {
 import { useDebounced } from "@/lib/use-debounced";
 import { MyDrafts } from "./my-drafts";
 import { MyLetters } from "./my-letters";
+import { QueriesOff } from "./queries-off";
 import { StartQueryButton } from "./start-dialog";
-import { STATUS_WORD } from "./words";
+import { queryRowHref, queryStanding } from "./words";
 
 const ALL = "all";
 const NONE = "none";
@@ -79,9 +78,9 @@ type ExtraState = (typeof EXTRA_STATES)[number];
  * - **Everybody else: the letters addressed to them** (`MyLetters`). That is every employee and
  *   every manager, and it is the answer to "where do I see a query that was issued to me?".
  *
- * The register is **never** the caller's own query (the API leaves it out), so somebody who works
- * queries and is also queried sees their own letters above the register (`MyLetters alongside`),
- * and only when there is one. The "Letters from HR" card on the profile shows the same letters.
+ * The register is **never** the caller's own query (the API leaves it out): somebody who works
+ * queries and is also queried reads theirs under "Letters from HR" on their own profile. A manager
+ * who drafts sees theirs above their drafts, only when there is one.
  *
  * ## "No reply in time" is a label, and the register says it in the API's words
  *
@@ -105,6 +104,7 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
   const [byManagers, setByManagers] = useState(false);
   const q = useDebounced(text.trim(), 250);
 
+  const router = useRouter();
   const works = canIssue || canDecide;
   const register = useQueryRegister(
     {
@@ -121,7 +121,19 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
     works && queries.on,
   );
 
+  /* The person's own record links here for one person. A filter like any other, so it is shown as
+     one and is taken off the same way. */
+  const about = register.data?.rows[0]?.subject.name;
   const applied: AppliedFilter[] = [
+    ...(subjectId
+      ? [
+          {
+            label: "Person",
+            value: about ?? "One person",
+            onClear: () => router.replace("/people/queries"),
+          },
+        ]
+      : []),
     ...(extra
       ? [
           {
@@ -150,6 +162,7 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
         ]
       : []),
   ];
+  const narrowed = tab !== ALL || q !== "" || applied.length > 0;
 
   if (register.unavailable) {
     return (
@@ -162,9 +175,9 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
   /* A line manager given the drafting permission and neither of the others: one route, a different
      reader. Their screen is their own drafts and nothing of the company's register. */
   if (!works && canDraft) {
-    if (queries.known && !queries.on) return <ModuleOff canSettings={false} />;
+    if (queries.known && !queries.on) return <GoHomeWhenOff />;
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-10">
         <MyLetters alongside />
         <MyDrafts />
       </div>
@@ -177,17 +190,11 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
   /* The server is the authority on the switch, and the sidebar's copy of it is a default until the
      read lands: a refusal that says `module_off` wins over a flag that has not arrived. */
   if (isModuleOff(register.error) || (queries.known && !queries.on)) {
-    return <ModuleOff canSettings={canSettings} />;
+    return canSettings ? <QueriesOff /> : <GoHomeWhenOff />;
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {subjectId && (
-        <p className="text-body-sm text-body">
-          Showing the queries about one person.{" "}
-          <TextLink href="/people/queries">Show all queries</TextLink>
-        </p>
-      )}
+    <div className="flex flex-col gap-6">
       <Tabs
         items={TABS}
         value={extra ? ALL : tab}
@@ -206,6 +213,7 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
           setExtra(null);
           setArchived(false);
           setByManagers(false);
+          if (subjectId) router.replace("/people/queries");
         }}
       >
         <Field label="Status">
@@ -239,224 +247,145 @@ export function QueriesScreen({ subjectId }: { subjectId?: string }) {
         />
       </FilterBar>
 
-      <Card>
-        <LoadState
-          loading={register.loading}
-          error={register.error}
-          subject="the queries register"
-          onRetry={register.reload}
-          hasData={register.data !== null}
-          skeleton="list"
-        >
-          {register.data && register.data.rows.length === 0 ? (
+      <LoadState
+        loading={register.loading}
+        error={register.error}
+        subject="the queries register"
+        onRetry={register.reload}
+        hasData={register.data !== null}
+        skeleton="table"
+      >
+        {register.data && register.data.rows.length === 0 ? (
+          narrowed ? (
             <EmptyState
+              plain
               icon={<MessageSquareText aria-hidden="true" className="size-5" />}
-              title={tab === ALL && !q ? "No queries yet" : "No queries match"}
-              description={
-                tab === ALL && !q
-                  ? "A query you issue appears here, as a draft first."
-                  : "Try another filter, or clear the search."
-              }
+              title="No queries match"
             />
           ) : (
-            register.data && (
-              <>
-                <div className="hidden md:block">
-                  <TableWrap caption="Queries">
-                    <THead>
-                      <TH>Person</TH>
-                      <TH>Query</TH>
-                      <TH>Status</TH>
-                      <TH>Outcome</TH>
-                    </THead>
-                    <TBody>
-                      {register.data.rows.map((row) => (
-                        <RegisterRow key={row.id} row={row} tab={tab} />
-                      ))}
-                    </TBody>
-                  </TableWrap>
-                </div>
-                <ul className="divide-y divide-line md:hidden">
-                  {register.data.rows.map((row) => (
-                    <RegisterCard key={row.id} row={row} tab={tab} />
-                  ))}
-                </ul>
-              </>
-            )
-          )}
-        </LoadState>
-      </Card>
+            <EmptyState
+              icon={<MessageSquareText aria-hidden="true" className="size-5" />}
+              title="No queries yet"
+            />
+          )
+        ) : (
+          register.data && (
+            <TableWrap caption="Queries">
+              <THead>
+                <TH>Person</TH>
+                <TH className="hidden md:table-cell">Query</TH>
+                <TH>Status</TH>
+              </THead>
+              <TBody>
+                {register.data.rows.map((row) => (
+                  <RegisterRow key={row.id} row={row} tab={tab} />
+                ))}
+              </TBody>
+            </TableWrap>
+          )
+        )}
+      </LoadState>
     </div>
   );
 }
 
 /**
- * Where a query stands, as plain words: one name per state. The server's own sentence for the
- * reply (with its date) is shown on the Waiting tab, where it is the point, and not repeated on
- * every row of the others. "No reply in time" is a plain mark wherever it applies, never a colour.
+ * The quiet line under where a query stands, only where it says something the word does not: the
+ * server's own sentence on the Waiting tab, where its date is the point; the outcome of a closed
+ * one; that a draft is a manager's; that it is archived.
  */
 function statusLines(row: ApiQuerySummary, tab: string): string[] {
   const lines: string[] = [];
   if (tab === "awaiting_reply" && row.replyStateLabel) {
     lines.push(row.replyStateLabel);
-  } else if (row.replyState === "no_reply_by_deadline") {
-    lines.push("No reply in time");
   }
-  if (row.archived) lines.push("Archived");
+  if (row.outcome) lines.push(OUTCOME_LABEL[row.outcome] ?? row.outcome);
   if (row.startedByManager && row.status === "DRAFT") {
     lines.push("A manager's draft");
   }
+  if (row.archived) lines.push("Archived");
   return lines;
 }
 
-function outcomeWord(row: ApiQuerySummary): string {
-  return row.outcome ? (OUTCOME_LABEL[row.outcome] ?? row.outcome) : "None";
-}
-
+/** The whole row opens the query, at the reply once there is one. On a phone the letter's own line
+    is under the name. */
 function RegisterRow({ row, tab }: { row: ApiQuerySummary; tab: string }) {
   const router = useRouter();
-  const href = queryHref(row.id);
-  const lines = statusLines(row, tab);
+  const standing = queryStanding(row);
   return (
-    <TR interactive onClick={rowClick(() => router.push(href))}>
+    <TR interactive onClick={rowClick(() => router.push(queryRowHref(row)))}>
       <TDPrimary
         title={
-          <Link href={queryHref(row.id)} className="hover:underline">
+          <Link href={queryRowHref(row)} className="hover:underline">
             {row.subject.name}
           </Link>
         }
-        subtitle={row.subject.employeeNo}
+        subtitle={
+          <>
+            <span className="hidden md:inline">{row.subject.employeeNo}</span>
+            <span className="md:hidden">{row.subjectLine}</span>
+          </>
+        }
       />
-      <TD>
-        <span className="block text-body-sm text-ink">{row.subjectLine}</span>
+      <TD className="hidden md:table-cell">
+        <span className="block text-ink">{row.subjectLine}</span>
         {row.reference && (
           <span className="block text-meta text-muted">{row.reference}</span>
         )}
       </TD>
       <TD>
-        <span className="block text-body-sm text-ink">
-          {STATUS_WORD[row.status]}
-        </span>
-        {lines.map((line) => (
-          <span key={line} className="block text-meta text-muted">
+        <StatusLine tone={standing.tone}>{standing.word}</StatusLine>
+        {statusLines(row, tab).map((line) => (
+          <span key={line} className="block pl-4 text-meta text-muted">
             {line}
           </span>
         ))}
-        {/* The reply and the files that came with it are on the query's own page, and nothing in
-            this table said so: the only link in a row is the person's name, which does not read as
-            one. Only a reply that was sent gets this, so "Waiting for a reply" never offers a page
-            with nothing on it. */}
-        {(row.replyState === "replied_on_time" ||
-          row.replyState === "replied_late") && (
-          <TextLink
-            href={queryHref(row.id) + "#reply"}
-            className="mt-1 inline-block text-body-sm"
-          >
-            Read the reply
-          </TextLink>
-        )}
-      </TD>
-      <TD>
-        <span
-          className={
-            row.outcome ? "text-body-sm text-ink" : "text-body-sm text-muted"
-          }
-        >
-          {outcomeWord(row)}
-        </span>
       </TD>
     </TR>
   );
 }
 
-/** Below `md` a row is a card: four columns do not fit a phone, and a table that scrolls sideways hides the last one. */
-function RegisterCard({ row, tab }: { row: ApiQuerySummary; tab: string }) {
-  const router = useRouter();
-  const href = queryHref(row.id);
-  const lines = statusLines(row, tab);
-  return (
-    <li
-      className="flex cursor-pointer flex-col gap-1 px-4 py-3 active:bg-canvas"
-      onClick={rowClick<HTMLLIElement>(() => router.push(href))}
-    >
-      <Link
-        href={queryHref(row.id)}
-        className="text-body-sm font-medium text-ink hover:underline"
-      >
-        {row.subject.name}
-      </Link>
-      <span className="text-body-sm text-ink">{row.subjectLine}</span>
-      {row.reference && (
-        <span className="text-meta text-muted">{row.reference}</span>
-      )}
-      <span className="text-meta text-muted">
-        {[
-          STATUS_WORD[row.status],
-          ...lines,
-          row.outcome ? outcomeWord(row) : "",
-        ]
-          .filter(Boolean)
-          .join(" \u00b7 ")}
-      </span>
-    </li>
-  );
-}
-
 /**
- * The page's title row. The register has a way back to the directory; a person reading their own
- * letters has no use for one (the directory is not theirs to open) and gets a line saying what the
- * page is, because "Queries" does not say it to somebody who has never met one.
+ * The page's title row. What is under the title depends on who is reading: a person's own letters
+ * and a manager's drafts each get the one line that says what they are, and the people who work
+ * queries know.
  */
 export function QueriesHeader() {
   const canIssue = useCan("ISSUE_QUERIES");
   const canDecide = useCan("DECIDE_QUERIES");
+  const canDraft = useCan("DRAFT_QUERIES");
+  const queries = useQueriesSwitch();
   const works = canIssue || canDecide;
   return (
     <PageHeader
       title="Queries"
       {...(works
-        ? {
-            breadcrumb: [
-              { href: "/people", label: "Employees" },
-              { href: "/people/queries", label: "Queries" },
-            ],
-          }
+        ? {}
         : {
-            description:
-              "Letters from HR that ask you to explain something, and what you replied.",
+            subline: (
+              <span>
+                {canDraft
+                  ? "You write the letter and HR reviews and issues it"
+                  : "Letters from HR that ask you to explain something"}
+              </span>
+            ),
           })}
       action={
-        <div className="flex items-center gap-2">
-          {works && (
-            <RowActions
-              label="More for queries"
-              triggerText="More"
-              items={[{ label: "Counts", href: "/people/queries/counts" }]}
-            />
-          )}
+        <>
           <StartQueryButton />
-        </div>
+          <RowActions
+            label="More for queries"
+            items={[
+              {
+                label: "Counts",
+                icon: <BarChart3 />,
+                href: "/people/queries/counts",
+                available: works && queries.on,
+              },
+            ]}
+          />
+        </>
       }
-    />
-  );
-}
-
-function ModuleOff({ canSettings }: { canSettings: boolean }) {
-  if (!canSettings) return <GoHomeWhenOff />;
-  return (
-    <EmptyState
-      icon={<MessageSquareText aria-hidden="true" className="size-5" />}
-      title="Queries are switched off for your company"
-      description="Nothing has been deleted. An administrator can turn them on under Settings."
-      {...(canSettings
-        ? {
-            action: (
-              <TextLink href="/settings/queries">
-                Open Queries settings
-              </TextLink>
-            ),
-          }
-        : {})}
     />
   );
 }

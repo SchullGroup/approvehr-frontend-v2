@@ -21,9 +21,8 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme-init-script";
  * layout for the same reason `(app)/layout.tsx` carries its own: see that
  * file's note on keeping the root layout free of `@/components/ui`.
  *
- * The mark on its own, not the full lockup with wordmark: "full screen" was
- * about removing the sidebar/topbar's navigation, not the brand itself — a
- * screen with no logo at all reads as broken, not as focused.
+ * The same white page and logo as the account pages somebody has just come
+ * through, so registering and setting up read as one path.
  */
 export default function SetupLayout({
   children,
@@ -37,10 +36,10 @@ export default function SetupLayout({
       <ThemeEffect />
       <ToastProvider>
         <AuthGate>
-          <div className="flex min-h-dvh flex-col bg-canvas">
-            <header className="border-b border-line bg-surface">
-              <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5">
-                <Logo size={24} showWordmark={false} />
+          <div className="flex min-h-dvh flex-col bg-surface">
+            <header>
+              <div className="flex h-20 items-center justify-between px-5 lg:px-12">
+                <Logo size={26} className="text-ink" />
                 {/* A way out (L36). Every answer is saved as it is given, so
                     the wizard picks up where it was left. */}
                 <Link
