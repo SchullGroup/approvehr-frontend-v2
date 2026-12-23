@@ -22,9 +22,21 @@ import { useEffect } from "react";
 export const UNSAVED_PROMPT =
   "You have unsaved changes. Leave without saving them?";
 
+/** How many editors on the page hold unsaved work. */
+let holding = 0;
+
+/**
+ * For a way out that is neither: a button or a tab that swaps the editor for
+ * something else on the same page. True when there is nothing to lose, or the
+ * person said to lose it.
+ */
+export const mayLeave = (): boolean =>
+  holding === 0 || window.confirm(UNSAVED_PROMPT);
+
 export function useUnsavedGuard(dirty: boolean): void {
   useEffect(() => {
     if (!dirty) return;
+    holding += 1;
 
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -57,6 +69,7 @@ export function useUnsavedGuard(dirty: boolean): void {
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", click, true);
     return () => {
+      holding -= 1;
       window.removeEventListener("beforeunload", beforeUnload);
       document.removeEventListener("click", click, true);
     };

@@ -34,6 +34,7 @@ import {
 import { useScreeningGateway } from "@/lib/hiring/screening/use-gateway";
 import { useCriteria, usePassMark } from "@/lib/hiring/screening/use-screening";
 import { formatDay } from "@/lib/time";
+import { mayLeave } from "@/lib/use-unsaved-guard";
 import type { AdvertControls } from "./advert-controls";
 
 /**
@@ -88,7 +89,7 @@ export function AdvertPanel({
       <div className="flex flex-col gap-6">
         <button
           type="button"
-          onClick={() => onPart(null)}
+          onClick={() => mayLeave() && onPart(null)}
           className="-ml-1 inline-flex min-h-9 items-center gap-1 self-start rounded-sm pr-2 text-body-sm font-medium text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent-text"
         >
           <ChevronLeft aria-hidden="true" className="size-4" />
