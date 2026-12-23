@@ -139,7 +139,8 @@ const advert = (over: Partial<ApiPosting> = {}): ApiPosting =>
     slug: "payroll-analyst",
     title: "Payroll Analyst",
     summary: "Run payroll for all of us.",
-    description: "Run payroll for four hundred people, every month without fail.",
+    description:
+      "Run payroll for four hundred people, every month without fail.",
     location: "Lagos",
     employmentType: "FULL_TIME",
     showSalary: false,
@@ -552,7 +553,9 @@ describe("the Advert tab", () => {
       await screen.findByText("Live until 31 Dec 2026"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Run payroll for four hundred people, every month without fail."),
+      screen.getByText(
+        "Run payroll for four hundred people, every month without fail.",
+      ),
     ).toBeInTheDocument();
     for (const name of [
       "What applicants read",
@@ -573,7 +576,8 @@ describe("the Advert tab", () => {
     await user.click(within(words).getByRole("button", { name: "Edit" }));
     const after = advert({
       summary: "Run two payrolls, monthly.",
-      description: "Run payroll for six hundred people, every month without fail.",
+      description:
+        "Run payroll for six hundred people, every month without fail.",
     });
     api.updatePosting.mockResolvedValue(after);
     api.getPosting.mockResolvedValue(after);
@@ -590,7 +594,9 @@ describe("the Advert tab", () => {
         "Run payroll for six hundred people, every month without fail.",
       ),
     ).toBeInTheDocument();
-    expect(within(words).getByText("Run two payrolls, monthly.")).toBeInTheDocument();
+    expect(
+      within(words).getByText("Run two payrolls, monthly."),
+    ).toBeInTheDocument();
   });
 
   it("opens the part a link asks for", async () => {
