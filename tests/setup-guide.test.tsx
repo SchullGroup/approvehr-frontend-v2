@@ -110,19 +110,18 @@ describe("the setup card", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("says how far along it is and the next thing, and nothing else", async () => {
+  it("lists what is left, with where it stands, as plain words", async () => {
     await mount();
-    expect(screen.getByText("5 of 6 done")).toBeTruthy();
-    expect(
-      screen.getByText(/bank details before they can be paid/),
-    ).toBeTruthy();
-    expect(screen.queryByText("Needs attention")).toBeNull();
+    expect(screen.getByText("Payroll checks")).toBeTruthy();
+    expect(screen.getByText("Needs attention")).toBeTruthy();
+    /* Done steps are counted, not listed. */
     expect(screen.queryByText("Company profile")).toBeNull();
+    expect(screen.getByText("5 of 6 done")).toBeTruthy();
   });
 
-  it("goes to the page that sets the next thing", async () => {
+  it("links what is left to the page that sets it", async () => {
     await mount();
-    const link = screen.getByRole("link", { name: "Continue: Payroll checks" });
+    const link = screen.getByRole("link", { name: /Payroll checks/ });
     expect(link.getAttribute("href")).toMatch(/^\//);
   });
 

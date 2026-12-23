@@ -690,6 +690,7 @@ export function PayrollRunWizard() {
           }
           action={
             <>
+              {action}
               {/* On a phone it sits in the corner, not on a row by itself. */}
               <div className="max-sm:absolute max-sm:top-5 max-sm:right-5">
                 <OverflowMenu
@@ -697,7 +698,6 @@ export function PayrollRunWizard() {
                   items={menu}
                 />
               </div>
-              {action}
             </>
           }
         />

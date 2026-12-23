@@ -215,18 +215,21 @@ export const PAGE_WORDS: Readonly<Record<string, readonly string[]>> = {
     "vacation",
     "balance",
   ],
-  "/settings/payroll": [
+  "/settings/bank-accounts": ["bank", "salary account", "payout"],
+  "/payroll/pay-setup": [
+    "payroll settings",
+    "allowances",
+    "bonuses",
+    "deductions",
+    "grades",
+    "salary bands",
     "pension",
     "nhf",
     "paye",
     "tax",
-    "salary",
-    "deductions",
     "payslip",
     "working days",
   ],
-  "/settings/bank-accounts": ["bank", "salary account", "payout"],
-  "/payroll/pay-setup": ["allowances", "deductions", "grades", "salary bands"],
   "/settings/roles": ["permissions", "roles", "admin", "approver", "who can"],
   "/people/departments": ["department", "teams", "org structure", "head"],
 };
@@ -399,13 +402,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     group: "time",
   },
   {
-    href: "/settings/payroll",
-    title: "Payroll settings",
-    description:
-      "Working month, salary structure, statutory rates and the checks that stop payroll.",
-    group: "pay",
-  },
-  {
     href: "/settings/bank-accounts",
     title: "Bank accounts",
     description:
@@ -416,7 +412,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     href: "/payroll/pay-setup",
     title: "Pay setup",
     description:
-      "Allowances, bonuses and deductions, with what each one does to tax, pension and take-home pay.",
+      "Salary structure, allowances, deductions, statutory rates, the working month and the checks that stop payroll.",
     group: "pay",
   },
   {

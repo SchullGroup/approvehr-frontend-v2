@@ -132,7 +132,7 @@ describe("one Settings page in six groups (U43)", () => {
       ["Company", "Company profile", "/settings/company"],
       ["Company", "Work locations", "/settings/locations"],
       ["Time and leave", "Leave policies", "/settings/leave"],
-      ["Pay", "Payroll settings", "/settings/payroll"],
+      ["Pay", "Pay setup", "/payroll/pay-setup"],
       ["Pay", "Bank accounts", "/settings/bank-accounts"],
       ["Access and security", "Access", "/settings/roles"],
     ] as const) {
@@ -213,7 +213,7 @@ describe("settings filter box", () => {
     render(<SettingsScreen />);
     await type("holidays");
     expect(screen.getByText("Leave policies")).toBeTruthy();
-    expect(screen.queryByText("Payroll settings")).toBeNull();
+    expect(screen.queryByText("Pay setup")).toBeNull();
   });
 
   it("says nothing matches, and clearing brings the page back", async () => {
