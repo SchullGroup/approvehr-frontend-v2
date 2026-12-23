@@ -332,9 +332,10 @@ describe("the Master list", () => {
   it("says which rows were closed as won't do, and only those", () => {
     rows = [row(1, { wontDo: true }), row(2)];
     render(<WorkTasks showProgram />);
-    const closed = screen.getByText("Task 1").closest("li")!;
-    expect(within(closed).getByText("Won't do")).toBeInTheDocument();
-    const finished = screen.getByText("Task 2").closest("li")!;
+    const closed = screen.getByText("Task 1").closest("tr")!;
+    /* Written for a phone and for a wide screen; CSS shows one of the two. */
+    expect(within(closed).getAllByText("Won't do").length).toBeGreaterThan(0);
+    const finished = screen.getByText("Task 2").closest("tr")!;
     expect(within(finished).queryByText("Won't do")).toBeNull();
   });
 
@@ -344,11 +345,15 @@ describe("the Master list", () => {
       row(2, { archivedBecause: "done" }),
     ];
     render(<WorkTasks showProgram archive />);
-    const closed = screen.getByText("Task 1").closest("li")!;
-    expect(within(closed).getByText("Closed as won't do")).toBeInTheDocument();
+    const closed = screen.getByText("Task 1").closest("tr")!;
+    expect(
+      within(closed).getAllByText("Closed as won't do").length,
+    ).toBeGreaterThan(0);
     expect(within(closed).queryByText(/^Finished /)).toBeNull();
-    const finished = screen.getByText("Task 2").closest("li")!;
-    expect(within(finished).getByText(/^Finished /)).toBeInTheDocument();
+    const finished = screen.getByText("Task 2").closest("tr")!;
+    expect(within(finished).getAllByText(/^Finished /).length).toBeGreaterThan(
+      0,
+    );
   });
 });
 
