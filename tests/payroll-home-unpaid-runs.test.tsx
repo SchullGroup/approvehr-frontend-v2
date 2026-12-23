@@ -5,17 +5,15 @@ import type { PayrollRun, PayrollRunStatus } from "@/lib/api/payroll";
 import { PayrollScreen } from "@/app/(app)/payroll/payroll-screen";
 
 /**
- * Which approved payrolls the payroll home says nobody has paid.
+ * Which payroll the home page is about, and what it says about the rest.
  *
- * It used to read the newest run and nothing else, so a month prepared after an
- * unpaid one hid it, and a run left Approved was one more thing nobody was told
- * about. A run reaches Paid only when somebody records the bank paying it, so an
- * Approved run is exactly one nothing records as paid, and every one of them
- * gets a line with a way to its pay step.
+ * One card for the payroll that needs somebody now, with one button, and a row
+ * for every other payroll that is not finished: a month approved and never
+ * marked as paid must not disappear because a newer one was prepared.
  */
 
 let runs: PayrollRun[] = [];
-let walletPayout = true;
+let held = new Set<PermissionKey>();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -23,19 +21,13 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/permissions", async (original) => ({
   ...(await original<typeof import("@/lib/permissions")>()),
-  useCan: (permission: PermissionKey) => permission === "VIEW_SALARIES",
+  useCan: (permission: PermissionKey) => held.has(permission),
 }));
 
 vi.mock("@/lib/store/session", async (original) => ({
   ...(await original<typeof import("@/lib/store/session")>()),
   useOrgTimezone: () => "Africa/Lagos",
-}));
-
-vi.mock("@/lib/payroll/use-settings", () => ({
-  usePayrollSettings: () => ({
-    settings: { payout: { wallet: walletPayout } },
-    loading: false,
-  }),
+  useSession: () => ({ employeeId: "e-me", user: null }),
 }));
 
 vi.mock("@/lib/store/payroll", async (original) => ({
@@ -48,6 +40,7 @@ vi.mock("@/lib/store/payroll", async (original) => ({
     connected: true,
     reload: () => {},
   }),
+  usePayrollActions: () => ({ prepare: vi.fn(), cancel: vi.fn() }),
   usePayrollRun: () => ({
     run: null,
     loading: false,
@@ -57,23 +50,15 @@ vi.mock("@/lib/store/payroll", async (original) => ({
 }));
 
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: () => null,
+  PageHeader: ({ action }: { action?: React.ReactNode }) => <div>{action}</div>,
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
 }));
 
-vi.mock("@/components/payroll/run-panels", () => ({
-  RunStatusBadge: ({ status }: { status: string }) => <span>{status}</span>,
-  SourceBadge: () => null,
-  TotalsPanel: () => null,
-}));
-
-/* The month-by-month chart measures itself, which jsdom cannot. It is not what
-   is under test. */
-vi.mock("@/components/ui/chart", async (original) => ({
-  ...(await original<typeof import("@/components/ui/chart")>()),
-  AreaChart: () => null,
+vi.mock("@/lib/today", async (original) => ({
+  ...(await original<typeof import("@/lib/today")>()),
+  workingToday: () => "2026-10-20",
 }));
 
 function run(
@@ -97,143 +82,76 @@ function run(
 
 beforeEach(() => {
   runs = [];
-  walletPayout = true;
+  held = new Set<PermissionKey>(["VIEW_SALARIES", "RUN_PAYROLL"]);
 });
 
-describe("the strip for the newest run", () => {
-  it("says what is still to go out, without naming a month the header already names", () => {
+describe("the payroll the page is about", () => {
+  it("is this month, not started, with one press to run it", () => {
+    runs = [run("2026-09", "PAID")];
+    render(<PayrollScreen />);
+    expect(
+      screen.getByRole("heading", { name: "October 2026 payroll" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Not started")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run payroll" })).toBeEnabled();
+  });
+
+  it("offers no Run to somebody who only approves", () => {
+    held = new Set<PermissionKey>(["VIEW_SALARIES", "APPROVE_PAYROLL"]);
+    runs = [run("2026-09", "PAID")];
+    render(<PayrollScreen />);
+    expect(screen.queryByRole("button", { name: "Run payroll" })).toBeNull();
+  });
+
+  it("is the oldest open month, because nothing else can start until it closes", () => {
+    runs = [run("2026-10", "IN_REVIEW"), run("2026-09", "IN_REVIEW")];
+    render(<PayrollScreen />);
+    expect(
+      screen.getByRole("heading", { name: "September 2026 payroll" }),
+    ).toBeInTheDocument();
+  });
+
+  it("is the approved month until it is paid, with a way to pay it", () => {
+    held.add("APPROVE_PAYROLL");
     runs = [run("2026-10", "APPROVED")];
     render(<PayrollScreen />);
-
-    expect(
-      screen.getByText("₦1,500,000.00 still to go out"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Pay them" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Pay 10 people" })).toHaveAttribute(
       "href",
-      "/payroll/runs/new?period=2026-10&step=approve",
+      "/payroll/runs/new?period=2026-10",
     );
-  });
-
-  it("is not there when the newest run is paid", () => {
-    runs = [run("2026-10", "PAID")];
-    render(<PayrollScreen />);
-
-    expect(screen.queryByText(/still to go out/)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Pay them" })).toBeNull();
-  });
-
-  it("is not there for a run that has not been approved", () => {
-    runs = [run("2026-10", "DRAFT"), run("2026-09", "PAID")];
-    render(<PayrollScreen />);
-
-    expect(screen.queryByText(/still to go out/)).toBeNull();
   });
 });
 
-describe("older runs nobody has recorded as paid", () => {
-  it("gets a line each, named by month, with a way to its pay step", () => {
-    runs = [
-      run("2026-10", "APPROVED"),
-      run("2026-09", "APPROVED", { netKobo: 1_400_000_00 }),
-      run("2026-08", "PAID"),
-      run("2026-07", "APPROVED", { netKobo: 1_300_000_00, label: "Bonus" }),
-    ];
+describe("payrolls that are not finished", () => {
+  it("lists an unpaid month behind a newer one", () => {
+    runs = [run("2026-10", "IN_REVIEW"), run("2026-09", "APPROVED")];
     render(<PayrollScreen />);
-
-    expect(
-      screen.getByText("₦1,500,000.00 still to go out"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("September 2026: ₦1,400,000.00 still to go out"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("July 2026 (Bonus): ₦1,300,000.00 still to go out"),
-    ).toBeInTheDocument();
-    /* August was paid and has no line. */
-    expect(screen.queryByText(/August 2026:/)).toBeNull();
-
-    const links = screen.getAllByRole("link", { name: "Pay them" });
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/payroll/runs/new?period=2026-10&step=approve",
-      "/payroll/runs/new?period=2026-09&step=approve",
-      "/payroll/runs/new?period=2026-07&step=approve",
-    ]);
+    expect(screen.getByText("Not finished")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pay" })).toHaveAttribute(
+      "href",
+      "/payroll/runs/new?period=2026-09",
+    );
   });
 
-  it("is still shown when a newer month has been prepared and not approved", () => {
-    /* The header is about the draft, so the unpaid month has to say which month
-       it is. This is the case the strip used to hide entirely. */
-    runs = [run("2026-11", "DRAFT"), run("2026-10", "APPROVED")];
+  it("says nothing when the rest are paid", () => {
+    runs = [run("2026-10", "PAID"), run("2026-09", "PAID")];
     render(<PayrollScreen />);
-
-    expect(
-      screen.getByText("October 2026: ₦1,500,000.00 still to go out"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Pay them" })).toHaveAttribute(
-      "href",
-      "/payroll/runs/new?period=2026-10&step=approve",
-    );
+    expect(screen.queryByText("Not finished")).toBeNull();
   });
 
   it("counts the rest rather than listing a year of old runs", () => {
     runs = [
-      run("2026-10", "APPROVED"),
-      run("2026-09", "APPROVED"),
-      run("2026-08", "APPROVED"),
-      run("2026-07", "APPROVED"),
-      run("2026-06", "APPROVED"),
-      run("2026-05", "APPROVED"),
-    ];
+      "2026-10",
+      "2026-09",
+      "2026-08",
+      "2026-07",
+      "2026-06",
+      "2026-05",
+    ].map((period) => run(period, "APPROVED"));
     render(<PayrollScreen />);
-
-    /* The newest and three older ones. */
-    expect(screen.getAllByRole("link", { name: "Pay them" })).toHaveLength(4);
+    expect(screen.getAllByRole("link", { name: "Pay" })).toHaveLength(3);
     expect(
-      screen.getByText(
-        "2 more approved runs have no record that they were paid. They are listed under Every run.",
-      ),
+      screen.getByText("2 more below are not marked as paid."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/June 2026:/)).toBeNull();
-  });
-});
-
-describe("a company that pays from its own bank", () => {
-  beforeEach(() => {
-    walletPayout = false;
-  });
-
-  it("says what is known, and asks for the one thing that is missing", () => {
-    runs = [run("2026-10", "APPROVED"), run("2026-09", "APPROVED")];
-    render(<PayrollScreen />);
-
-    expect(
-      screen.getByText("₦1,500,000.00 approved, not recorded as paid"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "September 2026: ₦1,500,000.00 approved, not recorded as paid",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/still to go out/)).toBeNull();
-
-    const links = screen.getAllByRole("link", { name: "Open the payment" });
-    expect(links).toHaveLength(2);
-    expect(links[1]).toHaveAttribute(
-      "href",
-      "/payroll/runs/new?period=2026-09&step=approve",
-    );
-  });
-
-  it("does not describe a wallet it does not use", () => {
-    runs = [run("2026-10", "APPROVED")];
-    render(<PayrollScreen />);
-
-    /* The explanation sits behind a mark whose accessible name is the message. */
-    expect(
-      screen.getByRole("button", {
-        name: /Download the bank file, then record here/,
-      }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /wallet/i })).toBeNull();
   });
 });

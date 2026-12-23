@@ -21,6 +21,7 @@ import type {
 } from "@/lib/api/endpoints";
 import { useEmployee, useEmployeeSearch } from "@/lib/store/employees-api";
 import { useDepartments } from "@/lib/store/departments";
+import { useFeatures } from "@/lib/store/features";
 import { useEmploymentChangeActions } from "@/lib/store/employment-changes";
 import { useOrgTimezone } from "@/lib/store/session";
 import { money } from "@/lib/pay/flags";
@@ -28,11 +29,11 @@ import { todayIn } from "@/lib/time";
 
 export type Kind = EmploymentChangeBody["kind"];
 
-const KINDS: { id: Kind; label: string; hint: string }[] = [
+const ALL_KINDS: { id: Kind; label: string; hint: string }[] = [
   {
     id: "PROMOTION",
     label: "Promotion",
-    hint: "A new job title, usually a grade, usually more money.",
+    hint: "A new job title, usually with more money.",
   },
   {
     id: "TRANSFER",
@@ -114,6 +115,9 @@ export function ProposeChangeDialog({
      answers with names only. */
   const person = useEmployee(employeeId).employee;
 
+  /* No grade change where the company does not use salary grades. */
+  const { grades } = useFeatures();
+  const KINDS = ALL_KINDS.filter((k) => grades || k.id !== "GRADE_CHANGE");
   const kindHint = KINDS.find((k) => k.id === kind)?.hint ?? "";
 
   /* Built once, read twice — for the submit guard and for the summary. A

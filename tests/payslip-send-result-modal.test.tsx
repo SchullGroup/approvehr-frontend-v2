@@ -26,6 +26,7 @@ async function send(outcome: unknown) {
   render(
     <SendPayslips
       runId="r1"
+      month="December 2026"
       approved
       notSent={42}
       total={44}

@@ -14,6 +14,8 @@
  */
 export const PAY_SETUP_TABS = [
   "allowances",
+  /** The bonuses offered on a payroll, and whether there are any at all. */
+  "bonuses",
   "deductions",
   /**
    * Payroll settings: the one home for them (U80). The rates, the salary split,

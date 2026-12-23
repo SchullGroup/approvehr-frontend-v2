@@ -101,7 +101,7 @@ export function PensionSchemePanel({ canEdit }: { canEdit: boolean }) {
         {!settingsLoading && !settings.pension.enabled && (
           <Callout tone="info" className="mb-3">
             Pension is switched off for the whole company, so this list changes
-            nothing until it is switched on.
+            nothing.
           </Callout>
         )}
         <div className="flex flex-wrap items-center gap-2">

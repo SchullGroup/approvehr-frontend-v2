@@ -30,6 +30,7 @@ vi.mock("@/lib/store/employment-changes", () => ({
 }));
 vi.mock("@/lib/store/grades", () => ({
   useGrades: () => ({
+    on: true,
     rows: [{ id: "g-5", code: "G5", name: "Grade 5" }],
     loading: false,
     error: null,

@@ -901,7 +901,7 @@ export function EmployeeRecord({
                  * one. Offering a picker that saves onto a field the demo
                  * band meter would then ignore is worse than not offering it.
                  */
-                ...(connected
+                ...(connected && grades.on
                   ? [
                       {
                         key: "salaryGradeId" as const,
@@ -996,7 +996,7 @@ export function EmployeeRecord({
               ]}
             />
 
-            {employee.salaryGradeId && (
+            {grades.on && employee.salaryGradeId && (
               <Card>
                 <CardHeader level={4} title="Where this sits in the band" />
                 <CardBody>

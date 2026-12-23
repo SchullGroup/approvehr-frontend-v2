@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/grades";
 import { bandPositionOf, type Band } from "@/lib/grades/band";
 import { EMPLOYEES } from "@/lib/mock/people";
+import { useFeatures } from "./features";
 import { useSession } from "./session";
 import { useRevalidation } from "@/lib/revalidate";
 
@@ -270,7 +271,10 @@ export function useGrades(params: GradeListParams = {}) {
      approver hold the first and none holds the second, so the narrower gate
      emptied the band picker for exactly the people whose job involves pay.
      Line managers and employees still see nothing, which is the point. */
-  const mayRead = can("VIEW_SALARIES") || can("MANAGE_PAY_STRUCTURE");
+  /* The company's own switch, in Settings. Off, there is no ladder anywhere:
+     nothing is asked for and every screen reading `on` leaves grades out. */
+  const on = useFeatures().grades;
+  const mayRead = on && (can("VIEW_SALARIES") || can("MANAGE_PAY_STRUCTURE"));
 
   const load = useCallback(async () => {
     if (isLoading || !isConnected || !mayRead) return;
@@ -363,9 +367,9 @@ export function useGrades(params: GradeListParams = {}) {
     );
   }, [key]);
 
-  const writes = { reload: load, create, update, archive, restore };
+  const writes = { on, reload: load, create, update, archive, restore };
 
-  if (!isConnected) {
+  if (!isConnected && on) {
     /* Demo mode: the ladder is derived from the seed and read-only. `loading`
        stays true while the session is still deciding, so a demo ladder never
        flashes at somebody who turns out to be signed in to the API. */
@@ -386,7 +390,7 @@ export function useGrades(params: GradeListParams = {}) {
       total: 0,
       loading: false,
       error: null,
-      connected: true,
+      connected: isConnected,
       editable: false,
       ...writes,
     };

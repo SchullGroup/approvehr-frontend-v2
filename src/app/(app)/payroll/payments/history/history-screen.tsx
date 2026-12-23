@@ -160,7 +160,7 @@ export function PaymentHistoryScreen() {
               plain
               icon={<History aria-hidden="true" />}
               title="Payment history is not part of your access"
-              description="Seeing what everybody was paid needs either the “Run payroll” or the “Approve payroll” permission. Your own payslips are on the payslips screen."
+              description="Seeing what everybody was paid needs either the “Run payroll” or the “Approve payroll” permission."
               action={
                 <ButtonLink href="/payroll/payslips">Go to payslips</ButtonLink>
               }
@@ -304,7 +304,7 @@ export function PaymentHistoryScreen() {
                 title={filtered ? "No payments match that" : "No payments yet"}
                 description={
                   filtered
-                    ? "Nothing was paid under this filter. Widen it, or clear it to see everything."
+                    ? "Widen the filter, or clear it."
                     : "A payment appears here once a batch has been built from an approved payroll run."
                 }
                 action={
@@ -515,8 +515,7 @@ export function PaymentHistoryScreen() {
         <p className="flex items-start gap-2 text-body-sm text-muted">
           <Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
-            This is money. For what somebody earned and what was deducted, open
-            their{" "}
+            For earnings and deductions, open the{" "}
             <TextLink href="/payroll/payslips" className="font-normal">
               payslip
             </TextLink>

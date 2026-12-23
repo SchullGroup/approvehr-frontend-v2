@@ -185,7 +185,11 @@ export function BenefitsPanel() {
                 <Stat
                   label="People covered"
                   value={String(cost.data.people)}
-                  hint={`across ${String(cost.data.plans)} ${cost.data.plans === 1 ? "plan" : "plans"}`}
+                  {...(cost.data.people > 0
+                    ? {
+                        hint: `across ${String(cost.data.plans)} ${cost.data.plans === 1 ? "plan" : "plans"}`,
+                      }
+                    : {})}
                 />
               </StatGrid>
             )}
@@ -269,7 +273,6 @@ function Plans({
       <EmptyState
         icon={<HeartPulse aria-hidden="true" />}
         title="No benefits set up yet"
-        description="An HMO, life cover, a transport scheme: anything the company gives staff beyond salary, with what it costs and what comes off their pay."
       />
     );
   }
@@ -493,7 +496,7 @@ function People({
       <EmptyState
         icon={<UserRoundCheck aria-hidden="true" />}
         title="Nobody is on a benefit yet"
-        description="Put somebody on a plan and it appears here, and on their payslip from that month."
+        description="Put somebody on a plan and it appears here."
       />
     );
   }
@@ -746,7 +749,7 @@ function PlanDialog({
             ))}
           </Select>
         </Field>
-        <Field label="Provider" help="The HMO or insurer. Optional.">
+        <Field label="Provider" optional>
           <Input
             value={provider}
             onChange={(event) => setProvider(event.target.value)}
@@ -761,10 +764,7 @@ function PlanDialog({
               placeholder="20,000"
             />
           </Field>
-          <Field
-            label="Employee pays a month"
-            help="Deducted on their payslip."
-          >
+          <Field label="Employee pays a month">
             <Input
               inputMode="decimal"
               value={employee}
@@ -773,7 +773,7 @@ function PlanDialog({
             />
           </Field>
         </div>
-        <Field label="What it covers" help="Optional.">
+        <Field label="What it covers" optional>
           <Textarea
             rows={2}
             value={description}
@@ -919,7 +919,7 @@ function EnrolDialog({
             onChange={(event) => setStartedOn(event.target.value)}
           />
         </Field>
-        <Field label="Dependants" help="Spouse and children on the cover.">
+        <Field label="Dependants">
           <Input
             type="number"
             min={0}

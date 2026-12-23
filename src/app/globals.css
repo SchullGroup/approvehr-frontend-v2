@@ -1020,20 +1020,61 @@
 }
 
 .ahr-success-mark {
-  animation: ahr-success-pop 0.38s var(--ease-out-soft) both;
+  /* `--mark-delay` holds the whole mark back until the picture it lands on
+     has arrived (success-scenes.tsx). */
+  animation: ahr-success-pop 0.38s var(--ease-out-soft) var(--mark-delay, 0s)
+    both;
 }
 
 .ahr-success-check {
   stroke-dasharray: 1;
-  animation: ahr-success-draw 0.45s var(--ease-out-soft) 0.16s both;
+  animation: ahr-success-draw 0.45s var(--ease-out-soft)
+    calc(var(--mark-delay, 0s) + 0.16s) both;
 }
 
 .ahr-success-ring {
-  animation: ahr-success-ring 0.9s var(--ease-out-soft) 0.3s both;
+  animation: ahr-success-ring 0.9s var(--ease-out-soft)
+    calc(var(--mark-delay, 0s) + 0.3s) both;
 }
 
 .ahr-success-line {
   animation: ahr-rise 0.5s var(--ease-out-soft) both;
+}
+
+@keyframes ahr-scene-up {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Appears above the envelope, waits a beat, and drops in. */
+@keyframes ahr-scene-slip {
+  0% {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
+  30%,
+  40% {
+    opacity: 1;
+    transform: translateY(-28px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ahr-scene-up {
+  animation: ahr-scene-up 0.5s var(--ease-out-soft) both;
+}
+
+.ahr-scene-slip {
+  animation: ahr-scene-slip 0.7s var(--ease-out-soft) both;
 }
 
 /* --------------------------------------------------------------------------
@@ -1142,7 +1183,9 @@
      is only motion, so it goes. */
   .ahr-success-mark,
   .ahr-success-check,
-  .ahr-success-line {
+  .ahr-success-line,
+  .ahr-scene-up,
+  .ahr-scene-slip {
     animation-delay: 0s !important;
   }
 

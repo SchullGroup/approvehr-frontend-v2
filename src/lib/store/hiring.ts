@@ -860,6 +860,8 @@ export function useScreeningBacklog(): ScreeningBacklog {
 /* ---------------------------------------------------------------- the bands */
 
 export type OfferBands = {
+  /** The company uses salary grades. Off, an offer is just its figure. */
+  on: boolean;
   /** True when the ladder came from the database. */
   live: boolean;
   loading: boolean;
@@ -903,17 +905,20 @@ export function useOfferBands(): OfferBands {
   );
 
   return {
+    on: grades.on,
     live: grades.connected && !grades.loading,
     loading: grades.loading,
     error: grades.error,
     count: grades.rows.length,
-    note: grades.loading
-      ? "Loading the grade ladder…"
-      : grades.error
-        ? grades.error.message
-        : grades.rows.length === 0
-          ? "There are no salary grades yet, so nothing can say whether this is in band."
-          : null,
+    note: !grades.on
+      ? null
+      : grades.loading
+        ? "Loading the grade ladder…"
+        : grades.error
+          ? grades.error.message
+          : grades.rows.length === 0
+            ? "There are no salary grades yet, so nothing can say whether this is in band."
+            : null,
     bandFor,
   };
 }

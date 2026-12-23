@@ -32,6 +32,7 @@ const facts = (interviews: boolean): NavFacts => ({
     "agrees-objectives": false,
     exits: false,
     "my-team": false,
+    overtime: false,
   },
 });
 

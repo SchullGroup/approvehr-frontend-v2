@@ -33,7 +33,15 @@ beforeEach(() => {
 
 describe("sending payslips", () => {
   it("asks before sending, because an email cannot be taken back", async () => {
-    render(<SendPayslips runId="r1" approved notSent={62} onSent={vi.fn()} />);
+    render(
+      <SendPayslips
+        runId="r1"
+        month="December 2026"
+        approved
+        notSent={62}
+        onSent={vi.fn()}
+      />,
+    );
     await userEvent.click(
       screen.getByRole("button", { name: "Send 62 payslips" }),
     );
@@ -44,7 +52,13 @@ describe("sending payslips", () => {
 
   it("does not offer to send to people it was told have no address", async () => {
     const { rerender } = render(
-      <SendPayslips runId="r1" approved notSent={62} onSent={vi.fn()} />,
+      <SendPayslips
+        runId="r1"
+        month="December 2026"
+        approved
+        notSent={62}
+        onSent={vi.fn()}
+      />,
     );
     await userEvent.click(
       screen.getByRole("button", { name: "Send 62 payslips" }),
@@ -53,7 +67,13 @@ describe("sending payslips", () => {
     await screen.findByText(/48 have no email address/);
     /* The page re-reads its counts: 48 still not sent. */
     rerender(
-      <SendPayslips runId="r1" approved notSent={48} onSent={vi.fn()} />,
+      <SendPayslips
+        runId="r1"
+        month="December 2026"
+        approved
+        notSent={48}
+        onSent={vi.fn()}
+      />,
     );
     expect(
       screen.queryByRole("button", { name: "Send 48 payslips" }),

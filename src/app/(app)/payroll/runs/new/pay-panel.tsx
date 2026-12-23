@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   ArrowDownToLine,
   Banknote,
+  Check,
   CheckCircle2,
   Landmark,
 } from "lucide-react";
@@ -31,12 +32,10 @@ import {
   RecordPaidDialog,
   type RecordedPayment,
 } from "@/components/payroll/record-paid-dialog";
-import {
-  PaymentRecordedMoment,
-  RECORDED_MOVES_NO_MONEY,
-} from "@/components/payroll/payment-recorded";
 import { DEMO_NO_BATCH_REASON } from "@/lib/store/payroll";
+import { cn } from "@/lib/cn";
 import { downloadCsv } from "@/lib/csv";
+import { useBankSchedule } from "./bank-schedule";
 
 /**
  * Where the product actually stands on moving money, said before the click.
@@ -50,8 +49,7 @@ import { downloadCsv } from "@/lib/csv";
  */
 export const WALLET_PAYOUT_STATE =
   "Paying from the wallet needs a payment provider connected to this account. " +
-  "Until one is, the bank file is the way out: download it, upload it to your " +
-  "bank, and they move the money.";
+  "Until one is, use the bank file.";
 
 /**
  * Paying the people on a payroll that has just been approved.
@@ -87,7 +85,6 @@ export function PayPanel({
   run,
   problem,
   onChanged,
-  justRecorded = null,
   onRecorded,
 }: {
   run: PayrollRunDetail;
@@ -104,16 +101,8 @@ export function PayPanel({
   problem?: string | null;
   /** Re-read the run, so the batch's new state is the one on screen. */
   onChanged: () => void;
-  /**
-   * The recording somebody has just made, held by the caller.
-   *
-   * Not state in here, because `onChanged` re-reads the run and the wizard
-   * unmounts this whole step while it does — anything this panel remembered
-   * would be gone before it could be read. The caller outlives the reload.
-   */
-  justRecorded?: RecordedPayment | null;
-  /** Tell the caller a payment was recorded, before the run is re-read. */
-  onRecorded?: (recorded: RecordedPayment) => void;
+  /** The bank paid it. The page says so, because this card goes away. */
+  onRecorded: (recorded: RecordedPayment) => void;
 }) {
   const actions = usePaymentActions();
   const { push } = useToast();
@@ -127,11 +116,17 @@ export function PayPanel({
      permission and not the preparer's: the same gate the API puts on
      `mark-paid`, and the same one `release-panel.tsx` reads as `canApprove`. */
   const canRecord = useCan("APPROVE_PAYROLL");
+  /* The bank file holds every account number, so the API gives it only to whoever
+     runs payroll. An approver used to be shown the button and refused. */
+  const canTakeFile = useCan("RUN_PAYROLL");
 
   const [busy, setBusy] = useState<"pay" | "file" | "record" | null>(null);
   const [recording, setRecording] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [problems, setProblems] = useState<readonly PaymentDiscrepancy[]>([]);
+  /** The bank file or the schedule was downloaded on this visit. */
+  const [taken, setTaken] = useState(false);
+  const schedule = useBankSchedule(run);
 
   const batch = run.batch;
 
@@ -183,8 +178,6 @@ export function PayPanel({
       push({
         tone: "success",
         title: `${formatKobo(run.netKobo)} sent`,
-        detail:
-          "Payment history has what each person was sent and what came back.",
       });
     } catch (error) {
       setRefused(
@@ -205,12 +198,8 @@ export function PayPanel({
       if (!(await ready(batch.id))) return;
       const download = await actions.downloadFile(batch.id);
       downloadCsv(download.filename, download.csv);
-      push({
-        tone: "success",
-        title: "Bank file downloaded",
-        detail:
-          "Upload it to your bank. Nothing has left the account until they process it.",
-      });
+      /* The row ticks, which is the answer. */
+      setTaken(true);
     } catch (error) {
       setRefused(
         error instanceof ApiError
@@ -259,6 +248,33 @@ export function PayPanel({
     }
   }
 
+  const downloadButton = (variant: "accent" | "secondary" | "ghost") => (
+    <Button
+      variant={variant}
+      loading={busy === "file"}
+      disabled={busy !== null}
+      onClick={() => void file()}
+    >
+      {busy !== "file" && (
+        <ArrowDownToLine aria-hidden="true" className="size-4" />
+      )}
+      Download bank file
+    </Button>
+  );
+  const paidButton = (variant: "accent" | "secondary" | "ghost") => (
+    <Button
+      variant={variant}
+      loading={busy === "record"}
+      disabled={busy !== null}
+      onClick={() => void startRecording()}
+    >
+      {busy !== "record" && (
+        <CheckCircle2 aria-hidden="true" className="size-4" />
+      )}
+      Mark as paid
+    </Button>
+  );
+
   /* A run approved before this existed, or one whose batch could not be built —
      a company with no bank account on file is the ordinary cause. Offering to
      build one is the whole fix, and it is the same call approval makes. */
@@ -281,58 +297,27 @@ export function PayPanel({
      different for each. */
   const recorded = batch.status === "COMPLETED";
 
-  /* Said once, in the place the form was, and only to the person who has just
-     pressed the button. A later visit reads the quiet sentence below instead,
-     which is the record and not the moment. */
-  if (justRecorded && justRecorded.batchId === batch.id) {
-    return (
-      <PaymentRecordedMoment
-        recorded={justRecorded}
-        actions={
-          <>
-            <ButtonLink variant="accent" href="/payroll">
-              Back to payroll
-            </ButtonLink>
-            <ButtonLink variant="ghost" href={`/payroll/payments/${batch.id}`}>
-              See the payment
-            </ButtonLink>
-          </>
-        }
-      />
-    );
-  }
-
   return (
     <Card>
       <CardHeader
-        title="Pay them"
+        title={`Pay ${paidPeopleLabel(run)}`}
         action={<Badge tone="neutral">{batch.reference}</Badge>}
       />
       <CardBody className="flex flex-col gap-4">
         {cancelled ? (
           <Callout tone="warning" title="This payment was cancelled">
-            The payroll is still approved and its figures are unchanged. Prepare
-            a new payment if these people still need paying.
+            Prepare a new payment if these people still need paying.
           </Callout>
         ) : recorded ? (
           <p className="text-body-sm text-body">
             Recorded as paid by your bank: {formatKobo(run.netKobo)} to{" "}
             {paidPeopleLabel(run)}, against{" "}
-            <span className="font-medium text-ink">{batch.reference}</span>.{" "}
-            {/* Neither sentence says the wallet moved when this was recorded,
-                because it did not. Recording writes the payment into the
-                ledger and closes the run; the wallet came down at approval for
-                a company that pays from it, and was never touched for one that
-                pays from its own account. */}
-            {walletPayout
-              ? RECORDED_MOVES_NO_MONEY
-              : "Paid from your bank account, not the wallet."}
+            <span className="font-medium text-ink">{batch.reference}</span>.
           </p>
         ) : settled ? (
           <p className="text-body-sm text-body">
             {formatKobo(run.netKobo)} to {paidPeopleLabel(run)}, sent as{" "}
             <span className="font-medium text-ink">{batch.reference}</span>.
-            Payment history has what each person was sent and what came back.
           </p>
         ) : (
           <>
@@ -351,118 +336,76 @@ export function PayPanel({
               </Callout>
             )}
 
-            <div className="flex flex-wrap gap-2">
-              {walletPayout && (
-                <Button
-                  variant="accent"
-                  loading={busy === "pay"}
-                  disabled={busy !== null}
-                  onClick={() => void pay()}
-                >
-                  {busy !== "pay" && (
-                    <Banknote aria-hidden="true" className="size-4" />
-                  )}
-                  Pay {formatKobo(run.netKobo)} to {paidPeopleLabel(run)}
-                </Button>
-              )}
-              <Button
-                variant={walletPayout ? "secondary" : "accent"}
-                loading={busy === "file"}
-                disabled={busy !== null}
-                onClick={() => void file()}
-              >
-                {busy !== "file" && (
-                  <ArrowDownToLine aria-hidden="true" className="size-4" />
-                )}
-                Download the bank file
-              </Button>
-            </div>
-
-            {/* The honest state of the product, said before the button is
-                pressed rather than only in the refusal after it. Paying from the
-                wallet needs a provider nobody has wired here; the file is the
-                path that works, and it is not a workaround — it is how most
-                Nigerian companies pay staff today. */}
-            {/* Shown unless the API says a payout could actually run. Absent
-                and false are treated the same on purpose: an older API does not
-                send the field, and in that case the bank file is still the path
-                that is certain to work, so saying so is never wrong. */}
-            {walletPayout && run.payoutAvailable !== true && (
-              <p className="text-meta text-muted">{WALLET_PAYOUT_STATE}</p>
-            )}
-
-            {/* The other half of the bank-file path.
-                ---------------------------------------------------------
-                Downloading a file is not paying anybody — the money leaves
-                when the bank moves it, which happens outside this product and
-                which nothing here can observe. So somebody has to say so, and
-                this is where they say it: on the run they just took the file
-                from, rather than on a screen they would have to know exists.
-                Until they do the run stays Approved, however long ago the bank
-                paid.
-
-                Two shapes, because the two companies are in different places.
-
-                A company that pays from its own bank has no other way to be
-                paid, so this is the second of two steps and is written as one:
-                a heading, a sentence, and a button at full size. It is a
-                secondary button and not the accent one, because nothing here
-                can tell that the file was actually taken to the bank — the
-                batch is Approved once the file *can* be downloaded, which is
-                not the same fact, and the one thing this must never become is
-                the button that makes a payroll look paid. The accent stays on
-                Download until somebody has a reason to press the other.
-
-                A company that pays from the wallet keeps the old quiet
-                question under its two actions: for it the file is the
-                exception, and a control that looked like a third way to pay
-                would be the wrong thing to hand everybody. */}
             {walletPayout ? (
-              canRecord && (
-                <div className="flex flex-col gap-2 border-t border-line pt-3">
-                  <p className="text-meta text-muted">
-                    Sent the file to your bank and watched it go through?
-                  </p>
-                  <div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      loading={busy === "record"}
-                      disabled={busy !== null}
-                      onClick={() => void startRecording()}
-                    >
-                      {busy !== "record" && (
-                        <CheckCircle2 aria-hidden="true" className="size-4" />
-                      )}
-                      Record that your bank paid this
-                    </Button>
+              <>
+                <div>
+                  <Button
+                    variant="accent"
+                    loading={busy === "pay"}
+                    disabled={busy !== null}
+                    onClick={() => void pay()}
+                  >
+                    {busy !== "pay" && (
+                      <Banknote aria-hidden="true" className="size-4" />
+                    )}
+                    Pay {formatKobo(run.netKobo)} to {paidPeopleLabel(run)}
+                  </Button>
+                </div>
+                {/* Shown unless the API says a payout could actually run. An
+                    older API does not send the field, and then the bank file is
+                    still the path that is certain to work. */}
+                {run.payoutAvailable !== true && (
+                  <p className="text-meta text-muted">{WALLET_PAYOUT_STATE}</p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                  <p className="text-body-sm text-muted">Or pay by bank file</p>
+                  <div className="flex flex-wrap gap-2">
+                    {canTakeFile && downloadButton("ghost")}
+                    {canRecord && paidButton("ghost")}
                   </div>
                 </div>
-              )
+              </>
             ) : (
-              <div className="flex flex-col gap-2 border-t border-line pt-4">
-                {canRecord ? (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      loading={busy === "record"}
-                      disabled={busy !== null}
-                      onClick={() => void startRecording()}
-                    >
-                      {busy !== "record" && (
-                        <CheckCircle2 aria-hidden="true" className="size-4" />
+              /* Two rows, in order. Nothing here can see the bank, so the file
+                 is one act and saying it was paid is another. The accent moves
+                 to the second row once the file has been taken. */
+              <ol className="divide-y divide-line">
+                <PayRow number={1} done={taken} title="Pay from your bank">
+                  {canTakeFile ? (
+                    <>
+                      {schedule.available && (
+                        <Button
+                          variant="ghost"
+                          loading={schedule.busy}
+                          disabled={busy !== null || schedule.busy}
+                          onClick={() => {
+                            void schedule.download().then((done) => {
+                              if (done) setTaken(true);
+                            });
+                          }}
+                        >
+                          Excel schedule
+                        </Button>
                       )}
-                      Record that your bank paid this
-                    </Button>
-                  </div>
-                ) : (
-                  <p className="text-body-sm text-muted">
-                    Your payroll approver can record this.
-                  </p>
-                )}
-              </div>
+                      {downloadButton(taken ? "secondary" : "accent")}
+                    </>
+                  ) : (
+                    <span className="text-body-sm text-muted">
+                      {run.preparedByName ?? "Whoever runs payroll"} takes the
+                      bank file.
+                    </span>
+                  )}
+                </PayRow>
+                <PayRow number={2} title="Mark it as paid">
+                  {canRecord ? (
+                    paidButton(taken || !canTakeFile ? "accent" : "secondary")
+                  ) : (
+                    <span className="text-body-sm text-muted">
+                      {run.approvedByName ?? "Your payroll approver"} does this.
+                    </span>
+                  )}
+                </PayRow>
+              </ol>
             )}
           </>
         )}
@@ -471,7 +414,6 @@ export function PayPanel({
       <RecordPaidDialog
         open={recording}
         batchId={batch.id}
-        reference={batch.reference}
         amountKobo={run.netKobo}
         people={paidPeopleLabel(run)}
         onClose={() => {
@@ -479,11 +421,41 @@ export function PayPanel({
         }}
         onRecorded={(result) => {
           setRecording(false);
-          onRecorded?.(result);
+          onRecorded(result);
           onChanged();
         }}
       />
     </Card>
+  );
+}
+
+function PayRow({
+  number,
+  title,
+  done = false,
+  children,
+}: {
+  number: number;
+  title: string;
+  done?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4 first:pt-0 last:pb-0">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "tabular flex size-7 shrink-0 items-center justify-center rounded-full text-meta font-semibold",
+          done ? "bg-accent text-white" : "bg-sunken text-ink",
+        )}
+      >
+        {done ? <Check className="size-3.5" /> : number}
+      </span>
+      <p className="min-w-0 flex-1 text-body-sm font-medium text-ink">
+        {title}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </li>
   );
 }
 
@@ -530,7 +502,7 @@ function NoPaymentYet({
 
   return (
     <Card>
-      <CardHeader title="Approved. Nobody has been paid yet." />
+      <CardHeader title="No payment prepared yet" />
       <CardBody className="flex flex-col gap-4">
         {/* The reason, and never a cause this cannot know.
             -----------------------------------------------------------
@@ -544,12 +516,10 @@ function NoPaymentYet({
         <p className="text-body-sm text-body">
           {noAccount
             ? "No bank account is set up for salaries to be paid from. Add it " +
-              "first, then prepare the payment, download the bank file and " +
-              "tell us when your bank has paid."
+              "first, then prepare the payment."
             : (problem ??
               (actions.live
-                ? "A payment is normally prepared the moment a payroll is " +
-                  "approved. This one has none, most often because no bank " +
+                ? "No payment was prepared, most often because no bank " +
                   "account was on file to pay it from at the time."
                 : DEMO_NO_BATCH_REASON))}
         </p>
@@ -725,8 +695,8 @@ export function WalletStrip({ run }: { run: PayrollRunDetail }) {
             for the first time on the far side of the one-way door. */}
         {short && (
           <p className="text-body-sm leading-relaxed text-body">
-            Approving does not need this. Approve now and fund the wallet before
-            you pay, or take the bank register to your bank instead.{" "}
+            Approve now and fund the wallet before you pay, or take the bank
+            register to your bank instead.{" "}
             <ButtonLink
               href="/payroll/payments"
               variant="ghost"

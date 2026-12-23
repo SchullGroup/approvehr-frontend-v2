@@ -120,7 +120,7 @@ const DEMO_COPY: Record<
   MANAGE_PAY_STRUCTURE: {
     label: "Set up pay",
     description:
-      "Define allowances, deductions and salary grades. Changes what people earn.",
+      "Define allowances, bonuses and deductions. Changes what people earn.",
     section: "money",
     sensitive: true,
   },
@@ -175,7 +175,7 @@ const DEMO_COPY: Record<
   APPROVE_EMPLOYMENT_CHANGE: {
     label: "Approve promotions and transfers",
     description:
-      "Sign off a promotion, transfer, regrade or pay change, the point somebody's job, department or salary actually moves.",
+      "Sign off a promotion, transfer or pay change, the point somebody's job, department or salary actually moves.",
     section: "money",
     sensitive: true,
   },
