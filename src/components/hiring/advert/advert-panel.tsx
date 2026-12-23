@@ -28,7 +28,6 @@ import { useCan } from "@/lib/permissions";
 import {
   DEMO_SETTINGS,
   useCareersSettings,
-  usePosting,
   usePostingForm,
 } from "@/lib/store/careers-form";
 import { useScreeningGateway } from "@/lib/hiring/screening/use-gateway";
@@ -145,9 +144,6 @@ function Words({
   /** The preview page is kept to whoever runs hiring. */
   canPreview: boolean;
 }) {
-  /* The list has everything but the full text on some reads; the advert itself
-     is asked for so what is shown is what applicants read. */
-  const full = usePosting(posting.id).posting ?? posting;
   const [open, setOpen] = useState(false);
   const download = useDownload();
   const shown = liveOf(posting);
@@ -163,7 +159,7 @@ function Words({
     posting.location,
     pay,
   ].filter(Boolean);
-  const long = full.description.length > 420;
+  const long = posting.description.length > 420;
 
   return (
     <LedgerSection
@@ -233,8 +229,8 @@ function Words({
           {posting.title}
         </h3>
         <p className="mt-0.5 text-body-sm text-muted">{facts.join(" · ")}</p>
-        {full.summary && full.summary !== posting.title && (
-          <p className="mt-4 text-body-sm text-ink">{full.summary}</p>
+        {posting.summary && posting.summary !== posting.title && (
+          <p className="mt-4 text-body-sm text-ink">{posting.summary}</p>
         )}
         <p
           className={
@@ -243,7 +239,7 @@ function Words({
               : "mt-3 text-body-sm leading-relaxed whitespace-pre-line text-body"
           }
         >
-          {full.description}
+          {posting.description}
         </p>
         {long && (
           <button
