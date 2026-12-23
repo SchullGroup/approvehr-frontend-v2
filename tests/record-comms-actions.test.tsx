@@ -19,6 +19,10 @@ import type { ApiApplicationDetail } from "@/lib/api/recruitment";
  * choice that is not offered (the server predates emails) is not faked.
  */
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/hiring/candidates/pa-1",
+}));
 vi.mock("@/lib/permissions", () => ({
   useCan: () => true,
   usePermissions: () => ({ can: () => true, loading: false }),
@@ -28,8 +32,8 @@ vi.mock("@/lib/store/session", () => ({
   useSession: () => ({
     isConnected: true,
     isLoading: false,
-    /* An account with no employee record (a company without Core HR). */
-    ...(who.hasRecord ? {} : { employeeId: null }),
+    /* Null: an account with no employee record (a company without Core HR). */
+    employeeId: who.hasRecord ? "me" : null,
   }),
   useOrgTimezone: () => "Africa/Lagos",
 }));
@@ -107,8 +111,8 @@ vi.mock("@/lib/hiring/pipeline/api-comms", async (original) => {
   };
 });
 
-const { RealPipeline } =
-  await import("@/app/(app)/hiring/candidates/[id]/real-pipeline");
+const { InPipeline } =
+  await import("@/app/(app)/hiring/candidates/[id]/in-pipeline");
 
 const READY = {
   supported: true,
@@ -131,7 +135,19 @@ const base = {
   outcome: "IN_PROGRESS",
   requisitionReference: "REQ-1",
   requisitionJobTitle: "Payroll Analyst",
-  candidate: { id: "cand-1" },
+  candidate: {
+    id: "cand-1",
+    email: "chioma@example.com",
+    phone: null,
+    cvStorageKey: null,
+    source: null,
+    noticeDays: null,
+    currentSalaryKobo: null,
+    expectedSalaryKobo: null,
+    rightToWork: null,
+    talentPool: false,
+    tags: [],
+  },
   interviews: [],
   history: [],
   offer: null,
@@ -199,11 +215,24 @@ const open = (
 ) => {
   render(
     <ToastProvider>
-      <RealPipeline application={app} onChanged={onChanged} />
+      <InPipeline application={app} record={null} onChanged={onChanged} />
     </ToastProvider>,
   );
   return onChanged;
 };
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Everything that is not the page's one button is behind "…". */
+const choose = async (user: User, item: string) => {
+  await user.click(
+    screen.getByRole("button", { name: "More actions for Chioma Aduba" }),
+  );
+  await user.click(await screen.findByRole("menuitem", { name: item }));
+};
+
+/** What the page says once something has been done, or nothing. */
+const said = () => screen.queryByRole("status")?.textContent ?? null;
 
 /** The stage emails have been read, so a move knows to ask. */
 const knowsStages = () =>
@@ -269,12 +298,16 @@ beforeEach(() => {
 });
 
 describe("moving from the record", () => {
+  /* Test is the next stage, so it is the page's own button. */
+  const toTest = async (user: User) =>
+    user.click(await screen.findByRole("button", { name: "Move to Test" }));
+
   it("asks first when the stage sends a message, and 'without' says outright not to send it", async () => {
     const user = userEvent.setup();
     rec.moveApplication.mockResolvedValue({ email: null });
-    open();
+    const onChanged = open();
     await knowsStages();
-    await user.selectOptions(screen.getByLabelText("Move to…"), "Test");
+    await toTest(user);
     const dialog = await screen.findByRole("dialog", {
       name: "Move Chioma Aduba to Test?",
     });
@@ -286,7 +319,9 @@ describe("moving from the record", () => {
     await waitFor(() =>
       expect(rec.moveApplication).toHaveBeenCalledWith("pa-1", "s2", false),
     );
-    expect(await screen.findByText("Moved.")).toBeInTheDocument();
+    /* Where they are now is on the page once it is read again. */
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(said()).toBeNull();
   });
 
   it("sends only when 'Move and email' was pressed, and says queued, not sent", async () => {
@@ -296,22 +331,21 @@ describe("moving from the record", () => {
     });
     open();
     await knowsStages();
-    await user.selectOptions(screen.getByLabelText("Move to…"), "Test");
+    await toTest(user);
     await user.click(
       await screen.findByRole("button", { name: "Move and email" }),
     );
     await waitFor(() =>
       expect(rec.moveApplication).toHaveBeenCalledWith("pa-1", "s2", true),
     );
-    expect(
-      await screen.findByText(
-        "Moved. The email to Chioma Aduba is queued. It is not sent yet.",
+    await waitFor(() =>
+      expect(said()).toBe(
+        "The email to Chioma Aduba is queued. It is not sent yet.",
       ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Done")).toBeInTheDocument();
+    );
   });
 
-  it("says, as a warning, when the email was recorded as not sent", async () => {
+  it("says so when the email was recorded as not sent, and why", async () => {
     const user = userEvent.setup();
     rec.moveApplication.mockResolvedValue({
       email: {
@@ -323,16 +357,15 @@ describe("moving from the record", () => {
     });
     open();
     await knowsStages();
-    await user.selectOptions(screen.getByLabelText("Move to…"), "Test");
+    await toTest(user);
     await user.click(
       await screen.findByRole("button", { name: "Move and email" }),
     );
-    expect(
-      await screen.findByText(
-        /Moved\. The email to Chioma Aduba was not sent\. Emails to candidates are switched off for this company/,
+    await waitFor(() =>
+      expect(said()).toMatch(
+        /^The email to Chioma Aduba was not sent\. Emails to candidates are switched off for this company/,
       ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Done, with a note")).toBeInTheDocument();
+    );
   });
 
   it("does not ask for a stage with no message, and says outright not to send", async () => {
@@ -340,7 +373,7 @@ describe("moving from the record", () => {
     rec.moveApplication.mockResolvedValue({ email: null });
     open();
     await knowsStages();
-    await user.selectOptions(screen.getByLabelText("Move to…"), "Phone screen");
+    await choose(user, "Move to Phone screen");
     await waitFor(() =>
       expect(rec.moveApplication).toHaveBeenCalledWith("pa-1", "s3", false),
     );
@@ -353,23 +386,74 @@ describe("moving from the record", () => {
     rec.moveApplication.mockResolvedValue({});
     open();
     await knowsStages();
-    await user.selectOptions(screen.getByLabelText("Move to…"), "Test");
+    await toTest(user);
     await waitFor(() =>
       expect(rec.moveApplication).toHaveBeenCalledWith("pa-1", "s2", false),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("opens the scheduling form once they are in an interview stage, and books nothing by itself", async () => {
+    const user = userEvent.setup();
+    rec.moveApplication.mockResolvedValue({ email: null });
+    open();
+    await knowsStages();
+    await choose(user, "Move to Interview");
+    await waitFor(() =>
+      expect(rec.moveApplication).toHaveBeenCalledWith("pa-1", "s4", false),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Schedule an interview" }),
+    ).toBeInTheDocument();
+    expect(rec.scheduleInterview).not.toHaveBeenCalled();
+  });
+
+  it("does not open it when the move was refused, and says why in the API's words", async () => {
+    const user = userEvent.setup();
+    const { ApiError } = await import("@/lib/api/client");
+    rec.moveApplication.mockRejectedValue(
+      new ApiError(409, "conflict", "Interview needs a scorecard first."),
+    );
+    open();
+    await knowsStages();
+    await choose(user, "Move to Interview");
+    await waitFor(() =>
+      expect(said()).toBe("Interview needs a scorecard first."),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("never offers Hired or Turned down as a stage to move somebody to", async () => {
+    const user = userEvent.setup();
+    rec.listStages.mockResolvedValue([
+      ...(await rec.listStages()),
+      { id: "s8", name: "Hired", order: 8, type: "HIRED" },
+      { id: "s9", name: "Rejected", order: 9, type: "REJECTED" },
+    ]);
+    open();
+    await knowsStages();
+    await user.click(
+      screen.getByRole("button", { name: "More actions for Chioma Aduba" }),
+    );
+    expect(
+      screen
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+        .filter((label) => label?.startsWith("Move to")),
+    ).toEqual(["Move to Phone screen", "Move to Interview"]);
+  });
 });
 
-describe("rejecting from the record", () => {
-  const reject = async (
-    user: ReturnType<typeof userEvent.setup>,
-    tick: boolean,
-  ) => {
-    await user.click(screen.getByRole("button", { name: "Reject" }));
+describe("turning down from the record", () => {
+  const reject = async (user: User, tick: boolean) => {
+    await choose(user, "Turn down");
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject Chioma Aduba?",
+      name: "Turn Chioma Aduba down?",
     });
+    /* Not without a reason, however it was opened. */
+    expect(
+      within(dialog).getByRole("button", { name: "Turn down" }),
+    ).toBeDisabled();
     if (tick)
       await user.click(
         await within(dialog).findByRole("checkbox", {
@@ -380,7 +464,7 @@ describe("rejecting from the record", () => {
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Over the band",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
   };
 
   it("sends nothing unless the decline was ticked, and says so", async () => {
@@ -389,9 +473,9 @@ describe("rejecting from the record", () => {
     open();
     await knowsStages();
     await reject(user, false);
-    expect(
-      await screen.findByText("Rejected. Nothing was sent to them."),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(said()).toBe("They have not been told. Write to them yourself."),
+    );
     expect(pipe.reject).toHaveBeenCalledWith("pa-1", {
       reasonId: "x1",
       note: null,
@@ -407,11 +491,11 @@ describe("rejecting from the record", () => {
     open();
     await knowsStages();
     await reject(user, true);
-    expect(
-      await screen.findByText(
-        "Rejected. The email to Chioma Aduba is queued. It is not sent yet.",
+    await waitFor(() =>
+      expect(said()).toBe(
+        "The email to Chioma Aduba is queued. It is not sent yet.",
       ),
-    ).toBeInTheDocument();
+    );
     expect(pipe.reject).toHaveBeenCalledWith("pa-1", {
       reasonId: "x1",
       note: null,
@@ -454,10 +538,9 @@ describe("what the record says", () => {
         ],
       }),
     );
-    const card = (await screen.findByText("Emails to them")).closest(
-      "section, div",
-    ) as HTMLElement;
-    expect(card).toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Emails to them" }),
+    );
     expect(screen.getByText("Sent")).toBeInTheDocument();
     expect(screen.getByText("Not sent")).toBeInTheDocument();
     expect(
@@ -465,21 +548,27 @@ describe("what the record says", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows no email card for a server that does not send emails", () => {
+  it("shows no list of emails for a server that does not send emails", () => {
     open(application());
     expect(screen.queryByText("Emails to them")).not.toBeInTheDocument();
   });
 
-  it("shows the interview score once there is one, and not while nobody has scored", () => {
+  it("shows the interview score once there is one, and not while nobody has scored", async () => {
     const { rerender } = render(
       <ToastProvider>
-        <RealPipeline application={application()} onChanged={() => undefined} />
+        <InPipeline
+          application={application()}
+          record={null}
+          onChanged={() => undefined}
+        />
       </ToastProvider>,
     );
+    await screen.findByText("About them");
     expect(screen.queryByText("Interview score")).not.toBeInTheDocument();
     rerender(
       <ToastProvider>
-        <RealPipeline
+        <InPipeline
+          record={null}
           application={application({
             scores: {
               outOf: 5,
@@ -496,13 +585,16 @@ describe("what the record says", () => {
       </ToastProvider>,
     );
     expect(screen.getByText("Interview score")).toBeInTheDocument();
-    expect(screen.getByText("4.17")).toBeInTheDocument();
+    expect(screen.getByText("4.2")).toBeInTheDocument();
+    expect(screen.getByText("out of 5, from 1 scorecard")).toBeInTheDocument();
+    expect(screen.getByText("1 said strong yes")).toBeInTheDocument();
   });
 
-  it("says the day a rejected person is scheduled to go, and nothing for somebody still in progress", () => {
+  it("says the day a rejected person is scheduled to go, and nothing for somebody still in progress", async () => {
     const { unmount } = render(
       <ToastProvider>
-        <RealPipeline
+        <InPipeline
+          record={null}
           application={application({
             outcome: "REJECTED",
             retention: { scheduledDeletionOn: "2027-11-03", reason: null },
@@ -511,13 +603,14 @@ describe("what the record says", () => {
         />
       </ToastProvider>,
     );
-    expect(screen.getByText(/Scheduled for deletion on/).textContent).toContain(
-      "3 Nov 2027",
-    );
+    expect(
+      (await screen.findByText(/Scheduled for deletion on/)).textContent,
+    ).toContain("3 Nov 2027");
     unmount();
     render(
       <ToastProvider>
-        <RealPipeline
+        <InPipeline
+          record={null}
           application={application({
             retention: { scheduledDeletionOn: "2027-11-03", reason: null },
           })}
@@ -525,12 +618,13 @@ describe("what the record says", () => {
         />
       </ToastProvider>,
     );
+    await screen.findByText("About them");
     expect(
       screen.queryByText(/Scheduled for deletion on/),
     ).not.toBeInTheDocument();
   });
 
-  it("shows who was invited to score an interview and whose scorecard is in", () => {
+  it("says how many of an interview's panel have handed a scorecard in", async () => {
     open(
       application({
         interviews: [
@@ -551,10 +645,7 @@ describe("what the record says", () => {
         ],
       }),
     );
-    expect(screen.getByText(/Invited to score it:/).textContent).toContain(
-      "Chidi Nwosu (scorecard in), Emeka Anyanwu (waiting)",
-    );
-    expect(screen.getByText("1 of 2 scorecards in")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 2 scorecards in")).toBeInTheDocument();
   });
 });
 
@@ -614,7 +705,9 @@ describe("booking an interview", () => {
   });
 
   const book = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole("button", { name: "Schedule" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Schedule interview" }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "Schedule an interview",
     });
@@ -804,20 +897,36 @@ describe("sending an offer", () => {
     },
   });
 
-  it("sends no notice unless ticked", async () => {
+  const toSend = async (user: User) => {
+    await user.click(await screen.findByRole("button", { name: "Send offer" }));
+    return screen.findByRole("dialog", {
+      name: "Send Chioma Aduba the offer?",
+    });
+  };
+  const TELL = "Also email them that an offer is on its way";
+
+  it("asks first, says who sends the letter, and sends no notice unless ticked", async () => {
     const user = userEvent.setup();
     rec.sendOffer.mockResolvedValue({ email: null });
     open(approved);
     await knowsStages();
+    const dialog = await toSend(user);
+    expect(dialog).toHaveTextContent("Send the offer letter yourself");
+    expect(rec.sendOffer).not.toHaveBeenCalled();
     expect(
-      await screen.findByRole("checkbox", {
-        name: /Also tell them an offer is on its way/,
-      }),
+      within(dialog).getByRole("checkbox", { name: TELL }),
     ).not.toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Mark as sent" }),
+    );
     await waitFor(() =>
       expect(rec.sendOffer).toHaveBeenCalledWith("offer-1", {}),
     );
+    /* No email went, so none is spoken of. */
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(said()).toBeNull();
   });
 
   it("sends the notice when ticked, and says what happened to it", async () => {
@@ -832,116 +941,160 @@ describe("sending an offer", () => {
     });
     open(approved);
     await knowsStages();
+    const dialog = await toSend(user);
+    await user.click(within(dialog).getByRole("checkbox", { name: TELL }));
     await user.click(
-      await screen.findByRole("checkbox", {
-        name: /Also tell them an offer is on its way/,
-      }),
+      within(dialog).getByRole("button", { name: "Mark as sent" }),
     );
-    await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(rec.sendOffer).toHaveBeenCalledWith("offer-1", {
         sendEmail: true,
       }),
     );
-    expect(
-      await screen.findByText(
-        /Offer marked as sent\. The email to Chioma Aduba was not sent\. No reply-to address/,
+    await waitFor(() =>
+      expect(said()).toMatch(
+        /^The email to Chioma Aduba was not sent\. No reply-to address/,
       ),
-    ).toBeInTheDocument();
+    );
   });
 
   it("does not offer the notice when the server sends no emails", async () => {
+    const user = userEvent.setup();
     comms.readiness.mockResolvedValue({ ...READY, supported: false });
     open(approved);
     await knowsStages();
-    expect(
-      screen.queryByRole("checkbox", {
-        name: /Also tell them an offer is on its way/,
-      }),
-    ).not.toBeInTheDocument();
+    const dialog = await toSend(user);
+    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
   });
-});
 
-describe("handing in a scorecard from the record, without an employee record", () => {
-  it("offers no form the API would refuse, and says where scorecards are handed in", () => {
-    who.hasRecord = false;
-    try {
-      open(
-        application({
-          interviews: [
-            {
-              id: "i1",
-              kind: "PANEL",
-              scheduledFor: "2026-10-20T09:00:00.000Z",
-              durationMins: 60,
-              status: "COMPLETED",
-              location: null,
-              scorecards: [],
-            },
-          ],
-        }),
-      );
-      expect(
-        screen.queryByRole("button", { name: "Submit a scorecard" }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.getByText(
-          "Scorecards are handed in by the people invited to score, from My interviews.",
-        ),
-      ).toBeInTheDocument();
-    } finally {
-      who.hasRecord = true;
-    }
+  it("does not offer it either when an email could not leave, and never asks for one", async () => {
+    const user = userEvent.setup();
+    comms.readiness.mockResolvedValue({
+      ...READY,
+      willSend: false,
+      blockedBy: ["Emails to candidates are switched off."],
+    });
+    rec.sendOffer.mockResolvedValue({ email: null });
+    open(approved);
+    await knowsStages();
+    const dialog = await toSend(user);
+    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Mark as sent" }),
+    );
+    await waitFor(() =>
+      expect(rec.sendOffer).toHaveBeenCalledWith("offer-1", {}),
+    );
+  });
+
+  it("keeps the dialog open with the API's reason when it is refused", async () => {
+    const user = userEvent.setup();
+    const { ApiError } = await import("@/lib/api/client");
+    rec.sendOffer.mockRejectedValue(
+      new ApiError(409, "conflict", "This job is on hold."),
+    );
+    open(approved);
+    await knowsStages();
+    const dialog = await toSend(user);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Mark as sent" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "This job is on hold.",
+    );
   });
 });
 
 describe("handing in a scorecard from the record", () => {
-  it("sends each rating with its weight, and a refusal stays in the dialog", async () => {
+  const interviewed = (panelists: Record<string, unknown>[] = []) =>
+    application({
+      interviews: [
+        {
+          id: "i1",
+          kind: "PANEL",
+          scheduledFor: "2026-10-20T09:00:00.000Z",
+          durationMins: 60,
+          status: "COMPLETED",
+          location: null,
+          scorecards: [],
+          panelists,
+        },
+      ],
+    });
+
+  it("offers no form the API would refuse to somebody without an employee record", async () => {
+    who.hasRecord = false;
+    try {
+      open(interviewed());
+      expect(
+        await screen.findByText("0 of 1 scorecard in"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /scorecard/i }),
+      ).not.toBeInTheDocument();
+    } finally {
+      who.hasRecord = true;
+    }
+  });
+
+  it("is the page's one button for somebody who still owes one", async () => {
+    open(
+      interviewed([{ employeeId: "me", name: "Ngozi Eze", submitted: false }]),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Add your scorecard" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add a scorecard" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sends each rating with its weight", async () => {
     const user = userEvent.setup();
     rec.submitScorecard.mockResolvedValue({});
-    open(
-      application({
-        interviews: [
-          {
-            id: "i1",
-            kind: "PANEL",
-            scheduledFor: "2026-10-20T09:00:00.000Z",
-            durationMins: 60,
-            status: "COMPLETED",
-            location: null,
-            scorecards: [],
-          },
-        ],
-      }),
-    );
+    open(interviewed());
     await user.click(
-      screen.getByRole("button", { name: "Submit a scorecard" }),
+      await screen.findByRole("button", { name: "Add a scorecard" }),
     );
-    const dialog = await screen.findByRole("dialog", {
-      name: "Submit a scorecard",
-    });
+    const dialog = await screen.findByRole("dialog");
     await user.selectOptions(
       within(dialog).getByRole("combobox", {
         name: "Score for Technical depth",
       }),
       "5",
     );
-    await user.clear(
-      within(dialog).getByRole("textbox", {
-        name: "Weight for Technical depth",
-      }),
-    );
-    await user.type(
-      within(dialog).getByRole("textbox", {
-        name: "Weight for Technical depth",
-      }),
-      "2",
-    );
+    const weight = within(dialog).getByRole("textbox", {
+      name: "Weight for Technical depth",
+    });
+    await user.clear(weight);
+    await user.type(weight, "2");
     await user.click(within(dialog).getByRole("button", { name: "Submit" }));
     await waitFor(() => expect(rec.submitScorecard).toHaveBeenCalled());
     expect(rec.submitScorecard).toHaveBeenCalledWith("i1", {
       recommendation: null,
       ratings: [{ competency: "Technical depth", score: 5, weight: 2 }],
     });
+  });
+
+  it("keeps the dialog, and what was written, when the API refuses it", async () => {
+    const user = userEvent.setup();
+    const { ApiError } = await import("@/lib/api/client");
+    rec.submitScorecard.mockRejectedValue(
+      new ApiError(403, "forbidden", "You were not on this panel."),
+    );
+    open(interviewed());
+    await user.click(
+      await screen.findByRole("button", { name: "Add a scorecard" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const score = within(dialog).getByRole("combobox", {
+      name: "Score for Technical depth",
+    });
+    await user.selectOptions(score, "4");
+    await user.click(within(dialog).getByRole("button", { name: "Submit" }));
+    expect(
+      await within(dialog).findByText("You were not on this panel."),
+    ).toBeInTheDocument();
+    expect(score).toHaveValue("4");
   });
 });

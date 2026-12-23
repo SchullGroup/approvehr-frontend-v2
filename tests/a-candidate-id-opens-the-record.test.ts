@@ -20,15 +20,15 @@ import { describe, expect, it } from "vitest";
  * Application id first, because that is what the board links and it resolves in
  * one request. Only a miss pays for a second read, and a miss was a screen
  * about to say it could not find anything.
+ *
+ * What the page says when all three miss, and that a failure to load is not a
+ * miss, is in `candidate-record.test.tsx`.
  */
 
 const sourceOf = (relative: string) =>
   readFileSync(path.resolve(import.meta.dirname, relative), "utf8");
 
 const store = sourceOf("../src/lib/store/recruitment.ts");
-const screen = sourceOf(
-  "../src/app/(app)/hiring/candidates/[id]/candidate-screen.tsx",
-);
 
 describe("the resolver", () => {
   it("tries the URL id as a candidate, not only as an application", () => {
@@ -71,16 +71,5 @@ describe("the resolver", () => {
     const from = store.indexOf("if (!application && id &&");
     const body = store.slice(from, from + 700);
     expect(body).toMatch(/AbortError/);
-  });
-});
-
-describe("the refusal", () => {
-  it("names all three lookups", () => {
-    /* Read by somebody holding a link that did not work, so what was tried is
-       the useful part. It named two before this. */
-    const prose = screen.replace(/\s+/g, " ");
-    expect(prose).toMatch(
-      /not a pipeline application, not a candidate, and not a careers-page application/,
-    );
   });
 });

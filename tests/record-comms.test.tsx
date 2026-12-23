@@ -32,15 +32,6 @@ const email = (over: Partial<SentEmail>): SentEmail => ({
 });
 
 describe("emails to them", () => {
-  it("says no email has been asked for, and that one goes only when somebody chooses", () => {
-    render(<RecordEmails emails={[]} timeZone="Africa/Lagos" />);
-    expect(
-      screen.getByText(
-        /No email has been asked for\. One goes only when somebody/,
-      ),
-    ).toBeInTheDocument();
-  });
-
   it("calls an email sent only when the API says it was, with the subject that went", () => {
     render(
       <RecordEmails
@@ -57,7 +48,7 @@ describe("emails to them", () => {
     expect(screen.getByText("Sent")).toBeInTheDocument();
     expect(screen.getByText(/^Sent 12 Oct 2026/)).toBeInTheDocument();
     expect(
-      screen.getByText("Subject: Schull: an update on your application"),
+      screen.getByText("Schull: an update on your application"),
     ).toBeInTheDocument();
   });
 
@@ -120,7 +111,7 @@ describe("emails to them", () => {
     ).toBeInTheDocument();
   });
 
-  it("says what asked for each email", () => {
+  it("says what asked for each email, and when, in the company's own time", () => {
     render(
       <RecordEmails
         emails={[
@@ -133,7 +124,7 @@ describe("emails to them", () => {
       />,
     );
     expect(
-      screen.getByText(/Rejected, with a decline email · asked for/),
+      screen.getByText(/^Rejected, with a decline email · 12 Oct 2026, 10:30$/),
     ).toBeInTheDocument();
   });
 });
@@ -158,16 +149,16 @@ describe("the interview score", () => {
     scorecardsSubmitted: 2,
   };
 
-  it("shows the figure to two places and how many scorecards it came from", () => {
+  it("shows the figure, out of what, and how many scorecards it came from", () => {
     render(<InterviewScoreCard score={scored} />);
-    /* The score, and the one interview it was made of. */
-    expect(screen.getAllByText("4.17")).toHaveLength(2);
-    expect(screen.getByText(/out of 5, from 2 scorecards/)).toBeInTheDocument();
+    expect(screen.getByText("4.2")).toBeInTheDocument();
+    expect(screen.getByText("out of 5, from 2 scorecards")).toBeInTheDocument();
     expect(screen.getByText("Technical")).toBeInTheDocument();
+    expect(screen.getByText("4.7")).toBeInTheDocument();
   });
 
-  it("says not scored yet rather than showing a zero", () => {
-    render(
+  it("shows nothing until somebody has scored them, and never a zero", () => {
+    const { container } = render(
       <InterviewScoreCard
         score={{
           ...scored,
@@ -179,19 +170,14 @@ describe("the interview score", () => {
         }}
       />,
     );
-    expect(screen.getByText(/Not scored yet/)).toBeInTheDocument();
-    expect(screen.queryByText("0.00")).not.toBeInTheDocument();
-    expect(screen.queryByText("0")).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it("tallies recommendations beside the score and says they are counted apart", () => {
+  it("counts what was recommended, and leaves out what nobody said", () => {
     render(<InterviewScoreCard score={scored} />);
     expect(
-      screen.getByText(/Recommendations, counted apart from the score/),
+      screen.getByText("1 said strong yes · 1 said yes"),
     ).toBeInTheDocument();
-    expect(screen.getByText("1 strong yes")).toBeInTheDocument();
-    expect(screen.getByText("1 yes")).toBeInTheDocument();
-    expect(screen.queryByText(/ no$/)).not.toBeInTheDocument();
   });
 });
 
