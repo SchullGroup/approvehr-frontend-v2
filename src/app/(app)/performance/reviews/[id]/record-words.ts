@@ -1,9 +1,7 @@
 import { dayOf, type ApiReviewDetail } from "@/lib/api/performance";
 import { dueLabel } from "@/lib/performance/due-time";
-import {
-  MANAGER_REVIEW_LABEL,
-  SELF_REVIEW_LABEL,
-} from "@/lib/performance/review-comparison";
+import { SELF_REVIEW_LABEL } from "@/lib/performance/review-comparison";
+import type { StatusTone } from "@/components/ui/ledger";
 
 /**
  * The words the record of one appraisal uses for itself, as pure functions so
@@ -14,27 +12,22 @@ import {
 type Titled = Pick<ApiReviewDetail, "kind" | "kindLabel" | "subjectName">;
 
 /**
- * The page's title: whose, and what: "Femi Balogun's manager review", and "Your
- * manager review" for the person it is about. It used to be "Manager review" and
- * nothing else, so a manager or HR reader could not tell whose record they had
- * opened. The period is the page's small line beneath, not part of this.
- *
- * One spelling of each kind: "Self review", never "Self-review", whatever the
- * API's own label says.
+ * The page's title: whose, and what: "Femi Balogun's appraisal", "Femi Balogun's
+ * self-appraisal", and "Your appraisal" for the person it is about. The period
+ * and who wrote it are the small line beneath, not part of this.
  */
 export function recordTitle(review: Titled, isSubject: boolean): string {
   const kind =
     review.kind === "MANAGER"
-      ? MANAGER_REVIEW_LABEL
+      ? "appraisal"
       : review.kind === "SELF"
-        ? SELF_REVIEW_LABEL
-        : review.kindLabel;
-  const lower = kind.toLowerCase();
-  return isSubject ? `Your ${lower}` : `${review.subjectName}'s ${lower}`;
+        ? SELF_REVIEW_LABEL.toLowerCase()
+        : review.kindLabel.toLowerCase();
+  return isSubject ? `Your ${kind}` : `${review.subjectName}'s ${kind}`;
 }
 
 /**
- * The one small line under the rating: who wrote it and when each thing happened,
+ * The one small line under the title: who wrote it and when each thing happened,
  * "Chidinma Ipoola · sent 3 Sep 2026 · final 5 Sep 2026 · acknowledged 6 Sep 2026".
  *
  * Each fact once, in the order it happened. It is the only place a date is said:
@@ -100,7 +93,7 @@ export function recordLine(
 /** The status the header says, once: the furthest the record has got. */
 export type RecordStatus = {
   label: "Not sent yet" | "Sent" | "Final" | "Acknowledged" | "Disputed";
-  tone: "warning" | "neutral" | "accent" | "success" | "danger";
+  tone: StatusTone;
 };
 
 export function recordStatus(
@@ -109,9 +102,9 @@ export function recordStatus(
     "submitted" | "finalised" | "acknowledged" | "disputed"
   >,
 ): RecordStatus {
-  if (review.disputed) return { label: "Disputed", tone: "danger" };
-  if (review.acknowledged) return { label: "Acknowledged", tone: "success" };
-  if (review.finalised) return { label: "Final", tone: "accent" };
-  if (review.submitted) return { label: "Sent", tone: "neutral" };
-  return { label: "Not sent yet", tone: "warning" };
+  if (review.disputed) return { label: "Disputed", tone: "waiting" };
+  if (review.acknowledged) return { label: "Acknowledged", tone: "good" };
+  if (review.finalised) return { label: "Final", tone: "moving" };
+  if (review.submitted) return { label: "Sent", tone: "moving" };
+  return { label: "Not sent yet", tone: "waiting" };
 }

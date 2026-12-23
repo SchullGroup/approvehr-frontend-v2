@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ListChecks, X } from "lucide-react";
 import { Button, Drawer, IconButton, Spinner } from "@/components/ui";
-import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
+import { ReviewAnswers } from "@/app/(app)/performance/reviews/[id]/review-answers";
 import { InfoTooltip } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -21,6 +21,7 @@ import {
   answerBodyFor,
   draftFrom,
   filled,
+  waitingForRating,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import { SelfEvidence } from "@/app/(app)/performance/self-evidence";
@@ -147,6 +148,14 @@ type Step =
   | { kind: "potential" }
   | { kind: "summary" }
   | { kind: "check" };
+
+/** What the form is, across its top: the same words the list it was opened from uses. */
+const formTitle = (review: ApiReviewDetail): string =>
+  review.kind === "SELF"
+    ? "Your self-appraisal"
+    : review.kind === "MANAGER"
+      ? `${review.subjectName}'s appraisal`
+      : `Feedback on ${review.subjectName}`;
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
 
@@ -447,6 +456,17 @@ export function FocusForm({
     (current.kind === "mark" && markMissing) ||
     (current.kind === "potential" && potentialShort);
 
+  const waitingFor = (): string => {
+    if (current.kind === "potential") return "Say why to go on";
+    if (current.kind !== "question") return "Answer this to go on";
+    const held = onRecord(current.question);
+    if (waitingForRating(current.question, held))
+      return "Give it a rating to go on";
+    return filled(current.question, held)
+      ? "Shorten your comment to go on"
+      : "Answer this to go on";
+  };
+
   const footer = footerAction({
     page: current.kind,
     resumed: start > 0,
@@ -715,14 +735,14 @@ export function FocusForm({
      are, and only the middle scrolls. On a phone a tall page — a five-option
      scale — would otherwise push Next off the screen. */
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col bg-surface">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 sm:px-4">
         <IconButton label="Save and close" onClick={() => void close()}>
           <X aria-hidden="true" className="size-5" />
         </IconButton>
         <div className="min-w-0 flex-1">
           <p className="truncate text-body-sm font-medium text-ink">
-            {review.kindLabel} · {review.cycleName}
+            {formTitle(review)} · {review.cycleName}
           </p>
           <p className="truncate text-meta text-muted">{label}</p>
         </div>
@@ -832,14 +852,12 @@ export function FocusForm({
           {current.kind === "intro" && (
             <IntroStep
               review={review}
-              onShowWork={showWork ? () => setWorkOpen(true) : null}
               onShowSelf={selfReview ? () => setSelfOpen(true) : null}
             />
           )}
           {current.kind === "question" && (
             <QuestionStep
               question={current.question}
-              position={current.position}
               held={value(current.question)}
               reviewId={review.id}
               scale={scale}
@@ -947,6 +965,10 @@ export function FocusForm({
               {footer.label}
             </button>
           )}
+          {/* No button that cannot be pressed: a line says what it is waiting for. */}
+          {blocked && (
+            <span className="text-body-sm text-muted">{waitingFor()}</span>
+          )}
           {(footer.kind === "go" || footer.kind === "send") && (
             <Button
               variant="accent"
@@ -965,10 +987,10 @@ export function FocusForm({
         <Drawer
           open={selfOpen}
           onClose={() => setSelfOpen(false)}
-          title={`${firstName}'s self review`}
+          title={`${firstName}'s self-appraisal`}
           size="lg"
         >
-          <ReviewFormCard
+          <ReviewAnswers
             review={selfReview}
             selfReview={null}
             selfLoading={false}

@@ -5,7 +5,6 @@ import { FileField, RadioCard, RatingScale } from "@/components/ui";
 import type { ApiFormQuestion, ApiRatingScale } from "@/lib/api/performance";
 import {
   AttachedEvidence,
-  waitingForRating,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import type { InlineFile } from "@/lib/api/uploads";
@@ -448,7 +447,6 @@ function RatingBesideWords({
     level: option.level as number,
     label: option.label,
   }));
-  const needed = waitingForRating(question, held) && question.required;
   return (
     <section
       aria-label="Your rating of this answer"
@@ -462,11 +460,6 @@ function RatingBesideWords({
         value={held.rating === undefined ? null : Number(held.rating)}
         onChange={(level) => onChange({ rating: String(level) })}
       />
-      {needed && (
-        <p className="text-meta text-muted">
-          Give it a rating as well as your words to go on.
-        </p>
-      )}
     </section>
   );
 }

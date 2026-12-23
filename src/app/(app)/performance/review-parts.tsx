@@ -31,7 +31,6 @@ import {
   COMMENT_LABEL,
   commentToSend,
 } from "@/lib/performance/answer-comments";
-import { questionLabel } from "@/lib/performance/section-answer";
 import {
   NOTHING_ATTACHED,
   evidenceOpenFailure,
@@ -510,44 +509,6 @@ export function SelfAnswerLine({
 }
 
 /**
- * One answered question, read back: the question, then its answer.
- *
- * The answer is `ReadAnswerBody`, which a side-by-side comparison draws on its
- * own, once for each reader, under one question.
- */
-export function ReadAnswer({
-  question,
-  held,
-  reviewId,
-  pins,
-  pinnedBy,
-}: {
-  question: ApiFormQuestion;
-  held: Draft;
-  reviewId?: string;
-  /** The finished work the person pinned to this answer. See `ReadAnswerBody`. */
-  pins?: readonly ApiPin[];
-  pinnedBy?: string | null;
-}) {
-  return (
-    <div>
-      <p className="text-meta font-medium text-muted">
-        {questionLabel(question)}
-      </p>
-      <div className="mt-1">
-        <ReadAnswerBody
-          question={question}
-          held={held}
-          {...(reviewId ? { reviewId } : {})}
-          {...(pins ? { pins } : {})}
-          {...(pinnedBy !== undefined ? { pinnedBy } : {})}
-        />
-      </div>
-    </div>
-  );
-}
-
-/**
  * The answer to one question, read back, without the question.
  *
  * An unanswered question renders as "Not answered" rather than as an empty line.
@@ -676,7 +637,12 @@ export function ReadAnswerBody({
      and a pick are one short word and look as they did. */
   return (
     <>
-      <p className="whitespace-pre-line break-words text-body-sm leading-relaxed text-ink">
+      <p
+        className={cn(
+          "whitespace-pre-line break-words text-body-sm leading-relaxed",
+          answer === null ? "text-muted" : "text-ink",
+        )}
+      >
         {answer ?? "Not answered"}
       </p>
       {ratedWords !== null && (

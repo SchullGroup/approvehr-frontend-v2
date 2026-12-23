@@ -1,9 +1,16 @@
 "use client";
 
-import { AttentionMark } from "@/components/ui";
-import { Disclosure } from "@/components/ui/disclosure";
-import { ProgressMeter } from "@/components/ui/progress";
-import { AppraisalHeading } from "@/components/performance/appraisal-heading";
+import {
+  AttentionMark,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+} from "@/components/ui";
+import { ShareBar } from "./share-bar";
 import {
   outOf5FromBp,
   outOf5Label,
@@ -22,18 +29,16 @@ import {
   setAtNote,
 } from "@/lib/performance/score-wording";
 import { useProjectsGate } from "@/lib/store/project-session";
-import { cn } from "@/lib/cn";
 
 /**
- * What a score is made of: one list, drawn the same on the record of an
- * appraisal and in the history drawer.
+ * What a score is made of: one table, drawn the same on the record of an
+ * appraisal, on a person's page in a period and in the history drawer.
  *
- * Each part is its name, one thin bar, the score in the words the headline uses
+ * Each part is its name, one thin bar, the score in the unit the headline uses
  * (out of 5, not a percentage, so there is one unit on the screen) and its
- * weight, small. That is all the list says. Every sentence that used to sit
- * under a part, above the list or in a reveal below it (a part left out, a
- * weight set at something else, why a part has nothing) is one tooltip beside
- * it.
+ * share. That is all the table says. Every other sentence (a part left out, a
+ * weight set at something else, why a part has nothing) is one tooltip on the
+ * Share heading. The total is not a row: it leads the page.
  *
  * ## A part with nothing recorded is not in the list
  *
@@ -150,34 +155,44 @@ export function scorePartsOf(
 export const partScoreWords = (scoreBp: number): string =>
   `${outOf5Label(outOf5FromBp(scoreBp))} out of 5`;
 
+/**
+ * The weights as whole percentages that add up to what they add up to.
+ *
+ * A part that gives up its weight leaves the others with shares like 52.94%,
+ * which nobody chose and nobody can read. Those are rounded to whole numbers,
+ * the largest remainders first, so the column still adds up to 100. Weights a
+ * company typed are shown as they typed them.
+ */
+export function shareLabels(weightsBp: readonly number[]): string[] {
+  if (weightsBp.every((bp) => bp % 50 === 0)) return weightsBp.map(weightLabel);
+  const total = Math.round(weightsBp.reduce((sum, bp) => sum + bp, 0) / 100);
+  const whole = weightsBp.map((bp) => Math.floor(bp / 100));
+  const short = total - whole.reduce((sum, share) => sum + share, 0);
+  const next = weightsBp
+    .map((bp, at) => ({ at, rest: bp % 100 }))
+    .sort((a, b) => b.rest - a.rest)
+    .slice(0, Math.max(0, short));
+  for (const { at } of next) whole[at] = (whole[at] ?? 0) + 1;
+  return whole.map((share) => `${String(share)}%`);
+}
+
 export function ScoreParts({
   components,
   sectionParts,
   appraisals,
   notes,
-  total,
-  className,
 }: {
   components: readonly ApiComponentScore[];
-  /** The sections that read as none of the old parts, from the same score. Absent draws none. */
+  /** The company's own sections that no part carries. Absent draws none. */
   sectionParts?: readonly ApiSectionPartScore[] | undefined;
   /**
-   * The three appraisals the server read the score as, with the share of the
-   * score each carried. With them the parts are listed under Results, Manager
-   * appraisal and Self appraisal, in the server's order; without them, or when
-   * any part is not placed under one, the list is flat as it always was.
+   * The three appraisals and the share each carried, from the server. With them
+   * the parts are listed under the one the server placed them in; without them,
+   * or with any part it did not place, the list is flat.
    */
   appraisals?: readonly ApiAppraisalGroup[] | undefined;
-  /** Other sentences about this score (frozen weights, what was not counted), for the one tooltip. */
+  /** More lines for the tooltip. */
   notes?: readonly (string | null | false)[];
-  /**
-   * The score the parts add up to, as the first row of the list, for a place
-   * with no headline above it saying so. The record of an appraisal passes it
-   * before there is a rating of record; once there is, the headline is the same
-   * figure and this is left out.
-   */
-  total?: { scoreBp: number; words: string };
-  className?: string;
 }) {
   const projects = useProjectsGate();
   const { rows, lines } = scorePartsOf(components, {
@@ -187,29 +202,26 @@ export function ScoreParts({
   });
   if (rows.length === 0) return null;
 
-  const row = (part: ScorePartRow) => (
-    <li key={part.key}>
-      <ProgressMeter
-        size="sm"
-        label={part.label}
-        /* The bar is the score's place on the 1.0 to 5.0 scale: 0 basis
-           points is 1.0 and 10000 is 5.0, which is this fraction. */
-        value={part.scoreBp}
-        max={10000}
-        valueLabel={
-          <>
-            <span className="text-ink">{partScoreWords(part.scoreBp)}</span>
-            <span className="ml-2 text-meta text-faint">
-              {weightLabel(part.effectiveWeightBp)} weight
-            </span>
-          </>
-        }
-      />
-    </li>
+  const shares = new Map(
+    shareLabels(rows.map((part) => part.effectiveWeightBp)).map(
+      (share, at) => [rows[at]?.key, share] as const,
+    ),
   );
-  /* Under the three appraisals only where the server placed every part, so
-     nothing is guessed. An appraisal nothing counted for is still named, and
-     says so, rather than disappearing as if it had never been one. */
+  const row = (part: ScorePartRow) => (
+    <TR key={part.key}>
+      <TDPrimary title={part.label} />
+      <TD className="hidden w-2/5 sm:table-cell">
+        <ShareBar bp={part.scoreBp} />
+      </TD>
+      <TD align="right" className="tabular text-ink">
+        {outOf5Label(outOf5FromBp(part.scoreBp))}
+      </TD>
+      <TD align="right" className="tabular text-muted">
+        {shares.get(part.key)}
+      </TD>
+    </TR>
+  );
+
   const sections = groupByAppraisal(rows, {
     componentOf: (part) => part.component,
     appraisalOf: (part) => part.appraisal,
@@ -220,65 +232,48 @@ export function ScoreParts({
   );
 
   return (
-    <div className={cn("flex items-start gap-3", className)}>
-      <ul className="flex min-w-0 flex-1 flex-col gap-4">
-        {total && (
-          <li className="border-b border-line pb-4">
-            <ProgressMeter
-              size="sm"
-              label="Score"
-              value={total.scoreBp}
-              max={10000}
-              valueLabel={
-                <span className="font-semibold text-ink">{total.words}</span>
-              }
-            />
-          </li>
-        )}
-        {sections && appraisals
-          ? appraisals.map((group) => {
-              const section = byAppraisal.get(group.appraisal);
-              const id = `score-appraisal-${group.appraisal.toLowerCase()}`;
-              const figure = section
-                ? `${weightLabel(group.subtotalBp)} of the score`
-                : "Not counted";
-              /* An appraisal nothing counted for has nothing inside it to fold,
-                 so it is a plain heading and says so. */
-              if (!section) {
-                return (
-                  <li key={group.appraisal} aria-labelledby={id}>
-                    <AppraisalHeading
-                      id={id}
-                      label={group.label}
-                      figure={figure}
-                    />
-                  </li>
-                );
-              }
-              /* Open to begin with, as the list always was: folding one is the
-                 reader's choice and is not kept. */
-              return (
-                <li key={group.appraisal}>
-                  <Disclosure
-                    dense
-                    defaultOpen
-                    title={group.label}
-                    meta={
-                      <span className="tabular text-body-sm font-normal text-muted">
-                        {figure}
-                      </span>
-                    }
-                  >
-                    <ul className="flex flex-col gap-4">
-                      {section.items.map(row)}
-                    </ul>
-                  </Disclosure>
-                </li>
-              );
-            })
-          : rows.map(row)}
-      </ul>
-      <AttentionMark text={lines} label="About this score" />
-    </div>
+    <TableWrap caption="What the score is made of">
+      <THead>
+        <TH>Part</TH>
+        <TH className="hidden sm:table-cell">
+          <span className="sr-only">Score as a bar</span>
+        </TH>
+        <TH align="right">Out of 5</TH>
+        <TH align="right">
+          <span className="inline-flex items-center gap-1.5">
+            Share
+            <AttentionMark text={lines} label="About this score" />
+          </span>
+        </TH>
+      </THead>
+      {sections && appraisals ? (
+        appraisals.map((group) => {
+          const items = byAppraisal.get(group.appraisal)?.items ?? [];
+          return (
+            <TBody key={group.appraisal}>
+              <tr>
+                <th
+                  scope="rowgroup"
+                  colSpan={3}
+                  className="pt-5 pb-2 text-left text-body-sm font-semibold text-ink"
+                >
+                  {group.label}
+                </th>
+                <td className="tabular pt-5 pb-2 text-right text-body-sm whitespace-nowrap text-muted">
+                  {items.length === 0
+                    ? "Not counted"
+                    : items.length > 1
+                      ? shareLabels([group.subtotalBp])[0]
+                      : null}
+                </td>
+              </tr>
+              {items.map(row)}
+            </TBody>
+          );
+        })
+      ) : (
+        <TBody>{rows.map(row)}</TBody>
+      )}
+    </TableWrap>
   );
 }

@@ -46,14 +46,14 @@ export function closingNoteWords(kind: ApiReviewDetail["kind"]): {
   if (kind === "MANAGER") {
     return {
       title: "Your recommendations",
-      lead: "Optional. What you recommend for them, and anything else you want to say, in your own words.",
+      lead: "What you recommend for them, or anything else you want to say.",
       placeholder: "Type here if you have a recommendation or more to say",
       row: "Recommendations",
     };
   }
   return {
     title: "Anything to add?",
-    lead: "Optional. A line or two in your own words.",
+    lead: "A line or two, if you want.",
     placeholder: "Type here if there is more to say",
     row: "Anything to add",
   };
@@ -127,12 +127,10 @@ export function needsOverallMark(
 }
 
 /**
- * What the mark page is called, and the one sentence behind its info icon.
+ * What the mark page is called, and the one small line above it.
  *
- * The page itself says nothing about weights: a required mark carries a small
- * "Needed" tag and an optional one is passed with Skip. What it counts for is a
- * rule, so it sits in a tooltip (`tip`), or nowhere. Where it is needed the tip
- * says why: this period counts it, and for how much when the API said
+ * An optional mark is passed with Skip. What it counts for is one small line
+ * above the title (`tip`), or nothing. Where the mark is needed it says why: this period counts it, and for how much when the API said
  * (`markShareBp`). The shares are the API's figures; nothing here works one out.
  *
  * **`markShareBp` is the whole part's share of the mark, not this appraiser's.**
@@ -155,7 +153,7 @@ export function markPageWords(
 ): { title: string; tip: string | null } {
   if (!required) {
     return {
-      title: "Is there an overall rating?",
+      title: "Do you want to give an overall rating?",
       tip:
         appraiser?.markShareBp === 0 ? "It does not change the score." : null,
     };
