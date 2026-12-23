@@ -592,7 +592,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <VisibleNavContext.Provider value={groups}>
               <BillingGate>
                 <HeaderSlotProvider>
-                  <LedgerPage>{children}</LedgerPage>
+                  {/* Home is a page of cards, as the owner chose. Every other
+                      page is one white sheet. */}
+                  {pathname === "/dashboard" ? (
+                    children
+                  ) : (
+                    <LedgerPage>{children}</LedgerPage>
+                  )}
                 </HeaderSlotProvider>
               </BillingGate>
             </VisibleNavContext.Provider>
