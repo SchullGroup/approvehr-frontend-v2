@@ -1,26 +1,33 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
 import { useCallback, useState } from "react";
-import { Lock, Star } from "lucide-react";
+import { useRouter } from "next/navigation";
 import {
-  Badge,
   Button,
-  Card,
+  Callout,
   ConfirmDialog,
   EmptyState,
   Field,
   FilterBar,
+  LEDGER_TABLE,
   Select,
   Skeleton,
-  Tag,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
   TextLink,
-  useToast,
+  rowClick,
   type AppliedFilter,
   LoadState,
 } from "@/components/ui";
 import { LoadMore } from "@/components/portal/load-more";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { NoAccess } from "@/components/portal/require-permission";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { candidateHref } from "@/lib/hiring/candidate-href";
 import { sentenceOf } from "@/lib/hiring/pipeline/errors";
 import { channelLabel } from "@/lib/hiring/pipeline/filters";
 import type { TalentEntry } from "@/lib/hiring/pipeline/model";
@@ -33,20 +40,11 @@ import { usePagedList } from "@/lib/store/paged-list";
 import { useDebounced } from "@/lib/use-debounced";
 
 /**
- * People kept on file for another role, across every job.
+ * People kept in mind for another job, across every job.
  *
- * ## Why it is its own page
- *
- * A board is one role. The point of keeping somebody is that the right role comes
- * along later, and the person who opens the next requisition needs to ask "who have
- * we already met" without remembering which job they applied for. So this lists
- * people, not applications, and for each one every role they have been in.
- *
- * ## It is a list of decisions about people's data
- *
- * Somebody is here because a person decided to keep them. The page says so, and
- * taking somebody out is one press with a sentence that says what it does and does
- * not do: their applications are not changed.
+ * It lists people, not applications, because whoever opens the next job asks "who have we
+ * already met", and says for each one every job they have been in. Taking somebody out
+ * asks first, and says that their applications are not changed.
  */
 
 const CHANNELS = [
@@ -62,62 +60,56 @@ const CHANNELS = [
 ] as const;
 
 const OUTCOME_LABEL: Record<string, string> = {
-  IN_PROGRESS: "in progress",
-  OFFER_MADE: "offer made",
-  HIRED: "hired",
-  REJECTED: "rejected",
-  WITHDRAWN: "withdrew",
+  OFFER_MADE: "Offer made",
+  HIRED: "Hired",
+  REJECTED: "Rejected",
+  WITHDRAWN: "Withdrew",
 };
 
-const CRUMBS = [{ href: "/hiring", label: "Hiring" }];
+type Job = TalentEntry["applications"][number];
+
+/** How it went, and why where that was given: "Rejected, not enough experience". */
+const howItWent = (job: Job): string =>
+  [
+    OUTCOME_LABEL[job.outcome] ?? job.stageName ?? "Being considered",
+    job.reason,
+  ]
+    .filter(Boolean)
+    .join(": ");
 
 export function TalentPoolScreen() {
   const { can, loading } = usePermissions();
-
-  if (loading) {
-    return (
-      <>
-        <PageHeader title="Talent pool" breadcrumb={CRUMBS} />
-        <PageBody>
+  return (
+    <LedgerPage>
+      <PageHeader title="Talent pool" />
+      <PageBody>
+        {loading ? (
           <Skeleton className="h-40 w-full" />
-          <span className="sr-only-focusable">Loading the talent pool</span>
-        </PageBody>
-      </>
-    );
-  }
-
-  if (!can("MANAGE_HIRING")) {
-    return (
-      <>
-        <PageHeader title="Talent pool" breadcrumb={CRUMBS} />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Lock aria-hidden="true" />}
-              title="You cannot see the talent pool"
-              description="It holds people's contact details and notes from applications they made, so it is kept to whoever hires. Ask whoever manages access to add hiring to your role."
-              action={<BackHome />}
-            />
-          </Card>
-        </PageBody>
-      </>
-    );
-  }
-
-  return <Pool />;
+        ) : can("MANAGE_HIRING") ? (
+          <Pool />
+        ) : (
+          <NoAccess
+            title="You cannot see the talent pool"
+            what="This page"
+            permission="MANAGE_HIRING"
+          />
+        )}
+      </PageBody>
+    </LedgerPage>
+  );
 }
 
 function Pool() {
   const gateway = usePipelineGateway();
   const tags = useTags();
-  const toast = useToast();
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const query = useDebounced(search.trim(), 300);
   const [tagId, setTagId] = useState("");
   const [source, setSource] = useState("");
   const [leaving, setLeaving] = useState<TalentEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const key = JSON.stringify([gateway.mode, query, tagId, source]);
   const fetchPage = useCallback(
@@ -158,7 +150,7 @@ function Pool() {
     ...(source
       ? [
           {
-            label: "Heard via",
+            label: "Heard about us from",
             value: channelLabel(source),
             onClear: () => setSource(""),
           },
@@ -169,34 +161,58 @@ function Pool() {
 
   async function leave(entry: TalentEntry) {
     setBusy(true);
+    setRefused(null);
     try {
       await gateway.talentPool.remove(entry.candidateId);
       list.remove(entry.candidateId);
       setLeaving(null);
-      toast.push({
-        title: `${entry.name} is out of the talent pool`,
-        tone: "success",
-        detail: "Their applications are not changed.",
-      });
     } catch (error) {
-      toast.push({
-        title: `${entry.name} was not taken out`,
-        tone: "danger",
-        detail: sentenceOf(error),
-      });
+      setRefused(sentenceOf(error));
     } finally {
       setBusy(false);
     }
   }
 
-  return (
+  const jobs = (entry: TalentEntry) => (
+    <ul
+      aria-label={`Jobs ${entry.name} has been in`}
+      className="flex flex-col gap-1.5"
+    >
+      {entry.applications.map((job) => (
+        <li key={job.id}>
+          <TextLink
+            href={candidateHref(job.id, "application")}
+            className="text-ink"
+          >
+            {job.role}
+          </TextLink>
+          <span className="block text-body-sm text-muted">
+            {howItWent(job)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  /** Why they were kept, then their tags, in words. */
+  const notes = (entry: TalentEntry) => (
     <>
-      <PageHeader title="Talent pool" breadcrumb={CRUMBS} />
-      <PageBody className="flex flex-col gap-5">
+      {entry.note && <span className="block text-body">{entry.note}</span>}
+      {entry.tags.length > 0 && (
+        <span className="block text-body-sm text-muted">
+          {entry.tags.map((tag) => tag.name).join(", ")}
+        </span>
+      )}
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      {(list.rows.length > 0 || narrowed || list.loading) && (
         <FilterBar
           search={search}
           onSearchChange={setSearch}
-          searchPlaceholder="Find a name or email"
+          searchPlaceholder="Name or email"
           searchLabel="Find somebody in the talent pool"
           applied={chips}
           onClearAll={() => {
@@ -204,8 +220,6 @@ function Pool() {
             setTagId("");
             setSource("");
           }}
-          count={list.total ?? undefined}
-          noun={["person", "people"]}
         >
           <Field label="Tag">
             <Select
@@ -220,12 +234,12 @@ function Pool() {
               ))}
             </Select>
           </Field>
-          <Field label="Heard via">
+          <Field label="Heard about us from">
             <Select
               value={source}
               onChange={(event) => setSource(event.target.value)}
             >
-              <option value="">Any source</option>
+              <option value="">Anywhere</option>
               {CHANNELS.map((channel) => (
                 <option key={channel} value={channel}>
                   {channelLabel(channel)}
@@ -234,114 +248,118 @@ function Pool() {
             </Select>
           </Field>
         </FilterBar>
+      )}
 
-        <LoadState
-          loading={list.loading}
-          subject="the talent pool"
-          error={list.error}
-          onRetry={list.reload}
-          skeleton="table"
-        >
-          {list.rows.length === 0 && !stale ? (
-            <Card>
-              <EmptyState
-                mood={narrowed ? "search" : "nothing"}
-                icon={<Star aria-hidden="true" />}
-                title={
-                  narrowed ? "Nobody matches" : "Nobody is kept on file yet"
-                }
-                description={
-                  narrowed
-                    ? undefined
-                    : "Keep somebody from a role's board or table, using Keep in the talent pool."
-                }
-              />
-            </Card>
-          ) : (
-            <div
-              aria-busy={stale}
-              className={
-                stale
-                  ? "flex flex-col gap-3 opacity-60 transition-opacity"
-                  : "flex flex-col gap-3 transition-opacity"
-              }
+      <LoadState
+        loading={list.loading}
+        subject="the talent pool"
+        error={list.error}
+        onRetry={list.reload}
+        skeleton="table"
+      >
+        {list.rows.length === 0 && !stale ? (
+          <EmptyState
+            mood={narrowed ? "search" : "nothing"}
+            title={narrowed ? "Nobody matches" : "Nobody is in it yet"}
+            description={
+              narrowed
+                ? undefined
+                : "When a good candidate is not right for one job, choose Keep in talent pool on them."
+            }
+          />
+        ) : (
+          <div
+            aria-busy={stale}
+            className={
+              stale
+                ? "flex flex-col gap-3 opacity-60 transition-opacity"
+                : "flex flex-col gap-3 transition-opacity"
+            }
+          >
+            <TableWrap
+              caption="People kept in mind for another job"
+              className={LEDGER_TABLE}
             >
-              <ul className="flex flex-col gap-3">
-                {list.rows.map((entry) => (
-                  <li key={entry.candidateId}>
-                    <Card className="flex flex-col gap-3 p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-body-sm font-medium text-ink">
-                            {entry.name}
-                          </p>
-                          <p className="text-body-sm text-muted">
-                            {[
-                              entry.email,
-                              entry.source ? channelLabel(entry.source) : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </p>
-                        </div>
+              <THead>
+                <TH>Person</TH>
+                <TH className="max-sm:hidden">Jobs they were in</TH>
+                <TH className="max-md:hidden">Notes</TH>
+                <TH>
+                  <span className="sr-only">Take out</span>
+                </TH>
+              </THead>
+              <TBody>
+                {list.rows.map((entry) => {
+                  const latest = entry.applications[0];
+                  const href = latest
+                    ? candidateHref(latest.id, "application")
+                    : null;
+                  return (
+                    <TR
+                      key={entry.candidateId}
+                      interactive={href !== null}
+                      {...(href
+                        ? { onClick: rowClick(() => router.push(href)) }
+                        : {})}
+                    >
+                      <TDPrimary
+                        avatar={entry.name}
+                        avatarTone="accent"
+                        title={
+                          href ? (
+                            <TextLink href={href} className="text-ink">
+                              {entry.name}
+                            </TextLink>
+                          ) : (
+                            entry.name
+                          )
+                        }
+                        subtitle={
+                          <>
+                            <span className="wrap-anywhere max-sm:hidden">
+                              {entry.email}
+                            </span>
+                            {/* The columns after this one are not on a phone. */}
+                            {entry.applications.map((job) => (
+                              <span key={job.id} className="block sm:hidden">
+                                <TextLink
+                                  href={candidateHref(job.id, "application")}
+                                  className="text-ink"
+                                >
+                                  {job.role}
+                                </TextLink>
+                                <span className="block">{howItWent(job)}</span>
+                              </span>
+                            ))}
+                            <span className="block md:hidden">
+                              {notes(entry)}
+                            </span>
+                          </>
+                        }
+                      />
+                      <TD className="max-sm:hidden">{jobs(entry)}</TD>
+                      <TD className="max-w-xs max-md:hidden">{notes(entry)}</TD>
+                      <TD align="right">
                         <Button
-                          variant="secondary"
+                          variant="outline"
                           size="sm"
                           disabled={busy}
-                          onClick={() => setLeaving(entry)}
+                          aria-label={`Take ${entry.name} out of the talent pool`}
+                          onClick={() => {
+                            setRefused(null);
+                            setLeaving(entry);
+                          }}
                         >
-                          Take out of the talent pool
+                          Take out
                         </Button>
-                      </div>
+                      </TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </TableWrap>
 
-                      {entry.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {entry.tags.map((tag) => (
-                            <Tag key={tag.id}>{tag.name}</Tag>
-                          ))}
-                        </div>
-                      )}
-
-                      {entry.note && (
-                        <p className="text-body-sm text-body">{entry.note}</p>
-                      )}
-
-                      <ul
-                        aria-label={`Roles ${entry.name} has been in`}
-                        className="flex flex-col gap-1"
-                      >
-                        {entry.applications.map((application) => (
-                          <li
-                            key={application.id}
-                            className="flex flex-wrap items-center gap-2 text-body-sm"
-                          >
-                            <TextLink
-                              href={`/hiring/candidates/${application.id}`}
-                            >
-                              {application.role}
-                            </TextLink>
-                            <Badge tone="neutral" size="sm">
-                              {OUTCOME_LABEL[application.outcome] ??
-                                application.outcome}
-                            </Badge>
-                            {application.stageName && (
-                              <span className="text-muted">
-                                {application.stageName}
-                              </span>
-                            )}
-                            {application.reason && (
-                              <span className="text-muted">
-                                Reason: {application.reason}
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </Card>
-                  </li>
-                ))}
-              </ul>
-
+            {(list.hasMore || list.moreError) && (
               <LoadMore
                 shown={list.rows.length}
                 total={list.total}
@@ -351,10 +369,10 @@ function Pool() {
                 error={list.moreError}
                 onLoadMore={list.loadMore}
               />
-            </div>
-          )}
-        </LoadState>
-      </PageBody>
+            )}
+          </div>
+        )}
+      </LoadState>
 
       <ConfirmDialog
         open={leaving !== null}
@@ -364,7 +382,12 @@ function Pool() {
             ? `Take ${leaving.name} out of the talent pool?`
             : "Take out of the talent pool?"
         }
-        body="They are no longer kept for other roles. Their applications and the tags on them are not changed."
+        body={
+          <>
+            Their applications and the tags on them are not changed.
+            {refused && <Callout tone="danger">{refused}</Callout>}
+          </>
+        }
         confirmLabel="Take out"
         tone="primary"
         loading={busy}
@@ -372,6 +395,6 @@ function Pool() {
           if (leaving) void leave(leaving);
         }}
       />
-    </>
+    </div>
   );
 }
