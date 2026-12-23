@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { Card, CardBody, CardHeader, TextLink } from "@/components/ui";
+import { LedgerSection, TextLink } from "@/components/ui";
 import type { ApiQuerySummary } from "@/lib/api/queries";
 import { useCan } from "@/lib/permissions";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@/lib/store/queries";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
-import { STATUS_WORD } from "./words";
+import { STATUS_WORD, queryRowHref } from "./words";
 
 /**
  * What the heading of a person's own letters says about how many wait for a reply.
@@ -55,24 +55,24 @@ export function LetterList({
     { title: "Earlier", rows: earlier },
   ].filter((group) => group.rows.length > 0);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {groups.map((group) => (
         <section key={group.title} aria-label={group.title}>
           {groups.length > 1 && (
-            <h3 className="mb-1 text-meta font-semibold text-muted">
+            <h3 className="mb-2 text-body-sm font-semibold text-ink">
               {group.title}
             </h3>
           )}
-          <ul className="flex flex-col divide-y divide-line">
+          <ul className="divide-y divide-line border-y border-line">
             {group.rows.map((row) => (
               <li key={row.id}>
                 <Link
-                  href={`/people/queries/${row.id}`}
-                  className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-canvas"
+                  href={queryRowHref(row)}
+                  className="group flex min-h-11 items-center justify-between gap-3 py-3"
                 >
-                  <span className="min-w-0 text-body-sm text-ink">
+                  <span className="min-w-0 text-body-sm font-medium text-ink group-hover:underline">
                     {row.reference ? `Letter ${row.reference}` : "A letter"}
-                    <span className="block text-meta text-muted">
+                    <span className="block font-normal text-muted">
                       {row.status === "ISSUED" && row.replyBy
                         ? `Reply by ${formatDateTime(row.replyBy, timeZone)}`
                         : STATUS_WORD[row.status]}
@@ -109,7 +109,7 @@ const PROFILE_LIMIT = 5;
  *
  * ## "Waiting" is the server's count
  *
- * See `waitingLine`. Beyond five letters the card says where the rest are rather than cutting the
+ * See `waitingLine`. Beyond five letters it says where the rest are rather than cutting the
  * list off without a word.
  */
 export function LettersFromHr() {
@@ -122,20 +122,23 @@ export function LettersFromHr() {
   const description = waitingLine(mine.data?.waiting ?? null);
 
   return (
-    <Card>
-      <CardHeader
-        title="Letters from HR"
-        {...(description ? { description } : {})}
-      />
-      <CardBody>
-        <LetterList rows={rows.slice(0, PROFILE_LIMIT)} timeZone={timeZone} />
-        {rows.length > PROFILE_LIMIT && (
-          <p className="mt-3 text-body-sm">
-            <TextLink href="/people/queries">All your letters</TextLink>
-          </p>
-        )}
-      </CardBody>
-    </Card>
+    <LedgerSection
+      title="Letters from HR"
+      {...(description
+        ? {
+            action: (
+              <span className="text-body-sm text-muted">{description}</span>
+            ),
+          }
+        : {})}
+    >
+      <LetterList rows={rows.slice(0, PROFILE_LIMIT)} timeZone={timeZone} />
+      {rows.length > PROFILE_LIMIT && (
+        <p className="mt-3 text-body-sm">
+          <TextLink href="/people/queries">All your letters</TextLink>
+        </p>
+      )}
+    </LedgerSection>
   );
 }
 

@@ -32,7 +32,21 @@ vi.mock("@/lib/permissions", () => ({
   useCan: (key: string) => held.has(key),
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    subline,
+    action,
+  }: {
+    title: string;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {subline}
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -141,13 +155,16 @@ beforeEach(() => {
 });
 
 describe("references", () => {
-  it("are read-only for the person and for staff once the letter is issued, and say they are frozen copies", () => {
+  it("are read-only for the person and for staff once the letter is issued, and say they are frozen copies", async () => {
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
     mount(detail({ can: can(), citations: [citation()] }));
     expect(screen.getByText("References")).toBeInTheDocument();
     /* Once on the page and once in the print-only letter, which carries the one-line titles. */
     expect(screen.getAllByText("Leave policy, version 1")).toHaveLength(2);
+    await userEvent.click(
+      screen.getByRole("button", { name: "What the record said" }),
+    );
     expect(
       screen.getByText(/As it stood when this letter was issued, /),
     ).toBeInTheDocument();
@@ -167,7 +184,7 @@ describe("references", () => {
     expect(screen.queryByText("References")).not.toBeInTheDocument();
   });
 
-  it("say a draft's copy is a preview that is read again at issue", () => {
+  it("say a draft's copy is a preview that is read again at issue", async () => {
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
     mount(
@@ -177,6 +194,9 @@ describe("references", () => {
         can: can({ edit: true, issue: true, cite: true }),
         citations: [citation({ frozen: false })],
       }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "What the record said" }),
     );
     expect(
       screen.getByText(/A preview of what the record says now/),
@@ -196,9 +216,6 @@ describe("references", () => {
         citations: [citation({ frozen: false })],
       }),
     );
-    await userEvent.click(
-      screen.getByRole("tab", { name: "References and documents" }),
-    );
     expect(
       screen.getByRole("button", { name: /add a reference/i }),
     ).toBeEnabled();
@@ -208,11 +225,9 @@ describe("references", () => {
     await waitFor(() =>
       expect(actions.removeCitation).toHaveBeenCalledWith("q-1", "c-1"),
     );
-    /* A toast says an act was done, never what was cited. */
-    expect(await screen.findByText("Reference removed")).toBeInTheDocument();
-    expect(
-      within(document.body).getAllByText("Leave policy, version 1").length,
-    ).toBe(1);
+    /* The page is read again, which is how the row goes; nothing is announced over it. */
+    await waitFor(() => expect(get).toHaveBeenCalledWith("q-1"));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("stop at the cap the server holds", async () => {
@@ -232,9 +247,6 @@ describe("references", () => {
         can: can({ edit: true, issue: true, cite: true }),
         citations: many,
       }),
-    );
-    await userEvent.click(
-      screen.getByRole("tab", { name: "References and documents" }),
     );
     expect(
       screen.getByRole("button", { name: /add a reference/i }),
@@ -291,21 +303,27 @@ describe("documents asked for", () => {
     waivedAt: null,
   };
 
-  it("are listed for the person, who is sent to My documents, and who is not offered a button", async () => {
-    mount(detail({ documentRequests: [asked] }));
-    await userEvent.click(
-      screen.getByRole("tab", { name: "References and documents" }),
+  const openAsk = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(
+      screen.getByRole("button", { name: "More for this query" }),
     );
+    await user.click(
+      screen.getByRole("menuitem", { name: "Ask for a document" }),
+    );
+  };
+
+  it("are listed for the person, who is sent to My documents, and who is not offered a button", () => {
+    mount(detail({ documentRequests: [asked] }));
     expect(screen.getByText("Medical certificate")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open My documents" }),
     ).toHaveAttribute("href", "/documents");
     expect(
-      screen.queryByRole("button", { name: /ask for a document/i }),
+      screen.queryByRole("button", { name: "More for this query" }),
     ).toBeNull();
   });
 
-  it("offer the issuer the button while the letter is waiting, and send what was typed", async () => {
+  it("can be asked for by the issuer while the letter is waiting, and send what was typed", async () => {
     const user = userEvent.setup();
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
@@ -314,12 +332,7 @@ describe("documents asked for", () => {
       notifiedPerson: true,
     });
     mount(detail({ can: can({ askForDocument: true }) }));
-    await userEvent.click(
-      screen.getByRole("tab", { name: "References and documents" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: /ask for a document/i }),
-    );
+    await openAsk(user);
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByText(
@@ -357,12 +370,7 @@ describe("documents asked for", () => {
       notifiedPerson: false,
     });
     mount(detail({ can: can({ askForDocument: true }) }));
-    await userEvent.click(
-      screen.getByRole("tab", { name: "References and documents" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: /ask for a document/i }),
-    );
+    await openAsk(user);
     await user.type(screen.getByLabelText(/The document/), "ID card");
     await user.click(screen.getByRole("button", { name: "Ask for it" }));
     expect(
@@ -380,12 +388,7 @@ describe("documents asked for", () => {
       }),
     );
     mount(detail({ can: can({ askForDocument: true }) }));
-    await userEvent.click(
-      screen.getByRole("tab", { name: "References and documents" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: /ask for a document/i }),
-    );
+    await openAsk(user);
     await user.type(screen.getByLabelText(/The document/), "ID card");
     await user.click(screen.getByRole("button", { name: "Ask for it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/./);
@@ -423,13 +426,10 @@ describe("linked records", () => {
     },
   ];
 
-  it("are links built from ids, and say a query makes none of them", async () => {
+  it("are links built from ids, and say a query makes none of them", () => {
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
     mount(detail({ can: can(), leads }));
-    await userEvent.click(
-      screen.getByRole("tab", { name: "References and documents" }),
-    );
     expect(screen.getByText("Linked records")).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: "Open it" });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
@@ -505,12 +505,7 @@ describe("a manager drafting", () => {
       ...draftAsManager(),
       can: can({ edit: true, issue: true, cite: true }),
     });
-    expect(screen.getByText("Drafted by")).toBeInTheDocument();
-    expect(screen.getByText("Adaeze Okonkwo")).toBeInTheDocument();
-    /* Behind a small icon beside "Drafted by", not a sentence on the page. */
-    expect(
-      screen.getByRole("button", { name: "More about this draft" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Drafted by Adaeze Okonkwo")).toBeInTheDocument();
     /* The issuer still has the files and the references. */
     expect(
       screen.getByText("Company letter or attachments"),
@@ -733,8 +728,8 @@ describe("issuing", () => {
         (screen.getByLabelText(/Subject line/) as HTMLInputElement).value,
       ).toBe("Changed elsewhere"),
     );
-    /* Under the page's one primary (in the next-step card), at the top of the letter where the
-       person who pressed it is looking, and issued once only: a second issue is a second decision. */
+    /* Under the page's one primary, where the person who pressed it is looking, and issued once
+       only: a second issue is a second decision. */
     const button = screen.getByRole("button", { name: "Issue the query" });
     expect(
       button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -789,9 +784,6 @@ describe("issuing", () => {
       .getByText(/1 reference differs from the preview you saw/)
       .closest("div");
     expect(toast?.textContent ?? "").not.toMatch(/Leave policy|Equipment/);
-    await user.click(
-      screen.getByRole("tab", { name: "References and documents" }),
-    );
     const marks = await screen.findAllByRole("button", {
       name: /This copy differs from the preview shown before the letter was issued/,
     });
@@ -919,10 +911,12 @@ describe("a manager drafting is shown nothing the server will refuse", () => {
   it("an issuer is offered them, so the hiding is the manager's and not a loss for everybody", () => {
     held = new Set(["ISSUE_QUERIES"]);
     mount({ ...manager(), can: can({ edit: true, issue: true, cite: true }) });
-    /* The section is there, closed, with the current choice in its summary. */
+    expect(screen.getByLabelText(/How it will be served/)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /How it will be served/ }),
-    ).toHaveAttribute("aria-expanded", "false");
+      screen.getByRole("button", {
+        name: "Add a note about how it was served",
+      }),
+    ).toBeInTheDocument();
   });
 });
 

@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, CalendarClock, Printer, Undo2 } from "lucide-react";
+import {
+  Archive,
+  CalendarClock,
+  FilePlus2,
+  PencilLine,
+  Printer,
+  Undo2,
+  UserRound,
+} from "lucide-react";
 import {
   ConfirmDialog,
   Field,
@@ -28,11 +36,12 @@ import {
 } from "@/lib/time";
 import { actionMessage } from "@/lib/use-action";
 import { useOpenSession } from "@/lib/use-open-session";
+import { AskForDocumentDialog } from "./documents-asked";
 
 /**
- * What a worker of queries can do to one besides the next step: print it, move the reply-by time,
- * archive it, withdraw it. One menu in the page header ("More for this query"), and only the acts
- * that apply are in it (an act that can only be refused is absent, not greyed). Withdrawing is the
+ * What a worker of queries can do to one besides the next step: print it, ask for a document, move
+ * the reply-by time, archive it, withdraw it, and open the person's record. One menu in the page
+ * header ("More for this query"), and only the acts that apply are in it (an act that can only be refused is absent, not greyed). Withdrawing is the
  * one that cannot be undone, so it is last and apart.
  *
  * Every item is drawn from `can`, which is computed by the rules the guards enforce, so none is
@@ -42,15 +51,21 @@ import { useOpenSession } from "@/lib/use-open-session";
 export function StaffActions({
   detail,
   publish,
+  refresh,
+  onEnterReply,
 }: {
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
+  refresh: () => Promise<void>;
+  /** Set only while a paper reply can be entered and is not already the page's own button. */
+  onEnterReply?: () => void;
 }) {
   const toast = useToast();
   const actions = useQueryActions();
   const [extending, setExtending] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [askingFor, setAskingFor] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -63,14 +78,9 @@ export function StaffActions({
     try {
       publish(await actions.archive(detail.id));
       setArchiving(false);
-      toast.push({
-        tone: "info",
-        title: "Archived",
-        detail: "It has left the main list. Nothing was deleted.",
-      });
+      toast.push({ tone: "info", title: "Archived" });
     } catch (error) {
       setProblem(actionMessage(error, "the query"));
-      setArchiving(false);
     } finally {
       setBusy(false);
     }
@@ -80,8 +90,13 @@ export function StaffActions({
     <>
       <RowActions
         label="More for this query"
-        triggerText="More for this query"
         items={[
+          {
+            label: "Enter their reply from paper",
+            icon: <PencilLine />,
+            available: onEnterReply !== undefined,
+            onSelect: () => onEnterReply?.(),
+          },
           {
             label: "Print the letter",
             icon: <Printer />,
@@ -89,10 +104,21 @@ export function StaffActions({
             onSelect: () => window.print(),
           },
           {
+            label: "Ask for a document",
+            icon: <FilePlus2 />,
+            available: can.askForDocument,
+            onSelect: () => setAskingFor(true),
+          },
+          {
             label: "Extend the reply-by time",
             icon: <CalendarClock />,
             available: can.extend,
             onSelect: () => setExtending(true),
+          },
+          {
+            label: "Open their record",
+            icon: <UserRound />,
+            href: `/people/${detail.subject.id}`,
           },
           {
             label: "Archive",
@@ -109,12 +135,6 @@ export function StaffActions({
           },
         ]}
       />
-      {problem && (
-        <p role="alert" className="w-full text-body-sm text-danger-text">
-          {problem}
-        </p>
-      )}
-
       <ExtendDialog
         open={extending}
         onClose={() => setExtending(false)}
@@ -127,14 +147,26 @@ export function StaffActions({
         detail={detail}
         publish={publish}
       />
+      {can.askForDocument && (
+        <AskForDocumentDialog
+          open={askingFor}
+          queryId={detail.id}
+          subjectName={detail.subject.name}
+          onClose={() => setAskingFor(false)}
+          onAsked={refresh}
+        />
+      )}
       <ConfirmDialog
         open={archiving}
         onClose={() => {
-          if (!busy) setArchiving(false);
+          if (busy) return;
+          setArchiving(false);
+          setProblem(null);
         }}
         onConfirm={() => void archive()}
         title="Archive this query?"
         body="It leaves the All queries list. Nothing is deleted, and an archived query can still be found with Show archived."
+        notice={problem}
         confirmLabel="Archive it"
         cancelLabel="Not yet"
         tone="primary"
@@ -165,7 +197,6 @@ function ExtendForm({
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
 }) {
-  const toast = useToast();
   const actions = useQueryActions();
   const timeZone = useOrgTimezone();
   const current = wallClockIn(detail.replyBy, timeZone);
@@ -202,7 +233,6 @@ function ExtendForm({
           reason: reasonText,
         }),
       );
-      toast.push({ tone: "success", title: "Reply-by time extended" });
       onClose();
     } catch (error) {
       setProblem(actionMessage(error, "the new time"));
@@ -296,7 +326,6 @@ function WithdrawForm({
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
 }) {
-  const toast = useToast();
   const actions = useQueryActions();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -316,7 +345,6 @@ function WithdrawForm({
     setProblem(null);
     try {
       publish(await actions.withdraw(detail.id, { reason: text }));
-      toast.push({ tone: "info", title: "Withdrawn" });
       onClose();
     } catch (error) {
       setProblem(actionMessage(error, "the query"));

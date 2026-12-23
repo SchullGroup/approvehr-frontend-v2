@@ -1,15 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { QuerySection } from "@/components/queries/section";
-import {
-  Badge,
-  ConfirmDialog,
-  Field,
-  Radio,
-  Textarea,
-  useToast,
-} from "@/components/ui";
+import { Button, Field, Modal, Radio, Textarea } from "@/components/ui";
 import {
   OUTCOME_HELP,
   OUTCOME_LABEL,
@@ -24,78 +17,52 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
 import { actionMessage } from "@/lib/use-action";
 import { Typed } from "./letter-view";
-import { focusFirst, useStepHandle } from "./step";
 
 const OUTCOMES = Object.keys(OUTCOME_LABEL) as QueryOutcome[];
 
 /**
- * The outcome: one decision, with its reasons in writing.
+ * The outcome, once there is one, or the rule that says who records it.
  *
- * ## What recording it does, and the sentence that says so
+ * Recording it closes the query and nothing else. A `WARNING` or a `HEARING` is **recorded and
+ * performed by nothing**: no warning letter is issued from here, no hearing is arranged, and no
+ * pay, status or exit moves. Each outcome's own line says so, because the outcome is what the
+ * person reads and it must not be mistaken for the act itself.
  *
- * It closes the query and nothing else. A `WARNING` or a `HEARING` is **recorded and performed by
- * nothing**: no warning letter is issued from here, no hearing is arranged, and no pay, status or
- * exit moves. Going and doing it is a person's act in the module that owns it. Each outcome's own
- * line says so beside the choice and again on the read-back, because the outcome is what the
- * person reads and it must not be mistaken for the act itself. The general sentence that a query
- * changes no pay, status or exit is behind the small icon on the heading, and is said in full once
- * on the letter.
- *
- * ## The button is not here
- *
- * "Record the outcome" is the primary button of the page and sits in the next-step card at the
- * top; this form registers what pressing it does (open the confirmation, or go to the first box).
- *
- * ## Who is offered the form: the server's answer, and nothing else
- *
- * `can.decide` is computed by the same rules the guard enforces, **including the maker/checker
- * rule** (whoever issued a query cannot decide it unless nobody else could, counted from the
- * database at that moment). This card never works that out. When the person looking holds the
- * permission and issued the query, the rule is *stated*, as text, so the missing form is not a
- * mystery; the server's own refusal is what arrives if the count changes between the page and the
- * press.
- *
- * ## "Silence is not a finding"
- *
- * The outcome can be recorded once the reply-by time has passed with no reply, and the form says
- * what it is being decided on: the word it never uses is "refused". The reasons are the decider's
- * own words and the server requires them (ten characters).
+ * Whoever issued a query cannot decide it unless nobody else could, counted by the server at that
+ * moment. This never works that out: where the reader holds the permission and issued the query,
+ * the rule is *stated*, so the missing button is not a mystery.
  */
 export function OutcomeCard({
   detail,
   holdsDecide,
   issuedByMe,
-  publish,
 }: {
   detail: ApiQueryDetail;
   /** Whether the viewer holds `DECIDE_QUERIES` (the permission, not whether they may decide this one). */
   holdsDecide: boolean;
   /** Whether the viewer issued this query: states the maker/checker rule in words. */
   issuedByMe: boolean;
-  publish: (detail: ApiQueryDetail) => void;
 }) {
   const timeZone = useOrgTimezone();
   const outcome = detail.outcome;
 
   if (outcome) {
+    const by = [
+      outcome.decidedByName ? `Recorded by ${outcome.decidedByName}` : null,
+      outcome.decidedAt ? formatDateTime(outcome.decidedAt, timeZone) : null,
+    ].filter(Boolean);
     return (
       <QuerySection
         title="Outcome"
         info={QUERY_CHANGES_NOTHING}
-        {...(outcome.decidedByName
-          ? {
-              description: `Recorded by ${outcome.decidedByName}${outcome.decidedAt ? ` on ${formatDateTime(outcome.decidedAt, timeZone)}` : ""}.`,
-            }
-          : {})}
+        {...(by.length > 0 ? { description: by.join(" · ") } : {})}
       >
-        <div>
-          <Badge tone="accent">
-            {OUTCOME_LABEL[outcome.outcome] ?? outcome.outcome}
-          </Badge>
-        </div>
+        <p className="text-body-md font-semibold text-ink">
+          {OUTCOME_LABEL[outcome.outcome] ?? outcome.outcome}
+        </p>
         <Typed>{outcome.reasons}</Typed>
         {OUTCOME_HELP[outcome.outcome] && (
-          <p className="text-meta text-muted">
+          <p className="max-w-prose text-body-sm text-muted">
             {OUTCOME_HELP[outcome.outcome]}
           </p>
         )}
@@ -103,21 +70,14 @@ export function OutcomeCard({
     );
   }
 
-  if (detail.can.decide) {
-    return <OutcomeForm key={detail.id} detail={detail} publish={publish} />;
-  }
-
-  /* The rule, as text, only where it is the reason: somebody who may decide queries, who wrote
-     this one, looking at a query that is waiting for a decision. The server counts whether
-     anybody else could; this does not. */
   const waiting =
     detail.status === "REPLIED" ||
     (detail.status === "ISSUED" &&
       detail.replyState === "no_reply_by_deadline");
-  if (holdsDecide && issuedByMe && waiting) {
+  if (holdsDecide && issuedByMe && waiting && !detail.can.decide) {
     return (
       <QuerySection title="Outcome">
-        <p className="text-body-sm text-body">
+        <p className="max-w-prose text-body-sm text-body">
           You issued this query, so somebody else who can decide queries records
           the outcome, unless nobody else could. That is checked when the
           outcome is recorded.
@@ -129,36 +89,47 @@ export function OutcomeCard({
   return null;
 }
 
-function OutcomeForm({
+/**
+ * Recording the outcome: one choice with its reasons in writing, then read back before it is kept.
+ *
+ * Offered by `can.decide` and nothing else. It can be recorded once the reply-by time has passed
+ * with no reply, and it says what it is being decided on: the word it never uses is "refused". The
+ * reasons are the decider's own words and the server requires them (ten characters).
+ */
+export function OutcomeDialog({
+  open,
+  onClose,
   detail,
   publish,
 }: {
+  open: boolean;
+  onClose: () => void;
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
 }) {
-  const toast = useToast();
+  /* What was typed stays when the dialog is closed: the decider closes it to read the reply again.
+     The screen keys this by the query's id, so it is never left for another one. */
   const actions = useQueryActions();
-  const box = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState<QueryOutcome | null>(null);
   const [reasons, setReasons] = useState("");
-  const [asking, setAsking] = useState(false);
+  const [short, setShort] = useState(false);
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const trimmed = reasons.trim();
-  const ready =
-    choice !== null &&
-    trimmed.length >= QUERY_LIMITS.outcomeReasons.min &&
-    trimmed.length <= QUERY_LIMITS.outcomeReasons.max;
-  const noReply = detail.reply?.sent !== true;
+  const long = trimmed.length > QUERY_LIMITS.outcomeReasons.max;
   const count = counter(reasons, QUERY_LIMITS.outcomeReasons.max, 3200);
 
-  useStepHandle({
-    press: () => {
-      if (ready && !busy) setAsking(true);
-      else focusFirst(box.current);
-    },
-  });
+  function close() {
+    setReading(false);
+    onClose();
+  }
+
+  function next() {
+    if (trimmed.length < QUERY_LIMITS.outcomeReasons.min) setShort(true);
+    else setReading(true);
+  }
 
   async function record() {
     if (!choice) return;
@@ -168,85 +139,114 @@ function OutcomeForm({
       publish(
         await actions.outcome(detail.id, { outcome: choice, reasons: trimmed }),
       );
-      setAsking(false);
-      toast.push({ tone: "success", title: "Outcome recorded" });
+      close();
     } catch (error) {
       /* The server's own sentence, including the maker/checker refusal if the count changed. */
       setProblem(actionMessage(error, "the outcome"));
-      setAsking(false);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <QuerySection
-      title="Record the outcome"
-      info={QUERY_CHANGES_NOTHING}
-      description={
-        noReply
-          ? "The reply-by time has passed and no reply was sent. You can record an outcome on that basis, in your own words."
-          : "Read their reply, then record one outcome and say why."
+    <Modal
+      open={open}
+      onClose={() => {
+        if (!busy) close();
+      }}
+      title={reading ? "Record this outcome?" : "Record the outcome"}
+      footer={
+        reading ? (
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => setReading(false)}
+              disabled={busy}
+            >
+              Back
+            </Button>
+            <Button
+              variant="accent"
+              onClick={() => void record()}
+              loading={busy}
+            >
+              Record it
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              variant="accent"
+              onClick={next}
+              disabled={choice === null || trimmed === "" || long}
+            >
+              Continue
+            </Button>
+          </>
+        )
       }
     >
-      <div ref={box} className="flex flex-col gap-4">
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-body-sm font-medium text-ink">
-            Outcome
-          </legend>
-          {OUTCOMES.map((key) => (
-            <Radio
-              key={key}
-              name="query-outcome"
-              label={OUTCOME_LABEL[key]}
-              description={OUTCOME_HELP[key]}
-              checked={choice === key}
-              onChange={() => setChoice(key)}
-            />
-          ))}
-        </fieldset>
-
-        <Field
-          label="Reasons"
-          required
-          help="Written so they can be read back later: what you decided, and on what."
-        >
-          <Textarea
-            rows={6}
-            value={reasons}
-            onChange={(event) => setReasons(event.target.value)}
-          />
-          {count && <span className="text-meta text-muted">{count}</span>}
-        </Field>
-      </div>
-
-      <ConfirmDialog
-        open={asking}
-        onClose={() => {
-          if (!busy) setAsking(false);
-        }}
-        onConfirm={() => void record()}
-        title="Record this outcome?"
-        body={
-          <div className="flex flex-col gap-3">
-            <p>
-              The outcome,{" "}
-              <strong>{choice ? OUTCOME_LABEL[choice] : ""}</strong>, and your
-              reasons are read by {detail.subject.name}. This closes the query.
+      {reading && choice ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <p className="text-body-md font-semibold text-ink">
+              {OUTCOME_LABEL[choice]}
             </p>
-            {choice && <p>{OUTCOME_HELP[choice]}</p>}
+            <Typed>{trimmed}</Typed>
           </div>
-        }
-        confirmLabel="Record it"
-        cancelLabel="Not yet"
-        tone="primary"
-        loading={busy}
-      />
-    </QuerySection>
+          <p className="text-body-sm text-muted">{OUTCOME_HELP[choice]}</p>
+          <p className="text-body-sm text-body">
+            {detail.subject.name} reads the outcome and your reasons. This
+            closes the query.
+          </p>
+          {problem && (
+            <p role="alert" className="text-body-sm text-ink">
+              {problem}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {detail.reply?.sent !== true && (
+            <p className="text-body-sm text-body">
+              The reply-by time has passed and no reply was sent. You can record
+              an outcome on that basis, in your own words.
+            </p>
+          )}
+          <fieldset className="flex flex-col gap-3">
+            <legend className="sr-only">Outcome</legend>
+            {OUTCOMES.map((key) => (
+              <Radio
+                key={key}
+                name="query-outcome"
+                label={OUTCOME_LABEL[key]}
+                /* What it does is said for the one being chosen, and again when it is read back. */
+                {...(choice === key ? { description: OUTCOME_HELP[key] } : {})}
+                checked={choice === key}
+                onChange={() => setChoice(key)}
+              />
+            ))}
+          </fieldset>
+          <Field
+            label="Reasons"
+            required
+            help="Written so they can be read back later: what you decided, and on what."
+            {...(short && trimmed.length < QUERY_LIMITS.outcomeReasons.min
+              ? { error: "Say a little more: at least 10 characters." }
+              : {})}
+          >
+            <Textarea
+              rows={6}
+              value={reasons}
+              onChange={(event) => setReasons(event.target.value)}
+            />
+          </Field>
+          {count && <p className="text-meta text-muted">{count}</p>}
+        </div>
+      )}
+    </Modal>
   );
 }

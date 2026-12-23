@@ -1,17 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { FilePlus2 } from "lucide-react";
 import { QueryRow, QueryRows } from "@/components/queries/list-row";
 import { QuerySection } from "@/components/queries/section";
 import {
-  Badge,
   Button,
   Field,
   FieldRow,
   Input,
   Modal,
   Select,
+  StatusLine,
   Textarea,
   TextLink,
   useToast,
@@ -54,88 +53,48 @@ import { useOpenSession } from "@/lib/use-open-session";
  *
  * ## Who
  *
- * The button is `can.askForDocument` (the issuer, while the letter is waiting or answered). The
- * list is staff and the person, from the detail; a drafting manager's detail carries none.
+ * Asking is in the page's menu, from `can.askForDocument` (the issuer, while the letter is waiting
+ * or answered). The list is staff and the person, from the detail; a drafting manager's detail
+ * carries none, and with nothing asked for there is no section.
  */
 export function DocumentsAsked({
   detail,
   isSubject,
-  refresh,
 }: {
   detail: ApiQueryDetail;
   isSubject: boolean;
-  refresh: () => Promise<void>;
 }) {
-  const [asking, setAsking] = useState(false);
   const requests = detail.documentRequests;
-  const canAsk = detail.can.askForDocument;
-  if (requests.length === 0 && !canAsk) return null;
+  if (requests.length === 0) return null;
 
   return (
     <QuerySection
       title="Documents asked for"
-      description={
-        isSubject
-          ? "You send these under My documents."
-          : "Asked for under this letter. The person answers under My documents."
-      }
-      {...(canAsk
+      {...(isSubject
         ? {
+            description: "You send these under My documents.",
             action: (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setAsking(true)}
-              >
-                <FilePlus2 aria-hidden="true" className="size-3.5" />
-                Ask for a document
-              </Button>
+              <TextLink href="/documents" className="text-body-sm">
+                Open My documents
+              </TextLink>
             ),
           }
         : {})}
     >
-      {requests.length === 0 ? (
-        <p className="text-body-sm text-muted">
-          Nothing has been asked for yet.
-        </p>
-      ) : (
-        <QueryRows label="Documents asked for">
-          {requests.map((request) => (
-            <QueryRow
-              key={request.id}
-              lead={
-                <>
-                  <span className="font-medium">{request.name}</span>
-                  {request.dueOn && (
-                    <span className="ml-2 text-meta font-normal text-muted">
-                      due {dayLabel(request.dueOn)}
-                    </span>
-                  )}
-                </>
-              }
-              trailing={
-                <Badge tone="neutral" size="sm">
-                  {DOCUMENT_REQUEST_STATUS_WORD[request.status] ??
-                    request.status}
-                </Badge>
-              }
-            />
-          ))}
-        </QueryRows>
-      )}
-      {isSubject && requests.length > 0 && (
-        <TextLink href="/documents">Open My documents</TextLink>
-      )}
-
-      {canAsk && (
-        <AskForDocumentDialog
-          open={asking}
-          queryId={detail.id}
-          subjectName={detail.subject.name}
-          onClose={() => setAsking(false)}
-          onAsked={refresh}
-        />
-      )}
+      <QueryRows label="Documents asked for">
+        {requests.map((request) => (
+          <QueryRow
+            key={request.id}
+            lead={<span className="font-medium">{request.name}</span>}
+            meta={request.dueOn ? `Due ${dayLabel(request.dueOn)}` : undefined}
+            trailing={
+              <StatusLine tone={request.status === "OPEN" ? "moving" : "quiet"}>
+                {DOCUMENT_REQUEST_STATUS_WORD[request.status] ?? request.status}
+              </StatusLine>
+            }
+          />
+        ))}
+      </QueryRows>
     </QuerySection>
   );
 }
@@ -226,6 +185,7 @@ function AskForm({
             Cancel
           </Button>
           <Button
+            variant="accent"
             onClick={() => void ask()}
             disabled={!nameOk || !reasonOk}
             loading={busy}
@@ -237,10 +197,9 @@ function AskForm({
     >
       <div className="flex flex-col gap-4">
         <p className="text-body-sm text-body">
-          This is an ordinary document request: they answer it under My
-          documents. The notification they get says only that HR has asked for a
-          document. It does not name the document, give the reason or mention
-          the letter.
+          They answer it under My documents. The notification says only that HR
+          has asked for a document. It does not name the document, give the
+          reason or mention the letter.
         </p>
         <Field label="The document" required help="What they should send.">
           <Input
@@ -296,7 +255,7 @@ function AskForm({
           )}
         </Field>
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}
