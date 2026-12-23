@@ -219,10 +219,9 @@ export function DeclineDialog({
     >
       <div className="flex flex-col gap-4">
         <p className="text-body-sm text-body">
-          Nothing is sent to them. The reason stays on the record so the next
-          person to read it knows what happened.
+          They are not told. Write to them yourself if you want them to know.
         </p>
-        <Field label="Reason" help="Kept internal.">
+        <Field label="Reason, for your team" optional>
           <Textarea
             rows={3}
             value={reason}

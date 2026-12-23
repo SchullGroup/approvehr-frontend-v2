@@ -1,11 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { TriangleAlert, UserRoundPlus } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import {
   Button,
-  ButtonLink,
-  Callout,
   EmptyState,
   Skeleton,
   useToast,
@@ -22,9 +20,19 @@ import {
   EveryoneDialog,
 } from "@/components/hiring/bulk-dialogs";
 import { CandidateTagsDialog } from "@/components/hiring/candidate-tags-dialog";
+import type {
+  CardActions,
+  FreshApplicants,
+} from "@/components/hiring/board/candidate-card";
 import { KanbanBoard } from "@/components/hiring/kanban-board";
+import {
+  ScheduleInterview,
+  type ScheduleFor,
+} from "@/components/hiring/schedule-interview";
+import { DeclineDialog } from "@/components/hiring/screening-dialogs";
+import type { ScreeningRow } from "@/lib/api/hiring";
+import type { RoleQueue } from "@/lib/store/hiring";
 import { MoveEmailDialog } from "@/components/hiring/move-email-dialog";
-import { StageComms } from "@/components/hiring/stage-comms";
 import { PipelineFilters } from "@/components/hiring/pipeline-filters";
 import { useScoreFilterState } from "@/components/hiring/screening/score-filters";
 import { scoresAreSent } from "@/lib/hiring/screening/score";
@@ -128,10 +136,21 @@ const newKey = (): string =>
 
 type Rejecting = { kind: "one"; card: BoardCard } | { kind: "many" };
 
+/** Fewer people than this are read faster than they are searched. */
+const SEARCH_FROM = 9;
+
 export function PipelineWorkspace({
   requisitionId,
+  jobTitle = null,
+  queue,
+  onInvite,
 }: {
   requisitionId: string;
+  jobTitle?: string | null;
+  /** The advert's applicants nobody has looked at. Left out where there are none to ask for. */
+  queue?: RoleQueue;
+  /** What to offer when nobody is here yet: share the advert, or write one. */
+  onInvite?: { label: string; onClick: () => void } | undefined;
 }) {
   const gateway = usePipelineGateway();
   const canManage = useCan("MANAGE_HIRING");
@@ -188,6 +207,8 @@ export function PipelineWorkspace({
   const [rejectBusy, setRejectBusy] = useState(false);
   const [rejectError, setRejectError] = useState<string | null>(null);
   const [tagsFor, setTagsFor] = useState<string | null>(null);
+  const [turningDown, setTurningDown] = useState<ScreeningRow | null>(null);
+  const [scheduling, setScheduling] = useState<ScheduleFor | null>(null);
   const [dialog, setDialog] = useState<
     "move" | "tag" | "untag" | "pool-add" | "pool-remove" | "everyone" | null
   >(null);
@@ -226,6 +247,16 @@ export function PipelineWorkspace({
     try {
       const result = await board.move(card, stageId, { sendEmail });
       const said = noticeSentence(result.email, card.name);
+      if (to?.type === "INTERVIEW") {
+        setScheduling({
+          applicationId: card.id,
+          requisitionId,
+          candidateName: card.name,
+          role: jobTitle,
+          stageId,
+          stageName: to.label,
+        });
+      }
       toast.push({
         title: `${card.name} moved to ${to?.label ?? "the new stage"}`,
         tone:
@@ -244,6 +275,33 @@ export function PipelineWorkspace({
     } finally {
       setMoveBusy(false);
       setMoving(null);
+    }
+  }
+
+  /**
+   * Somebody new goes straight to the stage they were put in. The API opens their
+   * record on the way; the details it can take (notice, salary) are on that record
+   * and were never needed to decide.
+   */
+  async function moveNew(row: ScreeningRow, stageId: string) {
+    if (!queue) return;
+    const to = moveTargets.find((column) => column.stageId === stageId);
+    setMoveBusy(true);
+    try {
+      await queue.screenIn(row.id, { stageId });
+      board.reload();
+      toast.push({
+        title: `${row.name} moved to ${to?.label ?? "the job"}`,
+        tone: "success",
+      });
+    } catch (error) {
+      toast.push({
+        title: `${row.name} was not moved`,
+        tone: "danger",
+        detail: sentenceOf(error),
+      });
+    } finally {
+      setMoveBusy(false);
     }
   }
 
@@ -456,39 +514,65 @@ export function PipelineWorkspace({
     setRejecting({ kind: "one", card });
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      {DEMO_ENABLED && gateway.mode === "demo" && (
-        <Callout tone="info" title="A practice board">
-          Moves, tags and rejections here are kept in this browser and nothing
-          is sent to anybody.
-        </Callout>
-      )}
+  const actions: CardActions = {
+    moveTargets,
+    onMove: askToMove,
+    onRejectRequest: askToReject,
+    onEditTags: (card) => setTagsFor(card.id),
+  };
 
-      <PipelineFilters
-        search={search}
-        onSearchChange={setSearch}
-        filters={filters}
-        onChange={setFilters}
-        tags={tags.items}
-        count={total}
-        score={score}
-        scoresShown={scoresAreSent(
-          cardsOnScreen,
-          score.narrowed || score.sort !== "newest",
-        )}
-        actions={
-          <ViewSwitch
-            label="View"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "board", label: "Board" },
-              { value: "table", label: "Table" },
-            ]}
-          />
+  /* Asked of the board, not of the applicants, so while it is narrowed they are
+     left out rather than shown as if they matched. */
+  const rows = (queue?.rows ?? []).filter((row) => row.waiting);
+  const fresh: FreshApplicants | undefined =
+    queue && !narrowed
+      ? {
+          rows,
+          total: Math.max(queue.waiting ?? 0, rows.length),
+          hasMore: queue.hasMore,
+          loadingMore: queue.loadingMore,
+          moreError: queue.moreError?.message ?? null,
+          loadMore: queue.loadMore,
+          onMove: (row, stageId) => void moveNew(row, stageId),
+          onTurnDown: setTurningDown,
         }
-      />
+      : undefined;
+  const nobody = empty && (fresh?.total ?? 0) === 0;
+  const inAll = (total ?? 0) + (fresh?.total ?? 0);
+  const searchable = narrowed || search !== "" || inAll >= SEARCH_FROM;
+
+  const switcher = !phone && !nobody && (
+    <ViewSwitch
+      label="View"
+      value={view}
+      onChange={setView}
+      options={[
+        { value: "board", label: "Board" },
+        { value: "table", label: "List" },
+      ]}
+    />
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      {searchable ? (
+        <PipelineFilters
+          search={search}
+          onSearchChange={setSearch}
+          filters={filters}
+          onChange={setFilters}
+          tags={tags.items}
+          count={narrowed ? total : undefined}
+          score={score}
+          scoresShown={scoresAreSent(
+            cardsOnScreen,
+            score.narrowed || score.sort !== "newest",
+          )}
+          actions={switcher}
+        />
+      ) : (
+        switcher && <div className="flex justify-end">{switcher}</div>
+      )}
 
       {canManage && (
         <BulkBar
@@ -508,20 +592,20 @@ export function PipelineWorkspace({
         />
       )}
 
-      {board.loading ? (
+      {board.loading || (queue?.loading ?? false) ? (
         <div>
-          <div className="flex gap-3 overflow-hidden">
+          <div className="flex gap-5 overflow-hidden">
             {[0, 1, 2, 3].map((n) => (
-              <Skeleton key={n} className="h-48 w-72 shrink-0" />
+              <Skeleton key={n} className="h-56 w-64 shrink-0" />
             ))}
           </div>
-          <span className="sr-only-focusable">Loading this pipeline</span>
+          <span className="sr-only">Loading the candidates</span>
         </div>
       ) : board.error ? (
         <EmptyState
           plain
           icon={<TriangleAlert aria-hidden="true" />}
-          title="Could not load this pipeline"
+          title="The candidates did not load"
           description={board.error.message}
           action={
             <Button variant="secondary" size="sm" onClick={board.reload}>
@@ -529,41 +613,37 @@ export function PipelineWorkspace({
             </Button>
           }
         />
-      ) : empty ? (
+      ) : narrowed && empty ? (
         <EmptyState
-          mood={narrowed ? "search" : "waiting"}
-          icon={<UserRoundPlus aria-hidden="true" />}
-          title={narrowed ? "Nobody matches" : "No candidates yet"}
-          description={
-            narrowed
-              ? undefined
-              : "Somebody joins this board when a screener screens them in from the application queue."
-          }
+          mood="search"
+          title="Nobody matches"
           action={
-            narrowed ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSearch("");
-                  setFilters({});
-                  score.clear();
-                }}
-              >
-                Clear the search and filters
-              </Button>
-            ) : (
-              <ButtonLink
-                href="/hiring/postings/applications"
-                variant="accent"
-                size="sm"
-              >
-                Open the application queue
-              </ButtonLink>
-            )
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSearch("");
+                setFilters({});
+                score.clear();
+              }}
+            >
+              Clear the search and filters
+            </Button>
           }
         />
-      ) : view === "board" ? (
+      ) : nobody ? (
+        <EmptyState
+          mood="waiting"
+          title="Nobody has applied yet"
+          action={
+            onInvite ? (
+              <Button variant="accent" onClick={onInvite.onClick}>
+                {onInvite.label}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
         <div className={stale ? "opacity-60 transition-opacity" : undefined}>
           {phone ? (
             <PhoneStages
@@ -572,51 +652,62 @@ export function PipelineWorkspace({
               today={today}
               timeZone={timeZone}
               selection={selection}
-              moveTargets={moveTargets}
-              onMove={askToMove}
-              onRejectRequest={askToReject}
-              onEditTags={(card) => setTagsFor(card.id)}
+              actions={actions}
+              fresh={fresh}
             />
-          ) : (
+          ) : view === "board" ? (
             <KanbanBoard
               board={board}
               canManage={canManage}
               today={today}
               timeZone={timeZone}
               selection={selection}
-              moveTargets={moveTargets}
-              onMove={askToMove}
-              onRejectRequest={askToReject}
-              onEditTags={(card) => setTagsFor(card.id)}
+              actions={actions}
+              fresh={fresh}
+            />
+          ) : (
+            <PipelineTable
+              board={board}
+              canManage={canManage}
+              today={today}
+              timeZone={timeZone}
+              selection={selection}
+              actions={actions}
+              fresh={fresh}
             />
           )}
         </div>
-      ) : (
-        <div className={stale ? "opacity-60 transition-opacity" : undefined}>
-          <PipelineTable
-            board={board}
-            canManage={canManage}
-            today={today}
-            timeZone={timeZone}
-            selection={selection}
-            moveTargets={moveTargets}
-            onMove={askToMove}
-            onRejectRequest={askToReject}
-            onEditTags={(card) => setTagsFor(card.id)}
-          />
-        </div>
       )}
 
-      {canManage && mail.stages && mail.catalog && emailsSupported && (
-        <StageComms
-          requisitionId={requisitionId}
-          gateway={gateway}
-          stages={mail.stages}
-          catalog={mail.catalog}
-          canManage={canManage}
-          onChanged={mail.reload}
-        />
-      )}
+      <ScheduleInterview
+        who={scheduling}
+        onClose={() => setScheduling(null)}
+        onScheduled={() => board.reload()}
+      />
+
+      <DeclineDialog
+        open={turningDown !== null}
+        applicantName={turningDown?.name ?? ""}
+        onClose={() => setTurningDown(null)}
+        onConfirm={async (reason) => {
+          if (!turningDown || !queue) return;
+          try {
+            await queue.screenOut(turningDown.id, reason.trim() || undefined);
+            setTurningDown(null);
+            toast.push({
+              title: `${turningDown.name} turned down`,
+              tone: "success",
+              detail: "They have not been told. Write to them yourself.",
+            });
+          } catch (error) {
+            toast.push({
+              title: `${turningDown.name} was not turned down`,
+              tone: "danger",
+              detail: sentenceOf(error),
+            });
+          }
+        }}
+      />
 
       <RejectDialog
         open={rejecting !== null}

@@ -1,18 +1,12 @@
 import type { Metadata } from "next";
-import { HiringScreen } from "./hiring-screen";
+import { JobsScreen } from "./jobs-screen";
 
-/**
- * `/hiring`
- *
- * A shell only. The figures are live when the API answers and seeded when it
- * does not, which is a client decision — so everything below the metadata is in
- * `hiring-screen.tsx`.
- */
+/** `/hiring`: every job, with whoever is waiting for a first look on top. */
 export const metadata: Metadata = {
-  title: "Hiring",
-  description: "Every advertised role and everybody waiting on a decision.",
+  title: "Jobs",
+  description: "Every job you are hiring for.",
 };
 
 export default function HiringPage() {
-  return <HiringScreen />;
+  return <JobsScreen />;
 }

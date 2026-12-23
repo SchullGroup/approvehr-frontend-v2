@@ -4,10 +4,6 @@ import { useState } from "react";
 import { Check, Copy, ExternalLink, Plus } from "lucide-react";
 import {
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Input,
   Skeleton,
   TextLink,
@@ -66,12 +62,7 @@ export function ShareLinks({
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Share this advert"
-        description="Each link is tagged with where you post it, so you can see which place brings people in."
-      />
-      <CardBody className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
         {loading && (
           <>
             <Skeleton className="h-24 w-full" />
@@ -80,31 +71,31 @@ export function ShareLinks({
         )}
 
         {error && (
-          <Callout tone="danger" title="The links did not load">
-            {error.message}
-          </Callout>
+          <p role="alert" className="text-body-sm text-muted">
+            The links did not load. {error.message}
+          </p>
         )}
 
         {links && !links.live && (
-          <Callout tone="warning" title={`${title} is not live`}>
-            These links will open to nothing until it is published.
-          </Callout>
+          <p className="text-body-sm text-muted">
+            These open once {title} is published.
+          </p>
         )}
 
         {links && (
           <>
-            <ul className="flex list-none flex-col divide-y divide-line rounded-lg border border-line p-0">
+            <ul className="flex list-none flex-col divide-y divide-line border-y border-line p-0">
               {links.links.map((link) => (
                 <li
                   key={link.channel}
                   data-testid="share-link"
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3"
+                  className="flex items-center justify-between gap-4 py-3"
                 >
-                  <div className="min-w-48 flex-1">
+                  <div className="min-w-0 flex-1">
                     <p className="text-body-sm font-medium text-ink">
                       {link.label}
                     </p>
-                    <p className="tabular break-all text-meta text-muted">
+                    <p className="tabular truncate text-meta text-muted">
                       {link.url}
                     </p>
                   </div>
@@ -194,7 +185,6 @@ export function ShareLinks({
             </form>
           </>
         )}
-      </CardBody>
-    </Card>
+    </div>
   );
 }

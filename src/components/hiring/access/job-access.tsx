@@ -1,20 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Lock, UserPlus } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   Disclosure,
+  Field,
+  LedgerSection,
+  RowActions,
   Select,
   Skeleton,
+  StatusLine,
   Switch,
   useToast,
+  type RowActionItem,
 } from "@/components/ui";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { formatDateShort } from "@/lib/time";
@@ -116,53 +115,40 @@ export function JobAccessCard({
     }
   }
 
-  const heading = (
-    <CardHeader
-      title="Who can see this job"
-      description="The people on it, and whether anybody else who can see applicants in Hiring can see this job's."
-      action={
-        canManage ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setInviting(true)}
-            disabled={access.data === null}
-          >
-            <UserPlus aria-hidden="true" className="size-3.5" />
-            Invite somebody
-          </Button>
-        ) : undefined
-      }
-    />
-  );
+  const heading = {
+    title: "Who can see this job",
+    action: canManage ? (
+      <Button
+        variant="outline"
+        size="sm"
+        className="max-sm:h-11"
+        onClick={() => setInviting(true)}
+        disabled={access.data === null}
+      >
+        Invite
+      </Button>
+    ) : undefined,
+  };
 
   if (access.loading) {
     return (
-      <Card>
-        {heading}
-        <CardBody>
-          <Skeleton className="h-32 w-full" />
-          <span className="sr-only-focusable">
-            Loading who can see this job
-          </span>
-        </CardBody>
-      </Card>
+      <LedgerSection {...heading}>
+        <Skeleton className="h-32 w-full" />
+        <span className="sr-only-focusable">Loading who can see this job</span>
+      </LedgerSection>
     );
   }
 
   if (access.error || !access.data) {
     return (
-      <Card>
-        {heading}
-        <CardBody>
-          <LoadFailure
-            subject="who can see this job"
-            error={access.error}
-            onRetry={access.reload}
-            missingMeans="module"
-          />
-        </CardBody>
-      </Card>
+      <LedgerSection {...heading}>
+        <LoadFailure
+          subject="who can see this job"
+          error={access.error}
+          onRetry={access.reload}
+          missingMeans="module"
+        />
+      </LedgerSection>
     );
   }
 
@@ -170,61 +156,41 @@ export function JobAccessCard({
   const mayManage = canManage && data.canManage;
   const invites = data.pending;
   const trail = events.data;
+  const nobody =
+    data.members.length + invites.length + data.alsoReach.length === 0;
 
   return (
-    <Card>
-      {heading}
-      <CardBody className="flex flex-col gap-5">
-        <div className="flex flex-col gap-3">
-          <Switch
-            label="Restricted job"
-            description="On: only the people listed below, the hiring manager named on the role and whoever holds the Restricted jobs permission can see this job. Everybody else, including people who manage hiring for the whole company, is not told it exists. Off: everybody who can see applicants in Hiring can."
-            checked={data.restricted}
-            disabled={!mayManage || busy}
-            onChange={(event) =>
-              setAsking({ kind: "restrict", restricted: event.target.checked })
-            }
-          />
-          {data.restricted && data.restrictedNote && (
-            <Callout
-              tone="info"
-              title="This job is restricted"
-              icon={<Lock aria-hidden="true" className="size-4" />}
-            >
-              {data.restrictedNote}
-              {data.alwaysOpen.length > 0 && (
-                <>
-                  {" "}
-                  These people can open it whether or not they are listed:{" "}
-                  {data.alwaysOpen.join(", ")}.
-                </>
-              )}
-            </Callout>
-          )}
-        </div>
+    <LedgerSection {...heading}>
+      <div className="flex flex-col gap-5 border-t border-line pt-4">
+        <Switch
+          label="Only the people listed here"
+          description={
+            data.restricted
+              ? data.alwaysOpen.length > 0
+                ? `Nobody else is told this job exists, except ${data.alwaysOpen.join(", ")}.`
+                : "Nobody else is told this job exists."
+              : "Off: everybody who works in Recruitment can see it."
+          }
+          checked={data.restricted}
+          disabled={!mayManage || busy}
+          onChange={(event) =>
+            setAsking({ kind: "restrict", restricted: event.target.checked })
+          }
+        />
 
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor={`score-visibility-${requisitionId}`}
-            className="text-body-sm font-medium text-ink"
-          >
-            Who can see screening scores on this job
-          </label>
+        <Field label="Who can see fit scores" className="max-w-sm">
           <Select
-            id={`score-visibility-${requisitionId}`}
             value={data.scoreVisibility}
             disabled={!mayManage || busy}
-            className="max-w-md"
             onChange={(event) =>
               void run(async () => {
                 const next = event.target.value as ScoreVisibility;
                 await gateway.setScoreVisibility(requisitionId, next);
                 toast.push({
-                  title: "Score visibility saved",
+                  title: `${SCORE_VISIBILITY_LABEL[next]} can see fit scores`,
                   tone: "success",
-                  detail: `${SCORE_VISIBILITY_LABEL[next]} can see screening scores on this job.`,
                 });
-              }, "Score visibility was not changed")
+              }, "That was not changed")
             }
           >
             {(Object.keys(SCORE_VISIBILITY_LABEL) as ScoreVisibility[]).map(
@@ -235,267 +201,142 @@ export function JobAccessCard({
               ),
             )}
           </Select>
+        </Field>
+
+        {nobody ? (
           <p className="text-body-sm text-muted">
-            A score is advice for a person, not a verdict. Recruiters and the
-            hiring manager always see it. A panelist sees it only if you choose
-            so here, and is otherwise shown nothing, not an empty box where it
-            would be.
+            Nobody has been added to this job.
           </p>
-        </div>
-
-        <div>
-          <h3 className="text-body-sm font-semibold text-ink">
-            People on this job
-          </h3>
-          {data.members.length === 0 ? (
-            <p className="mt-2 text-body-sm text-muted">
-              Nobody has been given access to this job yet.
-            </p>
-          ) : (
-            <ul
-              aria-label="People on this job"
-              className="mt-2 divide-y divide-line rounded-lg border border-line"
-            >
-              {data.members.map((member) => (
-                <li
-                  key={member.id}
-                  className="flex flex-wrap items-start justify-between gap-3 p-3.5"
-                >
-                  <div className="min-w-0">
-                    <p className="text-body-sm font-medium text-ink">
-                      {member.name}
-                    </p>
-                    {member.email && (
-                      <p className="break-words text-body-sm text-muted">
-                        {member.email}
-                      </p>
-                    )}
-                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-meta text-muted">
-                      <Badge tone="neutral" size="sm">
-                        {ROLE_LABEL[member.role]}
-                      </Badge>
-                      <Badge
-                        tone={
-                          member.status === "ACTIVE" ? "success" : "warning"
-                        }
-                        size="sm"
-                        dot
-                      >
-                        {member.status === "ACTIVE"
-                          ? "Active"
-                          : "Invited, not signed in"}
-                      </Badge>
-                      {member.kind === "ACCOUNT" && (
-                        <Badge tone="info" size="sm">
-                          Not on staff
-                        </Badge>
-                      )}
-                      <span>
-                        Since {formatDateShort(member.since, timeZone)}
-                      </span>
-                    </p>
-                    {(member.seats.stages.length > 0 ||
-                      member.seats.interviews > 0) && (
-                      <p className="mt-1 text-meta text-muted">
-                        {[
-                          member.seats.stages.length > 0
-                            ? `On the panel for ${member.seats.stages.join(", ")}`
-                            : null,
-                          member.seats.interviews > 0
-                            ? `invited to ${String(member.seats.interviews)} ${member.seats.interviews === 1 ? "interview" : "interviews"}`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(", ")
-                          .replace(/^./, (c) => c.toUpperCase())}
-                        . Taking them off also takes them off these.
-                      </p>
-                    )}
-                  </div>
-                  {mayManage &&
-                    (member.canRevoke.allowed ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => setAsking({ kind: "revoke", member })}
-                        aria-label={`Take ${member.name} off this job`}
-                      >
-                        Take off
-                      </Button>
-                    ) : (
-                      <span className="max-w-60 text-meta text-muted">
-                        {member.canRevoke.reason}
-                      </span>
-                    ))}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {data.alsoReach.length > 0 && (
-          <div>
-            <h3 className="text-body-sm font-semibold text-ink">
-              Also able to reach this job
-            </h3>
-            <p className="mt-1 text-body-sm text-muted">
-              Put there somewhere else: on the role, on a stage&apos;s panel or
-              on an interview. Change it where they were put.
-            </p>
-            <ul
-              aria-label="Also able to reach this job"
-              className="mt-2 divide-y divide-line rounded-lg border border-line"
-            >
-              {data.alsoReach.map((person) => (
-                <li
-                  key={`${person.name}:${person.via.join(",")}`}
-                  className="flex flex-wrap items-center justify-between gap-3 p-3.5"
-                >
-                  <p className="text-body-sm font-medium text-ink">
-                    {person.name}
-                  </p>
-                  <p className="flex flex-wrap items-center gap-1.5 text-meta text-muted">
-                    {person.via.map((way) => (
-                      <Badge key={way} tone="neutral" size="sm">
-                        {way}
-                      </Badge>
-                    ))}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {invites.length > 0 && (
-          <div>
-            <h3 className="text-body-sm font-semibold text-ink">
-              Invitations waiting
-            </h3>
-            <ul
-              aria-label="Invitations waiting"
-              className="mt-2 divide-y divide-line rounded-lg border border-line"
-            >
-              {invites.map((invite) => (
-                <li
-                  key={invite.id}
-                  className="flex flex-wrap items-start justify-between gap-3 p-3.5"
-                >
-                  <div className="min-w-0">
-                    <p className="text-body-sm font-medium text-ink">
-                      {invite.name}
-                    </p>
-                    <p className="break-words text-body-sm text-muted">
-                      {invite.email}
-                    </p>
-                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-meta text-muted">
-                      <Badge tone="neutral" size="sm">
-                        {ROLE_LABEL[invite.role]}
-                      </Badge>
-                      <span>
-                        Sent {formatDateShort(invite.invitedAt, timeZone)}
-                        {invite.invitedBy ? ` by ${invite.invitedBy}` : ""}
-                      </span>
-                      {invite.expired ? (
-                        <Badge tone="danger" size="sm">
-                          Expired
-                        </Badge>
-                      ) : invite.expiresAt ? (
-                        <span>
-                          Works until{" "}
-                          {formatDateShort(invite.expiresAt, timeZone)}
-                        </span>
-                      ) : null}
-                    </p>
-                  </div>
-                  {mayManage && (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        aria-label={`Send ${invite.name} the invitation again`}
-                        onClick={() =>
-                          void run(async () => {
-                            const outcome = await gateway.invites.resend(
-                              requisitionId,
-                              invite,
-                            );
-                            toast.push({
-                              title: outcome.delivered
-                                ? `Invitation sent again to ${invite.email}`
-                                : `No email was sent to ${invite.email}`,
-                              tone: outcome.delivered ? "success" : "danger",
-                              detail: outcome.said,
-                            });
-                          }, `The invitation to ${invite.name} was not sent again`)
-                        }
-                      >
-                        Send again
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        aria-label={`Cancel the invitation to ${invite.name}`}
-                        onClick={() => setAsking({ kind: "cancel", invite })}
-                      >
-                        Cancel invitation
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {trail !== null && trail !== undefined && (
-          <Disclosure
-            title="Who changed this, and when"
-            meta={`${String(trail.length)} ${trail.length === 1 ? "change" : "changes"}`}
+        ) : (
+          <ul
+            aria-label="People on this job"
+            className="divide-y divide-line border-y border-line"
           >
-            {trail.length === 0 ? (
-              <p className="text-body-sm text-muted">
-                Nothing has changed yet.
-              </p>
-            ) : (
-              <ul
-                aria-label="Changes to who can see this job"
-                className="flex flex-col gap-2"
-              >
-                {trail.map((event) => (
-                  <li key={event.id} className="text-body-sm text-body">
-                    <span className="text-muted">
-                      {formatDateShort(event.at, timeZone)}
-                      {event.by ? `, ${event.by}` : ""}:
-                    </span>{" "}
-                    {event.text}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {data.members.map((member) => (
+              <PersonRow
+                key={member.id}
+                name={member.name}
+                detail={[
+                  ROLE_LABEL[member.role],
+                  member.seats.stages.length > 0
+                    ? `interviews at ${member.seats.stages.join(", ")}`
+                    : null,
+                  member.kind === "ACCOUNT" ? "not on staff" : null,
+                ]}
+                email={member.email}
+                status={
+                  member.status === "ACTIVE" ? undefined : (
+                    <StatusLine tone="waiting">Not signed in yet</StatusLine>
+                  )
+                }
+                note={
+                  mayManage && !member.canRevoke.allowed
+                    ? member.canRevoke.reason
+                    : undefined
+                }
+                menu={
+                  mayManage && member.canRevoke.allowed
+                    ? [
+                        {
+                          label: "Take off this job",
+                          tone: "danger",
+                          onSelect: () => setAsking({ kind: "revoke", member }),
+                        },
+                      ]
+                    : []
+                }
+                disabled={busy}
+              />
+            ))}
+            {data.alsoReach.map((person) => (
+              <PersonRow
+                key={`${person.name}:${person.via.join(",")}`}
+                name={person.name}
+                detail={person.via}
+                menu={[]}
+              />
+            ))}
+            {invites.map((invite) => (
+              <PersonRow
+                key={invite.id}
+                name={invite.name}
+                detail={[
+                  ROLE_LABEL[invite.role],
+                  `invited ${formatDateShort(invite.invitedAt, timeZone)}`,
+                ]}
+                email={invite.email}
+                status={
+                  <StatusLine tone={invite.expired ? "quiet" : "waiting"}>
+                    {invite.expired ? "Invitation expired" : "Invited"}
+                  </StatusLine>
+                }
+                menu={
+                  mayManage
+                    ? [
+                        {
+                          label: "Send the invitation again",
+                          onSelect: () =>
+                            void run(async () => {
+                              const outcome = await gateway.invites.resend(
+                                requisitionId,
+                                invite,
+                              );
+                              toast.push({
+                                title: outcome.delivered
+                                  ? `Invitation sent again to ${invite.email}`
+                                  : `No email was sent to ${invite.email}`,
+                                tone: outcome.delivered ? "success" : "danger",
+                                detail: outcome.said,
+                              });
+                            }, `The invitation to ${invite.name} was not sent again`),
+                        },
+                        "separator",
+                        {
+                          label: "Cancel the invitation",
+                          tone: "danger",
+                          onSelect: () => setAsking({ kind: "cancel", invite }),
+                        },
+                      ]
+                    : []
+                }
+                disabled={busy}
+              />
+            ))}
+          </ul>
+        )}
+
+        {trail && trail.length > 0 && (
+          <Disclosure title="Who changed this, and when">
+            <ul
+              aria-label="Changes to who can see this job"
+              className="flex flex-col gap-2"
+            >
+              {trail.map((event) => (
+                <li key={event.id} className="text-body-sm text-body">
+                  <span className="text-muted">
+                    {formatDateShort(event.at, timeZone)}
+                    {event.by ? `, ${event.by}` : ""}:
+                  </span>{" "}
+                  {event.text}
+                </li>
+              ))}
+            </ul>
           </Disclosure>
         )}
-      </CardBody>
+      </div>
 
       <ConfirmDialog
         open={asking?.kind === "restrict"}
         onClose={() => setAsking(null)}
         title={
           asking?.kind === "restrict" && !asking.restricted
-            ? "Open this job to everybody who can see applicants?"
+            ? "Open this job to everybody in Recruitment?"
             : "Restrict this job to the people listed?"
         }
         body={
           asking?.kind === "restrict" && !asking.restricted
-            ? "Everybody who can see applicants in Hiring will see this job's applicants again, whether or not they are listed here."
-            : `Only the people on this job's list, the hiring manager named on the role and whoever holds the Restricted jobs permission${
-                data.alwaysOpen.length > 0
-                  ? ` (${data.alwaysOpen.join(", ")})`
-                  : ""
-              } will be able to see this job and its applicants. Everybody else, including people who manage hiring for the whole company, will no longer be told it exists. You are added to the list if you would otherwise lose it.`
+            ? "They will see its applicants again, listed here or not."
+            : "Only the people listed, the hiring manager and whoever holds the Restricted jobs permission will see it. Everybody else, including people who manage hiring, stops being told it exists. You are added if you would lose it."
         }
         confirmLabel={
           asking?.kind === "restrict" && !asking.restricted
@@ -594,6 +435,48 @@ export function JobAccessCard({
           reloadAll();
         }}
       />
-    </Card>
+    </LedgerSection>
+  );
+}
+
+function PersonRow({
+  name,
+  detail,
+  email,
+  status,
+  note,
+  menu,
+  disabled = false,
+}: {
+  name: string;
+  detail: readonly (string | null)[];
+  email?: string | null | undefined;
+  status?: React.ReactNode;
+  /** Why they cannot be taken off, where that is so. */
+  note?: string | null | undefined;
+  menu: RowActionItem[];
+  disabled?: boolean;
+}) {
+  const line = detail.filter(Boolean).join(", ");
+  return (
+    <li className="flex min-h-13 items-center justify-between gap-3 py-2.5">
+      <div className="min-w-0">
+        <p className="text-body-sm font-medium text-ink">{name}</p>
+        <p className="text-body-sm break-words text-muted">
+          {[line, email].filter(Boolean).join(" · ")}
+        </p>
+        {note && <p className="text-meta text-muted">{note}</p>}
+      </div>
+      <span className="flex shrink-0 items-center gap-2">
+        {status}
+        {menu.length > 0 && (
+          <RowActions
+            label={`Actions for ${name}`}
+            items={menu}
+            disabled={disabled}
+          />
+        )}
+      </span>
+    </li>
   );
 }

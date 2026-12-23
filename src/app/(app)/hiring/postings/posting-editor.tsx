@@ -1,10 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Link2 } from "lucide-react";
 import {
   Button,
-  ButtonLink,
   Field,
   Input,
   Modal,
@@ -92,6 +90,27 @@ const blank = (): Draft => ({
   remote: false,
 });
 
+/** What a job already knows, so its first advert does not start empty. */
+export type AdvertSeed = {
+  title: string;
+  description: string;
+  location: string | null;
+  employmentType: EmploymentType;
+  salary: { min: number; max: number } | null;
+  requisitionId: string;
+};
+
+const fromSeed = (seed: AdvertSeed): Draft => ({
+  ...blank(),
+  title: seed.title,
+  description: seed.description,
+  location: seed.location ?? "",
+  employmentType: seed.employmentType,
+  salaryMin: seed.salary ? String(seed.salary.min) : "",
+  salaryMax: seed.salary ? String(seed.salary.max) : "",
+  requisitionId: seed.requisitionId,
+});
+
 const fromPosting = (posting: ApiPosting): Draft => ({
   title: posting.title,
   summary: posting.summary,
@@ -130,7 +149,7 @@ function check(draft: Draft): Problems {
   const description = draft.description.trim();
 
   if (title.length < 3)
-    problems.title = "Give the role a title people search for.";
+    problems.title = "Give the job a title people search for.";
   else if (title.length > 120)
     problems.title = "Too long for a job board listing.";
 
@@ -159,38 +178,40 @@ function check(draft: Draft): Problems {
 export function PostingEditor({
   open,
   posting: postingProp,
+  seed,
   onClose,
   onCreate,
   onUpdate,
 }: {
   open: boolean;
-  /** Absent for a new advert. */
   posting?: ApiPosting;
+  /** Written from a job: it starts from what the job says and stays on it. */
+  seed?: AdvertSeed;
   onClose: () => void;
   onCreate: (body: CreatePostingBody) => Promise<boolean>;
   onUpdate: (id: string, body: UpdatePostingBody) => Promise<boolean>;
 }) {
-  /* Freezes which posting (or "a new one", carried as undefined) this is
-     editing, and the draft along with it, so Modal below can keep real
-     content in view and play its own exit animation off the real `open`
-     instead of unmounting — the parent renders this unconditionally now.
-     Gated on `open` rather than on a truthy value: unlike the other frozen
-     dialogs in this codebase, "no posting" is itself a legitimate *open*
-     state here (a new advert), not only the closed one, so freezing on
-     truthiness alone would never notice a close-then-reopen-to-create. The
-     draft resets alongside it — this is an edit form pre-filled from the
-     posting's own committed fields, so leaving it stale would show one
-     posting's title/salary/etc. under another's name. */
+  /* What was being edited stays on screen while the dialog closes, and the next
+     opening starts again from whatever it was opened for. */
   const [posting, setPosting] = useState(postingProp);
-  const [draft, setDraft] = useState<Draft>(() =>
-    posting ? fromPosting(posting) : blank(),
-  );
-  if (open && postingProp !== posting) {
-    setPosting(postingProp);
-    setDraft(postingProp ? fromPosting(postingProp) : blank());
+  const [draft, setDraft] = useState<Draft>(blank);
+  const [wasOpen, setWasOpen] = useState(false);
+  const [showProblems, setShowProblems] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setPosting(postingProp);
+      setDraft(
+        postingProp
+          ? fromPosting(postingProp)
+          : seed
+            ? fromSeed(seed)
+            : blank(),
+      );
+      setShowProblems(false);
+    }
   }
 
-  const [showProblems, setShowProblems] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const problems = check(draft);
@@ -204,7 +225,7 @@ export function PostingEditor({
         const closedNote = requisitionClosedNote(r.status);
         return {
           value: r.id,
-          label: `${r.reference} · ${r.jobTitle}`,
+          label: r.jobTitle,
           hint: closedNote ?? undefined,
           disabled: closedNote !== null,
         };
@@ -282,33 +303,23 @@ export function PostingEditor({
     }
   }
 
+  /* An advert written from a job, or already on one, stays on it. Only an advert
+     that stands by itself is asked which job it is for. */
+  const asksForJob = !seed && !posting?.requisitionId;
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="lg"
-      title={posting ? `Edit ${posting.title}` : "New advert"}
-      description={
-        posting
-          ? undefined
-          : "It starts as a draft. Nothing is public until you publish it."
-      }
+      title={posting ? "Edit advert" : "Write the advert"}
       footer={
         <>
-          {posting && (
-            <ButtonLink
-              href={`/hiring/postings/${posting.id}`}
-              variant="ghost"
-              className="mr-auto"
-            >
-              Form and links
-            </ButtonLink>
-          )}
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="accent" loading={busy} onClick={() => void submit()}>
-            {posting ? "Save advert" : "Save draft"}
+            {posting ? "Save" : "Save as draft"}
           </Button>
         </>
       }
@@ -326,13 +337,13 @@ export function PostingEditor({
         <Field
           label="One-line summary"
           required
-          help="This is the line people read in the list."
+          help="What people read first, in the list of jobs."
           error={problemFor("summary")}
         >
           <Textarea
             rows={2}
             value={draft.summary}
-            placeholder="Run monthly payroll for 40 staff in our Lagos office, reporting to the Finance Manager."
+            placeholder="Run monthly payroll for 40 staff in our Lagos office."
             onChange={(event) => set("summary", event.target.value)}
           />
         </Field>
@@ -342,8 +353,8 @@ export function PostingEditor({
           required
           help={
             posting?.descriptionHtml
-              ? "This advert has formatting. Changing the text here replaces it with plain text. A blank line starts a paragraph and a line beginning with - is a bullet."
-              : "What the work involves, who they report to, and what you need from them. A blank line starts a paragraph and a line beginning with - is a bullet."
+              ? "Changing this text replaces the advert's formatting with plain text."
+              : "Start a line with - for a bullet."
           }
           error={problemFor("description")}
         >
@@ -354,7 +365,7 @@ export function PostingEditor({
           />
         </Field>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-3">
           <Field optional label="Where">
             <Input
               value={draft.location}
@@ -377,25 +388,23 @@ export function PostingEditor({
               ))}
             </Select>
           </Field>
+
+          <Field optional label="Last day to apply">
+            <Input
+              type="date"
+              value={draft.closesOn}
+              onChange={(event) => set("closesOn", event.target.value)}
+            />
+          </Field>
         </div>
 
         <Switch
-          label="The work can be done from anywhere"
-          description="Tells search engines the job is remote. It changes nothing else on the advert."
-          checked={draft.remote}
-          onChange={(event) => set("remote", event.target.checked)}
+          label="Show the pay on the advert"
+          checked={draft.showSalary}
+          onChange={(event) => set("showSalary", event.target.checked)}
         />
-
-        {/* ---------------------------------------------------------- money */}
-
-        <div className="flex flex-col gap-4 rounded-lg border border-line bg-canvas p-4">
-          <Switch
-            label="Show the pay range on the advert"
-            description="Off keeps the figures on your record and off the public page."
-            checked={draft.showSalary}
-            onChange={(event) => set("showSalary", event.target.checked)}
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
+        {(draft.showSalary || problemFor("salaryMax")) && (
+          <div className="grid gap-5 sm:grid-cols-2">
             <Field label="From (₦ a month)">
               <Input
                 inputMode="decimal"
@@ -413,61 +422,44 @@ export function PostingEditor({
               />
             </Field>
           </div>
-        </div>
+        )}
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <Switch
+          label="Can be done from anywhere"
+          checked={draft.remote}
+          onChange={(event) => set("remote", event.target.checked)}
+        />
+
+        {asksForJob && (
           <Field
             optional
-            label="Last day to apply"
-            help="Leave blank to keep it open. It drops off the list the day after."
-          >
-            <Input
-              type="date"
-              value={draft.closesOn}
-              onChange={(event) => set("closesOn", event.target.value)}
-            />
-          </Field>
-
-          <Field
-            optional
-            label="Approved role"
+            label="Which job is it for?"
             help={
               requisitions.error
-                ? `${requisitions.error.message} Roles are unavailable.`
-                : "Needed to screen anyone in. A filled or cancelled role can't be newly chosen, but stays visible if this advert already points at one."
+                ? `The jobs did not load. ${requisitions.error.message}`
+                : "Applicants can only be moved forward on a job."
             }
           >
             <Picker
               value={draft.requisitionId}
               onChange={(value) => set("requisitionId", value)}
-              placeholder="Not linked to a role"
+              placeholder="None"
               loading={requisitions.loading}
               options={requisitionOptions}
             />
           </Field>
-        </div>
-
-        {/* ----------------------------------------------------------- link */}
+        )}
 
         {linkIsFixed ? (
-          <div className="rounded-lg border border-line bg-canvas p-4">
-            <p className="flex items-center gap-2 text-body-sm font-medium text-ink">
-              <Link2 aria-hidden="true" className="size-4 text-muted" />
-              Its link cannot change
-            </p>
-            <p className="tabular mt-1.5 break-all text-body-sm text-body">
-              {careersPath(posting.publicPath)}
-            </p>
-            <p className="mt-1.5 text-body-sm text-muted">
-              People have this link already. Close this advert and write a new
-              one if the address has to be different.
-            </p>
-          </div>
+          <p className="text-body-sm break-all text-muted">
+            Its link stays {careersPath(posting.publicPath)}, because people have
+            it already.
+          </p>
         ) : (
           <Field
             optional
             label="Link"
-            help="Leave blank and we make one from the title. It is fixed once you publish."
+            help="Left blank, it is made from the title. It cannot change after you publish."
             error={problemFor("slug")}
           >
             <Input
