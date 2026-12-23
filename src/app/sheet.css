@@ -1,11 +1,10 @@
 /* ==========================================================================
-   Cards and fold-outs on a ledger page.
+   Cards, tables, figures and fold-outs on a page.
 
-   A ledger page (`LedgerPage`) is one white sheet: sections separated by space
-   and a hairline, never boxes on a page of boxes. A `Card` placed on one is
-   therefore drawn as a section of the page, so a screen can move to the new
-   look without every card on it being rewritten, and a shared section reads the
-   same wherever it is used.
+   Every page is one white sheet (`LedgerPage`, which the shell puts round all of
+   them): sections separated by space and a hairline, never boxes on a page of
+   boxes. A `Card` placed on one is therefore drawn as a section of the page, a
+   `TableWrap` as hairlines alone and a `Stat` as a figure under its name.
 
    `data-boxed` keeps the box, for the few things that really are objects to
    pick from: a template in a gallery, a plan in a price list. Dialogs and side
@@ -61,4 +60,32 @@
 [data-sheet] [data-disclosure-panel] {
   border-top: 0;
   padding: 0.25rem 0 1.25rem;
+}
+
+/* A table is its rows. The frame and the tinted heading go; the line under the
+   last row stays, so the table has an end. */
+[data-sheet] [data-table]:not([data-boxed]) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+[data-sheet] [data-table]:not([data-boxed]) thead {
+  background: transparent;
+}
+[data-sheet] [data-table]:not([data-boxed]) tbody {
+  border-bottom: 1px solid var(--color-line);
+}
+[data-sheet] [data-table]:not([data-boxed]) :is(th, td):first-child {
+  padding-left: 0;
+}
+[data-sheet] [data-table]:not([data-boxed]) :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* Figures stand on the page, side by side, with the line that ties them. */
+[data-sheet] [data-stat] {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.875rem 0 0;
 }

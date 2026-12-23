@@ -591,7 +591,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <CollaboratorGate>
             <VisibleNavContext.Provider value={groups}>
               <BillingGate>
-                <HeaderSlotProvider>{children}</HeaderSlotProvider>
+                <HeaderSlotProvider>
+                  <LedgerPage>{children}</LedgerPage>
+                </HeaderSlotProvider>
               </BillingGate>
             </VisibleNavContext.Provider>
           </CollaboratorGate>

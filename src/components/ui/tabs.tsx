@@ -89,7 +89,7 @@ export function Tabs({
   items,
   value,
   onChange,
-  look = "ruled",
+  look = "plain",
   aside,
   className,
   children,

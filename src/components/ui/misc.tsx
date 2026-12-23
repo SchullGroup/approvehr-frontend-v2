@@ -11,7 +11,7 @@ export function Avatar({
   name,
   src,
   size = "md",
-  tone = "auto",
+  tone = "accent",
   className,
 }: {
   name: string;

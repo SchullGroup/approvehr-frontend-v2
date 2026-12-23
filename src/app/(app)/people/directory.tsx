@@ -34,6 +34,7 @@ import {
   TH,
   THead,
   TR,
+  StatusLine,
   TableWrap,
   TextLink,
   useToast,
@@ -54,7 +55,7 @@ import {
   payrollFieldsForDisplay,
   type Employee,
 } from "@/lib/types";
-import { employmentStatusLook } from "@/lib/employment-status";
+import { employmentDot, employmentStatusLook } from "@/lib/employment-status";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDay, todayIn } from "@/lib/time";
 
@@ -499,6 +500,7 @@ export function Directory({
             )}
             <div className="hidden sm:block">
               <TableWrap
+                boxed
                 className="rounded-b-none border-0"
                 caption="Employee directory with role, department, salary and status"
               >
@@ -609,13 +611,9 @@ export function Directory({
                         </TD>
                         <TD>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge
-                              tone={employmentStatusLook(e.status).tone}
-                              size="sm"
-                              dot
-                            >
+                            <StatusLine tone={employmentDot(e.status)}>
                               {employmentStatusLook(e.status).label}
-                            </Badge>
+                            </StatusLine>
                             {e.notOnPayroll && (
                               <Badge
                                 tone="neutral"

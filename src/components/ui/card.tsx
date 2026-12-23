@@ -236,6 +236,7 @@ export function Stat({
 
   return (
     <div
+      data-stat=""
       className={cn(
         /* Compact below `sm`, roomy from there up. A phone shows these two to a
            row (see `StatGrid`), so the padding that suits a 300px card is far
