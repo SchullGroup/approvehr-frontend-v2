@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { FileField, RadioCard, RatingLegend, RatingScale } from "@/components/ui";
+import {
+  FileField,
+  RadioCard,
+  RatingLegend,
+  RatingScale,
+} from "@/components/ui";
 import type { ApiFormQuestion, ApiRatingScale } from "@/lib/api/performance";
 import {
   AttachedEvidence,

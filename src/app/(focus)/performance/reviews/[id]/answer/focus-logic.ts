@@ -392,8 +392,8 @@ export type FooterAction =
   | { kind: "send" }
   /** The last page, with answers missing: walks through them, one at a time. */
   | { kind: "answer"; label: string }
-  /** The last page, while sending is closed: everything is written, so leave it. */
-  | { kind: "later" };
+  /** Closed until the person sends theirs: there is nothing to do here but leave. */
+  | { kind: "leave" };
 
 /**
  * The footer's button, decided in one place.
@@ -401,8 +401,9 @@ export type FooterAction =
  * **There is always one, and it can always be pressed.** Next on a page that is
  * not finished says what is missing, beside itself, and puts the cursor there. On
  * the last page the button is whatever is truly next: the answers still missing,
- * then Send, and while sending is closed the way out, because a Send the server
- * would refuse is not offered. Where a page can be passed with nothing in it the
+ * then Send. While the form is closed (`sendBlockedBy`) the server refuses the
+ * answers as well as the send, so neither is offered on the first page or the
+ * last, and the button is the way out. Where a page can be passed with nothing in it the
  * button says Skip. A page opened from the last page to change one answer goes
  * back there, and says Done.
  */
@@ -421,6 +422,7 @@ export function footerAction(args: {
   sendClosed: boolean;
 }): FooterAction {
   if (args.page === "intro") {
+    if (args.sendClosed) return { kind: "leave" };
     return {
       kind: "go",
       label: args.resumed ? "Continue" : "Start",
@@ -431,7 +433,7 @@ export function footerAction(args: {
     if (args.left > 0) {
       return { kind: "answer", label: `Answer ${String(args.left)} more` };
     }
-    return args.sendClosed ? { kind: "later" } : { kind: "send" };
+    return args.sendClosed ? { kind: "leave" } : { kind: "send" };
   }
   return {
     kind: "go",

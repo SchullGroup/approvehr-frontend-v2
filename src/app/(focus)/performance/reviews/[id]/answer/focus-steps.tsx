@@ -114,19 +114,26 @@ function Frame({
 const HEADING = "focus-heading";
 
 /**
- * Why Send is shut, said where somebody is about to start and again where Send
- * would be.
+ * Why the form is closed, said where somebody is about to start and again where
+ * Send would be.
  *
  * The reason is the API's own sentence, shown as it comes: it names the person
- * and, when there is one, the date that would release it. A manager used to find
- * this out only when Send was refused, after the whole form was filled in, and
- * reported it as being unable to do the appraisal at all. They can answer now;
- * what waits is Send. It is plain text, not a warning: nothing is wrong.
+ * and, when there is one, the date that would release it. While it is closed the
+ * API refuses a manager's **answers** as well as the send, so nothing is rated
+ * blind. The first page therefore offers the questions to read and no Start: a
+ * whole form used to be filled in with nothing saved. It is plain text, not a
+ * warning: nothing is wrong.
  */
-export function SendClosed({ reason }: { reason: string }) {
+export function SendClosed({
+  reason,
+  what = "Sending",
+}: {
+  reason: string;
+  what?: "Answering" | "Sending";
+}) {
   return (
     <p className="text-body-sm text-body">
-      <span className="font-medium text-ink">Sending is not open yet.</span>{" "}
+      <span className="font-medium text-ink">{what} is not open yet.</span>{" "}
       {reason}
     </p>
   );
@@ -163,9 +170,11 @@ const LINK =
  */
 export function IntroStep({ review }: { review: ApiReviewDetail }) {
   const [notesOpen, setNotesOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const total = review.questions.length;
   const facts = [
-    review.cycleName,
+    /* Their own form's name is already in the bar above. */
+    review.kind === "SELF" ? null : review.cycleName,
     total === 0
       ? "No questions yet"
       : total === 1
@@ -199,7 +208,9 @@ export function IntroStep({ review }: { review: ApiReviewDetail }) {
         {review.revisionRequest && (
           <RevisionNote request={review.revisionRequest} />
         )}
-        {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
+        {review.sendBlockedBy && (
+          <SendClosed reason={review.sendBlockedBy} what="Answering" />
+        )}
         {/* Whose answer counts, in the server's own sentence: one appraiser, several with their
             shares, or the person's own. Nothing where the server sends none. */}
         {review.scoredAnswers && <p>{review.scoredAnswers.line}</p>}
@@ -244,6 +255,26 @@ export function IntroStep({ review }: { review: ApiReviewDetail }) {
                   </p>
                 )}
               </div>
+            )}
+          </div>
+        )}
+        {/* Closed, so there is no Start: what will be asked can still be read. */}
+        {review.sendBlockedBy && total > 0 && (
+          <div>
+            <button
+              type="button"
+              aria-expanded={listOpen}
+              onClick={() => setListOpen((open) => !open)}
+              className={LINK}
+            >
+              {listOpen ? "Hide the questions" : "Read the questions"}
+            </button>
+            {listOpen && (
+              <ol className="mt-3 flex list-decimal flex-col gap-2 pl-6">
+                {review.questions.map((question) => (
+                  <li key={question.id}>{questionLabel(question)}</li>
+                ))}
+              </ol>
             )}
           </div>
         )}
@@ -312,8 +343,9 @@ export function QuestionStep({
      question so a person knows what part of the form they are in. Nothing for a question that sits
      in no section. */
   const where = headingOf(question.placement, { subsections: true });
+  const title = questionLabel(question);
   const kicker = [progress, where.section, where.subsection]
-    .filter(Boolean)
+    .filter((part) => part && part !== title)
     .join(" · ");
   /* Said plainly, never what a choice is worth: the form is shown what counts, and a person answering
      decides which description fits, not which figure they want. */
@@ -362,7 +394,7 @@ export function QuestionStep({
       headingId={HEADING}
       focusHeading={!isWriting}
       kicker={kicker}
-      title={questionLabel(question)}
+      title={title}
       {...(counts ? { lead: COUNTS_LABEL } : {})}
     >
       {selfBeside ? (
@@ -595,7 +627,9 @@ export function CheckStep({
 
       <ul className="divide-y divide-line border-y border-line">
         {withHeadings(review.questions, { subsections: true }).map(
-          ({ item: question, section, subsection }) => {
+          ({ item: question, section, subsection: under }) => {
+            /* A subsection answered as itself is not named twice. */
+            const subsection = under === questionLabel(question) ? null : under;
             const held = onRecord(question);
             const missing = outstanding.includes(question);
             /* Words are in and the rating beside them is what is left. */

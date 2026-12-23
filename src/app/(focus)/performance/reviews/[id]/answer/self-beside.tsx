@@ -90,23 +90,27 @@ export function SelfReviewRead({ review }: { review: ApiReviewDetail }) {
     <ul className="divide-y divide-line">
       {withHeadings(inGroupOrder(review.questions, { subsections: true }), {
         subsections: true,
-      }).map(({ item: question, section, subsection }) => (
-        <li key={question.id} className="flex flex-col gap-1 py-4 first:pt-0">
-          {(section !== null || subsection !== null) && (
-            <div className="pb-2">
-              <FormHeadings section={section} subsection={subsection} />
-            </div>
-          )}
-          <p className="text-body-sm text-muted">{questionLabel(question)}</p>
-          <ReadAnswerBody
-            question={question}
-            held={draftFrom(question)}
-            reviewId={review.id}
-            pins={pinsOf(question.pins)}
-            pinnedBy={review.subjectName}
-          />
-        </li>
-      ))}
+      }).map(({ item: question, section, subsection: under }) => {
+        /* A subsection answered as itself is not named twice. */
+        const subsection = under === questionLabel(question) ? null : under;
+        return (
+          <li key={question.id} className="flex flex-col gap-1 py-4 first:pt-0">
+            {(section !== null || subsection !== null) && (
+              <div className="pb-2">
+                <FormHeadings section={section} subsection={subsection} />
+              </div>
+            )}
+            <p className="text-body-sm text-muted">{questionLabel(question)}</p>
+            <ReadAnswerBody
+              question={question}
+              held={draftFrom(question)}
+              reviewId={review.id}
+              pins={pinsOf(question.pins)}
+              pinnedBy={review.subjectName}
+            />
+          </li>
+        );
+      })}
       {review.summary && (
         <li className="flex flex-col gap-1 py-4">
           <p className="text-body-sm text-muted">

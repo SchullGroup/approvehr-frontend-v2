@@ -228,8 +228,12 @@ export function FocusForm({
   );
 
   const [local] = useState(() => readLocalDraft(review.id));
+  /* A closed form opens on its first page, which says why: the server would refuse
+     every answer given further in. */
   const [start] = useState(() =>
-    startIndex(review, local, withMark, withPotential),
+    review.sendBlockedBy
+      ? 0
+      : startIndex(review, local, withMark, withPotential),
   );
   const [index, setIndex] = useState(start);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
@@ -293,7 +297,7 @@ export function FocusForm({
     filled(question, onRecord(question)),
   ).length;
 
-  /** The API says Send would be refused right now, and why. See `ApiReviewDetail`. */
+  /** The API says answers and Send would be refused right now, and why. See `ApiReviewDetail`. */
   const sendClosed = Boolean(review.sendBlockedBy);
 
   /** The period needs an overall mark and none has been picked. */
@@ -397,9 +401,9 @@ export function FocusForm({
 
   /* The newest draft and saver, for the two places that cannot wait for a
      render: leaving the page, and the tab going away. */
-  const latest = useRef({ draft, flush, onward: () => {} });
+  const latest = useRef({ draft, flush });
   useEffect(() => {
-    latest.current = { draft, flush, onward };
+    latest.current = { draft, flush };
   });
 
   /* Shortly after typing stops. */
@@ -553,13 +557,18 @@ export function FocusForm({
     else go(index + 1);
   };
 
+  const newestOnward = useRef(onward);
+  useEffect(() => {
+    newestOnward.current = onward;
+  });
+
   const back = () => go(walk === "order" ? index - 1 : lastIndex);
 
   /** Pick an option, then move on after a beat, long enough to see it land. By
       then the pick has been drawn, so the newest `onward` knows about it. */
   const moveOnSoon = () => {
     if (autoMove.current !== null) window.clearTimeout(autoMove.current);
-    autoMove.current = window.setTimeout(() => latest.current.onward(), 380);
+    autoMove.current = window.setTimeout(() => newestOnward.current(), 380);
   };
 
   const pick = (question: ApiFormQuestion, optionValue: string) => {
@@ -628,11 +637,14 @@ export function FocusForm({
    * and never by a key (`byKey`). A page that is not finished says what it needs.
    */
   const advance = (byKey = false) => {
+    if (footer.kind === "leave") {
+      if (!byKey) void close();
+      return;
+    }
     if (current.kind === "check") {
       if (byKey) return;
       if (footer.kind === "send") void sendIt();
-      else if (footer.kind === "answer") go(firstMissing(), "missing");
-      else void close();
+      else go(firstMissing(), "missing");
       return;
     }
     if (reading || footer.kind !== "go") return;
@@ -704,6 +716,11 @@ export function FocusForm({
           if (current.kind === "question") pick(current.question, hit.value);
           else if (current.kind === "mark") pickMark(hit.value);
           else setPotential(hit.value);
+          /* With the cursor already on an answer, take it to the one picked. */
+          if (tag === "INPUT")
+            page.current
+              ?.querySelectorAll<HTMLElement>("input[type=radio]")
+              [options.indexOf(hit)]?.focus();
           return;
         }
       }
@@ -969,7 +986,7 @@ export function FocusForm({
             </p>
           )}
           {index > 0 && (
-            <Button variant="ghost" size="lg" onClick={back}>
+            <Button variant="outline" size="lg" onClick={back}>
               <ArrowLeft aria-hidden="true" className="size-4" />
               Back
             </Button>
@@ -999,8 +1016,8 @@ export function FocusForm({
             >
               {footer.kind === "send"
                 ? SEND_WORDS[review.kind]
-                : footer.kind === "later"
-                  ? "Finish later"
+                : footer.kind === "leave"
+                  ? "Back to performance"
                   : footer.label}
             </Button>
           </div>
