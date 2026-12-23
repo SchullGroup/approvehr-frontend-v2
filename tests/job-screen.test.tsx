@@ -80,6 +80,7 @@ const api = {
   publishPosting: vi.fn(),
   closePosting: vi.fn(),
   createPosting: vi.fn(),
+  updatePosting: vi.fn(),
 };
 vi.mock("@/lib/api/careers", async (original) => {
   const real = await original<typeof import("@/lib/api/careers")>();
@@ -137,8 +138,8 @@ const advert = (over: Partial<ApiPosting> = {}): ApiPosting =>
     id: "post-1",
     slug: "payroll-analyst",
     title: "Payroll Analyst",
-    summary: "Run payroll.",
-    description: "Run payroll for four hundred people every month.",
+    summary: "Run payroll for all of us.",
+    description: "Run payroll for four hundred people, every month without fail.",
     location: "Lagos",
     employmentType: "FULL_TIME",
     showSalary: false,
@@ -391,7 +392,7 @@ describe("publishing from the job", () => {
       name: "Publish Payroll Analyst?",
     });
     expect(dialog).toHaveTextContent(
-      "Run payroll for four hundred people every month.",
+      "Run payroll for four hundred people, every month without fail.",
     );
     expect(api.publishPosting).not.toHaveBeenCalled();
     await user.click(
@@ -551,7 +552,7 @@ describe("the Advert tab", () => {
       await screen.findByText("Live until 31 Dec 2026"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Run payroll for four hundred people every month."),
+      screen.getByText("Run payroll for four hundred people, every month without fail."),
     ).toBeInTheDocument();
     for (const name of [
       "What applicants read",
@@ -559,6 +560,37 @@ describe("the Advert tab", () => {
       "Screening",
     ])
       expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+  });
+
+  it("shows an edit as soon as it is saved: this is what applicants read", async () => {
+    address("?tab=advert");
+    const user = userEvent.setup();
+    mount();
+    const words = (
+      await screen.findByRole("heading", { name: "What applicants read" })
+    ).closest("section") as HTMLElement;
+    await within(words).findByText(/four hundred people/);
+    await user.click(within(words).getByRole("button", { name: "Edit" }));
+    const after = advert({
+      summary: "Run two payrolls, monthly.",
+      description: "Run payroll for six hundred people, every month without fail.",
+    });
+    api.updatePosting.mockResolvedValue(after);
+    api.getPosting.mockResolvedValue(after);
+    adverts(after);
+    const summary = within(
+      await screen.findByRole("dialog", { name: "Edit advert" }),
+    ).getByDisplayValue("Run payroll for all of us.");
+    await user.clear(summary);
+    await user.type(summary, "Run two payrolls, monthly.");
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(api.updatePosting).toHaveBeenCalled());
+    expect(
+      await within(words).findByText(
+        "Run payroll for six hundred people, every month without fail.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(words).getByText("Run two payrolls, monthly.")).toBeInTheDocument();
   });
 
   it("opens the part a link asks for", async () => {

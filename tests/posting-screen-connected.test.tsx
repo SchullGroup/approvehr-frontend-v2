@@ -6,12 +6,14 @@ import { ApiError } from "@/lib/api/client";
 import type { ApiForm, ApiFormQuestion } from "@/lib/api/careers";
 
 /**
- * An advert's screen against the API: the form it reads, the body it writes, and
- * what it does with a refusal. The API is the only fake; the screen is real.
+ * An advert with no job, by its own address, against the API: the form it reads, the
+ * body it writes, and what it does with a refusal. The API is the only fake; the screen
+ * is real. An advert that has a job goes to the job's page.
  */
 
+const router = { push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
   usePathname: () => "/hiring/postings/post-1",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -21,9 +23,10 @@ vi.mock("@/lib/api/client", async (original) => {
   return { ...real, tokens: { ...real.tokens, has: () => true } };
 });
 
+let canManage = true;
 vi.mock("@/lib/permissions", () => ({
-  usePermissions: () => ({ can: () => true, loading: false }),
-  useCan: () => true,
+  usePermissions: () => ({ can: () => canManage, loading: false }),
+  useCan: () => canManage,
 }));
 
 const getPosting = vi.fn();
@@ -179,10 +182,10 @@ const links = (live = true) => ({
   ],
 });
 
-const mount = () =>
+const mount = (part: "form" | "screening" | null = "form") =>
   render(
     <ToastProvider>
-      <PostingScreen id="post-1" />
+      <PostingScreen id="post-1" initialPart={part} />
     </ToastProvider>,
   );
 
@@ -191,10 +194,57 @@ const cards = () => screen.getAllByTestId("form-question");
 beforeEach(() => {
   for (const fn of [getPosting, getForm, putForm, getSettings, shareLinks])
     fn.mockReset();
+  router.replace.mockReset();
+  canManage = true;
   getPosting.mockResolvedValue(posting());
   getForm.mockResolvedValue(form());
   getSettings.mockResolvedValue(settings());
   shareLinks.mockResolvedValue(links());
+});
+
+describe("where an advert is worked on", () => {
+  it.each([
+    [null, "/hiring/requisitions/req-9?tab=advert"],
+    ["form", "/hiring/requisitions/req-9?tab=advert&part=form"],
+    ["screening", "/hiring/requisitions/req-9?tab=advert&part=screening"],
+  ] as const)(
+    "is its job's page, on the same part (%s)",
+    async (part, address) => {
+      getPosting.mockResolvedValue(posting({ requisitionId: "req-9" }));
+      mount(part);
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith(address));
+      expect(screen.queryByText("Payroll Analyst")).not.toBeInTheDocument();
+    },
+  );
+
+  it("is here when it was never tied to a job", async () => {
+    mount(null);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Payroll Analyst" }),
+    ).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("is kept to whoever runs hiring", () => {
+    canManage = false;
+    mount();
+    expect(screen.getByText("You cannot open this advert")).toBeInTheDocument();
+    expect(getPosting).not.toHaveBeenCalled();
+  });
+
+  it("tells a failure from an advert that is not there", async () => {
+    getPosting.mockRejectedValue(new ApiError(500, "internal", "Try later."));
+    const first = mount(null);
+    expect(
+      await screen.findByText("This advert did not load"),
+    ).toBeInTheDocument();
+    first.unmount();
+    getPosting.mockRejectedValue(new ApiError(404, "not_found", "No."));
+    mount(null);
+    expect(
+      await screen.findByText("That advert is not here"),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("reading the form", () => {
@@ -231,7 +281,11 @@ describe("reading the form", () => {
   });
 
   it("shows the API's links, and an Open link only where the site has a share page", async () => {
-    mount();
+    const user = userEvent.setup();
+    mount(null);
+    await user.click(
+      await screen.findByRole("button", { name: "Share advert" }),
+    );
     const rows = await screen.findAllByTestId("share-link");
     expect(rows).toHaveLength(2);
     expect(
@@ -248,11 +302,33 @@ describe("reading the form", () => {
     ).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("offers the spreadsheet of applications only when connected", async () => {
-    mount();
-    await screen.findAllByTestId("form-question");
+  it("offers the spreadsheet of applicants once there are any", async () => {
+    const user = userEvent.setup();
+    const open = async () => {
+      const page = mount(null);
+      await user.click(
+        await screen.findByRole("button", { name: "More for this advert" }),
+      );
+      const items = screen
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent);
+      page.unmount();
+      return items;
+    };
+    expect(await open()).toContain("Download applicants");
+    getPosting.mockResolvedValue(posting({ applicationCount: 0 }));
+    expect(await open()).not.toContain("Download applicants");
+  });
+
+  it("says the links open to nothing until the advert is published", async () => {
+    shareLinks.mockResolvedValue(links(false));
+    const user = userEvent.setup();
+    mount(null);
+    await user.click(
+      await screen.findByRole("button", { name: "Share advert" }),
+    );
     expect(
-      screen.getByRole("button", { name: "Export applications" }),
+      await screen.findByText("These open once Payroll Analyst is published."),
     ).toBeInTheDocument();
   });
 
