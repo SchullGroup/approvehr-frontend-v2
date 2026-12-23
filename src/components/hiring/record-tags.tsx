@@ -1,16 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { Star, Tags } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Tag,
-  useToast,
-} from "@/components/ui";
+import { useToast } from "@/components/ui";
 import { CandidateTagsDialog } from "@/components/hiring/candidate-tags-dialog";
 import type { ApiApplicationDetail } from "@/lib/api/recruitment";
 import { sentenceOf } from "@/lib/hiring/pipeline/errors";
@@ -56,17 +46,18 @@ export function cardFromDetail(application: ApiApplicationDetail): BoardCard {
 
 export function RecordTags({
   application,
-  canManage,
+  open,
+  onClose,
   onChanged,
 }: {
   application: ApiApplicationDetail;
-  canManage: boolean;
+  open: boolean;
+  onClose: () => void;
   onChanged: () => void;
 }) {
   const gateway = usePipelineGateway();
   const tags = useTags();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
   const card = cardFromDetail(application);
 
   async function toggleTag(
@@ -120,63 +111,14 @@ export function RecordTags({
   }
 
   return (
-    <>
-      <Card>
-        <CardHeader
-          title="Tags and talent pool"
-          description="They belong to the person, so they stay on file for other roles too."
-          action={
-            canManage ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setOpen(true)}
-              >
-                <Tags aria-hidden="true" className="size-3.5" />
-                Edit
-              </Button>
-            ) : undefined
-          }
-        />
-        <CardBody className="flex flex-col gap-3">
-          {card.tags.length === 0 ? (
-            <p className="text-body-sm text-muted">No tags yet.</p>
-          ) : (
-            <ul
-              aria-label="Tags on this person"
-              className="flex flex-wrap gap-1.5"
-            >
-              {card.tags.map((tag) => (
-                <li key={tag.id}>
-                  <Tag>{tag.name}</Tag>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="flex items-center gap-2 text-body-sm text-body">
-            {card.talentPool ? (
-              <>
-                <Badge tone="info" size="sm" icon={<Star />}>
-                  Talent pool
-                </Badge>
-                Kept on file for another role.
-              </>
-            ) : (
-              "Not kept in the talent pool."
-            )}
-          </p>
-        </CardBody>
-      </Card>
-
-      <CandidateTagsDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        card={card}
-        tags={tags.items}
-        onToggleTag={toggleTag}
-        onTogglePool={togglePool}
-        onCreateTag={createTag}
-      />
-    </>
+    <CandidateTagsDialog
+      open={open}
+      onClose={onClose}
+      card={card}
+      tags={tags.items}
+      onToggleTag={toggleTag}
+      onTogglePool={togglePool}
+      onCreateTag={createTag}
+    />
   );
 }

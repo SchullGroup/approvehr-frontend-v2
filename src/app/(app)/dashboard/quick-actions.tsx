@@ -120,9 +120,9 @@ const ACTIONS: readonly Action[] = [
     icon: <LogOut aria-hidden="true" />,
   },
   {
-    href: "/hiring/postings",
-    label: "Post a job advert",
-    detail: "Open a role and take applications",
+    href: "/hiring/requisitions/new",
+    label: "New job",
+    detail: "Write the advert and start taking applications",
     icon: <Megaphone aria-hidden="true" />,
     permission: "MANAGE_HIRING",
     feature: "hiring",

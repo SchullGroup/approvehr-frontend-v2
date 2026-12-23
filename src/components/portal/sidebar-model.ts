@@ -122,17 +122,6 @@ const SECTION_OF: Record<string, string> = {
   "payroll/Expenses": "Pay and claims",
   "payroll/Wallet": "Money",
   "payroll/Payment history": "Money",
-
-  "hiring/Overview": "Pipeline",
-  "hiring/New role": "Pipeline",
-  "hiring/Job adverts": "Pipeline",
-  "hiring/Applications": "Pipeline",
-  "hiring/Talent pool": "Pipeline",
-  "hiring/Interviews": "Interview to hire",
-  "hiring/My interviews": "Interview to hire",
-  "hiring/Offers": "Interview to hire",
-  "hiring/Hired": "Interview to hire",
-  "hiring/Hiring settings": "Setup",
 };
 
 /** Exposed so a test can hold every key to an item that exists. */
@@ -286,16 +275,21 @@ export function resolveActiveHref(
     for (const item of group.items) {
       /* An item that owns a wider area than its own door (`activePrefix`)
          matches on that, and ranks by it too, so `/hiring/settings/tags`
-         (Hiring settings, 15 chars) beats Overview (`/hiring`, 7). A locked
-         item never claims a path: its href is `/billing/pay` whatever it was. */
-      const base =
+         (Settings, 15 chars) beats Jobs (`/hiring`, 7). Places that live at
+         another address altogether are `activeAlso`. A locked item never claims a
+         path: its href is `/billing/pay` whatever it was. */
+      const own =
         !item.locked && item.activePrefix ? item.activePrefix : item.href;
-      const matches =
-        pathname === item.href ||
-        pathname === base ||
-        /* `/dashboard` is the app root and must not claim every path under it. */
-        (base !== "/dashboard" && pathname.startsWith(`${base}/`));
-      if (!matches) continue;
+      const bases = item.locked ? [own] : [own, ...(item.activeAlso ?? [])];
+      const base = bases
+        .filter(
+          (one) =>
+            pathname === one ||
+            /* `/dashboard` is the app root and must not claim every path under it. */
+            (one !== "/dashboard" && pathname.startsWith(`${one}/`)),
+        )
+        .sort((a, b) => b.length - a.length)[0];
+      if (base === undefined && pathname !== item.href) continue;
       /* A path an item has said is not its own (see `activeExcept`), unless it
          is the item's own door. */
       if (
@@ -307,9 +301,10 @@ export function resolveActiveHref(
         continue;
       /* `best` stays the item's href (that is what rows compare against), so
          rank by the matched base in a parallel variable. */
-      if (best === null || base.length > bestRank) {
+      const rank = (base ?? item.href).length;
+      if (best === null || rank > bestRank) {
         best = item.href;
-        bestRank = base.length;
+        bestRank = rank;
       }
     }
   }
@@ -525,17 +520,6 @@ const KEYWORDS: Record<string, string[]> = {
     "remittance",
     "compliance",
   ],
-
-  "hiring/Overview": ["recruitment"],
-  "hiring/New role": ["vacancy", "requisition", "headcount", "new job"],
-  "hiring/Job adverts": ["postings", "jobs", "careers", "advertise"],
-  "hiring/Applications": ["applicants", "candidates", "cv", "resume"],
-  "hiring/Talent pool": ["candidates", "shortlist", "bench"],
-  "hiring/Interviews": ["schedule", "panel", "interviewing"],
-  "hiring/My interviews": ["panel", "feedback", "scorecard"],
-  "hiring/Offers": ["offer letter", "job offer"],
-  "hiring/Hired": ["accepted offers", "new hires", "joined", "export"],
-  "hiring/Hiring settings": ["pipelines", "stages", "careers page"],
 
   "time/Attendance": [
     "clock in",

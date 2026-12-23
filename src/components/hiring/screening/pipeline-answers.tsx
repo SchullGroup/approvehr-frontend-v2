@@ -1,7 +1,3 @@
-"use client";
-
-import { Card, CardBody, CardHeader } from "@/components/ui";
-import { ApplicationAnswers } from "@/components/hiring/application-answers";
 import type { ApiPipelineScreening } from "@/lib/api/recruitment";
 import type { AnswerRow, ApplicationExtras } from "@/lib/hiring/answers-view";
 import type { QuestionKind } from "@/lib/marketing/apply-form";
@@ -46,24 +42,4 @@ export function extrasFromPipeline(
     flagCount: answers.filter((answer) => answer.flagged).length,
     duplicate: null,
   };
-}
-
-export function PipelineAnswers({
-  screening,
-}: {
-  screening: ApiPipelineScreening;
-}) {
-  const extras = extrasFromPipeline(screening);
-  if (extras.answers.length === 0 && extras.reference === null) return null;
-  return (
-    <Card>
-      <CardHeader
-        title="What they answered"
-        description="From the application they came through. A flag asks a person to read the answer; it decides nothing."
-      />
-      <CardBody>
-        <ApplicationAnswers extras={extras} />
-      </CardBody>
-    </Card>
-  );
 }

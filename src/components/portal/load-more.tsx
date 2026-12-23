@@ -4,6 +4,9 @@ import { Button } from "@/components/ui";
 import { failureMessage } from "@/components/portal/load-failure";
 import type { ApiError } from "@/lib/api/client";
 
+/** A list this short is plainly all there, so nothing needs to say so. */
+const ONE_LOOK = 25;
+
 /**
  * "Showing 100 of 250 applications" and the button that fetches the next lot.
  *
@@ -22,6 +25,7 @@ import type { ApiError } from "@/lib/api/client";
  * Newly loaded rows are appended below and the readout is a polite live region,
  * so the new count is announced without taking focus off the button.
  */
+
 export function LoadMore({
   shown,
   total,
@@ -52,7 +56,12 @@ export function LoadMore({
         : `Showing ${shown.toLocaleString("en-NG")} of ${total.toLocaleString("en-NG")} ${noun[1]}`;
 
   /* Nothing to say and nothing to press: a short list needs no footer at all. */
-  if (!hasMore && !error && (total === null || total <= shown) && shown <= 1) {
+  if (
+    !hasMore &&
+    !error &&
+    (total === null || total <= shown) &&
+    shown <= ONE_LOOK
+  ) {
     return null;
   }
 

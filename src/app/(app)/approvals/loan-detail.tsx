@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LoadState, TextLink } from "@/components/ui";
+import { LoadState, TextLink, Fact, Facts } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { naira, type ApiLoanDetail } from "@/lib/api/loans";
 import { formatKobo } from "@/lib/api/payroll";
@@ -15,9 +15,7 @@ import { DeclineLoanModal } from "../payroll/loans/decisions";
 import {
   DecisionBar,
   DetailFrame,
-  Fact,
   FactMoney,
-  Facts,
   OpenBar,
   type DetailProps,
 } from "./detail-parts";

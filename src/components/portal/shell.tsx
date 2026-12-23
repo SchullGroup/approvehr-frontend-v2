@@ -1283,7 +1283,9 @@ export function PageBody({
 export function LedgerPage({ children }: { children: React.ReactNode }) {
   return (
     <SheetContext.Provider value>
-      <div className="min-h-[calc(100dvh-3.5rem)] bg-surface">{children}</div>
+      <div data-sheet="" className="min-h-[calc(100dvh-3.5rem)] bg-surface">
+        {children}
+      </div>
     </SheetContext.Provider>
   );
 }

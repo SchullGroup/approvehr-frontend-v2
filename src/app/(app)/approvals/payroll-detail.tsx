@@ -8,6 +8,8 @@ import {
   StatusLine,
   Working,
   useToast,
+  Fact,
+  Facts,
 } from "@/components/ui";
 import {
   PayChangesTable,
@@ -40,9 +42,7 @@ import { ApproveSummary } from "../payroll/runs/new/approve-summary";
 import {
   DecisionBar,
   DetailFrame,
-  Fact,
   FactMoney,
-  Facts,
   OpenBar,
   type DetailProps,
 } from "./detail-parts";

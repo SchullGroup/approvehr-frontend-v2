@@ -1,349 +1,204 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
-import { useState } from "react";
-import { ExternalLink, Eye, Lock, Send, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { FileQuestion, Lock } from "lucide-react";
 import {
-  Badge,
   Button,
   ButtonLink,
-  Callout,
-  Card,
   EmptyState,
   Skeleton,
-  Tabs,
-  TextLink,
-  useToast,
+  StatusLine,
 } from "@/components/ui";
-import { PublishAdvertDialog } from "@/components/hiring/publish-advert-dialog";
-import { FormWorkbench } from "@/components/hiring/form-workbench";
-import { ScreeningWorkbench } from "@/components/hiring/screening/screening-workbench";
-import { ShareLinks } from "@/components/hiring/share-links";
-import { SourceBadge } from "@/components/hiring/source-badge";
-import { LoadFailure } from "@/components/portal/load-failure";
-import { ExportButton } from "@/components/portal/export-button";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { LIVE_TONE, careersApi, careersPath, liveOf } from "@/lib/api/careers";
-import { actionMessage } from "@/lib/use-action";
-import { fetchFile } from "@/lib/api/download";
-import { usePermissions } from "@/lib/permissions";
+import { useAdvertControls } from "@/components/hiring/advert/advert-controls";
 import {
-  DEMO_SETTINGS,
-  useCareersSettings,
-  usePosting,
-  useShareLinks,
-} from "@/lib/store/careers-form";
+  AdvertPanel,
+  type AdvertPart,
+} from "@/components/hiring/advert/advert-panel";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { liveOf, type ApiPosting } from "@/lib/api/careers";
+import { usePermissions } from "@/lib/permissions";
+import { usePostings } from "@/lib/store/careers";
+import { usePosting } from "@/lib/store/careers-form";
 
 /**
- * One advert: where to share it, and what applicants are asked.
+ * An advert by its own address.
  *
- * The list of adverts is for finding one; this is for the two things you do to an
- * advert after it is written. The links come first because on the day an advert
- * goes live they are the whole job, and the form below them is a thing you set up
- * once.
- *
- * Gated on `MANAGE_HIRING`, like every sibling: the form decides what strangers
- * are asked, and the links are the way their applications are attributed.
+ * An advert belongs to a job, and the job's page is where it is worked on, so this
+ * goes there. An advert somebody wrote without ever tying it to a job has no such
+ * page, and is shown here instead.
  */
 
-const CRUMBS = [
-  { href: "/hiring", label: "Hiring" },
-  { href: "/hiring/postings", label: "Job adverts" },
-];
-
-export type PostingTab = "form" | "screening";
+const HOME = [{ href: "/hiring", label: "Jobs" }];
 
 export function PostingScreen({
   id,
-  initialTab = "form",
+  initialPart,
 }: {
   id: string;
-  /** Which tab a link asked for: `?tab=screening`. */
-  initialTab?: PostingTab;
+  initialPart: AdvertPart | null;
 }) {
   const { can, loading } = usePermissions();
-
-  if (loading) {
-    return (
-      <>
-        <PageHeader title="Advert" breadcrumb={CRUMBS} />
-        <PageBody>
-          <Skeleton className="h-40 w-full" />
-          <span className="sr-only-focusable">Loading this advert</span>
-        </PageBody>
-      </>
-    );
-  }
-
-  if (!can("MANAGE_HIRING")) {
-    return (
-      <>
-        <PageHeader title="Advert" breadcrumb={CRUMBS} />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Lock aria-hidden="true" />}
-              title="You cannot open this advert"
-              description="The form decides what strangers are asked, so it is kept to whoever hires. Ask whoever manages access to add hiring to your role."
-              action={<BackHome />}
-            />
-          </Card>
-        </PageBody>
-      </>
-    );
-  }
-
-  return <Posting id={id} initialTab={initialTab} />;
+  return (
+    <LedgerPage>
+      {loading ? (
+        <Loading />
+      ) : can("MANAGE_HIRING") ? (
+        <Posting id={id} initialPart={initialPart} />
+      ) : (
+        <Nothing
+          icon={<Lock aria-hidden="true" />}
+          title="You cannot open this advert"
+          description="Ask whoever runs hiring to add you."
+        />
+      )}
+    </LedgerPage>
+  );
 }
 
-function Posting({ id, initialTab }: { id: string; initialTab: PostingTab }) {
-  const advert = usePosting(id);
-  const settings = useCareersSettings();
-  const share = useShareLinks(advert.posting);
-  const posting = advert.posting;
-  const [tab, setTab] = useState<PostingTab>(initialTab);
-  const toast = useToast();
-  /* Publish lives on the advert as well as on Job adverts (UAT 23 Nov, U99 /
-     PERF-19): this page used to say it could only be published from there. */
-  const [publishOpen, setPublishOpen] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const publish = async () => {
-    setPublishing(true);
-    try {
-      await careersApi.publishPosting(id);
-      setPublishOpen(false);
-      toast.push({
-        title: `${advert.posting?.title ?? "The advert"} is live`,
-        tone: "success",
-      });
-      advert.reload();
-    } catch (error) {
-      toast.push({
-        title: "Not published",
-        tone: "danger",
-        detail: actionMessage(error),
-      });
-    } finally {
-      setPublishing(false);
-    }
-  };
+function Loading() {
+  return (
+    <>
+      <PageHeader breadcrumb={HOME} title="Advert" />
+      <PageBody>
+        <Skeleton className="h-40 w-full" />
+        <span className="sr-only-focusable">Loading this advert</span>
+      </PageBody>
+    </>
+  );
+}
 
-  if (advert.loading) {
-    return (
-      <>
-        <PageHeader title="Advert" breadcrumb={CRUMBS} />
-        <PageBody>
-          <Skeleton className="h-40 w-full" />
-          <span className="sr-only-focusable">Loading this advert</span>
-        </PageBody>
-      </>
+function Nothing({
+  icon,
+  title,
+  description,
+  onRetry,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <>
+      <PageHeader breadcrumb={HOME} title="Advert" />
+      <PageBody>
+        <EmptyState
+          plain
+          icon={icon}
+          title={title}
+          description={description}
+          action={
+            onRetry ? (
+              <Button variant="secondary" size="sm" onClick={onRetry}>
+                Try again
+              </Button>
+            ) : (
+              <ButtonLink href="/hiring" variant="secondary" size="sm">
+                Back to jobs
+              </ButtonLink>
+            )
+          }
+        />
+      </PageBody>
+    </>
+  );
+}
+
+function Posting({
+  id,
+  initialPart,
+}: {
+  id: string;
+  initialPart: AdvertPart | null;
+}) {
+  const router = useRouter();
+  const { posting, loading, error, reload } = usePosting(id);
+  const job = posting?.requisitionId ?? null;
+
+  useEffect(() => {
+    if (job === null) return;
+    router.replace(
+      `/hiring/requisitions/${job}?tab=advert${initialPart ? `&part=${initialPart}` : ""}`,
     );
-  }
+  }, [job, initialPart, router]);
 
-  if (!posting) {
+  if (loading || job !== null) return <Loading />;
+  if (posting)
     return (
-      <>
-        <PageHeader title="Advert" breadcrumb={CRUMBS} />
-        <PageBody>
-          {advert.error && advert.error.status !== 404 ? (
-            <LoadFailure
-              subject="this advert"
-              error={advert.error}
-              onRetry={advert.reload}
-            />
-          ) : (
-            <Card>
-              <EmptyState
-                plain
-                icon={<Lock aria-hidden="true" />}
-                title="That advert is not here"
-                description="It may have been removed, or belong to another company."
-                action={
-                  <ButtonLink
-                    href="/hiring/postings"
-                    variant="secondary"
-                    size="sm"
-                  >
-                    Back to job adverts
-                  </ButtonLink>
-                }
-              />
-            </Card>
-          )}
-        </PageBody>
-      </>
+      <Loose posting={posting} initialPart={initialPart} onChanged={reload} />
     );
-  }
+  return error && error.status !== 404 ? (
+    <Nothing
+      icon={<FileQuestion aria-hidden="true" />}
+      title="This advert did not load"
+      description={error.message}
+      onRetry={reload}
+    />
+  ) : (
+    <Nothing
+      icon={<FileQuestion aria-hidden="true" />}
+      title="That advert is not here"
+      description="It may have been deleted, or the link is an old one."
+    />
+  );
+}
 
-  const company =
-    settings.settings?.branding.name ?? DEMO_SETTINGS.branding.name;
-  /* What is shown follows whether it is live (U90 / PERF-10): a published
-     advert past its closing date is closed. Publish follows the stored status,
-     which is what it changes. */
-  const shown = liveOf(posting);
-  const live = shown.state === "LIVE";
-  const published = posting.status === "PUBLISHED";
+/** An advert with no job behind it. */
+function Loose({
+  posting,
+  initialPart,
+  onChanged,
+}: {
+  posting: ApiPosting;
+  initialPart: AdvertPart | null;
+  onChanged: () => void;
+}) {
+  const store = usePostings();
+  const [part, setPart] = useState(initialPart);
+  const controls = useAdvertControls({ posting, store, onChanged });
+  const { state, label } = liveOf(posting);
 
   return (
     <>
       <PageHeader
+        breadcrumb={HOME}
         title={posting.title}
-        breadcrumb={[
-          ...CRUMBS,
-          { href: `/hiring/postings/${id}`, label: posting.title },
-        ]}
-        meta={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <Badge tone={LIVE_TONE[shown.state]} dot>
-              {shown.label}
-            </Badge>
-            <SourceBadge live={advert.live} />
-          </span>
-        }
-        action={
-          <>
-            {!published && advert.live && (
-              <Button size="sm" onClick={() => setPublishOpen(true)}>
-                <Send aria-hidden="true" className="size-3.5" />
-                {posting.status === "CLOSED" ? "Publish again" : "Publish"}
-              </Button>
-            )}
-            <ButtonLink
-              href={`/hiring/postings/applications?posting=${posting.id}&status=ALL`}
-              variant="secondary"
-              size="sm"
-            >
-              <Users aria-hidden="true" className="size-3.5" />
-              Applications
-              {posting.applicationCount > 0
-                ? ` (${posting.applicationCount})`
-                : ""}
-            </ButtonLink>
-            <ButtonLink
-              href={`/hiring/postings/${posting.id}/preview`}
-              variant="secondary"
-              size="sm"
-            >
-              <Eye aria-hidden="true" className="size-3.5" />
-              Preview as an applicant
-            </ButtonLink>
-          </>
-        }
-      />
-
-      <PageBody className="flex flex-col gap-6">
-        {live && advert.live && (
-          <p className="text-body-sm text-muted">
-            It is live at{" "}
-            <TextLink
-              href={careersPath(posting.publicPath)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tabular inline-flex items-center gap-1"
-            >
-              {careersPath(posting.publicPath)}
-              <ExternalLink aria-hidden="true" className="size-3" />
-            </TextLink>
-            .
-          </p>
-        )}
-
-        {!live && (
-          <Callout
-            tone="info"
-            title={
-              shown.state === "DRAFT"
-                ? `${posting.title} is a draft`
-                : `${posting.title}: ${shown.label}`
+        subline={
+          <StatusLine
+            tone={
+              state === "LIVE"
+                ? "good"
+                : state === "DRAFT"
+                  ? "waiting"
+                  : "quiet"
             }
           >
-            {shown.state === "DRAFT"
-              ? "Set the form up, then publish it. Nobody can apply until then."
-              : published
-                ? "Its closing date has passed, so nobody can apply. Change the closing date to take applications again."
-                : "Nobody can apply. Publish it again to take applications."}
-          </Callout>
-        )}
-
-        <PublishAdvertDialog
+            {label}
+          </StatusLine>
+        }
+        action={
+          state === "LIVE" ? (
+            <Button variant="accent" onClick={controls.share}>
+              Share advert
+            </Button>
+          ) : state === "DRAFT" ? (
+            <Button variant="accent" onClick={controls.publish}>
+              Publish advert
+            </Button>
+          ) : undefined
+        }
+      />
+      <PageBody>
+        <AdvertPanel
           posting={posting}
-          open={publishOpen}
-          busy={publishing}
-          onClose={() => setPublishOpen(false)}
-          onPublish={() => void publish()}
+          controls={controls}
+          editable
+          part={part}
+          onPart={setPart}
         />
-
-        <Tabs
-          items={[
-            { id: "form", label: "Form and links" },
-            { id: "screening", label: "Screening" },
-          ]}
-          value={tab}
-          onChange={(next) => {
-            const chosen: PostingTab =
-              next === "screening" ? "screening" : "form";
-            setTab(chosen);
-            /* Kept in the address so the tab can be linked to and survives a
-               reload; no navigation, nothing to fetch. */
-            window.history.replaceState(
-              null,
-              "",
-              chosen === "form"
-                ? `/hiring/postings/${posting.id}`
-                : `/hiring/postings/${posting.id}?tab=screening`,
-            );
-          }}
-        >
-          {tab === "screening" ? (
-            <ScreeningWorkbench postingId={posting.id} />
-          ) : (
-            <div className="flex flex-col gap-6">
-              <ShareLinks
-                links={share.links}
-                loading={share.loading}
-                error={share.error}
-                onAdd={share.addChannel}
-                title={posting.title}
-              />
-
-              <FormWorkbench
-                postingId={posting.id}
-                roleTitle={posting.title}
-                company={company}
-                live={live}
-              />
-
-              {advert.live && (
-                <Card>
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                    <div className="min-w-0">
-                      <h3 className="text-body-md font-semibold text-ink">
-                        Everyone who applied, with their answers
-                      </h3>
-                      <p className="mt-1 text-body-sm text-muted">
-                        A spreadsheet with one column per question. Files are
-                        described, never linked.
-                      </p>
-                    </div>
-                    <ExportButton
-                      label="Export applications"
-                      download={() =>
-                        fetchFile(
-                          `/careers/postings/${posting.id}/applications.csv`,
-                          `applications-${posting.slug}`,
-                          undefined,
-                          "No spreadsheet was produced.",
-                        )
-                      }
-                    />
-                  </div>
-                </Card>
-              )}
-            </div>
-          )}
-        </Tabs>
       </PageBody>
+      {controls.dialogs}
     </>
   );
 }

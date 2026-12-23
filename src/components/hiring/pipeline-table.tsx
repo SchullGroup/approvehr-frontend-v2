@@ -112,7 +112,10 @@ export function PipelineTable({
               {canManage && <TD> </TD>}
               <TDPrimary
                 title={
-                  <TextLink href={candidateHref(row.id, "applicant")}>
+                  <TextLink
+                    className="text-ink"
+                    href={candidateHref(row.id, "applicant")}
+                  >
                     {row.name}
                   </TextLink>
                 }
@@ -172,7 +175,10 @@ export function PipelineTable({
                 )}
                 <TDPrimary
                   title={
-                    <TextLink href={candidateHref(card.id, "application")}>
+                    <TextLink
+                      className="text-ink"
+                      href={candidateHref(card.id, "application")}
+                    >
                       {card.name}
                     </TextLink>
                   }
@@ -190,7 +196,9 @@ export function PipelineTable({
                   {live ? (
                     stage.label
                   ) : (
-                    <StatusLine tone={stage.ends === "HIRED" ? "good" : "quiet"}>
+                    <StatusLine
+                      tone={stage.ends === "HIRED" ? "good" : "quiet"}
+                    >
                       {stage.label}
                     </StatusLine>
                   )}

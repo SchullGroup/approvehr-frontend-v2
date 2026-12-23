@@ -6,7 +6,10 @@ import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /* Surfaces. Stripe leans on hairlines and soft elevation rather than heavy
- * borders, so the default card is a hairline with no shadow until it lifts. */
+ * borders, so the default card is a hairline with no shadow until it lifts.
+ *
+ * On a `LedgerPage` a card is not a box at all: see `app/sheet.css`, which reads
+ * the `data-card*` marks below. Pass `data-boxed` to keep the box there. */
 
 export function Card({
   className,
@@ -73,6 +76,7 @@ export function CardHeader({
   const Heading = `h${level}` as const;
   return (
     <div
+      data-card-header=""
       className={cn(
         /* `flex-wrap`, not the plain row `PageHeader` had before its own
            mobile fix: a wide `action` (a multi-option SegmentedControl is
@@ -128,7 +132,7 @@ export function CardBody({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("p-5", className)} {...props} />;
+  return <div data-card-body="" className={cn("p-5", className)} {...props} />;
 }
 
 export function CardFooter({
@@ -137,6 +141,7 @@ export function CardFooter({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      data-card-footer=""
       className={cn(
         /* Same collision as CardHeader, one component down: two children
            (a note on the left, actions on the right, most often) that do not

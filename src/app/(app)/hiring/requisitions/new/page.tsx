@@ -1,17 +1,12 @@
 import type { Metadata } from "next";
-import { RequisitionWizard } from "./wizard";
+import { NewJobScreen } from "./new-job-screen";
 
 export const metadata: Metadata = {
-  title: "New requisition",
-  description: "Open a new role in five steps.",
+  title: "New job",
+  description: "Open a job and write its advert.",
 };
 
-/**
- * `/hiring/requisitions/new`
- *
- * A shell. `MANAGE_HIRING` is a client-side fact, so the gate, the header and
- * the wizard itself all live in `wizard.tsx` — see its header for why.
- */
-export default function NewRequisitionPage() {
-  return <RequisitionWizard />;
+/** Who may open a job is known only in the browser, so the screen holds the gate. */
+export default function NewJobPage() {
+  return <NewJobScreen />;
 }

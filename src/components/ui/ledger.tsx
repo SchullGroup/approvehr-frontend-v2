@@ -171,6 +171,32 @@ export function FactStrip({
   );
 }
 
+/** The same facts one under another, label left and answer right. */
+export function Facts({ children }: { children: React.ReactNode }) {
+  return (
+    <dl className="border-t border-line [&>div]:border-b [&>div]:border-line">
+      {children}
+    </dl>
+  );
+}
+
+export function Fact({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-6 py-2.5">
+      <dt className="shrink-0 text-body-sm text-muted">{label}</dt>
+      <dd className="tabular min-w-0 text-right text-body-sm font-semibold break-words text-ink">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ what comes next */
 
 export type LedgerStep = {

@@ -9,7 +9,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { Button, Callout, ProgressMeter } from "@/components/ui";
+import { Button, ProgressMeter, StatusLine } from "@/components/ui";
 import { needsAttention, summarise } from "@/lib/hiring/pipeline/bulk";
 import type { BulkOutcome, BulkProgress } from "@/lib/hiring/pipeline/model";
 import type { BulkSelection } from "@/lib/hiring/pipeline/use-bulk-selection";
@@ -204,46 +204,50 @@ export function BulkResults({
 }) {
   const attention = needsAttention(outcome);
   return (
-    <Callout
-      tone={attention ? "warning" : "success"}
-      title={summarise(outcome, what)}
-    >
-      <div className="flex flex-col gap-3">
-        {outcome.emailed !== null && (
-          <p>
-            {outcome.emailed > 0
-              ? `${outcome.emailed.toLocaleString("en-NG")} ${outcome.emailed === 1 ? "email was" : "emails were"} queued to send. Queued is not sent: each one's own status is on the person's record.`
-              : (outcome.emailNote ?? "No emails were queued.")}
-          </p>
-        )}
-        {outcome.emailed !== null &&
-          outcome.emailed > 0 &&
-          outcome.emailNote && <p>{outcome.emailNote}</p>}
-
-        {outcome.refused.length > 0 && (
-          <details open={outcome.refused.length <= 5}>
-            <summary className="cursor-pointer font-medium text-ink">
-              Who could not be done, and why ({outcome.refused.length})
-            </summary>
-            <ul className="mt-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto">
-              {outcome.refused.map((row) => (
-                <li key={row.id} className="text-body-sm">
-                  <span className="font-medium text-ink">
-                    {row.name || "Someone"}
-                  </span>
-                  : {row.reason}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-
-        <div>
-          <Button variant="secondary" size="sm" onClick={onDismiss}>
-            Dismiss
-          </Button>
-        </div>
+    <div className="flex flex-col gap-2 border-y border-line py-3.5">
+      <div className="flex items-center justify-between gap-4">
+        <p role="status">
+          <StatusLine
+            tone={attention ? "waiting" : "good"}
+            strong
+            className="whitespace-normal"
+          >
+            {summarise(outcome, what)}
+          </StatusLine>
+        </p>
+        <Button variant="ghost" size="sm" onClick={onDismiss}>
+          Dismiss
+        </Button>
       </div>
-    </Callout>
+      {outcome.emailed !== null && (
+        <p className="text-body-sm text-muted">
+          {outcome.emailed > 0
+            ? `${outcome.emailed.toLocaleString("en-NG")} ${outcome.emailed === 1 ? "email is" : "emails are"} waiting to send.`
+            : (outcome.emailNote ?? "No emails were sent.")}
+        </p>
+      )}
+      {outcome.emailed !== null && outcome.emailed > 0 && outcome.emailNote && (
+        <p className="text-body-sm text-muted">{outcome.emailNote}</p>
+      )}
+      {outcome.refused.length > 0 && (
+        <details open={outcome.refused.length <= 5}>
+          <summary className="cursor-pointer text-body-sm font-medium text-ink">
+            {outcome.refused.length === 1
+              ? "1 person was not done"
+              : `${String(outcome.refused.length)} people were not done`}
+          </summary>
+          <ul className="mt-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto">
+            {outcome.refused.map((row) => (
+              <li key={row.id} className="text-body-sm text-body">
+                <span className="font-medium text-ink">
+                  {row.name || "Somebody"}
+                </span>
+                : {row.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }

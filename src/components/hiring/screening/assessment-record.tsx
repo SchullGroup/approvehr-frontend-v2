@@ -3,18 +3,16 @@
 import { useState } from "react";
 import {
   Button,
+  Disclosure,
+  Fact,
+  Facts,
   Field,
   FieldRow,
   Input,
-  Skeleton,
-  useToast,
+  Modal,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import type {
-  AssessmentCurrent,
-  AssessmentEntry,
-  ScreeningSubject,
-} from "@/lib/hiring/screening/model";
+import type { AssessmentEntry } from "@/lib/hiring/screening/model";
 import { numberOf } from "@/lib/hiring/screening/assessment-file";
 import { useAssessmentHistory } from "@/lib/hiring/screening/use-screening";
 import { formatDateShort } from "@/lib/time";
@@ -52,16 +50,58 @@ export function resultWords(result: {
   }`;
 }
 
-export function AssessmentRecord({
-  subject,
-  canEdit,
+type History = ReturnType<typeof useAssessmentHistory>;
+
+/** The results in use, with the ones they replaced folded under them. */
+export function AssessmentResults({ history }: { history: History }) {
+  return (
+    <section aria-label="Test results" className="flex flex-col gap-3">
+      {history.current.length > 0 && (
+        <Facts>
+          {history.current.map((result) => (
+            <Fact key={result.test} label={result.test}>
+              {resultWords(result)}
+              {result.takenOn && (
+                <span className="font-normal text-muted">
+                  {" "}
+                  on {formatDateShort(result.takenOn, "Africa/Lagos")}
+                </span>
+              )}
+            </Fact>
+          ))}
+        </Facts>
+      )}
+      {history.entries.length > history.current.length && (
+        <Disclosure dense title="Earlier results">
+          <ul className="divide-y divide-line">
+            {history.entries.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex flex-wrap justify-between gap-2 py-2 text-body-sm text-muted"
+              >
+                <span>
+                  <EntryLine entry={entry} />
+                </span>
+                <span>{formatDateShort(entry.at, "Africa/Lagos")}</span>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
+    </section>
+  );
+}
+
+/** One result typed in by hand. A whole advert's come from an import. */
+export function AssessmentDialog({
+  open,
+  onClose,
+  history,
 }: {
-  subject: ScreeningSubject;
-  /** Typing a result needs the permission to manage hiring. */
-  canEdit: boolean;
+  open: boolean;
+  onClose: () => void;
+  history: History;
 }) {
-  const history = useAssessmentHistory(subject);
-  const toast = useToast();
   const [test, setTest] = useState("");
   const [score, setScore] = useState("");
   const [max, setMax] = useState("");
@@ -93,12 +133,12 @@ export function AssessmentRecord({
       setScore("");
       setMax("");
       setTaken("");
-      toast.push({ title: "Assessment result saved", tone: "success" });
+      onClose();
     } catch (error) {
       setProblem(
         error instanceof ApiError
           ? (error.fieldErrors[0]?.message ?? error.message)
-          : "The result was not saved. Try again.",
+          : "That was not saved. Try again.",
       );
     } finally {
       setSaving(false);
@@ -106,143 +146,76 @@ export function AssessmentRecord({
   }
 
   return (
-    <section aria-label="Assessment results" className="flex flex-col gap-3">
-      <h4 className="text-body-sm font-semibold text-ink">
-        Assessment results
-      </h4>
-
-      {history.loading ? (
-        <Skeleton className="h-10 w-full" />
-      ) : history.error ? (
-        <p role="alert" className="text-body-sm text-danger-text">
-          {history.error.message}
-        </p>
-      ) : history.current.length > 0 ? (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title="Add a test result"
+      footer={
         <>
-          <ul className="flex flex-col gap-1.5">
-            {history.current.map((result) => (
-              <li key={result.test} className="text-body-sm text-body">
-                <CurrentLine result={result} />
-              </li>
-            ))}
-          </ul>
-          {history.entries.length > history.current.length && (
-            <div>
-              <p className="text-meta font-semibold text-faint">History</p>
-              <ul className="divide-y divide-line">
-                {history.entries.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex flex-wrap justify-between gap-2 py-1.5 text-meta text-muted"
-                  >
-                    <span>
-                      <EntryLine entry={entry} />
-                    </span>
-                    <span>{formatDateShort(entry.at, "Africa/Lagos")}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="accent"
+            loading={saving}
+            disabled={!typed || bad}
+            onClick={() => void save()}
+          >
+            Save
+          </Button>
         </>
-      ) : history.entries.length > 0 ? (
-        <p className="text-body-sm text-muted">
-          No result is in use now: the one that was here was removed. It is in
-          the history.
-        </p>
-      ) : (
-        <p className="text-body-sm text-muted">
-          No assessment result yet. It can come from an import for the whole
-          advert, or be typed in below.
-        </p>
-      )}
-
-      {canEdit && (
-        <div className="flex flex-col gap-3 rounded-md border border-line p-3">
-          <FieldRow>
-            <Field
-              label="Score"
-              help="A number. 0 to 100 unless you say what it is out of."
-              {...(scoreBad
-                ? {
-                    error: `A number from 0 to ${pad(ceiling)}.`,
-                  }
-                : {})}
-            >
-              <Input
-                inputMode="decimal"
-                value={score}
-                onChange={(event) => setScore(event.target.value)}
-              />
-            </Field>
-            <Field
-              label="Out of"
-              optional
-              help="What the test was marked out of."
-              {...(maxBad ? { error: "A number more than 0." } : {})}
-            >
-              <Input
-                inputMode="decimal"
-                value={max}
-                onChange={(event) => setMax(event.target.value)}
-              />
-            </Field>
-          </FieldRow>
-          <FieldRow>
-            <Field
-              label="Test"
-              optional
-              help="Leave empty for the default name, Assessment."
-            >
-              <Input
-                value={test}
-                maxLength={80}
-                onChange={(event) => setTest(event.target.value)}
-              />
-            </Field>
-            <Field label="Date taken" optional>
-              <Input
-                type="date"
-                value={taken}
-                onChange={(event) => setTaken(event.target.value)}
-              />
-            </Field>
-          </FieldRow>
-          {problem && (
-            <p role="alert" className="text-body-sm text-danger-text">
-              {problem}
-            </p>
-          )}
-          <div>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={saving}
-              disabled={!typed || bad}
-              onClick={() => void save()}
-            >
-              Save the result
-            </Button>
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function CurrentLine({ result }: { result: AssessmentCurrent }) {
-  return (
-    <>
-      <span className="font-medium text-ink">{result.test}:</span>{" "}
-      <span className="tabular font-semibold text-ink">
-        {resultWords(result)}
-      </span>
-      {result.takenOn
-        ? `, taken ${formatDateShort(result.takenOn, "Africa/Lagos")}`
-        : ""}
-      {", "}
-      {result.source === "IMPORT" ? "from an import" : "typed in"}.
-    </>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        <Field label="Which test" optional>
+          <Input
+            value={test}
+            maxLength={80}
+            placeholder="Assessment"
+            onChange={(event) => setTest(event.target.value)}
+          />
+        </Field>
+        <FieldRow>
+          <Field
+            label="Score"
+            required
+            {...(scoreBad
+              ? { error: `A number from 0 to ${pad(ceiling)}.` }
+              : {})}
+          >
+            <Input
+              inputMode="decimal"
+              value={score}
+              onChange={(event) => setScore(event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Out of"
+            {...(maxBad ? { error: "A number more than 0." } : {})}
+          >
+            <Input
+              inputMode="decimal"
+              value={max}
+              placeholder="100"
+              onChange={(event) => setMax(event.target.value)}
+            />
+          </Field>
+        </FieldRow>
+        <Field label="Date taken" optional>
+          <Input
+            type="date"
+            value={taken}
+            onChange={(event) => setTaken(event.target.value)}
+          />
+        </Field>
+        {problem && (
+          <p role="alert" className="text-body-sm text-ink">
+            {problem}
+          </p>
+        )}
+      </div>
+    </Modal>
   );
 }
 

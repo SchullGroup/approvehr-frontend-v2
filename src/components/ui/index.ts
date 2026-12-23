@@ -24,6 +24,8 @@ export { Badge, Tag, TierBadge } from "./badge";
 export type { BadgeTone, TierName } from "./badge";
 
 export {
+  Fact,
+  Facts,
   FactStrip,
   LEDGER_TABLE,
   LedgerColumns,

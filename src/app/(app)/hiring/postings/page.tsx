@@ -1,12 +1,6 @@
-import type { Metadata } from "next";
-import { PostingsScreen } from "./postings-screen";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Job adverts",
-  description:
-    "Every job advert on your careers page: what is live, what is still a draft, and the link to share.",
-};
-
+/** Adverts are part of their job now. Old links land on the list of jobs. */
 export default function PostingsPage() {
-  return <PostingsScreen />;
+  redirect("/hiring");
 }

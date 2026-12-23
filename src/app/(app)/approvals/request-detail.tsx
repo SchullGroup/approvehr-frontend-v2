@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TextLink } from "@/components/ui";
+import { TextLink, Fact, Facts } from "@/components/ui";
 import { isDecidableHere } from "@/lib/api/approvals";
 import { employeeById } from "@/lib/mock/people";
 import { fullName } from "@/lib/types";
@@ -13,8 +13,6 @@ import {
 import {
   DecisionBar,
   DetailFrame,
-  Fact,
-  Facts,
   OpenBar,
   type DetailProps,
 } from "./detail-parts";

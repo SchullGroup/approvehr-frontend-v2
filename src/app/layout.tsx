@@ -4,6 +4,7 @@ import { JsonLd } from "@/components/marketing/json-ld";
 import { SITE_URL, SOCIAL_PROFILES } from "@/lib/marketing/site";
 import "./globals.css";
 import "./motion.css";
+import "./sheet.css";
 import "./approval-mark.css";
 
 export const metadata: Metadata = {

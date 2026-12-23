@@ -355,7 +355,11 @@ function JobsTable({ rows }: { rows: readonly JobRow[] }) {
                 onClick={rowClick(() => router.push(row.href))}
               >
                 <TDPrimary
-                  title={<TextLink href={row.href}>{row.title}</TextLink>}
+                  title={
+                    <TextLink href={row.href} className="text-ink">
+                      {row.title}
+                    </TextLink>
+                  }
                   subtitle={row.detail}
                 />
                 <TD>
@@ -371,7 +375,10 @@ function JobsTable({ rows }: { rows: readonly JobRow[] }) {
                 >
                   {row.fresh}
                 </TD>
-                <TD align="right" className="tabular">
+                <TD
+                  align="right"
+                  className={row.applied > 0 ? "tabular" : "tabular text-faint"}
+                >
                   {row.applied}
                 </TD>
                 <TD align="right" className="tabular">
@@ -389,7 +396,7 @@ function JobsTable({ rows }: { rows: readonly JobRow[] }) {
             <div className="flex items-start justify-between gap-4">
               <TextLink
                 href={row.href}
-                className="min-w-0 break-words text-body-md after:absolute after:inset-0"
+                className="min-w-0 break-words text-body-md text-ink after:absolute after:inset-0"
               >
                 {row.title}
               </TextLink>
@@ -404,7 +411,11 @@ function JobsTable({ rows }: { rows: readonly JobRow[] }) {
             )}
             <div className="mt-2 flex items-center justify-between gap-4 text-body-sm">
               <StatusLine tone={row.tone}>{row.status}</StatusLine>
-              <span className="tabular text-muted">{row.applied} applied</span>
+              {row.applied > 0 && (
+                <span className="tabular text-muted">
+                  {row.applied} applied
+                </span>
+              )}
             </div>
           </li>
         ))}
