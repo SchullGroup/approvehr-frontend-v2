@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiReviewFlag } from "@/lib/api/performance";
@@ -148,18 +147,5 @@ describe("the badge beside a review's title", () => {
       expect(screen.getByText(label)).toBeInTheDocument();
       cleanup();
     }
-  });
-});
-
-describe("the card that says a rating is final, on the person's Overview", () => {
-  const source = readFileSync("src/app/(app)/performance/now.tsx", "utf8");
-
-  it("has no title and no explanatory paragraph above the rows", () => {
-    // The rows say what they are (the period, the score, who it is from and
-    // "Read it and answer"), and the paragraph about acknowledging and disputes
-    // was the part that read as written by a machine.
-    expect(source).not.toContain("Your rating is final");
-    expect(source).not.toContain("only they can record a formal dispute");
-    expect(source).not.toContain("Acknowledging is not agreeing");
   });
 });

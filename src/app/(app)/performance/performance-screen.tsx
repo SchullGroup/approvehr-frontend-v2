@@ -1,132 +1,208 @@
 "use client";
 
 import { useState } from "react";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { YourAppraisal } from "@/components/performance/your-appraisal";
-import { LoadState } from "@/components/ui";
-import { useCan, useIsManager } from "@/lib/permissions";
+import { useRouter } from "next/navigation";
 import {
+  Badge,
+  Button,
+  ButtonLink,
+  LoadState,
+  Modal,
+  RowActions,
+} from "@/components/ui";
+import { LedgerHead, LedgerSection } from "@/components/ui/ledger";
+import { LoadFailure } from "@/components/portal/load-failure";
+import { PageBody, PageHeader } from "@/components/portal/shell";
+import { periodInPlay } from "@/lib/api/performance";
+import { answeredLine } from "@/lib/performance/progress-words";
+import { useCan, useIsManager } from "@/lib/permissions";
+import { useHeadedDepartmentIds } from "@/lib/store/departments";
+import { useFeatures } from "@/lib/store/features";
+import {
+  useAppraisalProgress,
   useAppraisals,
+  useCycleReport,
+  useKpis,
+  useMyAppraisers,
+  useObjectiveApprovals,
+  useReviewsIWrote,
   useScoringStructure,
   useScoringWeights,
 } from "@/lib/store/performance";
-import { WhatNeedsYouTab } from "./now";
-import { PeriodsTab } from "./periods";
+import { useMyRounds } from "@/lib/store/review-rounds";
+import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { todayIn } from "@/lib/time";
+import { ManagerQuestionDialog } from "./manager-question";
+import { ScoringSettingsBody } from "./overview/how-scores";
+import { Lead, StepRows } from "./overview/lead";
+import { PeriodsTable } from "./overview/periods-table";
+import {
+  isWaiting,
+  leadingPeriod,
+  ownPeriods,
+  periodStep,
+  teamRows,
+  teamStep,
+  yourSteps,
+} from "./overview/steps";
+import { TeamTable } from "./overview/team-table";
+import { PeerFeedback, YourAppraisals } from "./overview/your-appraisals";
 import { SetupWizard } from "./setup/setup-wizard";
 import { StartPeriodButton, StartPeriodDialog } from "./start-period";
-import { useRouter } from "next/navigation";
 
 /**
- * Performance, opening on the one thing it is for: the appraisal.
+ * Performance, the module's front page: one thing to do next, then where things
+ * stand.
  *
- * What somebody sees depends on where the company is.
+ * | Who | What leads | What follows |
+ * |---|---|---|
+ * | Somebody who runs appraisals | the period due soonest and what is left in it | every period, then their own work |
+ * | A manager | the people waiting for their appraisal | their team, one row each |
+ * | Everybody else | their own next step | their own record |
  *
- * | | |
- * |---|---|
- * | Never set up | One very large card that starts the set-up. |
- * | Set up, no period yet | One very large card that starts the first period. |
- * | A period exists | A card for each open period. |
- *
- * That is for whoever runs appraisals. Everybody else keeps their own list of
- * what is waiting on them. KPIs and weekly tasks have their own pages.
+ * A company with appraisals switched off keeps its objectives here and nothing
+ * else: no period, no form, no score.
  */
 export function PerformanceScreen() {
+  const features = useFeatures();
   const canSeeCompany = useCan("EDIT_RECORDS");
   const canManage = useCan("MANAGE_SETTINGS");
   const isManager = useIsManager();
+  const appraisals = useAppraisals();
+  const [explaining, setExplaining] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
+  const [asking, setAsking] = useState(false);
+
+  const scored = features.appraisals;
+  const inPlay = periodInPlay(appraisals.cycles);
+  const mayAsk =
+    isManager &&
+    inPlay?.stage === "DRAFT" &&
+    inPlay.managersCanAddQuestions === true;
 
   return (
     <>
-      <PageHeader title="Performance" action={<StartPeriodButton withIcon />} />
+      <PageHeader
+        title="Performance"
+        {...(DEMO_ENABLED && appraisals.source === "demo"
+          ? {
+              meta: (
+                <Badge tone="warning" size="sm">
+                  Demo, answers stay in this browser
+                </Badge>
+              ),
+            }
+          : {})}
+        action={
+          <>
+            <StartPeriodButton variant="outline" size="md" />
+            {scored && (
+              <RowActions
+                label="More for Performance"
+                items={[
+                  {
+                    label: "Add your own question",
+                    available: mayAsk,
+                    onSelect: () => setAsking(true),
+                  },
+                  {
+                    label: "How scores are made",
+                    onSelect: () => setExplaining(true),
+                  },
+                  {
+                    label: "How appraisals work",
+                    href: "/performance/how-it-works",
+                  },
+                  {
+                    label: "Appraisal settings",
+                    href: "/settings/performance",
+                    available: canManage,
+                  },
+                ]}
+              />
+            )}
+          </>
+        }
+      />
       <PageBody>
-        {canManage ? (
-          /* An administrator is also somebody's employee, and has a form of
-             their own like everybody else. It sits under the period cards and
-             not above them: it draws only once the progress has been read, and
-             arriving above what is already on screen would push it down. */
-          <div className="flex flex-col gap-6">
-            <AppraisalHome />
-            <YourAppraisal />
-          </div>
-        ) : canSeeCompany ? (
-          <div className="flex flex-col gap-6">
-            <PeriodsTab />
-            <WhatNeedsYouTab
-              canSeeCompany={canSeeCompany}
-              isManager={isManager}
-            />
-          </div>
-        ) : (
-          <WhatNeedsYouTab
-            canSeeCompany={canSeeCompany}
-            isManager={isManager}
-          />
-        )}
+        <Overview
+          appraisals={appraisals}
+          canSeeCompany={canSeeCompany}
+          canManage={canManage}
+          isManager={isManager}
+          onSetUp={() => setSettingUp(true)}
+        />
       </PageBody>
+
+      <Modal
+        open={explaining}
+        onClose={() => setExplaining(false)}
+        title="How scores are made"
+        {...(canManage
+          ? {
+              footer: (
+                <Button
+                  variant="accent"
+                  onClick={() => {
+                    setExplaining(false);
+                    setSettingUp(true);
+                  }}
+                >
+                  Change this
+                </Button>
+              ),
+            }
+          : {})}
+      >
+        <ScoringSettingsBody period={inPlay} />
+      </Modal>
+
+      <SetUp
+        open={settingUp}
+        onClose={() => setSettingUp(false)}
+        onDone={appraisals.reload}
+      />
+
+      {inPlay && (
+        <ManagerQuestionDialog
+          open={asking}
+          cycleId={inPlay.id}
+          onClose={() => setAsking(false)}
+          onAdded={() => {
+            setAsking(false);
+            appraisals.reload();
+          }}
+        />
+      )}
     </>
   );
 }
 
-function AppraisalHome() {
+/** What counts towards a score, one question at a time, and then the first period. */
+function SetUp({
+  open,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const router = useRouter();
-  const appraisals = useAppraisals();
   const scoring = useScoringWeights();
   const structure = useScoringStructure();
-  const [setting, setSetting] = useState(false);
   const [starting, setStarting] = useState(false);
-
-  const periods = appraisals.cycles;
-  /* Where the server has a scoring structure, whether a company has set up is where the structure
-     came from: its own default means nobody has chosen anything, and anything else (converted from
-     the weights it had, or saved since) means somebody has. The old weights say nothing about it
-     there, so a company that has just finished the set-up would be offered it again. A server that
-     has none, and the demo, are decided by the weights as they always were. */
-  const setUp =
-    periods.length > 0 ||
-    (structure.structure !== null
-      ? structure.structure.origin !== "default"
-      : scoring.weights?.source === "saved");
-
   return (
-    <LoadState
-      loading={appraisals.loading || scoring.loading || structure.loading}
-      error={appraisals.error}
-      subject="the appraisals"
-      onRetry={appraisals.reload}
-      hasData={periods.length > 0}
-      skeleton="list"
-    >
-      {!setUp ? (
-        <BigCard
-          title="Set up appraisals"
-          action="Get started"
-          onClick={() => setSetting(true)}
-        />
-      ) : periods.length === 0 ? (
-        <BigCard
-          title="Start your first appraisal"
-          action="Start an appraisal"
-          onClick={() => setStarting(true)}
-          secondary={<ChangeMarks onClick={() => setSetting(true)} />}
-        />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <PeriodsTab />
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            <ChangeMarks onClick={() => setSetting(true)} />
-          </div>
-        </div>
-      )}
-
-      {setting && (
+    <>
+      {open && (
         <SetupWizard
           open
-          onClose={() => setSetting(false)}
+          onClose={onClose}
           onDone={(start) => {
-            setSetting(false);
+            onClose();
             scoring.reload();
             structure.reload();
-            appraisals.reload();
+            onDone();
             if (start) setStarting(true);
           }}
         />
@@ -141,44 +217,277 @@ function AppraisalHome() {
           }}
         />
       )}
-    </LoadState>
+    </>
   );
 }
 
-function ChangeMarks({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="text-body-sm text-accent-text hover:underline"
-    >
-      Change how scores are made up
-    </button>
-  );
-}
-
-function BigCard({
-  title,
-  action,
-  onClick,
-  secondary,
+function Overview({
+  appraisals,
+  canSeeCompany,
+  canManage,
+  isManager,
+  onSetUp,
 }: {
-  title: string;
-  action: string;
-  onClick: () => void;
-  secondary?: React.ReactNode;
+  appraisals: ReturnType<typeof useAppraisals>;
+  canSeeCompany: boolean;
+  canManage: boolean;
+  isManager: boolean;
+  onSetUp: () => void;
 }) {
+  const features = useFeatures();
+  const scored = features.appraisals;
+  const { isConnected, actingId, employeeId } = useSession();
+  const today = todayIn(useOrgTimezone());
+  const runs = canSeeCompany || canManage;
+
+  const approvals = useObjectiveApprovals();
+  const mineGoals = useKpis("mine");
+  const headed = useHeadedDepartmentIds();
+  const rounds = useMyRounds(isConnected);
+
+  const periods = appraisals.cycles;
+  const inPlay = periodInPlay(periods);
+  const running = periods.filter(
+    (period) => period.stage !== "DRAFT" && period.stage !== "PUBLISHED",
+  );
+
+  /* ---- The company's side --------------------------------------------------- */
+  const lead = runs ? leadingPeriod(periods) : undefined;
+  const leadReport = useCycleReport(
+    lead?.id ?? "",
+    canSeeCompany && lead !== undefined && lead.stage !== "DRAFT",
+  );
+  const scoring = useScoringWeights();
+  const structure = useScoringStructure();
+  /* Whether anybody has decided what a score is made of. Asked only of a company with no period:
+     one period means it has been. */
+  const setUp =
+    structure.structure !== null
+      ? structure.structure.origin !== "default"
+      : scoring.weights?.source === "saved";
+  const deciding =
+    canManage && periods.length === 0 && (scoring.loading || structure.loading);
+
+  /* ---- The reader's team ---------------------------------------------------- */
+  const owed = scored ? appraisals.mine.toComplete : [];
+  const owedPeriods = new Set(
+    owed.filter((form) => form.kind === "MANAGER").map((form) => form.cycleId),
+  );
+  const teamPeriods = running
+    .filter((period) => owedPeriods.has(period.id) || period.id === inPlay?.id)
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
+  const [chosen, setChosen] = useState<string | null>(null);
+  const teamPeriod =
+    teamPeriods.find((period) => period.id === chosen) ??
+    teamPeriods.find((period) => owedPeriods.has(period.id)) ??
+    teamPeriods[0];
+  const written = useReviewsIWrote(teamPeriod?.id ?? null, scored);
+  const { progress } = useAppraisalProgress(
+    scored && teamPeriod && (isManager || owedPeriods.has(teamPeriod.id))
+      ? teamPeriod.id
+      : null,
+  );
+  const team = teamPeriod
+    ? teamRows({
+        period: teamPeriod,
+        owed,
+        written: written.reviews,
+        progress: progress?.team ?? null,
+        answeredOf: (personId) => {
+          const steps = progress?.team?.find(
+            (person) => person.employeeId === personId,
+          )?.steps;
+          return steps ? answeredLine(steps) : null;
+        },
+      })
+    : [];
+  const teamNext = teamPeriod ? teamStep(teamPeriod, team, today) : null;
+
+  /* ---- The reader's own ------------------------------------------------------ */
+  const aboutMe = scored ? appraisals.mine.aboutMe : [];
+  const myObjectives = mineGoals.goals.filter(
+    (goal) =>
+      (actingId !== null && goal.ownerId === actingId) ||
+      (goal.ownerId === null &&
+        goal.departmentId !== null &&
+        headed.has(goal.departmentId)),
+  );
+  /* Who has still to write about the reader. `employeeId` and not `actingId`: the second is "" for a
+     sign-in with no staff record, and nobody is appraising that. */
+  const mine = useMyAppraisers(
+    inPlay && inPlay.stage !== "PUBLISHED" ? inPlay.id : null,
+    isConnected ? employeeId : actingId,
+  );
+  const appraisers =
+    inPlay && mine.row
+      ? {
+          cycleId: inPlay.id,
+          names: mine.row.appraisers
+            .filter((one) => !one.submitted)
+            .map((one) => one.appraiserName),
+        }
+      : null;
+  const ownForm = owed
+    .filter((form) => form.kind === "SELF" && form.answerCount > 0)
+    .sort((a, b) =>
+      (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+    )[0];
+  const ownRead = useAppraisalProgress(
+    ownForm && ownForm.cycleId !== progress?.cycleId ? ownForm.cycleId : null,
+  );
+  const ownSteps = (
+    ownForm?.cycleId === progress?.cycleId ? progress : ownRead.progress
+  )?.mine?.steps;
+  const ownWords = ownSteps ? answeredLine(ownSteps) : null;
+  const steps = yourSteps({
+    owed,
+    appraisers,
+    answered:
+      ownForm && ownWords
+        ? { cycleId: ownForm.cycleId, words: ownWords }
+        : null,
+    toAnswer: aboutMe.filter(
+      (review) => review.finalised && !review.acknowledged && !review.disputed,
+    ),
+    rounds: rounds.rounds ?? [],
+    toSend: myObjectives.filter(
+      (goal) => goal.approval === "DRAFT" || goal.approval === "NEEDS_REVISION",
+    ),
+    toAgree: approvals.queue.length,
+    today,
+  });
+  const record = ownPeriods(aboutMe, appraisers);
+  const withThem = record.find(
+    (row) =>
+      row.main.kind === "SELF" &&
+      running.some((period) => period.id === row.cycleId),
+  );
+
+  /* ---- What leads ------------------------------------------------------------- */
+  const ownFirst = steps[0];
+  /* While people are writing about themselves the reader's own comes before their team's; after that
+     the team is what everybody is waiting for. */
+  const teamLeads =
+    teamNext !== null &&
+    !(
+      ownFirst?.title.includes("self-appraisal") === true &&
+      teamPeriod?.stage === "SELF"
+    );
+  const leading = runs ? null : teamLeads ? teamNext : (ownFirst ?? teamNext);
+  /* The team has its own list below, so it is never a row here as well. */
+  const others = steps.filter((step) => step !== leading);
+
+  /* Everything the lead is chosen from, so it is never "Nothing is waiting for you" and then
+     something. */
+  const asking =
+    (rounds.loading && rounds.rounds === null) ||
+    (steps.length === 0 &&
+      ((mineGoals.loading && mineGoals.goals.length === 0) ||
+        (approvals.loading && approvals.queue.length === 0)));
+
   return (
-    <div className="flex min-h-72 flex-col items-center justify-center gap-5 rounded-2xl border border-line bg-surface p-8 text-center">
-      <h2 className="text-h2 font-semibold text-ink">{title}</h2>
-      <button
-        type="button"
-        onClick={onClick}
-        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-accent px-8 text-body font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        {action}
-      </button>
-      {secondary}
-    </div>
+    <LoadState
+      loading={appraisals.loading || asking || deciding}
+      error={appraisals.error}
+      subject="the appraisal periods"
+      onRetry={appraisals.reload}
+      hasData={periods.length > 0 && !asking}
+      skeleton="list"
+    >
+      <div className="flex flex-col gap-10">
+        {employeeId !== null && appraisals.mineError && (
+          <LoadFailure
+            subject="your own appraisals"
+            error={appraisals.mineError}
+            onRetry={appraisals.reload}
+          />
+        )}
+
+        {!scored ? (
+          <LedgerHead
+            title="Appraisals"
+            figure={
+              <p className="text-h3 text-ink">Appraisals are switched off</p>
+            }
+            action={
+              canManage && (
+                <ButtonLink href="/settings/features" variant="accent">
+                  Turn appraisals on
+                </ButtonLink>
+              )
+            }
+          />
+        ) : leading ? (
+          <Lead step={leading} />
+        ) : runs && lead ? (
+          <Lead step={periodStep(lead, leadReport.report, today)} />
+        ) : runs && canManage && periods.length === 0 && !setUp ? (
+          <LedgerHead
+            title="Before the first appraisal"
+            figure={
+              <p className="text-h2 text-ink">Choose what a score is made of</p>
+            }
+            action={
+              <Button variant="accent" onClick={onSetUp}>
+                Get started
+              </Button>
+            }
+          />
+        ) : (
+          <LedgerHead
+            title={withThem?.name ?? "Next"}
+            figure={
+              <p className="text-h3 text-ink">
+                {withThem
+                  ? withThem.waitingFor.length === 1
+                    ? `Your appraisal is with ${withThem.waitingFor[0] ?? "your manager"}`
+                    : "Your appraisal is with your manager"
+                  : running.length > 0
+                    ? "Nothing is waiting for you"
+                    : "No appraisal is open"}
+              </p>
+            }
+            action={
+              runs &&
+              canManage && (
+                <StartPeriodButton
+                  variant="accent"
+                  size="md"
+                  label="Start an appraisal"
+                />
+              )
+            }
+          />
+        )}
+
+        {runs && periods.length > 0 && (
+          <PeriodsTable periods={periods} today={today} />
+        )}
+
+        {others.length > 0 && (
+          <LedgerSection
+            title={
+              runs || leading === teamNext
+                ? "Waiting for you"
+                : "Also waiting for you"
+            }
+          >
+            <StepRows steps={others} />
+          </LedgerSection>
+        )}
+
+        {scored && teamPeriod && team.length > 0 && (
+          <TeamTable
+            period={teamPeriod}
+            periods={teamPeriods}
+            rows={team}
+            onPeriod={setChosen}
+          />
+        )}
+
+        {scored && <YourAppraisals rows={record} />}
+        {scored && <PeerFeedback entries={appraisals.mine.peerFeedback} />}
+      </div>
+    </LoadState>
   );
 }

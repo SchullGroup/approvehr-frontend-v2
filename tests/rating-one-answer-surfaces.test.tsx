@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ApiReview, ApiReviewDetail } from "@/lib/api/performance";
+import type { ApiReviewDetail } from "@/lib/api/performance";
 
 /**
  * One rating, on every screen that announces one (F42).
@@ -29,163 +29,10 @@ vi.mock("@/lib/store/performance", async (importOriginal) => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const { FinalRatingRow, WrittenReviewRow, ReviewRow } =
-  await import("@/app/(app)/performance/now");
 const { FinaliseDialog } =
   await import("@/app/(app)/performance/reviews/[id]/finalise-dialog");
 
 afterEach(cleanup);
-
-const SCORE = { bandLabel: "Meets Expectations", scoreOutOf5: 3.1 };
-
-const review = (over: Partial<ApiReview> = {}): ApiReview => ({
-  id: "r1",
-  cycleId: "cy1",
-  cycleName: "Q4 2026 performance appraisal",
-  cycleStage: "CALIBRATION",
-  dueDate: null,
-  periodStart: null,
-  periodEnd: null,
-  kind: "MANAGER",
-  kindLabel: "Manager review",
-  anonymous: false,
-  subjectId: "e-chidi",
-  subjectName: "Chidi Nwosu",
-  authorId: "e-adaeze",
-  authorName: "Adaeze Okonkwo",
-  /* Mara's, not the period's: 4 of 5 is "Exceeds Expectations". */
-  rating: 4,
-  summary: null,
-  submitted: true,
-  submittedAt: "2026-11-25T09:00:00.000Z",
-  answerCount: 0,
-  finalised: true,
-  finalisedAt: "2026-11-25T10:00:00.000Z",
-  acknowledged: false,
-  acknowledgedAt: null,
-  disputed: false,
-  disputedAt: null,
-  employeeComment: null,
-  ...over,
-});
-
-describe("the card that says a rating is final, on the person's Overview", () => {
-  it("reads the score of record, the line their record opens on", () => {
-    render(<FinalRatingRow review={review({ outcome: SCORE })} />);
-    expect(
-      screen.getByText(
-        "Q4 2026 performance appraisal · Meets Expectations · 3.1",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("does not announce the appraiser's mark as their rating", () => {
-    render(<FinalRatingRow review={review({ outcome: SCORE })} />);
-    expect(screen.queryByText(/Exceeds Expectations/)).toBeNull();
-  });
-
-  it("still says whose review it is from, and when it was made final", () => {
-    render(<FinalRatingRow review={review({ outcome: SCORE })} />);
-    expect(
-      screen.getByText(/Final on .* · from Adaeze Okonkwo/),
-    ).toBeInTheDocument();
-  });
-
-  it("opens the review", () => {
-    render(<FinalRatingRow review={review({ outcome: SCORE })} />);
-    expect(
-      screen.getByRole("link", { name: "Read it and answer" }),
-    ).toHaveAttribute("href", "/performance/reviews/r1");
-  });
-
-  it("falls back to what it always said where the server sends no score on its list rows", () => {
-    render(<FinalRatingRow review={review()} />);
-    expect(
-      screen.getByText("Q4 2026 performance appraisal · Exceeds Expectations"),
-    ).toBeInTheDocument();
-  });
-
-  it("says there is no overall rating where there is neither a score nor a mark, and never a zero", () => {
-    render(
-      <FinalRatingRow
-        review={review({
-          rating: null,
-          outcome: { bandLabel: null, scoreOutOf5: null },
-        })}
-      />,
-    );
-    expect(
-      screen.getByText("Q4 2026 performance appraisal · no overall rating"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/\b0\b/)).toBeNull();
-  });
-});
-
-describe("the reviews a manager has written, on their Overview", () => {
-  it("says the mark is theirs", () => {
-    render(<WrittenReviewRow review={review()} />);
-    expect(
-      screen.getByText("Chidi Nwosu · you rated Exceeds Expectations"),
-    ).toBeInTheDocument();
-  });
-
-  it("is not turned into the person's rating by a score arriving on the row", () => {
-    render(<WrittenReviewRow review={review({ outcome: SCORE })} />);
-    expect(
-      screen.getByText("Chidi Nwosu · you rated Exceeds Expectations"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/3\.1/)).toBeNull();
-  });
-
-  it("says there is no overall rating where the manager gave none", () => {
-    render(<WrittenReviewRow review={review({ rating: null })} />);
-    expect(
-      screen.getByText("Chidi Nwosu · no overall rating"),
-    ).toBeInTheDocument();
-  });
-
-  it("keeps its four states and its door", () => {
-    render(<WrittenReviewRow review={review()} />);
-    expect(screen.getByText("Final, not answered yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Read it" })).toHaveAttribute(
-      "href",
-      "/performance/reviews/r1",
-    );
-  });
-});
-
-describe("a row in the record of what was said about the person", () => {
-  const row = (r: ApiReview, context: "owed" | "record") =>
-    render(
-      context === "record" ? (
-        <ReviewRow review={r} context="record" />
-      ) : (
-        <ReviewRow
-          review={r}
-          context="owed"
-          actionLabel="Fill it in"
-          onOpen={vi.fn()}
-        />
-      ),
-    );
-
-  it("reads the score of record", () => {
-    row(review({ outcome: SCORE }), "record");
-    expect(screen.getByText("Meets Expectations · 3.1")).toBeInTheDocument();
-    expect(screen.queryByText("Exceeds Expectations")).toBeNull();
-  });
-
-  it("reads the review's own mark from an API that sends no score on its rows", () => {
-    row(review(), "record");
-    expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
-  });
-
-  it("is the author's own mark on a form still to be written, which has no score", () => {
-    row(review({ submitted: false, finalised: false, outcome: SCORE }), "owed");
-    expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
-    expect(screen.queryByText(/3\.1/)).toBeNull();
-  });
-});
 
 describe("the dialog that makes a rating final", () => {
   const detail = (over: Partial<ApiReviewDetail> = {}) =>

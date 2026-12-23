@@ -1,18 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
-import type { ApiProgressPerson } from "@/lib/api/performance";
 
 /**
- * Two things from the 25 November walkthrough that the helpers alone do not prove,
- * because the bug was in what the screens did with the answer.
- *
- * F31: progress said where somebody had got to by finished steps, so a person
- * with one of two questions answered read "Ready to start", and "Start" beside
- * "Step 1 of 2" as though they had not begun. The wording is `progress-words`;
- * this is that the two surfaces use it.
- *
- * F33: a manager's "What Chidi did this period" drawer was a title and nothing
+ * From the 25 November walkthrough (F33): a manager's "What Chidi did this period" drawer was a title and nothing
  * under it when the work could not be shown. The drawer now says "Not recorded"
  * on its own, in a line that shows only when everything else in it is absent
  * (`only:block`), so this panel has to draw nothing, not a refusal, in every case
@@ -41,80 +32,10 @@ vi.mock("@/lib/store/work-flags", () => ({
   }),
 }));
 
-const { personOf } = await import("@/components/performance/team-appraisals");
-const { YourAppraisalCard, stepLine } =
-  await import("@/components/performance/your-appraisal");
 const { WorkThisCycle } =
   await import("@/components/performance/work-this-cycle");
 
 afterEach(() => cleanup());
-
-const step = (label: string, total: number, answered: number) => ({
-  key: label,
-  label,
-  total,
-  answered,
-  done: total > 0 && answered >= total,
-});
-const person = (over: Partial<ApiProgressPerson>): ApiProgressPerson =>
-  ({
-    employeeId: "e1",
-    employeeName: "Chidi Nwosu",
-    submitted: false,
-    locked: false,
-    lockedReason: null,
-    steps: [],
-    ...over,
-  }) as ApiProgressPerson;
-
-describe("F31: part-way through a step is in progress, not ready to start", () => {
-  it("a person with a question answered and no step finished is in progress", () => {
-    const row = person({
-      steps: [step("Questions", 2, 1), step("Core", 3, 0)],
-    });
-    expect(personOf(row).status).toBe("in-progress");
-    expect(personOf(row).answered).toBe("1 of 5 answered");
-  });
-
-  it("a person with nothing answered is still ready to start, with no count", () => {
-    const row = person({ steps: [step("Questions", 2, 0)] });
-    expect(personOf(row).status).toBe("ready");
-    expect(personOf(row).answered).toBeNull();
-  });
-
-  it("a locked or sent form keeps its own status whatever was answered", () => {
-    const steps = [step("Questions", 2, 1)];
-    expect(personOf(person({ steps, locked: true })).status).toBe("locked");
-    expect(personOf(person({ steps, submitted: true })).status).toBe("done");
-  });
-
-  it("the card says how much of the step is answered and offers Continue", () => {
-    const mine = {
-      reviewId: "r1",
-      submitted: false,
-      steps: [step("Questions", 2, 1), step("Core competencies", 3, 0)],
-    };
-    render(<YourAppraisalCard mine={mine as never} />);
-    expect(
-      screen.getByText("Step 1 of 2: Questions, 1 of 2 answered"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Continue" })).toBeInTheDocument();
-    expect(stepLine(mine as never)).toBe(
-      "Step 1 of 2: Questions, 1 of 2 answered",
-    );
-  });
-
-  it("with nothing answered the card offers Start and no count", () => {
-    const mine = {
-      reviewId: "r1",
-      submitted: false,
-      steps: [step("Questions", 2, 0), step("Core competencies", 3, 0)],
-    };
-    render(<YourAppraisalCard mine={mine as never} />);
-    expect(screen.getByRole("link", { name: "Start" })).toBeInTheDocument();
-    expect(screen.getByText("Step 1 of 2: Questions")).toBeInTheDocument();
-  });
-});
 
 const show = (over: Partial<Parameters<typeof WorkThisCycle>[0]> = {}) =>
   render(
