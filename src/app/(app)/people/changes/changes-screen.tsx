@@ -204,6 +204,7 @@ function ChangeTable({
           return (
             <TR key={row.id}>
               <TDPrimary
+                className="whitespace-nowrap"
                 avatar={row.name}
                 title={
                   <TextLink href={`/people/${row.employeeId}`}>
@@ -217,6 +218,10 @@ function ChangeTable({
                   {row.kindLabel}
                 </span>
                 {what && <span className="block text-body">{what}</span>}
+                {/* On a phone there is no room for the date's own column. */}
+                <span className="block text-muted sm:hidden">
+                  From {readableDate(row.effectiveOn)}
+                </span>
                 {!agreed && row.note && (
                   <span
                     className="mt-0.5 line-clamp-2 text-meta text-muted"
