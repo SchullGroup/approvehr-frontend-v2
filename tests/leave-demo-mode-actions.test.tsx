@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PermissionKey } from "@/lib/permission-keys";
 
@@ -7,8 +7,9 @@ import type { PermissionKey } from "@/lib/permission-keys";
  *
  * `awaitingHr` never appears there, so what this guards is that widening the
  * rule from `pending` to "open" changed nothing for it: waiting requests still
- * get Approve and Send back, decided ones still get Undo, and approving still
- * says "approved" — the store answers `null`, which is a final decision.
+ * get Approve and Decline in the request, decided ones still get Undo in the
+ * row's menu, and approving still says "approved": the store answers `null`,
+ * which is a final decision.
  * Rendered with no session, the way `hr-corrects-a-past-day.test.tsx` does.
  */
 
@@ -24,6 +25,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/portal/shell", () => ({
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
   PageHeader: () => null,
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
@@ -41,24 +45,55 @@ beforeEach(() => {
   window.localStorage?.clear?.();
 });
 
+/** Every request with this status, by the button that opens it. */
+const openers = (status: string) =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .filter((row) => within(row).queryByText(status))
+    .map((row) => within(row).getByRole("button", { name: /^Open / }));
+
+const menuItems = () => {
+  const found: string[] = [];
+  for (const trigger of screen.queryAllByRole("button", {
+    name: /^Actions for /,
+  })) {
+    fireEvent.click(trigger);
+    found.push(
+      ...screen
+        .queryAllByRole("menuitem")
+        .map((item) => item.textContent ?? ""),
+    );
+    fireEvent.click(trigger);
+  }
+  return found;
+};
+
 describe("the leave screen offline", () => {
-  it("offers Approve on a waiting request and Undo on a decided one, and never shows With HR", () => {
+  it("offers Approve on a waiting request and Undo on a decided one, and never shows With HR", async () => {
     render(<LeaveScreen />);
 
-    expect(
-      screen.getAllByRole("button", { name: /^Approve .+'s leave$/ }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByRole("button", { name: /^Undo the decision on / }).length,
-    ).toBeGreaterThan(0);
+    expect(menuItems()).toContain("Undo the decision");
     expect(screen.queryByText("With HR")).toBeNull();
+
+    fireEvent.click(openers("Waiting")[0]!);
+    const panel = await screen.findByRole("dialog");
+    expect(
+      within(panel).getByRole("button", { name: "Approve" }),
+    ).toBeVisible();
+    expect(
+      within(panel).getByRole("button", { name: "Decline" }),
+    ).toBeVisible();
   });
 
   it("says approved when a waiting request is approved", async () => {
     render(<LeaveScreen />);
 
+    fireEvent.click(openers("Waiting")[0]!);
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     fireEvent.click(
-      screen.getAllByRole("button", { name: /^Approve .+'s leave$/ })[0]!,
+      within(screen.getAllByRole("dialog").at(-1)!).getByRole("button", {
+        name: "Approve",
+      }),
     );
 
     expect(
@@ -72,7 +107,8 @@ describe("the leave screen offline", () => {
     render(<LeaveScreen />);
 
     expect(
-      screen.queryByRole("button", { name: /^(Approve|Send back|Undo)/ }),
+      screen.queryByRole("button", { name: /^(Approve|Decline|Undo)/ }),
     ).toBeNull();
+    expect(menuItems()).not.toContain("Undo the decision");
   });
 });

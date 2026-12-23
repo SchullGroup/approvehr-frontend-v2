@@ -1,22 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarSearch, Pencil, Undo2 } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
   Field,
   FieldRow,
   FilterBar,
   Input,
+  LEDGER_TABLE,
+  LedgerSection,
+  LoadState,
   Modal,
   Select,
-  LoadState,
-  useHasAnswered,
+  StatusLine,
   TBody,
   TD,
   TH,
@@ -24,11 +20,10 @@ import {
   TR,
   TableWrap,
   Textarea,
-  useToast,
+  useHasAnswered,
   type AppliedFilter,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import { cn } from "@/lib/cn";
 import type {
   ApiCorrectionRequest,
   ApiHistoryRow,
@@ -36,13 +31,16 @@ import type {
 } from "@/lib/api/attendance";
 import {
   STATUS_LABEL,
-  STATUS_TONE,
   useAttendanceHistory,
   useCorrectionActions,
   useMyCorrections,
 } from "@/lib/store/attendance";
 import { useCan } from "@/lib/permissions";
+import { weekdayIn } from "@/lib/time";
 import { shortDate } from "@/lib/today";
+import { STATUS_DOT, lateBy } from "./day-groups";
+import { RowMenu } from "./page-menu";
+import { useOpened } from "./use-opened";
 
 const HISTORY_STATUS_LABEL: Record<HistoryStatusFilter, string> = {
   ...STATUS_LABEL,
@@ -50,34 +48,31 @@ const HISTORY_STATUS_LABEL: Record<HistoryStatusFilter, string> = {
 };
 
 /**
- * An employee's own day-by-day attendance, with a way to flag one that looks
- * wrong, and to see how it came out.
+ * Somebody's own days, with a way to flag one that looks wrong and to see how it
+ * came out.
  *
  * Shown to everybody with a staff record, a manager or somebody in HR as well as
- * a plain employee: they are staff too, and their own days go wrong the same
- * way. Whoever holds the records permission cannot decide their own request (the
- * API refuses it), so for them the dialog says somebody else has to.
+ * a plain employee: their own days go wrong the same way. Whoever holds the
+ * records permission cannot decide their own request (the API refuses it), so
+ * for them the dialog says somebody else has to.
  *
  * Each day carries the **latest** request about it. Waiting, it can be
  * withdrawn. Decided, it says how it came out and, for a refusal, why, which is
- * the reason the approver was asked for and told you would read. The same words
- * arrive as a notice when it is decided.
+ * the reason the approver was asked for and told you would read.
  *
- * Before this there was nowhere to see it at all — `MyAttendanceSummary`
- * above this gives the aggregate, and the company's day-by-day calendar
- * (`history-screen.tsx`) explicitly refuses anybody without `EDIT_RECORDS`
- * or a direct report, in its own words: "not your own". This is that missing
- * personal reading, filterable the same way a manager's roster search would
- * be, plus the request door `correct()` never had for the person the record
- * is about.
+ * Rest days nobody worked are left out unless they are asked for by status:
+ * eight rows a month of nothing are most of what made this hard to read.
  */
 export function MyAttendanceHistoryPanel() {
-  const toast = useToast();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [status, setStatus] = useState<HistoryStatusFilter | "">("");
-  const [correcting, setCorrecting] = useState<ApiHistoryRow | null>(null);
+  const correcting = useOpened<ApiHistoryRow>();
   const [withdrawing, setWithdrawing] = useState<string | null>(null);
+  /** Why a withdrawal was turned down, on the day it was about. */
+  const [refused, setRefused] = useState<{ date: string; why: string } | null>(
+    null,
+  );
   const actions = useCorrectionActions();
   /* Holds the records permission, so somebody else has to decide their request. */
   const decidesOthers = useCan("EDIT_RECORDS");
@@ -92,7 +87,10 @@ export function MyAttendanceHistoryPanel() {
      screen is the last answer until the next lands, so the controls are not
      taken away from under the person using them. */
   const answered = useHasAnswered(history.loading);
-  const ready = answered && !history.error;
+
+  const rows = history.rows.filter(
+    (row) => status !== "" || row.status !== "REST_DAY" || row.clockIn !== null,
+  );
 
   /**
    * The newest request against a given day, whatever became of it.
@@ -105,21 +103,16 @@ export function MyAttendanceHistoryPanel() {
 
   const withdraw = async (request: ApiCorrectionRequest) => {
     setWithdrawing(request.id);
+    setRefused(null);
     try {
       await actions.withdrawCorrection(request.id);
-      toast.push({
-        title: "Request withdrawn",
-        tone: "info",
-        detail: "Your record has not changed.",
-      });
     } catch (caught) {
       /* A refusal here is nearly always "somebody decided it a moment ago", so the
          list is asked again and shows what it became. */
       corrections.reload();
-      toast.push({
-        title: "Could not withdraw that",
-        tone: "danger",
-        detail:
+      setRefused({
+        date: request.workDate,
+        why:
           caught instanceof ApiError
             ? caught.message
             : "Something went wrong. Try again.",
@@ -129,51 +122,57 @@ export function MyAttendanceHistoryPanel() {
     }
   };
 
-  /** What goes in a day's last cell, desktop and phone alike. */
-  const correctionCell = (row: ApiHistoryRow, align: "start" | "end") => {
+  const dayStatus = (row: ApiHistoryRow) => {
+    const latest = latestFor(row.date);
+    return (
+      <>
+        <StatusLine tone={STATUS_DOT[row.status]}>
+          {[
+            row.status === "LATE" && row.lateByMinutes > 0
+              ? `${lateBy(row.lateByMinutes).replace(/^./, (c) => c.toUpperCase())}`
+              : STATUS_LABEL[row.status],
+            row.earlyByMinutes > 0 && "left early",
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </StatusLine>
+        {latest?.status === "PENDING" && (
+          <span className="block text-meta text-muted">Correction pending</span>
+        )}
+        {latest && <CorrectionOutcome request={latest} />}
+        {refused?.date === row.date && (
+          <span role="alert" className="block text-meta text-ink">
+            {refused.why}
+          </span>
+        )}
+      </>
+    );
+  };
+
+  const dayActions = (row: ApiHistoryRow) => {
     const latest = latestFor(row.date);
     const waiting = latest?.status === "PENDING" ? latest : undefined;
-    const settled = latest && !waiting ? latest : undefined;
-    const mayAsk =
-      row.status === "PRESENT" ||
-      row.status === "LATE" ||
-      row.status === "ABSENT";
     return (
-      <div
-        className={cn(
-          "flex flex-col gap-1.5",
-          align === "end" ? "items-end text-right" : "items-start",
-        )}
-      >
-        {settled && <CorrectionOutcome request={settled} />}
-        {waiting ? (
-          <>
-            <span className="text-meta text-muted">Correction pending</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              loading={withdrawing === waiting.id}
-              disabled={withdrawing !== null}
-              onClick={() => void withdraw(waiting)}
-              aria-label={`Withdraw your correction for ${shortDate(row.date)}`}
-            >
-              <Undo2 aria-hidden="true" className="size-3.5" />
-              Withdraw
-            </Button>
-          </>
-        ) : (
-          mayAsk && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCorrecting(row)}
-            >
-              <Pencil aria-hidden="true" className="size-3.5" />
-              Something wrong?
-            </Button>
-          )
-        )}
-      </div>
+      <RowMenu
+        label={`Actions for ${shortDate(row.date)}`}
+        items={[
+          {
+            label: "Ask for a correction",
+            available:
+              !waiting &&
+              (row.status === "PRESENT" ||
+                row.status === "LATE" ||
+                row.status === "ABSENT"),
+            onSelect: () => correcting.show(row),
+          },
+          {
+            label: "Withdraw your request",
+            available: waiting !== undefined,
+            disabled: withdrawing !== null,
+            onSelect: () => waiting && void withdraw(waiting),
+          },
+        ]}
+      />
     );
   };
 
@@ -207,170 +206,150 @@ export function MyAttendanceHistoryPanel() {
   ];
 
   return (
-    <Card>
-      <CardHeader
-        title="Your day-by-day record"
-        /* On the header's own line rather than its own row below — the
-           collapsed state is just a button and a count, and giving it a
-           full row under the title left that row empty space for nothing. */
-        action={
-          <FilterBar
-            applied={applied}
-            onClearAll={() => {
-              setFrom("");
-              setTo("");
-              setStatus("");
-            }}
-            {...(ready ? { count: history.rows.length } : {})}
-            noun={["day", "days"]}
-          >
-            <Field label="From">
-              <Input
-                type="date"
-                value={from}
-                max={to || undefined}
-                onChange={(event) => setFrom(event.target.value)}
-              />
-            </Field>
-            <Field label="To">
-              <Input
-                type="date"
-                value={to}
-                min={from || undefined}
-                onChange={(event) => setTo(event.target.value)}
-              />
-            </Field>
-            <Field label="Status">
-              <Select
-                value={status}
-                placeholder="Any status"
-                onChange={(event) =>
-                  setStatus(event.target.value as HistoryStatusFilter | "")
-                }
-              >
-                {(
-                  Object.keys(HISTORY_STATUS_LABEL) as HistoryStatusFilter[]
-                ).map((value) => (
+    <LedgerSection
+      title={applied.length > 0 ? "Your days" : "Your last 30 days"}
+      action={
+        <FilterBar
+          applied={applied}
+          noun={["day", "days"]}
+          onClearAll={() => {
+            setFrom("");
+            setTo("");
+            setStatus("");
+          }}
+        >
+          <Field label="From">
+            <Input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(event) => setFrom(event.target.value)}
+            />
+          </Field>
+          <Field label="To">
+            <Input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(event) => setTo(event.target.value)}
+            />
+          </Field>
+          <Field label="Status">
+            <Select
+              value={status}
+              placeholder="Any status"
+              onChange={(event) =>
+                setStatus(event.target.value as HistoryStatusFilter | "")
+              }
+            >
+              {(Object.keys(HISTORY_STATUS_LABEL) as HistoryStatusFilter[]).map(
+                (value) => (
                   <option key={value} value={value}>
                     {HISTORY_STATUS_LABEL[value]}
                   </option>
-                ))}
-              </Select>
-            </Field>
-          </FilterBar>
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
-        <LoadState
-          loading={history.loading}
-          error={history.error}
-          subject="your attendance history"
-          skeleton="list"
-          hasData={answered}
-          onRetry={history.reload}
-        >
-          {history.rows.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<CalendarSearch aria-hidden="true" />}
-              title="Nothing in this range"
-              description="Nothing was recorded, or nothing here matches the filter."
-            />
-          ) : (
-            <>
-              <div className="hidden sm:block">
-                <TableWrap caption="Your attendance, one row per day">
-                  <THead>
-                    <TH>Date</TH>
-                    <TH>Status</TH>
-                    <TH>Clock in</TH>
-                    <TH>Clock out</TH>
-                    <TH>&nbsp;</TH>
-                  </THead>
-                  <TBody>
-                    {history.rows.map((row) => {
-                      return (
-                        <TR key={row.date}>
-                          <TD>{shortDate(row.date)}</TD>
-                          <TD>
-                            <span className="flex flex-wrap items-center gap-1.5">
-                              <Badge tone={STATUS_TONE[row.status]} size="sm">
-                                {STATUS_LABEL[row.status]}
-                              </Badge>
-                              {row.earlyByMinutes > 0 && (
-                                <Badge tone="warning" size="sm">
-                                  Left early
-                                </Badge>
-                              )}
-                            </span>
-                          </TD>
-                          <TD>{row.clockIn ?? "—"}</TD>
-                          <TD>{row.clockOut ?? "—"}</TD>
-                          <TD align="right">{correctionCell(row, "end")}</TD>
-                        </TR>
-                      );
-                    })}
-                  </TBody>
-                </TableWrap>
-              </div>
+                ),
+              )}
+            </Select>
+          </Field>
+        </FilterBar>
+      }
+    >
+      <LoadState
+        loading={history.loading}
+        error={history.error}
+        subject="your attendance history"
+        skeleton="table"
+        hasData={answered}
+        onRetry={history.reload}
+      >
+        {rows.length === 0 ? (
+          <p className="border-t border-line py-5 text-body-sm text-muted">
+            {applied.length > 0
+              ? "No days match that."
+              : "Nothing recorded for you yet."}
+          </p>
+        ) : (
+          <>
+            <div className="hidden sm:block">
+              <TableWrap
+                className={LEDGER_TABLE}
+                caption="Your attendance, one row per day"
+              >
+                <THead>
+                  <TH>Day</TH>
+                  <TH>Status</TH>
+                  <TH align="right">In</TH>
+                  <TH align="right">Out</TH>
+                  <TH align="right">
+                    <span className="sr-only">Actions</span>
+                  </TH>
+                </THead>
+                <TBody>
+                  {rows.map((row) => (
+                    <TR key={row.date}>
+                      <TD className="font-medium text-ink">
+                        {dayLabel(row.date)}
+                      </TD>
+                      <TD>{dayStatus(row)}</TD>
+                      <TD align="right" className="tabular text-ink">
+                        {row.clockIn}
+                      </TD>
+                      <TD align="right" className="tabular text-ink">
+                        {row.clockOut}
+                      </TD>
+                      <TD align="right" className="w-16 py-1">
+                        {dayActions(row)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </TableWrap>
+            </div>
 
-              <ul className="divide-y divide-line sm:hidden">
-                {history.rows.map((row) => {
-                  return (
-                    <li key={row.date} className="flex flex-col gap-2 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="tabular text-body-sm font-medium text-ink">
-                          {shortDate(row.date)}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone={STATUS_TONE[row.status]} size="sm">
-                            {STATUS_LABEL[row.status]}
-                          </Badge>
-                          {row.earlyByMinutes > 0 && (
-                            <Badge tone="warning" size="sm">
-                              Left early
-                            </Badge>
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
-                        <span className="tabular">In {row.clockIn ?? "—"}</span>
-                        <span className="tabular">
-                          Out {row.clockOut ?? "—"}
-                        </span>
-                      </div>
-                      {correctionCell(row, "start")}
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
-        </LoadState>
-      </CardBody>
+            <ul className="divide-y divide-line border-y border-line sm:hidden">
+              {rows.map((row) => (
+                <li
+                  key={row.date}
+                  className="flex items-start justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-body-sm font-medium text-ink">
+                      {dayLabel(row.date)}
+                    </p>
+                    <div className="mt-0.5">{dayStatus(row)}</div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="tabular text-body-sm text-body">
+                      {[row.clockIn, row.clockOut].filter(Boolean).join(" to ")}
+                    </span>
+                    {dayActions(row)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </LoadState>
 
-      {correcting && (
+      {correcting.value && (
         <RequestCorrectionDialog
-          /* Keyed so opening a different day remounts with fresh state,
-             rather than deriving state from props during render. */
-          key={correcting.date}
-          row={correcting}
+          key={correcting.key}
+          open={correcting.open}
+          row={correcting.value}
           decidedBySomeoneElse={decidesOthers}
-          onClose={() => setCorrecting(null)}
-          onSent={() => {
-            /* No reload here: sending announces on the clock bus, which is what
-               refreshes this list without it going blank while it asks again. */
-            setCorrecting(null);
-            toast.push({
-              title: decidesOthers ? "Sent for approval" : "Sent to HR",
-              tone: "success",
-              detail: "You'll see it here once it's decided.",
-            });
-          }}
+          onClose={correcting.hide}
+          /* Nothing to reload and nothing to announce: sending refreshes this
+             list, and the day then says its correction is waiting. */
+          onSent={correcting.hide}
         />
       )}
-    </Card>
+    </LedgerSection>
   );
+}
+
+/** "Tue 22 Dec". */
+function dayLabel(date: string): string {
+  return `${weekdayIn(`${date}T00:00:00Z`, "UTC").slice(0, 3)} ${shortDate(date)}`;
 }
 
 /**
@@ -389,22 +368,24 @@ export function CorrectionOutcome({
   if (request.status === "PENDING") return null;
   if (request.status === "WITHDRAWN") {
     return (
-      <span className="text-meta text-muted">You withdrew this request.</span>
+      <span className="block text-meta text-muted">
+        You withdrew this request.
+      </span>
     );
   }
   const approved = request.status === "APPROVED";
   return (
-    <>
-      <Badge tone={approved ? "success" : "warning"} size="sm">
+    <span className="block max-w-prose text-meta break-words text-muted">
+      <span className="font-medium text-body">
         {approved ? "Correction approved" : "Correction declined"}
-      </Badge>
+      </span>
       {request.decisionNote && (
-        <span className="max-w-xs text-meta break-words text-muted">
+        <span className="block">
           {approved ? "Note: " : "Reason: "}
           {request.decisionNote}
         </span>
       )}
-    </>
+    </span>
   );
 }
 
@@ -422,11 +403,13 @@ export function CorrectionOutcome({
  * with no history row to hand does not have to invent the rest of one.
  */
 export function RequestCorrectionDialog({
+  open = true,
   row,
   decidedBySomeoneElse = false,
   onClose,
   onSent,
 }: {
+  open?: boolean;
   row: Pick<ApiHistoryRow, "date" | "clockIn" | "clockOut">;
   /**
    * The person asking can decide corrections themselves, so for this one somebody
@@ -481,18 +464,18 @@ export function RequestCorrectionDialog({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
-      title={`${shortDate(row.date)} · something wrong?`}
+      title={`Correct ${shortDate(row.date)}`}
       description={
         decidedBySomeoneElse
-          ? "Say what it should say instead. Somebody else in HR decides; nothing changes until they agree."
-          : "Say what it should say instead. HR sees this and decides; nothing changes until they agree."
+          ? "Somebody else in HR decides. Nothing changes until they agree."
+          : "HR decides. Nothing changes until they agree."
       }
       size="sm"
       footer={
         <>
-          <Button disabled={saving} onClick={onClose}>
+          <Button variant="outline" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
           <Button variant="accent" loading={saving} onClick={() => void send()}>
@@ -524,21 +507,12 @@ export function RequestCorrectionDialog({
             />
           </Field>
         </FieldRow>
-        <p className="text-meta text-muted">
-          The record currently says {row.clockIn ?? "no clock-in"} to{" "}
-          {row.clockOut ?? "no clock-out"}.
-        </p>
-        <Field
-          label="Why"
-          required
-          {...(error ? { error } : {})}
-          help="A sentence is enough: this is the record of what happened."
-        >
+        <Field label="Why" required {...(error ? { error } : {})}>
           <Textarea
             rows={3}
             value={reason}
             disabled={saving}
-            placeholder="My phone died at lunchtime and I forgot to clock back in when I got back."
+            placeholder="My phone died, so I could not clock out."
             onChange={(event) => setReason(event.target.value)}
           />
         </Field>

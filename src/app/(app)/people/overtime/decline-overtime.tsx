@@ -2,87 +2,87 @@
 
 import { useState } from "react";
 import { Button, Field, Modal, Money, Textarea } from "@/components/ui";
-import { dayLabel, hoursLabel, naira } from "@/lib/api/overtime";
+import { ApiError } from "@/lib/api/client";
+import { hoursLabel, naira, whenLabel } from "@/lib/api/overtime";
 import type { OvertimeRow } from "@/lib/store/overtime";
 
 /**
- * Turning a day of overtime down.
+ * Turning somebody's overtime down.
  *
- * The reason is required because the API requires it — "Say why you are turning
- * it down." — and because the person it belongs to reads it. A decline with no
- * reason is a wage argument next month.
+ * The reason is required because the API requires it and because the person it
+ * belongs to reads it. A decline with no reason is a wage argument next month.
  *
- * Mount it with `key={row.id}` (frozen at the call site to the last real row,
- * so closing does not itself change the key) so a genuinely different row
- * still starts on an empty box rather than the last one's words.
+ * A refusal is said here, with what was typed still in the box.
  */
 export function DeclineOvertimeModal({
-  row: rowProp,
+  row,
   open,
   onClose,
   onDecline,
 }: {
-  /** `null` while closed — see the freeze below for why. */
-  row: OvertimeRow | null;
+  row: OvertimeRow;
   open: boolean;
   onClose: () => void;
   onDecline: (reason: string) => Promise<void>;
 }) {
-  /* Remembers the last real row: the parent clears its prop to null the
-     instant it closes this, but the modal has to stay mounted with real
-     content so `Modal` below can animate its own close off the real `open`.
-     The call site's frozen `key` is what still gives a genuinely different
-     row its own empty box — this freeze only covers the current row's own
-     fade-out. */
-  const [row, setRow] = useState(rowProp);
-  if (rowProp && rowProp !== row) setRow(rowProp);
-
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  if (!row) return null;
-
-  const ready = reason.trim().length > 0;
+  const decline = async () => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await onDecline(reason.trim());
+      onClose();
+    } catch (caught) {
+      setRefused(
+        caught instanceof ApiError
+          ? caught.message
+          : "That did not work. Try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="sm"
-      title={`Turn down ${row.name}'s overtime?`}
-      description={`${dayLabel(row.onDate)} · ${hoursLabel(row.minutes)}`}
+      title={`Decline ${row.name}'s overtime?`}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="danger"
             loading={busy}
-            disabled={!ready}
-            onClick={() => {
-              setBusy(true);
-              void onDecline(reason.trim()).finally(() => setBusy(false));
-            }}
+            disabled={reason.trim().length === 0}
+            onClick={() => void decline()}
           >
-            Turn it down
+            Decline
           </Button>
-        </div>
+        </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         <p className="text-body-sm text-body">
-          Nothing is paid for this day.{" "}
-          <span className="tabular font-medium text-ink">
-            <Money amount={naira(row.amountKobo)} decimals />
-          </span>{" "}
-          comes off the month.
+          {`${whenLabel(row)}, ${hoursLabel(row.minutes)}. `}
+          <Money
+            amount={naira(row.amountKobo)}
+            decimals
+            className="font-medium"
+          />{" "}
+          will not be paid.
         </p>
-
         <Field
           label="Why"
           required
-          help={`${row.name} sees this. Say what happened, or what to fix.`}
+          help={`${row.name} reads this.`}
+          error={refused ?? undefined}
         >
           <Textarea
             value={reason}
@@ -90,9 +90,9 @@ export function DeclineOvertimeModal({
             rows={3}
             maxLength={500}
             placeholder="Forgot to clock out: was not on site after 17:30."
-            onChange={(e) => {
-              const next = e.target.value;
-              setReason(next);
+            onChange={(event) => {
+              setReason(event.target.value);
+              setRefused(null);
             }}
           />
         </Field>

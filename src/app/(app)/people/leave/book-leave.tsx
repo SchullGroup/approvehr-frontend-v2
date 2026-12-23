@@ -4,17 +4,21 @@ import { leaveLabel } from "@/lib/leave-label";
 import { useMemo, useState } from "react";
 import {
   Button,
-  Callout,
+  ButtonLink,
   Field,
+  FieldRow,
   Input,
   Modal,
+  SearchPicker,
   Select,
+  SentScene,
+  SuccessDialog,
   Textarea,
-  useToast,
+  type PickerOption,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { UploadBlockedError } from "@/lib/api/uploads";
-import { daysLabel, type LeaveRow, type LeaveTypeRow } from "@/lib/api/leave";
+import { daysLabel, type LeaveRow } from "@/lib/api/leave";
 import {
   fileProblem,
   fileRoute,
@@ -27,9 +31,13 @@ import {
   useStagedLeaveFiles,
 } from "@/components/leave/leave-file-picker";
 import { useAttachmentRule, useLeaveFileLimits } from "@/lib/store/leave-files";
-import { useEmployee, useEmployeeDirectory } from "@/lib/store/employees-api";
 import {
-  useLeaveBalancesFor,
+  useEmployee,
+  useEmployeeDirectory,
+  useEmployeeSearch,
+} from "@/lib/store/employees-api";
+import {
+  useEmployeeLeaveBalances,
   useLeaveMutations,
   useLeaveTypes,
 } from "@/lib/store/leave-api";
@@ -43,9 +51,8 @@ import { useAttendancePolicy } from "@/lib/store/attendance";
 import { usePublicHolidays } from "@/lib/store/holidays";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { useCan } from "@/lib/permissions";
-import { fullName } from "@/lib/types";
 import { noticeLine } from "@/lib/leave-notice";
-import { todayIn } from "@/lib/time";
+import { formatDayRange, todayIn } from "@/lib/time";
 
 type Draft = {
   employeeId: string;
@@ -68,8 +75,15 @@ const BLANK: Draft = {
   reason: "",
 };
 
+/** What was just sent. While it is set the form has done its job. */
+type Sent = { request: LeaveRow; warnings: string[] };
+
 /**
- * Book leave on somebody's behalf.
+ * Book leave, for yourself or on somebody's behalf.
+ *
+ * One form: the kind of leave, the dates, and what that leaves. The days left are
+ * counted down as the dates are chosen, because that is the number somebody is
+ * deciding on.
  *
  * The employee list, the leave types and the balance all come from whichever
  * source is live — so connected this posts real uuids to `POST /leave/requests`,
@@ -94,6 +108,7 @@ export function BookLeaveDialog({
   onClose,
   onCreated,
   requests,
+  forSelf = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -101,13 +116,15 @@ export function BookLeaveDialog({
   onCreated: () => void;
   /** What already exists, for the overlap check before submitting. */
   requests: readonly LeaveRow[];
+  /** Opened from somebody's own list: start on them, whoever they may book for. */
+  forSelf?: boolean;
 }) {
   const session = useSession();
   const timeZone = useOrgTimezone();
   const { employees } = useEmployeeDirectory({ pageSize: 200 });
   const { types } = useLeaveTypes();
   const mutations = useLeaveMutations();
-  const toast = useToast();
+  const search = useEmployeeSearch();
   const { policy: attendancePolicy } = useAttendancePolicy();
   /* Load the current and next year's holidays so a leave range spanning
      Dec–Jan still nets off public holidays correctly. The company's year,
@@ -117,10 +134,9 @@ export function BookLeaveDialog({
   const currentYear = Number(todayIn(timeZone).slice(0, 4));
   const cal0 = usePublicHolidays(currentYear);
   const cal1 = usePublicHolidays(currentYear + 1);
-  const confirmedHolidays = [
-    ...cal0.holidays.filter((h) => h.confirmed).map((h) => h.date),
-    ...cal1.holidays.filter((h) => h.confirmed).map((h) => h.date),
-  ];
+  const confirmedHolidays = [...cal0.holidays, ...cal1.holidays]
+    .filter((h) => h.confirmed)
+    .map((h) => h.date);
 
   /**
    * Whether this person may raise leave for somebody other than themselves.
@@ -133,12 +149,8 @@ export function BookLeaveDialog({
    * Booking for somebody else is an HR action. Booking for yourself is not.
    * ```
    *
-   * The form used to offer everybody a full staff picker headed "Choose
-   * someone…", so an ordinary employee could select a colleague, fill the whole
-   * form in, submit, and only then be told they were not allowed. That is the
-   * "door they cannot open" that `components/portal/nav.tsx` argues against, and
-   * it is worse here than in the nav: the nav merely shows a link, this wasted
-   * somebody's time and then refused them.
+   * So an ordinary employee is not offered the picker at all, rather than
+   * filling the form in for a colleague and being refused at the end.
    */
   /* Both hooks called unconditionally, then combined. Written as
      `useCan(a) || useCan(b)` the `||` short-circuits, so the second hook runs on
@@ -170,46 +182,56 @@ export function BookLeaveDialog({
   /* Their own record, for the prefilled case. */
   const me = session.employeeId ?? "";
 
+  const [draft, setDraft] = useState<Draft>(() =>
+    /* Prefilled from the start rather than on first render or in an effect. An
+       employee who may only book for themselves has exactly one valid answer to
+       this question, and asking it at all is the bug. */
+    canBookForOthers && !forSelf ? BLANK : { ...BLANK, employeeId: me },
+  );
+  const [person, setPerson] = useState<PickerOption | null>(
+    canBookForOthers && forSelf && me
+      ? { value: me, label: session.displayName ?? "You" }
+      : null,
+  );
+  const [errors, setErrors] = useState<LeaveError[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [sent, setSent] = useState<Sent | null>(null);
+
   /**
    * The gender a type's "Who" is checked against.
    *
    * Your own from your own record: an employee reading the directory gets
    * name-only rows with no gender, so filtering on the directory offered a man
    * Maternity leave when he booked his own (U55). Somebody else's from the
-   * directory, which the people who may book for others can read in full.
+   * directory, or from their record where the company is larger than one page of
+   * it.
    */
-  const genderOf = (employeeId: string) =>
-    employeeId !== "" && employeeId === me
-      ? (mine.employee?.gender ??
-        employees.find((person) => person.id === employeeId)?.gender)
-      : employees.find((person) => person.id === employeeId)?.gender;
-
-  const [draft, setDraft] = useState<Draft>(() =>
-    /* Prefilled from the start rather than on first render or in an effect. An
-       employee who may only book for themselves has exactly one valid answer to
-       this question, and asking it at all is the bug. */
-    canBookForOthers ? BLANK : { ...BLANK, employeeId: me },
-  );
-  const [errors, setErrors] = useState<LeaveError[]>([]);
-  const [saving, setSaving] = useState(false);
+  const theirs = useEmployee(draft.employeeId !== me ? draft.employeeId : "");
+  const listed = employees.find((row) => row.id === draft.employeeId)?.gender;
+  const gender =
+    draft.employeeId === ""
+      ? undefined
+      : draft.employeeId === me
+        ? (mine.employee?.gender ?? listed)
+        : (listed ?? theirs.employee?.gender);
 
   /**
    * Who this request is routed to.
    *
-   * Whoever is signed in, **unless they are the subject** — the API refuses a
-   * self-approval, so routing your own leave to yourself put a row in your own
-   * inbox counted as "Waiting on you", with an Approve button that could only
-   * ever fail. Your own request goes to your manager; somebody with no manager
-   * is raised unrouted, which reads as "Not routed" and is true.
+   * Your own goes to your manager: the API refuses a self-approval, so routing
+   * it to yourself put a row in your own inbox with an Approve button that could
+   * only ever fail. Somebody with no manager is raised unrouted, which is true.
    *
-   * The comment this replaces was right about the case it described — an HR
-   * manager booking on somebody's behalf should get the request back — and
-   * that case still behaves exactly as it did.
+   * Booking for somebody else names nobody, and the API sends it to that
+   * person's manager. It only takes an approver who manages them or heads their
+   * department or office, so naming the HR person at the keyboard was refused
+   * for almost everybody they could pick. The demo has no server to route it.
    */
   const approverFor = (subjectId: string) => {
     if (!session.employeeId) return {};
-    if (subjectId !== session.employeeId)
-      return { approverId: session.employeeId };
+    if (subjectId !== session.employeeId) {
+      return mutations.connected ? {} : { approverId: session.employeeId };
+    }
     /* Their own record first — see `mine` above for why the directory cannot
        answer this for an ordinary employee. The directory stays as the fallback
        for a reader who can see `managerId` on it, so nothing that worked before
@@ -218,34 +240,6 @@ export function BookLeaveDialog({
       mine.employee?.managerId ??
       employees.find((person) => person.id === subjectId)?.managerId;
     return manager ? { approverId: manager } : {};
-  };
-
-  /**
-   * Where the request actually went, from the row the server sent back.
-   *
-   * This used to read "It is waiting in your approvals inbox." for every
-   * request, whoever raised it and wherever it was routed. An employee filing
-   * their own leave was told it was sitting in an inbox they cannot open, on a
-   * screen with no inbox on it — and the one thing they wanted to know, who has
-   * it, was already on the response and thrown away.
-   *
-   * `approverId` rather than `approverName`, because the comparison is with an
-   * id: a name can be blank on a row that is routed perfectly well, and two
-   * people can share one. The name is only for the sentence.
-   */
-  const waitingWith = (request: LeaveRow): string => {
-    if (!request.approverId) {
-      /* `approverFor` returns no approver when nobody could be resolved — see
-         its own comment. Saying so is better than naming an inbox at random:
-         somebody has to route it, and they cannot if they think it is done. */
-      return "Nobody is routed to decide it yet.";
-    }
-    if (request.approverId === session.employeeId) {
-      return "It is waiting in your approvals inbox.";
-    }
-    return request.approverName
-      ? `It is waiting with ${request.approverName}.`
-      : "It is waiting with their approver.";
   };
 
   const days =
@@ -269,13 +263,16 @@ export function BookLeaveDialog({
    * with none set, is never the reason a type is hidden.
    */
   const availableTypes = types.filter(
-    (type) =>
-      !type.eligibleGender ||
-      !genderOf(draft.employeeId) ||
-      type.eligibleGender === genderOf(draft.employeeId),
+    (type) => !type.eligibleGender || !gender || type.eligibleGender === gender,
   );
 
-  const chosenType = availableTypes.find((type) => type.name === draft.type);
+  /* A type chosen for one person can stop applying to the next, so the choice is
+     held against what they can take rather than left pointing at a kind of leave
+     the list no longer has. */
+  const chosenType =
+    availableTypes.find((type) => type.name === draft.type) ??
+    availableTypes[0];
+  const typeName = chosenType?.name ?? draft.type;
   /** The type asks for a reason. Absent or false asks for none. */
   const reasonRequired = chosenType?.reasonRequired === true;
   /** What the type's notice setting says about these dates. Guidance only. */
@@ -328,11 +325,15 @@ export function BookLeaveDialog({
       staged.remove(id);
     },
   };
-  const balances = useLeaveBalancesFor(
-    draft.employeeId ? [draft.employeeId] : [],
-    draft.type,
+  /* The balance the leave will really come off: a request that starts in January
+     is drawn from next year's days, not from what is left of this one. Asked only
+     where the API would answer, which is your own or with See salaries. */
+  const seesBalance = useCan("VIEW_SALARIES") || draft.employeeId === me;
+  const { balances } = useEmployeeLeaveBalances(
+    draft.employeeId && seesBalance ? draft.employeeId : null,
+    /^\d{4}-/.test(draft.from) ? Number(draft.from.slice(0, 4)) : undefined,
   );
-  const balance = draft.employeeId ? balances.of(draft.employeeId) : undefined;
+  const balance = balances.find((row) => row.leaveType === typeName);
   const remaining = balance?.remaining;
 
   /* The dates are checked as they are typed (UAT 23 Nov, U65: SELF-23): a range
@@ -344,7 +345,7 @@ export function BookLeaveDialog({
       ? validateLeave(
           {
             employeeId: draft.employeeId,
-            type: draft.type,
+            type: typeName,
             from: draft.from,
             to: draft.to,
           },
@@ -358,33 +359,11 @@ export function BookLeaveDialog({
     errors.find((e) => e.field === field)?.message ??
     live.find((e) => e.field === field)?.message;
 
-  const employeeOptions = useMemo(
-    () =>
-      [...employees].sort((a, b) =>
-        `${a.firstName} ${a.lastName}`.localeCompare(
-          `${b.firstName} ${b.lastName}`,
-        ),
-      ),
-    [employees],
-  );
-
-  function close() {
-    /* Back to the same starting point the form opened with, prefill included.
-       Resetting to a bare BLANK would empty `employeeId` for somebody who has no
-       way to put it back, so the second request they raised would fail
-       validation on a field they cannot see. */
-    setDraft(canBookForOthers ? BLANK : { ...BLANK, employeeId: me });
-    setErrors([]);
-    setFileError(null);
-    staged.clear();
-    onClose();
-  }
-
   async function submit() {
     const found = validateLeave(
       {
         employeeId: draft.employeeId,
-        type: draft.type,
+        type: typeName,
         from: draft.from,
         to: draft.to,
       },
@@ -456,33 +435,16 @@ export function BookLeaveDialog({
       const result = await mutations.create({
         employeeId: draft.employeeId,
         leaveTypeId: chosenType?.id ?? null,
-        leaveType: draft.type,
+        leaveType: typeName,
         from: draft.from,
         to: draft.to,
         ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
-        /* Routed to whoever is signed in — they are the one looking at the
-           inbox, so a request they raise lands back with them.
-           `session.employeeId`, never `session.user.id`: an approver is a person
-           on the payroll, and an account id would point at nobody. Both records
-           carry `id`, `firstName` and `lastName`, so the compiler cannot tell
-           the two apart.
-           No session employee means no approver. The request is raised
-           unrouted and reads as "Not routed" — which is true, and better than
-           attributing it to a seeded person who is not the one signed in. */
         ...approverFor(draft.employeeId),
         ...(refs.length > 0 ? { attachments: refs } : {}),
       });
 
-      toast.push({
-        title: "Leave request raised",
-        tone: result.warnings.length > 0 ? "warning" : "success",
-        detail:
-          result.warnings.length > 0
-            ? result.warnings.join(" ")
-            : `${daysLabel(result.request.days)} for ${result.request.employeeName}. ${waitingWith(result.request)}`,
-      });
+      setSent({ request: result.request, warnings: result.warnings });
       onCreated();
-      close();
     } catch (failure) {
       /* A refusal about the files belongs under the files, not under the dates:
          the person has nothing to change in the dates. */
@@ -518,14 +480,36 @@ export function BookLeaveDialog({
     }
   }
 
+  if (sent) {
+    return (
+      <SentLeave
+        open={open}
+        onClose={onClose}
+        sent={sent}
+        readerId={session.employeeId}
+      />
+    );
+  }
+
+  /* The same count without the holidays, less the real one: how many of the days
+     between the two dates are holidays rather than leave. */
+  const holidaysInside =
+    draft.from && draft.to
+      ? workingDaysBetween(
+          draft.from,
+          draft.to,
+          attendancePolicy.workingWeekdays,
+        ) - days
+      : 0;
+
   return (
     <Modal
       open={open}
-      onClose={close}
+      onClose={onClose}
       title="Book leave"
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={close} disabled={saving}>
+        <>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -535,81 +519,37 @@ export function BookLeaveDialog({
           >
             Send request
           </Button>
-        </div>
+        </>
       }
     >
-      <div className="flex flex-col gap-4">
-        {canBookForOthers ? (
-          <Field
-            label="Who is this for"
-            required
-            error={errorFor("employeeId")}
-            help="You can raise leave for anyone. Leave it on yourself to book your own."
-          >
-            <Select
-              value={draft.employeeId}
-              onChange={(e) => {
-                const employeeId = e.target.value;
-                setDraft((d) => {
-                  /* A type chosen for the previous person can stop applying to
-                     the new one — Maternity picked for a woman, then the
-                     picker moved to a man. Left alone, the select would show
-                     a value not among its own options. Falls back to the
-                     first type this person can actually take, so the field
-                     is never left pointing at one they cannot. */
-                  const nextGender = genderOf(employeeId);
-                  const takeable = (type: LeaveTypeRow) =>
-                    !type.eligibleGender ||
-                    !nextGender ||
-                    type.eligibleGender === nextGender;
-                  const current = types.find((type) => type.name === d.type);
-                  return {
-                    ...d,
-                    employeeId,
-                    type:
-                      current && takeable(current)
-                        ? d.type
-                        : (types.find(takeable)?.name ?? d.type),
-                  };
-                });
+      <div className="flex flex-col gap-5">
+        {/* Only for somebody who may book for others. For anybody else the form
+            is theirs, and asking who it is for would offer one answer. */}
+        {canBookForOthers && (
+          <Field label="Who is it for?" required error={errorFor("employeeId")}>
+            <SearchPicker
+              selected={person}
+              onSelect={(option) => {
+                setPerson(option);
+                setDraft((d) => ({ ...d, employeeId: option?.value ?? "" }));
               }}
-            >
-              <option value="">Choose someone…</option>
-              {employeeOptions.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {fullName(employee)} · {employee.jobTitle}
-                </option>
-              ))}
-            </Select>
+              onQueryChange={search.search}
+              options={search.options}
+              pending={search.pending}
+              failed={search.failed}
+              onRetry={search.retry}
+              more={search.more}
+              placeholder="Search for somebody"
+              aria-label="Who is it for?"
+            />
           </Field>
-        ) : /* Nothing at all.
-             This used to answer "Who is this for" with "You", followed by a
-             line about asking the people team to book for somebody else. Three
-             lines to say the form is yours — which somebody opening "Book time
-             off" from their own screen already knows — and the second of them
-             described a capability the reader does not have and cannot use.
-             The value is already in the draft, so this only ever changed how
-             the form looked, never what it sent. Its own comment said so.
+        )}
 
-             Anybody who *can* book for somebody else gets the picker above. */
-        null}
-
-        <Field
-          label="Type"
-          help={
-            balance
-              ? `${balance.taken} of ${balance.entitled} days used${
-                  balance.pending > 0 ? `, ${balance.pending} waiting` : ""
-                }.`
-              : chosenType
-                ? `${chosenType.entitledDays} days a year.`
-                : undefined
-          }
-        >
+        <Field label="Type">
           <Select
-            value={draft.type}
+            value={typeName}
             onChange={(e) => {
-              /* Read the value before the updater runs — React nulls out
+              /* Read the value before the updater runs: React nulls out
                  currentTarget once the synthetic event finishes dispatching. */
               const type = e.target.value;
               setDraft((d) => ({ ...d, type }));
@@ -623,47 +563,43 @@ export function BookLeaveDialog({
           </Select>
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="From"
-            required
-            error={errorFor("from")}
-            help={notice?.text}
-          >
-            <Input
-              type="date"
-              value={draft.from}
-              onChange={(e) => {
-                const from = e.target.value;
-                setDraft((d) => ({ ...d, from, to: d.to || from }));
-              }}
-            />
-          </Field>
-          <Field
-            label="To"
-            required
-            error={errorFor("to")}
-            help={days > 0 ? daysLabel(days) : undefined}
-          >
-            <Input
-              type="date"
-              value={draft.to}
-              min={draft.from || undefined}
-              onChange={(e) => {
-                const to = e.target.value;
-                setDraft((d) => ({ ...d, to }));
-              }}
-            />
-          </Field>
+        <div className="flex flex-col gap-3">
+          <FieldRow phone="pair">
+            <Field label="From" required error={errorFor("from")}>
+              <Input
+                type="date"
+                value={draft.from}
+                onChange={(e) => {
+                  const from = e.target.value;
+                  setDraft((d) => ({ ...d, from, to: d.to || from }));
+                }}
+              />
+            </Field>
+            <Field label="To" required error={errorFor("to")}>
+              <Input
+                type="date"
+                value={draft.to}
+                min={draft.from || undefined}
+                onChange={(e) => {
+                  const to = e.target.value;
+                  setDraft((d) => ({ ...d, to }));
+                }}
+              />
+            </Field>
+          </FieldRow>
+          <DaysLeft
+            typeName={typeName}
+            days={days}
+            holidays={holidaysInside}
+            balance={balance}
+            yearly={chosenType?.entitledDays}
+          />
+          {notice && <p className="text-meta text-muted">{notice.text}</p>}
         </div>
 
-        {/* Required only where the type says so: `(optional)` is a claim, and
-            the type that asks for a reason must not be labelled with it. */}
         <Field
           required={reasonRequired}
-          optional={!reasonRequired}
           label="Reason"
-          help="Shown to the approver."
           error={errorFor("reason")}
         >
           <Textarea
@@ -693,22 +629,144 @@ export function BookLeaveDialog({
             old informational flag. Connected, whether a file is asked for is
             the leave type's setting and the picker above says so. */}
         {!mutations.connected && chosenType?.requiresEvidence && (
-          <Callout
-            tone="info"
-            title={`${leaveLabel(chosenType.name)} needs evidence`}
-          >
-            Attach the note or certificate to their record after raising this.
-            Files on a leave request need a live company.
-          </Callout>
-        )}
-
-        {remaining !== undefined && days > 0 && days <= remaining && (
-          <p className="text-body-sm text-muted">
-            <span className="font-medium text-ink">{remaining - days}</span>{" "}
-            days left afterwards.
+          <p className="text-body-sm text-body">
+            {`${leaveLabel(chosenType.name)} needs evidence. Add the note or certificate to their record after sending this.`}
           </p>
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * The number somebody is deciding on, counted down as the dates are chosen: how
+ * many working days this is, and what it leaves.
+ */
+function DaysLeft({
+  typeName,
+  days,
+  holidays,
+  balance,
+  yearly,
+}: {
+  typeName: string;
+  /** Working days between the two dates. 0 until both are chosen. */
+  days: number;
+  /** Public holidays among them, which are not counted. */
+  holidays: number;
+  balance: { remaining: number; entitled: number } | undefined;
+  /** The type's own entitlement, for when nobody is chosen yet. */
+  yearly: number | undefined;
+}) {
+  const measured = balance !== undefined && balance.entitled > 0;
+  if (days === 0 && !measured && !yearly) return null;
+  const fits = measured && days <= balance.remaining;
+  return (
+    <div
+      aria-live="polite"
+      className="flex flex-wrap items-baseline justify-between gap-x-4 border-y border-line py-3"
+    >
+      <p className="text-body-sm text-muted">
+        {days > 0 ? (
+          <>
+            <span className="tabular font-semibold text-ink">
+              {`${String(days)} working ${days === 1 ? "day" : "days"}`}
+            </span>
+            {holidays > 0 &&
+              `, ${String(holidays)} public ${holidays === 1 ? "holiday" : "holidays"} not counted`}
+          </>
+        ) : (
+          leaveLabel(typeName)
+        )}
+      </p>
+      {measured ? (
+        <p className="tabular text-body-sm text-muted">
+          <span className="text-h4 font-semibold text-ink">
+            {fits ? balance.remaining - days : balance.remaining}
+          </span>
+          {` of ${String(balance.entitled)} left${days > 0 && fits ? " after this" : ""}`}
+        </p>
+      ) : yearly ? (
+        <p className="tabular text-body-sm text-muted">
+          {`${daysLabel(yearly)} a year`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Sent, and to whom.
+ *
+ * `approverId` rather than `approverName`, because the comparison is with an id:
+ * a name can be blank on a row that is routed perfectly well, and two people can
+ * share one. Nobody to decide it is said plainly: somebody has to route it, and
+ * they cannot if they think it is done.
+ */
+function SentLeave({
+  open,
+  onClose,
+  sent: { request, warnings },
+  readerId,
+}: {
+  open: boolean;
+  onClose: () => void;
+  sent: Sent;
+  readerId: string | null;
+}) {
+  const toMe = request.approverId !== null && request.approverId === readerId;
+  const own = request.employeeId === readerId;
+  return (
+    <SuccessDialog
+      open={open}
+      onClose={onClose}
+      scene={<SentScene />}
+      title={
+        !request.approverId
+          ? "Leave request sent"
+          : toMe
+            ? "Waiting in My approvals"
+            : request.approverName
+              ? `Sent to ${request.approverName}`
+              : "Sent to their approver"
+      }
+      figure={
+        <span className="tabular text-h2 font-semibold tracking-[-0.03em]">
+          {daysLabel(request.days)}
+        </span>
+      }
+      line={[
+        own ? null : request.employeeName,
+        leaveLabel(request.leaveType),
+        formatDayRange(request.from, request.to),
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      actions={
+        toMe ? (
+          <>
+            <ButtonLink variant="accent" href="/approvals">
+              Go to My approvals
+            </ButtonLink>
+            <Button variant="ghost" onClick={onClose}>
+              Done
+            </Button>
+          </>
+        ) : (
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        )
+      }
+    >
+      {(warnings.length > 0 || !request.approverId) && (
+        <div className="mt-4 flex flex-col gap-1 border-t border-line pt-4 text-body-sm text-body">
+          {!request.approverId && <p>Nobody is set to decide it yet.</p>}
+          {warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
+      )}
+    </SuccessDialog>
   );
 }

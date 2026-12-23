@@ -67,16 +67,25 @@ vi.mock("@/components/portal/my-clock-card", () => ({
   MyClockCard: () => null,
 }));
 vi.mock("@/components/portal/bulk-invite", () => ({
-  BulkInviteButton: () => null,
+  useBulkInvite: () => ({
+    offered: false,
+    waiting: 0,
+    start: () => undefined,
+    dialog: null,
+  }),
 }));
 vi.mock("@/components/portal/shell", () => ({
   PageHeader: () => null,
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <main>{children}</main>
+  ),
 }));
-vi.mock("@/app/(app)/people/attendance/capability-bar", () => ({
-  AttendanceSettingsButton: () => null,
+vi.mock("@/app/(app)/people/attendance/attendance-settings", () => ({
+  AttendanceSettingsDialog: () => null,
+  useMaySetAttendance: () => false,
 }));
 vi.mock("@/app/(app)/people/attendance/after-hours-panel", () => ({
   AfterHoursPanel: () => null,
@@ -151,11 +160,7 @@ beforeEach(() => {
 
 const editClockIn = async (name: string) => {
   const user = userEvent.setup();
-  // The table and the phone list both draw the row; either opens the same form.
-  const [trigger] = screen.getAllByRole("button", {
-    name: `Actions for ${name}`,
-  });
-  await user.click(trigger!);
+  await user.click(screen.getByRole("button", { name: `Actions for ${name}` }));
   await user.click(screen.getByRole("menuitem", { name: "Edit clock-in" }));
 };
 

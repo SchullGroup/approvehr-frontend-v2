@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/client";
 import type { PermissionKey } from "@/lib/permission-keys";
 import type { LeaveRow, LeaveRowStatus } from "@/lib/api/leave";
 
@@ -21,9 +22,10 @@ import type { LeaveRow, LeaveRowStatus } from "@/lib/api/leave";
  *
  * Rendered against the real screen with the leave hooks stood in for, because
  * what is under test is which controls each row gets and what the moment says,
- * not the API (the pure rule is in `leave-actions.test.ts`). jsdom does not
- * apply the `sm:` breakpoint, so the table and the narrow list are both in the
- * document and every row's controls appear twice.
+ * not the API (the pure rule is in `leave-actions.test.ts`). The list itself
+ * decides nothing: Approve and Decline are in the request, Undo is in the row's
+ * menu. jsdom does not apply the `sm:` breakpoint, so the table and the narrow
+ * list are both in the document and every row's controls appear twice.
  */
 
 let held = new Set<PermissionKey>();
@@ -58,6 +60,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/portal/shell", () => ({
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
   PageHeader: () => null,
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
@@ -156,8 +161,39 @@ const withHr = row("a", "Chidi Nwosu", "awaitingHr", {
   firstApprovedByJobTitle: "Head of Engineering",
 });
 
-const tile = () =>
-  screen.getByText("Waiting on a decision").parentElement!.parentElement!;
+/** The figure the page leads with. */
+const lead = () => screen.getByText("Waiting for a decision").parentElement!;
+
+/** Opens the request the way a person does, by pressing its row. */
+const openRequest = async (name: string) => {
+  fireEvent.click(
+    screen.getAllByRole("button", {
+      name: `Open ${name}'s Annual request`,
+    })[0]!,
+  );
+  return within(await screen.findByRole("dialog"));
+};
+
+/** What the row's menu offers. */
+const menuOf = (name: string) => {
+  const trigger = screen.queryAllByRole("button", {
+    name: new RegExp(`^Actions for ${name}'s`),
+  })[0];
+  if (!trigger) return [];
+  fireEvent.click(trigger);
+  const items = screen
+    .queryAllByRole("menuitem")
+    .map((item) => item.textContent ?? "");
+  fireEvent.click(trigger);
+  return items;
+};
+
+/** Nothing on the list itself takes a decision. */
+const listDecides = () =>
+  screen.queryByRole("button", { name: /^(Approve|Decline|Undo)/ });
+
+/** The dialog on top of the panel. */
+const onTop = () => within(screen.getAllByRole("dialog").at(-1)!);
 
 beforeAll(() => {
   /* jsdom has no layout, and the moment scrolls itself into view. */
@@ -181,20 +217,20 @@ describe("a request that is with HR", () => {
     rows = [withHr];
   });
 
-  it("offers Approve and Send back, and not Undo, which would wipe the department head's approval", () => {
+  it("offers Approve and Decline, and not Undo, which would wipe the department head's approval", async () => {
     render(<LeaveScreen />);
 
-    expect(
-      screen.getAllByRole("button", { name: "Approve Chidi Nwosu's leave" }),
-    ).toHaveLength(2);
-    expect(
-      screen.getAllByRole("button", {
-        name: "Decline Chidi Nwosu's request",
-      }),
-    ).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
+    expect(listDecides()).toBeNull();
+    expect(menuOf("Chidi Nwosu")).not.toContain("Undo the decision");
     /* The status still says whose turn it is. */
     expect(screen.getAllByText("With HR").length).toBeGreaterThan(0);
+
+    const panel = await openRequest("Chidi Nwosu");
+    expect(panel.getByRole("button", { name: "Approve" })).toBeVisible();
+    expect(panel.getByRole("button", { name: "Decline" })).toBeVisible();
+    expect(
+      panel.queryByRole("button", { name: "Undo the decision" }),
+    ).toBeNull();
   });
 
   it("says the approval is final, because HR's approval is", async () => {
@@ -203,11 +239,9 @@ describe("a request that is with HR", () => {
     decide.mockResolvedValue({ ...withHr, status: "approved" });
     render(<LeaveScreen />);
 
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: "Approve Chidi Nwosu's leave",
-      })[0]!,
-    );
+    const panel = await openRequest("Chidi Nwosu");
+    fireEvent.click(panel.getByRole("button", { name: "Approve" }));
+    fireEvent.click(onTop().getByRole("button", { name: "Approve" }));
 
     expect(
       await screen.findByText("Chidi Nwosu's annual leave is approved"),
@@ -220,24 +254,21 @@ describe("a request that is with HR", () => {
     decide.mockResolvedValue({ ...withHr, status: "declined" });
     render(<LeaveScreen />);
 
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: "Decline Chidi Nwosu's request",
-      })[0]!,
-    );
-    const dialog = await screen.findByRole("dialog");
+    const panel = await openRequest("Chidi Nwosu");
+    fireEvent.click(panel.getByRole("button", { name: "Decline" }));
+    const dialog = onTop();
 
     /* No reason, no decision. */
-    fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Decline" }));
     expect(
-      await within(dialog).findByText("Write a line so they know why."),
+      await dialog.findByText("Write a line so they know why."),
     ).toBeInTheDocument();
     expect(decide).not.toHaveBeenCalled();
 
-    fireEvent.change(within(dialog).getByRole("textbox"), {
+    fireEvent.change(dialog.getByRole("textbox"), {
       target: { value: "Cover is thin that week" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Decline" }));
 
     await waitFor(() =>
       expect(decide).toHaveBeenCalledWith(
@@ -248,31 +279,19 @@ describe("a request that is with HR", () => {
     );
   });
 
-  it("offers the same in the request panel, and says who approved first", async () => {
+  it("says who approved first", async () => {
     render(<LeaveScreen />);
 
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: "Open Chidi Nwosu's Annual request",
-      })[0]!,
-    );
-
+    const panel = await openRequest("Chidi Nwosu");
+    expect(panel.getByText("Approved first by")).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: "Approve" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Decline" })).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: "Undo the decision" }),
-    ).toBeNull();
-    expect(screen.getByText("Approved first by")).toBeInTheDocument();
-    expect(
-      screen.getByText("Adaeze Okonkwo, Head of Engineering · 7 Oct"),
+      panel.getByText("Adaeze Okonkwo, Head of Engineering, 7 Oct"),
     ).toBeInTheDocument();
   });
 });
 
 describe("a request that is already decided", () => {
-  it("keeps Undo, and offers no Approve", () => {
+  it("keeps Undo in the row's menu, and offers no Approve", async () => {
     held = new Set<PermissionKey>(["APPROVE_LEAVE_ALL"]);
     me = "emp-hr";
     rows = [
@@ -281,17 +300,36 @@ describe("a request that is already decided", () => {
     ];
     render(<LeaveScreen />);
 
+    expect(listDecides()).toBeNull();
+    expect(menuOf("Emeka Anyanwu")).toContain("Undo the decision");
+    expect(menuOf("Ngozi Eze")).toContain("Undo the decision");
+
+    const panel = await openRequest("Emeka Anyanwu");
     expect(
-      screen.getAllByRole("button", {
-        name: "Undo the decision on Emeka Anyanwu's request",
-      }),
-    ).toHaveLength(2);
+      panel.getByRole("button", { name: "Undo the decision" }),
+    ).toBeVisible();
+    expect(panel.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("undoes from the menu, and says the server's reason on the row when it will not", async () => {
+    held = new Set<PermissionKey>(["APPROVE_LEAVE_ALL"]);
+    me = "emp-hr";
+    rows = [row("b", "Emeka Anyanwu", "approved", { decidedAt: "2026-10-08" })];
+    reopen.mockRejectedValue(
+      new ApiError(409, "conflict", "That month's payroll is closed."),
+    );
+    render(<LeaveScreen />);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Actions for Emeka/ })[0]!,
+    );
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Undo the decision" }),
+    );
     expect(
-      screen.getAllByRole("button", {
-        name: "Undo the decision on Ngozi Eze's request",
-      }),
-    ).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+      (await screen.findAllByText("That month's payroll is closed.")).length,
+    ).toBeGreaterThan(0);
+    expect(reopen).toHaveBeenCalledWith("b");
   });
 });
 
@@ -302,18 +340,22 @@ describe("the approver's own request", () => {
   });
 
   it.each(["pending", "awaitingHr"] as const)(
-    "offers no Approve or Send back on their own %s one, and says so",
-    (status) => {
+    "offers no Approve or Decline on their own %s one, and says so",
+    async (status) => {
       rows = [row("own", "Fatima Bello", status, { employeeId: "emp-hr" })];
       render(<LeaveScreen />);
 
-      expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
-      expect(screen.queryByRole("button", { name: /^Decline/ })).toBeNull();
-      expect(screen.getAllByText("Somebody else decides")).toHaveLength(2);
+      expect(listDecides()).toBeNull();
+      expect(menuOf("Fatima Bello")).not.toContain("Undo the decision");
+
+      const panel = await openRequest("Fatima Bello");
+      expect(panel.queryByRole("button", { name: "Approve" })).toBeNull();
+      expect(panel.queryByRole("button", { name: "Decline" })).toBeNull();
+      expect(panel.getByText("Somebody else decides")).toBeVisible();
     },
   );
 
-  it("offers no Undo on their own decided one either: reopening is the same refusal", () => {
+  it("offers no Undo on their own decided one either: reopening is the same refusal", async () => {
     rows = [
       row("own", "Fatima Bello", "approved", {
         employeeId: "emp-hr",
@@ -322,23 +364,21 @@ describe("the approver's own request", () => {
     ];
     render(<LeaveScreen />);
 
-    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
-    expect(screen.queryByText("Somebody else decides")).toBeNull();
+    expect(menuOf("Fatima Bello")).not.toContain("Undo the decision");
+    const panel = await openRequest("Fatima Bello");
+    expect(panel.queryByRole("button", { name: /^Undo/ })).toBeNull();
+    expect(panel.queryByText("Somebody else decides")).toBeNull();
   });
 
-  it("still lets them decide everybody else's alongside it", () => {
+  it("still lets them decide everybody else's alongside it", async () => {
     rows = [
       row("own", "Fatima Bello", "pending", { employeeId: "emp-hr" }),
       withHr,
     ];
     render(<LeaveScreen />);
 
-    expect(
-      screen.getAllByRole("button", { name: "Approve Chidi Nwosu's leave" }),
-    ).toHaveLength(2);
-    expect(
-      screen.queryByRole("button", { name: "Approve Fatima Bello's leave" }),
-    ).toBeNull();
+    const panel = await openRequest("Chidi Nwosu");
+    expect(panel.getByRole("button", { name: "Approve" })).toBeVisible();
   });
 
   it("says it in the request panel, with Withdraw still theirs", async () => {
@@ -360,7 +400,7 @@ describe("the approver's own request", () => {
   });
 });
 
-describe("the Waiting on a decision tile", () => {
+describe("the figure the page leads with", () => {
   const queue = () => [
     row("p1", "Ada One", "pending", { requestedAt: "2026-10-08" }),
     row("p2", "Ben Two", "pending", { requestedAt: "2026-10-07" }),
@@ -376,7 +416,7 @@ describe("the Waiting on a decision tile", () => {
     rows = queue();
     render(<LeaveScreen />);
 
-    expect(tile()).toHaveTextContent("5");
+    expect(lead()).toHaveTextContent("5 requests");
   });
 
   it("does not count the reader's own open request, which nobody can decide for them", () => {
@@ -390,7 +430,8 @@ describe("the Waiting on a decision tile", () => {
     render(<LeaveScreen />);
 
     /* Five of everybody else's, not seven with theirs. */
-    expect(tile()).toHaveTextContent(/^Waiting on a decision5oldest /);
+    expect(lead()).toHaveTextContent("5 requests");
+    expect(lead()).toHaveTextContent("Plus 2 of your own");
   });
 
   it("reads nothing waiting when the only open request is the reader's own", () => {
@@ -399,7 +440,8 @@ describe("the Waiting on a decision tile", () => {
     rows = [row("own", "Fatima Bello", "pending", { employeeId: "emp-hr" })];
     render(<LeaveScreen />);
 
-    expect(tile()).toHaveTextContent(/^Waiting on a decision0$/);
+    expect(screen.queryByText("Waiting for a decision")).toBeNull();
+    expect(screen.getByText("Nobody away")).toBeInTheDocument();
   });
 
   it("is not shown to somebody who cannot decide: their own figures are (UAT 23 Nov, U64)", () => {
@@ -408,13 +450,11 @@ describe("the Waiting on a decision tile", () => {
     rows = queue();
     render(<LeaveScreen />);
 
-    expect(screen.queryByText("Waiting on a decision")).toBeNull();
-    expect(screen.getByText("Days left")).toBeInTheDocument();
-    expect(screen.getByText("Booked")).toBeInTheDocument();
-    expect(screen.getAllByText("Waiting").length).toBeGreaterThan(0);
-    expect(
-      screen.queryByRole("button", { name: /^(Approve|Decline|Undo)/ }),
-    ).toBeNull();
+    expect(screen.queryByText("Waiting for a decision")).toBeNull();
+    const own = screen.getByText("Annual leave left").parentElement!;
+    expect(own).toHaveTextContent("8 days of 20");
+    expect(own).toHaveTextContent("12 days booked this year");
+    expect(listDecides()).toBeNull();
   });
 });
 
@@ -429,11 +469,9 @@ describe("a first approval is still not an approval", () => {
     decide.mockResolvedValue({ ...fresh, status: "awaitingHr" });
     render(<LeaveScreen />);
 
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: "Approve Chidi Nwosu's leave",
-      })[0]!,
-    );
+    const panel = await openRequest("Chidi Nwosu");
+    fireEvent.click(panel.getByRole("button", { name: "Approve" }));
+    fireEvent.click(onTop().getByRole("button", { name: "Approve" }));
 
     expect(
       await screen.findByText(/Chidi Nwosu's annual leave has your approval/),

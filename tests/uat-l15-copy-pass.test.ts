@@ -22,9 +22,9 @@ const visible = (path: string) =>
 describe("words a person reads", () => {
   const gone = [
     ["app/(app)/people/leave/book-leave.tsx", "Raise request"],
-    ["app/(app)/people/leave/holiday-calendar.tsx", "awaiting proclamation"],
-    ["app/(app)/people/leave/holiday-calendar.tsx", "Awaiting proclamation"],
-    ["app/(app)/people/leave/holiday-calendar.tsx", "read these dates"],
+    ["app/(app)/people/leave/public-holidays.tsx", "awaiting proclamation"],
+    ["app/(app)/people/leave/public-holidays.tsx", "Awaiting proclamation"],
+    ["app/(app)/people/leave/public-holidays.tsx", "read these dates"],
     ["app/(app)/settings/leave/holidays-panel.tsx", "awaiting proclamation"],
     ["app/(app)/settings/leave/holidays-panel.tsx", "read these dates"],
     ["app/(app)/settings/leave/holiday-form.tsx", "awaiting proclamation"],

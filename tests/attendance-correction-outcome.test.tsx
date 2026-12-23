@@ -5,7 +5,6 @@ import {
   CorrectionOutcome,
   MyAttendanceHistoryPanel,
 } from "@/app/(app)/people/attendance/my-attendance-history";
-import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { ApiCorrectionRequest, ApiHistoryRow } from "@/lib/api/attendance";
 
@@ -106,12 +105,23 @@ beforeEach(() => {
   current.withdrawCorrection.mockReset();
 });
 
-const panel = () =>
-  render(
-    <ToastProvider>
-      <MyAttendanceHistoryPanel />
-    </ToastProvider>,
+const panel = () => render(<MyAttendanceHistoryPanel />);
+
+/** Opens a day's menu and says what is in it. */
+const menuFor = async (day: string) => {
+  await userEvent.click(
+    within(row(day)).getByRole("button", { name: `Actions for ${day}` }),
   );
+  return screen.getAllByRole("menuitem").map((item) => item.textContent);
+};
+
+const choose = async (day: string, name: string) => {
+  await menuFor(day);
+  await userEvent.click(screen.getByRole("menuitem", { name }));
+};
+
+const ASK = "Ask for a correction";
+const WITHDRAW = "Withdraw your request";
 
 /** The phone list and the table both render; the table is the one with rows named by date. */
 const row = (name: RegExp | string) =>
@@ -124,7 +134,7 @@ const row = (name: RegExp | string) =>
     )!;
 
 describe("the outcome of a correction", () => {
-  it("shows a refusal with the reason the approver gave, and still lets them ask again", () => {
+  it("shows a refusal with the reason the approver gave, and still lets them ask again", async () => {
     current.rows = [day("2026-06-10")];
     current.requests = [
       request({
@@ -139,11 +149,8 @@ describe("the outcome of a correction", () => {
     expect(within(tr).getByText("Correction declined")).toBeTruthy();
     expect(within(tr).getByText(/The gate log shows 9:30\./)).toBeTruthy();
     expect(within(tr).getByText(/Reason:/)).toBeTruthy();
-    expect(
-      within(tr).getByRole("button", { name: /something wrong/i }),
-    ).toBeTruthy();
-    expect(within(tr).queryByRole("button", { name: /withdraw/i })).toBeNull();
     expect(within(tr).queryByText("Correction pending")).toBeNull();
+    expect(await menuFor("10 Jun")).toEqual([ASK]);
   });
 
   it("shows an approval, with the note when there is one", () => {
@@ -203,7 +210,7 @@ describe("the outcome of a correction", () => {
     expect(within(tr).queryByText("You withdrew this request.")).toBeNull();
   });
 
-  it("says nothing about a day nobody asked about, and offers the way to ask", () => {
+  it("says nothing about a day nobody asked about, and offers the way to ask", async () => {
     current.rows = [day("2026-06-10"), day("2026-06-11")];
     current.requests = [
       request({ id: "r1", workDate: "2026-06-10", status: "APPROVED" }),
@@ -212,9 +219,7 @@ describe("the outcome of a correction", () => {
 
     const other = row("11 Jun");
     expect(within(other).queryByText(/Correction/)).toBeNull();
-    expect(
-      within(other).getByRole("button", { name: /something wrong/i }),
-    ).toBeTruthy();
+    expect(await menuFor("11 Jun")).toEqual([ASK]);
   });
 
   it("CorrectionOutcome renders nothing for a request still waiting", () => {
@@ -226,24 +231,17 @@ describe("the outcome of a correction", () => {
 });
 
 describe("withdrawing", () => {
-  it("offers Withdraw beside a waiting request, and not Something wrong", () => {
+  it("offers to withdraw a waiting request, and not to ask again", async () => {
     current.rows = [day("2026-06-10")];
     current.requests = [request({ id: "r1" })];
     panel();
 
     const tr = row("10 Jun");
     expect(within(tr).getByText("Correction pending")).toBeTruthy();
-    expect(
-      within(tr).getByRole("button", {
-        name: "Withdraw your correction for 10 Jun",
-      }),
-    ).toBeTruthy();
-    expect(
-      within(tr).queryByRole("button", { name: /something wrong/i }),
-    ).toBeNull();
+    expect(await menuFor("10 Jun")).toEqual([WITHDRAW]);
   });
 
-  it("sends the request's id, and says nothing changed on the record", async () => {
+  it("sends the request's id", async () => {
     current.rows = [day("2026-06-10")];
     current.requests = [request({ id: "r-77" })];
     current.withdrawCorrection.mockResolvedValue(
@@ -251,16 +249,11 @@ describe("withdrawing", () => {
     );
     panel();
 
-    await userEvent.click(
-      within(row("10 Jun")).getByRole("button", {
-        name: /withdraw your correction/i,
-      }),
-    );
+    await choose("10 Jun", WITHDRAW);
 
     expect(current.withdrawCorrection).toHaveBeenCalledTimes(1);
     expect(current.withdrawCorrection).toHaveBeenCalledWith("r-77");
-    expect(await screen.findByText("Request withdrawn")).toBeTruthy();
-    expect(screen.getByText("Your record has not changed.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows the server's sentence when somebody decided it first, and asks the list again", async () => {
@@ -271,14 +264,12 @@ describe("withdrawing", () => {
     );
     panel();
 
-    await userEvent.click(
-      within(row("10 Jun")).getByRole("button", {
-        name: /withdraw your correction/i,
-      }),
-    );
+    await choose("10 Jun", WITHDRAW);
 
-    expect(await screen.findByText("Could not withdraw that")).toBeTruthy();
-    expect(screen.getByText("That was already approved.")).toBeTruthy();
+    /* On the day it was about, in the table and in the phone list. */
+    const [said] = await screen.findAllByRole("alert");
+    expect(said).toHaveTextContent("That was already approved.");
+    expect(within(row("10 Jun")).getByRole("alert")).toBeTruthy();
     await waitFor(() => expect(current.reload).toHaveBeenCalled());
   });
 });
@@ -287,9 +278,7 @@ describe("a request from somebody who can decide corrections", () => {
   const open = async () => {
     current.rows = [day("2026-06-10")];
     panel();
-    await userEvent.click(
-      within(row("10 Jun")).getByRole("button", { name: /something wrong/i }),
-    );
+    await choose("10 Jun", ASK);
     return screen.getByRole("dialog");
   };
 
@@ -307,7 +296,9 @@ describe("a request from somebody who can decide corrections", () => {
 
   it("keeps the ordinary wording for everybody else", async () => {
     const dialog = await open();
-    expect(within(dialog).getByText(/HR sees this and decides/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(/HR decides\. Nothing changes until they agree/),
+    ).toBeTruthy();
     expect(
       within(dialog).getByRole("button", { name: "Send to HR" }),
     ).toBeTruthy();
@@ -329,9 +320,7 @@ describe("the form leaves the order of the two times to the server", () => {
       ),
     );
     panel();
-    await userEvent.click(
-      within(row("10 Jun")).getByRole("button", { name: /something wrong/i }),
-    );
+    await choose("10 Jun", ASK);
     const dialog = screen.getByRole("dialog");
 
     const clockOut = within(dialog).getByLabelText("Clock out should be");
@@ -359,9 +348,7 @@ describe("the form leaves the order of the two times to the server", () => {
     current.rows = [day("2026-06-10", { clockIn: "22:03", clockOut: null })];
     current.requestCorrection.mockResolvedValue(request({ id: "r2" }));
     panel();
-    await userEvent.click(
-      within(row("10 Jun")).getByRole("button", { name: /something wrong/i }),
-    );
+    await choose("10 Jun", ASK);
     const dialog = screen.getByRole("dialog");
 
     await userEvent.type(
@@ -387,9 +374,7 @@ describe("the form leaves the order of the two times to the server", () => {
     current.rows = [day("2026-06-10", { clockIn: "09:30", clockOut: "17:00" })];
     current.requestCorrection.mockResolvedValue(request({ id: "r1" }));
     panel();
-    await userEvent.click(
-      within(row("10 Jun")).getByRole("button", { name: /something wrong/i }),
-    );
+    await choose("10 Jun", ASK);
     const dialog = screen.getByRole("dialog");
 
     const clockIn = within(dialog).getByLabelText("Clock in should be");

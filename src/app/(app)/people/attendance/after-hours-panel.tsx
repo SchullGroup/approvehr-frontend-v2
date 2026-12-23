@@ -3,15 +3,13 @@
 import { useEffect, useState } from "react";
 import { DoorOpen } from "lucide-react";
 import {
-  Badge,
+  Avatar,
   Button,
-  Card,
-  CardHeader,
   EmptyState,
   Field,
-  Textarea,
-  useToast,
   LoadState,
+  Modal,
+  Textarea,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { attendanceApi, type ApiAfterHoursScan } from "@/lib/api/attendance";
@@ -19,6 +17,7 @@ import { useCan } from "@/lib/permissions";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { formatTime } from "@/lib/time";
 import { shortDate } from "@/lib/today";
+import { useOpened } from "./use-opened";
 
 const NOTE_MIN = 3;
 const NOTE_MAX = 300;
@@ -35,9 +34,8 @@ const NOTE_MAX = 300;
  * - **Count as extra hours** changes somebody's pay, so it asks for a note
  *   (3–300 characters) that is kept with the correction.
  *
- * Either way the row leaves the pending list, using what the API answered with
- * rather than a refetch. A 409 means somebody else decided it first, so the
- * row is dropped and the reader is told.
+ * Either way the row leaves the list, which is the answer. A 409 means somebody
+ * else decided it first, so the row goes and the line above the list says so.
  *
  * Offline there is no door to scan, so the list is simply empty.
  */
@@ -45,13 +43,14 @@ export function AfterHoursPanel() {
   const allowed = useCan("EDIT_RECORDS");
   const { isConnected } = useSession();
   const timeZone = useOrgTimezone();
-  const toast = useToast();
 
   const [scans, setScans] = useState<ApiAfterHoursScan[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [tick, setTick] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [counting, setCounting] = useState<string | null>(null);
+  const counting = useOpened<ApiAfterHoursScan>();
+  /** Why the last decision was turned down. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
   const ask = allowed && isConnected;
@@ -91,162 +90,164 @@ export function AfterHoursPanel() {
   const leave = (id: string) =>
     setScans((current) => (current ?? []).filter((r) => r.punchId !== id));
 
-  async function decide(
-    id: string,
-    action: () => Promise<unknown>,
-    done: string,
-  ) {
+  async function decide(id: string, action: () => Promise<unknown>) {
     setBusyId(id);
+    setRefused(null);
     try {
       await action();
       leave(id);
-      if (counting === id) {
-        setCounting(null);
-        setNote("");
-      }
-      toast.push({ title: done, tone: "success" });
+      counting.hide();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) leave(id);
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          e instanceof ApiError
-            ? e.message
-            : "Something went wrong. Try again.",
-      });
+      if (e instanceof ApiError && e.status === 409) {
+        leave(id);
+        counting.hide();
+      }
+      setRefused(
+        e instanceof ApiError ? e.message : "Something went wrong. Try again.",
+      );
     } finally {
       setBusyId(null);
     }
   }
 
+  const about = counting.value;
   const trimmed = note.trim();
   const noteOk = trimmed.length >= NOTE_MIN && trimmed.length <= NOTE_MAX;
 
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="After hours"
-        description="Door scans outside working hours."
-      />
+    <section aria-label="After hours">
       <LoadState
         loading={rows === null && error === null}
         error={error}
         subject="the after-hours scans"
         onRetry={() => setTick((t) => t + 1)}
+        skeleton="list"
         hasData={rows !== null}
       >
+        {refused && !counting.open && (
+          <p role="alert" className="mb-3 text-body-sm text-body">
+            {refused}
+          </p>
+        )}
         {rows !== null &&
           (rows.length === 0 ? (
             <EmptyState
               plain
               icon={<DoorOpen aria-hidden="true" />}
-              title="Nothing waiting"
-              description="No door scans outside working hours need a decision."
+              title="No late scans to decide"
             />
           ) : (
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-line border-y border-line">
               {rows.map((scan) => {
-                const open = counting === scan.punchId;
                 const busy = busyId === scan.punchId;
                 return (
-                  <li key={scan.punchId} className="flex flex-col gap-3 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                  <li
+                    key={scan.punchId}
+                    className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar
+                        name={scan.employeeName}
+                        size="sm"
+                        tone="accent"
+                      />
                       <div className="min-w-0">
-                        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-                          <span>{scan.employeeName}</span>
+                        <p className="text-body-sm font-medium text-ink">
+                          {scan.employeeName}
+                        </p>
+                        <p className="flex flex-wrap gap-x-3 text-meta text-muted">
+                          <span className="tabular">
+                            {`${shortDate(scan.workDate)}, ${formatTime(scan.punchedAt, timeZone)}`}
+                          </span>
+                          <span>{scan.deviceLabel}</span>
                           {scan.nonWorkingDay && (
-                            <Badge tone="info" size="sm">
-                              weekend/holiday
-                            </Badge>
+                            <span>weekend or holiday</span>
                           )}
                         </p>
-                        <p className="mt-0.5 text-meta text-muted">
-                          <span>{shortDate(scan.workDate)}</span>
-                          {" · "}
-                          <span className="tabular">
-                            {formatTime(scan.punchedAt, timeZone)}
-                          </span>
-                          {" · "}
-                          <span>{scan.deviceLabel}</span>
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() =>
-                            void decide(
-                              scan.punchId,
-                              () =>
-                                attendanceApi.dismissAfterHours(
-                                  scan.punchId,
-                                  {},
-                                ),
-                              "Dismissed",
-                            )
-                          }
-                        >
-                          Dismiss
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            setCounting(open ? null : scan.punchId);
-                            setNote("");
-                          }}
-                        >
-                          Count as extra hours
-                        </Button>
                       </div>
                     </div>
-
-                    {open && (
-                      <div className="flex flex-col gap-3">
-                        <Field
-                          label="Note"
-                          required
-                          help={`Why this counts, ${String(NOTE_MIN)}–${String(NOTE_MAX)} characters. It is kept with the correction.`}
-                        >
-                          <Textarea
-                            rows={2}
-                            maxLength={NOTE_MAX}
-                            value={note}
-                            onChange={(e) => setNote(e.target.value)}
-                          />
-                        </Field>
-                        <div>
-                          <Button
-                            variant="accent"
-                            size="sm"
-                            disabled={!noteOk || busy}
-                            loading={busy}
-                            onClick={() =>
-                              void decide(
-                                scan.punchId,
-                                () =>
-                                  attendanceApi.countAfterHours(scan.punchId, {
-                                    note: trimmed,
-                                  }),
-                                "Counted as extra hours",
-                              )
-                            }
-                          >
-                            Count it
-                          </Button>
-                        </div>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busyId !== null}
+                        loading={busy && !counting.open}
+                        onClick={() =>
+                          void decide(scan.punchId, () =>
+                            attendanceApi.dismissAfterHours(scan.punchId, {}),
+                          )
+                        }
+                      >
+                        Dismiss
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busyId !== null}
+                        onClick={() => {
+                          setRefused(null);
+                          setNote("");
+                          counting.show(scan);
+                        }}
+                      >
+                        Count as extra hours
+                      </Button>
+                    </div>
                   </li>
                 );
               })}
             </ul>
           ))}
       </LoadState>
-    </Card>
+
+      {about && (
+        <Modal
+          open={counting.open}
+          size="sm"
+          onClose={counting.hide}
+          title={`Count ${about.employeeName}'s extra hours`}
+          description={`${shortDate(about.workDate)}, ${formatTime(about.punchedAt, timeZone)}, ${about.deviceLabel}`}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                disabled={busyId !== null}
+                onClick={counting.hide}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="accent"
+                disabled={!noteOk || busyId !== null}
+                loading={busyId !== null}
+                onClick={() =>
+                  void decide(about.punchId, () =>
+                    attendanceApi.countAfterHours(about.punchId, {
+                      note: trimmed,
+                    }),
+                  )
+                }
+              >
+                Count it
+              </Button>
+            </>
+          }
+        >
+          <Field
+            label="Note"
+            required
+            help="Why this counts. It is kept with the correction."
+            {...(refused ? { error: refused } : {})}
+          >
+            <Textarea
+              rows={3}
+              maxLength={NOTE_MAX}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+        </Modal>
+      )}
+    </section>
   );
 }
