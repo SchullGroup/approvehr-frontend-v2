@@ -45,12 +45,10 @@ import {
  *   button; the API refuses regardless.
  * - "Overtime is switched off. Turn it on in Settings before working it out."
  *
- * ## `awaitingApproval` is company-wide, even from `/mine`
+ * ## `awaitingApproval` covers the same month as the rows
  *
- * The aggregate on the API is filtered by status only — not by employee, not by
- * period — on both endpoints. It is the right figure for the approver's screen
- * and the **wrong** figure for a personal one, where it would show somebody the
- * whole company's pending total as though it were theirs. A personal screen adds
+ * It counts what is waiting in the dates asked for, whatever status the rows are
+ * filtered to. An older API counts every month, so a personal screen still adds
  * its own rows up.
  *
  * ## Nothing here moves money
@@ -70,6 +68,8 @@ type WirePolicy = {
   weekendRate: number | string;
   holidayRate: number | string;
   requiresApproval: boolean;
+  manualEntry?: boolean;
+  mayEnter?: boolean;
   hoursPerDay: number;
   hourlyBasis?: OvertimeHourlyBasis;
 };
@@ -91,6 +91,8 @@ type WireRecord = {
   declinedReason: string | null;
   payslipId: string | null;
   note: string | null;
+  source?: "CLOCK" | "MANUAL";
+  enteredBy?: { firstName: string; lastName: string } | null;
   employee: { employeeNo: string; firstName: string; lastName: string };
 };
 
@@ -144,6 +146,31 @@ export type OvertimeRecord = {
   declinedReason: string | null;
   /** True once a payroll run has taken it onto a payslip. */
   onPayslip: boolean;
+  /** Typed for the whole month by a head of department, not one day off the clock. */
+  wholeMonth?: boolean;
+  enteredBy?: string | null;
+};
+
+export type SheetHours = {
+  weekdayMinutes: number;
+  weekendMinutes: number;
+  holidayMinutes: number;
+};
+
+export type OvertimeSheetPerson = SheetHours & {
+  employeeId: string;
+  name: string;
+  department: { id: string; name: string } | null;
+  status: OvertimeStatus | null;
+  declinedReason: string | null;
+};
+
+export type OvertimeSheetData = {
+  /** The month's payroll is approved. Hours belong to the next one. */
+  closed: boolean;
+  /** False when saving is the approval. */
+  needsApproval: boolean;
+  people: OvertimeSheetPerson[];
 };
 
 export type OvertimeList = {
@@ -173,6 +200,8 @@ function toPolicy(wire: WirePolicy): OvertimePolicy {
     weekendRate: Number(wire.weekendRate),
     holidayRate: Number(wire.holidayRate),
     requiresApproval: wire.requiresApproval,
+    manualEntry: wire.manualEntry ?? false,
+    mayEnter: wire.mayEnter ?? false,
     hoursPerDay: wire.hoursPerDay,
     /* Absent means an API older than the column. CALENDAR_DAYS is the API's own
        default for a new company, and reading an absence as the other one would
@@ -199,6 +228,10 @@ function toRecord(wire: WireRecord): OvertimeRecord {
     status: wire.status,
     declinedReason: wire.declinedReason,
     onPayslip: wire.payslipId !== null,
+    wholeMonth: wire.source === "MANUAL",
+    enteredBy: wire.enteredBy
+      ? `${wire.enteredBy.firstName} ${wire.enteredBy.lastName}`
+      : null,
   };
 }
 
@@ -264,6 +297,29 @@ export const overtimeApi = {
     request<{ found: number; written: number; skippedPaid: number }>(
       "/overtime/detect",
       { method: "POST", body: { period } },
+    ),
+
+  /** The month for the people the reader enters overtime for. Hours, never money. */
+  sheet: (period: string, signal?: AbortSignal) =>
+    request<OvertimeSheetData>("/overtime/sheet", {
+      query: { period },
+      signal,
+    }),
+
+  /** Only the people whose hours changed. */
+  sendSheet: (
+    period: string,
+    people: readonly ({ employeeId: string } & SheetHours)[],
+  ) =>
+    request<{ people: number; minutes: number; approved: boolean }>(
+      "/overtime/sheet",
+      { method: "PUT", body: { period, people } },
+    ),
+
+  approveMany: (ids: readonly string[]) =>
+    request<{ approved: number; refused: { id: string; why: string }[] }>(
+      "/overtime/approve",
+      { method: "POST", body: { ids } },
     ),
 
   decide: (id: string, body: { approve: boolean; reason?: string }) =>
@@ -344,6 +400,13 @@ export function dayLabel(isoDate: string): string {
   const month = (MONTHS[date.getUTCMonth()] ?? "").slice(0, 3);
   return `${day} ${date.getUTCDate()} ${month}`;
 }
+
+/** When the hours were worked: a day off the clock, or a month typed in. */
+export const whenLabel = (row: {
+  onDate: string;
+  wholeMonth?: boolean;
+}): string =>
+  row.wholeMonth ? monthLabel(periodOf(row.onDate)) : dayLabel(row.onDate);
 
 /** `2026-08-12` → `2026-08`. */
 export const periodOf = (isoDate: string): string => isoDate.slice(0, 7);

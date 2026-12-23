@@ -105,11 +105,6 @@ export function ApprovalQueue({
             mood="caught-up"
             icon={<Inbox aria-hidden="true" />}
             title={loading ? "Loading…" : "Nothing waiting"}
-            description={
-              loading
-                ? "Reading the queue."
-                : "Every claim has been decided. New ones land here."
-            }
           />
         ) : (
           <>
@@ -392,7 +387,7 @@ function DeclineDialog({
         </div>
       }
     >
-      <Field label="Why" required help="Say why, so they know what to change.">
+      <Field label="Why" required>
         <Textarea
           autoFocus
           rows={3}

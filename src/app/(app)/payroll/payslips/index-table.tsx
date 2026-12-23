@@ -261,7 +261,6 @@ function PayslipIndex() {
            * So: say what a payslip is, in whose words, and say what this does
            * not do.
            */
-          description="Payslips are created when you run payroll for a month, one for each person. Nothing is paid until you approve it."
           action={
             <ButtonLink href="/payroll/runs/new" variant="accent">
               Run payroll
@@ -328,6 +327,7 @@ function PayslipIndex() {
       {run && (
         <SendPayslips
           runId={run.id}
+          month={periodLabel(run.period)}
           approved={run.status === "APPROVED" || run.status === "PAID"}
           notSent={counts?.notSent}
           total={inRun}
@@ -396,11 +396,9 @@ function PayslipIndex() {
             compact
             icon={<Mail aria-hidden="true" />}
             title={applied.length > 0 ? "Nothing matches" : "Nothing here"}
-            description={
-              applied.length > 0
-                ? "Clear a filter to see the other payslips."
-                : "This month has no payslips on it."
-            }
+            {...(applied.length > 0
+              ? { description: "Clear a filter to see the other payslips." }
+              : {})}
           />
         ) : (
           <>
@@ -561,10 +559,9 @@ function PayslipIndex() {
           contradicting itself. What is left is the half that is still true and
           still asked. */}
       <p className="text-meta leading-relaxed text-muted">
-        &ldquo;Sent&rdquo; means a mail provider accepted it, and
+        &ldquo;Sent&rdquo; means a mail provider accepted it.
         &ldquo;Opened&rdquo; means somebody opened the payslip in ApproveHR, not
-        that they read the email. A payslip can also be opened and printed from
-        its own page.
+        that they read the email.
       </p>
     </div>
   );

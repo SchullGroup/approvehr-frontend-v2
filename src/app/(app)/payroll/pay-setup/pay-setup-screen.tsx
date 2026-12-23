@@ -4,6 +4,7 @@ import { BackHome } from "@/components/portal/require-permission";
 import { useState } from "react";
 import {
   Coins,
+  Gift,
   HeartPulse,
   Layers,
   Scissors,
@@ -14,9 +15,11 @@ import { EmptyState, Tabs } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { GradesPanel } from "@/app/(app)/payroll/pay-setup/grades-panel";
 import { useCan } from "@/lib/permissions";
+import { useFeatures } from "@/lib/store/features";
 import { ComponentsPanel } from "./components-panel";
 import { BenefitsPanel } from "./benefits-panel";
 import { ExtrasPanel } from "./extras-panel";
+import { LineTypesPanel } from "./line-types-panel";
 import { PAY_SETUP_TABS, isPaySetupTab, type PaySetupTab } from "./tabs";
 
 /**
@@ -62,6 +65,7 @@ import { PAY_SETUP_TABS, isPaySetupTab, type PaySetupTab } from "./tabs";
    server page also reads — see the note there about the client boundary. */
 const META: Record<PaySetupTab, { label: string; icon: React.ReactNode }> = {
   allowances: { label: "Allowances", icon: <Coins aria-hidden="true" /> },
+  bonuses: { label: "Bonuses", icon: <Gift aria-hidden="true" /> },
   deductions: { label: "Deductions", icon: <Scissors aria-hidden="true" /> },
   settings: {
     label: "Settings",
@@ -77,6 +81,7 @@ export function PaySetupScreen({ initialTab }: { initialTab: PaySetupTab }) {
   const canView = useCan("VIEW_SALARIES");
   const canPrice = useCan("MANAGE_PAY_STRUCTURE");
   const canEnrol = useCan("EDIT_RECORDS");
+  const { grades } = useFeatures();
   const [tab, setTab] = useState<PaySetupTab>(initialTab);
 
   /**
@@ -97,7 +102,9 @@ export function PaySetupScreen({ initialTab }: { initialTab: PaySetupTab }) {
   /* Benefits asks the two permissions the API reads plans for (L5): View
      salaries alone was shown the tab only to be refused by it. */
   const visible = ITEMS.filter((item) =>
-    item.id === "benefits" ? canPrice || canEnrol : canView,
+    item.id === "benefits"
+      ? canPrice || canEnrol
+      : canView && (item.id !== "grades" || grades),
   );
 
   /* A `?tab=` for something this reader may not see falls back to the first
@@ -127,8 +134,8 @@ export function PaySetupScreen({ initialTab }: { initialTab: PaySetupTab }) {
             icon={<ShieldAlert aria-hidden="true" />}
             title="You cannot view pay setup"
             description={
-              "Seeing what pay is made of, including allowances, " +
-              "deductions and grades, needs the “View salaries” " +
+              "Seeing what pay is made of, including allowances " +
+              "and deductions, needs the “View salaries” " +
               "permission. Ask somebody who holds it."
             }
             action={<BackHome />}
@@ -145,7 +152,13 @@ export function PaySetupScreen({ initialTab }: { initialTab: PaySetupTab }) {
       <PageBody>
         <Tabs items={visible} value={shown} onChange={change}>
           {shown === "allowances" && <ComponentsPanel kind="ALLOWANCE" />}
-          {shown === "deductions" && <ComponentsPanel kind="DEDUCTION" />}
+          {shown === "bonuses" && <LineTypesPanel kind="bonus" />}
+          {shown === "deductions" && (
+            <div className="flex flex-col gap-5">
+              <ComponentsPanel kind="DEDUCTION" />
+              <LineTypesPanel kind="deduction" />
+            </div>
+          )}
           {/* The one home for payroll settings (U80). See `extras-panel.tsx`. */}
           {shown === "settings" && <ExtrasPanel />}
           {/* Slot: owned by the grades agent. Do not edit grades-panel.tsx here. */}

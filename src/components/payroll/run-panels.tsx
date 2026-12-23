@@ -1,38 +1,24 @@
 "use client";
 
 import { formatDay } from "@/lib/time";
-import { useState } from "react";
 import { sourceNote } from "@/lib/demo";
-import {
-  AlertTriangle,
-  Check,
-  Scale,
-  ShieldAlert,
-  UserMinus,
-} from "lucide-react";
+import { AlertTriangle, Scale, ShieldAlert, UserMinus } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { useMoneyHidden } from "@/lib/store/money-privacy";
 import {
   Disclosure,
   Badge,
   Button,
   ButtonLink,
-  Callout,
   Card,
   CardBody,
   CardHeader,
-  Modal,
-  ProgressMeter,
   type BadgeTone,
 } from "@/components/ui";
 import {
   STATUS_LABEL,
   fixFor,
   formatKobo,
-  headcountLabel,
-  wasDeducted,
   type Discrepancy,
-  type PayrollRun,
   type PayrollRunStatus,
   type RunException,
   type RunExclusion,
@@ -59,6 +45,8 @@ export function SourceBadge({
   error?: { message: string } | null;
 }) {
   const label = sourceNote(connected);
+  /* Nothing to say takes no room: an empty row left a gap above the page. */
+  if (!label && !loading && !error) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {label && (
@@ -90,121 +78,10 @@ export function RunStatusBadge({ status }: { status: PayrollRunStatus }) {
   );
 }
 
-/* -------------------------------------------------------- the pre-flight */
-
-/**
- * The exception list.
- *
- * This is a list somebody works through, not a notification. Every row says
- * what is wrong in a whole sentence and carries the screen that fixes it, so
- * reading the list and clearing it are the same activity.
- *
- * Blockers are separated from warnings rather than mixed and colour-coded,
- * because the distinction is not decorative: a blocker means the run would be
- * **wrong** and approval refuses it; a warning means the run would merely be
- * **surprising**, and approving it records that somebody looked.
- */
-export function ExceptionList({
-  exceptions,
-  total,
-  onRecheck,
-  actionFor,
-  replaceFixFor,
-}: {
-  exceptions: RunException[];
-  /** How many people are on the run, so the progress line can say "52 of 60 ready". */
-  total?: number;
-  /** Shown beside the heading when re-preparing is the way to clear these. */
-  onRecheck?: React.ReactNode;
-  /**
-   * An extra control for a row, beside the link that fixes it.
-   *
-   * Some exceptions are cleared by editing a record and some by making a
-   * decision, and the two are different kinds of act: `fixFor` sends somebody to
-   * the field, and this renders the decision. A missing account number carries
-   * both — go and add one, **or** exclude this person from the payroll and say
-   * why — because refusing to pay ninety-nine people until one of them answers
-   * their phone is not an outcome anybody chose.
-   *
-   * Optional, so a read-only surface (the payroll home) shows the same list
-   * without offering writes it cannot audit.
-   */
-  actionFor?: (exception: RunException) => React.ReactNode;
-  /**
-   * Codes whose `actionFor` result stands in for `fixFor`'s link rather than
-   * sitting beside it — the row can fill in the figure right here, so a
-   * button that would only navigate away and back is not a second option, it
-   * is a worse one. Absent means every row keeps its link, which is what a
-   * read-only surface with no `actionFor` at all needs regardless.
-   */
-  replaceFixFor?: ReadonlySet<string>;
-}) {
-  const blockers = exceptions.filter((e) => e.severity === "BLOCKER");
-  const warnings = exceptions.filter((e) => e.severity === "WARNING");
-
-  if (exceptions.length === 0) {
-    return (
-      <Callout tone="success" title="Nothing to fix">
-        Every record has what payroll needs, and the figures add up. This run
-        can be approved.
-      </Callout>
-    );
-  }
-
-  return (
-    <Card>
-      <CardHeader
-        title={
-          blockers.length > 0
-            ? "Before you approve"
-            : "Worth a look before approving"
-        }
-        action={onRecheck}
-      />
-      <CardBody className="flex flex-col gap-2.5">
-        {/* Blockers: one progress line, the counts as plain text, ONE button.
-            -------------------------------
-            They stop the run, so they are not folded away, but they are not a
-            wall either: a count per kind and a single **Fix them** that opens
-            the people, each with the way to fix them. Names live in the
-            dialog, never on the page. */}
-        {blockers.length > 0 && (
-          <BlockerSummary
-            blockers={blockers}
-            total={total}
-            actionFor={actionFor}
-            hideFix={(code) => replaceFixFor?.has(code) ?? false}
-          />
-        )}
-
-        {/* Warnings are grouped and closed.
-            -------------------------------
-            Thirty-one rows saying the same sentence about thirty-one people is
-            not thirty-one things to read — it is one thing, thirty-one times.
-            A company with twenty-two people off a payroll had a page of
-            identical amber boxes, which reads as the platform being broken
-            rather than as a list of decisions somebody already made.
-
-            So: one closed row per kind, with the count on it and the names
-            inside. The closed line says what the group is, which is all most
-            people need; opening it gives the same rows as before, unchanged. */}
-        {groupByCode(warnings).map((group) => (
-          <ExceptionGroup
-            key={group.code}
-            group={group}
-            actionFor={actionFor}
-            hideFix={replaceFixFor?.has(group.code) ?? false}
-          />
-        ))}
-      </CardBody>
-    </Card>
-  );
-}
-
 /** Warnings of one kind, in the order they arrived. */
-type ExceptionGroup = { code: string; rows: RunException[] };
+export type ExceptionGroup = { code: string; rows: RunException[] };
 
-function groupByCode(exceptions: RunException[]): ExceptionGroup[] {
+export function groupByCode(exceptions: RunException[]): ExceptionGroup[] {
   const order: string[] = [];
   const byCode = new Map<string, RunException[]>();
   for (const exception of exceptions) {
@@ -263,7 +140,7 @@ const GROUP_TITLE: Record<string, (n: number) => string> = {
       : `${String(n)} people have no attendance at all`,
 };
 
-function groupTitle(group: ExceptionGroup): string {
+export function groupTitle(group: ExceptionGroup): string {
   const named = GROUP_TITLE[group.code];
   if (named) return named(group.rows.length);
   /* An unknown code still groups and still counts — it just borrows the first
@@ -274,145 +151,7 @@ function groupTitle(group: ExceptionGroup): string {
     : `${String(group.rows.length)} × ${group.code}`;
 }
 
-/**
- * What stops the run, as a count and one next step.
- *
- * Fifty-two people with no bank account used to be fifty-two red boxes, then
- * one red box per kind. It is one thing to do: a progress line ("52 of 60
- * ready"), a plain line per kind with its count, and one primary button that
- * opens everybody with the way to fix each. Nothing here is red.
- */
-function BlockerSummary({
-  blockers,
-  total,
-  actionFor,
-  hideFix,
-}: {
-  blockers: RunException[];
-  total?: number | undefined;
-  actionFor?: ((exception: RunException) => React.ReactNode) | undefined;
-  hideFix: (code: string) => boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const groups = groupByCode(blockers);
-  const people = new Set(
-    blockers.map((row) => row.employeeId).filter((id) => id !== null),
-  ).size;
-  const count = people > 0 ? people : blockers.length;
-  const ready =
-    total !== undefined && total >= count ? total - count : undefined;
-  return (
-    <>
-      <div className="flex flex-col gap-3 rounded-md border border-line bg-surface p-3">
-        {ready !== undefined && total !== undefined && (
-          <ProgressMeter
-            value={ready}
-            max={Math.max(total, 1)}
-            label={`${String(ready)} of ${String(total)} ready`}
-            showValue={false}
-            size="sm"
-          />
-        )}
-        <ul className="flex flex-col gap-1 text-body-sm text-muted">
-          {groups.map((group) => (
-            <li key={group.code}>{groupTitle(group)}</li>
-          ))}
-        </ul>
-        <div className="flex justify-end">
-          <Button size="sm" variant="accent" onClick={() => setOpen(true)}>
-            Fix them
-          </Button>
-        </div>
-      </div>
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title={`${String(count)} to fix before approving`}
-        size="lg"
-        footer={<Button onClick={() => setOpen(false)}>Done</Button>}
-      >
-        <div className="flex flex-col gap-2">
-          {blockers.map((exception) => (
-            <ExceptionRow
-              key={exception.id}
-              exception={exception}
-              action={actionFor?.(exception)}
-              hideFix={hideFix(exception.code)}
-              plain
-            />
-          ))}
-        </div>
-      </Modal>
-    </>
-  );
-}
-
-/**
- * One kind of warning, closed.
- *
- * No icon and no tint on the closed line. `PARITY.md` Rule 5 allows a reveal
- * for anything that is not costing money right now, and none of these are —
- * the card's own description already says "none of them stops the run". Amber
- * on top of that is the product shouting about its own normal state.
- */
-function ExceptionGroup({
-  group,
-  actionFor,
-  hideFix,
-}: {
-  group: ExceptionGroup;
-  actionFor?: (exception: RunException) => React.ReactNode;
-  hideFix: boolean;
-}) {
-  /* One of a kind is not a group. A closed reveal hiding a single sentence
-     costs a click and saves nothing. */
-  if (group.rows.length === 1) {
-    return (
-      <ExceptionRow
-        exception={group.rows[0]!}
-        action={actionFor?.(group.rows[0]!)}
-        hideFix={hideFix}
-        plain
-      />
-    );
-  }
-
-  return (
-    /**
-     * Shaped like the rows it sits among, because it is one of them.
-     *
-     * `ExceptionRow` is `rounded-md border-line bg-surface p-3`. This was
-     * `rounded-lg` at `px-4 py-3.5` with no background, so the one grouped
-     * notice in a stack of plain ones read as a different kind of object. It
-     * is not: it is the same notice, revealed rather than listed, and only
-     * because it has more than one person behind it.
-     *
-     * The count is gone from `meta` too. `groupTitle` already opens with it —
-     * "30 people have no pension PIN" beside a "30" badge says the number
-     * twice, and the badge is the half that does not say what it counts.
-     */
-    <Disclosure
-      title={groupTitle(group)}
-      level={3}
-      dense
-      className="bg-surface"
-    >
-      <div className="flex flex-col gap-2">
-        {group.rows.map((exception) => (
-          <ExceptionRow
-            key={exception.id}
-            exception={exception}
-            action={actionFor?.(exception)}
-            hideFix={hideFix}
-            plain
-          />
-        ))}
-      </div>
-    </Disclosure>
-  );
-}
-
-function ExceptionRow({
+export function ExceptionRow({
   exception,
   action,
   hideFix = false,
@@ -643,164 +382,7 @@ export function DiscrepancyPanel({
             </dl>
           </div>
         ))}
-        <p className="text-meta leading-relaxed text-body">
-          These are exact checks with no tolerance. A payment file either
-          balances or it does not.
-        </p>
       </CardBody>
     </Card>
-  );
-}
-
-/* ------------------------------------------------------------ the totals */
-
-/**
- * What leaves the account, itemised.
- *
- * Employer pension sits under its own heading rather than inside the deduction
- * list. Plenty of Nigerian payslips put it with the deductions, and staff then
- * believe their pay was cut by eighteen per cent.
- */
-export function TotalsPanel({ run }: { run: PayrollRun }) {
-  return (
-    <Card>
-      <CardHeader
-        title="What leaves the account"
-        action={
-          <Badge tone="neutral" size="sm">
-            {headcountLabel(run)}
-          </Badge>
-        }
-      />
-      <CardBody className="flex flex-col gap-3">
-        <TotalRow label="Net to employees" kobo={run.netKobo} strong />
-        {/* A deduction this employer does not operate is ABSENT from the list of
-            what leaves the account, because nothing leaves the account for it.
-            "PAYE ₦0.00 to state revenue services" on a payroll that deducts no
-            PAYE is a remittance line for a remittance that does not exist, and
-            it is one of the two ways the abolished-relief bug read. `notOperated`
-            names them under the totals instead. */}
-        {wasDeducted(run.operates, "paye") && (
-          <TotalRow
-            label="PAYE to state revenue services"
-            kobo={run.payeKobo}
-          />
-        )}
-        {wasDeducted(run.operates, "pension") && (
-          <TotalRow
-            label="Pension (employee share)"
-            kobo={run.pensionEmployeeKobo}
-          />
-        )}
-        {wasDeducted(run.operates, "nhf") && (
-          <TotalRow label="National Housing Fund" kobo={run.nhfKobo} />
-        )}
-        {wasDeducted(run.operates, "pension") && (
-          <div className="mt-1 border-t border-line pt-3">
-            <TotalRow
-              label="Pension (employer share)"
-              kobo={run.pensionEmployerKobo}
-            />
-          </div>
-        )}
-        <div className="mt-1 border-t border-line pt-3">
-          <TotalRow
-            label="Total cost to the company"
-            kobo={run.totalCostKobo}
-            strong
-          />
-        </div>
-      </CardBody>
-    </Card>
-  );
-}
-
-export function TotalRow({
-  label,
-  kobo,
-  note,
-  strong = false,
-}: {
-  label: string;
-  kobo: number;
-  note?: string;
-  strong?: boolean;
-}) {
-  /* Same mask `Money` renders — six dots, whatever the figure — so a company's
-     total cost is covered by the same click as everything else on the page.
-     Not built on `Money` itself: its inner span always renders `font-medium
-     text-ink`, which is exactly the emphasis `strong` exists to withhold from
-     the deduction lines sitting above the total. */
-  const hidden = useMoneyHidden();
-  return (
-    <div className="flex items-baseline justify-between gap-4">
-      <div className="min-w-0">
-        <p
-          className={cn(
-            "text-body-sm",
-            strong ? "font-medium text-ink" : "text-body",
-          )}
-        >
-          {label}
-        </p>
-        {note && (
-          <p className="mt-0.5 text-meta leading-relaxed text-muted">{note}</p>
-        )}
-      </div>
-      <p
-        className={cn(
-          "tabular shrink-0",
-          strong ? "text-h4 text-ink" : "text-body",
-        )}
-      >
-        {hidden ? "•".repeat(6) : formatKobo(kobo)}
-      </p>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------- what approving does */
-
-/**
- * What approval will actually do, listed before somebody presses it.
- *
- * Preparing is free and repeatable. Approving is not: it freezes the settings
- * onto the run and settles the loan instalments and expense claims the run
- * consumed. A confirmation that says only "are you sure" tells the reader
- * nothing they did not already know.
- */
-export function ApprovalConsequences({ run }: { run: PayrollRun }) {
-  return (
-    <ul className="flex flex-col gap-2">
-      {[
-        `${formatKobo(run.netKobo)} becomes payable to ${run.employeeCount} ${
-          run.employeeCount === 1 ? "person" : "people"
-        } on ${run.payDate}.`,
-        /* Named here rather than only in the exception list, because this is the
-           list somebody reads immediately before the one-way door. "Nobody
-           mentioned it" is not a defence available to a screen that had the
-           figure. */
-        ...(run.excludedCount > 0
-          ? [
-              run.excludedCount === 1
-                ? "1 person on the payroll for this period is deliberately not on this run and is paid nothing by it. The reason is recorded against them."
-                : `${run.excludedCount} people on the payroll for this period are deliberately not on this run and are paid nothing by it. The reason is recorded against each of them.`,
-            ]
-          : []),
-        "Any loan instalment in this run is taken and the schedule moves to the next month.",
-        "Any expense claim in this run is marked paid.",
-        "The payroll settings used are frozen onto the run, so these payslips still explain themselves years from now.",
-      ].map((line) => (
-        <li key={line} className="flex items-start gap-2.5">
-          <span
-            aria-hidden="true"
-            className="mt-0.5 shrink-0 text-accent-text [&>svg]:size-3.5"
-          >
-            <Check />
-          </span>
-          <span className="text-body-sm leading-relaxed text-body">{line}</span>
-        </li>
-      ))}
-    </ul>
   );
 }

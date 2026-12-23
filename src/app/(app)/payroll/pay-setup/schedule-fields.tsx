@@ -174,7 +174,7 @@ export function ScheduleFields({
           <InfoTooltip
             id={explain}
             label="How an allowance's schedule works"
-            text="An allowance is paid every month unless it is told otherwise. Make it wait for a period of service, pay it only every few months or years, or pay it once, and stop it after a number of payments or a length of time. The amount is paid each time it falls due. Tax and pension are decided by the switches above, exactly as for a monthly allowance."
+            text="The amount is paid each time it falls due. Tax and pension follow the switches above."
           />
           {warning && <AttentionMark text={warning} />}
         </div>
@@ -196,8 +196,8 @@ export function ScheduleFields({
           />
           {permanent && (
             <p className="text-meta text-muted">
-              It applies to everybody, so there is no day it is given to them:
-              it counts from each person&apos;s start date.
+              It applies to everybody, so it counts from each person&apos;s
+              start date.
             </p>
           )}
           {at("schedule.serviceClock") && (
@@ -209,7 +209,7 @@ export function ScheduleFields({
 
         <Field
           label="Waits for"
-          help="How long after that date it first falls due. 0 means straight away."
+          help="0 means straight away."
           {...(at("schedule.qualifyingMonths")
             ? { error: at("schedule.qualifyingMonths") as string }
             : {})}

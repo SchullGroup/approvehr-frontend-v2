@@ -68,7 +68,6 @@ export function PlanProviderDialog({
       onClose={onClose}
       size="sm"
       title={`Provider for ${plan?.name ?? "this plan"}`}
-      description="Who the plan is with. Staff on it see this next to their member ID."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -84,7 +83,7 @@ export function PlanProviderDialog({
         </>
       }
     >
-      <Field optional label="Provider" help="The HMO or insurer.">
+      <Field optional label="Provider">
         <Input
           value={draft}
           maxLength={160}

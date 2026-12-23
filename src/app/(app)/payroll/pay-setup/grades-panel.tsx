@@ -151,9 +151,7 @@ export function GradesPanel() {
     <div className="flex flex-col gap-6">
       {DEMO_ENABLED && !grades.connected && !grades.loading && (
         <Callout tone="warning" title="Demo data, this browser only">
-          You can price a rise here and see exactly what it would cost. Applying
-          one, and adding or editing a grade, needs the API: pay set in a
-          browser would never reach a payroll run.
+          Applying a rise, and adding or editing a grade, needs the API.
         </Callout>
       )}
 
@@ -249,9 +247,7 @@ export function GradesPanel() {
                 icon={<Layers aria-hidden="true" />}
                 title={search ? "Nothing matches that" : "No grades yet"}
                 description={
-                  search
-                    ? "Try a different code or name."
-                    : "A grade is a band around a monthly gross. Add one and you can raise everybody on it at once."
+                  search ? "Try a different code or name." : undefined
                 }
                 action={
                   !search && grades.editable ? (
@@ -373,7 +369,7 @@ export function GradesPanel() {
         title={`Archive ${archiving?.code ?? ""} ${archiving?.name ?? ""}?`}
         confirmLabel="Archive"
         tone="danger"
-        body="Hidden, not deleted, and its level is freed for another grade. Move anyone still on it first: nobody's pay changes."
+        body="Hidden, not deleted, and its level is freed for another grade. Move anyone still on it first."
         onConfirm={async () => {
           if (!archiving) return;
           const ok = await run(
@@ -794,11 +790,7 @@ function GradeDialog({
     >
       <div className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Code"
-            required
-            help="What payslips and offer letters quote."
-          >
+          <Field label="Code" required>
             <Input
               value={code}
               autoFocus={mode === "create"}
@@ -863,11 +855,7 @@ function GradeDialog({
 
         {(advanced || mode === "edit") && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Level"
-              required
-              help="Rank on the ladder. One grade per level."
-            >
+            <Field label="Level" required help="One grade per level.">
               <Input
                 type="number"
                 min={1}
@@ -1097,11 +1085,7 @@ function RaiseDialog({
               />
             </Field>
           ) : (
-            <Field
-              label="Amount each"
-              required
-              help="Naira a month, added to everyone."
-            >
+            <Field label="Amount each" required help="Naira a month.">
               <Input
                 type="number"
                 inputMode="decimal"
@@ -1118,11 +1102,7 @@ function RaiseDialog({
             </Field>
           )}
 
-          <Field
-            optional
-            label="Note"
-            help="Goes in the audit trail with the rise."
-          >
+          <Field optional label="Note">
             <Input
               value={draft.note}
               placeholder="2026 annual review"
@@ -1167,7 +1147,7 @@ function PreviewBody({
 
       {preview.leavingBand > 0 && (
         <Callout tone="warning" title="Some end up above the top of the band">
-          {`${preview.leavingBand === 1 ? "One person" : `${preview.leavingBand} people`} will be paid more than ${grade.code} tops out at. Marked below. You can apply it and widen the band afterwards, or go back and lower the rise.`}
+          {`${preview.leavingBand === 1 ? "One person" : `${preview.leavingBand} people`} will be paid more than ${grade.code} tops out at.`}
         </Callout>
       )}
 
@@ -1282,7 +1262,7 @@ function PeopleDrawer({
             compact
             icon={<ArrowUpRight aria-hidden="true" />}
             title="Nobody on this grade"
-            description="Put people on it from their record, then a rise here moves all of them together."
+            description="Put people on it from their record."
           />
         )}
 

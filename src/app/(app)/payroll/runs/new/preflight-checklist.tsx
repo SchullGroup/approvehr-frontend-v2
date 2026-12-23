@@ -84,7 +84,6 @@ export function PreflightChecklist() {
           ? "Everybody has a bank account"
           : `${missingBankAccount} of ${employees} have no bank account`,
       ok: missingBankAccount === 0,
-      detail: "Payroll cannot pay somebody with no account on file.",
       href: "/people",
       linkLabel: "Open the directory",
     });
@@ -144,10 +143,7 @@ export function PreflightChecklist() {
 
   return (
     <Card>
-      <CardHeader
-        title="Before you run this"
-        description="None of this stops Calculate: whoever it is about is still named, on the next step, either way."
-      />
+      <CardHeader title="Before you run this" />
       <CardBody className="flex flex-col gap-3">
         <ul className="flex flex-col gap-2.5">
           {failing.map((row) => (

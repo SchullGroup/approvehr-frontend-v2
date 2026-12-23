@@ -139,9 +139,7 @@ export function WalletStatement({
            failure and offline alike. */
           <CardBody>
             <Callout tone="info" title="Not available here">
-              The statement is a live read from the API. There is nothing to
-              show offline, and an empty table here would read as a wallet that
-              has never moved.
+              There is nothing to show offline.
             </Callout>
           </CardBody>
         ) : held.transactions.length === 0 ? (
@@ -149,7 +147,7 @@ export function WalletStatement({
             plain
             icon={<Wallet aria-hidden="true" />}
             title="Nothing has moved yet"
-            description="Transfer into one of the accounts above and the credit shows up here, with the balance before and after it. Paying a payroll from the wallet appears the same way, as money out."
+            description="Transfer into one of the accounts above and the credit shows up here."
           />
         ) : (
           <>
@@ -416,8 +414,7 @@ function PayrollBreakdown({
         <span className="font-medium text-ink">
           {reference ?? batch.batch.reference}
         </span>
-        . The status is per person: a payroll can leave the wallet in full and
-        still fail for one of them.
+        .
       </p>
       <TableWrap
         className="rounded-lg"

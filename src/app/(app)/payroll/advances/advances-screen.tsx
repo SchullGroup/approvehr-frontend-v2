@@ -490,7 +490,6 @@ function History({ read }: { read: ReturnType<typeof useAdvances> }) {
       <EmptyState
         icon={<Banknote aria-hidden="true" />}
         title="Nothing drawn yet"
-        description="An advance taken here appears with what is still to come off a payslip."
       />
     );
   }
@@ -584,12 +583,7 @@ function History({ read }: { read: ReturnType<typeof useAdvances> }) {
         confirmLabel="Withdraw request"
         loading={withdrawBusy}
         title="Withdraw this request?"
-        body={
-          <p>
-            Nobody will decide it and nothing is paid early. You can ask again
-            while there is pay you have earned.
-          </p>
-        }
+        body={<p>Nobody will decide it.</p>}
       />
     </Card>
   );
@@ -653,7 +647,6 @@ function AskDialog({
          whichever one they use, and the screen behind needs to hear. */
       onClose={sent ? onDone : onClose}
       title="Draw pay early"
-      description={sent ? undefined : "It comes off your next payslip."}
       footer={
         sent ? undefined : (
           <div className="flex items-center gap-2">
@@ -726,8 +719,7 @@ function AskDialog({
           {kobo > 0 && (
             <p className="text-body-sm text-body">
               Your next payslip will be{" "}
-              <Money amount={(kobo + feeKobo) / 100} decimals /> lighter
-              {feeKobo > 0 ? ", that includes the fee." : "."}
+              <Money amount={(kobo + feeKobo) / 100} decimals /> lighter.
             </p>
           )}
 
@@ -777,7 +769,6 @@ function DeclineDialog({
       open={advance !== null}
       onClose={onClose}
       title={advance ? `Decline, ${advance.employeeName}` : "Decline"}
-      description="They see your reason."
       footer={
         <div className="flex items-center gap-2">
           <Button
@@ -969,7 +960,7 @@ function PolicyDialog({
           </Field>
 
           <div className="flex flex-col gap-2 border-t border-line pt-4">
-            <Field label="Fee per advance" help="In naira. Zero by default.">
+            <Field label="Fee per advance" help="In naira.">
               <Input
                 inputMode="decimal"
                 value={state.fee}

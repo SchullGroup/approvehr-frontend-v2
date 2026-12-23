@@ -1205,7 +1205,7 @@ function OfferAgainstBand({ grossMonthly }: { grossMonthly: number }) {
           <Money amount={grossMonthly} decimals size="lg" />
           <span className="text-body-sm text-muted">a month</span>
         </p>
-        <p className="text-body-sm text-body">{bands.note}</p>
+        {bands.note && <p className="text-body-sm text-body">{bands.note}</p>}
       </div>
     );
   }

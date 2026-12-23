@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PermissionKey } from "@/lib/permission-keys";
 import type { PayrollRunDetail } from "@/lib/api/payroll";
@@ -36,6 +42,7 @@ vi.mock("@/lib/payroll/use-settings", () => ({
   }),
 }));
 
+const onRecorded = vi.fn();
 const actions = {
   live: true,
   check: vi.fn(),
@@ -117,12 +124,17 @@ function renderPanel(
   extra: { problem?: string | null } = {},
 ) {
   return render(
-    <PayPanel run={run(batchStatus)} onChanged={vi.fn()} {...extra} />,
+    <PayPanel
+      run={run(batchStatus)}
+      onChanged={vi.fn()}
+      onRecorded={onRecorded}
+      {...extra}
+    />,
   );
 }
 
 beforeEach(() => {
-  held = new Set<PermissionKey>(["APPROVE_PAYROLL"]);
+  held = new Set<PermissionKey>(["APPROVE_PAYROLL", "RUN_PAYROLL"]);
   walletPayout = false;
   payoutAvailable = undefined;
   summary = summaryWith(account);
@@ -137,9 +149,7 @@ describe("a company that pays by bank file", () => {
   it("makes telling us the bank paid a step of its own, for an approver", () => {
     renderPanel("APPROVED");
 
-    expect(
-      screen.getByRole("button", { name: "Record that your bank paid this" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Mark as paid" })).toBeEnabled();
     expect(
       screen.queryByText(
         "Two steps: send the file to your bank, then tell us when it has paid.",
@@ -157,7 +167,7 @@ describe("a company that pays by bank file", () => {
     renderPanel("APPROVED");
 
     expect(
-      screen.getByRole("button", { name: "Download the bank file" }),
+      screen.getByRole("button", { name: "Download bank file" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Pay ₦/ })).toBeNull();
     expect(screen.queryByText(/watched it go through/)).toBeNull();
@@ -168,21 +178,30 @@ describe("a company that pays by bank file", () => {
     renderPanel("APPROVED");
 
     expect(
-      screen.getByText("Your payroll approver can record this."),
+      screen.getByText("Your payroll approver does this."),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as paid" })).toBeNull();
+  });
+
+  it("shows an approver who does not run payroll who takes the file, not a button that is refused", () => {
+    held = new Set<PermissionKey>(["APPROVE_PAYROLL"]);
+    renderPanel("APPROVED");
+
     expect(
-      screen.queryByRole("button", { name: "Record that your bank paid this" }),
+      screen.queryByRole("button", { name: "Download bank file" }),
     ).toBeNull();
+    expect(
+      screen.getByText("Whoever runs payroll takes the bank file."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark as paid" })).toBeEnabled();
   });
 
   it("opens the form straight away on a batch the API will take", async () => {
     renderPanel("APPROVED");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Record that your bank paid this" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Mark as paid" }));
 
-    expect(await screen.findByText("This moves no money")).toBeInTheDocument();
+    expect(await screen.findByText("Date the bank paid")).toBeInTheDocument();
     expect(actions.check).not.toHaveBeenCalled();
     expect(actions.approve).not.toHaveBeenCalled();
   });
@@ -193,11 +212,9 @@ describe("a company that pays by bank file", () => {
        batch and nothing else, so the form would open on a refusal. */
     renderPanel("AWAITING_APPROVAL");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Record that your bank paid this" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Mark as paid" }));
 
-    expect(await screen.findByText("This moves no money")).toBeInTheDocument();
+    expect(await screen.findByText("Date the bank paid")).toBeInTheDocument();
     expect(actions.check).toHaveBeenCalledWith("batch-1");
     expect(actions.approve).toHaveBeenCalledWith("batch-1");
   });
@@ -215,9 +232,7 @@ describe("a company that pays by bank file", () => {
     });
     renderPanel("AWAITING_APPROVAL");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Record that your bank paid this" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Mark as paid" }));
 
     await waitFor(() => {
       expect(
@@ -225,31 +240,59 @@ describe("a company that pays by bank file", () => {
       ).toBeInTheDocument();
     });
     expect(actions.approve).not.toHaveBeenCalled();
-    expect(screen.queryByText("This moves no money")).toBeNull();
+    expect(screen.queryByText("Date the bank paid")).toBeNull();
+  });
+
+  it("shows today, and sends a date only when another one is chosen", async () => {
+    actions.markPaid.mockResolvedValue({
+      reference: "PAY-7",
+      totalKobo: 100,
+      settled: 1,
+    });
+    renderPanel("APPROVED");
+    fireEvent.click(screen.getByRole("button", { name: "Mark as paid" }));
+    const date =
+      await screen.findByLabelText<HTMLInputElement>(/Date the bank paid/);
+    expect(date.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(date.max).toBe(date.value);
+
+    const save = () =>
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Mark as paid",
+      });
+    fireEvent.change(date, { target: { value: "2026-01-05" } });
+    fireEvent.click(save());
+    await waitFor(() => {
+      expect(actions.markPaid).toHaveBeenCalledWith("batch-1", {
+        paidOn: "2026-01-05",
+      });
+    });
+    /* The page says it, because this card goes once the payroll is paid. */
+    await waitFor(() => {
+      expect(onRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ settled: 1, paidOn: "2026-01-05" }),
+      );
+    });
   });
 
   it("never tells anybody the wallet moved when they recorded it", async () => {
     renderPanel("APPROVED");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Record that your bank paid this" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Mark as paid" }));
 
-    const dialog = await screen.findByText("This moves no money");
+    const dialog = await screen.findByText("Date the bank paid");
     expect(dialog).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/wallet balance/i);
     expect(document.body.textContent).not.toMatch(/wallet has come down/i);
   });
 
-  it("says a recorded run was paid from the bank, not the wallet", () => {
+  it("says a recorded run was paid by the bank, and never that the wallet moved", () => {
     renderPanel("COMPLETED");
 
     expect(
-      screen.getByText(/Paid from your bank account, not the wallet\./),
+      screen.getByText(/Recorded as paid by your bank/),
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/wallet has come down/i);
-    expect(
-      screen.queryByRole("button", { name: "Record that your bank paid this" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark as paid" })).toBeNull();
   });
 });
 
@@ -264,7 +307,7 @@ describe("a company set to pay from the wallet with no payout possible", () => {
     renderPanel("APPROVED");
     expect(screen.queryByRole("button", { name: /^Pay ₦/ })).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Download the bank file" }),
+      screen.getByRole("button", { name: "Download bank file" }),
     ).toBeInTheDocument();
   });
 });
@@ -275,23 +318,21 @@ describe("a company that pays from the wallet", () => {
     payoutAvailable = true;
   });
 
-  it("keeps both ways out, and the quiet question under them", () => {
+  it("keeps both ways out, the bank file under the wallet", () => {
     renderPanel("APPROVED");
 
     expect(
       screen.getByRole("button", { name: /^Pay ₦18,420,000\.00 to 42 people/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Download the bank file" }),
+      screen.getByRole("button", { name: "Download bank file" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Two ways out, and both are one press."),
     ).toBeNull();
+    expect(screen.getByText("Or pay by bank file")).toBeInTheDocument();
     expect(
-      screen.getByText("Sent the file to your bank and watched it go through?"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Record that your bank paid this" }),
+      screen.getByRole("button", { name: "Mark as paid" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Tell us when the bank has paid")).toBeNull();
     expect(
@@ -303,22 +344,18 @@ describe("a company that pays from the wallet", () => {
     held = new Set<PermissionKey>(["RUN_PAYROLL"]);
     renderPanel("APPROVED");
 
-    expect(
-      screen.queryByRole("button", { name: "Record that your bank paid this" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark as paid" })).toBeNull();
     expect(screen.queryByText(/watched it go through/)).toBeNull();
     expect(
       screen.getByRole("button", { name: /^Pay ₦18,420,000\.00/ }),
     ).toBeInTheDocument();
   });
 
-  it("says recording moved no money, not that the wallet came down", () => {
+  it("says the bank paid, not that the wallet came down", () => {
     renderPanel("COMPLETED");
 
     expect(
-      screen.getByText(
-        /Nothing was sent\. This only records what your bank did\./,
-      ),
+      screen.getByText(/Recorded as paid by your bank/),
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/wallet has come down/i);
   });

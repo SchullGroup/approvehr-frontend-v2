@@ -276,11 +276,6 @@ export function ClaimForm({
       open={open}
       onClose={onClose}
       title={editing ? "Edit this claim" : "Claim an expense"}
-      description={
-        editing && !sent
-          ? "You can change it while it is still waiting for a decision."
-          : undefined
-      }
       footer={
         sent ? undefined : (
           <div className="flex flex-wrap items-center justify-end gap-3">
@@ -335,7 +330,7 @@ export function ClaimForm({
           {!editing && colleagues.length > 0 && (
             <Field
               label="Who is claiming"
-              help="Yourself by default. Filing for somebody else is an HR action and is recorded as one."
+              help="Filing for somebody else is recorded as an HR action."
             >
               <Select
                 value={forWhom}
@@ -379,11 +374,7 @@ export function ClaimForm({
             <p className="-mt-2 text-body-sm text-muted">{type.description}</p>
           )}
 
-          <Field
-            label="What the money went on"
-            required
-            help="One line. Whoever approves it reads this and nothing else."
-          >
+          <Field label="What the money went on" required>
             <Textarea
               rows={2}
               value={description}
@@ -433,7 +424,6 @@ export function ClaimForm({
           <Field
             label="When the money went out"
             required
-            help="The day you spent it, not today."
             {...(futureDated
               ? {
                   error:
@@ -453,7 +443,7 @@ export function ClaimForm({
           <Field
             label="Receipt reference"
             required={type?.requiresReceipt === true}
-            help="Attachments are not turned on yet, so there is nothing to upload to. Type where the receipt is: the file name, the folder, or the number printed on it."
+            help="Attachments are not available yet. Type the file name, the folder or the number printed on it."
             {...(fieldError?.field === "receipt"
               ? { error: fieldError.message }
               : {})}

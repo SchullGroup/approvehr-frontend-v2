@@ -488,7 +488,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     href: "/payroll/pay-setup",
     title: "Pay setup",
     description:
-      "Allowances, deductions and salary grades, with what each one does to tax, pension and take-home pay.",
+      "Allowances, bonuses and deductions, with what each one does to tax, pension and take-home pay.",
     group: "pay",
   },
   {
