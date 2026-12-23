@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Mail } from "lucide-react";
-import { Button, Callout } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { account, type DeliveryHint } from "@/lib/api/account";
 import { DeliveryNote } from "@/components/portal/delivery-note";
@@ -56,17 +54,32 @@ export function VerificationNudge({
   }
 
   return (
-    <Callout
-      tone="info"
-      title="Confirm your email"
-      icon={<Mail aria-hidden="true" />}
-      className="mb-6"
-    >
-      <p>
-        We sent a confirmation link to {email}. Setup works either way: this is
-        just so the link isn&apos;t lost.
-      </p>
-
+    <div className="mb-10 border-b border-line pb-5 text-body-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <p className="min-w-0">
+          {resent ? "We sent another link to " : "Confirm your email: "}
+          <span className="font-medium text-ink">{email}</span>
+        </p>
+        <span className="flex gap-5">
+          {!resent && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void resend()}
+              className="cursor-pointer font-medium text-accent-text underline-offset-4 hover:underline disabled:opacity-60"
+            >
+              Send the link again
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="cursor-pointer text-muted underline-offset-4 hover:text-ink hover:underline"
+          >
+            Dismiss
+          </button>
+        </span>
+      </div>
       {currentHint && (
         <DeliveryNote
           hint={currentHint}
@@ -74,29 +87,11 @@ export function VerificationNudge({
           action="Confirm my email"
         />
       )}
-
       {error && (
-        <p className="mt-2 text-body-sm text-danger-text">{error.message}</p>
+        <p role="alert" className="mt-2 text-ink">
+          {error.message}
+        </p>
       )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-4">
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={busy}
-          disabled={resent}
-          onClick={() => void resend()}
-        >
-          {resent ? "Link sent again" : "Resend link"}
-        </Button>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="text-body-sm text-muted underline underline-offset-2 hover:text-ink"
-        >
-          Dismiss
-        </button>
-      </div>
-    </Callout>
+    </div>
   );
 }

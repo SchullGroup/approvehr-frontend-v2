@@ -176,10 +176,6 @@ export type ApiWorkLocation = {
 export const GEOFENCE_ALL_OR_NOTHING =
   "A geofence needs latitude, longitude and a radius together, or none of them.";
 
-/** What a geofence is, in words somebody who has never met one can act on. */
-export const GEOFENCE_EXPLANATION =
-  "A radius is how far from that point a clock-in is accepted. Somebody standing further away is turned down and told how far off they are.";
-
 export type NewWorkLocationInput = {
   name: string;
   addressLine?: string;
@@ -352,14 +348,6 @@ export type DevicePatch = {
   active?: boolean;
   entryOnly?: boolean;
 };
-
-/**
- * What a device secret is for, in words somebody who has never met one can act
- * on. Written once so the registration dialog and the rotation dialog cannot
- * describe it differently.
- */
-export const DEVICE_SECRET_EXPLANATION =
-  "The agent beside the terminal signs every delivery with this. It is shown once and stored in a form we cannot read back, so if it is lost you rotate it and update the agent rather than looking it up.";
 
 /**
  * Why demo mode cannot issue one.

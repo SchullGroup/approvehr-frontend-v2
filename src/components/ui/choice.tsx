@@ -3,6 +3,7 @@
 import { forwardRef, useEffect, useId, useRef } from "react";
 import { Check, Minus } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { InfoTooltip } from "./field";
 
 /*
  * Checkbox, Radio and Switch. Each keeps a real native control underneath so
@@ -251,10 +252,12 @@ export type SwitchProps = Omit<ChoiceProps, "description"> & {
    * to open it). Everything in it is read with the switch.
    */
   description?: React.ReactNode;
+  /** What it does, behind the grey info icon beside its name. */
+  help?: string;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">;
 
 export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
-  { label, description, className, disabled, ...props },
+  { label, description, help, className, disabled, ...props },
   ref,
 ) {
   const id = useId();
@@ -263,15 +266,21 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
   return (
     <div className={cn("flex items-start justify-between gap-4", className)}>
       <span className="min-w-0">
-        <label
-          htmlFor={id}
-          className={cn(
-            "block text-body-sm font-medium text-ink leading-snug",
-            disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
+        <span className="flex items-center gap-1.5">
+          <label
+            htmlFor={id}
+            className={cn(
+              "block text-body-sm font-medium text-ink leading-snug",
+              disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
+            )}
+          >
+            {label}
+          </label>
+          {/* Outside the label, or its name would become part of the switch's. */}
+          {help && (
+            <InfoTooltip text={help} label={`More about this: ${help}`} />
           )}
-        >
-          {label}
-        </label>
+        </span>
         {description && (
           <span id={descId} className="mt-0.5 block text-body-sm text-muted">
             {description}

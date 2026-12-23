@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useId, useRef, useState } from "react";
 import { LocateFixed, MapPinOff, Search } from "lucide-react";
-import { Button, Callout, Field, Input } from "@/components/ui";
+import { Button, Field, Input } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import {
   attendanceApi,
@@ -302,7 +302,7 @@ export function GeofencePicker({
               }}
             />
             {!touched && query.trim().length >= 2 && (
-              <Button variant="secondary" onClick={() => void runSearch(query)}>
+              <Button variant="outline" onClick={() => void runSearch(query)}>
                 Search
               </Button>
             )}
@@ -368,7 +368,7 @@ export function GeofencePicker({
         </div>
 
         <Button
-          variant="secondary"
+          variant="outline"
           className="shrink-0"
           loading={locating.kind === "busy"}
           onClick={() => void locateMe()}
@@ -379,23 +379,24 @@ export function GeofencePicker({
             : "Use my current location"}
         </Button>
       </div>
-      <p className="-mt-1 text-caption text-muted">
-        {locating.kind === "found"
-          ? `Accurate to about ${locating.accuracy.toLocaleString("en-NG")} m.`
-          : "Search for the office, click the map, or use your location while standing at the entrance."}
-      </p>
-
-      {locating.kind === "failed" && (
-        <Callout tone="warning" title={locating.title}>
-          {locating.message}
-        </Callout>
+      {locating.kind === "found" && (
+        <p className="-mt-1 text-meta text-muted">
+          <span>
+            {`Accurate to about ${locating.accuracy.toLocaleString("en-NG")} m.`}
+          </span>
+          {inaccurate && (
+            <span role="alert" className="text-ink">
+              {" "}
+              That is wider than the fence. Move outdoors and try again, or make
+              the radius bigger.
+            </span>
+          )}
+        </p>
       )}
-      {inaccurate && locating.kind === "found" && (
-        <Callout tone="warning" title="Your location is rough">
-          Your location is only accurate to about{" "}
-          {locating.accuracy.toLocaleString("en-NG")} m, wider than the fence.
-          Move outdoors and try again, or make the radius bigger.
-        </Callout>
+      {locating.kind === "failed" && (
+        <p role="alert" className="-mt-1 text-body-sm text-ink">
+          {locating.title}. {locating.message}
+        </p>
       )}
 
       <GeofenceMap
@@ -438,7 +439,7 @@ export function GeofencePicker({
         label="Radius, in metres"
         required
         error={radiusError}
-        help="Phones indoors are often 30 to 100 m off. 150 m suits most single-building offices."
+        help="Phones indoors are often 30 to 100 m off. 150 m suits most offices."
       >
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Input

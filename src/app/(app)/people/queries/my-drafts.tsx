@@ -2,9 +2,9 @@
 
 import { BackHome } from "@/components/portal/require-permission";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MessageSquareText } from "lucide-react";
 import {
-  Card,
   EmptyState,
   LoadState,
   TBody,
@@ -14,9 +14,10 @@ import {
   THead,
   TR,
   TableWrap,
+  rowClick,
 } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
 import type { ApiQuerySummary } from "@/lib/api/queries";
+import { queryHref } from "@/lib/api/query-ties";
 import { useMyDrafts } from "@/lib/store/queries";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
@@ -54,48 +55,37 @@ export function MyDrafts() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="flex items-center gap-2 text-body-sm text-body">
-        You write the letter and HR reviews and issues it.
-        <InfoTooltip
-          label="About your drafts"
-          text="A draft stays here until HR issues or withdraws it. You see only your own drafts about people who report to you, and never a query once it has been issued."
+    <LoadState
+      loading={drafts.loading}
+      error={drafts.error}
+      subject="your drafts"
+      onRetry={drafts.reload}
+      hasData={drafts.data !== null}
+      skeleton="table"
+    >
+      {drafts.data && drafts.data.rows.length === 0 ? (
+        <EmptyState
+          icon={<MessageSquareText aria-hidden="true" className="size-5" />}
+          title="You have no drafts"
+          description="Start one about somebody who reports to you."
         />
-      </p>
-      <Card>
-        <LoadState
-          loading={drafts.loading}
-          error={drafts.error}
-          subject="your drafts"
-          onRetry={drafts.reload}
-          hasData={drafts.data !== null}
-          skeleton="list"
-        >
-          {drafts.data && drafts.data.rows.length === 0 ? (
-            <EmptyState
-              icon={<MessageSquareText aria-hidden="true" className="size-5" />}
-              title="You have no drafts"
-              description="Start one about somebody who reports to you. HR reviews it and issues it."
-            />
-          ) : (
-            drafts.data && (
-              <TableWrap caption="Your drafts">
-                <THead>
-                  <TH>Person</TH>
-                  <TH>Draft</TH>
-                  <TH>Last changed</TH>
-                </THead>
-                <TBody>
-                  {drafts.data.rows.map((row) => (
-                    <DraftRow key={row.id} row={row} timeZone={timeZone} />
-                  ))}
-                </TBody>
-              </TableWrap>
-            )
-          )}
-        </LoadState>
-      </Card>
-    </div>
+      ) : (
+        drafts.data && (
+          <TableWrap caption="Your drafts">
+            <THead>
+              <TH>Person</TH>
+              <TH>Draft</TH>
+              <TH className="hidden sm:table-cell">Last changed</TH>
+            </THead>
+            <TBody>
+              {drafts.data.rows.map((row) => (
+                <DraftRow key={row.id} row={row} timeZone={timeZone} />
+              ))}
+            </TBody>
+          </TableWrap>
+        )
+      )}
+    </LoadState>
   );
 }
 
@@ -106,23 +96,22 @@ function DraftRow({
   row: ApiQuerySummary;
   timeZone: string;
 }) {
+  const router = useRouter();
   return (
-    <TR>
+    <TR interactive onClick={rowClick(() => router.push(queryHref(row.id)))}>
       <TDPrimary
         title={
-          <Link href={`/people/queries/${row.id}`} className="hover:underline">
+          <Link href={queryHref(row.id)} className="hover:underline">
             {row.subject.name}
           </Link>
         }
         subtitle={row.subject.employeeNo}
       />
       <TD>
-        <span className="block text-body-sm text-ink">{row.subjectLine}</span>
+        <span className="text-ink">{row.subjectLine}</span>
       </TD>
-      <TD>
-        <span className="text-body-sm text-muted">
-          {row.updatedAt ? formatDateTime(row.updatedAt, timeZone) : "-"}
-        </span>
+      <TD className="hidden text-muted sm:table-cell">
+        {row.updatedAt ? formatDateTime(row.updatedAt, timeZone) : null}
       </TD>
     </TR>
   );

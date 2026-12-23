@@ -1,18 +1,18 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import {
   Button,
-  Callout,
   Checkbox,
+  Disclosure,
   Field,
+  FieldSet,
   Input,
   Modal,
-  Radio,
+  SegmentedControl,
   Switch,
   Textarea,
 } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
 import { NoticeImageField } from "@/components/announcements/notice-image-field";
 import {
   PeoplePicker,
@@ -26,6 +26,7 @@ import {
   type ApiAnnouncement,
   type NoticeImageUpload,
 } from "@/lib/api/announcements";
+import { refusalText } from "../setting-rows";
 
 /**
  * Writing a notice.
@@ -45,11 +46,10 @@ import {
  *
  * ## The audience refusal is shown here as well as enforced there
  *
- * "Only some departments" with nothing ticked is refused by the API, and the
- * Publish button is disabled with the same sentence while somebody is still
- * choosing. Both, never one: a form that only checks locally is a form that
- * disagrees with the server the first time a department is archived, and a form
- * that only checks remotely makes somebody submit to find out.
+ * "Departments" with nothing ticked is refused by the API, and pressing a button
+ * says the same under the list. Both, never one: a form that only checks locally is
+ * a form that disagrees with the server the first time a department is archived, and
+ * a form that only checks remotely makes somebody submit to find out.
  *
  * ## No rich text
  *
@@ -85,7 +85,7 @@ type AnnouncementFormProps = {
   departments: { id: string; name: string }[];
   open: boolean;
   onClose: () => void;
-  /** `publish` is what the pressed button asked for. */
+  /** `publish` is what the pressed button asked for. Throws what the API said. */
   onSave: (draft: Draft, publish: boolean) => Promise<void>;
 };
 
@@ -150,42 +150,42 @@ function AnnouncementFormBody({
   const [reading, setReading] = useState(false);
   const [pinned, setPinned] = useState(notice?.pinned ?? false);
   const [mandatory, setMandatory] = useState(notice?.mandatory ?? false);
-  const mandatoryTipId = useId();
   const [expiresOn, setExpiresOn] = useState(notice?.expiresOn ?? "");
-  const [busy, setBusy] = useState(false);
+  /** Which button is working, so only that one says so. */
+  const [busy, setBusy] = useState<"save" | "publish" | null>(null);
+  const [tried, setTried] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const trimmedTitle = title.trim();
   const trimmedBody = body.trim();
 
+  /* A field is only called wrong once a button has been pressed, except for the
+     two lengths, which somebody would want to know while still typing. */
   const titleError =
-    trimmedTitle.length > 0 && trimmedTitle.length < 3
-      ? "Give it a title of at least three characters."
-      : title.length > TITLE_LIMIT
-        ? "Shorten the title, it has to read on one line on the dashboard."
+    title.length > TITLE_LIMIT
+      ? "Shorten the title, it has to read on one line on the home page."
+      : tried && trimmedTitle.length < 3
+        ? "Give it a title of at least three characters."
         : undefined;
-
   const bodyError =
     body.length > BODY_LIMIT
-      ? "That is longer than a notice. If it is a policy or a handbook section, write it in Policies instead."
-      : undefined;
-
-  /* The API's own refusal, shown while somebody is still choosing rather than
-     after they submit. `lib/api/performance.ts#weightProblem` is the same
-     pattern: the server check stands, this is not instead of it. */
+      ? "That is longer than a notice. A policy or a handbook section goes in the Handbook."
+      : tried && trimmedBody.length === 0
+        ? "Write the notice."
+        : undefined;
   const audienceProblem =
     audience === "DEPARTMENTS" && departmentIds.length === 0
-      ? "Choose at least one department, or address it to everybody. A notice with no department reaches nobody and still looks published."
+      ? "Choose at least one department."
       : audience === "PEOPLE" && people.length === 0
-        ? "Add at least one person, or address it to a department or everybody."
+        ? "Add at least one person."
         : undefined;
 
   const complete =
     trimmedTitle.length >= 3 &&
+    title.length <= TITLE_LIMIT &&
     trimmedBody.length > 0 &&
-    titleError === undefined &&
-    bodyError === undefined &&
-    audienceProblem === undefined &&
-    !reading;
+    body.length <= BODY_LIMIT &&
+    audienceProblem === undefined;
 
   function toggleDepartment(id: string, on: boolean) {
     setDepartmentIds((current) =>
@@ -194,7 +194,10 @@ function AnnouncementFormBody({
   }
 
   async function save(publish: boolean) {
-    setBusy(true);
+    setTried(true);
+    if (!complete) return;
+    setBusy(publish ? "publish" : "save");
+    setRefused(null);
     try {
       await onSave(
         {
@@ -210,8 +213,10 @@ function AnnouncementFormBody({
         },
         publish,
       );
+    } catch (caught) {
+      setRefused(refusalText(caught));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -223,20 +228,27 @@ function AnnouncementFormBody({
       title={editing ? `Edit “${notice.title}”` : "Write a notice"}
       description={
         live
-          ? "This one is on the board. Saving changes what people are reading now."
-          : "Once you publish, the people it is for see it on their dashboard and get it by email."
+          ? "People are reading this one. Saving changes it for them now."
+          : DRAFT_EFFECT
       }
       footer={
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+        <>
+          {refused && (
+            <p
+              role="alert"
+              className="mr-auto min-w-48 flex-1 text-body-sm text-ink"
+            >
+              {refused}
+            </p>
+          )}
+          <Button variant="ghost" onClick={onClose} disabled={busy !== null}>
             Cancel
           </Button>
-
           {live ? (
             <Button
               variant="accent"
-              disabled={!complete || busy}
-              loading={busy}
+              disabled={reading}
+              loading={busy === "save"}
               onClick={() => void save(false)}
             >
               Save changes
@@ -244,23 +256,24 @@ function AnnouncementFormBody({
           ) : (
             <>
               <Button
-                variant="secondary"
-                disabled={!complete || busy}
+                variant="outline"
+                disabled={reading || busy === "publish"}
+                loading={busy === "save"}
                 onClick={() => void save(false)}
               >
                 Save as a draft
               </Button>
               <Button
                 variant="accent"
-                disabled={!complete || busy}
-                loading={busy}
+                disabled={reading || busy === "save"}
+                loading={busy === "publish"}
                 onClick={() => void save(true)}
               >
                 Publish it
               </Button>
             </>
           )}
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-5">
@@ -281,13 +294,11 @@ function AnnouncementFormBody({
           label="The notice"
           required
           error={bodyError}
-          help={`Plain text. A blank line starts a new paragraph. ${
-            BODY_LIMIT - body.length
-          } characters left.`}
+          help={`Plain text, up to ${BODY_LIMIT.toLocaleString("en-NG")} characters. A blank line starts a new paragraph.`}
         >
           <Textarea
             value={body}
-            rows={8}
+            rows={6}
             placeholder={
               "The 28th falls on a Sunday, so salaries go out on Friday the 27th.\n\nNothing else about the run changes."
             }
@@ -298,75 +309,8 @@ function AnnouncementFormBody({
           />
         </Field>
 
-        <fieldset className="flex flex-col gap-2.5">
-          <legend className="text-body-sm font-medium text-ink">
-            Who it is for
-          </legend>
-          <Radio
-            name="announcement-audience"
-            label="Everybody"
-            description="Every account, including anybody without a staff record."
-            checked={audience === "EVERYONE"}
-            onChange={() => setAudience("EVERYONE")}
-          />
-          <Radio
-            name="announcement-audience"
-            label="Only some departments"
-            description="Staff whose department is ticked below. Nobody else sees it."
-            checked={audience === "DEPARTMENTS"}
-            onChange={() => setAudience("DEPARTMENTS")}
-          />
-          <Radio
-            name="announcement-audience"
-            label="Specific people"
-            description="Only the people you add below. Nobody else sees it."
-            checked={audience === "PEOPLE"}
-            onChange={() => setAudience("PEOPLE")}
-          />
-        </fieldset>
-
-        {audience === "PEOPLE" && (
-          <div className="flex flex-col gap-2.5 rounded-lg border border-line p-3.5">
-            <PeoplePicker value={people} onChange={setPeople} />
-            {audienceProblem && (
-              <p className="text-body-sm text-warning-text">
-                {audienceProblem}
-              </p>
-            )}
-          </div>
-        )}
-
-        {audience === "DEPARTMENTS" && (
-          <div className="flex flex-col gap-2.5 rounded-lg border border-line p-3.5">
-            {departments.length === 0 ? (
-              <p className="text-body-sm text-muted">
-                No departments on file yet, so there is nothing to address this
-                to. Address it to everybody, or set up departments first.
-              </p>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {departments.map((department) => (
-                  <Checkbox
-                    key={department.id}
-                    label={department.name}
-                    checked={departmentIds.includes(department.id)}
-                    onChange={(event) => {
-                      const on = event.target.checked;
-                      toggleDepartment(department.id, on);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-
-            {audienceProblem && (
-              <p className="text-body-sm text-warning-text">
-                {audienceProblem}
-              </p>
-            )}
-          </div>
-        )}
-
+        {/* Not under "More": closing that would throw the file field away while the
+            form still held the picture, and it would go out unseen. */}
         <NoticeImageField
           current={notice?.image ?? null}
           value={image}
@@ -374,65 +318,87 @@ function AnnouncementFormBody({
           onBusyChange={setReading}
         />
 
-        <Field
-          label="Take it down on"
-          help="Optional, and inclusive: it stays up all of that day. Leave it empty and it stays until somebody takes it down."
+        <FieldSet
+          legend="Who it is for"
+          error={tried ? audienceProblem : undefined}
         >
-          <Input
-            type="date"
-            value={expiresOn}
-            onChange={(event) => {
-              const next = event.target.value;
-              setExpiresOn(next);
-            }}
-          />
-        </Field>
-
-        <Checkbox
-          label="Pin it to the top"
-          description="Above newer notices, however long ago it went up. For the fire drill, not the canteen menu."
-          checked={pinned}
-          onChange={(event) => {
-            const next = event.target.checked;
-            setPinned(next);
-          }}
-        />
+          <div className="flex flex-col items-start gap-3">
+            <SegmentedControl<AnnouncementAudience>
+              label="Who it is for"
+              options={[
+                { value: "EVERYONE", label: "Everybody" },
+                { value: "DEPARTMENTS", label: "Departments" },
+                { value: "PEOPLE", label: "Named people" },
+              ]}
+              value={audience}
+              onChange={setAudience}
+            />
+            {audience === "PEOPLE" && (
+              <div className="w-full">
+                <PeoplePicker value={people} onChange={setPeople} />
+              </div>
+            )}
+            {audience === "DEPARTMENTS" &&
+              (departments.length === 0 ? (
+                <p className="text-body-sm text-muted">
+                  There are no departments yet.
+                </p>
+              ) : (
+                <div className="grid w-full gap-2 sm:grid-cols-2">
+                  {departments.map((department) => (
+                    <Checkbox
+                      key={department.id}
+                      label={department.name}
+                      checked={departmentIds.includes(department.id)}
+                      onChange={(event) =>
+                        toggleDepartment(department.id, event.target.checked)
+                      }
+                    />
+                  ))}
+                </div>
+              ))}
+          </div>
+        </FieldSet>
 
         <Switch
-          /* The name is set here and not left to the label, because the label
-             holds the tooltip's button and would add its name to the switch's. */
-          aria-label="Must be read"
-          label={
-            <span className="inline-flex items-center gap-1.5">
-              Must be read
-              <InfoTooltip
-                id={mandatoryTipId}
-                text={MANDATORY_CHANGE_RECORDED}
-                label="About changing this after it is published"
-              />
-            </span>
-          }
+          label="Must be read"
+          help={MANDATORY_CHANGE_RECORDED}
           description={
-            /* Said beside the switch at the moment it matters, not in a banner:
-               on a live notice, a change is the thing that gets recorded. */
-            live && notice && mandatory !== notice.mandatory
+            /* Said beside the switch at the moment it matters: on a live notice,
+               a change is the thing that gets recorded. */
+            live && mandatory !== notice.mandatory
               ? mandatory
                 ? "Saving will turn this on, and that is recorded."
                 : "Saving will turn this off, and that is recorded."
               : MANDATORY_EFFECT
           }
           checked={mandatory}
-          onChange={(event) => {
-            const next = event.target.checked;
-            setMandatory(next);
-          }}
+          onChange={(event) => setMandatory(event.target.checked)}
         />
 
-        {!editing && (
-          <Callout tone="info" title="Saving a draft tells nobody">
-            {DRAFT_EFFECT}
-          </Callout>
-        )}
+        <Disclosure
+          title="More"
+          dense
+          defaultOpen={Boolean(notice && (notice.expiresOn || notice.pinned))}
+        >
+          <div className="flex flex-col gap-5">
+            <Field
+              label="Take it down on"
+              help="It stays up all of that day. Leave it empty and it stays until somebody takes it down."
+            >
+              <Input
+                type="date"
+                value={expiresOn}
+                onChange={(event) => setExpiresOn(event.target.value)}
+              />
+            </Field>
+            <Checkbox
+              label="Pin it to the top, above newer notices"
+              checked={pinned}
+              onChange={(event) => setPinned(event.target.checked)}
+            />
+          </div>
+        </Disclosure>
       </div>
     </Modal>
   );

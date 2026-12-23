@@ -356,7 +356,6 @@ function PayslipIndex() {
         {page.error ? null : page.payslips.length === 0 && !page.loading ? (
           <EmptyState
             compact
-            plain
             icon={<Mail aria-hidden="true" />}
             title={applied.length > 0 ? "Nothing matches" : "Nothing here"}
           />

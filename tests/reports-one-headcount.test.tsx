@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * The page showed "On the payroll 62", "Employed now 63" and "Employment mix 61
  * people", and nothing said why. The API now counts every list on one base, the
  * people employed on the report's day, and sends it as `headcount.base`; the
- * page leads with that figure and says what it counts once.
+ * page leads with that figure and the day it is for.
  */
 
 const state = vi.hoisted(() => ({ base: undefined as unknown }));
@@ -71,26 +71,21 @@ beforeEach(() => {
 });
 
 describe("the headcount on Reports", () => {
-  it("leads with the API's one figure and its day, and says what it counts", () => {
+  it("leads with the API's one figure and its day", () => {
     state.base = {
       asOf: "2026-11-30",
       total: 63,
       rule: "Employed on this day: started by then, not left by then, not archived.",
     };
     render(<ReportsScreen />);
-    expect(screen.getByText("Employed")).toBeInTheDocument();
-    expect(screen.getByText("On 30 Nov 2026")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Every headcount on this page counts the same 63 people\. Employed on this day: started by then, not left by then, not archived\./,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Employed on 30 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByText("63")).toBeInTheDocument();
     expect(screen.queryByText("On the payroll")).toBeNull();
   });
 
-  it("reads an older API without a base by adding up the departments, with no footnote", () => {
+  it("reads an older API without a base by adding up the departments", () => {
     render(<ReportsScreen />);
     expect(screen.getByText("Employed")).toBeInTheDocument();
-    expect(screen.queryByText(/Every headcount on this page/)).toBeNull();
+    expect(screen.getByText("63")).toBeInTheDocument();
   });
 });

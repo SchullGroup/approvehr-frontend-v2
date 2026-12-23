@@ -91,9 +91,9 @@ describe("Borrow keeps the design standard", () => {
   it.each(FILES)("%s", (path) => {
     expect(violations(path)).toEqual([]);
   });
-  it("has one primary NextStep source and no tinted success box", () => {
+  it("opens on one figure and has no tinted success box", () => {
     const shell = code("src/app/(app)/borrow/borrow-screen.tsx");
-    expect(shell).toContain("NextStep");
+    expect(shell).toContain("LedgerHead");
     expect(shell).not.toMatch(/tone="success"/);
   });
 });

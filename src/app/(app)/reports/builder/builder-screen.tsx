@@ -2,20 +2,17 @@
 
 import { permissionLabel } from "@/lib/store/permissions";
 import { useEffect, useMemo, useState } from "react";
-import { Play, Save, SearchX, Trash2 } from "lucide-react";
+import { SearchX, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Checkbox,
+  ConfirmDialog,
   EmptyState,
   Field,
   Input,
   Modal,
   Money,
+  RowActions,
   Select,
   Spinner,
   TBody,
@@ -24,8 +21,12 @@ import {
   THead,
   TR,
   TableWrap,
-  useToast,
 } from "@/components/ui";
+import {
+  LEDGER_TABLE,
+  LedgerSection,
+  StatusLine,
+} from "@/components/ui/ledger";
 import { ExportButton } from "@/components/portal/export-button";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { PageBody, PageHeader } from "@/components/portal/shell";
@@ -116,9 +117,7 @@ export function ReportBuilderScreen() {
       />
       <PageBody>
         {!catalogue.available ? (
-          <Callout tone="info" title="This needs the API">
-            {catalogue.refusal}
-          </Callout>
+          <p className="text-muted">{catalogue.refusal}</p>
         ) : catalogue.error ? (
           <LoadFailure
             subject="what can be reported on"
@@ -128,44 +127,36 @@ export function ReportBuilderScreen() {
         ) : catalogue.loading || !catalogue.data ? (
           <Spinner label="Loading" />
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-12">
             <SavedList read={saved} />
 
-            <Card>
-              <CardHeader level={2} title="What are you reporting on?" />
-              <CardBody className="grid gap-3 sm:grid-cols-3">
+            <fieldset className="max-w-2xl">
+              <legend className="font-semibold text-ink">
+                What do you want to look at?
+              </legend>
+              <div className="mt-3 divide-y divide-line border-y border-line">
                 {catalogue.data.map((each) => (
-                  <DatasetCard
+                  <DatasetRow
                     key={each.id}
                     dataset={each}
                     chosen={each.id === datasetId}
                     onChoose={() => choose(each.id)}
                   />
                 ))}
-              </CardBody>
-            </Card>
+              </div>
+            </fieldset>
 
             {dataset && (
-              <Card>
-                <CardHeader
-                  level={2}
-                  title="Columns"
-                  description={dataset.rowIs}
-                  action={
-                    <Badge tone="neutral" size="sm">
-                      {columns.length} chosen
-                    </Badge>
-                  }
-                />
-                <CardBody className="flex flex-col gap-4">
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex flex-col gap-8">
+                <LedgerSection title="What to show">
+                  <div className="grid gap-x-6 gap-y-3 pt-4 sm:grid-cols-2 lg:grid-cols-3">
                     {dataset.columns.map((column) => (
                       <Checkbox
                         key={column.key}
                         label={
                           column.available
                             ? column.label
-                            : `${column.label}, needs ${column.permission ?? "a permission"}`
+                            : `${column.label}, needs ${column.permission ? `“${permissionLabel(column.permission)}”` : "a permission"}`
                         }
                         checked={columns.includes(column.key)}
                         disabled={!column.available}
@@ -179,22 +170,20 @@ export function ReportBuilderScreen() {
                       />
                     ))}
                   </div>
+                </LedgerSection>
 
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <Filters
                     dataset={dataset}
                     filters={filters}
                     onChange={setFilters}
                   />
-
-                  <Field
-                    label="Group by"
-                    help="One column. Everything numeric you chose is totalled per group, and an absence gets its own group rather than joining another."
-                  >
+                  <Field label="Add up by" optional>
                     <Select
                       value={groupBy}
                       onChange={(event) => setGroupBy(event.target.value)}
                     >
-                      <option value="">No grouping, one row each</option>
+                      <option value="">Nothing, one row each</option>
                       {dataset.columns
                         .filter(
                           (column) => column.groupable && column.available,
@@ -206,43 +195,34 @@ export function ReportBuilderScreen() {
                         ))}
                     </Select>
                   </Field>
+                </div>
 
-                  <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {definition ? (
                     <Button
                       variant="accent"
                       loading={runner.running}
-                      disabled={definition === null}
-                      onClick={() => {
-                        if (definition) void runner.run(definition);
-                      }}
+                      onClick={() => void runner.run(definition)}
                     >
-                      <Play aria-hidden="true" className="size-4" />
-                      Run it
+                      Show the report
                     </Button>
-                    <Button
-                      variant="secondary"
-                      disabled={runner.result === null}
-                      onClick={() => setSaving(true)}
-                    >
-                      <Save aria-hidden="true" className="size-4" />
-                      Save this report
-                    </Button>
-                    {columns.length === 0 && (
-                      <span className="text-meta text-faint">
-                        Choose at least one column.
-                      </span>
-                    )}
-                  </div>
-                </CardBody>
-              </Card>
+                  ) : (
+                    <p className="text-body-sm text-muted">
+                      Tick what you want to see.
+                    </p>
+                  )}
+                  {runner.error && (
+                    <p role="alert" className="text-body-sm text-ink">
+                      {runner.error.message}
+                    </p>
+                  )}
+                </div>
+              </div>
             )}
 
-            {runner.error && (
-              <Callout tone="danger" title="That was refused">
-                {runner.error.message}
-              </Callout>
+            {runner.result && (
+              <Result result={runner.result} onSave={() => setSaving(true)} />
             )}
-            {runner.result && <Result result={runner.result} />}
           </div>
         )}
       </PageBody>
@@ -264,7 +244,7 @@ export function ReportBuilderScreen() {
   );
 }
 
-function DatasetCard({
+function DatasetRow({
   dataset,
   chosen,
   onChoose,
@@ -274,27 +254,41 @@ function DatasetCard({
   onChoose: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onChoose}
-      disabled={!dataset.available}
-      className={`flex flex-col gap-1 rounded-md border p-3 text-left ${
-        chosen ? "border-accent bg-accent-subtle" : "border-line bg-surface"
-      } disabled:opacity-60`}
+    <label
+      className={`flex items-start gap-3.5 py-3.5 ${dataset.available ? "cursor-pointer" : ""}`}
     >
-      <span className="text-body-sm font-medium text-body">
-        {dataset.label}
-      </span>
-      <span className="text-meta text-faint">{dataset.rowIs}</span>
-      {/* Listed rather than hidden: a dataset that vanishes without a permission
-          reads as a product that does not have it, and then nobody asks. */}
-      {!dataset.available && (
-        <span className="text-meta text-muted">
-          Needs{" "}
-          {dataset.needs.map((key) => `“${permissionLabel(key)}”`).join(" or ")}
+      <input
+        type="radio"
+        name="dataset"
+        value={dataset.id}
+        checked={chosen}
+        disabled={!dataset.available}
+        onChange={onChoose}
+        className="mt-1 size-4 shrink-0 accent-accent"
+      />
+      <span className="min-w-0">
+        <span
+          className={`block font-medium ${dataset.available ? "text-ink" : "text-muted"}`}
+        >
+          {dataset.label}
         </span>
-      )}
-    </button>
+        {/* Listed rather than hidden: a dataset that vanishes without a
+            permission reads as a product that does not have it, and then
+            nobody asks. */}
+        <span className="mt-0.5 block text-body-sm text-muted">
+          {dataset.available ? (
+            dataset.rowIs
+          ) : (
+            <>
+              Needs{" "}
+              {dataset.needs
+                .map((key) => `“${permissionLabel(key)}”`)
+                .join(" or ")}
+            </>
+          )}
+        </span>
+      </span>
+    </label>
   );
 }
 
@@ -374,11 +368,12 @@ function Filters({
   const fetched = useFilterOptions(dataset);
   if (dataset.filters.length === 0) return null;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <>
       {dataset.filters.map((filter) => (
         <Field
           key={filter.key}
-          label={filter.required ? `${filter.label} (required)` : filter.label}
+          label={filter.label}
+          {...(filter.required ? { required: true } : { optional: true })}
           {...(filter.note ? { help: filter.note } : {})}
         >
           {filter.kind === "select" ? (
@@ -411,7 +406,7 @@ function Filters({
           )}
         </Field>
       ))}
-    </div>
+    </>
   );
 }
 
@@ -425,46 +420,55 @@ function Cell({ value, kind }: { value: ApiCell; kind: string }) {
   return <>{String(value)}</>;
 }
 
-function Result({ result }: { result: ApiReportResult }) {
+function Result({
+  result,
+  onSave,
+}: {
+  result: ApiReportResult;
+  onSave: () => void;
+}) {
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title={result.grouped ? `Grouped by ${result.grouped.label}` : "Result"}
-        description={
-          result.grouped
-            ? `${String(result.rowCount)} groups, over ${String(result.grouped.rows)} rows.`
-            : `${String(result.rowCount)} rows.`
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
+    <LedgerSection
+      title={
+        result.grouped
+          ? `By ${result.grouped.label.toLowerCase()}`
+          : `${result.rowCount.toLocaleString()} ${result.rowCount === 1 ? "row" : "rows"}`
+      }
+      action={
+        <Button variant="outline" size="sm" onClick={onSave}>
+          Save this report
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4">
         {result.withheld.length > 0 && (
-          <Callout tone="warning" title="Some columns are not shown to you">
+          <div className="pt-3">
             {result.withheld.map((each) => (
-              <p key={each.key}>
-                <strong>{each.label}</strong> — {each.reason}
+              <p key={each.key} className="text-body-sm text-muted">
+                {each.label} is left out: {each.reason}
               </p>
             ))}
-          </Callout>
+          </div>
         )}
         {result.truncated && (
-          <Callout tone="warning" title="There is more behind this">
-            This report hit the row limit. Narrow it with a filter to see the
-            rest, what is below is not the whole answer.
-          </Callout>
+          <p className="pt-3">
+            <StatusLine tone="waiting" className="whitespace-normal">
+              This is only the first part. Narrow it down to see the rest.
+            </StatusLine>
+          </p>
         )}
 
         {result.rows.length === 0 ? (
           <EmptyState
+            plain
             mood="search"
             icon={<SearchX aria-hidden="true" />}
             title="Nothing matched"
-            description="No rows came back for those filters. That is an empty answer, not a failed one."
           />
         ) : (
           <>
             <div className="hidden sm:block">
-              <TableWrap>
+              <TableWrap className={LEDGER_TABLE}>
                 <THead>
                   {result.columns.map((column) => (
                     <TH key={column.key}>{column.label}</TH>
@@ -529,7 +533,7 @@ function Result({ result }: { result: ApiReportResult }) {
 
         {result.totals.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-line pt-4">
-            <p className="text-body-sm font-medium text-body">Totals</p>
+            <p className="text-body-sm font-semibold text-ink">Totals</p>
             {result.totals.map((total) => {
               const column = result.columns.find(
                 (each) => each.key === total.column,
@@ -542,13 +546,13 @@ function Result({ result }: { result: ApiReportResult }) {
                   {/* Never rendered as 0. `null` means nothing was present,
                       which is a different fact from a total of nothing. */}
                   {total.value === null ? (
-                    <span className="text-faint">no figure recorded</span>
+                    <span className="text-muted">no figure recorded</span>
                   ) : column?.kind === "money" ? (
                     <Money amount={total.value / 100} decimals />
                   ) : (
                     total.value
                   )}
-                  <span className="ml-2 text-meta text-faint">
+                  <span className="ml-2 text-body-sm text-muted">
                     {totalNote(total)}
                   </span>
                 </p>
@@ -556,14 +560,17 @@ function Result({ result }: { result: ApiReportResult }) {
             })}
           </div>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </LedgerSection>
   );
 }
 
 function SavedList({ read }: { read: ReturnType<typeof useSavedReports> }) {
   const mutations = useReportMutations();
-  const toast = useToast();
+  const [removing, setRemoving] = useState<ApiSavedReport | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   if (!read.available || read.loading) return null;
   if (read.error) {
@@ -578,73 +585,76 @@ function SavedList({ read }: { read: ReturnType<typeof useSavedReports> }) {
   if (!read.data || read.data.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader level={2} title="Saved reports" />
-      <CardBody className="flex flex-col gap-2">
+    <LedgerSection title="Saved reports">
+      <ul className="divide-y divide-line">
         {read.data.map((report) => (
-          <SavedRow
-            key={report.id}
-            report={report}
-            onRemove={() => {
-              void (async () => {
-                try {
-                  await mutations.remove(report.id);
-                  toast.push({ tone: "success", title: "Deleted" });
-                  read.reload();
-                } catch (error) {
-                  toast.push({
-                    tone: "danger",
-                    title:
-                      error instanceof ApiError
-                        ? error.message
-                        : "Could not delete it.",
-                  });
-                }
-              })();
-            }}
-          />
+          <li key={report.id} className="flex items-center gap-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-ink">{report.name}</p>
+              <p className="flex flex-wrap gap-x-3 text-body-sm text-muted">
+                <span>{report.datasetLabel ?? "No longer available"}</span>
+                {report.shared && <span>Shared</span>}
+                {report.description && <span>{report.description}</span>}
+              </p>
+            </div>
+            <ExportButton
+              label="Download"
+              download={() => reportsApi.download(report.id, report.name)}
+            />
+            {report.mine && (
+              <RowActions
+                label={`More for ${report.name}`}
+                items={[
+                  {
+                    label: "Delete",
+                    icon: <Trash2 aria-hidden="true" className="size-4" />,
+                    tone: "danger" as const,
+                    onSelect: () => {
+                      setRefused(null);
+                      setRemoving(report);
+                      setAsking(true);
+                    },
+                  },
+                ]}
+              />
+            )}
+          </li>
         ))}
-      </CardBody>
-    </Card>
-  );
-}
-
-function SavedRow({
-  report,
-  onRemove,
-}: {
-  report: ApiSavedReport;
-  onRemove: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-line pb-2 last:border-0">
-      <div className="min-w-0 flex-1">
-        <p className="text-body-sm font-medium text-body">{report.name}</p>
-        <p className="text-meta text-faint">
-          {report.datasetLabel ?? "Dataset no longer exists"}
-          {report.description ? ` · ${report.description}` : ""}
-        </p>
-      </div>
-      {report.shared && (
-        <Badge tone="info" size="sm">
-          Shared
-        </Badge>
-      )}
-      <ExportButton
-        label="Download"
-        download={() => reportsApi.download(report.id, report.name)}
+      </ul>
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={`Delete ${removing?.name ?? "this report"}?`}
+        body={
+          removing?.shared
+            ? "Everybody it is shared with loses it too."
+            : "This cannot be undone."
+        }
+        confirmLabel="Delete"
+        loading={deleting}
+        {...(refused ? { notice: refused } : {})}
+        onConfirm={() => {
+          if (!removing) return;
+          setDeleting(true);
+          setRefused(null);
+          mutations.remove(removing.id).then(
+            () => {
+              setDeleting(false);
+              setAsking(false);
+              read.reload();
+            },
+            (error: unknown) => {
+              setDeleting(false);
+              setRefused(
+                error instanceof ApiError
+                  ? error.message
+                  : "Could not delete it. Try again.",
+              );
+            },
+          );
+        }}
       />
-      {report.mine && (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Delete ${report.name}`}
-          className="text-faint hover:text-body"
-        >
-          <Trash2 aria-hidden="true" className="size-4" />
-        </button>
-      )}
-    </div>
+    </LedgerSection>
   );
 }
 
@@ -661,7 +671,6 @@ function SaveDialog({
   onDone: () => void;
 }) {
   const mutations = useReportMutations();
-  const toast = useToast();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [shared, setShared] = useState(false);
@@ -673,9 +682,11 @@ function SaveDialog({
       open={open}
       onClose={onClose}
       title="Save this report"
-      description="The question, not the answer. Running it later reads again."
       footer={
-        <div className="flex items-center gap-2">
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             variant="accent"
             loading={busy}
@@ -692,7 +703,6 @@ function SaveDialog({
                     definition,
                     shared,
                   });
-                  toast.push({ tone: "success", title: "Saved" });
                   onDone();
                 } catch (error) {
                   setFailure(
@@ -706,23 +716,20 @@ function SaveDialog({
               })();
             }}
           >
-            Save it
+            Save report
           </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Name">
+        <Field label="Name" required>
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Pay by department"
           />
         </Field>
-        <Field label="What it is for" help="Optional.">
+        <Field label="What it is for" optional>
           <Input
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -733,15 +740,17 @@ function SaveDialog({
           checked={shared}
           onChange={(event) => setShared(event.target.checked)}
         />
-        <p className="text-meta text-faint">
-          Sharing never widens a permission. Somebody who cannot see pay opens a
-          shared pay report and gets it without those columns, and is told which
-          are missing.
-        </p>
+        {/* Sharing never widens a permission: the API leaves out the columns a
+            reader may not see and tells them which. */}
+        {shared && (
+          <p className="text-body-sm text-muted">
+            People only see the parts they are allowed to see.
+          </p>
+        )}
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>

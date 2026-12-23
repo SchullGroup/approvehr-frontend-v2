@@ -1,18 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { BriefcaseBusiness } from "lucide-react";
+import { useState } from "react";
+import { Pencil, Plus, Power } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardHeader,
   ConfirmDialog,
+  Disclosure,
   EmptyState,
   Field,
   Input,
+  LoadState,
   Modal,
+  RowActions,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -21,12 +21,12 @@ import {
   TR,
   TableWrap,
   Textarea,
-  useToast,
-  RowActions,
-  LoadState,
+  rowClick,
 } from "@/components/ui";
-import { Can, useCan } from "@/lib/permissions";
-import { ApiError } from "@/lib/api/client";
+import { LedgerSection } from "@/components/ui/ledger";
+import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useOpened } from "@/components/payroll/use-opened";
+import { useCan } from "@/lib/permissions";
 import {
   ARCHIVE_ROLE_EFFECTS,
   type ApiJobRole,
@@ -34,10 +34,10 @@ import {
 } from "@/lib/api/job-roles";
 import {
   DEMO_ROLE_HEADING,
-  DEMO_ROLE_REASON,
   useJobRoleActions,
   useJobRoles,
 } from "@/lib/store/job-roles";
+import { DialogActions, refusalText } from "../setting-rows";
 
 /**
  * What jobs this company has.
@@ -57,70 +57,60 @@ import {
  * ## Archived roles are listed, not hidden
  *
  * A switched-off role that vanishes the moment it is switched off leaves the
- * Restore button on its row unreachable — the exact defect `/people/departments`
- * carried until somebody noticed. They get their own card.
+ * way to turn it back on unreachable, so they get their own list under this one.
  */
 export function JobRolesScreen() {
   const { roles, loading, error, readOnly, reload } = useJobRoles();
   const actions = useJobRoleActions();
-  const canManage = useCan("MANAGE_SETTINGS");
-  const [editing, setEditing] = useState<ApiJobRole | "new" | null>(null);
-  const [archiving, setArchiving] = useState<ApiJobRole | null>(null);
-  const toast = useToast();
+  const canManage = useCan("MANAGE_SETTINGS") && !readOnly;
+  /* `null` is the add form; a role is the edit form for it. */
+  const form = useOpened<{ role: ApiJobRole | null }>();
+  const archiving = useOpened<ApiJobRole>();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  const live = useMemo(() => roles.filter((r) => !r.archived), [roles]);
-  const archived = useMemo(() => roles.filter((r) => r.archived), [roles]);
+  const live = roles.filter((role) => !role.archived);
+  const archived = roles.filter((role) => role.archived);
+  const recruiting = live.some((role) => role.openRequisitions > 0);
 
-  async function confirmArchive() {
-    if (!archiving) return;
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
+    setBusy(true);
+    setRefused(null);
     try {
-      const result = await actions.archive(archiving.id);
-      toast.push({
-        tone: "info",
-        title: `${archiving.title} is switched off`,
-        /* Named rather than counted away. Somebody switching off a role wants
-           to know who is left standing on it. */
-        ...(result.stillOnIt > 0
-          ? {
-              detail: `${result.stillOnIt} ${result.stillOnIt === 1 ? "person is" : "people are"} still on it, and their records are unchanged.`,
-            }
-          : {}),
-      });
-    } catch (e) {
-      toast.push({
-        tone: "danger",
-        title: "That was refused",
-        ...(e instanceof Error ? { detail: e.message } : {}),
-      });
+      await action();
+      return true;
+    } catch (caught) {
+      setRefused(refusalText(caught));
+      return false;
     } finally {
-      setArchiving(null);
+      setBusy(false);
     }
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      {readOnly && (
-        <Callout tone="info" title={DEMO_ROLE_HEADING}>
-          {DEMO_ROLE_REASON}
-        </Callout>
-      )}
+  const add = (
+    <Button variant="accent" onClick={() => form.show({ role: null })}>
+      <Plus aria-hidden="true" className="size-4" />
+      Add a job role
+    </Button>
+  );
 
-      <Card>
-        <CardHeader
-          title="The catalogue"
-          action={
-            <Can permission="MANAGE_SETTINGS">
-              <Button
-                size="sm"
-                variant="accent"
-                disabled={readOnly}
-                onClick={() => setEditing("new")}
-              >
-                Add a role
-              </Button>
-            </Can>
-          }
-        />
+  return (
+    <>
+      <PageHeader
+        title="Job roles"
+        breadcrumb={[{ href: "/settings", label: "Settings" }]}
+        action={canManage ? add : undefined}
+      />
+      <PageBody className="flex flex-col gap-10">
+        {readOnly && (
+          <p className="text-body-sm text-muted">{DEMO_ROLE_HEADING}.</p>
+        )}
+        {refused && !archiving.open && (
+          <p role="alert" className="text-body-sm text-ink">
+            {refused}
+          </p>
+        )}
+
         <LoadState
           loading={loading}
           error={error}
@@ -131,156 +121,171 @@ export function JobRolesScreen() {
         >
           {live.length === 0 ? (
             <EmptyState
-              icon={<BriefcaseBusiness aria-hidden="true" className="size-5" />}
               title="No job roles yet"
-              description="Job titles stay free text until there are some. Adding roles is what makes a competency set assignable per job and headcount by role a question you can ask."
+              description="Add the jobs people here do, so records and hiring use the same names."
+              action={canManage ? add : undefined}
             />
           ) : (
             <TableWrap caption="Job roles in this company">
               <THead>
-                <TH>Role</TH>
-                <TH>Family</TH>
-                <TH>On it</TH>
-                <TH>Recruiting</TH>
-                <TH />
+                <TH>Job role</TH>
+                <TH className="max-sm:hidden">Family</TH>
+                {recruiting && <TH className="max-sm:hidden">Hiring</TH>}
+                <TH align="right">People</TH>
+                {canManage && (
+                  <TH align="right">
+                    <span className="sr-only">Actions</span>
+                  </TH>
+                )}
               </THead>
               <TBody>
-                {live.map((role) => (
-                  <TR key={role.id}>
-                    <TDPrimary
-                      title={role.title}
-                      subtitle={role.summary ?? undefined}
-                    />
-                    <TD>
-                      {role.family ? (
-                        <Badge tone="neutral">{role.family}</Badge>
-                      ) : (
-                        <span className="text-muted">—</span>
+                {live.map((role) => {
+                  const edit = () => form.show({ role });
+                  return (
+                    <TR
+                      key={role.id}
+                      {...(canManage
+                        ? { interactive: true, onClick: rowClick(edit) }
+                        : {})}
+                    >
+                      <TDPrimary
+                        title={
+                          canManage ? (
+                            <button
+                              type="button"
+                              onClick={edit}
+                              className="text-left font-medium text-ink underline-offset-4 hover:underline"
+                            >
+                              {role.title}
+                            </button>
+                          ) : (
+                            role.title
+                          )
+                        }
+                        subtitle={role.summary ?? undefined}
+                      />
+                      <TD className="max-sm:hidden">{role.family}</TD>
+                      {recruiting && (
+                        <TD className="max-sm:hidden">
+                          {role.openRequisitions > 0 && (
+                            <StatusLine tone="moving">
+                              {role.openRequisitions === 1
+                                ? "1 open job"
+                                : `${String(role.openRequisitions)} open jobs`}
+                            </StatusLine>
+                          )}
+                        </TD>
                       )}
-                    </TD>
-                    <TD className="tabular-nums">{role.headcount}</TD>
-                    <TD className="tabular-nums">
-                      {role.openRequisitions > 0 ? (
-                        <Badge tone="accent">
-                          {role.openRequisitions} open
-                        </Badge>
-                      ) : (
-                        <span className="text-muted">—</span>
-                      )}
-                    </TD>
-                    <TD className="text-right">
+                      <TD align="right" className="tabular">
+                        {role.headcount}
+                      </TD>
                       {canManage && (
-                        <RowActions
-                          label={`More actions for ${role.title}`}
-                          disabled={readOnly}
-                          items={[
-                            { label: "Edit", onSelect: () => setEditing(role) },
-                            {
-                              label: "Switch off",
-                              onSelect: () => setArchiving(role),
-                            },
-                          ]}
-                        />
+                        <TD align="right" className="w-px">
+                          <RowActions
+                            label={`More actions for ${role.title}`}
+                            items={[
+                              {
+                                label: "Edit",
+                                icon: <Pencil aria-hidden="true" />,
+                                onSelect: edit,
+                              },
+                              {
+                                label: "Switch off",
+                                icon: <Power aria-hidden="true" />,
+                                tone: "danger",
+                                onSelect: () => {
+                                  setRefused(null);
+                                  archiving.show(role);
+                                },
+                              },
+                            ]}
+                          />
+                        </TD>
                       )}
-                    </TD>
-                  </TR>
-                ))}
+                    </TR>
+                  );
+                })}
               </TBody>
             </TableWrap>
           )}
         </LoadState>
-      </Card>
 
-      {archived.length > 0 && (
-        <Card>
-          <CardHeader
-            title="Switched off"
-            level={3}
-            description="Still on the records of anybody who holds them. Not offered when adding somebody or raising a requisition."
-          />
-          <TableWrap caption="Job roles switched off">
-            <THead>
-              <TH>Role</TH>
-              <TH>On it</TH>
-              <TH />
-            </THead>
-            <TBody>
+        {archived.length > 0 && (
+          <LedgerSection title="Switched off">
+            <ul className="divide-y divide-line border-y border-line">
               {archived.map((role) => (
-                <TR key={role.id}>
-                  <TDPrimary
-                    title={role.title}
-                    subtitle={role.family ?? undefined}
-                  />
-                  <TD className="tabular-nums">{role.headcount}</TD>
-                  <TD className="text-right">
-                    {canManage && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={readOnly}
-                        onClick={() => {
-                          void actions
-                            .restore(role.id)
-                            .then(() =>
-                              toast.push({
-                                tone: "success",
-                                title: `${role.title} is back on`,
-                              }),
-                            )
-                            .catch((e: unknown) =>
-                              toast.push({
-                                tone: "danger",
-                                title: "That was refused",
-                                ...(e instanceof Error
-                                  ? { detail: e.message }
-                                  : {}),
-                              }),
-                            );
-                        }}
-                      >
-                        Turn back on
-                      </Button>
-                    )}
-                  </TD>
-                </TR>
+                <li
+                  key={role.id}
+                  className="flex min-h-14 items-center gap-4 py-2 text-body-sm"
+                >
+                  <span className="min-w-0 flex-1 font-medium text-ink">
+                    {role.title}
+                  </span>
+                  {role.headcount > 0 && (
+                    <span className="tabular text-muted">
+                      {role.headcount === 1
+                        ? "1 person"
+                        : `${String(role.headcount)} people`}
+                    </span>
+                  )}
+                  {canManage && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void run(() => actions.restore(role.id))}
+                    >
+                      Turn back on
+                    </Button>
+                  )}
+                </li>
               ))}
-            </TBody>
-          </TableWrap>
-        </Card>
-      )}
+            </ul>
+          </LedgerSection>
+        )}
+      </PageBody>
 
-      {editing && (
+      {form.about && (
         <RoleDialog
-          role={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
+          key={form.key}
+          open={form.open}
+          role={form.about.role}
+          onClose={form.close}
         />
       )}
 
-      {archiving && (
-        <ConfirmDialog
-          open
-          title={`Switch off ${archiving.title}?`}
-          body={ARCHIVE_ROLE_EFFECTS}
-          confirmLabel="Switch it off"
-          onClose={() => setArchiving(null)}
-          onConfirm={() => void confirmArchive()}
-        />
-      )}
-    </div>
+      <ConfirmDialog
+        open={archiving.open}
+        title={`Switch off ${archiving.about?.title ?? "this job role"}?`}
+        body={ARCHIVE_ROLE_EFFECTS}
+        confirmLabel="Switch it off"
+        loading={busy}
+        notice={refused}
+        onClose={archiving.close}
+        onConfirm={() => {
+          const target = archiving.about;
+          if (!target) return;
+          void run(() => actions.archive(target.id)).then((ok) => {
+            if (ok) archiving.close();
+          });
+        }}
+      />
+    </>
   );
 }
 
-/** Add or edit one role. The competency set is its own act — see below. */
+/** Add or edit one role. */
 function RoleDialog({
+  open,
   role,
   onClose,
 }: {
+  open: boolean;
   role: ApiJobRole | null;
   onClose: () => void;
 }) {
   const actions = useJobRoleActions();
-  const toast = useToast();
-  const [draft, setDraft] = useState<JobRoleBody>({
+  const [draft, setDraft] = useState({
     title: role?.title ?? "",
     family: role?.family ?? "",
     summary: role?.summary ?? "",
@@ -288,37 +293,37 @@ function RoleDialog({
     requirements: role?.requirements ?? "",
   });
   const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  const text = (key: keyof typeof draft) => ({
+    value: draft[key],
+    onChange: (
+      event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) => {
+      const value = event.currentTarget.value;
+      setDraft((was) => ({ ...was, [key]: value }));
+    },
+  });
+  const title = draft.title.trim();
 
   async function save() {
     setSaving(true);
-    setFailure(null);
+    setRefused(null);
     try {
-      /* Empty strings become null rather than being sent as "". A role whose
-         family is the empty string renders as a blank badge; one whose family
-         is null renders as nothing, which is the fact. */
+      /* Empty strings become null rather than being sent as "": a family that is
+         null is the fact that there is none. */
       const body: JobRoleBody = {
-        title: draft.title?.trim(),
-        family: draft.family?.trim() || null,
-        summary: draft.summary?.trim() || null,
-        responsibilities: draft.responsibilities?.trim() || null,
-        requirements: draft.requirements?.trim() || null,
+        title,
+        family: draft.family.trim() || null,
+        summary: draft.summary.trim() || null,
+        responsibilities: draft.responsibilities.trim() || null,
+        requirements: draft.requirements.trim() || null,
       };
       if (role) await actions.update(role.id, body);
       else await actions.create(body);
-      toast.push({
-        tone: "success",
-        title: role ? `${body.title} saved` : `${body.title} added`,
-      });
       onClose();
-    } catch (error) {
-      setFailure(
-        error instanceof ApiError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : "Something went wrong. Try again.",
-      );
+    } catch (caught) {
+      setRefused(refusalText(caught));
     } finally {
       setSaving(false);
     }
@@ -326,93 +331,54 @@ function RoleDialog({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
-      title={role ? `Edit ${role.title}` : "Add a job role"}
+      title={role ? role.title : "Add a job role"}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            variant="accent"
-            disabled={saving || actions.readOnly || !draft.title?.trim()}
-            onClick={() => void save()}
-          >
-            {saving ? "Saving…" : role ? "Save" : "Add it"}
-          </Button>
-        </div>
+        <DialogActions
+          refused={refused}
+          busy={saving}
+          disabled={actions.readOnly || title === ""}
+          label={role ? "Save" : "Add job role"}
+          onCancel={onClose}
+          onSave={() => void save()}
+        />
       }
     >
-      <div className="flex flex-col gap-4">
-        {role && (
-          /* The one thing somebody editing a title needs to know before they
-             do it, and the reason both columns exist. */
-          <Callout tone="info" title="Renaming this does not retitle anybody">
-            The {role.headcount} {role.headcount === 1 ? "person" : "people"} on
-            it keep the title on their own record, which is what they were
-            called at the time.
-          </Callout>
-        )}
-
-        <Field label="Title" required>
-          <Input
-            value={draft.title ?? ""}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              setDraft((d) => ({ ...d, title: value }));
-            }}
-          />
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5">
+          <Field label="Title" required>
+            <Input {...text("title")} />
+          </Field>
+          {/* Only once it is being renamed, which is when it matters. */}
+          {role && role.headcount > 0 && title !== role.title && (
+            <p role="status" className="text-meta text-muted">
+              {role.headcount === 1
+                ? "The person on it keeps the old title on their record."
+                : `The ${String(role.headcount)} people on it keep the old title on their records.`}
+            </p>
+          )}
+        </div>
+        <Field label="Family" optional>
+          <Input placeholder="Engineering" {...text("family")} />
         </Field>
-
-        <Field label="Family" optional help="Engineering, Finance, Operations.">
-          <Input
-            value={draft.family ?? ""}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              setDraft((d) => ({ ...d, family: value }));
-            }}
-          />
-        </Field>
-
         <Field label="What the job involves" optional>
-          <Textarea
-            rows={2}
-            value={draft.summary ?? ""}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              setDraft((d) => ({ ...d, summary: value }));
-            }}
-          />
+          <Textarea rows={2} {...text("summary")} />
         </Field>
-
-        <Field label="Responsibilities" optional help="One per line.">
-          <Textarea
-            rows={4}
-            value={draft.responsibilities ?? ""}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              setDraft((d) => ({ ...d, responsibilities: value }));
-            }}
-          />
-        </Field>
-
-        <Field label="What it takes" optional help="One per line.">
-          <Textarea
-            rows={3}
-            value={draft.requirements ?? ""}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              setDraft((d) => ({ ...d, requirements: value }));
-            }}
-          />
-        </Field>
-
-        {failure && (
-          <Callout tone="danger" title="That was refused">
-            {failure}
-          </Callout>
-        )}
+        <Disclosure
+          title="More"
+          dense
+          defaultOpen={Boolean(role?.responsibilities || role?.requirements)}
+        >
+          <div className="flex flex-col gap-5">
+            <Field label="Responsibilities" optional help="One per line.">
+              <Textarea rows={4} {...text("responsibilities")} />
+            </Field>
+            <Field label="What it takes" optional help="One per line.">
+              <Textarea rows={3} {...text("requirements")} />
+            </Field>
+          </div>
+        </Disclosure>
       </div>
     </Modal>
   );

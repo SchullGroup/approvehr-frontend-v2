@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readableDates } from "@/app/(app)/notifications/inbox";
+import { readableDates } from "@/lib/time";
 
 /** Sentences come written from the API with its own dates in them. */
 describe("dates inside a notification", () => {

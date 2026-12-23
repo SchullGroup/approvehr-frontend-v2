@@ -1,14 +1,7 @@
 "use client";
 
 import { GoHomeWhenOff } from "@/components/portal/go-home-when-off";
-import {
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  LoadState,
-} from "@/components/ui";
+import { Callout, EmptyState, LedgerSection, LoadState } from "@/components/ui";
 import { isModuleOff } from "@/lib/api/queries";
 import {
   DEMO_QUERY_HEADING,
@@ -17,7 +10,7 @@ import {
   useQueriesSwitch,
 } from "@/lib/store/queries";
 import { useOrgTimezone } from "@/lib/store/session";
-import { LetterList, waitingLine } from "./entries";
+import { LetterList } from "./entries";
 
 /**
  * The letters addressed to the person who is looking: what the **Queries** row in the sidebar
@@ -52,20 +45,13 @@ export function MyLetters({ alongside = false }: { alongside?: boolean }) {
   const timeZone = useOrgTimezone();
 
   const rows = mine.data?.rows ?? [];
-  const description = waitingLine(mine.data?.waiting ?? null);
 
   if (alongside) {
     if (!queries.on || rows.length === 0) return null;
     return (
-      <Card>
-        <CardHeader
-          title="Letters addressed to you"
-          {...(description ? { description } : {})}
-        />
-        <CardBody>
-          <LetterList rows={rows} timeZone={timeZone} />
-        </CardBody>
-      </Card>
+      <LedgerSection title="Letters addressed to you">
+        <LetterList rows={rows} timeZone={timeZone} />
+      </LedgerSection>
     );
   }
 
@@ -92,35 +78,25 @@ export function MyLetters({ alongside = false }: { alongside?: boolean }) {
   const waiting = mine.data === null && !mine.error && !settingsFailed;
 
   return (
-    <Card>
-      <LoadState
-        loading={mine.loading || waiting}
-        error={mine.error ?? queries.error}
-        subject="your letters"
-        /* Reloading the letters does nothing while they are not being asked for, so a failed read of
-           the settings offers no button rather than one that cannot work. */
-        onRetry={settingsFailed && !mine.error ? undefined : mine.reload}
-        hasData={mine.data !== null}
-        skeleton="list"
-      >
-        {mine.data === null ? null : rows.length === 0 ? (
-          <EmptyState
-            mood="all-clear"
-            title="Nothing has been sent to you"
-            description="A letter from HR is listed here when it is sent to you."
-          />
-        ) : (
-          <>
-            <CardHeader
-              title="Letters addressed to you"
-              {...(description ? { description } : {})}
-            />
-            <CardBody>
-              <LetterList rows={rows} timeZone={timeZone} />
-            </CardBody>
-          </>
-        )}
-      </LoadState>
-    </Card>
+    <LoadState
+      loading={mine.loading || waiting}
+      error={mine.error ?? queries.error}
+      subject="your letters"
+      /* Reloading the letters does nothing while they are not being asked for, so a failed read of
+         the settings offers no button rather than one that cannot work. */
+      onRetry={settingsFailed && !mine.error ? undefined : mine.reload}
+      hasData={mine.data !== null}
+      skeleton="list"
+    >
+      {mine.data === null ? null : rows.length === 0 ? (
+        <EmptyState
+          mood="all-clear"
+          title="Nothing has been sent to you"
+          description="A letter from HR is listed here when it is sent to you."
+        />
+      ) : (
+        <LetterList rows={rows} timeZone={timeZone} />
+      )}
+    </LoadState>
   );
 }

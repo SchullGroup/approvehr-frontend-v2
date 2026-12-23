@@ -17,23 +17,21 @@ import { AuthVisual } from "./auth-visual";
  */
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas lg:flex-row">
+    <div className="flex min-h-dvh flex-col bg-surface lg:flex-row">
       <div className="flex flex-1 flex-col">
-        <header className="bg-surface">
-          <div className="flex h-14 items-center px-5 lg:px-10">
-            <Logo size={24} className="text-ink" />
-          </div>
+        <header className="flex h-20 items-center px-5 lg:px-12">
+          <Logo size={26} className="text-ink" />
         </header>
 
         <main
           id="main"
-          className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-14"
+          className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-10"
         >
           {children}
         </main>
 
-        <footer className="bg-surface">
-          <div className="flex h-14 flex-wrap items-center gap-x-5 gap-y-1 px-5 text-body-sm text-muted lg:px-10">
+        <footer>
+          <div className="flex h-16 flex-wrap items-center gap-x-5 gap-y-1 px-5 text-body-sm text-muted lg:px-12">
             <span>Schull Technologies</span>
             <Link
               href="/privacy"

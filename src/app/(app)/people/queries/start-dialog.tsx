@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Plus } from "lucide-react";
 import {
   Button,
   Field,
@@ -9,7 +10,6 @@ import {
   Modal,
   SearchPicker,
   Select,
-  useToast,
   type PickerOption,
 } from "@/components/ui";
 import { QUERY_LIMITS } from "@/lib/api/queries";
@@ -52,7 +52,8 @@ export function StartQueryButton() {
   if ((!canIssue && !canDraft) || !queries.on || !isConnected) return null;
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button variant="accent" size="sm" onClick={() => setOpen(true)}>
+        <Plus aria-hidden="true" className="size-4" />
         {drafting ? "Draft a query" : "Issue a query"}
       </Button>
       <StartQueryDialog
@@ -84,7 +85,6 @@ function StartQueryForm({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const toast = useToast();
   const actions = useQueryActions();
   const { employeeId } = useSession();
   const search = useEmployeeSearch({ excludeId: employeeId });
@@ -125,8 +125,6 @@ function StartQueryForm({
             }
           : { subjectId: person.value, subjectLine: typed },
       );
-      /* The toast says an act was done and never what the letter is about. */
-      toast.push({ tone: "success", title: "Draft started" });
       onClose();
       router.push(`/people/queries/${draft.id}`);
     } catch (error) {
@@ -146,7 +144,12 @@ function StartQueryForm({
           <Button variant="ghost" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={() => void start()} disabled={!ready} loading={busy}>
+          <Button
+            variant="accent"
+            onClick={() => void start()}
+            disabled={!ready}
+            loading={busy}
+          >
             Start the letter
           </Button>
         </>
@@ -155,8 +158,8 @@ function StartQueryForm({
       <div className="flex flex-col gap-4">
         <p className="text-body-sm text-body">
           {drafting
-            ? "This starts a draft about somebody who reports to you. You write the letter and HR reviews and issues it. Nobody is told anything until then."
-            : "This starts a draft. Only people who work queries can read it, and nobody is told anything until you issue it."}
+            ? "You write the letter about somebody who reports to you. HR reviews and issues it, and nobody is told anything until then."
+            : "This starts a draft. Nobody is told anything until you issue it."}
         </p>
         <Field label="Who is it for" required>
           <SearchPicker
@@ -195,7 +198,7 @@ function StartQueryForm({
           />
         </Field>
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}

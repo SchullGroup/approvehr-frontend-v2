@@ -379,7 +379,7 @@ function ChooseStep({
   if (!plans) {
     return loadError ? (
       <div className="flex flex-col items-start gap-4">
-        <p role="alert" className="text-body text-ink">
+        <p role="alert" className="text-ink">
           {loadError}
         </p>
         <Button variant="outline" onClick={onRetry}>
@@ -405,9 +405,7 @@ function ChooseStep({
       )}
 
       <fieldset>
-        <legend className="text-body font-semibold text-ink">
-          Choose a plan
-        </legend>
+        <legend className="font-semibold text-ink">Choose a plan</legend>
         <div className="mt-3 divide-y divide-line border-y border-line">
           {plans.map((plan) => (
             <label

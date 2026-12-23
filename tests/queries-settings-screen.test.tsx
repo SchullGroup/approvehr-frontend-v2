@@ -183,7 +183,9 @@ describe("the switch", () => {
     features.editable = false;
     mount();
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeDisabled();
-    expect(screen.getAllByText(/Manage settings/).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Change company settings/).length,
+    ).toBeGreaterThan(0);
   });
 
   it("offers no switch where the server did not say, rather than 'off'", () => {
@@ -231,47 +233,74 @@ describe("the switch", () => {
 });
 
 describe("the rules", () => {
-  it("start from the server's figures and save only when something changed", () => {
+  const change = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(
+      screen.getByRole("button", { name: /Usual time to reply/ }),
+    );
+    return screen.getByRole("dialog");
+  };
+
+  it("are read as answers, and the form starts from the server's figures", async () => {
+    const user = userEvent.setup();
     mount();
     expect(
-      screen.getByRole("textbox", { name: /Usual time to reply/ }),
-    ).toHaveValue("48");
-    expect(screen.getByRole("textbox", { name: /Warn below/ })).toHaveValue(
-      "24",
-    );
+      screen.getByRole("button", { name: /Usual time to reply/ }),
+    ).toHaveTextContent("48 hours");
     expect(
-      screen.getByRole("button", { name: "Save the rules" }),
-    ).toBeDisabled();
+      screen.getByRole("button", { name: /Warn if they are given/ }),
+    ).toHaveTextContent("24 hours");
+    const dialog = await change(user);
+    expect(
+      within(dialog).getByRole("textbox", { name: /Usual time to reply/ }),
+    ).toHaveValue("48");
+    expect(
+      within(dialog).getByRole("textbox", { name: /Warn below/ }),
+    ).toHaveValue("24");
   });
 
   it("refuse a warning time longer than the reply time before anything is sent", async () => {
     const user = userEvent.setup();
     mount();
-    const warn = screen.getByRole("textbox", { name: /Warn below/ });
+    const dialog = await change(user);
+    const warn = within(dialog).getByRole("textbox", { name: /Warn below/ });
     await user.clear(warn);
     await user.type(warn, "72");
     expect(
-      screen.getByText(/cannot be longer than the usual reply time/),
+      within(dialog).getByText(/cannot be longer than the usual reply time/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save the rules" }),
-    ).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("send all three figures and say saved", async () => {
+  it("send all three figures when the times change", async () => {
     const user = userEvent.setup();
     updateSettings.mockResolvedValue({});
     mount();
-    const reply = screen.getByRole("textbox", { name: /Usual time to reply/ });
+    const dialog = await change(user);
+    const reply = within(dialog).getByRole("textbox", {
+      name: /Usual time to reply/,
+    });
     await user.clear(reply);
     await user.type(reply, "72");
-    await user.click(
-      screen.getByRole("switch", { name: /may decide it if nobody else can/ }),
-    );
-    await user.click(screen.getByRole("button", { name: "Save the rules" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(updateSettings).toHaveBeenCalledWith({
         replyHours: 72,
+        warnHours: 24,
+        issuerMayDecideIfSole: true,
+      }),
+    );
+  });
+
+  it("send all three figures when the switch changes", async () => {
+    const user = userEvent.setup();
+    updateSettings.mockResolvedValue({});
+    mount();
+    await user.click(
+      screen.getByRole("switch", { name: /may decide it if nobody else can/ }),
+    );
+    await waitFor(() =>
+      expect(updateSettings).toHaveBeenCalledWith({
+        replyHours: 48,
         warnHours: 24,
         issuerMayDecideIfSole: false,
       }),
@@ -300,15 +329,15 @@ describe("the rules", () => {
   it("are read-only for somebody who may not change them", () => {
     features.editable = false;
     mount();
+    expect(screen.getByText("48 hours")).toBeInTheDocument();
     expect(
-      screen.getByRole("textbox", { name: /Usual time to reply/ }),
-    ).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Save the rules" }),
+      screen.queryByRole("button", { name: /Usual time to reply/ }),
     ).not.toBeInTheDocument();
+    for (const control of screen.getAllByRole("switch"))
+      expect(control).toBeDisabled();
   });
 
-  it("show the server's refusal as it came", async () => {
+  it("show the server's refusal as it came, with what was typed kept", async () => {
     const user = userEvent.setup();
     updateSettings.mockRejectedValueOnce(
       new ApiError(
@@ -318,12 +347,18 @@ describe("the rules", () => {
       ),
     );
     mount();
-    const reply = screen.getByRole("textbox", { name: /Usual time to reply/ });
+    const dialog = await change(user);
+    const reply = within(dialog).getByRole("textbox", {
+      name: /Usual time to reply/,
+    });
     await user.clear(reply);
     await user.type(reply, "30");
-    await user.click(screen.getByRole("button", { name: "Save the rules" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(
-      await screen.findByText(/cannot be longer than the default reply time/),
+      await within(dialog).findByText(
+        /cannot be longer than the default reply time/,
+      ),
     ).toBeInTheDocument();
+    expect(reply).toHaveValue("30");
   });
 });

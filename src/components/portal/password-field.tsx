@@ -59,7 +59,7 @@ export function PasswordField({
   const remaining = Math.max(0, PASSWORD_MIN - value.length);
 
   return (
-    <Field label={label} required error={error}>
+    <Field label={label} error={error}>
       <div className="relative">
         <Input
           type={visible ? "text" : "password"}
@@ -93,42 +93,32 @@ export function PasswordField({
       </div>
 
       {showRules && touched && (
-        <>
-          <p className="mt-1.5 text-body-sm leading-relaxed text-muted">
-            Longer beats complicated: a short phrase like three ordinary words
-            is easy to remember and hard to guess. No symbols or numbers
-            required.
-          </p>
-          <ul aria-live="polite" className="mt-1.5 flex flex-col gap-1.5">
-            {shown.map((rule) => (
-              <li
-                key={rule.id}
-                className="flex items-center gap-2 text-body-sm"
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors",
-                    rule.met
-                      ? "border-success-strong bg-success text-fill-strong"
-                      : "border-control-line text-transparent",
-                  )}
-                >
-                  <Check className="size-3" strokeWidth={3} />
-                </span>
-                <span className={rule.met ? "text-body" : "text-muted"}>
-                  {rule.label}
-                </span>
-                <span className="sr-only">{rule.met ? "done" : "not yet"}</span>
-                {rule.id === "length" && !rule.met && value.length > 0 && (
-                  <span aria-hidden="true" className="tabular text-muted">
-                    {remaining} to go
-                  </span>
+        <ul aria-live="polite" className="mt-2 flex flex-col gap-1.5">
+          {shown.map((rule) => (
+            <li key={rule.id} className="flex items-center gap-2 text-body-sm">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors",
+                  rule.met
+                    ? "border-success-strong bg-success text-fill-strong"
+                    : "border-control-line text-transparent",
                 )}
-              </li>
-            ))}
-          </ul>
-        </>
+              >
+                <Check className="size-3" strokeWidth={3} />
+              </span>
+              <span className={rule.met ? "text-body" : "text-muted"}>
+                {rule.label}
+              </span>
+              <span className="sr-only">{rule.met ? "done" : "not yet"}</span>
+              {rule.id === "length" && !rule.met && value.length > 0 && (
+                <span aria-hidden="true" className="tabular text-muted">
+                  {remaining} to go
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </Field>
   );

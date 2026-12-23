@@ -1,13 +1,10 @@
 "use client";
 
-import {
-  ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
-  Disclosure,
-  TextLink,
-} from "@/components/ui";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { ButtonLink, Disclosure, TextLink } from "@/components/ui";
+import { StatusLine } from "@/components/ui/ledger";
+import { readableDates } from "@/lib/time";
 import type {
   CompanyReport,
   NamedLine,
@@ -34,12 +31,12 @@ const AXES: { id: ReportAxis; label: string }[] = [
 
 export function Overview({ report }: { report: CompanyReport }) {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10 pt-4">
+      {report.actions.length > 0 && <Actions actions={report.actions} />}
       <Findings report={report} />
       {report.strengths && report.strengths.length > 0 && (
         <Strengths strengths={report.strengths} />
       )}
-      {report.actions.length > 0 && <Actions actions={report.actions} />}
       <Method />
     </div>
   );
@@ -56,36 +53,28 @@ export function Findings({
   print?: boolean;
 }) {
   if (report.findings.length === 0) {
-    return (
-      <Card>
-        <CardHeader title="Findings" />
-        <CardBody>
-          <p className="text-body-sm text-muted">
-            None of the checks in this report found anything to flag.
-          </p>
-        </CardBody>
-      </Card>
-    );
+    return <p className="py-4 text-muted">Nothing to look at.</p>;
   }
   return (
-    <section aria-label="Findings" className="flex flex-col gap-6">
+    <section aria-label="Findings" className="flex flex-col gap-10">
       {AXES.map((axis) => {
         const findings = report.findings.filter((f) => f.axis === axis.id);
         if (findings.length === 0) return null;
         return (
-          <Card key={axis.id} as="section" aria-label={axis.label}>
-            <CardHeader level={2} title={axis.label} />
-            <CardBody className="flex flex-col divide-y divide-line">
+          <section key={axis.id} aria-label={axis.label}>
+            <h2 className="border-b border-line pb-2.5 text-body-sm font-semibold text-ink">
+              {axis.label}
+            </h2>
+            <div className="divide-y divide-line">
               {findings.map((finding) => (
                 <FindingBlock
                   key={finding.id}
                   finding={finding}
-                  axisLabel={axis.label}
                   print={print}
                 />
               ))}
-            </CardBody>
-          </Card>
+            </div>
+          </section>
         );
       })}
     </section>
@@ -102,56 +91,39 @@ export function Findings({
  */
 function FindingBlock({
   finding,
-  axisLabel,
   print,
 }: {
   finding: ReportFinding;
-  axisLabel: string;
   print: boolean;
 }) {
-  const [source, ...detail] = finding.evidence;
   return (
-    <article className="flex flex-col gap-1.5 py-4 first:pt-0 last:pb-0">
-      <p className="flex items-center gap-2 text-meta text-muted">
-        {finding.status === "blocks" && (
-          <span
-            aria-hidden="true"
-            className="size-2 shrink-0 rounded-full bg-warning"
-          />
+    <article className="flex flex-wrap items-start justify-between gap-x-10 gap-y-3 py-5">
+      <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
+        <h3 className="font-medium text-ink">{finding.title}</h3>
+        {finding.ifNothingChanges && (
+          <p className="text-body-sm text-body">{finding.ifNothingChanges}</p>
         )}
-        <span>{axisLabel}</span>
-        <span aria-hidden="true">/</span>
-        <span>{finding.statusLabel}</span>
-      </p>
-      <h3 className="text-body-md font-medium text-ink">{finding.title}.</h3>
-      {source && <p className="text-meta text-muted">{source}</p>}
-      {detail.length > 0 && (
-        <ul className="flex flex-col gap-0.5 text-meta text-muted">
-          {detail.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-      {finding.lines && finding.lines.length > 0 && (
-        <NamedLines lines={finding.lines} />
-      )}
-      {finding.caveats && finding.caveats.length > 0 && (
-        <ul className="flex flex-col gap-0.5 text-meta text-muted">
-          {finding.caveats.map((caveat) => (
-            <li key={caveat}>{caveat}</li>
-          ))}
-        </ul>
-      )}
-      {finding.ifNothingChanges && (
-        <p className="text-body-sm text-body">
-          <span className="font-medium text-ink">If nothing changes.</span>{" "}
-          {finding.ifNothingChanges}
-        </p>
-      )}
+        {finding.lines && finding.lines.length > 0 && (
+          <NamedLines lines={finding.lines} />
+        )}
+        {[...finding.evidence, ...(finding.caveats ?? [])].length > 0 && (
+          <ul className="flex flex-col gap-0.5 text-body-sm text-muted">
+            {[...finding.evidence, ...(finding.caveats ?? [])].map((line) => (
+              <li key={line}>{readableDates(line)}</li>
+            ))}
+          </ul>
+        )}
+        <StatusLine
+          tone={finding.status === "blocks" ? "waiting" : "quiet"}
+          className="mt-0.5"
+        >
+          {finding.statusLabel}
+        </StatusLine>
+      </div>
       {finding.act && !print && (
-        <p className="text-body-sm">
-          <TextLink href={finding.act.href}>{finding.act.label}</TextLink>
-        </p>
+        <ButtonLink href={finding.act.href} variant="outline" size="sm">
+          {finding.act.label}
+        </ButtonLink>
       )}
     </article>
   );
@@ -174,7 +146,7 @@ function NamedLines({ lines }: { lines: NamedLine[] }) {
     <div className="mt-1 flex flex-col gap-3">
       {[...groups.entries()].map(([department, people]) => (
         <div key={department} className="flex flex-col gap-1">
-          <p className="text-meta font-medium text-ink">{department}</p>
+          <p className="text-body-sm font-medium text-ink">{department}</p>
           <ul className="flex flex-col gap-1">
             {people.map((line) => (
               <li
@@ -184,7 +156,7 @@ function NamedLines({ lines }: { lines: NamedLine[] }) {
                 <TextLink href={`/performance/history/${line.employeeId}`}>
                   {line.name}
                 </TextLink>
-                <span className="text-muted">. {line.basis}</span>
+                <span className="text-muted"> {readableDates(line.basis)}</span>
               </li>
             ))}
           </ul>
@@ -202,22 +174,21 @@ export function Strengths({
   strengths: NonNullable<CompanyReport["strengths"]>;
 }) {
   return (
-    <Card as="section" aria-label="What is working">
-      <CardHeader level={2} title="What is working" />
-      <CardBody className="flex flex-col divide-y divide-line">
+    <section aria-label="What is working">
+      <h2 className="border-b border-line pb-2.5 text-body-sm font-semibold text-ink">
+        What is working
+      </h2>
+      <div className="divide-y divide-line">
         {strengths.map((strength) => (
-          <div
-            key={strength.id}
-            className="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0"
-          >
-            <p className="text-body-md font-medium text-ink">
-              {strength.title}.
+          <div key={strength.id} className="flex flex-col gap-0.5 py-3.5">
+            <p className="font-medium text-ink">{strength.title}</p>
+            <p className="text-body-sm text-muted">
+              {readableDates(strength.evidence)}
             </p>
-            <p className="text-meta text-muted">{strength.evidence}</p>
           </div>
         ))}
-      </CardBody>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -229,20 +200,29 @@ export function Strengths({
  */
 function Actions({ actions }: { actions: CompanyReport["actions"] }) {
   return (
-    <Card as="section" aria-label="Priority actions">
-      <CardHeader level={2} title="Priority actions" />
-      <CardBody className="flex flex-wrap gap-3">
-        {actions.map((action, index) => (
-          <ButtonLink
-            key={action.id}
-            href={action.href}
-            variant={index === 0 ? "primary" : "secondary"}
-          >
-            {action.label}
-          </ButtonLink>
+    <section aria-label="Priority actions">
+      <h2 className="border-b border-line pb-2.5 text-body-sm font-semibold text-ink">
+        Do these first
+      </h2>
+      <ul className="divide-y divide-line">
+        {actions.map((action) => (
+          <li key={action.id}>
+            <Link
+              href={action.href}
+              className="group flex items-center justify-between gap-4 py-3.5 font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent-text"
+            >
+              <span className="underline-offset-4 group-hover:underline">
+                {action.label}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted"
+              />
+            </Link>
+          </li>
         ))}
-      </CardBody>
-    </Card>
+      </ul>
+    </section>
   );
 }
 

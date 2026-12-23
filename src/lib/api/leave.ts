@@ -972,12 +972,8 @@ export const daysLabel = (days: number): string =>
  * `payroll/assemble.ts#unpaidDaysFor`, `overtime/service.ts`,
  * `attendance/service.ts` and `helpdesk/working-hours.ts`.
  */
-export const HOLIDAY_DELETE_EFFECTS: readonly string[] = [
-  "Nothing refuses it. No leave request, payslip or timesheet points at a holiday by id, so there is no reference to check and the API checks none.",
-  "Leave already approved keeps its day count. A request stores the days it was granted and that figure does not move.",
-  "The date becomes an ordinary day again everywhere the calendar is read live: the attendance timesheet, overtime rates, the unpaid days payroll prorates against, and the help desk's response clock.",
-  "A payroll run already approved keeps its own figures. A run not yet made will come out different.",
-];
+export const HOLIDAY_DELETE_EFFECTS =
+  "It becomes an ordinary day for attendance, overtime, unpaid days and the help desk's reply times. Leave and payrolls already approved keep their figures. A payroll not run yet will come out different.";
 
 /**
  * Which readers already act on an unconfirmed date, and which wait.

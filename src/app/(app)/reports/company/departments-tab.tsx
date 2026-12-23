@@ -18,7 +18,9 @@ import {
   TableWrap,
   TextLink,
 } from "@/components/ui";
+import { LEDGER_TABLE } from "@/components/ui/ledger";
 import type { BubblePoint } from "@/components/ui";
+import { readableDates } from "@/lib/time";
 import { InfoTooltip } from "@/components/ui/field";
 import {
   type CompanyReport,
@@ -70,13 +72,12 @@ export function DepartmentsTab({ report }: { report: CompanyReport }) {
 
   if (!departments || !report.cycle) {
     return (
-      <Card>
-        <EmptyState
-          icon={<Building2 aria-hidden="true" />}
-          title="Nothing to compare yet"
-          description="Departments are compared once an appraisal period has started."
-        />
-      </Card>
+      <EmptyState
+        plain
+        icon={<Building2 aria-hidden="true" />}
+        title="Nothing to compare yet"
+        description="Departments are compared once an appraisal period has started."
+      />
     );
   }
 
@@ -94,7 +95,7 @@ export function DepartmentsTab({ report }: { report: CompanyReport }) {
   const cycle = report.cycle;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 pt-4">
       {lens === "results" && (
         <ResultsChart
           shown={shown}
@@ -118,14 +119,14 @@ export function DepartmentsTab({ report }: { report: CompanyReport }) {
             />
           }
         />
-        <CardBody className="flex flex-col gap-3 p-0">
+        <CardBody className="flex flex-col gap-4 p-0">
           <DepartmentTable
             rows={departments.rows}
             lens={lens}
             hasCost={hasCost}
             onOpen={setOpenId}
           />
-          <p className="px-4 pb-4 text-meta text-muted sm:px-5">
+          <p className="text-body-sm text-muted">
             {departments.caveat}{" "}
             {report.rules && (
               <TextLink href={`/performance/periods/${cycle.id}/fairness`}>
@@ -171,15 +172,13 @@ export function PrintDepartments({ report }: { report: CompanyReport }) {
       />
       <Card>
         <CardHeader level={2} title="By department" />
-        <CardBody className="flex flex-col gap-3 p-0">
+        <CardBody className="flex flex-col gap-4 p-0">
           <DepartmentTable
             rows={departments.rows}
             lens="results"
             hasCost={hasCost}
           />
-          <p className="px-4 pb-4 text-meta text-muted sm:px-5">
-            {departments.caveat}
-          </p>
+          <p className="text-body-sm text-muted">{departments.caveat}</p>
         </CardBody>
       </Card>
     </div>
@@ -271,7 +270,7 @@ function ResultsChart({
             )}
           </span>
         }
-        description={`Bubble size is headcount.${hasCost && departments.costFrom ? ` Pay is from the ${departments.costFrom.period} payroll.` : ""}`}
+        description={`Bubble size is headcount.${hasCost && departments.costFrom ? ` Pay is from the ${readableDates(departments.costFrom.period)} payroll.` : ""}`}
       />
       <CardBody className="flex flex-col gap-2">
         <BubbleChart
@@ -292,7 +291,7 @@ function ResultsChart({
           {...(onOpen === undefined ? {} : { onSelect: onOpen })}
         />
         {departments.notShown > 0 && (
-          <p className="text-meta text-muted">
+          <p className="text-body-sm text-muted">
             Not shown: {departments.notShown}{" "}
             {plural(departments.notShown, "department", "departments")} with
             fewer than 5 people.
@@ -367,11 +366,19 @@ type Row = CompanyReport["departments"] extends infer D
     : never
   : never;
 
-const WITHHELD: Record<"small" | "protects", string> = {
-  small: "Fewer than 5 people: figures are not shown.",
-  protects:
-    "Left out so a smaller department's figures cannot be worked out from this one's.",
-};
+/** The five that matters is scores, not people: a department of 18 where nobody
+ * is scored yet is held back too, and must not be called small. */
+export function withheldLine(row: {
+  reason: "small" | "protects";
+  people: number;
+}): string {
+  if (row.reason === "protects") {
+    return "Left out so a smaller department's figures cannot be worked out from this one's.";
+  }
+  return row.people < 5
+    ? "Fewer than 5 people: figures are not shown."
+    : "Fewer than 5 people have a score.";
+}
 
 /**
  * An axis tick or a reference line, in whole naira.
@@ -406,7 +413,10 @@ function DepartmentTable({
   return (
     <>
       <div className="hidden sm:block">
-        <TableWrap caption={`Departments by ${lens}, in name order`}>
+        <TableWrap
+          className={LEDGER_TABLE}
+          caption={`Departments by ${lens}, in name order`}
+        >
           <THead>
             <TH>Department</TH>
             <TH align="right">People</TH>
@@ -442,7 +452,7 @@ function DepartmentTable({
                   {onOpen ? (
                     <button
                       type="button"
-                      className="text-left font-medium text-accent-text hover:underline"
+                      className="text-left font-medium text-ink hover:underline"
                       onClick={() => {
                         onOpen(row.id);
                       }}
@@ -465,8 +475,8 @@ function DepartmentTable({
                   />
                 ) : (
                   <TD colSpan={columns - 2}>
-                    <span className="text-meta text-muted">
-                      {WITHHELD[row.reason]}
+                    <span className="text-body-sm text-muted">
+                      {withheldLine(row)}
                     </span>
                   </TD>
                 )}
@@ -482,22 +492,22 @@ function DepartmentTable({
             <li key={row.id}>
               <button
                 type="button"
-                className="flex w-full flex-col gap-1 p-4 text-left"
+                className="flex w-full flex-col gap-1 py-4 text-left"
                 onClick={() => {
                   onOpen(row.id);
                 }}
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="font-medium text-ink">{row.name}</span>
-                  <span className="tabular text-meta text-muted">
+                  <span className="tabular text-body-sm text-muted">
                     {row.people} {plural(row.people, "person", "people")}
                   </span>
                 </span>
                 {row.shown ? (
                   <MobileFigures row={row} lens={lens} hasCost={hasCost} />
                 ) : (
-                  <span className="text-meta text-muted">
-                    {WITHHELD[row.reason]}
+                  <span className="text-body-sm text-muted">
+                    {withheldLine(row)}
                   </span>
                 )}
               </button>
@@ -530,7 +540,7 @@ function ShownCells({
           <span className="tabular font-medium text-ink">
             {markOrDash(results.markMeanBp)}
           </span>
-          <span className="block text-meta text-muted">
+          <span className="block text-body-sm text-muted">
             {results.scored} of {row.people} scored
           </span>
         </TD>
@@ -541,7 +551,7 @@ function ShownCells({
           <span className="tabular text-ink">
             {progressOrDash(results.goals.progressMean)}
           </span>
-          <span className="block text-meta text-muted">
+          <span className="block text-body-sm text-muted">
             {objectives === 0
               ? "No agreed objectives"
               : `${String(objectives)} ${plural(objectives, "objective", "objectives")}${
@@ -555,7 +565,7 @@ function ShownCells({
           <span className="tabular text-ink">
             {results.tasks.withLogged} of {results.tasks.people} logged
           </span>
-          <span className="block text-meta text-muted">
+          <span className="block text-body-sm text-muted">
             {results.tasks.withGraded}{" "}
             {plural(results.tasks.withGraded, "has", "have")} one graded
           </span>
@@ -564,7 +574,9 @@ function ShownCells({
           <TD align="right">
             <span className="tabular text-ink">{work ? work.who : DASH}</span>
             {work && (
-              <span className="block text-meta text-muted">{work.total}</span>
+              <span className="block text-body-sm text-muted">
+                {work.total}
+              </span>
             )}
           </TD>
         )}
@@ -626,7 +638,7 @@ function ShownCells({
             <span className="tabular font-medium text-ink">
               {signedPoints(gap.gapBp)} points
             </span>
-            <span className="block text-meta text-muted">
+            <span className="block text-body-sm text-muted">
               {gap.flagged ? (
                 <>
                   <span
@@ -664,7 +676,7 @@ function MobileFigures({
 }) {
   if (lens === "results") {
     return (
-      <span className="flex flex-col gap-0.5 text-meta text-muted">
+      <span className="flex flex-col gap-0.5 text-body-sm text-muted">
         <span>
           Average score{" "}
           <span className="tabular font-medium text-ink">
@@ -683,7 +695,7 @@ function MobileFigures({
   }
   if (lens === "process") {
     return (
-      <span className="text-meta text-muted">
+      <span className="text-body-sm text-muted">
         {ofLabel({ n: row.process.withAppraiser, of: row.people })} have an
         appraiser,{" "}
         {ofLabel({ n: row.process.withAgreedObjective, of: row.people })} have
@@ -692,7 +704,7 @@ function MobileFigures({
     );
   }
   return (
-    <span className="text-meta text-muted">
+    <span className="text-body-sm text-muted">
       {row.fairness
         ? `${signedPoints(row.fairness.gapBp)} points against everyone else${row.fairness.flagged ? ", flagged" : ""}`
         : "Not compared"}

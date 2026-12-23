@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, ShieldCheck } from "lucide-react";
-import Link from "next/link";
-import { Button, Callout, Field, Input } from "@/components/ui";
-import { Logo } from "@/components/brand/logo";
+import { Button, Field, Input } from "@/components/ui";
+import { AuthRefusal, AuthTitle } from "@/components/portal/auth-parts";
+import { AuthShell } from "@/components/portal/auth-shell";
 import { ApiError } from "@/lib/api/client";
 import type { TwoFactorChallengeState } from "@/lib/store/session";
 
@@ -77,127 +76,101 @@ export function TwoFactorStep({
     : code.trim().length === 6;
 
   return (
-    /* The sign-in screen's own chrome, inline.
-       -----------------------------------------
-       Not a shared `AuthShell`: one exists in another branch's working tree
-       and importing it would make this file depend on something unmerged —
-       which is exactly how this branch first went red in CI. The markup is
-       twelve lines and identical to the step before it, so the two screens
-       read as one flow. Extract it the day both are on the same branch. */
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5">
-          <Link href="/" aria-label="ApproveHR home" className="text-ink">
-            <Logo size={24} />
-          </Link>
-        </div>
-      </header>
-
-      <main
-        id="main"
-        className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-14"
+    <AuthShell>
+      <AuthTitle
+        lead={
+          useRecovery
+            ? "Use one of the recovery codes you saved."
+            : "We sent a six-digit code to your email."
+        }
       >
-        <div className="flex flex-col gap-5">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck
-              aria-hidden="true"
-              className="mt-0.5 size-5 text-accent-text"
-            />
-            <div>
-              <h1 className="text-h4 text-ink">One more step</h1>
-              <p className="mt-1 text-body-sm text-muted">
-                {useRecovery
-                  ? "Use one of the recovery codes you saved when you set this up."
-                  : "We have sent a six-digit code to your email address."}
-              </p>
-            </div>
-          </div>
-
-          {/* The code, where the server could not send it. Same seam as the
+        One more step
+      </AuthTitle>
+      <form
+        noValidate
+        className="mt-8 flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ready && !busy) void submit();
+        }}
+      >
+        {/* The code, where the server could not send it. Same seam as the
             invitation screens, and null in production. */}
-          {challenge.delivery && !useRecovery && (
-            <Callout tone="warning" title="No email was sent">
-              This server cannot send email, so here is the code:{" "}
-              <span className="font-mono font-medium text-ink">
-                {challenge.delivery.token}
-              </span>
-            </Callout>
-          )}
+        {challenge.delivery && !useRecovery && (
+          <p className="text-body-sm text-muted">
+            No email was sent. Your code is{" "}
+            <span className="font-mono font-medium text-ink">
+              {challenge.delivery.token}
+            </span>
+          </p>
+        )}
 
-          {error && (
-            <p role="status" className="text-body-sm text-danger-text">
-              {error}
-            </p>
-          )}
-
-          {useRecovery ? (
-            <Field
-              label="Recovery code"
-              help={`${String(challenge.recoveryCodesLeft)} of your recovery codes ${challenge.recoveryCodesLeft === 1 ? "is" : "are"} still unused. Each one works once.`}
-            >
-              <Input
-                value={recovery}
-                autoFocus
-                autoComplete="one-time-code"
-                placeholder="ABCDE-FGHJK"
-                className="font-mono"
-                onChange={(event) => setRecovery(event.target.value)}
-              />
-            </Field>
-          ) : (
-            <Field label="Code">
-              <Input
-                value={code}
-                autoFocus
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="000000"
-                className="font-mono"
-                onChange={(event) =>
-                  /* Digits only, so a pasted "123 456" still works rather than
-                   failing a six-digit check on the space. */
-                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-              />
-            </Field>
-          )}
-
-          <Button
-            variant="accent"
-            block
-            loading={busy}
-            disabled={!ready || busy}
-            onClick={() => void submit()}
+        {useRecovery ? (
+          <Field
+            label="Recovery code"
+            help={`${String(challenge.recoveryCodesLeft)} of your recovery codes ${challenge.recoveryCodesLeft === 1 ? "is" : "are"} still unused. Each one works once.`}
           >
-            Sign in
+            <Input
+              value={recovery}
+              autoFocus
+              autoComplete="one-time-code"
+              placeholder="ABCDE-FGHJK"
+              className="font-mono"
+              onChange={(event) => setRecovery(event.target.value)}
+            />
+          </Field>
+        ) : (
+          <Field label="Code">
+            <Input
+              value={code}
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              className="font-mono"
+              onChange={(event) =>
+                /* Digits only, so a pasted "123 456" still works rather than
+                   failing a six-digit check on the space. */
+                setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+            />
+          </Field>
+        )}
+
+        <AuthRefusal error={error === null ? null : { message: error }} />
+        <Button
+          type="submit"
+          variant="accent"
+          block
+          loading={busy}
+          disabled={!ready}
+        >
+          Sign in
+        </Button>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setUseRecovery((now) => !now);
+              setError(null);
+            }}
+          >
+            {useRecovery ? "Use the emailed code" : "Use a recovery code"}
           </Button>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setUseRecovery((now) => !now);
-                setError(null);
-              }}
-            >
-              <KeyRound aria-hidden="true" className="size-3.5" />
-              {useRecovery ? "Use the emailed code" : "Use a recovery code"}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onCancel}>
-              Start again
-            </Button>
-          </div>
-
-          {challenge.recoveryCodesLeft === 0 && !useRecovery && (
-            <p className="text-meta text-muted">
-              You have no recovery codes left. If the email does not arrive, an
-              administrator can turn two-factor off for your account.
-            </p>
-          )}
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            Start again
+          </Button>
         </div>
-      </main>
-    </div>
+
+        {challenge.recoveryCodesLeft === 0 && !useRecovery && (
+          <p className="text-body-sm text-muted">
+            No code? An administrator can turn this step off for you.
+          </p>
+        )}
+      </form>
+    </AuthShell>
   );
 }

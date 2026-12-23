@@ -45,7 +45,18 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: () => null,
+  PageHeader: ({
+    action,
+    tabs,
+  }: {
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -69,6 +80,19 @@ const Screen = () => (
   </ToastProvider>
 );
 
+const ANNUAL = {
+  id: "t-annual",
+  name: "Annual",
+  entitledDays: 20,
+  accrual: "ANNUAL_UPFRONT",
+  carryOverMax: 5,
+  minNoticeDays: 0,
+  eligibleGender: null,
+  attachmentPolicy: "NONE",
+  attachmentRequiredOverDays: null,
+  reasonRequired: true,
+};
+
 const status = (over: Record<string, unknown> = {}) => ({
   year: 2026,
   carryingTypes: 1,
@@ -77,7 +101,7 @@ const status = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  mocks.types.mockResolvedValue({ rows: [] });
+  mocks.types.mockResolvedValue([ANNUAL]);
   mocks.connected = true;
   mocks.rollover = null;
 });
@@ -111,14 +135,14 @@ describe("Carry-over status", () => {
   it("says nothing while the status is unknown", async () => {
     mocks.rollover = null;
     render(<Screen />);
-    await screen.findByText(/Balances move as soon as a change saves/);
+    await screen.findByRole("table", { name: "Leave types" });
     expect(screen.queryByText(/Carry-over for 2026/)).toBeNull();
   });
 
   it("says nothing when no leave type carries days over", async () => {
     mocks.rollover = status({ carryingTypes: 0 });
     render(<Screen />);
-    await screen.findByText(/Balances move as soon as a change saves/);
+    await screen.findByRole("table", { name: "Leave types" });
     expect(screen.queryByText(/Carry-over for 2026/)).toBeNull();
   });
 
@@ -126,7 +150,7 @@ describe("Carry-over status", () => {
     mocks.connected = false;
     mocks.rollover = status();
     render(<Screen />);
-    await screen.findByText(/Adding a leave type writes to the company/);
+    await screen.findByRole("table", { name: "Leave types" });
     expect(screen.queryByText(/Carry-over for 2026/)).toBeNull();
   });
 });

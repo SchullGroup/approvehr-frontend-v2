@@ -1,32 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Building2, Search } from "lucide-react";
 import {
-  Building2,
-  ChevronDown,
-  ChevronRight,
-  Crown,
-  GripVertical,
-  Pencil,
-  UserRound,
-  Users,
-} from "lucide-react";
-import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
   Input,
-  Modal,
-  SegmentedControl,
-  Select,
-  Stat,
-  useToast,
   LoadState,
+  SegmentedControl,
+  useToast,
 } from "@/components/ui";
+import { DragGhost, useDragInto } from "@/components/ui/drag-into";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
   departments as departmentsApi,
@@ -35,135 +20,95 @@ import {
   type ApiOrgChart,
 } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/client";
+import { cn } from "@/lib/cn";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
-import { cn } from "@/lib/cn";
+import { ArrangeDialog, type Arrangement } from "./arrange-dialog";
+import { DepartmentTree, type Picking } from "./departments-tree";
 import {
   buildModel,
-  depthLabel,
   pruneNode,
   subtreeIds,
   type ChartModel,
   type ChartNode,
   type ChartPerson,
 } from "./model";
-import { DragGhost, useDragInto } from "@/components/ui/drag-into";
 import { ReportingChart } from "./reporting-chart";
+import { personMatches } from "./tree-layout";
 
-type View = "chart" | "departments";
+type View = "reporting" | "departments";
+
+/** Up to this many people, every department starts open. Above it, the departments are the page. */
+const SMALL_COMPANY = 40;
 
 /**
  * The org chart: who is where, and a way to change it.
  *
  * ## Two views of one company
  *
- * **Chart** is the reporting line drawn the way an org chart is drawn: a card
- * per person, joined to their manager (`reporting-chart.tsx`). **By department**
- * is the list below, which is also where everything can be rearranged. They
- * answer different questions, "who reports to whom" and "who is in which cost
- * centre", and a company that has filled in only one of the two still gets a
- * useful screen, which is why neither replaces the other.
+ * **Reporting lines** is the chart drawn the way an org chart is drawn: a card per person, joined
+ * to their manager (`reporting-chart.tsx`). **Departments** is the list (`departments-tree.tsx`),
+ * which is also where everything can be rearranged. They answer different questions, "who reports
+ * to whom" and "who is in which cost centre", and a company that has filled in only one of the two
+ * still gets a useful screen, which is why neither replaces the other.
  *
- * It opens on the chart when anybody has a manager set, and on the departments
- * when nobody does: a chart of a company with no reporting lines is a single
- * card over a row of strangers, which is the "At the top, 27, nobody above
- * them" screen the next section is about. The reader can still switch.
- * Arranging is a department act (it moves people between departments and
- * departments between parents) so the button is absent on the chart rather than
- * present and doing nothing.
+ * It opens on the reporting lines when anybody has a manager set, and on the departments when
+ * nobody does: a chart of a company with no reporting lines is one card over a row of strangers.
  *
- * ## What was wrong with the last one
- *
- * It drew the reporting line, which is what an org chart is, and on the demo
- * company that produced a flat alphabetical list of 27 people under the
- * heading **"At the top — 27 — nobody above them"**. Honest and useless: the
- * company had not filled in `managerId` on anybody, so every person was a root.
- * The product owner's words were "this is not useful information", and the
- * diagnosis is that the screen depended on the one field a new company is least
- * likely to have set.
- *
- * Departments almost always exist — the setup wizard asks, the importer maps
- * them, payroll reports by them. So the **department tree is the structure**
- * and the reporting line is a line of detail on each person. See `model.ts`.
+ * The switch and the drawing were lost for two months in a merge that kept one side of this file
+ * and left the other's component behind, unused. With them went Arrange, which was only offered on
+ * the departments view while the screen still thought it was on the other. So Arrange is offered in
+ * both views now, and takes the reader to the one it works in.
  *
  * ## It edits, and the writes are the ones the model already had
  *
- * Nothing here needed a new endpoint. Re-parenting is `POST
- * /departments/:id/move`, the head is `PATCH /departments/:id`, hiding is the
- * archive that has always existed, and moving somebody is `POST
- * /departments/:id/employees`. What was missing was a screen where those four
- * are one act each rather than four screens.
+ * Re-parenting is `POST /departments/:id/move`, the head is `PATCH /departments/:id`, hiding is the
+ * archive that has always existed, and moving somebody is `POST /departments/:id/employees`.
  *
- * ## Two ways to move something, and the keyboard one is not a fallback
- *
- * Dragging is the direct one and it is what the product owner asked for. Every
- * draggable thing also has a **Move** button that opens a picker, and that is
- * the path that works with a keyboard, a screen reader, a trackpad somebody
- * finds hard, and a 200-department company where the target is three screens
- * away. `assign-people-dialog.tsx` argues selection over drag for *bulk* moves
- * and is right; this is one thing at a time, where dragging is the better verb
- * and the picker is the better safety net.
- *
- * ## Truncation, because a real company does not fit
- *
- * A department shows six people and says how many more there are. The demo has
- * 27 in one; a real customer has three hundred. Expanding is per department and
- * remembered while the page is open, so opening one does not open all of them.
+ * Every draggable thing also has a menu that opens a picker, and that is the path that works with
+ * a keyboard, a screen reader, a phone, and a company where the target is three screens away.
  *
  * ## No money on this screen at all
  *
- * The org-chart payload carries no pay at any permission, and this screen no
- * longer renders the department total either — even for a reader who holds
- * `VIEW_SALARIES` and could see it.
+ * The org-chart payload carries no pay at any permission, and this screen does not render the
+ * department total either, even for a reader who holds `VIEW_SALARIES` and could see it.
  *
- * The gate was working: `payrollKobo` arrives null without the permission, so
- * a colleague never saw it. The reason it is gone anyway is what a total means
- * on a *small* department. "1 person here · ₦550,000.00 a month" is not an
- * aggregate — **it is that person's salary, printed next to their name**, and
- * two people is a subtraction away. An org chart is the one screen that gets
- * put on a projector, screenshared in a standup and read over a shoulder, so
- * the reader holding the permission is not the only person who ends up seeing
- * it.
- *
- * Department cost still exists, on `/people/departments`, which is a screen
- * somebody opens to look at cost. Nothing is lost; it is asked for rather than
- * ambient.
- *
- * `walk-payroll` found pay riding along on the "an org chart is not
- * privileged" argument in three separate API routes. This is the fourth
- * instance of the same mistake, one layer up: the payload was clean and the
- * screen put the money back.
+ * The reason is what a total means on a *small* department. "1 person here · ₦550,000.00 a month"
+ * is not an aggregate, **it is that person's salary, printed next to their name**, and two people
+ * is a subtraction away. An org chart is the one screen that gets put on a projector, so the reader
+ * holding the permission is not the only person who ends up seeing it. Department cost still
+ * exists, on `/people/departments`, which is a screen somebody opens to look at cost.
  */
-
-const SHOWN_BY_DEFAULT = 6;
-
 export function OrgChartScreen() {
-  const { isConnected } = useSession();
+  const { isConnected, employeeId } = useSession();
   const toast = useToast();
 
   /* The same split the API makes: changing the shape of the company is
      `MANAGE_SETTINGS`, moving a person between departments is `EDIT_RECORDS`.
-     A reader with neither gets the chart and no controls — absent, not
+     A reader with neither gets the chart and no controls: absent, not
      disabled, which is the rule everywhere else in this product. */
   const canStructure = useCan("MANAGE_SETTINGS");
   const canMovePeople = useCan("EDIT_RECORDS");
   const canArrange = canStructure || canMovePeople;
+  /* The API's own rule for reading one record: this permission, or it is yours. A colleague's name
+     is a name on this chart for everybody else, and not a link to a page that refuses them. */
+  const canOpenRecords = useCan("VIEW_SALARIES");
+  const opens = useCallback(
+    (id: string) => canOpenRecords || id === employeeId,
+    [canOpenRecords, employeeId],
+  );
 
   const [arranging, setArranging] = useState(false);
   /* Null until somebody chooses, so the default can follow the data once it
      arrives instead of being fixed before anything is known. */
   const [view, setView] = useState<View | null>(null);
   const [query, setQuery] = useState("");
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  /* The groups somebody has opened or closed: each is the other way round from how it started. */
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const [reloadAt, setReloadAt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
-  const [picking, setPicking] = useState<
-    | { kind: "person"; person: ChartPerson }
-    | { kind: "department"; node: ChartNode }
-    | { kind: "head"; node: ChartNode }
-    | null
-  >(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
 
   /**
    * Staleness by comparing a key during render, never `setLoading(true)` inside
@@ -224,76 +169,89 @@ export function OrgChartScreen() {
   const loading = fetched === null || fetched.key !== key;
   const error = fetched?.error ?? null;
 
-  const model: ChartModel | null = useMemo(() => {
-    if (!fetched?.chart) return null;
-    return buildModel(fetched.chart, fetched.tree, fetched.flat);
-  }, [fetched]);
+  const chart = fetched?.chart ?? null;
+  const model: ChartModel | null = useMemo(
+    () =>
+      fetched?.chart
+        ? buildModel(fetched.chart, fetched.tree, fetched.flat)
+        : null,
+    [fetched],
+  );
 
   const hasReportingLines =
     model !== null && model.withoutManager < model.people;
-  const mode: View = view ?? (hasReportingLines ? "chart" : "departments");
+  const mode: View = view ?? (hasReportingLines ? "reporting" : "departments");
 
   const needle = query.trim().toLowerCase();
   const shown = useMemo(() => {
-    if (!model) return [];
-    if (needle === "") return model.roots;
-    return model.roots
-      .map((node) => pruneNode(node, needle))
-      .filter((node): node is ChartNode => node !== null);
+    if (!model) return { nodes: [], unplaced: [] };
+    if (needle === "") return { nodes: model.roots, unplaced: model.unplaced };
+    return {
+      nodes: model.roots
+        .map((node) => pruneNode(node, needle))
+        .filter((node): node is ChartNode => node !== null),
+      unplaced: model.unplaced.filter((person) => matches(person, needle)),
+    };
   }, [model, needle]);
+
+  const startsOpen = model !== null && model.people <= SMALL_COMPANY;
 
   /* ------------------------------------------------------------------ writes */
 
   const reload = useCallback(() => setReloadAt((n) => n + 1), []);
 
-  const run = useCallback(
-    async (what: string, label: string, action: () => Promise<unknown>) => {
-      setBusy(what);
+  /** Saves one change. The answer is the server's refusal, or null once it is done. */
+  const write = useCallback(
+    async (what: Arrangement): Promise<string | null> => {
+      if (!model) return null;
+      const named = (id: string | null) =>
+        model.flat.find((department) => department.id === id)?.name ??
+        "the department";
+      setBusy(what.kind === "person" ? what.personId : what.departmentId);
       try {
-        await action();
-        toast.push({ title: label, tone: "success" });
+        let said: string;
+        if (what.kind === "person") {
+          await departmentsApi.assign(what.departmentId, [what.personId]);
+          said = `${nameOf(model, what.personId)} moved to ${named(what.departmentId)}`;
+        } else if (what.kind === "department") {
+          await departmentsApi.move(what.departmentId, what.parentId);
+          said =
+            what.parentId === null
+              ? `${named(what.departmentId)} is now a top-level department`
+              : `${named(what.departmentId)} moved under ${named(what.parentId)}`;
+        } else if (what.kind === "head") {
+          await departmentsApi.update(what.departmentId, {
+            headId: what.headId,
+          });
+          said =
+            what.headId === null
+              ? `${named(what.departmentId)} has no head`
+              : `${nameOf(model, what.headId)} leads ${named(what.departmentId)}`;
+        } else {
+          await departmentsApi.archive(what.departmentId);
+          said = `${named(what.departmentId)} hidden`;
+        }
+        toast.push({ title: said, tone: "success" });
         reload();
+        return null;
       } catch (caught) {
-        toast.push({
-          title:
-            caught instanceof ApiError
-              ? caught.message
-              : "That did not save. Try again in a moment.",
-          tone: "danger",
-        });
+        return caught instanceof ApiError
+          ? caught.message
+          : "That did not save. Try again in a moment.";
       } finally {
         setBusy(null);
       }
     },
-    [reload, toast],
+    [model, reload, toast],
   );
 
-  const movePerson = useCallback(
-    (person: ChartPerson, departmentId: string) => {
-      const target = model?.flat.find((d) => d.id === departmentId);
-      return run(
-        person.id,
-        `${person.name} moved to ${target?.name ?? "the department"}`,
-        () => departmentsApi.assign(departmentId, [person.id]),
-      );
+  /** A drop has no button to say a refusal beside, so it is said at the foot of the screen. */
+  const drop = useCallback(
+    async (what: Arrangement) => {
+      const refused = await write(what);
+      if (refused !== null) toast.push({ title: refused, tone: "danger" });
     },
-    [model, run],
-  );
-
-  const moveDepartment = useCallback(
-    (node: ChartNode, parentId: string | null) => {
-      const target = parentId
-        ? model?.flat.find((d) => d.id === parentId)
-        : null;
-      return run(
-        node.department.id,
-        parentId === null
-          ? `${node.department.name} is now a top-level department`
-          : `${node.department.name} moved under ${target?.name ?? "it"}`,
-        () => departmentsApi.move(node.department.id, parentId),
-      );
-    },
-    [model, run],
+    [toast, write],
   );
 
   /* One handler for both kinds, because `useDragInto` does not know what a
@@ -302,17 +260,20 @@ export function OrgChartScreen() {
     (moved: { id: string; kind: string }, targetId: string) => {
       if (!model) return;
       if (moved.kind === "person") {
-        const person = [
-          ...model.roots.flatMap(peopleIn),
-          ...model.unplaced,
-        ].find((candidate) => candidate.id === moved.id);
-        if (person) void movePerson(person, targetId);
+        void drop({
+          kind: "person",
+          personId: moved.id,
+          departmentId: targetId,
+        });
         return;
       }
-      const node = findNode(model.roots, moved.id);
-      if (node) void moveDepartment(node, targetId === "top" ? null : targetId);
+      void drop({
+        kind: "department",
+        departmentId: moved.id,
+        parentId: targetId === "top" ? null : targetId,
+      });
     },
-    [model, movePerson, moveDepartment],
+    [model, drop],
   );
 
   const canDrop = useCallback(
@@ -347,7 +308,7 @@ export function OrgChartScreen() {
         <PageBody>
           <EmptyState
             plain
-            icon={<Users aria-hidden="true" />}
+            icon={<Building2 aria-hidden="true" />}
             title="The org chart needs the API"
             description="It is built from the departments and the reporting line on everybody's record, which only exist on a server."
           />
@@ -356,20 +317,28 @@ export function OrgChartScreen() {
     );
   }
 
+  const empty =
+    model !== null && model.roots.length === 0 && model.unplaced.length === 0;
+
   return (
     <>
       <PageHeader
         title="Org chart"
+        {...(model && !empty
+          ? { subline: <Facts model={model} canStructure={canStructure} /> }
+          : {})}
         action={
-          canArrange && model !== null && mode === "departments" ? (
+          canArrange && model !== null && !empty ? (
             <Button
               type="button"
               variant={arranging ? "accent" : "secondary"}
               size="sm"
-              onClick={() => setArranging((on) => !on)}
+              onClick={() => {
+                setArranging((on) => !on);
+                setView("departments");
+              }}
             >
-              <Pencil aria-hidden="true" className="size-3.5" />
-              {arranging ? "Done arranging" : "Arrange"}
+              {arranging ? "Done" : "Arrange"}
             </Button>
           ) : undefined
         }
@@ -381,159 +350,134 @@ export function OrgChartScreen() {
           error={error}
           subject="the org chart"
           onRetry={reload}
-          hasData={Boolean(model)}
-          skeleton="detail"
+          hasData={model !== null}
+          skeleton="table"
         >
-          {!model ||
-          (model.roots.length === 0 && model.unplaced.length === 0) ? (
+          {!model || !chart || empty ? (
             <EmptyState
               icon={<Building2 aria-hidden="true" />}
               title="There is nobody to chart yet"
             />
           ) : (
             <>
-              <div className="grid grid-cols-12 gap-4">
-                <Stat
-                  className="col-span-12 sm:col-span-6 xl:col-span-3"
-                  label="People"
-                  value={model.people.toLocaleString()}
-                  icon={<UserRound aria-hidden="true" />}
-                />
-                <Stat
-                  className="col-span-12 sm:col-span-6 xl:col-span-3"
-                  label="Departments"
-                  value={model.flat.length.toLocaleString()}
-                  {...(model.hidden.length > 0
-                    ? { hint: `${String(model.hidden.length)} hidden` }
-                    : {})}
-                  icon={<Building2 aria-hidden="true" />}
-                />
-                <Stat
-                  className="col-span-12 sm:col-span-6 xl:col-span-3"
-                  label="Not in a department"
-                  value={model.unplaced.length.toLocaleString()}
-                />
-                {/* Replaces "At the top — nobody above them", which read as 27 of
-                  27 on a company that had simply not set anybody's manager.
-                  This says the same fact as something somebody can act on. */}
-                <Stat
-                  className="col-span-12 sm:col-span-6 xl:col-span-3"
-                  label="Without a manager"
-                  value={model.withoutManager.toLocaleString()}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="w-full sm:max-w-sm">
+                  <Input
+                    value={query}
+                    icon={<Search aria-hidden="true" className="size-4" />}
+                    placeholder="Find a person, a job title or a department"
+                    aria-label="Search the org chart"
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </div>
+                <SegmentedControl<View>
+                  label="How to draw the company"
+                  className="self-start sm:self-auto"
+                  value={mode}
+                  options={[
+                    { value: "reporting", label: "Reporting lines" },
+                    { value: "departments", label: "Departments" },
+                  ]}
+                  onChange={(next) => {
+                    setView(next);
+                    if (next === "reporting") setArranging(false);
+                  }}
                 />
               </div>
 
-              {fetched?.chart && fetched.chart.detached.length > 0 && (
-                /* Named rather than quietly straightened out. A loop is somebody's
-                 record being wrong, and only a person can say which link is the
-                 mistake. */
-                <Callout
-                  tone="warning"
-                  title="Some reporting lines loop back on themselves"
-                >
-                  {`${fetched.chart.detached.map((person) => person.name).join(", ")}, ${
-                    fetched.chart.detached.length === 1
-                      ? "this person reports"
-                      : "these people report"
-                  } into a circle, so they are shown without a manager until somebody corrects who they report to.`}
-                </Callout>
+              {/* Named rather than quietly straightened out. A loop is somebody's
+                  record being wrong, and only a person can say which link is the
+                  mistake. */}
+              {chart.detached.length > 0 && (
+                <p className="text-body-sm text-muted">
+                  {chart.detached.length === 1
+                    ? "One person reports in a circle: "
+                    : `${String(chart.detached.length)} people report in a circle: `}
+                  {chart.detached.map((person, index) => (
+                    <span key={person.id}>
+                      {index > 0 && ", "}
+                      {opens(person.id) ? (
+                        <Link
+                          href={`/people/${person.id}`}
+                          className="text-ink underline underline-offset-4"
+                        >
+                          {person.name}
+                        </Link>
+                      ) : (
+                        person.name
+                      )}
+                    </span>
+                  ))}
+                  . They show without a manager until who they report to is
+                  corrected.
+                </p>
               )}
 
-              {arranging && (
-                <Callout tone="info" title="Arranging">
-                  Drag a person onto a department to move them, or drag a
-                  department onto another to nest it. Every change saves as you
-                  make it. The Move button beside each one does the same thing
-                  without a mouse.
-                </Callout>
-              )}
-
-              <div className="max-w-sm">
-                <Input
-                  value={query}
-                  placeholder="Find a person, a job title or a department"
-                  aria-label="Search the org chart"
-                  onChange={(event) => setQuery(event.target.value)}
+              {mode === "reporting" ? (
+                <ReportingChart
+                  roots={chart.roots}
+                  query={query}
+                  opens={opens}
                 />
-              </div>
-
-              {shown.length === 0 && needle !== "" ? (
+              ) : shown.nodes.length + shown.unplaced.length === 0 ? (
                 <p className="text-body-sm text-muted">
                   Nothing matches “{query.trim()}”.
                 </p>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {/* Where a nested department is dropped to become top-level.
-                    Only while arranging and only when something is in the hand,
-                    because an always-present strip is furniture. */}
-                  {arranging && drag?.kind === "department" && (
+                  {arranging && (
+                    /* One place, and it takes turns: what to do, then where a
+                       nested department is dropped to come out of its parent. */
                     <div
-                      data-drop-id="top"
+                      {...(drag?.kind === "department"
+                        ? { "data-drop-id": "top" }
+                        : {})}
                       className={cn(
-                        "rounded-lg border-2 border-dashed p-3 text-center text-body-sm transition-colors",
-                        drag.over === "top"
-                          ? "border-accent-text bg-accent-soft text-accent-text"
-                          : "border-line text-muted",
+                        "rounded-md border border-dashed px-3 py-2.5 text-body-sm transition-colors",
+                        drag?.kind !== "department"
+                          ? "border-transparent px-0 text-muted"
+                          : drag.over === "top"
+                            ? "border-accent-text bg-accent-soft text-accent-text"
+                            : "border-line-strong text-muted",
                       )}
                     >
-                      Drop here to make it a top-level department
+                      {drag?.kind === "department"
+                        ? "Drop here to make it a top-level department"
+                        : canMovePeople && canStructure
+                          ? "Drag a person or a department onto a department. Each change is saved as you make it."
+                          : canMovePeople
+                            ? "Drag a person onto a department. Each change is saved as you make it."
+                            : "Drag a department onto another one. Each change is saved as you make it."}
                     </div>
                   )}
-
-                  {shown.map((node) => (
-                    <DepartmentCard
-                      key={node.department.id}
-                      node={node}
-                      depth={0}
-                      model={model}
-                      arranging={arranging}
-                      canStructure={canStructure}
-                      canMovePeople={canMovePeople}
-                      busy={busy}
-                      dragOver={drag?.over ?? null}
-                      dragging={drag?.id ?? null}
-                      onDragStart={start}
-                      collapsed={collapsed}
-                      onToggle={(id) =>
-                        setCollapsed((current) => {
+                  <DepartmentTree
+                    nodes={shown.nodes}
+                    unplaced={shown.unplaced}
+                    acts={{
+                      arranging,
+                      canStructure,
+                      canMovePeople,
+                      busy,
+                      dragOver: drag?.over ?? null,
+                      dragging: drag?.id ?? null,
+                      onDragStart: start,
+                      /* A match inside a closed department is a match nobody can see. */
+                      isOpen: (id) =>
+                        needle !== "" || startsOpen !== flipped.has(id),
+                      onToggle: (id) =>
+                        setFlipped((current) => {
                           const next = new Set(current);
                           if (next.has(id)) next.delete(id);
                           else next.add(id);
                           return next;
-                        })
-                      }
-                      expanded={expanded}
-                      onExpand={(id) =>
-                        setExpanded((current) => new Set(current).add(id))
-                      }
-                      onPick={setPicking}
-                      onHide={(target) =>
-                        void run(
-                          target.department.id,
-                          `${target.department.name} hidden`,
-                          () => departmentsApi.archive(target.department.id),
-                        )
-                      }
-                    />
-                  ))}
-
-                  {model.unplaced.length > 0 && (
-                    <UnplacedCard
-                      people={model.unplaced}
-                      arranging={arranging}
-                      canMovePeople={canMovePeople}
-                      busy={busy}
-                      dragging={drag?.id ?? null}
-                      onDragStart={start}
-                      expanded={expanded.has("unplaced")}
-                      onExpand={() =>
-                        setExpanded((current) =>
-                          new Set(current).add("unplaced"),
-                        )
-                      }
-                      onPick={setPicking}
-                    />
-                  )}
+                        }),
+                      showsAll: (id) => startsOpen || whole.has(id),
+                      onShowAll: (id) =>
+                        setWhole((current) => new Set(current).add(id)),
+                      onPick: setPicking,
+                      opens,
+                    }}
+                  />
                 </div>
               )}
             </>
@@ -541,45 +485,61 @@ export function OrgChartScreen() {
         </LoadState>
       </PageBody>
 
-      {/* The keyboard path, and the one that works when the target is three
-          screens away. Same writes as the drag. */}
       {picking !== null && model !== null && (
-        <MoveDialog
+        <ArrangeDialog
           /* Keyed so switching targets without closing remounts with fresh
-             state, rather than deriving state from props during render —
-             `choice` would otherwise carry over from whichever person or
-             department was picked last. */
+             state, rather than deriving state from props during render. */
           key={`${picking.kind}-${picking.kind === "person" ? picking.person.id : picking.node.department.id}`}
           picking={picking}
           model={model}
           onClose={() => setPicking(null)}
-          onMovePerson={(person, departmentId) => {
-            setPicking(null);
-            void movePerson(person, departmentId);
-          }}
-          onMoveDepartment={(node, parentId) => {
-            setPicking(null);
-            void moveDepartment(node, parentId);
-          }}
-          onSetHead={(node, headId) => {
-            setPicking(null);
-            void run(
-              node.department.id,
-              headId === null
-                ? `${node.department.name} has no head`
-                : `${node.department.name}'s head updated`,
-              () => departmentsApi.update(node.department.id, { headId }),
-            );
-          }}
+          onSave={write}
         />
       )}
 
       {/* What is in the hand. `DragGhost` owns `pointer-events: none`, which is
           the detail that silently breaks every drop if it is ever dropped. */}
-      {drag && (
+      {drag && model && (
         <DragGhost x={drag.x} y={drag.y}>
-          Moving…
+          {drag.kind === "person"
+            ? nameOf(model, drag.id)
+            : model.flat.find((department) => department.id === drag.id)?.name}
         </DragGhost>
+      )}
+    </>
+  );
+}
+
+/** The company in one line. A figure that is nought has nothing to say, so it is not there. */
+function Facts({
+  model,
+  canStructure,
+}: {
+  model: ChartModel;
+  canStructure: boolean;
+}) {
+  const count = (n: number, one: string, many: string) =>
+    `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  return (
+    <>
+      <span>{count(model.people, "person", "people")}</span>
+      <span>{count(model.flat.length, "department", "departments")}</span>
+      {model.unplaced.length > 0 && (
+        <span>
+          {model.unplaced.length.toLocaleString()} not in a department
+        </span>
+      )}
+      {/* One person at the top is how a company is meant to look. */}
+      {model.withoutManager > 1 && (
+        <span>{model.withoutManager.toLocaleString()} without a manager</span>
+      )}
+      {model.hidden.length > 0 && canStructure && (
+        <Link
+          href="/people/departments"
+          className="underline underline-offset-4 hover:text-ink"
+        >
+          {count(model.hidden.length, "department", "departments")} hidden
+        </Link>
       )}
     </>
   );
@@ -587,546 +547,21 @@ export function OrgChartScreen() {
 
 /* -------------------------------------------------------------------------- */
 
-function DepartmentCard({
-  node,
-  depth,
-  model,
-  arranging,
-  canStructure,
-  canMovePeople,
-  busy,
-  dragOver,
-  dragging,
-  onDragStart,
-  collapsed,
-  onToggle,
-  expanded,
-  onExpand,
-  onPick,
-  onHide,
-}: {
-  node: ChartNode;
-  depth: number;
-  model: ChartModel;
-  arranging: boolean;
-  canStructure: boolean;
-  canMovePeople: boolean;
-  busy: string | null;
-  dragOver: string | null;
-  dragging: string | null;
-  onDragStart: (
-    id: string,
-    kind: string,
-  ) => (event: React.PointerEvent<HTMLElement>) => void;
-  collapsed: ReadonlySet<string>;
-  onToggle: (id: string) => void;
-  expanded: ReadonlySet<string>;
-  onExpand: (id: string) => void;
-  onPick: (
-    picking:
-      | { kind: "person"; person: ChartPerson }
-      | { kind: "department"; node: ChartNode }
-      | { kind: "head"; node: ChartNode },
-  ) => void;
-  onHide: (node: ChartNode) => void;
-}) {
-  const { department } = node;
-  const open = !collapsed.has(department.id);
-  const isOver = dragOver === department.id;
-  const isDragging = dragging === department.id;
-  const showAll = expanded.has(department.id);
-  const people = showAll ? node.people : node.people.slice(0, SHOWN_BY_DEFAULT);
-  const more = node.people.length - people.length;
-
-  return (
-    <div
-      data-drop-id={department.id}
-      className={cn(
-        "rounded-lg border bg-surface transition-colors",
-        isOver ? "border-accent-text bg-accent-soft" : "border-line",
-        isDragging && "ahr-sortable-lifted opacity-70",
-      )}
-      style={depth > 0 ? { marginLeft: 20 } : undefined}
-    >
-      <div className="flex flex-wrap items-start gap-2 p-3">
-        {arranging && canStructure && (
-          <button
-            type="button"
-            aria-label={`Move ${department.name}`}
-            onPointerDown={onDragStart(department.id, "department")}
-            className="mt-0.5 flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-faint hover:bg-canvas hover:text-muted active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-          >
-            <GripVertical aria-hidden="true" className="size-4" />
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onToggle(department.id)}
-          aria-expanded={open}
-          className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-        >
-          {open ? (
-            <ChevronDown aria-hidden="true" className="size-4" />
-          ) : (
-            <ChevronRight aria-hidden="true" className="size-4" />
-          )}
-          <span className="sr-only">
-            {open ? `Collapse ${department.name}` : `Expand ${department.name}`}
-          </span>
-        </button>
-
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="text-body-md font-medium text-ink">
-              {department.name}
-            </span>
-            <Badge tone="neutral" size="sm">
-              {depthLabel(department.depth)}
-            </Badge>
-            {department.costCentre !== null && (
-              <span className="text-meta text-faint">
-                {department.costCentre}
-              </span>
-            )}
-          </p>
-
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
-            {/* The head is the answer to "who runs this", so it leads. Absent
-                is said in words rather than left blank. */}
-            <span className="flex items-center gap-1.5">
-              <Crown aria-hidden="true" className="size-3.5 text-faint" />
-              {department.headName ?? "No head"}
-            </span>
-            <span>
-              {department.directEmployees}{" "}
-              {department.directEmployees === 1 ? "person here" : "people here"}
-              {department.totalEmployees !== department.directEmployees &&
-                ` · ${String(department.totalEmployees)} including below`}
-            </span>
-          </p>
-        </div>
-
-        {arranging && canStructure && (
-          <div className="flex shrink-0 flex-wrap gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onPick({ kind: "head", node })}
-            >
-              Set head
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onPick({ kind: "department", node })}
-            >
-              Move
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={busy === department.id}
-              onClick={() => onHide(node)}
-            >
-              Hide
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {open && (
-        <div className="flex flex-col gap-2 border-t border-line p-3">
-          {node.people.length === 0 ? (
-            <p className="text-body-sm text-muted">
-              Nobody is in this department
-              {node.children.length > 0 ? " directly." : " yet."}
-            </p>
-          ) : (
-            <>
-              {people.map((person) => (
-                <PersonRow
-                  key={person.id}
-                  person={person}
-                  arranging={arranging}
-                  canMovePeople={canMovePeople}
-                  isHead={person.name === department.headName}
-                  busy={busy}
-                  dragging={dragging}
-                  onDragStart={onDragStart}
-                  onPick={onPick}
-                />
-              ))}
-              {more > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onExpand(department.id)}
-                  className="self-start text-body-sm font-medium text-accent-text underline-offset-4 hover:underline"
-                >
-                  Show all {node.people.length} in {department.name}
-                </button>
-              )}
-            </>
-          )}
-
-          {node.children.map((child) => (
-            <DepartmentCard
-              key={child.department.id}
-              node={child}
-              depth={depth + 1}
-              model={model}
-              arranging={arranging}
-              canStructure={canStructure}
-              canMovePeople={canMovePeople}
-              busy={busy}
-              dragOver={dragOver}
-              dragging={dragging}
-              onDragStart={onDragStart}
-              collapsed={collapsed}
-              onToggle={onToggle}
-              expanded={expanded}
-              onExpand={onExpand}
-              onPick={onPick}
-              onHide={onHide}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function matches(person: ChartPerson, needle: string): boolean {
+  return personMatches({ ...person, reports: [] }, needle);
 }
-
-function PersonRow({
-  person,
-  arranging,
-  canMovePeople,
-  isHead,
-  busy,
-  dragging,
-  onDragStart,
-  onPick,
-}: {
-  person: ChartPerson;
-  arranging: boolean;
-  canMovePeople: boolean;
-  isHead: boolean;
-  busy: string | null;
-  dragging: string | null;
-  onDragStart: (
-    id: string,
-    kind: string,
-  ) => (event: React.PointerEvent<HTMLElement>) => void;
-  onPick: (picking: { kind: "person"; person: ChartPerson }) => void;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex flex-wrap items-center gap-2 rounded-md border border-line px-3 py-2",
-        dragging === person.id && "ahr-sortable-lifted opacity-70",
-        busy === person.id && "opacity-60",
-      )}
-    >
-      {arranging && canMovePeople && (
-        <button
-          type="button"
-          aria-label={`Move ${person.name}`}
-          onPointerDown={onDragStart(person.id, "person")}
-          className="flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-faint hover:text-muted active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-        >
-          <GripVertical aria-hidden="true" className="size-3.5" />
-        </button>
-      )}
-
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-body-sm">
-          <span className="font-medium text-ink">{person.name}</span>
-          <span className="text-muted">{person.jobTitle}</span>
-          {isHead && (
-            <Badge tone="accent" size="sm">
-              Head
-            </Badge>
-          )}
-        </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-meta text-faint">
-          <span>{person.employeeNo}</span>
-          {/* The reporting line, as detail rather than as structure. "No
-              manager" is said plainly: it is the fact somebody acts on, and it
-              is true of a whole company that has not filled it in. */}
-          <span>
-            {person.managerName === null
-              ? "No manager"
-              : `Reports to ${person.managerName}`}
-          </span>
-          {person.totalBelow > 0 && (
-            <span>
-              {person.totalBelow}{" "}
-              {person.totalBelow === 1 ? "person" : "people"} below
-            </span>
-          )}
-          {person.workLocation !== null && <span>{person.workLocation}</span>}
-        </p>
-      </div>
-
-      {arranging && canMovePeople && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={busy === person.id}
-          onClick={() => onPick({ kind: "person", person })}
-        >
-          Move
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function UnplacedCard({
-  people,
-  arranging,
-  canMovePeople,
-  busy,
-  dragging,
-  onDragStart,
-  expanded,
-  onExpand,
-  onPick,
-}: {
-  people: ChartPerson[];
-  arranging: boolean;
-  canMovePeople: boolean;
-  busy: string | null;
-  dragging: string | null;
-  onDragStart: (
-    id: string,
-    kind: string,
-  ) => (event: React.PointerEvent<HTMLElement>) => void;
-  expanded: boolean;
-  onExpand: () => void;
-  onPick: (picking: { kind: "person"; person: ChartPerson }) => void;
-}) {
-  const shown = expanded ? people : people.slice(0, SHOWN_BY_DEFAULT);
-  const more = people.length - shown.length;
-
-  return (
-    <Card>
-      <CardHeader
-        title="Not in a department"
-        level={3}
-        {...(arranging
-          ? {
-              description:
-                "Drag somebody onto a department above, or use Move.",
-            }
-          : {})}
-      />
-      <CardBody className="flex flex-col gap-2">
-        {shown.map((person) => (
-          <PersonRow
-            key={person.id}
-            person={person}
-            arranging={arranging}
-            canMovePeople={canMovePeople}
-            isHead={false}
-            busy={busy}
-            dragging={dragging}
-            onDragStart={onDragStart}
-            onPick={onPick}
-          />
-        ))}
-        {more > 0 && (
-          <button
-            type="button"
-            onClick={onExpand}
-            className="self-start text-body-sm font-medium text-accent-text underline-offset-4 hover:underline"
-          >
-            Show all {people.length}
-          </button>
-        )}
-      </CardBody>
-    </Card>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/**
- * The picker behind every **Move** and **Set head**.
- *
- * A `Select` and one button, not a search-and-multi-select: this moves one
- * thing, and the list it chooses from is the company's own departments, which
- * is a list somebody recognises. Bulk moves already have a screen —
- * `/people/departments` and its assign dialog — and duplicating it here would
- * be a second way to do one thing.
- */
-function MoveDialog({
-  picking,
-  model,
-  onClose,
-  onMovePerson,
-  onMoveDepartment,
-  onSetHead,
-}: {
-  picking:
-    | { kind: "person"; person: ChartPerson }
-    | { kind: "department"; node: ChartNode }
-    | { kind: "head"; node: ChartNode };
-  model: ChartModel;
-  onClose: () => void;
-  onMovePerson: (person: ChartPerson, departmentId: string) => void;
-  onMoveDepartment: (node: ChartNode, parentId: string | null) => void;
-  onSetHead: (node: ChartNode, headId: string | null) => void;
-}) {
-  const [choice, setChoice] = useState("");
-
-  if (picking.kind === "head") {
-    /* Only people already in the department. A head who is not in the unit is
-       a shape the manager view cannot render — `Department.headId` drives "a
-       head sees everyone beneath them", and somebody outside it sees a set
-       they are not part of. */
-    const candidates = picking.node.people;
-    return (
-      <Modal
-        open
-        onClose={onClose}
-        title={`Who leads ${picking.node.department.name}?`}
-        description="A head sees everybody beneath them, which is a wider set than their own direct reports."
-      >
-        <div className="flex flex-col gap-4">
-          {candidates.length === 0 ? (
-            <p className="text-body-sm text-muted">
-              Nobody is in this department yet, so there is nobody to lead it.
-              Move somebody in first.
-            </p>
-          ) : (
-            <Select
-              value={choice}
-              aria-label="Head of department"
-              onChange={(event) => setChoice(event.target.value)}
-            >
-              <option value="">Nobody</option>
-              {candidates.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name} · {person.jobTitle}
-                </option>
-              ))}
-            </Select>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="accent"
-              size="sm"
-              disabled={candidates.length === 0}
-              onClick={() =>
-                onSetHead(picking.node, choice === "" ? null : choice)
-              }
-            >
-              Save
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Modal>
-    );
-  }
-
-  if (picking.kind === "person") {
-    return (
-      <Modal
-        open
-        onClose={onClose}
-        title={`Move ${picking.person.name}`}
-        description="This changes the department on their record, which is what payroll reports by."
-      >
-        <div className="flex flex-col gap-4">
-          <Select
-            value={choice}
-            aria-label="Department"
-            onChange={(event) => setChoice(event.target.value)}
-          >
-            <option value="">Choose a department</option>
-            {model.flat.map((department) => (
-              <option key={department.id} value={department.id}>
-                {department.name}
-              </option>
-            ))}
-          </Select>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="accent"
-              size="sm"
-              disabled={choice === ""}
-              onClick={() => onMovePerson(picking.person, choice)}
-            >
-              Move them
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Modal>
-    );
-  }
-
-  const forbidden = subtreeIds(picking.node);
-  const targets = model.flat.filter(
-    (department) => !forbidden.has(department.id),
-  );
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={`Move ${picking.node.department.name}`}
-      description="Everything under it moves with it. A department cannot go inside itself."
-    >
-      <div className="flex flex-col gap-4">
-        <Select
-          value={choice}
-          aria-label="New parent department"
-          onChange={(event) => setChoice(event.target.value)}
-        >
-          <option value="">Top level, no parent</option>
-          {targets.map((department) => (
-            <option key={department.id} value={department.id}>
-              Inside {department.name}
-            </option>
-          ))}
-        </Select>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="accent"
-            size="sm"
-            onClick={() =>
-              onMoveDepartment(picking.node, choice === "" ? null : choice)
-            }
-          >
-            Move it
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 
 /** Everybody in a node's subtree. Used to resolve a dropped person's record. */
 function peopleIn(node: ChartNode): ChartPerson[] {
   return [...node.people, ...node.children.flatMap(peopleIn)];
+}
+
+function nameOf(model: ChartModel, id: string): string {
+  return (
+    [...model.roots.flatMap(peopleIn), ...model.unplaced].find(
+      (person) => person.id === id,
+    )?.name ?? "They"
+  );
 }
 
 function findNode(nodes: readonly ChartNode[], id: string): ChartNode | null {

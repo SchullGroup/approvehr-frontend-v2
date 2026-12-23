@@ -310,6 +310,7 @@ export const insightsApi = {
 
 /** `FULL_TIME` → `Full time`. The API returns the enum; people read words. */
 export function employmentTypeLabel(type: string): string {
+  if (type === "NYSC") return type;
   const words = type.toLowerCase().split("_").join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

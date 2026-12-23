@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardBody, CardHeader } from "@/components/ui";
+import { Disclosure } from "@/components/ui";
 import { retryWindowLabel } from "@/lib/api/webhooks";
 import type { CatalogueView } from "@/lib/store/webhooks";
 import { CodeBlock, CopyButton, PayloadBlock } from "./code";
@@ -31,15 +31,13 @@ export function SignatureDoc({ catalogue }: { catalogue: CatalogueView }) {
   const { signature, retries, envelope, money } = catalogue;
 
   return (
-    <Card>
-      <CardHeader
-        title="Verifying a delivery"
-        description="For whoever writes the receiving end."
-        level={2}
-      />
-      <CardBody className="flex flex-col gap-6">
+    <Disclosure
+      title="Checking a signature"
+      hint="For whoever writes the receiving end."
+    >
+      <div className="flex flex-col gap-8">
         <section className="flex flex-col gap-2">
-          <h3 className="text-body-sm font-semibold text-ink">
+          <h3 className="text-body-sm font-medium text-ink">
             Headers on every request
           </h3>
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
@@ -60,7 +58,7 @@ export function SignatureDoc({ catalogue }: { catalogue: CatalogueView }) {
         </section>
 
         <section className="flex flex-col gap-2">
-          <h3 className="text-body-sm font-semibold text-ink">
+          <h3 className="text-body-sm font-medium text-ink">
             The signature, in one line
           </h3>
           <CodeBlock>{signature.construction}</CodeBlock>
@@ -72,26 +70,24 @@ export function SignatureDoc({ catalogue }: { catalogue: CatalogueView }) {
         </section>
 
         <section className="flex flex-col gap-2">
-          <h3 className="text-body-sm font-semibold text-ink">In this order</h3>
+          <h3 className="text-body-sm font-medium text-ink">In this order</h3>
           <ol className="flex flex-col gap-2">
             {signature.steps.map((step, index) => (
               <li key={step} className="flex gap-3">
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-sunken text-meta font-semibold text-ink"
+                  className="tabular shrink-0 text-body-sm text-muted"
                 >
-                  {index + 1}
+                  {index + 1}.
                 </span>
-                <span className="text-body-sm leading-relaxed text-body">
-                  {step}
-                </span>
+                <span className="text-body-sm text-body">{step}</span>
               </li>
             ))}
           </ol>
         </section>
 
         <section className="flex flex-col gap-3">
-          <h3 className="text-body-sm font-semibold text-ink">
+          <h3 className="text-body-sm font-medium text-ink">
             A worked example
           </h3>
           {signature.example ? (
@@ -119,7 +115,7 @@ export function SignatureDoc({ catalogue }: { catalogue: CatalogueView }) {
         </section>
 
         <section className="flex flex-col gap-3">
-          <h3 className="text-body-sm font-semibold text-ink">
+          <h3 className="text-body-sm font-medium text-ink">
             The body you will receive
           </h3>
           <PayloadBlock value={envelope} copyLabel="Copy envelope" />
@@ -127,10 +123,10 @@ export function SignatureDoc({ catalogue }: { catalogue: CatalogueView }) {
         </section>
 
         <section className="flex flex-col gap-2">
-          <h3 className="text-body-sm font-semibold text-ink">
+          <h3 className="text-body-sm font-medium text-ink">
             If your server does not answer
           </h3>
-          <ul className="flex flex-col gap-1.5 text-body-sm leading-relaxed text-body">
+          <ul className="flex flex-col gap-1.5 text-body-sm text-body">
             <li>
               {retries.attempts} attempts per event, spread over{" "}
               {retryWindowLabel(retries.backoffMinutes)}.
@@ -150,8 +146,8 @@ export function SignatureDoc({ catalogue }: { catalogue: CatalogueView }) {
             </li>
           </ul>
         </section>
-      </CardBody>
-    </Card>
+      </div>
+    </Disclosure>
   );
 }
 

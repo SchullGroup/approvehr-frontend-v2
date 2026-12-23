@@ -264,6 +264,23 @@ export const permissionsApi = {
       ...(signal ? { signal } : {}),
     }),
 
+  /** Everybody in one role, however many pages that is. Rejects if any page does. */
+  async everyMember(
+    roleId: string,
+    signal?: AbortSignal,
+  ): Promise<RoleMember[]> {
+    const people: RoleMember[] = [];
+    for (let page = 1; ; page += 1) {
+      const result = await permissionsApi.members(
+        roleId,
+        { page, pageSize: 200 },
+        signal,
+      );
+      people.push(...result.data);
+      if (!result.meta.hasMore) return people;
+    }
+  },
+
   addMembers: (roleId: string, userIds: string[]): Promise<AddMembersResult> =>
     request<AddMembersResult>(`/permissions/roles/${roleId}/members`, {
       method: "POST",

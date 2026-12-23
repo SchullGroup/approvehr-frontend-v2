@@ -55,7 +55,18 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: () => null,
+  PageHeader: ({
+    action,
+    tabs,
+  }: {
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -142,15 +153,6 @@ describe("the two switches", () => {
       within(dialog).queryByText(/People can ask for this leave/),
     ).not.toBeInTheDocument();
   });
-
-  it("say, while a file is asked for, that a number of days is set in the table afterwards", async () => {
-    const dialog = await openDialog();
-    const note =
-      "To ask for one only after a number of days, set that in the table once the type is added.";
-    expect(within(dialog).getByText(note)).toBeInTheDocument();
-    fireEvent.click(fileSwitch(dialog));
-    expect(within(dialog).queryByText(note)).toBeNull();
-  });
 });
 
 describe("what is sent", () => {
@@ -184,12 +186,13 @@ describe("what is sent", () => {
     },
   );
 
-  it("closes and says it was added when the API accepts it", async () => {
+  it("closes, and the list is read again so the new type is on it", async () => {
     const dialog = await openDialog();
     nameIt(dialog);
+    const asked = mocks.types.mock.calls.length;
     confirm(dialog);
-    expect(await screen.findByText("Study leave added")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.types.mock.calls.length).toBeGreaterThan(asked);
   });
 });
 

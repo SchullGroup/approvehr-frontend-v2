@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Button,
   Disclosure,
   EmptyState,
   LoadState,
-  NextStep,
+  Modal,
+  Money,
+  SuccessMoment,
   Tabs,
   type TabItem,
 } from "@/components/ui";
-import type { StepAction } from "@/components/ui/next-step";
+import { LedgerHead, LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApplyDialog } from "@/components/lending/apply-dialog";
 import { ClearanceLetterDialog } from "@/components/lending/clearance-letter-dialog";
@@ -20,9 +23,15 @@ import { PartnersView } from "@/components/lending/partners-view";
 import {
   InstalmentTimeline,
   RepaymentView,
+  nextInstalment,
 } from "@/components/lending/repayment-view";
 import { WithdrawDialog } from "@/components/lending/withdraw-dialog";
-import { lendingApi, type ApiLoan, type ApiMyLending } from "@/lib/api/lending";
+import {
+  lendingApi,
+  nairaOf,
+  type ApiLoan,
+  type ApiMyLending,
+} from "@/lib/api/lending";
 import {
   applyableLenders,
   borrowStage,
@@ -32,6 +41,7 @@ import {
 import {
   applicationWord,
   dateText,
+  monthText,
   monthsText,
   nairaText,
   stateWord,
@@ -121,17 +131,29 @@ function Body({
   const [earlyOpen, setEarlyOpen] = useState(false);
   const [letterOpen, setLetterOpen] = useState(false);
   const [agreedText, setAgreedText] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState<{
+    lender: string;
+    kobo: number;
+  } | null>(null);
 
   const lenders = applyableLenders(data);
   const canApply = canStartApplication(stage);
   const hasHistory = data.applications.length > 0 || data.loans.length > 0;
 
+  /* While something is open the lenders are a tab of their own; otherwise they are
+     already the page. */
+  const openNow =
+    stage.kind === "waiting" ||
+    stage.kind === "offer" ||
+    stage.kind === "payout" ||
+    stage.kind === "repaying" ||
+    stage.kind === "arrears";
   const items: TabItem[] = [
     { id: "loan", label: "Your loan" },
-    ...(data.available ? [{ id: "partners", label: "Partners" }] : []),
-    ...(data.available || hasHistory
-      ? [{ id: "history", label: "History" }]
+    ...(data.available && openNow && data.lenders.length > 0
+      ? [{ id: "partners", label: "Partners" }]
       : []),
+    ...(hasHistory ? [{ id: "history", label: "History" }] : []),
     ...(showCompany ? [{ id: "company", label: "Company" }] : []),
   ];
   const shown: TabId = items.some((i) => i.id === tab) ? tab : "loan";
@@ -141,12 +163,13 @@ function Body({
     setApplyOpen(true);
   }
 
-  const step = nextStep(stage, {
+  const head = headOf(stage, {
     apply: () => startApply(),
     accept: () => setAcceptOpen(true),
     withdraw: () => setWithdrawOpen(true),
     letter: () => setLetterOpen(true),
     refresh: reload,
+    askEarly: () => setEarlyOpen(true),
     maxKobo: Math.max(
       0,
       ...lenders.map((l) =>
@@ -156,15 +179,14 @@ function Body({
   });
 
   const body = (
-    <div className="flex flex-col gap-5">
-      {step ? <NextStep {...step} /> : null}
+    <div className="flex flex-col gap-8 pt-4">
+      {head}
       <StageBody
         stage={stage}
         data={data}
         agreedText={agreedText}
         canApply={canApply}
         onApply={startApply}
-        onAskEarly={() => setEarlyOpen(true)}
       />
     </div>
   );
@@ -179,17 +201,24 @@ function Body({
         >
           {shown === "loan" ? body : null}
           {shown === "partners" ? (
-            <PartnersView
-              lenders={data.lenders}
-              canApply={canApply}
-              onApply={startApply}
-            />
+            <div className="pt-4">
+              <PartnersView
+                lenders={data.lenders}
+                canApply={canApply}
+                onApply={startApply}
+              />
+            </div>
           ) : null}
           {shown === "history" ? (
-            <HistoryList applications={data.applications} loans={data.loans} />
+            <div className="pt-4">
+              <HistoryList
+                applications={data.applications}
+                loans={data.loans}
+              />
+            </div>
           ) : null}
           {shown === "company" ? (
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-12 pt-4">
               <CompanyLendingPanel />
               <RemittancesCard />
             </div>
@@ -249,99 +278,259 @@ function Body({
           lender={stage.application.lender}
           onAccepted={(text) => {
             setAgreedText(text);
+            setAccepted({
+              lender: stage.application.lender,
+              kobo: stage.offer.netPayoutKobo,
+            });
             setTab("loan");
             reload();
           }}
         />
       ) : null}
+
+      {accepted && (
+        <Modal
+          open
+          onClose={() => setAccepted(null)}
+          title="Loan accepted"
+          size="md"
+          footer={
+            <Button variant="accent" onClick={() => setAccepted(null)}>
+              Done
+            </Button>
+          }
+        >
+          <SuccessMoment
+            align="center"
+            title={`${nairaText(accepted.kobo)} is on its way`}
+            lead={`${accepted.lender} pays it to your bank account. Repayments come off your payslip from the month after.`}
+          />
+        </Modal>
+      )}
     </>
   );
 }
 
-type StepHandlers = {
+type HeadHandlers = {
   apply: () => void;
   accept: () => void;
   withdraw: () => void;
   letter: () => void;
   refresh: () => void;
+  askEarly: () => void;
   maxKobo: number;
 };
 
-/** The one card at the top: what to do, in a few words, and the one button if there is one. */
-function nextStep(
-  stage: BorrowStage,
-  on: StepHandlers,
-): {
-  title: string;
-  detail?: string;
-  action?: StepAction;
-  later?: StepAction;
-  also?: StepAction;
-} | null {
+/** A naira figure at the size a page opens on. */
+function Figure({ kobo }: { kobo: number }) {
+  return <Money amount={nairaOf(kobo)} decimals quietKobo size="figure" />;
+}
+
+/** The figure this person came for, where it stands, and the one button if there is one. */
+function headOf(stage: BorrowStage, on: HeadHandlers): React.ReactNode {
   switch (stage.kind) {
     case "ready":
-      return {
-        title:
-          on.maxKobo > 0
-            ? `You can borrow up to ${nairaText(on.maxKobo)}`
-            : "You can apply for a loan",
-        action: { label: "Apply", onClick: on.apply },
-      };
-    case "waiting":
-      return {
-        title: applicationWord(
-          stage.application.status,
-          stage.application.lender,
-        ),
-        later: { label: "Check again", onClick: on.refresh },
-        ...(stage.application.canWithdraw
-          ? { also: { label: "Withdraw", onClick: on.withdraw } }
-          : {}),
-      };
+      return (
+        <LedgerHead
+          title={
+            on.maxKobo > 0 ? "You can borrow up to" : "You can apply for a loan"
+          }
+          figure={on.maxKobo > 0 ? <Figure kobo={on.maxKobo} /> : undefined}
+          action={
+            <Button variant="accent" onClick={on.apply}>
+              Apply
+            </Button>
+          }
+        />
+      );
+    case "waiting": {
+      const { application } = stage;
+      return (
+        <LedgerHead
+          title="You asked for"
+          figure={<Figure kobo={application.requestedAmountKobo} />}
+          subline={
+            <>
+              <StatusLine tone="moving" strong>
+                {applicationWord(application.status, application.lender)}
+              </StatusLine>
+              <span>
+                {monthsText(application.termMonths)}, sent{" "}
+                {dateText(application.appliedAt)}
+              </span>
+            </>
+          }
+          action={
+            <>
+              {application.canWithdraw && (
+                <Button variant="outline" onClick={on.withdraw}>
+                  Withdraw
+                </Button>
+              )}
+              <Button variant="outline" onClick={on.refresh}>
+                Check again
+              </Button>
+            </>
+          }
+        />
+      );
+    }
     case "offer":
-      return {
-        title: `${stage.application.lender} has made you an offer`,
-        ...(stage.offer.expiresAt
-          ? { detail: `Open until ${dateText(stage.offer.expiresAt)}` }
-          : {}),
-        ...(stage.application.canWithdraw
-          ? { also: { label: "Withdraw", onClick: on.withdraw } }
-          : {}),
-        action: { label: "Accept this loan", onClick: on.accept },
-      };
-    case "payout":
-      return { title: `Waiting for ${stage.loan.lender} to pay you` };
-    case "arrears":
-      return {
-        title: "You are behind on your repayments",
-        detail: `Talk to HR or ${stage.loan.lender} about the missed instalment.`,
-      };
+      return (
+        <LedgerHead
+          title="You receive"
+          figure={<Figure kobo={stage.offer.netPayoutKobo} />}
+          subline={
+            <>
+              <StatusLine tone="waiting" strong>
+                Offer from {stage.application.lender}
+              </StatusLine>
+              {stage.offer.expiresAt && (
+                <span>Open until {dateText(stage.offer.expiresAt)}</span>
+              )}
+            </>
+          }
+          action={
+            <>
+              {stage.application.canWithdraw && (
+                <Button variant="outline" onClick={on.withdraw}>
+                  Withdraw
+                </Button>
+              )}
+              <Button variant="accent" onClick={on.accept}>
+                Accept this loan
+              </Button>
+            </>
+          }
+        />
+      );
+    case "payout": {
+      const first = nextInstalment(stage.loan);
+      return (
+        <LedgerHead
+          title="You receive"
+          figure={<Figure kobo={stage.loan.netPayoutKobo} />}
+          subline={
+            <>
+              <StatusLine tone="moving" strong>
+                Waiting for {stage.loan.lender} to pay you
+              </StatusLine>
+              {first && (
+                <span>
+                  First repayment {monthText(first.dueDate)},{" "}
+                  {nairaText(first.amountKobo)}
+                </span>
+              )}
+            </>
+          }
+        />
+      );
+    }
+    case "repaying":
+    case "arrears": {
+      const { loan } = stage;
+      const behind = stage.kind === "arrears";
+      const next = nextInstalment(loan);
+      const asked = loan.earlyRepayRequest;
+      return (
+        <LedgerHead
+          title="Left to repay"
+          figure={<Figure kobo={loan.outstandingKobo} />}
+          subline={
+            <>
+              <StatusLine tone={behind ? "waiting" : "moving"} strong>
+                {behind
+                  ? "You are behind on your repayments"
+                  : `Repaying ${loan.lender}`}
+              </StatusLine>
+              {behind ? (
+                <span>
+                  Talk to HR or {loan.lender} about the missed instalment.
+                </span>
+              ) : (
+                next && (
+                  <span>
+                    Next: {monthText(next.dueDate)},{" "}
+                    {nairaText(next.amountKobo)}
+                  </span>
+                )
+              )}
+              {asked?.status === "OPEN" && (
+                <span>Early repayment asked on {dateText(asked.askedAt)}</span>
+              )}
+            </>
+          }
+          /* `null` is "has not asked"; `undefined` is an API that predates the request, so
+             nothing is offered that it could not take. */
+          action={
+            asked === null ? (
+              <Button variant="outline" onClick={on.askEarly}>
+                Ask to repay early
+              </Button>
+            ) : undefined
+          }
+        />
+      );
+    }
     case "settled":
-      return {
-        title: stage.loan.closedAt
-          ? `Repaid ${dateText(stage.loan.closedAt)}`
-          : "Repaid",
-        also: { label: "Clearance letter", onClick: on.letter },
-        ...(stage.canApply
-          ? { action: { label: "Apply again", onClick: on.apply } }
-          : {}),
-      };
+      return (
+        <LedgerHead
+          title={`Your loan from ${stage.loan.lender}`}
+          figure={<Figure kobo={stage.loan.principalKobo} />}
+          subline={
+            <StatusLine tone="good" strong>
+              {stage.loan.closedAt
+                ? `Repaid ${dateText(stage.loan.closedAt)}`
+                : "Repaid"}
+            </StatusLine>
+          }
+          action={
+            <>
+              <Button variant="outline" onClick={on.letter}>
+                Clearance letter
+              </Button>
+              {stage.canApply && (
+                <Button variant="accent" onClick={on.apply}>
+                  Apply again
+                </Button>
+              )}
+            </>
+          }
+        />
+      );
     case "closed": {
-      const lender = stage.application?.lender ?? stage.loan?.lender ?? "";
-      const reason = stage.application?.declineReason ?? null;
+      const { application, loan } = stage;
       const ended =
-        stage.application?.status === "EXPIRED" &&
-        stage.application.offerExpiresAt
-          ? `Ended ${dateText(stage.application.offerExpiresAt)}`
+        application?.status === "EXPIRED" && application.offerExpiresAt
+          ? `Ended ${dateText(application.offerExpiresAt)}`
           : null;
-      const detail = reason ?? ended;
-      return {
-        title: `${lender}: ${stateWord(stage.application, stage.loan)}`,
-        ...(detail ? { detail } : {}),
-        ...(stage.canApply
-          ? { action: { label: "Apply again", onClick: on.apply } }
-          : {}),
-      };
+      const detail = application?.declineReason ?? ended;
+      const kobo = loan?.principalKobo ?? application?.requestedAmountKobo;
+      return (
+        <LedgerHead
+          title={
+            loan
+              ? `Your loan from ${loan.lender}`
+              : `You asked ${application?.lender ?? "for a loan"}`
+          }
+          figure={kobo === undefined ? undefined : <Figure kobo={kobo} />}
+          subline={
+            <>
+              <StatusLine tone="quiet" strong>
+                {stateWord(application, loan)}
+              </StatusLine>
+              {detail && <span>{detail}</span>}
+            </>
+          }
+          action={
+            stage.canApply ? (
+              <Button variant="accent" onClick={on.apply}>
+                Apply again
+              </Button>
+            ) : undefined
+          }
+        />
+      );
     }
     default:
       return null;
@@ -354,14 +543,12 @@ function StageBody({
   agreedText,
   canApply,
   onApply,
-  onAskEarly,
 }: {
   stage: BorrowStage;
   data: ApiMyLending;
   agreedText: string | null;
   canApply: boolean;
   onApply: (lenderId: string) => void;
-  onAskEarly: () => void;
 }) {
   const applicationOf = (id: string) =>
     data.applications.find((a) => a.id === id) ?? null;
@@ -372,13 +559,7 @@ function StageBody({
         <EmptyState plain title="Lender loans are not on for your company" />
       );
     case "no_partner":
-      return (
-        <EmptyState
-          plain
-          title="No lending partner is open to you yet"
-          description="When your company makes a partner available, it appears here with its terms."
-        />
-      );
+      return <EmptyState plain title="No lending partner is open to you yet" />;
     case "not_eligible":
     case "ready":
     case "settled":
@@ -390,37 +571,30 @@ function StageBody({
           onApply={onApply}
         />
       );
-    case "waiting": {
-      const { application } = stage;
-      return (
-        <p className="text-body-sm text-ink">
-          {nairaText(application.requestedAmountKobo)} over{" "}
-          {monthsText(application.termMonths)}, sent{" "}
-          {dateText(application.appliedAt)}.
-        </p>
-      );
-    }
+    case "waiting":
+      return null;
     case "offer":
       return (
         <OfferCard offer={stage.offer} lender={stage.application.lender} />
       );
     case "payout":
       return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-8">
+          <LedgerSection title="Month by month">
+            <InstalmentTimeline loan={stage.loan} wide />
+          </LedgerSection>
           <Accepted loan={stage.loan} justNow={agreedText} />
-          <InstalmentTimeline loan={stage.loan} />
         </div>
       );
     case "repaying":
     case "arrears":
       return (
-        <div className="flex flex-col gap-5">
-          <Accepted loan={stage.loan} justNow={agreedText} />
+        <div>
           <RepaymentView
             loan={stage.loan}
             application={applicationOf(stage.loan.applicationId)}
-            onAskEarly={onAskEarly}
           />
+          <Accepted loan={stage.loan} justNow={agreedText} />
         </div>
       );
   }
