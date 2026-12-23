@@ -52,7 +52,7 @@ import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { isDone } from "@/lib/projects/workflow";
 import { dayIn, todayIn } from "@/lib/time";
-import { DeleteProjectDialog } from "./settings-view";
+import { DeleteProjectDialog } from "./archive-delete-dialogs";
 import { DEFAULT_VIEW, viewById, viewsFor } from "./views";
 
 /**

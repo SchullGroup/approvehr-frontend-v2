@@ -203,21 +203,12 @@ const PROJECT_HELP =
   "Tasks in this project use this link unless they have one of their own.";
 
 /**
- * The project's objective, in its settings.
- *
- * The lead's and HR's to set, so the settings page draws it only for them. It is
- * the project's default: a task with no link of its own shows under it.
+ * The objectives a project may be linked to, and what it is linked to now, in
+ * words. The settings row and its pop-up ask the same question.
  */
-export function ProjectObjectiveField() {
-  const { canManage } = useProject();
-  if (!canManage) return null;
-  return <ProjectObjective />;
-}
-
-function ProjectObjective() {
-  const { project, actions, meId } = useProject();
+export function useProjectObjectives() {
+  const { project, meId } = useProject();
   const { goals, loading, error, reload } = useKpis("company");
-
   const groups = useMemo(
     () =>
       withCurrentGroup(
@@ -228,27 +219,47 @@ function ProjectObjective() {
       ),
     [goals, meId, project.goalId],
   );
+  const linked =
+    flattenGroups(groups).find((o) => o.id === project.goalId)?.title ?? null;
+  return {
+    groups,
+    linked,
+    loading,
+    error,
+    reload,
+    /** Nothing to choose from and nothing linked: not worth asking about. */
+    none: !loading && !error && groups.length === 0,
+  };
+}
 
-  async function change(next: string | null) {
-    await actions.updateProject({ goalId: next });
-  }
-
-  if (!loading && !error && groups.length === 0) return null;
-
+/**
+ * The project's objective, in its settings.
+ *
+ * The lead's and HR's to set, so the settings page opens it only for them. It is
+ * the project's default: a task with no link of its own shows under it.
+ */
+export function ProjectObjectiveField({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (goalId: string | null) => void;
+}) {
+  const { groups, loading, error, reload } = useProjectObjectives();
   return (
     <div className="space-y-2">
-      <Field label="Link to an objective" optional help={PROJECT_HELP}>
+      <Field label="Counts towards" help={PROJECT_HELP}>
         <ObjectivePicker
           groups={groups}
-          value={project.goalId}
+          value={value}
           loading={loading}
-          onChange={(next) => void change(next)}
+          onChange={onChange}
         />
       </Field>
       {error && (
-        <p className="flex flex-wrap items-center gap-x-2 text-meta text-muted">
+        <p className="flex flex-wrap items-center gap-x-2 text-body-sm text-muted">
           {LOAD_FAILED}
-          <Button size="sm" variant="outline" onClick={reload}>
+          <Button type="button" size="sm" variant="outline" onClick={reload}>
             Try again
           </Button>
         </p>

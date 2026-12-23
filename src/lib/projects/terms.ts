@@ -239,11 +239,11 @@ export const PROJECT_TYPE_HELP: Record<ProjectType, string> = {
 export const BOARD_WITH_CYCLES_TIP = `New ${TASK.many} wait in ${LATER} until you add them to a ${CYCLE.one}`;
 
 /**
- * Shown in the header of a project that was switched to a simple board for its
- * people (it was on cycles and had never had one), for 30 days or until dismissed.
+ * Beside "Simple board" in the settings of a project that was moved off cycles
+ * for its people (it was on cycles and had never had one).
  */
-export const BOARD_SWITCHED_NOTE =
-  "This project now uses a simple board. You can switch back in Settings.";
+export const boardSwitched = (day: string) =>
+  `Moved off ${CYCLE.many} on ${day}`;
 
 /* -------------------------------------------- where a new task went -- */
 
