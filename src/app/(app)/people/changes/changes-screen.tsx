@@ -1,17 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { TrendingUp } from "lucide-react";
+import { Plus, TrendingUp } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
+  LedgerSection,
   TBody,
   TD,
   TDPrimary,
@@ -19,12 +14,13 @@ import {
   THead,
   TR,
   TableWrap,
+  TextLink,
   LoadState,
 } from "@/components/ui";
-import { Can, useCan } from "@/lib/permissions";
+import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useCan } from "@/lib/permissions";
 import type { ApiEmploymentChangeRow } from "@/lib/api/endpoints";
 import {
-  DEMO_CHANGE_HEADING,
   DEMO_CHANGE_REASON,
   useEmploymentChanges,
 } from "@/lib/store/employment-changes";
@@ -36,20 +32,10 @@ import { ProposeChangeDialog } from "./propose-dialog";
 import { DecideChangeDialog } from "./decide-dialog";
 
 /**
- * Promotions, transfers, regrades and pay changes in flight.
- *
- * Two tables, and the split is the feature rather than a layout choice:
- *
- * - **Waiting on somebody.** Proposed and undecided. A queue.
- * - **Agreed, not yet in effect.** Approved and `SCHEDULED`. **Nothing on any
- *   record has moved for these**, and that is the sentence the section carries,
- *   because the obvious reading of "approved" is "done" and here it is not.
- *   A payroll prepared before one of these dates pays the old figure, which is
- *   correct and surprising, so it is said here as well as on the run.
- *
- * Applied changes are not on this screen at all. They are history, and history
- * belongs on the person's own record where somebody reading it has the rest of
- * the context — see the History tab on `/people/[id]`.
+ * Promotions, transfers, regrades and pay changes in flight: the ones waiting
+ * for a decision, and the ones agreed whose day has not come. Nothing on any
+ * record has moved for the second kind, which is why they are kept apart. Once
+ * applied a change is history, and is on the person's own record.
  */
 export function ChangesScreen() {
   const { rows, loading, error, unavailable, reload } = useEmploymentChanges();
@@ -67,29 +53,13 @@ export function ChangesScreen() {
      hook order on any render where the first is false. `attendance-screen.tsx`
      carries the same warning. */
   const canApprove = useCan("APPROVE_EMPLOYMENT_CHANGE");
+  const canPropose = useCan("EDIT_RECORDS");
   /* So a regrade names the grade (UAT 23 Nov, L13: HR-27). The read is gated on
      the pay permissions inside the hook; without them it stays "a new grade". */
   const grades = useGrades();
   const gradeNames = grades.on
     ? new Map(grades.rows.map((g) => [g.id, g.name]))
     : null;
-
-  /* The one loading and failure rule, as a gate over the whole screen: both
-     cards below say things about what is waiting and what is agreed, and a
-     read that has not answered, or failed, cannot say either. */
-  if (error || loading) {
-    return (
-      <LoadState
-        loading={loading}
-        error={error}
-        subject="promotions and transfers"
-        onRetry={reload}
-        skeleton="list"
-      >
-        {null}
-      </LoadState>
-    );
-  }
 
   const waiting = rows.filter((row) => row.status === "PENDING_APPROVAL");
   const fromLink =
@@ -98,189 +68,95 @@ export function ChangesScreen() {
       : null;
   const open = deciding ?? fromLink;
   const agreed = rows.filter((row) => row.status === "SCHEDULED");
-  /* A scheduled change whose date has passed means the sweep has not run. Worth
-     seeing, because the alternative is inferring it from two timestamps. */
-  const overdueToApply = agreed.filter((row) => row.daysUntilEffective < 0);
 
   return (
-    <div className="flex flex-col gap-6">
-      {unavailable && (
-        <Callout tone="info" title={DEMO_CHANGE_HEADING}>
-          {DEMO_CHANGE_REASON}
-        </Callout>
-      )}
-
-      {overdueToApply.length > 0 && (
-        <Callout
-          tone="warning"
-          title={`${overdueToApply.length} agreed ${overdueToApply.length === 1 ? "change has" : "changes have"} passed their date and not been written`}
+    <>
+      <PageHeader
+        title="Promotions and transfers"
+        action={
+          canPropose ? (
+            <Button
+              size="sm"
+              variant="accent"
+              disabled={unavailable}
+              onClick={() => setProposing(true)}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Propose a change
+            </Button>
+          ) : undefined
+        }
+      />
+      <PageBody className="flex flex-col gap-10">
+        <LoadState
+          loading={loading}
+          error={error}
+          subject="promotions and transfers"
+          onRetry={reload}
+          skeleton="table"
         >
-          They should have taken effect by now, and until they are written the
-          people below are paid on their old terms. If this is still here
-          tomorrow, tell whoever looks after ApproveHR.
-        </Callout>
-      )}
+          {unavailable && (
+            <p className="text-body-sm text-muted">{DEMO_CHANGE_REASON}</p>
+          )}
 
-      <Card>
-        <CardHeader
-          title="Waiting on a decision"
-          action={
-            <Can permission="EDIT_RECORDS">
-              <Button
-                size="sm"
-                variant="accent"
-                disabled={unavailable}
-                onClick={() => setProposing(true)}
-              >
-                Propose a change
-              </Button>
-            </Can>
-          }
-        />
-        {loading ? (
-          <CardBody className="text-body-sm text-muted">Loading…</CardBody>
-        ) : waiting.length === 0 ? (
-          <EmptyState
-            mood="caught-up"
-            icon={<TrendingUp aria-hidden="true" className="size-5" />}
-            title="Nothing waiting"
-            description={
-              unavailable
-                ? "This browser cannot answer whether anything is waiting, so it does not say."
-                : "No promotion, transfer or pay change is waiting for a decision."
-            }
-          />
-        ) : (
-          <TableWrap caption="Employment changes waiting for a decision">
-            <THead>
-              <TH>Employee</TH>
-              <TH>Change</TH>
-              <TH>Takes effect</TH>
-              <TH>Reason</TH>
-              <TH />
-            </THead>
-            <TBody>
-              {waiting.map((row) => (
-                <TR key={row.id}>
-                  <TDPrimary
-                    avatar={row.name}
-                    className="whitespace-nowrap"
-                    title={
-                      <Link
-                        href={`/people/${row.employeeId}`}
-                        className="hover:underline"
-                      >
-                        {row.name}
-                      </Link>
-                    }
-                    subtitle={row.employeeNo ?? undefined}
-                  />
-                  <TD>
-                    <div className="flex flex-col gap-1">
-                      <Badge tone="neutral">{row.kindLabel}</Badge>
-                      <span className="text-body-sm text-muted">
-                        {summarise(row, gradeNames)}
-                      </span>
-                    </div>
-                  </TD>
-                  <TD className="tabular-nums whitespace-nowrap">
-                    {readableDate(row.effectiveOn)}
-                  </TD>
-                  <TD className="max-w-xs text-body-sm text-muted">
-                    <span
-                      className="line-clamp-2"
-                      title={row.note ?? undefined}
-                    >
-                      {row.note}
-                    </span>
-                    {/* The query it followed, only where the server sent one. */}
-                    <LinkedQueryLine
-                      queryId={row.queryId}
-                      reference={row.queryReference}
-                      className="mt-1 text-meta text-muted"
-                    />
-                  </TD>
-                  <TD className="text-right">
-                    {canApprove && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={unavailable}
-                        onClick={() => setDeciding(row)}
-                      >
-                        Decide
-                      </Button>
-                    )}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </TableWrap>
-        )}
-      </Card>
+          {waiting.length === 0 && agreed.length === 0 && !unavailable && (
+            <EmptyState
+              mood="caught-up"
+              icon={<TrendingUp aria-hidden="true" />}
+              title="No changes waiting"
+            />
+          )}
 
-      {agreed.length > 0 && (
-        <Card>
-          <CardHeader title="Agreed, not yet in effect" level={3} />
-          <TableWrap caption="Employment changes agreed and awaiting their effective date">
-            <THead>
-              <TH>Employee</TH>
-              <TH>Change</TH>
-              <TH>Takes effect</TH>
-              <TH />
-            </THead>
-            <TBody>
-              {agreed.map((row) => (
-                <TR key={row.id}>
-                  <TDPrimary
-                    avatar={row.name}
-                    className="whitespace-nowrap"
-                    title={
-                      <Link
-                        href={`/people/${row.employeeId}`}
-                        className="hover:underline"
-                      >
-                        {row.name}
-                      </Link>
-                    }
-                    subtitle={row.employeeNo ?? undefined}
-                  />
-                  <TD>
-                    <div className="flex flex-col gap-1">
-                      <Badge tone="neutral">{row.kindLabel}</Badge>
-                      <span className="text-body-sm text-muted">
-                        {summarise(row, gradeNames)}
-                      </span>
-                    </div>
-                  </TD>
-                  <TD className="tabular-nums whitespace-nowrap">
-                    {readableDate(row.effectiveOn)}
-                    <span className="block text-meta text-muted">
-                      {row.daysUntilEffective < 0
-                        ? "Late, not written yet"
-                        : row.daysUntilEffective === 0
-                          ? "Today"
-                          : `In ${row.daysUntilEffective} ${row.daysUntilEffective === 1 ? "day" : "days"}`}
-                    </span>
-                  </TD>
-                  <TD className="text-right">
-                    <Can permission="EDIT_RECORDS">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={unavailable}
-                        onClick={() => setDeciding(row)}
-                      >
-                        Withdraw
-                      </Button>
-                    </Can>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </TableWrap>
-        </Card>
-      )}
+          {waiting.length > 0 && (
+            <LedgerSection title="Waiting for a decision">
+              <ChangeTable
+                caption="Employment changes waiting for a decision"
+                rows={waiting}
+                gradeNames={gradeNames}
+                action={
+                  canApprove
+                    ? (row) => (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={unavailable}
+                          onClick={() => setDeciding(row)}
+                        >
+                          Decide
+                        </Button>
+                      )
+                    : null
+                }
+              />
+            </LedgerSection>
+          )}
+
+          {agreed.length > 0 && (
+            <LedgerSection title="Agreed, starting soon">
+              <ChangeTable
+                caption="Employment changes agreed and awaiting their effective date"
+                rows={agreed}
+                gradeNames={gradeNames}
+                agreed
+                action={
+                  canPropose
+                    ? (row) => (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={unavailable}
+                          onClick={() => setDeciding(row)}
+                        >
+                          Withdraw
+                        </Button>
+                      )
+                    : null
+                }
+              />
+            </LedgerSection>
+          )}
+        </LoadState>
+      </PageBody>
 
       {proposing && <ProposeChangeDialog onClose={() => setProposing(false)} />}
       {open && (
@@ -292,7 +168,88 @@ export function ChangesScreen() {
           }}
         />
       )}
-    </div>
+    </>
+  );
+}
+
+function ChangeTable({
+  caption,
+  rows,
+  gradeNames,
+  agreed = false,
+  action,
+}: {
+  caption: string;
+  rows: readonly ApiEmploymentChangeRow[];
+  gradeNames: ReadonlyMap<string, string> | null;
+  /** Approved: the reason was read when it was decided, so the date leads. */
+  agreed?: boolean;
+  action: ((row: ApiEmploymentChangeRow) => React.ReactNode) | null;
+}) {
+  return (
+    <TableWrap caption={caption}>
+      <THead>
+        <TH>Employee</TH>
+        <TH>Change</TH>
+        <TH className="hidden sm:table-cell">Takes effect</TH>
+        {action && (
+          <TH align="right">
+            <span className="sr-only">Actions</span>
+          </TH>
+        )}
+      </THead>
+      <TBody>
+        {rows.map((row) => {
+          const what = summarise(row, gradeNames);
+          return (
+            <TR key={row.id}>
+              <TDPrimary
+                avatar={row.name}
+                title={
+                  <TextLink href={`/people/${row.employeeId}`}>
+                    {row.name}
+                  </TextLink>
+                }
+                subtitle={row.employeeNo ?? undefined}
+              />
+              <TD className="max-w-md">
+                <span className="block font-medium text-ink">
+                  {row.kindLabel}
+                </span>
+                {what && <span className="block text-body">{what}</span>}
+                {!agreed && row.note && (
+                  <span
+                    className="mt-0.5 line-clamp-2 text-meta text-muted"
+                    title={row.note}
+                  >
+                    {row.note}
+                  </span>
+                )}
+                {/* The query it followed, only where the server sent one. */}
+                <LinkedQueryLine
+                  queryId={row.queryId}
+                  reference={row.queryReference}
+                  className="mt-1 text-meta text-muted"
+                />
+              </TD>
+              <TD className="tabular hidden whitespace-nowrap sm:table-cell">
+                {readableDate(row.effectiveOn)}
+                {agreed && (
+                  <span className="block text-meta text-muted">
+                    {row.daysUntilEffective < 0
+                      ? "Late, not applied yet"
+                      : row.daysUntilEffective === 0
+                        ? "Today"
+                        : `In ${row.daysUntilEffective} ${row.daysUntilEffective === 1 ? "day" : "days"}`}
+                  </span>
+                )}
+              </TD>
+              {action && <TD align="right">{action(row)}</TD>}
+            </TR>
+          );
+        })}
+      </TBody>
+    </TableWrap>
   );
 }
 

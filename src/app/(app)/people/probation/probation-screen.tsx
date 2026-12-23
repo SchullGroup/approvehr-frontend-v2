@@ -2,17 +2,17 @@
 
 import { formatDay } from "@/lib/time";
 import { useState } from "react";
-import Link from "next/link";
-import { CalendarClock } from "lucide-react";
+import { CalendarClock, Settings2 } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
+  ButtonLink,
   EmptyState,
   Field,
   Input,
+  LedgerSection,
+  Modal,
+  RowActions,
+  StatusLine,
   Switch,
   TBody,
   TD,
@@ -21,203 +21,185 @@ import {
   THead,
   TR,
   TableWrap,
+  TextLink,
   useToast,
   LoadState,
 } from "@/components/ui";
-import { Can } from "@/lib/permissions";
-import { FEATURE_COPY, useFeatureSettings } from "@/lib/store/features";
+import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useCan } from "@/lib/permissions";
+import { useFeatureSettings } from "@/lib/store/features";
 import { useProbation } from "@/lib/store/probation";
 import type { ApiProbationRow } from "@/lib/api/endpoints";
 import { ProbationDecisionDialog } from "./decision-dialog";
 
-/** What the mark on a row says about a probation that has already ended. */
-const ALREADY_ENDED = [
-  "Their probation has already ended.",
-  "Somebody working past the end of their probation is, in practice, confirmed. The record saying otherwise is the part that causes trouble later.",
-];
-
-/** What the mark on the table's title says when there is no API behind it. */
-const READ_ONLY_NOTE = [
-  "Probation decisions need the API.",
-  "This browser has no probation table behind it. The people below are the demo directory's own staff still marked as on probation, which is the state this screen exists to surface, but confirming somebody moves their employment status, and a status changed here would never reach a payroll run, a payslip or a letter.",
-];
+/** Said once at the top when there is no API behind the list. */
+const READ_ONLY_NOTE =
+  "Probation decisions need the API, so nothing can be decided here.";
 
 /**
  * Whose probation is ending, and who is on one nobody dated.
  *
- * The two tables answer the same question — "what does probation need from
- * me" — and the second one is the reason this screen exists at all. Anybody
- * imported as "probation" landed at `status: ONBOARDING` with no date, and
- * nothing in the product has ever told a manager their probation was ending.
- * Showing the queue without them would leave that exactly as it was.
- *
- * Overdue rows lead and are counted separately: a probation that ended four
- * months ago is a different problem from one ending on Friday, and a single
- * "12 due" would hide which kind you had.
+ * Both answer "what does probation need from me". The second matters because
+ * anybody imported as "probation" arrives with no date, and nothing would ever
+ * prompt a decision about them. Overdue people lead.
  */
 export function ProbationScreen() {
   const { due, needsADate, loading, error, readOnly, reload } = useProbation();
   const [deciding, setDeciding] = useState<ApiProbationRow | null>(null);
 
-  const overdue = due.filter((row) => row.daysRemaining < 0);
-  const upcoming = due.filter((row) => row.daysRemaining >= 0);
+  const [settings, setSettings] = useState(false);
+  const mayDecide = useCan("EDIT_RECORDS");
 
-  /* The one loading and failure rule, as a gate over the whole screen: the
-     queue and the list of people with no end date both say who is, or is not,
-     due a decision, and a read that has not answered, or failed, cannot. */
-  if (error || loading) {
-    return (
-      <LoadState
-        loading={loading}
-        error={error}
-        subject="the probation list"
-        onRetry={reload}
-        skeleton="list"
-      >
-        {null}
-      </LoadState>
-    );
-  }
+  const rows = [...due].sort((a, b) => a.daysRemaining - b.daysRemaining);
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader
-          title="Probations ending"
-          mark={readOnly ? READ_ONLY_NOTE : null}
-          description={
-            due.length === 0
-              ? undefined
-              : `${due.length} in the next 30 days, or already past.`
-          }
-        />
-        {loading ? (
-          <CardBody className="text-body-sm text-muted">Loading…</CardBody>
-        ) : due.length === 0 ? (
-          <EmptyState
-            mood="all-clear"
-            icon={<CalendarClock aria-hidden="true" className="size-5" />}
-            title="No probations ending"
-            description="Nobody's probation ends in the next 30 days, and none have been missed."
+    <>
+      <PageHeader
+        title="Probation"
+        action={
+          <RowActions
+            label="More for probation"
+            items={[
+              {
+                label: "Probation settings",
+                icon: <Settings2 />,
+                onSelect: () => setSettings(true),
+              },
+            ]}
           />
-        ) : (
-          <TableWrap caption="Probations ending in the next 30 days or already past">
-            {/* No `<TR>` here: `THead` renders its own row. Wrapping one gave
-                `<thead><tr><tr>`, which is a hydration error — the same family
-                as the nested `<a>` this codebase already has a scar from. */}
-            <THead>
-              <TH>Employee</TH>
-              <TH>Job title</TH>
-              <TH>Probation ends</TH>
-              <TH>Status</TH>
-              <TH />
-            </THead>
-            <TBody>
-              {[...overdue, ...upcoming].map((row) => (
-                <TR key={row.employeeId}>
-                  <TDPrimary
-                    avatar={row.name}
-                    title={
-                      <Link
-                        href={`/people/${row.employeeId}`}
-                        className="hover:underline"
-                      >
-                        {row.name}
-                      </Link>
-                    }
-                    subtitle={row.employeeNo}
-                    mark={row.daysRemaining < 0 ? ALREADY_ENDED : null}
-                  />
-                  <TD>{row.jobTitle}</TD>
-                  <TD className="tabular-nums">
-                    {formatDay(row.probationEndsAt)}
-                  </TD>
-                  <TD>
-                    {row.daysRemaining < 0 ? (
-                      <Badge tone="danger">
-                        {Math.abs(row.daysRemaining)} days overdue
-                      </Badge>
-                    ) : row.daysRemaining <= 7 ? (
-                      <Badge tone="warning">
-                        {row.daysRemaining === 0
-                          ? "Ends today"
-                          : `In ${row.daysRemaining} days`}
-                      </Badge>
-                    ) : (
-                      <Badge tone="neutral">In {row.daysRemaining} days</Badge>
+        }
+      />
+      <PageBody className="flex flex-col gap-10">
+        <LoadState
+          loading={loading}
+          error={error}
+          subject="the probation list"
+          onRetry={reload}
+          skeleton="table"
+        >
+          {readOnly && (
+            <p className="text-body-sm text-muted">{READ_ONLY_NOTE}</p>
+          )}
+          {rows.length === 0 && needsADate.length === 0 ? (
+            <EmptyState
+              mood="all-clear"
+              icon={<CalendarClock aria-hidden="true" />}
+              title="No probations ending in the next 30 days"
+            />
+          ) : (
+            <>
+              {rows.length > 0 && (
+                <TableWrap caption="Probations ending in the next 30 days or already past">
+                  <THead>
+                    <TH>Employee</TH>
+                    <TH className="hidden sm:table-cell">Ends</TH>
+                    <TH>Status</TH>
+                    {mayDecide && (
+                      <TH align="right">
+                        <span className="sr-only">Decide</span>
+                      </TH>
                     )}
-                  </TD>
-                  <TD className="text-right">
-                    <Can permission="EDIT_RECORDS">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={readOnly}
-                        onClick={() => setDeciding(row)}
-                      >
-                        Decide
-                      </Button>
-                    </Can>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </TableWrap>
-        )}
-      </Card>
+                  </THead>
+                  <TBody>
+                    {rows.map((row) => (
+                      <TR key={row.employeeId}>
+                        <TDPrimary
+                          avatar={row.name}
+                          title={
+                            <TextLink href={`/people/${row.employeeId}`}>
+                              {row.name}
+                            </TextLink>
+                          }
+                          subtitle={row.jobTitle}
+                        />
+                        <TD className="tabular hidden text-muted sm:table-cell">
+                          {formatDay(row.probationEndsAt)}
+                        </TD>
+                        <TD>
+                          <StatusLine
+                            tone={row.daysRemaining <= 7 ? "waiting" : "quiet"}
+                          >
+                            {whenItEnds(row.daysRemaining)}
+                          </StatusLine>
+                        </TD>
+                        {mayDecide && (
+                          <TD align="right">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={readOnly}
+                              onClick={() => setDeciding(row)}
+                            >
+                              Decide
+                            </Button>
+                          </TD>
+                        )}
+                      </TR>
+                    ))}
+                  </TBody>
+                </TableWrap>
+              )}
 
-      {needsADate.length > 0 && (
-        <Card>
-          <CardHeader
-            title="On probation with no end date"
-            level={3}
-            description={
-              `${needsADate.length} ${needsADate.length === 1 ? "person is" : "people are"} ` +
-              "marked as on probation with nothing saying when it ends, so nothing " +
-              "will ever prompt a decision about them. Set a date on the record."
-            }
-          />
-          <TableWrap caption="People on probation with no end date recorded">
-            <THead>
-              <TH>Employee</TH>
-              <TH>Job title</TH>
-              <TH>Started</TH>
-              <TH>On probation for</TH>
-            </THead>
-            <TBody>
-              {needsADate.map((row) => (
-                <TR key={row.employeeId}>
-                  <TDPrimary
-                    avatar={row.name}
-                    title={
-                      <Link
-                        href={`/people/${row.employeeId}?tab=employment`}
-                        className="hover:underline"
-                      >
-                        {row.name}
-                      </Link>
-                    }
-                    subtitle={row.employeeNo}
-                  />
-                  <TD>{row.jobTitle}</TD>
-                  <TD className="tabular-nums">{formatDay(row.startDate)}</TD>
-                  <TD className="tabular-nums">
-                    {row.daysSinceStart >= 365 ? (
-                      <Badge tone="danger">
-                        {Math.floor(row.daysSinceStart / 30)} months
-                      </Badge>
-                    ) : (
-                      `${row.daysSinceStart} days`
-                    )}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </TableWrap>
-        </Card>
-      )}
+              {needsADate.length > 0 && (
+                <LedgerSection title="No end date yet">
+                  <TableWrap caption="People on probation with no end date recorded">
+                    <THead>
+                      <TH>Employee</TH>
+                      <TH className="hidden sm:table-cell">Started</TH>
+                      <TH>On probation for</TH>
+                      {mayDecide && (
+                        <TH align="right">
+                          <span className="sr-only">Set a date</span>
+                        </TH>
+                      )}
+                    </THead>
+                    <TBody>
+                      {needsADate.map((row) => (
+                        <TR key={row.employeeId}>
+                          <TDPrimary
+                            avatar={row.name}
+                            title={
+                              <TextLink href={`/people/${row.employeeId}`}>
+                                {row.name}
+                              </TextLink>
+                            }
+                            subtitle={row.jobTitle}
+                          />
+                          <TD className="tabular hidden text-muted sm:table-cell">
+                            {formatDay(row.startDate)}
+                          </TD>
+                          <TD className="tabular">
+                            {row.daysSinceStart >= 60
+                              ? `${Math.floor(row.daysSinceStart / 30)} months`
+                              : `${row.daysSinceStart} days`}
+                          </TD>
+                          {mayDecide && (
+                            <TD align="right">
+                              <ButtonLink
+                                size="sm"
+                                variant="outline"
+                                href={`/people/${row.employeeId}?tab=employment`}
+                              >
+                                Set a date
+                              </ButtonLink>
+                            </TD>
+                          )}
+                        </TR>
+                      ))}
+                    </TBody>
+                  </TableWrap>
+                </LedgerSection>
+              )}
+            </>
+          )}
+        </LoadState>
+      </PageBody>
 
-      <ProbationPolicyCard undated={needsADate.length} demo={readOnly} />
+      <ProbationSettings
+        open={settings}
+        onClose={() => setSettings(false)}
+        demo={readOnly}
+      />
 
       {deciding && (
         <ProbationDecisionDialog
@@ -225,42 +207,33 @@ export function ProbationScreen() {
           onClose={() => setDeciding(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 
+function whenItEnds(days: number): string {
+  if (days < 0) return days === -1 ? "1 day overdue" : `${-days} days overdue`;
+  if (days === 0) return "Ends today";
+  return days === 1 ? "Ends tomorrow" : `In ${days} days`;
+}
+
 /**
- * How probation works here — the module's settings, on the module's own screen.
+ * The company's probation rule, in a pop-up on the module's own screen: this is
+ * the only probation surface in the product, so there is no settings page for
+ * it.
  *
- * There is no `/settings/probation` and there should not be: this is the only
- * probation surface in the product, so it is also where the policy behind it
- * belongs. The same relationship `/settings/leave` has with
- * `leaveTwoStepApproval`, which `WORKFLOW_FEATURE_KEYS` argues for at length —
- * a switch put somewhere the reader is not is a switch nobody applies, and this
- * screen is exactly where somebody stands when they discover they have eleven
- * probations nobody dated.
- *
- * `MANAGE_SETTINGS`, not `EDIT_RECORDS`. Deciding one person's probation and
- * deciding the company's probation policy are different acts, and the tables
- * above are gated on the first.
- *
- * ## Demo mode refuses it, unlike every other feature flag
- *
- * `useFeatureSettings().setFeature` writes locally offline, and for the module
- * flags that is right: turning Departments on offline really does produce the
- * Departments screen. This one produces nothing. What `probationTracking` does
- * is make `employees/service.ts#create` put an end date on a new hire, which
- * happens on the API and nowhere else — so a demo company with the switch on
- * would read "Somebody joining is given an end date 6 months out" while no
- * person created in this browser ever got one. A switch that persists and
- * changes nothing is the green "Paid" over money nobody moved, one module
- * along.
+ * `MANAGE_SETTINGS`, not `EDIT_RECORDS`: deciding one person's probation and
+ * deciding the company's policy are different acts. Demo mode refuses it,
+ * because what the switch does is put an end date on a new hire, and that
+ * happens on the API and nowhere else.
  */
-function ProbationPolicyCard({
-  undated,
+function ProbationSettings({
+  open,
+  onClose,
   demo,
 }: {
-  undated: number;
+  open: boolean;
+  onClose: () => void;
   demo: boolean;
 }) {
   const features = useFeatureSettings();
@@ -317,30 +290,10 @@ function ProbationPolicyCard({
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="How probation works here"
-        level={3}
-        mark={
-          !demo && !tracking && undated > 0
-            ? [
-                "Switching this on changes nothing above.",
-                `It decides what happens to the next person who joins. The ${undated} ${undated === 1 ? "person" : "people"} already on a probation with no date keep their record as it is, put a date on each from their own employment tab.`,
-              ]
-            : null
-        }
-        description={
-          demo
-            ? "Which end date a new hire gets is decided when the record is created, which happens on the API. There is nothing here to switch."
-            : tracking
-              ? `Somebody joining is given an end date ${features.probationMonths} months out, and it appears above as it approaches.`
-              : "Nobody joining is given an end date, so nothing will prompt a decision about them later."
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
+    <Modal open={open} onClose={onClose} title="Probation settings">
+      <div className="flex flex-col gap-5">
         <Switch
-          label={FEATURE_COPY.probationTracking.label}
-          description={FEATURE_COPY.probationTracking.line}
+          label="Give new hires a probation end date"
           checked={tracking}
           disabled={
             locked ||
@@ -353,11 +306,11 @@ function ProbationPolicyCard({
         {tracking && !demo && (
           <div className="flex flex-col gap-2">
             <Field
-              label="How long a probation runs"
+              label="Months on probation"
               {...(monthsProblem
                 ? { error: monthsProblem }
                 : {
-                    help: "Months. Changing it moves nobody already on a probation, their end date is on their own record from the day they were created.",
+                    help: "People already on probation keep their date.",
                   })}
             >
               <div className="flex items-center gap-2">
@@ -388,12 +341,14 @@ function ProbationPolicyCard({
           </div>
         )}
 
-        {!demo && !features.editable && (
+        {locked && (
           <p className="text-body-sm text-muted">
-            Read-only: changing this needs the Manage settings permission.
+            {demo
+              ? "This needs the API."
+              : "Only somebody who manages settings can change this."}
           </p>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </Modal>
   );
 }

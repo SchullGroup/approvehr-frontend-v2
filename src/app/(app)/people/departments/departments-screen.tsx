@@ -1,39 +1,39 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Building2,
   ChevronRight,
-  CornerDownRight,
   Pencil,
   Plus,
-  RotateCcw,
   Trash2,
   UserCog,
   UserPlus,
-  Users,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   EmptyState,
   Field,
   Input,
+  LedgerSection,
   LoadState,
   Modal,
   Money,
   RowActions,
   Select,
-  Stat,
-  StatGrid,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  TableWrap,
   Tabs,
   TextLink,
+  rowClick,
   useToast,
   type TabItem,
 } from "@/components/ui";
@@ -47,51 +47,19 @@ import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { AssignHeadDialog } from "./assign-head-dialog";
 import { AssignPeopleDialog } from "./assign-people-dialog";
 import { TeamsPanel } from "./teams-panel";
+import { UnassignedDialog } from "./unassigned-dialog";
 
 /**
- * Departments and teams — two tabs, because they are two different things.
+ * Departments and teams: two tabs, because they are two different things.
  *
- * ## Why the tree is one table and the teams are another
+ * The tree is the **cost-centre structure**: one column on the employee, and
+ * every payroll report and past payslip depends on it. It nests (division,
+ * department, sub-department). A team is the other thing, people working
+ * together from any department, and joining one does not move anybody's pay. A
+ * nested department is therefore always a "sub-department" here, never a "team".
  *
- * The tree is the **cost-centre structure**, and it is one column on the
- * employee: `departmentId`. A person sits in exactly one node of it, and every
- * payroll report and every past payslip depends on that. Nesting is still
- * allowed — Division → Department → Sub-department is a shape a group company
- * needs — so it stays one table.
- *
- * What that shape cannot express is somebody being in Engineering **and** on the
- * Platform team, which is the shape every company with more than one project
- * actually has. So a team is its own thing, on the other tab, and joining one
- * does not move anybody's pay.
- *
- * **This screen used to call a nested department a "Team", and that was a name
- * collision waiting to happen.** It says "Sub-department" now: two things called
- * a team, one of which moves your cost centre and one of which does not, is the
- * kind of ambiguity somebody eventually gets paid wrong over.
- *
- * ## The two numbers
- *
- * Every row shows **direct** and **rolled-up** headcount, always both. They
- * answer different questions: payroll reports by direct assignment, a head is
- * responsible for the roll-up. Showing one and labelling it "employees" is how
- * the two get confused, and the confusion is expensive when it is a cost centre.
- *
- * ## Demo mode edits now, and says what it cannot do
- *
- * This screen used to render a "Read-only in demo mode" callout and no buttons,
- * because `store/departments.ts` refused every write without an API. It does
- * not any more — read that file's header for why the argument was right and the
- * conclusion was wrong. The warning it replaced the refusal with is
- * `departments.demoNote`, rendered on both tabs.
- *
- * ## Archived units are fetched, and that is what makes Restore reachable
- *
- * `useDepartments(true)`. With the default `false` an archived unit vanished
- * from the tree the moment it was archived, so the Restore button on the row
- * could never render and archiving was one-way from the interface. Archived
- * units are listed in their own card instead of dimmed inside the tree — the
- * same shape the Teams tab uses, and it keeps a live parent's children list to
- * live children.
+ * `useDepartments(true)` asks for archived units too, because without them
+ * Restore could never be reached; they are listed under the table, not in it.
  */
 export function DepartmentsScreen() {
   const departments = useDepartments(true);
@@ -116,6 +84,8 @@ export function DepartmentsScreen() {
   );
   const [headBusy, setHeadBusy] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [placing, setPlacing] = useState(false);
+  const [addingTeam, setAddingTeam] = useState(false);
 
   /**
    * Name, id, job title and where they are now, for both assignment dialogs.
@@ -163,7 +133,6 @@ export function DepartmentsScreen() {
     [departments.flat],
   );
   const departmentCount = liveUnits.filter((unit) => unit.depth === 0).length;
-  const subDepartmentCount = liveUnits.length - departmentCount;
 
   /**
    * The whole company's monthly cost — or null, when this reader may not see
@@ -190,6 +159,15 @@ export function DepartmentsScreen() {
       return next;
     });
 
+  /* From the same people the dialogs offer, so the line and what it opens can
+     never disagree about who has no department. */
+  const unplaced = people.filter((person) => person.departmentName === null);
+  const headcount = liveTree.reduce(
+    (sum, node) => sum + node.totalEmployees,
+    0,
+  );
+  const answered = !departments.loading && !departments.error;
+
   /** Every mutation reports its own failure — the API messages are the useful part. */
   const run = async (action: () => Promise<unknown>, success: string) => {
     try {
@@ -210,15 +188,7 @@ export function DepartmentsScreen() {
   };
 
   const tabs: TabItem[] = [
-    /* A count on a tab is a count, so it waits for the answer like the rest. It
-       read "Structure 0" while the structure was still on its way. */
-    {
-      id: "structure",
-      label: "Structure",
-      ...(departments.loading || departments.error
-        ? {}
-        : { count: departmentCount }),
-    },
+    { id: "structure", label: "Departments" },
     { id: "teams", label: "Teams" },
   ];
 
@@ -226,6 +196,23 @@ export function DepartmentsScreen() {
     <>
       <PageHeader
         title="Departments and teams"
+        {...(answered && liveTree.length > 0
+          ? {
+              subline: (
+                <>
+                  <span>
+                    {headcount === 1 ? "1 person" : `${headcount} people`}
+                  </span>
+                  {/* Absent for a reader who may not see pay. */}
+                  {totalPayroll !== null && (
+                    <span>
+                      <Money amount={totalPayroll / 100} compact /> a month
+                    </span>
+                  )}
+                </>
+              ),
+            }
+          : {})}
         meta={
           DEMO_ENABLED && departments.source === "demo" ? (
             <Badge tone="warning" size="sm">
@@ -234,10 +221,16 @@ export function DepartmentsScreen() {
           ) : undefined
         }
         action={
-          canManage && tab === "structure" ? (
-            <Button variant="accent" size="sm" onClick={() => setCreating({})}>
+          canManage ? (
+            <Button
+              variant="accent"
+              size="sm"
+              onClick={() =>
+                tab === "teams" ? setAddingTeam(true) : setCreating({})
+              }
+            >
               <Plus aria-hidden="true" className="size-4" />
-              Add department
+              {tab === "teams" ? "Add team" : "Add department"}
             </Button>
           ) : undefined
         }
@@ -245,16 +238,6 @@ export function DepartmentsScreen() {
 
       <PageBody className="flex flex-col gap-6">
         <FeatureOffLine feature="departments" />
-        {/* The warning that replaced the refusal. It is the honest half of the
-            old callout: local structure is real and editable, and it does not
-            reach a payroll run. Rendered on both tabs because both write to the
-            same local data. */}
-        {DEMO_ENABLED && departments.source === "demo" && (
-          <Callout tone="warning" title="Demo structure, this browser only">
-            {departments.demoNote}
-          </Callout>
-        )}
-
         <Tabs
           items={tabs}
           value={tab}
@@ -274,74 +257,61 @@ export function DepartmentsScreen() {
               hasData={departments.flat.length > 0}
             >
               <div className="flex flex-col gap-6">
-                <StatGrid>
-                  <Stat label="Departments" value={String(departmentCount)} />
-                  {/* The API still calls a nested department a "team" in its own
-                    count. The label does not, because the Teams tab owns that
-                    word now — see the header. Counted here from the flat list
-                    rather than taken from `counts`, which includes the archived
-                    rows this screen asks for. */}
-                  <Stat
-                    label="Sub-departments"
-                    value={String(subDepartmentCount)}
-                  />
-                  {/* Dropped entirely for a reader without `VIEW_SALARIES`,
-                    rather than shown as a dash. The other three stats are
-                    about structure and stay. */}
-                  {totalPayroll !== null && (
-                    <Stat
-                      label="Monthly payroll"
-                      value={
-                        <Money amount={totalPayroll / 100} compact size="xl" />
-                      }
-                      hint="across every unit"
-                    />
-                  )}
-                  <Stat
-                    label="Unassigned"
-                    value={String(departments.counts.unassignedEmployees)}
-                    trend={
-                      departments.counts.unassignedEmployees > 0
-                        ? { direction: "down", label: "No cost centre" }
-                        : undefined
-                    }
-                    mark={
-                      departments.counts.unassignedEmployees > 0
-                        ? [
-                            "Some people are in no department.",
-                            "They will not appear in any department payroll report, and no head is responsible for them. Use Assign people on the department they belong to, or set it on their own record.",
-                          ]
-                        : null
-                    }
-                  />
-                </StatGrid>
+                {unplaced.length > 0 && canAssign && liveUnits.length > 0 && (
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted">
+                    {unplaced.length === 1
+                      ? "1 person has no department"
+                      : `${unplaced.length} people have no department`}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPlacing(true)}
+                    >
+                      Place them
+                    </Button>
+                  </p>
+                )}
 
-                <Card>
-                  <CardHeader title="Structure" />
-                  {liveTree.length === 0 ? (
-                    <EmptyState
-                      icon={<Building2 aria-hidden="true" />}
-                      title="No departments yet"
-                      description="Add your first department to start grouping people and reporting payroll by cost centre."
-                      action={
-                        canManage ? (
-                          <Button
-                            variant="accent"
-                            onClick={() => setCreating({})}
-                          >
-                            Add the first department
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  ) : (
-                    <CardBody className="flex flex-col gap-1.5">
-                      {liveTree.map((node) => (
+                {liveTree.length === 0 ? (
+                  <EmptyState
+                    icon={<Building2 aria-hidden="true" />}
+                    title="No departments yet"
+                    action={
+                      canManage ? (
+                        <Button
+                          variant="accent"
+                          onClick={() => setCreating({})}
+                        >
+                          Add the first department
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <TableWrap caption="Departments, who leads them and how many people they hold">
+                    <THead>
+                      <TH>Department</TH>
+                      <TH className="hidden sm:table-cell">Led by</TH>
+                      <TH align="right">People</TH>
+                      {totalPayroll !== null && (
+                        <TH align="right" className="hidden sm:table-cell">
+                          Pay a month
+                        </TH>
+                      )}
+                      {(canAssign || canManage) && (
+                        <TH align="right">
+                          <span className="sr-only">Actions</span>
+                        </TH>
+                      )}
+                    </THead>
+                    <TBody>
+                      {rowsOf(liveTree, expanded).map((node) => (
                         <DepartmentRow
                           key={node.id}
                           node={node}
-                          expanded={expanded}
+                          open={expanded.has(node.id)}
                           onToggle={toggle}
+                          showPay={totalPayroll !== null}
                           canManage={canManage}
                           canAssign={canAssign}
                           onAddChild={(parentId) => setCreating({ parentId })}
@@ -351,34 +321,44 @@ export function DepartmentsScreen() {
                           onAssignHead={setAssigningHead}
                         />
                       ))}
-                    </CardBody>
-                  )}
-                </Card>
+                    </TBody>
+                  </TableWrap>
+                )}
 
                 {archivedUnits.length > 0 && (
-                  <Card>
-                    <CardHeader title="Archived" />
-                    <CardBody className="flex flex-col gap-1.5">
+                  <LedgerSection title="Archived">
+                    <ul className="divide-y divide-line border-b border-line">
                       {archivedUnits.map((unit) => (
-                        <ArchivedRow
+                        <li
                           key={unit.id}
-                          unit={unit}
-                          canManage={canManage}
-                          onRestore={() =>
-                            void run(
-                              () => departments.restore(unit.id),
-                              `${unit.name} restored`,
-                            )
-                          }
-                        />
+                          className="flex items-center gap-3 py-3 text-body-sm text-ink"
+                        >
+                          <span className="min-w-0 flex-1">{unit.name}</span>
+                          {canManage && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                void run(
+                                  () => departments.restore(unit.id),
+                                  `${unit.name} restored`,
+                                )
+                              }
+                            >
+                              Restore
+                            </Button>
+                          )}
+                        </li>
                       ))}
-                    </CardBody>
-                  </Card>
+                    </ul>
+                  </LedgerSection>
                 )}
               </div>
             </LoadState>
           ) : (
             <TeamsPanel
+              creating={addingTeam}
+              onCreating={setAddingTeam}
               departments={departments.flat.map((one) => ({
                 id: one.id,
                 name: one.name,
@@ -391,6 +371,16 @@ export function DepartmentsScreen() {
         </Tabs>
       </PageBody>
 
+      <UnassignedDialog
+        open={placing}
+        onClose={() => setPlacing(false)}
+        people={unplaced}
+        departments={liveUnits}
+        onAssign={(person, departmentId) =>
+          departments.assign(departmentId, [person.id])
+        }
+      />
+
       {assigning && (
         <AssignPeopleDialog
           /* Keyed so assigning to a different department remounts with fresh
@@ -399,7 +389,6 @@ export function DepartmentsScreen() {
              over onto the next department. */
           key={assigning.id}
           title={`Assign people to ${assigning.name}`}
-          effect={`Everybody chosen is reported under ${assigning.name} from now on. Past payslips keep the department they were run with.`}
           confirmLabel="Move them here"
           busy={assignBusy}
           failed={assignFailed}
@@ -544,73 +533,27 @@ function withoutArchived(nodes: DepartmentNode[]): DepartmentNode[] {
     .map((node) => ({ ...node, children: withoutArchived(node.children) }));
 }
 
-/**
- * An archived unit, in its own card.
- *
- * Deliberately not the full row: an archived department has nobody in it —
- * archiving refuses otherwise — so People and Monthly would both read zero, and
- * zeroes beside a name look like a figure that failed to load rather than a unit
- * that is empty by definition.
- */
-function ArchivedRow({
-  unit,
-  canManage,
-  onRestore,
-}: {
-  unit: Omit<DepartmentNode, "children">;
-  canManage: boolean;
-  onRestore: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-canvas p-3">
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sunken text-muted [&>svg]:size-4"
-      >
-        {unit.parentId ? (
-          <Users aria-hidden="true" />
-        ) : (
-          <Building2 aria-hidden="true" />
-        )}
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-          {unit.name}
-          <Badge tone="neutral" size="sm">
-            {unit.parentId ? "Sub-department" : "Department"}
-          </Badge>
-          <Badge tone="warning" size="sm">
-            Archived
-          </Badge>
-          {unit.costCentre && (
-            <span className="tabular text-meta text-muted">
-              {unit.costCentre}
-            </span>
-          )}
-        </p>
-        <p className="mt-0.5 text-body-sm text-muted">
-          Nobody is in it. Restoring puts it back where it was, or at the top if
-          its parent is archived too.
-        </p>
-      </div>
-
-      {canManage && (
-        <Button variant="secondary" size="sm" onClick={onRestore}>
-          <RotateCcw aria-hidden="true" className="size-3.5" />
-          Restore
-        </Button>
-      )}
-    </div>
-  );
+/** The tree as the rows on screen: a unit's children follow it once it is open. */
+function rowsOf(
+  nodes: DepartmentNode[],
+  expanded: ReadonlySet<string>,
+): DepartmentNode[] {
+  return nodes.flatMap((node) => [
+    node,
+    ...(expanded.has(node.id) ? rowsOf(node.children, expanded) : []),
+  ]);
 }
 
-/* -------------------------------------------------------------------------- */
-
+/**
+ * One unit. The figures are rolled up: "how many people are in this department"
+ * includes the people in its sub-departments. The row opens the department;
+ * everything that changes it is in the menu.
+ */
 function DepartmentRow({
   node,
-  expanded,
+  open,
   onToggle,
+  showPay,
   canManage,
   canAssign,
   onAddChild,
@@ -620,8 +563,9 @@ function DepartmentRow({
   onAssignHead,
 }: {
   node: DepartmentNode;
-  expanded: Set<string>;
+  open: boolean;
   onToggle: (id: string) => void;
+  showPay: boolean;
   /** Changes the structure: add, rename, re-home, archive. */
   canManage: boolean;
   /** Moves people into it, which moves a cost centre. */
@@ -632,206 +576,114 @@ function DepartmentRow({
   onAssign: (node: DepartmentNode) => void;
   onAssignHead: (node: DepartmentNode) => void;
 }) {
-  const isOpen = expanded.has(node.id);
-  const hasChildren = node.children.length > 0;
-  /* Nested means sub-department, not "team". The Teams tab owns that word. */
-  const isNested = node.depth > 0;
+  const router = useRouter();
+  const subUnits = node.children.length;
 
   return (
-    <div>
-      <div
-        className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3 transition-colors hover:bg-canvas"
-        style={{ marginLeft: node.depth * 20 }}
-      >
-        {hasChildren ? (
-          <button
-            type="button"
-            onClick={() => onToggle(node.id)}
-            aria-expanded={isOpen}
-            aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.name}`}
-            className="rounded p-0.5 text-muted hover:bg-sunken hover:text-ink"
-          >
-            <ChevronRight
-              aria-hidden="true"
-              className={cn(
-                "size-4 transition-transform duration-150",
-                isOpen && "rotate-90",
+    <TR
+      interactive
+      onClick={rowClick(() => router.push(`/people/departments/${node.id}`))}
+    >
+      <th scope="row" className="py-3 pr-4 text-left font-normal">
+        <span
+          className="flex items-center gap-2"
+          style={{ paddingLeft: node.depth * 24 }}
+        >
+          <span className="min-w-0">
+            <span className="block text-body-sm font-medium text-ink [&_a]:text-ink">
+              <TextLink href={`/people/departments/${node.id}`}>
+                {node.name}
+              </TextLink>
+              {node.costCentre && (
+                <span className="tabular ml-2 text-meta font-normal text-muted">
+                  {node.costCentre}
+                </span>
               )}
-            />
-          </button>
-        ) : (
-          <span aria-hidden="true" className="inline-block size-5">
-            {isNested && (
-              <CornerDownRight
-                className="size-4 text-faint"
-                aria-hidden="true"
-              />
+            </span>
+            {subUnits > 0 && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggle(node.id);
+                }}
+                aria-expanded={open}
+                aria-label={`${open ? "Hide" : "Show"} what is inside ${node.name}`}
+                className="mt-0.5 inline-flex min-h-6 items-center gap-1 rounded text-meta text-muted hover:text-ink"
+              >
+                <ChevronRight
+                  aria-hidden="true"
+                  className={cn(
+                    "size-3.5 transition-transform duration-150",
+                    open && "rotate-90",
+                  )}
+                />
+                {subUnits === 1
+                  ? "1 sub-department"
+                  : `${subUnits} sub-departments`}
+              </button>
             )}
           </span>
-        )}
-
-        <span
-          aria-hidden="true"
-          className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-md [&>svg]:size-4",
-            isNested
-              ? "bg-sunken text-muted"
-              : "bg-accent-soft text-accent-text",
-          )}
-        >
-          {isNested ? (
-            <Users aria-hidden="true" />
-          ) : (
-            <Building2 aria-hidden="true" />
-          )}
         </span>
-
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-            {/* The name is the way in. The row's own controls are all things to
-                *do* to a unit — assign, add a sub-unit, edit — and none of them
-                answered "who is in Procurement and what does it cost", which is
-                what somebody clicking a row is asking. */}
-            <TextLink href={`/people/departments/${node.id}`}>
-              {node.name}
-            </TextLink>
-            <Badge tone={isNested ? "neutral" : "accent"} size="sm">
-              {isNested ? "Sub-department" : "Department"}
-            </Badge>
-            {node.costCentre && (
-              <span className="tabular text-meta text-muted">
-                {node.costCentre}
-              </span>
-            )}
-          </p>
-          <p className="mt-0.5 text-body-sm text-muted">
-            {node.headName ? (
-              <>
-                Led by{" "}
-                <TextLink
-                  href={`/people/${node.headId}`}
-                  className="font-normal"
-                >
-                  {node.headName}
-                </TextLink>
-              </>
-            ) : (
-              <span className="text-faint">No head assigned</span>
-            )}
-          </p>
-        </div>
-
-        {/*
-         * Two numbers, not four.
-         *
-         * `Direct` and `Rolled up` answered different questions and were shown
-         * side by side to make the difference legible. In practice they are equal
-         * on every row until somebody nests a sub-department, so the row carried
-         * two identical figures under two headings nobody had asked about.
-         *
-         * `totalEmployees` is the one kept: "how many people are in this
-         * department" includes the people in its sub-departments, which is what
-         * the word means to whoever is reading. `directEmployees` is still on the
-         * node and still what the sub-unit rows below express by being nested.
-         *
-         * **The cost of the choice, stated:** a rolled-up figure counts a person
-         * once per ancestor, so once nesting exists these rows no longer sum to
-         * the company total — the "Monthly payroll across every unit" stat above
-         * is computed separately and remains the honest total. Showing both
-         * columns is what used to make that visible. If a nested structure ever
-         * makes the discrepancy confusing, the fix is a sub-unit's figure shown
-         * as a share of its parent, not the second column back.
-         */}
-        <div className="flex shrink-0 items-center gap-6 text-right">
-          <div>
-            <p className="text-meta text-faint">People</p>
-            <p className="tabular text-body-sm font-medium text-ink">
-              {node.totalEmployees}
-            </p>
-          </div>
-          <div className="hidden sm:block">
-            <p className="text-meta text-faint">Monthly</p>
-            <p className="tabular text-body-sm font-medium text-ink">
-              {node.payrollKobo === null ? (
-                <span className="text-faint">—</span>
-              ) : (
-                <Money amount={node.payrollKobo / 100} compact />
-              )}
-            </p>
-          </div>
-        </div>
-
-        {(canAssign || canManage) && (
-          /* One button for the thing people come here to do, and one menu for
-             everything else. This row used to carry two text buttons and three
-             icon-only ones — five targets, most of them 32px, and on a phone the
-             line was wider than the card, so the whole page grew a sideways
-             scroll. The less frequent acts, and the one that cannot easily be
-             undone, are in the menu where a mis-tap cannot land on them. */
-          <div className="flex max-w-full shrink-0 items-center gap-1.5">
-            {canAssign && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-11 sm:h-8"
-                onClick={() => onAssign(node)}
-                aria-label={`Assign people to ${node.name}`}
-              >
-                <UserPlus aria-hidden="true" className="size-3.5" />
-                Assign people
-              </Button>
-            )}
-            {canManage && (
-              <RowActions
-                label={`More actions for ${node.name}`}
-                items={[
-                  {
-                    label: "Assign a head",
-                    icon: <UserCog />,
-                    onSelect: () => onAssignHead(node),
-                  },
-                  {
-                    label: "Add a sub-department",
-                    icon: <Plus />,
-                    onSelect: () => onAddChild(node.id),
-                  },
-                  {
-                    label: "Edit",
-                    icon: <Pencil />,
-                    onSelect: () => onEdit(node),
-                  },
-                  "separator",
-                  {
-                    label: "Archive",
-                    icon: <Trash2 />,
-                    tone: "danger",
-                    onSelect: () => onArchive(node),
-                  },
-                ]}
-              />
-            )}
-          </div>
-        )}
-      </div>
-
-      {isOpen &&
-        node.children.map((child) => (
-          <div key={child.id} className="mt-1.5">
-            <DepartmentRow
-              node={child}
-              expanded={expanded}
-              onToggle={onToggle}
-              canManage={canManage}
-              canAssign={canAssign}
-              onAddChild={onAddChild}
-              onEdit={onEdit}
-              onArchive={onArchive}
-              onAssign={onAssign}
-              onAssignHead={onAssignHead}
-            />
-          </div>
-        ))}
-    </div>
+      </th>
+      <TD className="hidden sm:table-cell">
+        {node.headName ?? <span className="text-muted">Nobody yet</span>}
+      </TD>
+      <TD align="right" className="tabular">
+        {node.totalEmployees}
+      </TD>
+      {showPay && (
+        <TD
+          align="right"
+          className="tabular hidden font-medium text-ink sm:table-cell"
+        >
+          {node.payrollKobo !== null && (
+            <Money amount={node.payrollKobo / 100} compact />
+          )}
+        </TD>
+      )}
+      {(canAssign || canManage) && (
+        <TD align="right">
+          <RowActions
+            label={`More actions for ${node.name}`}
+            items={[
+              {
+                label: "Assign people",
+                icon: <UserPlus />,
+                onSelect: () => onAssign(node),
+                available: canAssign,
+              },
+              {
+                label: node.headName ? "Change the head" : "Choose a head",
+                icon: <UserCog />,
+                onSelect: () => onAssignHead(node),
+                available: canManage,
+              },
+              {
+                label: "Add a sub-department",
+                icon: <Plus />,
+                onSelect: () => onAddChild(node.id),
+                available: canManage,
+              },
+              {
+                label: "Edit",
+                icon: <Pencil />,
+                onSelect: () => onEdit(node),
+                available: canManage,
+              },
+              "separator",
+              {
+                label: "Archive",
+                icon: <Trash2 />,
+                tone: "danger",
+                onSelect: () => onArchive(node),
+                available: canManage,
+              },
+            ]}
+          />
+        </TD>
+      )}
+    </TR>
   );
 }
 
@@ -866,11 +718,6 @@ function CreateDialog({
       onClose={onClose}
       title={
         parentId ? `Add a sub-department in ${parentName}` : "Add a department"
-      }
-      description={
-        parentId
-          ? "It sits inside its parent and rolls its headcount and payroll up into it. For a working group that spans departments, use the Teams tab instead."
-          : "A top-level cost centre. You can nest units inside it afterwards."
       }
       footer={
         <div className="flex justify-end gap-2">

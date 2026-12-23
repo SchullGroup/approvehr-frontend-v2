@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { DoorOpen } from "lucide-react";
 import {
-  Badge,
   Button,
+  ButtonLink,
   Card,
   CardBody,
   CardHeader,
@@ -13,9 +13,9 @@ import {
   Input,
   Modal,
   ProgressMeter,
+  StatusLine,
   SuccessMoment,
   Textarea,
-  TextLink,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { isShorterThanAsked, type ApiExit } from "@/lib/api/offboarding";
@@ -23,7 +23,7 @@ import { useExitPolicy, useMyExit } from "@/lib/store/offboarding";
 import { longDate } from "@/lib/api/payroll";
 import { shortDate } from "@/lib/today";
 import { formatDay } from "@/lib/time";
-import { statusTone } from "./status-tone";
+import { statusDot } from "./status-tone";
 
 /**
  * An employee starting their own exit, for `/profile` and for Exit management
@@ -129,9 +129,9 @@ export function Resign({
             title="You are leaving"
             level={3}
             action={
-              <Badge tone={statusTone(exit.status)} size="sm">
+              <StatusLine tone={statusDot(exit.status)}>
                 {exit.statusLabel}
-              </Badge>
+              </StatusLine>
             }
           />
           <CardBody className="flex flex-wrap items-center gap-4">
@@ -154,17 +154,13 @@ export function Resign({
               everything else about this exit — a second door to it here would be
               a second place to keep the wording right, and the page is where
               somebody can see what withdrawing would stop. */}
-            <div className="flex flex-col items-start gap-0.5">
-              <TextLink
-                href={`/people/offboarding/${exit.id}`}
-                className="text-body-sm"
-              >
-                Open my checklist
-              </TextLink>
-              <span className="text-meta text-faint">
-                Changed your mind? You can withdraw it there.
-              </span>
-            </div>
+            <ButtonLink
+              href={`/people/offboarding/${exit.id}`}
+              variant="outline"
+              size="sm"
+            >
+              Open my checklist
+            </ButtonLink>
           </CardBody>
         </Card>
         {dialog}
@@ -188,13 +184,11 @@ export function Resign({
         className="bg-surface"
         defaultOpen={defaultOpen}
         title="Leaving"
-        hint="Start a resignation request."
         level={3}
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="min-w-0 flex-1 text-body-sm text-body">
-            Three questions: your last day, why, and anything you want to say.
-            Your manager and your people team are told when you send it.
+          <p className="min-w-0 flex-1 text-body-sm text-muted">
+            Your manager and HR are told when you send it.
           </p>
           <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
             <DoorOpen aria-hidden="true" className="size-3.5" />
@@ -335,7 +329,11 @@ function ResignDialog({
         />
       ) : (
         <div className="flex flex-col gap-4">
-          {error && <p className="text-body-sm text-danger-text">{error}</p>}
+          {error && (
+            <p role="alert" className="text-body-sm text-ink">
+              {error}
+            </p>
+          )}
 
           <Field label="My last day" required>
             <Input
@@ -367,11 +365,7 @@ function ResignDialog({
             />
           </Field>
 
-          <Field
-            optional
-            label="Anything you want to say"
-            help="Your manager and HR will read it."
-          >
+          <Field optional label="Anything you want to say">
             <Textarea
               rows={4}
               value={note}

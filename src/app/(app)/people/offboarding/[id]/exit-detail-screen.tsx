@@ -1,23 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, CreditCard, DoorOpen, Laptop } from "lucide-react";
+import { Ban, DoorOpen, Undo2, UserRound } from "lucide-react";
 import {
-  Badge,
   Button,
   ButtonLink,
-  AttentionMark,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
-  DescriptionList,
   EmptyState,
+  Fact,
+  Facts,
   Field,
+  LedgerSection,
+  LoadState,
   Modal,
   ProgressMeter,
-  Skeleton,
+  RowActions,
+  StatusLine,
   Tabs,
+  TextLink,
   Textarea,
   useToast,
 } from "@/components/ui";
@@ -37,39 +37,19 @@ import { useExit } from "@/lib/store/offboarding";
 import { useSession } from "@/lib/store/session";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { shortDate } from "@/lib/today";
-import { statusTone } from "../status-tone";
+import { statusDot } from "../status-tone";
 import { Checklist } from "./checklist";
 import { InterviewPanel } from "./interview-panel";
 import { EXIT_TABS, type ExitTabId } from "./tabs";
 
 /**
- * One exit: a progress bar, the next action, and a checklist.
+ * One exit. The page leads with the one thing that has to happen next, as its
+ * main button, and the checklist is the page: nobody opens this to re-read a
+ * last working day they already know. Every other act is in the menu.
  *
- * The incumbent spreads this across four routes — resignation requests,
- * clearance checklist, handover, exit interviews — and a business owner has to
- * know which of the four holds the thing they are looking for. Here there is one
- * page, and the question it answers on arrival is "what has to happen next".
- *
- * ## The order of the page is the order of the work
- *
- * Next action, then the checklist, then the facts, then the interview. Not
- * facts-first: nobody opens this page to re-read a last working day they already
- * know. They open it because somebody is waiting on them.
- *
- * ## Closing refuses out loud
- *
- * "Close this exit" is disabled while anything mandatory is open, and the line
- * under it names what. The API refuses the same thing for the same reasons and
- * with the same list — `GET /readiness` and `POST /complete` run one
- * calculation, so the button and the refusal cannot disagree.
- *
- * ## Three tabs under the next action
- *
- * The progress bar and the buttons stay above them, because they are true of
- * every tab. Under them: the checklist (the work), what the exit does to pay and
- * to the equipment register (the money), and the facts and the exit interview
- * (the record). That is the order of the page as it was, and it was a 3,000px
- * column of three unrelated things.
+ * "Close this exit" is offered once nothing mandatory is open; until then the
+ * line under the name says what is. `GET /readiness` and `POST /complete` run
+ * one calculation, so the button and the API's refusal cannot disagree.
  */
 export function ExitDetailScreen({
   id,
@@ -118,9 +98,10 @@ export function ExitDetailScreen({
             { href: "/people/offboarding", label: "Exit management" },
           ]}
         />
-        <PageBody className="flex flex-col gap-4">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-64" />
+        <PageBody>
+          <LoadState loading error={null} subject="this exit" skeleton="detail">
+            {null}
+          </LoadState>
         </PageBody>
       </>
     );
@@ -139,18 +120,20 @@ export function ExitDetailScreen({
           ]}
         />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<DoorOpen aria-hidden="true" />}
-              title="We could not find that exit"
-              action={
-                <ButtonLink href="/people/offboarding">
-                  Back to exit management
-                </ButtonLink>
-              }
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<DoorOpen aria-hidden="true" />}
+            title="We could not find that exit"
+            action={
+              <ButtonLink
+                href="/people/offboarding"
+                variant="outline"
+                size="sm"
+              >
+                See every exit
+              </ButtonLink>
+            }
+          />
         </PageBody>
       </>
     );
@@ -189,11 +172,12 @@ export function ExitDetailScreen({
     displayName !== null &&
     task.completedByName === displayName;
 
-  async function run(action: () => Promise<unknown>, success: string) {
+  /** `success` is null where the page itself shows what happened. */
+  async function run(action: () => Promise<unknown>, success: string | null) {
     setBusy(true);
     try {
       await action();
-      toast.push({ title: success, tone: "success" });
+      if (success) toast.push({ title: success, tone: "success" });
       return true;
     } catch (error) {
       toast.push({
@@ -234,31 +218,45 @@ export function ExitDetailScreen({
   /* A `?tab=` for a tab that is not there falls back to the checklist. */
   const shown = tabItems.some((item) => item.id === tab) ? tab : "checklist";
 
-  /* What the status means, behind a mark beside it. A declined exit is the one
-     somebody should look at; a withdrawn or closed one is explained. */
-  const statusNote: { text: string[] } | null =
+  /* Said in the page once it is over: what happened, and why if anybody said. */
+  const ending =
     exit.status === "DECLINED"
-      ? {
-          text: [
-            "Not going ahead.",
-            exit.declinedReason ?? "No reason recorded.",
-          ],
-        }
+      ? (exit.declinedReason ?? "This exit did not go ahead.")
       : exit.status === "CANCELLED"
-        ? {
-            text: [
-              "Exit request withdrawn.",
-              `${exit.declinedReason ?? "The exit was cancelled."} Nothing was archived and nothing was closed: they are still on the payroll. If they change their mind again, start a new one.`,
-            ],
-          }
+        ? `${exit.declinedReason ?? "The request was withdrawn."} ${firstName} is still on the payroll.`
         : exit.status === "COMPLETED"
-          ? {
-              text: [
-                "Closed.",
-                `${firstName}\u2019s record is archived, not deleted. Past payslips still work. Their sign-in has been switched off.`,
-              ],
-            }
+          ? `${firstName}\u2019s record is archived and they can no longer sign in. Past payslips still work.`
           : null;
+
+  /* The one thing to do next, for whoever is looking. */
+  const next =
+    exit.status === "AWAITING_MANAGER"
+      ? canApproveAsManager
+        ? {
+            label: `Release ${firstName}`,
+            act: () => void run(exitState.managerApprove, null),
+          }
+        : null
+      : exit.status === "AWAITING_HR"
+        ? isHr
+          ? {
+              label: "Approve and start the checklist",
+              act: () => void run(exitState.hrApprove, null),
+            }
+          : null
+        : !closed && isHr && readiness.canComplete
+          ? { label: "Close this exit", act: () => setClosing(true) }
+          : null;
+
+  /* Whoever is not holding the next step is told who is. */
+  const waitingFor =
+    exit.status === "AWAITING_MANAGER" && !next
+      ? `Waiting for ${exit.manager?.name ?? "their manager"} to release ${mine ? "you" : firstName}`
+      : exit.status === "AWAITING_HR" && !next
+        ? "Waiting for HR to approve"
+        : null;
+
+  const { progress } = readiness;
 
   return (
     <>
@@ -266,133 +264,91 @@ export function ExitDetailScreen({
         title={exit.employee.name}
         breadcrumb={[{ href: "/people/offboarding", label: "Exit management" }]}
         meta={
+          <StatusLine tone={statusDot(exit.status)} strong>
+            {exit.statusLabel}
+          </StatusLine>
+        }
+        subline={
           <>
-            <Badge tone={statusTone(exit.status)} size="sm">
-              {exit.statusLabel}
-            </Badge>
-            {statusNote && <AttentionMark text={statusNote.text} />}
-            {/* The ochre tone, beside the status: a fact for whoever decides on
-                this, and only on a resignation that came in under what the
-                company asks. Never red, and never a reason to refuse. */}
-            {shortNotice && (
-              <Badge tone="warning" size="sm">
-                {shortNotice}
-              </Badge>
+            <span>{exit.kindLabel}</span>
+            <span>Last day {shortDate(exit.lastWorkingDay)}</span>
+            {/* A fact for whoever decides, only on a resignation that came in
+                under what the company asks. Never a reason to refuse. */}
+            {shortNotice && <span className="text-ink">{shortNotice}</span>}
+          </>
+        }
+        action={
+          <>
+            {next && (
+              <Button
+                variant="accent"
+                size="sm"
+                loading={busy}
+                onClick={next.act}
+              >
+                {next.label}
+              </Button>
             )}
-            {DEMO_ENABLED && exitState.source === "demo" && (
-              <Badge tone="warning" size="sm">
-                Demo · this browser only
-              </Badge>
-            )}
+            <RowActions
+              label={`More for ${exit.employee.name}`}
+              items={[
+                {
+                  label: "Open their record",
+                  icon: <UserRound />,
+                  href: `/people/${exit.employee.id}`,
+                  available: isHr && !closed,
+                },
+                "separator",
+                {
+                  label: "Cancel this exit",
+                  icon: <Ban />,
+                  tone: "danger",
+                  disabled: busy,
+                  onSelect: () => setDeclining(true),
+                  available: !closed && (isHr || canApproveAsManager),
+                },
+                {
+                  /* Different words for a different fact: this is the person
+                     changing their mind, not somebody refusing. */
+                  label: "Withdraw exit request",
+                  icon: <Undo2 />,
+                  disabled: busy,
+                  onSelect: () => setWithdrawing(true),
+                  available: canWithdraw,
+                },
+              ]}
+            />
           </>
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        {/* Next action. The reason somebody opened this page. */}
-        <Card>
-          <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            {readiness.progress.total > 0 && (
+      <PageBody className="flex flex-col gap-8">
+        {ending && <p className="text-body-sm text-body">{ending}</p>}
+
+        {!closed && (waitingFor !== null || progress.total > 0) && (
+          <div className="flex flex-col gap-2">
+            {waitingFor && (
+              <p className="text-body-sm text-ink">{waitingFor}</p>
+            )}
+            {progress.total > 0 && exit.status === "IN_PROGRESS" && (
               <ProgressMeter
-                className="sm:max-w-xs"
-                value={readiness.progress.percent}
-                label={`${readiness.progress.done} of ${readiness.progress.total} done`}
+                className="sm:max-w-md"
+                value={progress.percent}
+                label={`${progress.done} of ${progress.total} done`}
+                showValue={false}
                 tone={readiness.canComplete ? "success" : "accent"}
               />
             )}
-
-            <div className="flex flex-col items-start gap-2 sm:ml-auto sm:items-end">
-              <div className="flex flex-wrap items-center gap-2">
-                {exit.status === "AWAITING_MANAGER" &&
-                  (canApproveAsManager ? (
-                    <Button
-                      variant="approve"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(
-                          exitState.managerApprove,
-                          `${firstName} released`,
-                        )
-                      }
-                    >
-                      Release {firstName}
-                    </Button>
-                  ) : (
-                    <p className="text-body-sm text-body">
-                      {exit.manager
-                        ? `${exit.manager.name} has to release ${firstName}.`
-                        : `Their manager has to release ${firstName}.`}
-                    </p>
-                  ))}
-
-                {exit.status === "AWAITING_HR" &&
-                  (isHr ? (
-                    <Button
-                      variant="approve"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(exitState.hrApprove, "Checklist opened")
-                      }
-                    >
-                      Approve and start the checklist
-                    </Button>
-                  ) : (
-                    <p className="text-body-sm text-body">
-                      HR has to approve this next.
-                    </p>
-                  ))}
-
-                {!closed && isHr && (
-                  <Button
-                    variant="accent"
-                    size="sm"
-                    disabled={!readiness.canComplete || busy}
-                    onClick={() => setClosing(true)}
-                  >
-                    Close this exit
-                  </Button>
-                )}
-
-                {!closed && (isHr || canApproveAsManager) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setDeclining(true)}
-                  >
-                    Cancel this exit
-                  </Button>
-                )}
-
-                {/* Different words for a different fact. "Not going ahead" is
-                    somebody refusing; this is the person changing their mind,
-                    and a report that cannot tell them apart says nothing. */}
-                {canWithdraw && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setWithdrawing(true)}
-                  >
-                    Withdraw exit request
-                  </Button>
-                )}
-              </div>
-
-              {/* One short line, naming what is in the way. */}
-              {!closed && !readiness.canComplete && (
-                <p className="text-body-sm text-muted sm:text-right">
-                  {blockerLine(readiness.blockers)}
-                </p>
-              )}
-            </div>
-          </CardBody>
-        </Card>
+            {exit.status === "IN_PROGRESS" && !readiness.canComplete && (
+              <p className="text-body-sm text-muted">
+                {blockerLine(readiness.blockers)}
+              </p>
+            )}
+          </div>
+        )}
 
         <Tabs items={tabItems} value={shown} onChange={changeTab}>
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-10">
             {shown === "checklist" && (
               <>
                 <Checklist
@@ -417,52 +373,37 @@ export function ExitDetailScreen({
                 )}
 
                 {held.length > 0 && (
-                  <Card>
-                    <CardHeader
-                      title="Still on the equipment register"
-                      level={3}
-                      description="A checklist line ticked as returned while this still says otherwise stops the exit closing."
-                      action={
-                        <ButtonLink
-                          href="/people/assets"
-                          variant="secondary"
-                          size="sm"
-                        >
-                          Open the register
-                        </ButtonLink>
-                      }
-                    />
-                    <CardBody className="flex flex-col gap-2">
+                  <LedgerSection
+                    title="Equipment to give back"
+                    action={
+                      <TextLink href="/people/assets" className="text-body-sm">
+                        Equipment
+                      </TextLink>
+                    }
+                  >
+                    <ul className="divide-y divide-line border-b border-line">
                       {held.map((asset) => (
-                        <div
+                        <li
                           key={asset.assignmentId}
-                          className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3"
+                          className="flex flex-wrap items-center gap-3 py-3"
                         >
-                          <span
-                            aria-hidden="true"
-                            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sunken text-muted [&>svg]:size-4"
-                          >
-                            <Laptop aria-hidden="true" />
-                          </span>
                           <div className="min-w-0 flex-1">
                             <p className="text-body-sm font-medium text-ink">
                               {asset.name}
                             </p>
-                            <p className="tabular mt-0.5 text-body-sm text-muted">
-                              {asset.tag} · since {shortDate(asset.assignedOn)}
+                            <p className="tabular text-meta text-muted">
+                              {asset.tag}
                               {asset.valueKobo === null
                                 ? ""
                                 : ` · ${formatKobo(asset.valueKobo)}`}
                             </p>
                           </div>
-
-                          {/* Written by the assets module, not this one. The button is
-                      here because this is where the person is standing when the
-                      laptop arrives, and making them find the register to close
-                      an exit is how a register goes stale. */}
+                          {/* Written by the assets module. The button is here
+                              because this is where the person is standing when
+                              the laptop arrives. */}
                           {isHr && !closed && (
                             <Button
-                              variant="secondary"
+                              variant="outline"
                               size="sm"
                               disabled={busy}
                               onClick={() =>
@@ -471,61 +412,51 @@ export function ExitDetailScreen({
                                     outcome: "RETURNED",
                                   });
                                   await exitState.reload();
-                                }, `${asset.name} back on the register`)
+                                }, `${asset.name} is back`)
                               }
                             >
                               Got it back
                             </Button>
                           )}
-                        </div>
+                        </li>
                       ))}
-                    </CardBody>
-                  </Card>
+                    </ul>
+                  </LedgerSection>
                 )}
               </>
             )}
 
             {shown === "details" && (
               <>
-                <div className="grid gap-6 lg:grid-cols-2">
-                  <Card>
-                    <CardHeader title="The exit" level={3} />
-                    <CardBody>
-                      <DescriptionList
-                        items={[
-                          { term: "What happened", value: exit.kindLabel },
-                          { term: "Why", value: exit.reason ?? "Not recorded" },
-                          {
-                            term: "Told us on",
-                            value: shortDate(exit.noticeGivenOn),
-                          },
-                          {
-                            term: "Last working day",
-                            value: `${shortDate(exit.lastWorkingDay)} · ${exit.noticeDays} days notice`,
-                          },
-                          {
-                            term: "Released by",
-                            value: exit.managerApprovedByName ?? "Not yet",
-                          },
-                          {
-                            term: "Approved by HR",
-                            value: exit.hrApprovedByName ?? "Not yet",
-                          },
-                          {
-                            term: "Staff number",
-                            value: exit.employee.employeeNo,
-                          },
-                        ]}
-                      />
-                      {/* The query it followed, as a note. Drawn only where the server sent it,
-                          which is to HR alone. */}
-                      <LinkedQueryLine
-                        queryId={exit.queryId}
-                        reference={exit.queryReference}
-                        className="mt-3 text-body-sm text-muted"
-                      />
-                    </CardBody>
-                  </Card>
+                <div className="grid gap-10 lg:grid-cols-2">
+                  <LedgerSection title="The exit">
+                    <Facts>
+                      <Fact label="Why">{exit.reason ?? "Not recorded"}</Fact>
+                      <Fact label="Told us on">
+                        {shortDate(exit.noticeGivenOn)}
+                      </Fact>
+                      <Fact label="Notice">
+                        {exit.noticeDays === 1
+                          ? "1 day"
+                          : `${exit.noticeDays} days`}
+                      </Fact>
+                      <Fact label="Released by">
+                        {exit.managerApprovedByName ?? "Not yet"}
+                      </Fact>
+                      <Fact label="Approved by HR">
+                        {exit.hrApprovedByName ?? "Not yet"}
+                      </Fact>
+                      <Fact label="Staff number">
+                        {exit.employee.employeeNo}
+                      </Fact>
+                    </Facts>
+                    {/* The query it followed. Sent to HR alone. */}
+                    <LinkedQueryLine
+                      queryId={exit.queryId}
+                      reference={exit.queryReference}
+                      className="mt-3 text-body-sm text-muted"
+                    />
+                  </LedgerSection>
 
                   {isHr && (
                     <InterviewPanel
@@ -555,7 +486,7 @@ export function ExitDetailScreen({
             if (ok) setClosing(false);
           })();
         }}
-        body="Their record is kept, not deleted, so past payslips and approvals still work. Their sign-in is switched off."
+        body="Their record is archived and their sign-in is switched off. Past payslips still work."
       />
 
       {/* No `{withdrawing && (...)}` gate: `Modal` below decides whether to
@@ -697,26 +628,22 @@ function DeclineDialog({
 function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
   const untaken = finalPay.untakenLeave.reduce((sum, row) => sum + row.days, 0);
 
-  const rows: { icon: React.ReactNode; label: string; detail: string }[] = [
+  const rows: { label: string; detail?: string }[] = [
     {
-      icon: <CalendarClock aria-hidden="true" />,
       label: `Last day ${shortDate(finalPay.lastWorkingDay)}`,
-      detail: "Their final payslip is the one covering this date.",
+      detail: "Paid on the payslip that covers this date.",
     },
   ];
 
   if (finalPay.outstandingLoanKobo > 0) {
     rows.push({
-      icon: <CreditCard aria-hidden="true" />,
       label: `${formatKobo(finalPay.outstandingLoanKobo)} still owed on a loan`,
-      detail:
-        "Payroll takes one instalment. Recover the rest from the final pay or write it off: there is no next month.",
+      detail: "It comes off their last payslip as far as their pay stretches.",
     });
   }
 
   if (untaken > 0) {
     rows.push({
-      icon: <CalendarClock aria-hidden="true" />,
       /* Deliberately **not** one summed figure. Adding annual, sick and
          compassionate days together produces a headline number nobody would ever
          pay out — untaken sick leave is not money owed — and a card that states
@@ -725,50 +652,37 @@ function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
       label: `Leave not taken: ${finalPay.untakenLeave
         .map((row) => `${row.days} ${row.leaveType.toLowerCase()}`)
         .join(", ")}`,
-      detail:
-        "Annual leave is normally payable and sick leave is not. Decide which of it is before the final payslip.",
+      detail: "Unused annual leave is normally paid out. Sick leave is not.",
     });
   }
 
   if (finalPay.heldValueKobo > 0) {
     rows.push({
-      icon: <Laptop aria-hidden="true" />,
       label: `${formatKobo(finalPay.heldValueKobo)} of equipment still out`,
-      detail: "Get it back or agree a deduction before the final payslip.",
+      detail: "Get it back, or agree a deduction, before the last payslip.",
     });
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Final pay"
-        level={3}
-        action={
-          <Badge tone={finalPay.agreed ? "success" : "warning"} size="sm">
-            {finalPay.agreed ? "Agreed" : "Not agreed yet"}
-          </Badge>
-        }
-      />
-      <CardBody className="flex flex-col gap-2">
+    <LedgerSection
+      title="Final pay"
+      action={
+        <StatusLine tone={finalPay.agreed ? "good" : "waiting"}>
+          {finalPay.agreed ? "Agreed" : "Not agreed yet"}
+        </StatusLine>
+      }
+    >
+      <ul className="divide-y divide-line border-b border-line">
         {rows.map((row) => (
-          <div
-            key={row.label}
-            className="flex items-start gap-3 rounded-md border border-line p-3"
-          >
-            <span
-              aria-hidden="true"
-              className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sunken text-muted [&>svg]:size-4"
-            >
-              {row.icon}
-            </span>
-            <div className="min-w-0">
-              <p className="text-body-sm font-medium text-ink">{row.label}</p>
+          <li key={row.label} className="py-3">
+            <p className="text-body-sm font-medium text-ink">{row.label}</p>
+            {row.detail && (
               <p className="mt-0.5 text-body-sm text-muted">{row.detail}</p>
-            </div>
-          </div>
+            )}
+          </li>
         ))}
-      </CardBody>
-    </Card>
+      </ul>
+    </LedgerSection>
   );
 }
 

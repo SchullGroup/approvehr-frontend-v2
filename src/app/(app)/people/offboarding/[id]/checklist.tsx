@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { MessageSquareText, UserRoundPlus } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   Checkbox,
   Field,
+  LedgerSection,
   Modal,
   Radio,
+  RowActions,
   Textarea,
   useToast,
 } from "@/components/ui";
@@ -28,27 +27,15 @@ import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { Select } from "@/components/ui";
 
 /**
- * The checklist: one card per group, one row per line.
+ * The checklist: a section per group, a row per line.
  *
- * ## Two checkboxes, two people
+ * Two claims, two people: the tick says it was done, "Mark as checked" says
+ * somebody else saw it, and the API refuses to let one account make both. The
+ * second is a control, never a gate on closing: an exit that could not close
+ * because nobody was free to countersign would push people to do both.
  *
- * The first says the thing was done. The second is labelled **"Checked by"** and
- * says somebody else saw it. They are deliberately not one control with two
- * clicks: "I returned the laptop" and "I received the laptop" are different
- * claims, and the API refuses to let one account make both. The second box being
- * a box — rather than a button, or a state on the first — is what makes it read
- * as a second signature.
- *
- * Confirmation is never a blocker on closing. It is a control, not a gate: an
- * exit that could not close because nobody was free to countersign would push
- * people to tick both boxes themselves, which is the failure it exists to stop.
- *
- * ## An unreturned laptop is an open task with an answer
- *
- * "Still not back" records what happened without ticking the line off, so it
- * keeps blocking. The only ways past it are the laptop coming back, or the
- * company writing it off with a reason — a decision that belongs in the record,
- * not behind a checkbox.
+ * "Still not back" records what happened without ticking the line, so it keeps
+ * blocking until the thing comes back or the company writes it off.
  */
 export function Checklist({
   groups,
@@ -97,21 +84,20 @@ export function Checklist({
 
   return (
     <>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-10">
         {groups.map((group) => {
           const done = group.tasks.filter((task) => task.completed).length;
           return (
-            <Card key={group.kind}>
-              <CardHeader
-                title={group.label}
-                level={3}
-                action={
-                  <span className="tabular text-body-sm text-muted">
-                    {done} of {group.tasks.length}
-                  </span>
-                }
-              />
-              <CardBody className="flex flex-col gap-3">
+            <LedgerSection
+              key={group.kind}
+              title={group.label}
+              action={
+                <span className="tabular text-body-sm text-muted">
+                  {done} of {group.tasks.length}
+                </span>
+              }
+            >
+              <ul className="divide-y divide-line border-b border-line">
                 {group.tasks.map((task) => (
                   <TaskRow
                     key={task.id}
@@ -131,8 +117,8 @@ export function Checklist({
                     onHandOver={canVerify ? () => setHanding(task) : undefined}
                   />
                 ))}
-              </CardBody>
-            </Card>
+              </ul>
+            </LedgerSection>
           );
         })}
       </div>
@@ -203,7 +189,6 @@ function TaskRow({
   /** Absent for anybody who cannot reassign — HR only. */
   onHandOver?: (() => void) | undefined;
 }) {
-  const stuck = task.outcome === "NOT_RETURNED";
   const owner = ownerLabel(task.owner);
   const who =
     task.assigneeName && task.assigneeName !== owner
@@ -228,103 +213,77 @@ function TaskRow({
     (!task.completed || task.kind === "EQUIPMENT");
 
   return (
-    /* Stacked on a phone, side by side from `sm`. `flex-wrap` was not enough:
-       a `min-w-0 flex-1` label beside a `shrink-0` block stays on one line and
-       collapses to one word per line rather than wrapping to the next row. */
-    <div className="flex flex-col gap-3 rounded-md border border-line p-3 sm:flex-row sm:items-start sm:gap-4">
+    <li className="flex items-start gap-4 py-3">
       <div className="min-w-0 flex-1">
         <Checkbox
           checked={task.completed}
           disabled={closed || busy || !canTick}
           onChange={(e) => onTick(e.target.checked)}
           label={
-            <span className="flex flex-wrap items-center gap-2">
-              <span className={task.completed ? "text-muted line-through" : ""}>
-                {task.label}
-              </span>
+            <span className={task.completed ? "text-muted" : ""}>
+              {task.label}
               {!task.mandatory && (
-                <Badge tone="neutral" size="sm">
-                  Optional
-                </Badge>
-              )}
-              {task.outcome && task.outcome !== "DONE" && (
-                <Badge tone={stuck ? "danger" : "warning"} size="sm">
-                  {OUTCOME_LABELS[task.outcome]}
-                </Badge>
+                <span className="font-normal text-muted"> (optional)</span>
               )}
             </span>
           }
-          description={who}
+          description={[
+            who,
+            task.outcome && task.outcome !== "DONE"
+              ? OUTCOME_LABELS[task.outcome]
+              : null,
+            task.verified
+              ? task.verifiedByName
+                ? `checked by ${task.verifiedByName}`
+                : "checked"
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         />
-
         {task.note && (
-          <p className="mt-2 ml-7 text-body-sm text-body">{task.note}</p>
+          <p className="mt-1 ml-7 text-body-sm text-muted">{task.note}</p>
         )}
       </div>
 
-      <div className="flex flex-col items-start gap-2 sm:shrink-0">
-        {/* The second signature. A different label, because it is a different
-            person — not a second state on the box above it.
+      {/* The second signature: somebody else says they saw it. Offered only when
+          there is something to confirm and this account may confirm it, because
+          the API refuses to let one person make both claims. */}
+      {!closed && task.completed && !task.verified && canVerify && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy || tickedByMe}
+          onClick={onVerify}
+          {...(tickedByMe ? { title: "Somebody else has to check this" } : {})}
+        >
+          Mark as checked
+        </Button>
+      )}
 
-            A confirmed box is deliberately **not** `disabled`. `Checkbox`
-            orders its `disabled:` utilities after its `checked:` ones, so a
-            box that is both renders a white tick on `bg-sunken` — about
-            1.06:1, which is invisible. A confirmed line that looks
-            unconfirmed is the one thing this control must never do. So it is
-            checked, immutable through a no-op handler, and dark. The fix
-            belongs in `components/ui/choice.tsx`, but that is a shared
-            component and changing its disabled state needs its own pass
-            through `verify-contrast`. */}
-        {task.verified ? (
-          <Checkbox
-            checked
-            onChange={() => undefined}
-            onClick={(e) => e.preventDefault()}
-            label={
-              task.verifiedByName
-                ? `Checked by ${task.verifiedByName}`
-                : "Checked by"
-            }
-          />
-        ) : (
-          <Checkbox
-            checked={false}
-            disabled={
-              closed || busy || !canVerify || !task.completed || tickedByMe
-            }
-            onChange={() => onVerify()}
-            label="Checked by"
-            {...(!closed && task.completed && tickedByMe
-              ? { description: "Somebody else has to confirm this." }
-              : {})}
-          />
-        )}
-
-        {showOutcome && choices.length > 0 && (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={onRecord}>
-            {task.kind === "EQUIPMENT" ? "Say what happened" : "Write it off"}
-          </Button>
-        )}
-
-        {/* `PATCH /tasks/:id` has always taken an `assigneeId` and notified
-            whoever it landed on, and nothing ever sent one — so a line owned by
-            "IT" stayed owned by nobody in particular, which in a thirty-person
-            company means it stays undone. Only offered while the line is open:
-            handing over something already finished is not a thing to do. */}
-        {onHandOver && !closed && !task.completed && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={onHandOver}
-          >
-            {task.assigneeName
+      <RowActions
+        label={`More for ${task.label}`}
+        items={[
+          {
+            label:
+              task.kind === "EQUIPMENT" ? "Say what happened" : "Write it off",
+            icon: <MessageSquareText />,
+            disabled: busy,
+            onSelect: onRecord,
+            available: showOutcome && choices.length > 0,
+          },
+          {
+            label: task.assigneeName
               ? "Hand to somebody else"
-              : "Give it to somebody"}
-          </Button>
-        )}
-      </div>
-    </div>
+              : "Give it to somebody",
+            icon: <UserRoundPlus />,
+            disabled: busy,
+            onSelect: () => onHandOver?.(),
+            available: Boolean(onHandOver) && !closed && !task.completed,
+          },
+        ]}
+      />
+    </li>
   );
 }
 
@@ -470,11 +429,6 @@ function HandOverDialog({
       open
       onClose={onClose}
       title={task.label}
-      description={`Right now this is ${ownerLabel(task.owner)}${
-        task.assigneeName
-          ? `, ${task.assigneeName}`
-          : " and nobody in particular"
-      }.`}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
@@ -495,10 +449,7 @@ function HandOverDialog({
         </div>
       }
     >
-      <Field
-        label="Who is doing it"
-        help="They are told, once, when it changes hands."
-      >
+      <Field label="Who is doing it">
         <Select
           value={assigneeId}
           onChange={(e) => setAssigneeId(e.target.value)}

@@ -1,18 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, Users } from "lucide-react";
-
+import { useRouter } from "next/navigation";
+import { Building2, UserCog, UserPlus, Users } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  DescriptionList,
+  ButtonLink,
   EmptyState,
+  LedgerSection,
+  LoadState,
   Money,
-  Stat,
+  RowActions,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -21,348 +20,310 @@ import {
   TR,
   TableWrap,
   TextLink,
+  rowClick,
   useToast,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import type { ApiDepartmentDetail } from "@/lib/api/endpoints";
 import { useCan } from "@/lib/permissions";
+import { isUnassigned } from "@/lib/store/demo-structure";
 import { useDepartment, useDepartments } from "@/lib/store/departments";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { AssignHeadDialog } from "../assign-head-dialog";
+import { AssignPeopleDialog } from "../assign-people-dialog";
+
+const TRAIL = [
+  { href: "/people", label: "Employees" },
+  { href: "/people/departments", label: "Departments" },
+];
 
 /**
- * One department or sub-department, in full.
- *
- * The structure list answers "what units are there". It could not answer "who
- * is in Procurement and what does it cost", which is the question somebody
- * clicking a row is asking — the row offered Assign people, Sub-unit and Edit,
- * all of which are things to *do* to a department rather than a way to look at
- * one.
- *
- * Everything here comes from `GET /departments/:id`, which already returned the
- * unit, its ancestors and its people with their pay. Nothing new was needed on
- * the API; it had simply never been rendered.
+ * One department or sub-department: who is in it, who leads it, what it costs,
+ * and the units inside it. Everything comes from `GET /departments/:id`.
  */
 export function DepartmentDetailScreen({ id }: { id: string }) {
+  const router = useRouter();
   const { detail, loading, reload } = useDepartment(id);
-  /* The same permission the structure list asks before offering "Assign a
-     head" from its row menu. */
+  /* The permissions the list asks for the same two acts. */
   const canManage = useCan("MANAGE_SETTINGS");
+  const canAssign = useCan("EDIT_RECORDS");
+  const [changing, setChanging] = useState<"people" | "head" | null>(null);
 
-  if (loading) {
+  if (loading || !detail) {
     return (
       <>
-        <PageHeader title="Department" />
+        <PageHeader title="Department" breadcrumb={TRAIL} />
         <PageBody>
-          <Card>
-            <CardBody>
-              <p className="text-body-sm text-muted">Reading the unit…</p>
-            </CardBody>
-          </Card>
+          <LoadState
+            loading={loading}
+            error={null}
+            subject="the department"
+            skeleton="table"
+          >
+            <EmptyState
+              plain
+              icon={<Building2 aria-hidden="true" />}
+              title="That department is not here"
+              action={
+                <ButtonLink
+                  href="/people/departments"
+                  variant="outline"
+                  size="sm"
+                >
+                  See every department
+                </ButtonLink>
+              }
+            />
+          </LoadState>
         </PageBody>
       </>
     );
   }
 
-  if (!detail) {
-    return (
-      <>
-        <PageHeader
-          title="Department"
-          breadcrumb={[
-            { href: "/people", label: "Employees" },
-            { href: "/people/departments", label: "Departments" },
-          ]}
-        />
-        <PageBody>
-          <EmptyState
-            plain
-            icon={<Building2 aria-hidden="true" className="size-5" />}
-            title="That unit is not here"
-            description="It may have been archived, or the link may be out of date. The structure screen lists everything that is there."
-            action={
-              <TextLink href="/people/departments" className="text-body-sm">
-                Back to the structure
-              </TextLink>
-            }
-          />
-        </PageBody>
-      </>
-    );
-  }
-
-  /* A unit with a parent is a sub-department, which is the word the structure
-     screen has used since the teams build. `depth` comes from the API. */
-  const isSub = detail.parentId !== null;
   const people = detail.employees;
-  /* Over the people who have an agreed figure. Somebody added before their pay
-     was settled contributes nothing rather than a zero, and the count below
-     says how many that is — a total that silently omits people is the defect
-     this product is sold against. */
+  /* The total is over the people who have an agreed figure, so it says how
+     many do not: a total that silently leaves people out is the wrong total. */
   const withoutPay = people.filter((p) => p.grossMonthlyKobo === null).length;
+  /* Withheld for the whole unit, so the column goes rather than fills with dashes. */
+  const showPay = detail.payrollKobo !== null;
+  const inside = detail.totalEmployees - detail.directEmployees;
 
   return (
     <>
       <PageHeader
         title={detail.name}
         breadcrumb={[
-          { href: "/people", label: "Employees" },
-          { href: "/people/departments", label: "Departments" },
-          /* Every ancestor, so a three-level structure is walkable both ways
-             rather than only downwards from the list. */
+          ...TRAIL,
+          /* Every ancestor, so a three-level structure can be walked both ways. */
           ...detail.ancestors.map((a) => ({
             href: `/people/departments/${a.id}`,
             label: a.name,
           })),
         ]}
-        meta={
+        {...(detail.archived
+          ? { meta: <StatusLine tone="quiet">Archived</StatusLine> }
+          : {})}
+        subline={
           <>
-            <Badge tone={isSub ? "neutral" : "accent"} size="sm">
-              {isSub ? "Sub-department" : "Department"}
-            </Badge>
-            {detail.costCentre && (
-              <Badge tone="neutral" size="sm">
-                {detail.costCentre}
-              </Badge>
+            <span>
+              {detail.headId && detail.headName ? (
+                <>
+                  Led by{" "}
+                  <TextLink href={`/people/${detail.headId}`}>
+                    {detail.headName}
+                  </TextLink>
+                </>
+              ) : (
+                "Nobody leads it yet"
+              )}
+            </span>
+            <span>
+              {detail.totalEmployees === 1
+                ? "1 person"
+                : `${detail.totalEmployees} people`}
+            </span>
+            {detail.payrollKobo !== null && (
+              <span>
+                <Money amount={detail.payrollKobo / 100} compact /> a month
+                {withoutPay > 0 ? `, ${withoutPay} with no pay set` : ""}
+              </span>
             )}
-            {detail.archived && (
-              <Badge tone="warning" size="sm">
-                Switched off
-              </Badge>
-            )}
+            {detail.costCentre && <span>{detail.costCentre}</span>}
           </>
+        }
+        action={
+          !detail.archived && (canAssign || canManage) ? (
+            <>
+              {canAssign && (
+                <Button
+                  variant="accent"
+                  size="sm"
+                  onClick={() => setChanging("people")}
+                >
+                  <UserPlus aria-hidden="true" className="size-4" />
+                  Assign people
+                </Button>
+              )}
+              {canManage && (
+                <RowActions
+                  label={`More for ${detail.name}`}
+                  items={[
+                    {
+                      label: detail.headName
+                        ? "Change the head"
+                        : "Choose a head",
+                      icon: <UserCog />,
+                      onSelect: () => setChanging("head"),
+                    },
+                  ]}
+                />
+              )}
+            </>
+          ) : undefined
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="People" value={String(detail.directEmployees)} />
-          {/* Absent, not zeroed, for a reader without `VIEW_SALARIES` — and
-              absent means the whole Stat goes, rather than a card headed
-              "Monthly" with a dash under it. A labelled blank still asserts
-              that there is a figure here somebody is being kept from; no card
-              says only that this screen is about structure. */}
-          {detail.payrollKobo !== null && (
-            <Stat
-              label="Monthly"
-              value={
-                <Money amount={detail.payrollKobo / 100} compact size="xl" />
-              }
-              {...(withoutPay > 0
-                ? {
-                    hint: `over ${detail.directEmployees - withoutPay} of ${detail.directEmployees}, ${withoutPay} have no pay set`,
-                  }
-                : { hint: "contractual gross, before deductions" })}
-            />
-          )}
-          <Stat
-            label="Units inside"
-            value={String(detail.childCount)}
-            hint={
-              detail.childCount === 1 ? "sub-department" : "sub-departments"
+      <PageBody className="flex flex-col gap-8">
+        {people.length === 0 ? (
+          <EmptyState
+            plain
+            icon={<Users aria-hidden="true" />}
+            title={
+              inside > 0
+                ? "Everybody is in the units inside it"
+                : "Nobody is in it yet"
             }
           />
-          <Stat label="Led by" value={detail.headName ?? "Nobody"} />
-        </div>
-
-        <Card>
-          <CardHeader
-            title="The people in it"
-            level={2}
-            description={
-              isSub
-                ? "Directly in this sub-department."
-                : "Directly in this department, not counting anybody in a unit inside it."
-            }
-          />
-          {people.length === 0 ? (
-            <CardBody>
-              <EmptyState
-                plain
-                icon={<Users aria-hidden="true" className="size-5" />}
-                title="Nobody is in this unit yet"
-                description="Assign people to it from the structure screen."
-                action={
-                  <TextLink href="/people/departments" className="text-body-sm">
-                    Assign people
-                  </TextLink>
-                }
-              />
-            </CardBody>
-          ) : (
-            <>
-              <div className="hidden sm:block">
-                <TableWrap
-                  className="rounded-none border-0"
-                  caption="People in this unit"
-                >
-                  <THead>
-                    <TH>Name</TH>
-                    <TH>Job title</TH>
-                    <TH align="right">Monthly</TH>
-                  </THead>
-                  <TBody>
-                    {people.map((person) => (
-                      <TR key={person.id}>
-                        <TDPrimary
-                          title={
-                            <TextLink href={`/people/${person.id}`}>
-                              {person.name}
-                            </TextLink>
-                          }
-                        />
-                        <TD>{person.jobTitle}</TD>
-                        <TD align="right">
+        ) : (
+          <LedgerSection title={inside > 0 ? "Directly in it" : "People"}>
+            <TableWrap caption={`People in ${detail.name}`}>
+              <THead>
+                <TH>Name</TH>
+                <TH className="hidden sm:table-cell">Job title</TH>
+                {showPay && <TH align="right">Pay a month</TH>}
+              </THead>
+              <TBody>
+                {people.map((person) => (
+                  <TR
+                    key={person.id}
+                    interactive
+                    onClick={rowClick(() =>
+                      router.push(`/people/${person.id}`),
+                    )}
+                  >
+                    <TDPrimary
+                      avatar={person.name}
+                      title={
+                        <TextLink href={`/people/${person.id}`}>
+                          {person.name}
+                        </TextLink>
+                      }
+                      subtitle={
+                        <span className="sm:hidden">{person.jobTitle}</span>
+                      }
+                    />
+                    <TD className="hidden sm:table-cell">{person.jobTitle}</TD>
+                    {showPay && (
+                      <TD
+                        align="right"
+                        className="tabular font-medium text-ink"
+                      >
+                        {person.grossMonthlyKobo === null ? (
+                          <span className="font-normal text-muted">
+                            Not set
+                          </span>
+                        ) : (
                           <Money
-                            amount={
-                              person.grossMonthlyKobo === null
-                                ? null
-                                : person.grossMonthlyKobo / 100
-                            }
+                            amount={person.grossMonthlyKobo / 100}
                             size="sm"
                           />
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </TableWrap>
-              </div>
-
-              <ul className="divide-y divide-line sm:hidden">
-                {people.map((person) => (
-                  <li
-                    key={person.id}
-                    className="flex items-center justify-between gap-3 p-4"
-                  >
-                    <div className="min-w-0">
-                      <TextLink
-                        href={`/people/${person.id}`}
-                        className="text-body-sm"
-                      >
-                        {person.name}
-                      </TextLink>
-                      <p className="mt-0.5 text-meta text-muted">
-                        {person.jobTitle}
-                      </p>
-                    </div>
-                    <span className="tabular shrink-0 text-body-sm text-body">
-                      <Money
-                        amount={
-                          person.grossMonthlyKobo === null
-                            ? null
-                            : person.grossMonthlyKobo / 100
-                        }
-                        size="sm"
-                      />
-                    </span>
-                  </li>
+                        )}
+                      </TD>
+                    )}
+                  </TR>
                 ))}
-              </ul>
-            </>
-          )}
-        </Card>
-
-        <Card>
-          <CardHeader title="What it is" level={2} />
-          <CardBody>
-            <DescriptionList
-              columns={2}
-              items={[
-                { term: "Cost centre", value: detail.costCentre ?? "Not set" },
-                {
-                  term: "Head",
-                  value: canManage ? (
-                    <HeadValue detail={detail} onChanged={reload} />
-                  ) : (
-                    (detail.headName ?? "Nobody assigned")
-                  ),
-                },
-                {
-                  term: "Sits inside",
-                  value:
-                    detail.ancestors.length > 0
-                      ? detail.ancestors[detail.ancestors.length - 1]!.name
-                      : "Nothing: it is a top-level department",
-                },
-                {
-                  term: "Rolled up",
-                  value: `${detail.totalEmployees} ${detail.totalEmployees === 1 ? "person" : "people"} including every unit inside it`,
-                },
-              ]}
-            />
-          </CardBody>
-        </Card>
+              </TBody>
+            </TableWrap>
+          </LedgerSection>
+        )}
       </PageBody>
+
+      {changing !== null && (
+        <ChangeDepartment
+          what={changing}
+          detail={detail}
+          onClose={() => setChanging(null)}
+          onChanged={() => {
+            setChanging(null);
+            reload();
+          }}
+        />
+      )}
     </>
   );
 }
 
 /**
- * The head, and the way to set one, on the unit's own page (UAT 23 Nov, L33:
- * NC-28). It said "Nobody assigned" with nothing to do about it; the only way
- * was the row menu on the structure list. The dialog is that one. Mounted only
- * for somebody who may change the structure, so nobody else reads the staff
- * list for it.
+ * The same two dialogs the list offers. Mounted only while one is open, so
+ * looking at a department does not read the whole staff list.
  */
-function HeadValue({
+function ChangeDepartment({
+  what,
   detail,
+  onClose,
   onChanged,
 }: {
+  what: "people" | "head";
   detail: ApiDepartmentDetail;
+  onClose: () => void;
   onChanged: () => void;
 }) {
   const departments = useDepartments(true);
   const { employees } = useEmployeeDirectory({ pageSize: 200 });
   const toast = useToast();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
+  async function save(act: () => Promise<unknown>) {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await act();
+      onChanged();
+    } catch (error) {
+      const said =
+        error instanceof ApiError
+          ? error.message
+          : "Something went wrong. Try again.";
+      setFailed(said);
+      if (what === "head")
+        toast.push({
+          title: "That did not save",
+          tone: "danger",
+          detail: said,
+        });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (what === "head")
+    return (
+      <AssignHeadDialog
+        departmentName={detail.name}
+        currentHeadId={detail.headId}
+        employees={employees.map((e) => ({
+          id: e.id,
+          name: `${e.firstName} ${e.lastName}`,
+          jobTitle: e.jobTitle,
+        }))}
+        busy={busy}
+        onClose={onClose}
+        onAssign={(headId) =>
+          save(() => departments.update(detail.id, { headId }))
+        }
+      />
+    );
+
+  const here = new Set(detail.employees.map((person) => person.id));
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span>{detail.headName ?? "Nobody assigned"}</span>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        {detail.headName ? "Change the head" : "Assign a head"}
-      </Button>
-      {open && (
-        <AssignHeadDialog
-          departmentName={detail.name}
-          currentHeadId={detail.headId}
-          employees={employees.map((e) => ({
-            id: e.id,
-            name: `${e.firstName} ${e.lastName}`,
-            jobTitle: e.jobTitle,
-          }))}
-          busy={busy}
-          onClose={() => setOpen(false)}
-          onAssign={async (headId) => {
-            setBusy(true);
-            try {
-              await departments.update(detail.id, { headId });
-              toast.push({
-                title:
-                  headId === null
-                    ? `${detail.name} has no head now`
-                    : "Head assigned",
-                tone: "success",
-              });
-              setOpen(false);
-              onChanged();
-            } catch (error) {
-              toast.push({
-                title: "That did not work",
-                tone: "danger",
-                detail:
-                  error instanceof ApiError
-                    ? error.message
-                    : "Something went wrong. Try again.",
-              });
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      )}
-    </span>
+    <AssignPeopleDialog
+      title={`Assign people to ${detail.name}`}
+      confirmLabel="Move them here"
+      busy={busy}
+      failed={failed}
+      candidates={employees.map((person) => ({
+        id: person.id,
+        name: `${person.firstName} ${person.lastName}`,
+        jobTitle: person.jobTitle,
+        currentLabel: isUnassigned(person.department)
+          ? null
+          : person.department,
+        already: here.has(person.id),
+      }))}
+      onClose={onClose}
+      onAssign={(ids) => void save(() => departments.assign(detail.id, ids))}
+    />
   );
 }

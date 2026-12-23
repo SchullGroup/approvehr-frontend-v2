@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ProbationScreen } from "./probation-screen";
 
 export const metadata: Metadata = {
@@ -9,18 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function ProbationPage() {
-  return (
-    <>
-      <PageHeader
-        title="Probation"
-        breadcrumb={[
-          { href: "/people", label: "Employees" },
-          { href: "/people/probation", label: "Probation" },
-        ]}
-      />
-      <PageBody>
-        <ProbationScreen />
-      </PageBody>
-    </>
-  );
+  return <ProbationScreen />;
 }

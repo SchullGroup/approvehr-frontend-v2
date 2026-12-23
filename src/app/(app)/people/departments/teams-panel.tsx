@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   Building2,
-  RotateCcw,
+  Pencil,
   Trash2,
   UserPlus,
   Users,
@@ -13,23 +13,29 @@ import {
   Badge,
   Button,
   AttentionMark,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   Drawer,
   EmptyState,
+  Fact,
+  Facts,
   Field,
   Input,
   Modal,
   Money,
   Select,
-  Stat,
-  StatGrid,
   TextLink,
   useToast,
+  LedgerSection,
   LoadState,
+  RowActions,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { membershipEffect, type ApiMoved, type ApiTeam } from "@/lib/api/teams";
@@ -63,21 +69,16 @@ import { AssignPeopleDialog } from "./assign-people-dialog";
  * `membershipEffect` is the sentence shown *before* the write. It comes from the
  * API wrapper so the dialog and the toast cannot describe the same act
  * differently.
- *
- * ## Demo mode used to render a refusal where this list is
- *
- * It did — one callout saying the teams surface could only be demonstrated
- * against a running API, because putting somebody on a departmental team moves
- * their department and a cost centre built in a browser reaches no payroll run.
- * `store/teams.ts` now implements the whole surface locally, including that move
- * and the `moved` list it reports; read its header and `store/departments.ts`'s
- * for why the argument was right and the conclusion was wrong. The warning that
- * replaced the refusal is rendered once, above both tabs, by the screen.
  */
 export function TeamsPanel({
+  creating,
+  onCreating,
   departments,
   employees,
 }: {
+  /** Held by the page, whose header carries the "Add team" button. */
+  creating: boolean;
+  onCreating: (creating: boolean) => void;
   departments: { id: string; name: string; depth: number; archived: boolean }[];
   employees: {
     id: string;
@@ -87,16 +88,11 @@ export function TeamsPanel({
   }[];
 }) {
   const teams = useTeams({ includeArchived: true });
-  /* The three figures count what the read returned: nothing, both before it
-     answers and after it fails. No strip at all until there is a team to
-     count: three zeroes over "No teams yet" say it twice. */
-  const showFigures = !teams.loading && !teams.error && teams.counts.teams > 0;
   const mutations = useTeamMutations();
   const canManage = useCan("MANAGE_SETTINGS");
   const canEditRecords = useCan("EDIT_RECORDS");
   const toast = useToast();
 
-  const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ApiTeam | null>(null);
   const [archiving, setArchiving] = useState<ApiTeam | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
@@ -156,63 +152,41 @@ export function TeamsPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      {showFigures && (
-        <StatGrid columns={3}>
-          <Stat label="Teams" value={String(teams.counts.teams)} />
-          <Stat
-            label="Cross-functional"
-            value={String(teams.counts.crossFunctional)}
+      <LoadState
+        loading={teams.loading}
+        error={teams.error}
+        subject="the teams"
+        onRetry={teams.reload}
+        hasData={active.length > 0}
+        skeleton="table"
+      >
+        {active.length === 0 ? (
+          <EmptyState
+            icon={<UsersRound aria-hidden="true" />}
+            title="No teams yet"
+            description="A team is people who work together, from any department."
+            action={
+              canManage ? (
+                <Button variant="accent" onClick={() => onCreating(true)}>
+                  Add the first team
+                </Button>
+              ) : undefined
+            }
           />
-          <Stat
-            label="People on a team"
-            value={String(teams.counts.peopleOnATeam)}
-            hint="counted once, however many teams"
-          />
-        </StatGrid>
-      )}
-
-      <Card>
-        <CardHeader
-          title="Teams"
-          description="Joining one does not move anybody's pay, unless the team belongs to a department."
-          {...(canManage
-            ? {
-                action: (
-                  <Button
-                    variant="accent"
-                    size="sm"
-                    onClick={() => setCreating(true)}
-                  >
-                    <UsersRound aria-hidden="true" className="size-4" />
-                    Add team
-                  </Button>
-                ),
-              }
-            : {})}
-        />
-        <LoadState
-          loading={teams.loading}
-          error={teams.error}
-          subject="the teams"
-          onRetry={teams.reload}
-          hasData={active.length > 0}
-          skeleton="list"
-        >
-          {active.length === 0 ? (
-            <EmptyState
-              icon={<UsersRound aria-hidden="true" />}
-              title="No teams yet"
-              description="A team is for the group that actually works together, which is not always a department. Somebody can be on two."
-              action={
-                canManage ? (
-                  <Button variant="accent" onClick={() => setCreating(true)}>
-                    Add the first team
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <CardBody className="flex flex-col gap-1.5">
+        ) : (
+          <TableWrap caption="Teams, who leads them and how many people are on each">
+            <THead>
+              <TH>Team</TH>
+              <TH className="hidden sm:table-cell">Department</TH>
+              <TH className="hidden sm:table-cell">Led by</TH>
+              <TH align="right">People</TH>
+              {canManage && (
+                <TH align="right">
+                  <span className="sr-only">Actions</span>
+                </TH>
+              )}
+            </THead>
+            <TBody>
               {active.map((team) => (
                 <TeamRow
                   key={team.id}
@@ -221,41 +195,46 @@ export function TeamsPanel({
                   onOpen={() => setOpened(team.id)}
                   onEdit={() => setEditing(team)}
                   onArchive={() => setArchiving(team)}
-                  onRestore={() =>
-                    void run(
-                      () => mutations.restore(team.id),
-                      `${team.name} restored`,
-                    )
-                  }
                 />
               ))}
-            </CardBody>
-          )}
-        </LoadState>
-      </Card>
+            </TBody>
+          </TableWrap>
+        )}
+      </LoadState>
 
       {archived.length > 0 && (
-        <Card>
-          <CardHeader title="Archived" />
-          <CardBody className="flex flex-col gap-1.5">
+        <LedgerSection title="Archived">
+          <ul className="divide-y divide-line border-b border-line">
             {archived.map((team) => (
-              <TeamRow
+              <li
                 key={team.id}
-                team={team}
-                canManage={canManage}
-                onOpen={() => setOpened(team.id)}
-                onEdit={() => setEditing(team)}
-                onArchive={() => setArchiving(team)}
-                onRestore={() =>
-                  void run(
-                    () => mutations.restore(team.id),
-                    `${team.name} restored`,
-                  )
-                }
-              />
+                className="flex items-center gap-3 py-3 text-body-sm text-ink"
+              >
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 text-left hover:underline"
+                  onClick={() => setOpened(team.id)}
+                >
+                  {team.name}
+                </button>
+                {canManage && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void run(
+                        () => mutations.restore(team.id),
+                        `${team.name} restored`,
+                      )
+                    }
+                  >
+                    Restore
+                  </Button>
+                )}
+              </li>
             ))}
-          </CardBody>
-        </Card>
+          </ul>
+        </LedgerSection>
       )}
 
       <TeamDrawer
@@ -286,7 +265,7 @@ export function TeamsPanel({
         mode="create"
         departments={departments}
         employees={employees}
-        onClose={() => setCreating(false)}
+        onClose={() => onCreating(false)}
         onSave={async (body) => {
           const ok = await run(
             () =>
@@ -300,7 +279,7 @@ export function TeamsPanel({
               }),
             `${body.name} added`,
           );
-          if (ok) setCreating(false);
+          if (ok) onCreating(false);
         }}
       />
 
@@ -343,7 +322,7 @@ export function TeamsPanel({
           );
           if (ok) setArchiving(null);
         }}
-        body="Hidden, not deleted: an appraiser mapping made through this team still resolves afterwards. Everybody has to be taken off it first, and nobody's department changes when they are."
+        body="Hidden, not deleted. Take everybody off it first."
       />
     </div>
   );
@@ -357,92 +336,58 @@ function TeamRow({
   onOpen,
   onEdit,
   onArchive,
-  onRestore,
 }: {
   team: ApiTeam;
   canManage: boolean;
   onOpen: () => void;
   onEdit: () => void;
   onArchive: () => void;
-  onRestore: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3 transition-colors hover:bg-canvas">
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent-text [&>svg]:size-4"
-      >
-        <UsersRound aria-hidden="true" />
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium">
-          {team.name}
-          {/* Cross-functional is the fact worth a badge: it is the one that says
-              membership implies nothing about anybody's pay. */}
-          {team.crossFunctional ? (
-            <Badge tone="neutral" size="sm">
-              Cross-functional
-            </Badge>
-          ) : (
-            <Badge tone="accent" size="sm">
-              {team.departmentName}
-            </Badge>
-          )}
-          {team.archived && (
-            <Badge tone="warning" size="sm">
-              Archived
-            </Badge>
-          )}
-        </p>
-        <p className="mt-0.5 text-body-sm text-muted">
-          {team.leadName ? (
-            <>
-              Led by{" "}
-              <TextLink href={`/people/${team.leadId}`} className="font-normal">
-                {team.leadName}
-              </TextLink>
-            </>
-          ) : (
-            <span className="text-faint">No lead assigned</span>
-          )}
-          {team.purpose ? ` · ${team.purpose}` : ""}
-        </p>
-      </div>
-
-      <div className="shrink-0 text-right">
-        <p className="text-meta text-faint">Members</p>
-        <p className="tabular text-body-sm font-medium">{team.memberCount}</p>
-      </div>
-
-      <div className="flex shrink-0 gap-1.5">
-        <Button variant="secondary" size="sm" onClick={onOpen}>
-          <Users aria-hidden="true" className="size-3.5" />
-          People
-        </Button>
-        {canManage &&
-          (team.archived ? (
-            <Button variant="ghost" size="sm" onClick={onRestore}>
-              <RotateCcw aria-hidden="true" className="size-3.5" />
-              Restore
-            </Button>
-          ) : (
-            <>
-              <Button variant="ghost" size="sm" onClick={onEdit}>
-                Edit
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onArchive}
-                aria-label={`Archive ${team.name}`}
-              >
-                <Trash2 aria-hidden="true" className="size-3.5" />
-              </Button>
-            </>
-          ))}
-      </div>
-    </div>
+    <TR interactive onClick={rowClick(onOpen)}>
+      <TDPrimary
+        title={
+          <button
+            type="button"
+            className="text-left font-medium text-ink hover:underline"
+            onClick={onOpen}
+          >
+            {team.name}
+          </button>
+        }
+        subtitle={team.purpose ?? undefined}
+      />
+      <TD className="hidden sm:table-cell">
+        {team.crossFunctional ? (
+          <span className="text-muted">Across departments</span>
+        ) : (
+          team.departmentName
+        )}
+      </TD>
+      <TD className="hidden sm:table-cell">
+        {team.leadName ?? <span className="text-muted">Nobody yet</span>}
+      </TD>
+      <TD align="right" className="tabular">
+        {team.memberCount}
+      </TD>
+      {canManage && (
+        <TD align="right">
+          <RowActions
+            label={`More actions for ${team.name}`}
+            items={[
+              { label: "Edit", icon: <Pencil />, onSelect: onEdit },
+              "separator",
+              {
+                label: "Archive",
+                icon: <Trash2 />,
+                tone: "danger",
+                onSelect: onArchive,
+              },
+            ]}
+          />
+        </TD>
+      )}
+    </TR>
   );
 }
 
@@ -503,32 +448,20 @@ function TeamDrawer({
         {...(team
           ? {
               description: team.crossFunctional
-                ? "Cross-functional: belongs to no department, so membership implies nothing about pay."
-                : `Part of ${team.departmentName}. Anybody on it is reported under that department.`,
+                ? "Across departments"
+                : `Part of ${team.departmentName}`,
             }
           : {})}
         size="lg"
         footer={
-          <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <p className="text-body-sm text-muted">
-              {team
-                ? team.members.length === 1
-                  ? "1 person"
-                  : `${team.members.length} people`
-                : ""}
-            </p>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={onClose}>
-                Close
+          canEditRecords && team && !team.archived ? (
+            <div className="flex justify-end">
+              <Button variant="accent" onClick={() => setAdding(true)}>
+                <UserPlus aria-hidden="true" className="size-4" />
+                Add people
               </Button>
-              {canEditRecords && team && !team.archived && (
-                <Button variant="accent" onClick={() => setAdding(true)}>
-                  <UserPlus aria-hidden="true" className="size-4" />
-                  Add people
-                </Button>
-              )}
             </div>
-          </div>
+          ) : undefined
         }
       >
         <LoadState
@@ -544,46 +477,35 @@ function TeamDrawer({
             </p>
           ) : (
             <div className="flex flex-col gap-5">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-md border border-line p-3">
-                  <p className="text-meta text-faint">Lead</p>
-                  <p className="mt-0.5 text-body-sm text-ink">
-                    {team.leadName ?? "Nobody assigned"}
-                  </p>
-                </div>
-                {/* The whole tile is dropped for a reader who may not see pay,
-                  rather than headed "Monthly cost" with a dash in it. */}
+              <Facts>
+                <Fact label="Led by">{team.leadName ?? "Nobody yet"}</Fact>
+                {/* Dropped for a reader who may not see pay. */}
                 {team.payrollKobo !== null && (
-                  <div className="rounded-md border border-line p-3">
-                    <p className="text-meta text-faint">Monthly cost</p>
-                    <p className="tabular mt-0.5 text-body-sm text-ink">
-                      <Money amount={team.payrollKobo / 100} compact />
-                    </p>
+                  <Fact label="Pay a month">
+                    <Money amount={team.payrollKobo / 100} compact />
                     {team.payrollUnknown !== null &&
                       team.payrollUnknown > 0 && (
-                        <p className="mt-0.5 text-meta text-faint">
-                          {team.members.length - team.payrollUnknown} of{" "}
-                          {team.members.length} — {team.payrollUnknown} have no
-                          pay set
-                        </p>
+                        <span className="text-muted">
+                          {" "}
+                          · {team.payrollUnknown} with no pay set
+                        </span>
                       )}
-                  </div>
+                  </Fact>
                 )}
-              </div>
+              </Facts>
 
               {team.members.length === 0 ? (
                 <EmptyState
                   compact
                   icon={<Users aria-hidden="true" />}
                   title="Nobody on it yet"
-                  description="Add the people who actually work together here."
                 />
               ) : (
-                <ul className="flex flex-col divide-y divide-line rounded-md border border-line">
+                <ul className="flex flex-col divide-y divide-line border-y border-line">
                   {team.members.map((member) => (
                     <li
                       key={member.membershipId}
-                      className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
                     >
                       <div className="min-w-0">
                         <p className="text-body-sm font-medium text-ink">
@@ -641,11 +563,6 @@ function TeamDrawer({
                   ))}
                 </ul>
               )}
-
-              <p className="text-body-sm text-muted">
-                Taking somebody off a team leaves their department exactly where
-                it is. Leaving a team is not leaving a cost centre.
-              </p>
             </div>
           )}
         </LoadState>
@@ -762,11 +679,6 @@ function TeamDialog({
       open={open}
       onClose={onClose}
       title={mode === "create" ? "Add a team" : `Edit ${team?.name ?? ""}`}
-      description={
-        mode === "create"
-          ? "A working group. It can sit in a department, or span several."
-          : undefined
-      }
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
@@ -805,7 +717,7 @@ function TeamDialog({
 
         <Field
           label="Department"
-          help="Leave it cross-functional for a team that spans several departments. A departmental team moves its members' pay reporting with it."
+          help="People added to a department's team move into that department."
         >
           <Select
             value={draft.departmentId}
@@ -814,7 +726,7 @@ function TeamDialog({
               setDraft((current) => ({ ...current, departmentId: value }));
             }}
           >
-            <option value="">No department (cross-functional)</option>
+            <option value="">Across departments</option>
             {departments
               .filter((one) => !one.archived)
               .map((one) => (
@@ -827,17 +739,14 @@ function TeamDialog({
         </Field>
 
         {departmentChanged && (
-          <Callout tone="warning" title="This moves people">
+          <p className="text-body-sm text-ink">
             {draft.departmentId === ""
-              ? "Everybody on the team keeps the department they have now. Nothing moves, but new members will stop being moved."
-              : `Everybody on the team moves into ${targetName ?? "that department"}, which is where their pay will be reported. You will be told who.`}
-          </Callout>
+              ? "Everybody keeps the department they have now."
+              : `Everybody on the team moves into ${targetName ?? "that department"}, and their pay is reported there.`}
+          </p>
         )}
 
-        <Field
-          label="Lead"
-          help="Who runs it. Not necessarily anybody's manager."
-        >
+        <Field label="Led by">
           <Select
             value={draft.leadId}
             onChange={(event) => {
@@ -845,7 +754,7 @@ function TeamDialog({
               setDraft((current) => ({ ...current, leadId: value }));
             }}
           >
-            <option value="">Nobody assigned</option>
+            <option value="">Nobody yet</option>
             {employees.map((person) => (
               <option key={person.id} value={person.id}>
                 {person.name}
@@ -854,7 +763,7 @@ function TeamDialog({
           </Select>
         </Field>
 
-        <Field optional label="What it is for" help="One line.">
+        <Field optional label="What it is for">
           <Input
             value={draft.purpose}
             placeholder="Keeps the deployment pipeline and the shared services"

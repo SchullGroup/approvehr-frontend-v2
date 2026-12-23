@@ -1,4 +1,4 @@
-import type { BadgeTone } from "@/components/ui";
+import type { BadgeTone, StatusTone } from "@/components/ui";
 import type { ExitStatus } from "@/lib/api/offboarding";
 
 /**
@@ -25,5 +25,22 @@ export function statusTone(status: ExitStatus): BadgeTone {
     case "CANCELLED":
     case "DRAFT":
       return "neutral";
+  }
+}
+
+/** The same, as the dot a list draws. */
+export function statusDot(status: ExitStatus): StatusTone {
+  switch (status) {
+    case "AWAITING_MANAGER":
+    case "AWAITING_HR":
+      return "waiting";
+    case "IN_PROGRESS":
+      return "moving";
+    case "COMPLETED":
+      return "good";
+    case "DECLINED":
+    case "CANCELLED":
+    case "DRAFT":
+      return "quiet";
   }
 }

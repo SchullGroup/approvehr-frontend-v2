@@ -2,34 +2,23 @@
 
 import { useState } from "react";
 import { UserRoundPlus } from "lucide-react";
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Checkbox,
-  EmptyState,
-  LoadState,
-  ProgressMeter,
-  Stat,
-  StatGrid,
-  TextLink,
-  useToast,
-} from "@/components/ui";
+import { ButtonLink, EmptyState, LoadState, useToast } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import {
-  onboardingApi,
-  type ApiOnboardingRow,
-  type ApiOnboardingTask,
-} from "@/lib/api/onboarding";
+import { onboardingApi } from "@/lib/api/onboarding";
 import { useCan } from "@/lib/permissions";
 import { useFetched } from "@/lib/use-fetched";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
-import { formatDate, todayIn } from "@/lib/time";
+import { formatDate } from "@/lib/time";
+import { StarterList, type Starter, type StarterStep } from "./starters";
 
 /* Module-level, so `useFetched` sees the same loader on every render. */
 const loadOpen = (signal: AbortSignal) =>
   onboardingApi.list({ state: "open", pageSize: 100 }, signal);
+
+const said = (caught: unknown) =>
+  caught instanceof ApiError
+    ? caught.message
+    : "Something went wrong. Try again.";
 
 /**
  * Onboarding from the server's own checklists (U16, HR-2, HR-19).
@@ -43,10 +32,66 @@ const loadOpen = (signal: AbortSignal) =>
  */
 export function ServerOnboarding() {
   const { isConnected } = useSession();
+  const canEdit = useCan("EDIT_RECORDS");
+  const timeZone = useOrgTimezone();
+  const toast = useToast();
   const read = useFetched("onboarding-open", isConnected, loadOpen);
-  const rows = read.data?.data ?? [];
-  const total = rows.reduce((sum, row) => sum + row.progress.total, 0);
-  const done = rows.reduce((sum, row) => sum + row.progress.done, 0);
+  const [busyStep, setBusyStep] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(
+    null,
+  );
+
+  const starters: Starter[] = (read.data?.data ?? []).map((row) => ({
+    id: row.id,
+    employeeId: row.employee.id,
+    name: row.employee.name,
+    role: [row.employee.jobTitle, row.employee.departmentName]
+      .filter(Boolean)
+      .join(" · "),
+    started: formatDate(row.employee.startDate.slice(0, 10), timeZone),
+    steps: [...row.tasks]
+      .sort((a, b) => a.order - b.order)
+      .map((task) => ({
+        id: task.id,
+        label: task.label,
+        done: task.completed,
+        fromRecord: task.derived,
+        ...(task.derived && !task.completed
+          ? { note: "Ticks itself when it is on their record" }
+          : {}),
+      })),
+  }));
+
+  async function toggle(starter: Starter, step: StarterStep, done: boolean) {
+    setBusyStep(step.id);
+    setRefusal(null);
+    try {
+      await onboardingApi.updateTask(step.id, { completed: done });
+      read.reload();
+    } catch (caught) {
+      setRefusal({ id: starter.id, text: said(caught) });
+    } finally {
+      setBusyStep(null);
+    }
+  }
+
+  async function finish(starter: Starter) {
+    setFinishing(starter.id);
+    setRefusal(null);
+    try {
+      await onboardingApi.complete(starter.id);
+      toast.push({
+        title: `${starter.name} has finished onboarding`,
+        tone: "success",
+      });
+      read.reload();
+    } catch (caught) {
+      setRefusal({ id: starter.id, text: said(caught) });
+    } finally {
+      setFinishing(null);
+    }
+  }
 
   return (
     <LoadState
@@ -54,155 +99,30 @@ export function ServerOnboarding() {
       error={read.error}
       subject="the onboarding checklists"
       onRetry={read.reload}
-      skeleton="page"
-      hasData={rows.length > 0}
+      skeleton="table"
+      hasData={starters.length > 0}
     >
-      <div className="flex flex-col gap-6">
-        {rows.length > 0 && (
-          <StatGrid columns={2}>
-            <Stat label="In onboarding" value={String(rows.length)} />
-            <Stat
-              label="Steps complete"
-              value={total === 0 ? "None yet" : `${done} of ${total}`}
-            />
-          </StatGrid>
-        )}
-        {rows.length === 0 ? (
-          <Card>
-            <EmptyState
-              icon={<UserRoundPlus aria-hidden="true" />}
-              title="Nobody is onboarding right now"
-            />
-          </Card>
-        ) : (
-          <div className="grid gap-5 lg:grid-cols-2">
-            {rows.map((row) => (
-              <ChecklistCard key={row.id} row={row} onChanged={read.reload} />
-            ))}
-          </div>
-        )}
-      </div>
+      {starters.length === 0 ? (
+        <EmptyState
+          icon={<UserRoundPlus aria-hidden="true" />}
+          title="Nobody is onboarding right now"
+          action={
+            <ButtonLink href="/people/new" variant="outline" size="sm">
+              Add an employee
+            </ButtonLink>
+          }
+        />
+      ) : (
+        <StarterList
+          starters={starters}
+          canEdit={canEdit}
+          busyStep={busyStep}
+          finishing={finishing}
+          refusal={refusal}
+          onToggle={(starter, step, done) => void toggle(starter, step, done)}
+          onFinish={(starter) => void finish(starter)}
+        />
+      )}
     </LoadState>
-  );
-}
-
-function ChecklistCard({
-  row,
-  onChanged,
-}: {
-  row: ApiOnboardingRow;
-  onChanged: () => void;
-}) {
-  const canEdit = useCan("EDIT_RECORDS");
-  const timeZone = useOrgTimezone();
-  const toast = useToast();
-  const [busyTask, setBusyTask] = useState<string | null>(null);
-  const [finishing, setFinishing] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
-
-  async function toggle(task: ApiOnboardingTask, completed: boolean) {
-    setBusyTask(task.id);
-    try {
-      await onboardingApi.updateTask(task.id, { completed });
-      onChanged();
-    } catch (caught) {
-      toast.push({
-        title: "That did not save",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
-    } finally {
-      setBusyTask(null);
-    }
-  }
-
-  async function finish() {
-    setFinishing(true);
-    setRefusal(null);
-    try {
-      await onboardingApi.complete(row.id);
-      toast.push({
-        title: `${row.employee.name} has finished onboarding`,
-        tone: "success",
-      });
-      onChanged();
-    } catch (caught) {
-      setRefusal(
-        caught instanceof ApiError
-          ? caught.message
-          : "Something went wrong. Try again.",
-      );
-    } finally {
-      setFinishing(false);
-    }
-  }
-
-  const { employee, progress } = row;
-  return (
-    <Card>
-      <CardHeader
-        title={
-          <TextLink href={`/people/${employee.id}`}>{employee.name}</TextLink>
-        }
-        description={[
-          employee.jobTitle,
-          employee.departmentName,
-          `${employee.startDate.slice(0, 10) > todayIn(timeZone) ? "starts" : "started"} ${formatDate(employee.startDate.slice(0, 10), timeZone)}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      />
-      <CardBody className="flex flex-col gap-4">
-        {/* A checklist with no steps has no progress to show: "0 of 0 done"
-            and a full bar say nothing. The card is then just who it is for
-            and the way to close it. */}
-        {progress.total > 0 && (
-          <ProgressMeter
-            value={progress.done}
-            max={progress.total}
-            label={`${progress.done} of ${progress.total} done`}
-            size="sm"
-            tone={progress.done === progress.total ? "success" : "accent"}
-          />
-        )}
-        <ul className="flex flex-col gap-2">
-          {[...row.tasks]
-            .sort((a, b) => a.order - b.order)
-            .map((task) => (
-              <li key={task.id}>
-                <Checkbox
-                  checked={task.completed}
-                  disabled={task.derived || !canEdit || busyTask === task.id}
-                  onChange={(event) => void toggle(task, event.target.checked)}
-                  label={task.label}
-                  {...(task.derived
-                    ? { description: "Read from their record." }
-                    : {})}
-                />
-              </li>
-            ))}
-        </ul>
-        {refusal && (
-          <p className="text-body-sm text-danger-text" role="alert">
-            {refusal}
-          </p>
-        )}
-        {canEdit && (
-          <div>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={finishing}
-              onClick={() => void finish()}
-            >
-              Finish onboarding
-            </Button>
-          </div>
-        )}
-      </CardBody>
-    </Card>
   );
 }

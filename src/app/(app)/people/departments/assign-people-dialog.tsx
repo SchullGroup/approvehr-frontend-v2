@@ -3,14 +3,7 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
-import {
-  Badge,
-  Button,
-  Callout,
-  Checkbox,
-  Input,
-  Modal,
-} from "@/components/ui";
+import { Badge, Button, Checkbox, Input, Modal } from "@/components/ui";
 
 /**
  * Put a set of people into a department, or onto a team.
@@ -121,7 +114,6 @@ export function AssignPeopleDialog({
 
   /* Only the people whose unit actually changes. Sending somebody who is
      already here would make the API's "moved" count a lie. */
-  const chosen = [...picked];
   const moving = candidates.filter(
     (person) => picked.has(person.id) && !person.already,
   );
@@ -163,14 +155,10 @@ export function AssignPeopleDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        {effect && (
-          <Callout tone="info" title="What this changes">
-            {effect}
-          </Callout>
-        )}
+        {effect && <p className="text-body-sm text-muted">{effect}</p>}
 
         {failed && (
-          <p role="status" className="text-body-sm text-danger-text">
+          <p role="status" className="text-body-sm text-ink">
             {failed}
           </p>
         )}
@@ -186,7 +174,7 @@ export function AssignPeopleDialog({
           />
           <Input
             value={query}
-            placeholder="Search by name, job title or where they are now"
+            placeholder="Search name, job title or department"
             className="pl-9"
             onChange={(event) => {
               const value = event.target.value;
@@ -204,13 +192,12 @@ export function AssignPeopleDialog({
             Nobody matches &ldquo;{query.trim()}&rdquo;.
           </p>
         ) : (
-          <ul className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line">
+          <ul className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto border-y border-line">
             {visible.map((person) => (
               <li
                 key={person.id}
                 className={cn(
-                  "flex items-center justify-between gap-3 px-3 py-2.5",
-                  person.already && "bg-canvas",
+                  "flex items-center justify-between gap-3 py-2.5 pr-1",
                 )}
               >
                 <Checkbox
@@ -248,14 +235,6 @@ export function AssignPeopleDialog({
               </li>
             ))}
           </ul>
-        )}
-
-        {chosen.length > moving.length && (
-          <p className="text-body-sm text-muted">
-            {statusOnly
-              ? "People already added are ticked and will not be added again."
-              : "People already here are ticked and will not be sent again."}
-          </p>
         )}
       </div>
     </Modal>
