@@ -29,8 +29,10 @@ const { PipelineFilters } =
   await import("@/components/hiring/pipeline-filters");
 const { useScoreFilterState } =
   await import("@/components/hiring/screening/score-filters");
-const { PipelineAnswers, extrasFromPipeline } =
+const { extrasFromPipeline } =
   await import("@/components/hiring/screening/pipeline-answers");
+const { ApplicationAnswers } =
+  await import("@/components/hiring/application-answers");
 const { cardMatches, cleanFilters, hasFilters, appliedChips } =
   await import("@/lib/hiring/pipeline/filters");
 
@@ -282,36 +284,31 @@ const screeningOf = (
 });
 
 describe("a pipeline record's answers", () => {
-  it("shows what they answered with the flagged answer marked and nobody rejected for it", () => {
-    render(<PipelineAnswers screening={screeningOf()} />);
-    expect(screen.getByText("What they answered")).toBeInTheDocument();
+  const show = (over: Partial<ApiPipelineScreening> = {}) =>
+    render(
+      <ApplicationAnswers extras={extrasFromPipeline(screeningOf(over))} />,
+    );
+
+  it("are what they answered, with the flagged one marked and why", () => {
+    show();
     expect(
       screen.getByText("Do you have the right to work in Nigeria?"),
     ).toBeInTheDocument();
     expect(screen.getByText("Two weeks")).toBeInTheDocument();
-    expect(screen.getByText(/One answer raised a flag\./)).toBeInTheDocument();
     expect(
-      screen.getByText(/nobody is rejected because of it/),
+      screen.getByText("Answered No to a knockout question."),
     ).toBeInTheDocument();
     const flagged = screen
       .getAllByTestId("answer-row")
       .filter((row) => row.getAttribute("data-flagged") === "true");
     expect(flagged).toHaveLength(1);
-    expect(screen.getByText("APP-J7ET3745")).toBeInTheDocument();
+    /* Nothing says the answer decided anything. */
+    expect(document.body.textContent).not.toMatch(/reject|turned down/i);
   });
 
-  it("reads an unanswered question as unanswered, not as an empty answer", () => {
+  it("read an unanswered question as unanswered, not as an empty answer", () => {
     const extras = extrasFromPipeline(screeningOf());
     expect(extras.answers[2]?.text).toBeNull();
     expect(extras.flagCount).toBe(1);
-  });
-
-  it("draws nothing for a record with no answers and no reference", () => {
-    const { container } = render(
-      <PipelineAnswers
-        screening={screeningOf({ answers: [], reference: null })}
-      />,
-    );
-    expect(container).toBeEmptyDOMElement();
   });
 });
