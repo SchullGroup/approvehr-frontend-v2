@@ -1,10 +1,15 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { ApiBoardColumn } from "@/lib/api/pipeline";
 import { pipelineViewState } from "@/lib/hiring/pipeline/use-view";
-import { cardOf, peopleIn, renderInToasts } from "./pipeline-workspace-helpers";
+import {
+  cardOf,
+  choose,
+  peopleIn,
+  renderInToasts,
+} from "./pipeline-workspace-helpers";
 
 /**
  * Moving people into a stage that sends an email, against the API (faked at its
@@ -228,11 +233,17 @@ const ready = () =>
   waitFor(() =>
     expect(screen.getAllByRole("region").length).toBeGreaterThan(2),
   );
-const knowsStages = () =>
-  screen.findByRole("button", { name: /Stage emails and interview panels/ });
-
-const menuFor = (person: string) =>
-  within(cardOf(person)).getByLabelText(`Move ${person} to…`);
+/** Which stages send a message has been read, so a move knows whether to ask. */
+const knowsStages = async () => {
+  await waitFor(() => {
+    expect(comms.stages).toHaveBeenCalled();
+    expect(comms.catalog).toHaveBeenCalled();
+    expect(comms.readiness).toHaveBeenCalled();
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+};
 
 describe("a single move", () => {
   it("says outright not to send when the stage has no message", async () => {
@@ -242,10 +253,8 @@ describe("a single move", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Phone screen");
-    expect(
-      await screen.findByText(`${person} moved to Phone screen`),
-    ).toBeInTheDocument();
+    await choose(user, person, "Move to Phone screen");
+    await waitFor(() => expect(peopleIn("Phone screen")).toContain(person));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.move).toHaveBeenCalledWith(expect.any(String), "s3", false);
   });
@@ -257,7 +266,7 @@ describe("a single move", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Test");
+    await choose(user, person, "Move to Test");
     const dialog = await screen.findByRole("dialog", {
       name: `Move ${person} to Test?`,
     });
@@ -266,9 +275,7 @@ describe("a single move", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Move without emailing" }),
     );
-    expect(
-      await screen.findByText(`${person} moved to Test`),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(peopleIn("Test")).toContain(person));
     expect(api.move).toHaveBeenCalledWith(expect.any(String), "s2", false);
   });
 
@@ -286,7 +293,7 @@ describe("a single move", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Test");
+    await choose(user, person, "Move to Test");
     await user.click(
       await screen.findByRole("button", { name: "Move and email" }),
     );
@@ -308,7 +315,7 @@ describe("a single move", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Test");
+    await choose(user, person, "Move to Test");
     await user.click(
       await screen.findByRole("button", { name: "Move and email" }),
     );
@@ -331,7 +338,7 @@ describe("a single move", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Test");
+    await choose(user, person, "Move to Test");
     await user.click(
       await screen.findByRole("button", { name: "Move and email" }),
     );
@@ -355,7 +362,7 @@ describe("a single move", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Test");
+    await choose(user, person, "Move to Test");
     const dialog = await screen.findByRole("dialog");
     expect(
       await within(dialog).findByText(
@@ -373,10 +380,8 @@ describe("a single move", () => {
     open();
     await ready();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Test");
-    expect(
-      await screen.findByText(`${person} moved to Test`),
-    ).toBeInTheDocument();
+    await choose(user, person, "Move to Test");
+    await waitFor(() => expect(peopleIn("Test")).toContain(person));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.move).toHaveBeenCalledWith(expect.any(String), "s2", false);
   });
@@ -396,10 +401,8 @@ describe("a single move", () => {
     /* The server has answered that it sends none, so nobody is asked. */
     await waitFor(() => expect(comms.readiness).toHaveBeenCalled());
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Test");
-    expect(
-      await screen.findByText(`${person} moved to Test`),
-    ).toBeInTheDocument();
+    await choose(user, person, "Move to Test");
+    await waitFor(() => expect(peopleIn("Test")).toContain(person));
     expect(api.move).toHaveBeenCalledWith(expect.any(String), "s2", false);
   });
 });
@@ -412,13 +415,13 @@ describe("rejecting one person", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Reject…");
+    await choose(user, person, "Turn down");
     const dialog = await screen.findByRole("dialog");
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Over the band",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
     expect(api.reject).toHaveBeenCalledWith(expect.any(String), {
       reasonId: "x1",
@@ -441,7 +444,7 @@ describe("rejecting one person", () => {
     await ready();
     await knowsStages();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Reject…");
+    await choose(user, person, "Turn down");
     const dialog = await screen.findByRole("dialog");
     await user.click(
       await within(dialog).findByRole("checkbox", {
@@ -452,7 +455,7 @@ describe("rejecting one person", () => {
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Over the band",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
     expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
     expect(api.reject).toHaveBeenCalledWith(expect.any(String), {
       reasonId: "x1",
@@ -477,7 +480,7 @@ describe("rejecting one person", () => {
     open();
     await ready();
     const person = peopleIn("Applied")[0] as string;
-    await user.selectOptions(menuFor(person), "Reject…");
+    await choose(user, person, "Turn down");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
   });
@@ -557,7 +560,7 @@ describe("moving and rejecting many", () => {
       expect.anything(),
     );
     expect(
-      screen.getByText(/2 emails were queued to send\. Queued is not sent/),
+      screen.getByText("2 emails are waiting to send."),
     ).toBeInTheDocument();
   });
 
@@ -579,7 +582,7 @@ describe("moving and rejecting many", () => {
     ).toBeInTheDocument();
     const body = api.bulk.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(body).not.toHaveProperty("sendEmails");
-    expect(screen.queryByText(/queued to send/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting to send/)).not.toBeInTheDocument();
   });
 
   it("does not offer the tick for a stage that has no message", async () => {
@@ -611,14 +614,16 @@ describe("moving and rejecting many", () => {
       within(dialog).getByRole("combobox", { name: /Reason/ }),
       "Over the band",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText("Rejected: 2 people.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
+    expect(
+      await screen.findByText("Turned down: 2 people."),
+    ).toBeInTheDocument();
     expect(api.bulk).toHaveBeenCalledWith(
       expect.objectContaining({ action: "REJECT", sendEmails: true }),
       expect.anything(),
     );
     expect(
-      screen.getByText(/2 emails were queued to send/),
+      screen.getByText("2 emails are waiting to send."),
     ).toBeInTheDocument();
   });
 });

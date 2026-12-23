@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoPipeline } from "@/lib/hiring/pipeline/demo-store";
 import { pipelineViewState } from "@/lib/hiring/pipeline/use-view";
-import { cardOf, renderInToasts } from "./pipeline-workspace-helpers";
+import { cardOf, choose, renderInToasts } from "./pipeline-workspace-helpers";
 
 /**
  * The board on a phone: one stage at a time, the stage you are working in first.
@@ -38,9 +38,7 @@ const open = () => renderInToasts(<PipelineWorkspace requisitionId="req-01" />);
 
 const ready = () =>
   waitFor(() =>
-    expect(
-      screen.getByRole("tablist", { name: "Pipeline stages" }),
-    ).toBeVisible(),
+    expect(screen.getByRole("tablist", { name: "Stages" })).toBeVisible(),
   );
 
 const tab = (name: RegExp | string) =>
@@ -60,6 +58,14 @@ beforeEach(() => {
 });
 
 describe("the board on a phone", () => {
+  it("gives a finger enough to press: 'Load more' is a full-height button", async () => {
+    open();
+    await ready();
+    expect(
+      screen.getByRole("button", { name: "Load more (16 left)" }),
+    ).toHaveClass("h-11", "w-full");
+  });
+
   it("is a strip of stages with their counts, not five columns in a sideways scroller", async () => {
     open();
     await ready();
@@ -99,7 +105,7 @@ describe("the board on a phone", () => {
     open();
     await ready();
     await user.click(tab("Hired"));
-    expect(screen.getByText("Nobody here")).toBeInTheDocument();
+    expect(screen.getByText("Nobody here.")).toBeInTheDocument();
   });
 
   it("changes stage on a deliberate sideways swipe, and not on a vertical scroll", async () => {
@@ -132,53 +138,53 @@ describe("the board on a phone", () => {
     expect(tab("Sourced")).toHaveAttribute("aria-selected", "true");
   });
 
-  it("moves a person with the Move to… picker, as the board does, and has no drag grip", async () => {
+  it("moves a person with the same menu as the board, and has no drag grip", async () => {
     const user = userEvent.setup();
     open();
     await ready();
     const person = people()[0] as string;
     expect(cardOf(person).querySelector("button[aria-hidden]")).toBeNull();
-    await user.selectOptions(
-      within(cardOf(person)).getByLabelText(`Move ${person} to…`),
-      "Shortlisted",
-    );
+    await choose(user, person, "Move to Shortlisted");
     /* Shortlisted sends a message to whoever is moved in, so it asks first. */
     await user.click(
       await screen.findByRole("button", { name: "Move without emailing" }),
     );
-    expect(
-      await screen.findByText(`${person} moved to Shortlisted`),
-    ).toBeInTheDocument();
-    expect(people()).not.toContain(person);
+    await waitFor(() => expect(people()).not.toContain(person));
     expect(tab("Sourced")).toHaveTextContent("40");
     await user.click(tab("Shortlisted"));
     expect(people()).toContain(person);
     expect(tab("Shortlisted")).toHaveTextContent("12");
   });
 
-  it("selects everyone shown in the stage through the same selection", async () => {
+  it("offers everyone in the stage once somebody is ticked, through the same selection", async () => {
     const user = userEvent.setup();
     open();
     await ready();
+    const [first, second] = people() as [string, string];
+    expect(
+      screen.queryByRole("checkbox", { name: /Select everyone shown/ }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(cardOf(first)).getByRole("checkbox", { name: `Select ${first}` }),
+    );
     await user.click(
       screen.getByRole("checkbox", {
         name: "Select everyone shown in Sourced",
       }),
     );
-    const person = people()[0] as string;
     expect(
-      within(cardOf(person)).getByRole("checkbox", {
-        name: `Select ${person}`,
+      within(cardOf(second)).getByRole("checkbox", {
+        name: `Select ${second}`,
       }),
     ).toBeChecked();
+    expect(screen.getByText("25 people selected")).toBeInTheDocument();
   });
 
   it("links each card to the person's record and carries the same facts as the board", async () => {
     open();
     await ready();
     const card = cardOf("Jumoke Quadri");
-    expect(within(card).getByText(/^APP-/)).toBeInTheDocument();
-    expect(within(card).getByText("LinkedIn")).toBeInTheDocument();
+    expect(within(card).getByText(/LinkedIn/)).toBeInTheDocument();
     expect(
       within(card).getByRole("link", { name: "Jumoke Quadri" }),
     ).toHaveAttribute(
