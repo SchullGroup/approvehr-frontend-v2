@@ -2,23 +2,25 @@
 
 import { sourceNote } from "@/lib/demo";
 import { useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { cn } from "@/lib/cn";
-import { Archive, Landmark, Plus, RotateCcw, Star } from "lucide-react";
 import {
-  Badge,
+  Archive,
+  Eye,
+  EyeOff,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Star,
+} from "lucide-react";
+import {
   Button,
   ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   EmptyState,
-  Spinner,
-  Stat,
-  StatGrid,
+  ListSkeleton,
+  LoadState,
+  RowActions,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -27,18 +29,17 @@ import {
   THead,
   TR,
   TableWrap,
-  useToast,
-  ToggleFilter,
+  rowClick,
 } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
 import type { ApiBankAccount } from "@/lib/api/payments";
 import { usePermissions } from "@/lib/permissions";
 import { useBankAccounts } from "@/lib/store/payments";
 import { useStepUp } from "@/components/portal/step-up";
 import { paymentsApi } from "@/lib/api/payments";
-import { longDate } from "../../payroll/payments/format";
+import { refusalText } from "../setting-rows";
 import { AccountForm } from "./account-form";
 
 /**
@@ -66,90 +67,88 @@ import { AccountForm } from "./account-form";
  * are written; they name the batches.
  */
 export function BankAccountsScreen() {
-  const { can, loading: permissionsLoading } = usePermissions();
-  /* Wherever this was reached from — the payroll run wizard's own preflight
-     checklist links here with it — beats always landing back on the generic
-     Settings index when that is not where the visit started. */
+  const { can, loading } = usePermissions();
+  /* Wherever this was reached from (the payroll run's own checks link here with
+     it) beats always landing back on the generic Settings page when that is not
+     where the visit started. */
   const from = useSearchParams().get("from");
-  const [showArchived, setShowArchived] = useState(false);
-  const accounts = useBankAccounts(showArchived);
-  /* The same hook the payroll wizard uses, and it was always general — the
-     comment below used to say the challenge "is not implemented anywhere but
-     the payroll wizard", which was true of the *screen* and never of
-     `useStepUp`. Nothing had to be extracted; this screen simply had to call
-     it. */
-  const stepUp = useStepUp();
-  const toast = useToast();
 
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<ApiBankAccount | null>(null);
-  const [promoting, setPromoting] = useState<ApiBankAccount | null>(null);
-  const [archiving, setArchiving] = useState<ApiBankAccount | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  if (permissionsLoading) {
-    return (
-      <PageBody className="flex items-center justify-center py-24">
-        <Spinner />
-      </PageBody>
-    );
-  }
-
-  if (!can("MANAGE_SETTINGS")) {
+  if (loading || !can("MANAGE_SETTINGS")) {
     return (
       <>
         <PageHeader title="Bank accounts" />
         <PageBody>
-          <Card>
+          {loading ? (
+            <ListSkeleton />
+          ) : (
             <EmptyState
               plain
-              icon={<Landmark aria-hidden="true" />}
               title="Bank accounts are not part of your access"
-              description="Where salary money leaves from is a settings decision. Ask whoever manages settings if you need it."
+              description="Ask whoever manages settings if you need it."
               action={
-                <ButtonLink href={from ?? "/settings"}>
-                  {from ? "Back" : "Back to settings"}
+                <ButtonLink href={from ?? "/settings"} variant="outline">
+                  {from ? "Back" : "Back to Settings"}
                 </ButtonLink>
               }
             />
-          </Card>
+          )}
         </PageBody>
       </>
     );
   }
+  return <Accounts from={from} />;
+}
 
-  /** Every mutation reports its own failure. The API's wording is the point. */
-  async function run(action: () => Promise<unknown>, success: string) {
+function Accounts({ from }: { from: string | null }) {
+  const [showArchived, setShowArchived] = useState(false);
+  const accounts = useBankAccounts(showArchived);
+  const stepUp = useStepUp();
+
+  /* `null` is the add form; an account is the edit form for it. */
+  const form = useOpened<{ account: ApiBankAccount | null }>();
+  const promoting = useOpened<ApiBankAccount>();
+  const archiving = useOpened<ApiBankAccount>();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  /** Every change reports its own failure, in the API's own words. */
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true);
+    setRefused(null);
     try {
       await action();
-      toast.push({ title: success, tone: "success" });
       return true;
-    } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+    } catch (caught) {
+      setRefused(refusalText(caught));
       return false;
     } finally {
       setBusy(false);
     }
   }
 
-  /* `ApiError.code`, the API's own word for it — not a status match. A 403
-     here is a step-up challenge or a permission refusal and they are different
-     situations. */
-  const stepUpBlocked =
+  /* `ApiError.code`, the API's own word for it, and not a status match: a 403
+     here is a code being asked for or a permission refusal, and they are
+     different situations. */
+  const needsCode =
     accounts.error instanceof ApiError &&
     accounts.error.code === "step_up_required";
-  /** The read did not land, so nothing derived from it is a measurement. */
-  const unread = Boolean(accounts.error);
+  const rows = accounts.accounts;
+  const primary = rows.find((account) => account.isPrimary);
+  const first = rows.find((account) => account.active && !account.archived);
 
-  const primary = accounts.accounts.find((account) => account.isPrimary);
+  const askForCode = async () => {
+    try {
+      await stepUp.run(() => paymentsApi.accounts(showArchived), {
+        action: "BANK_DETAILS",
+      });
+      /* The grant is what the retry needed, not the payload: the store owns this
+         data and asks for it again itself. */
+      accounts.reload();
+    } catch {
+      /* Cancelled, or the code was never verified. The line saying what stands
+         in the way is still on screen. */
+    }
+  };
 
   return (
     <>
@@ -160,501 +159,292 @@ export function BankAccountsScreen() {
             ? { href: from, label: "Payroll" }
             : { href: "/settings", label: "Settings" },
         ]}
-        meta={
-          sourceNote(accounts.live) && (
-            <Badge tone="warning" size="sm" dot>
-              {sourceNote(accounts.live)}
-            </Badge>
-          )
+        {...(sourceNote(accounts.live)
+          ? { subline: sourceNote(accounts.live) }
+          : {})}
+        /* No "Add an account" here. Opening a wallet writes the account salaries
+           are drawn on, so an Add beside a list the system fills in is an
+           invitation to type a second copy. The empty list keeps it. */
+        action={
+          <RowActions
+            label="More for bank accounts"
+            items={[
+              {
+                label: showArchived
+                  ? "Hide archived accounts"
+                  : "Show archived accounts",
+                icon: showArchived ? (
+                  <EyeOff aria-hidden="true" />
+                ) : (
+                  <Eye aria-hidden="true" />
+                ),
+                onSelect: () => setShowArchived((was) => !was),
+              },
+            ]}
+          />
         }
-        /*
-         * No "Add an account" here any more.
-         *
-         * The feedback: *"Under Payroll Settings, the account number is
-         * auto-generated by the system, so the manual 'Add' button for account
-         * numbers should be removed to avoid confusion/duplicate entries."*
-         * Opening a wallet now writes the `BankAccount` salaries are drawn on
-         * — see `cd2590b` — so a prominent Add beside a list the system fills
-         * in is an invitation to type a second copy of the account a company
-         * already has.
-         *
-         * It is gone from the header, where it read as the thing to do on
-         * arrival. The empty state keeps it, and only there: see the note on
-         * that action for the company this is the only way in for.
-         */
       />
 
-      <PageBody className="flex flex-col gap-6">
-        {/*
-         * A step-up refusal is not a failure, and must not be dressed as one.
-         *
-         * `GET /payments/accounts` sits behind `requireStepUp(BANK_DETAILS)`,
-         * so a company that ticks "Changing bank details" on
-         * /settings/security gets a 403 here — and this screen rendered "The
-         * accounts did not load" over it, then four zeros, then an empty
-         * state asserting there are none, then an Add button that the same
-         * gate refuses. Four wrong claims about a company that may have five
-         * accounts on file.
-         *
-         * It now offers the challenge rather than only describing it.
-         * `useStepUp` takes a thunk, catches the refusal, collects the code
-         * and retries — so the button below asks for the accounts, and the
-         * store's own reload picks them up once the grant exists. Turning the
-         * requirement off is still offered, because somebody with no
-         * two-factor set up has no way to receive a code and needs the other
-         * door.
-         */}
-        {stepUpBlocked ? (
-          <Callout tone="warning" title="This needs a confirmation code">
-            Your company asks for a code before bank details can be read or
-            changed. Entering one is not built into this screen yet, so the list
-            below cannot be shown: nothing here says a company has no accounts,
-            only that they cannot be read right now. Turn the requirement off
-            under{" "}
-            <Link
-              href="/settings/security"
-              className="text-accent-text underline underline-offset-4"
-            >
-              Security
-            </Link>{" "}
-            if nobody here can receive one.
-            <div className="mt-3">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  void (async () => {
-                    try {
-                      await stepUp.run(
-                        () => paymentsApi.accounts(showArchived),
-                        {
-                          action: "BANK_DETAILS",
-                        },
-                      );
-                      /* The grant is what the retry needed, not the payload:
-                         the store owns this data and re-asks for it itself. */
-                      accounts.reload();
-                    } catch {
-                      /* Cancelled, or the code was never verified. The callout
-                         is still on screen saying what stands in the way, so
-                         there is nothing further to report. */
-                    }
-                  })();
-                }}
-              >
-                Enter a code and show the accounts
-              </Button>
-            </div>
-          </Callout>
+      <PageBody className="flex flex-col gap-4">
+        {refused && !promoting.open && !archiving.open && (
+          <p role="alert" className="text-body-sm text-ink">
+            {refused}
+          </p>
+        )}
+
+        {/* A code being asked for is not a failure, and must not be dressed as
+            one: nothing is known about how many accounts there are. Turning the
+            requirement off stays offered, because somebody with no way to
+            receive a code needs the other door. */}
+        {needsCode ? (
+          <div className="flex flex-col items-start gap-3 text-body-sm text-muted">
+            <p>
+              Your company asks for a code before bank details are shown. If
+              nobody can receive one, change that in{" "}
+              <TextLink href="/settings/security">Sign-in security</TextLink>.
+            </p>
+            <Button variant="accent" onClick={() => void askForCode()}>
+              Enter a code
+            </Button>
+          </div>
         ) : (
-          accounts.error && (
-            <LoadFailure
-              subject="the accounts"
-              error={accounts.error}
-              onRetry={accounts.reload}
-            />
-          )
-        )}
-
-        {stepUp.dialog}
-
-        {/* Never a measured zero over a read that did not happen, and no row of
-            empty figures before there is an account to count. */}
-        {!unread && accounts.counts.active + accounts.counts.archived > 0 && (
-          <StatGrid columns={3}>
-            <Stat
-              label="Accounts in use"
-              value={String(accounts.counts.active)}
-            />
-            <Stat
-              label="Salaries come from"
-              value={
-                primary ? (
-                  <span className="text-body-sm font-medium text-ink">
-                    {primary.bankName}
-                  </span>
-                ) : (
-                  <span className="text-body-sm font-medium text-muted">
-                    Not set
-                  </span>
-                )
-              }
-              hint={primary?.accountNumberMasked}
-            />
-            <Stat label="Archived" value={String(accounts.counts.archived)} />
-          </StatGrid>
-        )}
-
-        {!primary && accounts.accounts.length > 0 && (
-          <Card>
-            <CardBody className="flex flex-wrap items-center justify-between gap-4">
-              <p className="text-body-sm text-ink">
-                No account is set for salaries to come from, so a payment batch
-                cannot be built.
-              </p>
-              <Button
-                variant="accent"
-                size="sm"
-                onClick={() => setPromoting(accounts.accounts[0] ?? null)}
-              >
-                Use {accounts.accounts[0]?.bankName}
-              </Button>
-            </CardBody>
-          </Card>
-        )}
-
-        <Card>
-          <CardHeader
-            title="Accounts"
-            action={
-              <ToggleFilter
-                label="Show archived"
-                checked={showArchived}
-                onChange={setShowArchived}
+          <LoadState
+            loading={accounts.loading}
+            error={accounts.error}
+            subject="the accounts"
+            onRetry={accounts.reload}
+            hasData={rows.length > 0}
+            skeleton="table"
+          >
+            {rows.length === 0 ? (
+              <EmptyState
+                title="No bank accounts yet"
+                description="Add the account salaries are paid from."
+                /* Kept, deliberately, and this is the one place it survives:
+                   until a wallet is open there is no other way to get an account
+                   in, and nobody can be paid without one. */
+                action={
+                  <Button
+                    variant="accent"
+                    onClick={() => form.show({ account: null })}
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    Add an account
+                  </Button>
+                }
               />
-            }
-          />
-
-          {accounts.loading ? (
-            <CardBody className="flex justify-center py-10">
-              <Spinner />
-            </CardBody>
-          ) : accounts.accounts.length === 0 ? (
-            <EmptyState
-              plain={unread}
-              icon={<Landmark aria-hidden="true" />}
-              title={
-                unread
-                  ? "The accounts could not be read"
-                  : "No bank accounts yet"
-              }
-              description={
-                unread
-                  ? "This is not a company with no accounts: it is a list that did not load. Nothing has been added or removed."
-                  : "Opening a wallet creates the account salaries are drawn on. Until one is open you can add your own, and the first account here is the one payment batches use."
-              }
-              /*
-               * Kept, deliberately, and this is the one place it survives.
-               *
-               * The header's Add is gone because the system fills this list in.
-               * This one is the opposite case: there is nothing in the list,
-               * and **today there is no other way to get anything into it** —
-               * a `BankAccount` is written when a wallet is provisioned, and
-               * provisioning needs Monnify or 9jaPay credentials that are not
-               * set. So every company right now has no payout account, and
-               * `createBatch` refuses without one: *"Add the bank account
-               * salaries come from before building a payment batch."*
-               *
-               * Removing this as well would have left no company able to pay
-               * anybody, to avoid a duplicate nobody can currently create. It
-               * costs one button on a screen that is empty, and it disappears
-               * the moment there is an account — which is when the doc's
-               * complaint starts applying.
-               */
-              action={
-                <Button variant="accent" onClick={() => setAdding(true)}>
-                  <Plus aria-hidden="true" className="size-4" />
-                  Add an account
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              <div className="hidden sm:block">
-                <TableWrap
-                  className="rounded-none border-0"
-                  caption="The company's bank accounts"
-                >
+            ) : (
+              <>
+                {!primary && first && (
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted">
+                    No account is set for salaries to come from.
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setRefused(null);
+                        promoting.show(first);
+                      }}
+                    >
+                      Use {first.bankName}
+                    </Button>
+                  </p>
+                )}
+                <TableWrap caption="The company's bank accounts">
                   <THead>
                     <TH>Bank</TH>
-                    <TH>Name on the account</TH>
+                    <TH className="max-sm:hidden">Name on the account</TH>
                     <TH>Number</TH>
-                    <TH>Used for</TH>
-                    <TH>Added</TH>
+                    <TH className="max-sm:hidden">Used for</TH>
                     <TH align="right">
                       <span className="sr-only">Actions</span>
                     </TH>
                   </THead>
                   <TBody>
-                    {accounts.accounts.map((account) => (
-                      <TR
-                        key={account.id}
-                        className={account.archived ? "opacity-60" : ""}
-                      >
-                        <TDPrimary
-                          title={account.bankName}
-                          subtitle={account.accountType ?? undefined}
-                        />
-                        <TD>{account.accountName}</TD>
-                        <TD className="tabular">
-                          {account.accountNumberMasked}
-                        </TD>
-                        <TD>
-                          <BankAccountUsedFor account={account} />
-                        </TD>
-                        <TD className="text-body-sm text-muted">
-                          {longDate(account.addedOn)}
-                        </TD>
-                        <TD align="right">
-                          <BankAccountActions
-                            account={account}
-                            busy={busy}
-                            soleActiveAccount={accounts.counts.active === 1}
-                            onSwitchOn={() =>
-                              void run(
-                                () =>
-                                  accounts.update(account.id, {
-                                    active: true,
-                                  }),
-                                `${account.bankName} switched back on`,
+                    {rows.map((account) => {
+                      const edit = () => form.show({ account });
+                      const opens = !account.archived;
+                      return (
+                        <TR
+                          key={account.id}
+                          {...(opens
+                            ? { interactive: true, onClick: rowClick(edit) }
+                            : {})}
+                        >
+                          <TDPrimary
+                            title={
+                              opens ? (
+                                <button
+                                  type="button"
+                                  onClick={edit}
+                                  className="text-left font-medium text-ink underline-offset-4 hover:underline"
+                                >
+                                  {account.bankName}
+                                </button>
+                              ) : (
+                                account.bankName
                               )
                             }
-                            onPromote={() => setPromoting(account)}
-                            onEdit={() => setEditing(account)}
-                            onArchive={() => setArchiving(account)}
-                            className="justify-end"
+                            subtitle={
+                              <>
+                                {account.accountType}
+                                <span className="mt-1 block sm:hidden">
+                                  <UsedFor account={account} />
+                                </span>
+                              </>
+                            }
                           />
-                        </TD>
-                      </TR>
-                    ))}
+                          <TD className="max-sm:hidden">
+                            {account.accountName}
+                          </TD>
+                          <TD className="tabular">
+                            {account.accountNumberMasked}
+                          </TD>
+                          <TD className="max-sm:hidden">
+                            <UsedFor account={account} />
+                          </TD>
+                          <TD align="right" className="w-px">
+                            {/* An archived account has no actions: nothing brings
+                                one back, it stays so past payments keep
+                                resolving. */}
+                            <RowActions
+                              label={`More for ${account.bankName} ${account.accountNumberMasked}`}
+                              disabled={busy}
+                              items={[
+                                {
+                                  label: "Pay salaries from this account",
+                                  icon: <Star aria-hidden="true" />,
+                                  available:
+                                    opens &&
+                                    !account.isPrimary &&
+                                    account.active,
+                                  onSelect: () => {
+                                    setRefused(null);
+                                    promoting.show(account);
+                                  },
+                                },
+                                {
+                                  label: "Edit",
+                                  icon: <Pencil aria-hidden="true" />,
+                                  available: opens,
+                                  onSelect: edit,
+                                },
+                                {
+                                  label: "Switch on",
+                                  icon: <RotateCcw aria-hidden="true" />,
+                                  available: opens && !account.active,
+                                  onSelect: () =>
+                                    void run(() =>
+                                      accounts.update(account.id, {
+                                        active: true,
+                                      }),
+                                    ),
+                                },
+                                {
+                                  label: "Archive",
+                                  icon: <Archive aria-hidden="true" />,
+                                  tone: "danger",
+                                  /* Archiving the salary account is refused
+                                     while there is another to use instead, so it
+                                     is not offered there: the way to do it is to
+                                     pay salaries from another account first. */
+                                  available:
+                                    opens &&
+                                    (!account.isPrimary ||
+                                      accounts.counts.active === 1),
+                                  onSelect: () => {
+                                    setRefused(null);
+                                    archiving.show(account);
+                                  },
+                                },
+                              ]}
+                            />
+                          </TD>
+                        </TR>
+                      );
+                    })}
                   </TBody>
                 </TableWrap>
-              </div>
-
-              <ul className="divide-y divide-line sm:hidden">
-                {accounts.accounts.map((account) => (
-                  <li
-                    key={account.id}
-                    className={cn(
-                      "flex flex-col gap-2 p-4",
-                      account.archived && "opacity-60",
-                    )}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-body-sm font-medium text-ink">
-                        {account.bankName}
-                      </p>
-                      {account.accountType && (
-                        <p className="mt-0.5 text-meta text-muted">
-                          {account.accountType}
-                        </p>
-                      )}
-                    </div>
-
-                    <BankAccountUsedFor account={account} />
-
-                    <div className="flex items-center justify-between gap-3 text-body-sm text-muted">
-                      <span>{account.accountName}</span>
-                      <span className="tabular">
-                        {account.accountNumberMasked}
-                      </span>
-                    </div>
-                    <p className="text-meta text-muted">
-                      Added {longDate(account.addedOn)}
-                    </p>
-
-                    <BankAccountActions
-                      account={account}
-                      busy={busy}
-                      soleActiveAccount={accounts.counts.active === 1}
-                      onSwitchOn={() =>
-                        void run(
-                          () => accounts.update(account.id, { active: true }),
-                          `${account.bankName} switched back on`,
-                        )
-                      }
-                      onPromote={() => setPromoting(account)}
-                      onEdit={() => setEditing(account)}
-                      onArchive={() => setArchiving(account)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Card>
-
-        <p className="text-body-sm text-muted">
-          Every change here is recorded in the{" "}
-          <TextLink href="/settings/audit" className="font-normal">
-            audit trail
-          </TextLink>{" "}
-          and whoever can release money is told. Account numbers are never
-          written into the trail.
-        </p>
+              </>
+            )}
+          </LoadState>
+        )}
       </PageBody>
 
-      <AccountForm
-        open={adding}
-        hasPrimary={Boolean(primary)}
-        onClose={() => setAdding(false)}
-        onSave={async (body) => {
-          const ok = await run(
-            () => accounts.create(body),
-            `${body.bankName} added`,
-          );
-          if (ok) setAdding(false);
-        }}
-      />
+      {stepUp.dialog}
 
-      <AccountForm
-        open={editing !== null}
-        account={editing ?? undefined}
-        hasPrimary={Boolean(primary)}
-        onClose={() => setEditing(null)}
-        onSave={async (body) => {
-          const target = editing;
-          if (!target) return;
-          const ok = await run(() => accounts.update(target.id, body), "Saved");
-          if (ok) setEditing(null);
-        }}
-      />
+      {form.about && (
+        <AccountForm
+          key={form.key}
+          open={form.open}
+          {...(form.about.account ? { account: form.about.account } : {})}
+          hasPrimary={Boolean(primary)}
+          onClose={form.close}
+          onSave={async (body) => {
+            const account = form.about?.account;
+            await (account
+              ? accounts.update(account.id, body)
+              : accounts.create(body));
+            form.close();
+          }}
+        />
+      )}
 
       <ConfirmDialog
-        open={promoting !== null}
-        onClose={() => setPromoting(null)}
+        open={promoting.open}
+        onClose={promoting.close}
         loading={busy}
+        notice={refused}
         tone="primary"
         title="Pay salaries from this account?"
         confirmLabel="Yes, pay from here"
-        onConfirm={async () => {
-          if (!promoting) return;
-          const ok = await run(
-            () => accounts.makePrimary(promoting.id),
-            `Salaries now come from ${promoting.bankName}`,
-          );
-          if (ok) setPromoting(null);
+        onConfirm={() => {
+          const target = promoting.about;
+          if (!target) return;
+          void run(() => accounts.makePrimary(target.id)).then((ok) => {
+            if (ok) promoting.close();
+          });
         }}
         body={
-          promoting ? (
-            <span className="flex flex-col gap-2">
-              <span>
-                New payment batches will come out of {promoting.bankName}{" "}
-                {promoting.accountNumberMasked}.
-              </span>
-              {primary && (
-                <span>
-                  {primary.bankName} {primary.accountNumberMasked} stops being
-                  the salary account. Batches already built keep the account
-                  they were built with.
-                </span>
-              )}
-            </span>
-          ) : null
+          promoting.about && (
+            <>
+              New payments will come out of {promoting.about.bankName}{" "}
+              {promoting.about.accountNumberMasked}
+              {primary && primary.id !== promoting.about.id
+                ? `, and no longer out of ${primary.bankName} ${primary.accountNumberMasked}`
+                : ""}
+              . Payments already built keep the account they were built with,
+              and everybody who can release money is told.
+            </>
+          )
         }
       />
 
       <ConfirmDialog
-        open={archiving !== null}
-        onClose={() => setArchiving(null)}
+        open={archiving.open}
+        onClose={archiving.close}
         loading={busy}
-        tone="danger"
-        title={`Archive ${archiving?.bankName ?? ""}?`}
+        notice={refused}
+        title={`Archive ${archiving.about?.bankName ?? ""} ${archiving.about?.accountNumberMasked ?? ""}?`}
         confirmLabel="Archive it"
-        onConfirm={async () => {
-          if (!archiving) return;
-          const ok = await run(
-            () => accounts.archive(archiving.id),
-            `${archiving.bankName} archived`,
-          );
-          if (ok) setArchiving(null);
+        onConfirm={() => {
+          const target = archiving.about;
+          if (!target) return;
+          void run(() => accounts.archive(target.id)).then((ok) => {
+            if (ok) archiving.close();
+          });
         }}
-        body="Hidden, not deleted: past payment batches still point at it."
+        body="It is hidden, not deleted, and it cannot be brought back. Past payments still point at it."
       />
     </>
   );
 }
 
-/** Shared by the desktop `<TD>` and the mobile `<li>` so the badges cannot
- *  read differently on the two. */
-function BankAccountUsedFor({ account }: { account: ApiBankAccount }) {
-  return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      {account.isPrimary && (
-        <Badge tone="accent" size="sm" icon={<Star aria-hidden="true" />}>
-          Salaries
-        </Badge>
-      )}
-      {!account.active && !account.archived && (
-        <Badge tone="warning" size="sm" dot>
-          Switched off
-        </Badge>
-      )}
-      {account.archived && (
-        <Badge tone="neutral" size="sm">
-          Archived
-        </Badge>
-      )}
-      {!account.isPrimary && account.active && !account.archived && (
-        <span className="text-body-sm text-muted">On file</span>
-      )}
-    </span>
-  );
-}
-
-/** Shared by the desktop `<TD>` and the mobile `<li>` so the row's controls
- *  cannot offer different actions on the two. */
-function BankAccountActions({
-  account,
-  busy,
-  soleActiveAccount,
-  onSwitchOn,
-  onPromote,
-  onEdit,
-  onArchive,
-  className,
-}: {
-  account: ApiBankAccount;
-  busy: boolean;
-  /** Archiving the salary account is refused while there is another one to
-   *  promote, so the control is not offered there — the way to do it is to
-   *  make another account the salary account first. */
-  soleActiveAccount: boolean;
-  onSwitchOn: () => void;
-  onPromote: () => void;
-  onEdit: () => void;
-  onArchive: () => void;
-  className?: string;
-}) {
-  /* An archived account carries no actions. There is no endpoint that
-     un-archives one — it stays on file so past batches keep resolving, and
-     that is all. */
-  if (account.archived) {
-    return (
-      <span className="text-body-sm text-muted">Kept for past batches</span>
-    );
-  }
-  return (
-    <div className={cn("flex flex-wrap gap-1.5", className)}>
-      {!account.active && (
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={busy}
-          onClick={onSwitchOn}
-        >
-          <RotateCcw aria-hidden="true" className="size-3.5" />
-          Switch on
-        </Button>
-      )}
-      {!account.isPrimary && account.active && (
-        <Button variant="ghost" size="sm" onClick={onPromote}>
-          Salaries come from here
-        </Button>
-      )}
-      <Button variant="ghost" size="sm" onClick={onEdit}>
-        Edit
-      </Button>
-      {(!account.isPrimary || soleActiveAccount) && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onArchive}
-          aria-label={`Archive ${account.bankName} ${account.accountNumberMasked}`}
-        >
-          <Archive aria-hidden="true" className="size-3.5" />
-        </Button>
-      )}
-    </div>
-  );
+function UsedFor({ account }: { account: ApiBankAccount }) {
+  if (account.archived) return <StatusLine tone="quiet">Archived</StatusLine>;
+  if (!account.active)
+    return <StatusLine tone="quiet">Switched off</StatusLine>;
+  return account.isPrimary ? (
+    <StatusLine tone="good">Salaries</StatusLine>
+  ) : null;
 }

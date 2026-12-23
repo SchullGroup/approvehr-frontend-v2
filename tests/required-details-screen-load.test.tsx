@@ -28,6 +28,7 @@ vi.mock("@/lib/api/endpoints", () => ({
     setRequiredDetails: vi.fn(),
   },
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: () => allowed }));
 vi.mock("@/lib/store/session", () => ({
   useSession: () => ({ isConnected: true }),
@@ -113,7 +114,7 @@ describe("after the read has answered", () => {
     ).not.toBeChecked();
     expect(screen.getByText("Who still has gaps")).toBeInTheDocument();
     expect(screen.getByText("Ngozi Eze")).toBeInTheDocument();
-    expect(screen.getByText(/1 of 12 current staff\./)).toBeInTheDocument();
+    expect(screen.getByText("1 of 12 people")).toBeInTheDocument();
   });
 });
 
