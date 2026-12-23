@@ -4,13 +4,12 @@ import {
   goalFacts,
   defaultPeriodId,
   objectiveWhoseChoices,
-  rungLabel,
 } from "@/app/(app)/performance/goal-facts";
 
 /**
  * The pure choices behind New objective: whose it can be, and which period it
  * starts in. The form itself is now a page of its own, and its tests are in
- * `objective-wizard.test.tsx`; the dialog these used to be rendered in is gone.
+ * `add-objectives.test.tsx`.
  */
 
 const state = vi.hoisted(() => ({
@@ -170,15 +169,6 @@ describe("what the detail modal is told about a goal", () => {
     createdAt: "2026-10-09T08:00:00.000Z",
     updatedAt: "2026-10-09T08:00:00.000Z",
     ...over,
-  });
-
-  it("names the rung from the API's own level", () => {
-    expect(rungLabel(goal())).toBe("Engineering objective");
-    expect(rungLabel(goal({ departmentName: null }))).toBe(
-      "Department objective",
-    );
-    expect(rungLabel(goal({ level: "company" }))).toBe("Company objective");
-    expect(rungLabel(goal({ level: "personal" }))).toBe("Personal objective");
   });
 
   it("takes measured progress over the stored figure", () => {

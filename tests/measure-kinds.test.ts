@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { goalFacts } from "@/app/(app)/performance/goal-facts";
 import {
-  measureAddedSaid,
-  readCountShort,
-} from "@/app/(app)/performance/objective-copy";
-import {
   hasNoReading,
   isDoneMeasure,
   isUnread,
@@ -135,65 +131,5 @@ describe("what the face of a card says about its figure", () => {
   it("has nothing to say when every target is read, or there are none", () => {
     expect(goalFacts(goal([stamp, stamp])).reads).toBeNull();
     expect(goalFacts(goal([])).reads).toBeNull();
-  });
-
-  it("puts the count where the 0% would have been, in four words", () => {
-    expect(readCountShort({ read: 0, of: 3 })).toBe("No reading yet");
-    expect(readCountShort({ read: 1, of: 3 })).toBe("1 of 3 read");
-  });
-});
-
-describe("the toast when a target is added", () => {
-  const number = {
-    label: "Customers",
-    unit: "customers",
-    startValue: "1000",
-    targetValue: "5000",
-    lowerIsBetter: false,
-  };
-
-  it("names the done-or-not-done target and the objective, and says no more", () => {
-    const said = measureAddedSaid(
-      {
-        label: "Both engineers hired",
-        unit: null,
-        startValue: "0",
-        targetValue: "1",
-        lowerIsBetter: false,
-        kind: "DONE",
-      },
-      "Grow the team",
-    );
-    expect(said).toEqual({
-      title: '"Both engineers hired" added to "Grow the team"',
-    });
-  });
-
-  it('never reads the 0 and 1 the server keeps for it as "0 to 1"', () => {
-    const said = measureAddedSaid({
-      ...number,
-      unit: null,
-      startValue: "0",
-      targetValue: "1",
-      kind: "DONE",
-    });
-    expect(said.detail).toBeUndefined();
-  });
-
-  it("carries the figures alone for a number, and says nothing of whether it was read", () => {
-    const said = measureAddedSaid({ ...number, kind: "NUMBER" });
-    expect(said.detail).toBe("1,000 customers to 5,000 customers.");
-    expect(said.detail).not.toMatch(/reading|left out/i);
-  });
-
-  it("says a number is counting down", () => {
-    const said = measureAddedSaid({
-      ...number,
-      startValue: "40",
-      targetValue: "20",
-      unit: "days",
-      lowerIsBetter: true,
-    });
-    expect(said.detail).toBe("40 days to 20 days, counting down.");
   });
 });
