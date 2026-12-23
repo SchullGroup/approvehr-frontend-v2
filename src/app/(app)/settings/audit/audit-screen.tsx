@@ -1,12 +1,9 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
+import { NoAccess } from "@/components/portal/require-permission";
 import { useEffect, useMemo, useState } from "react";
-import { Lock, ShieldCheck } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
   Checkbox,
   EmptyState,
   Field,
@@ -14,14 +11,14 @@ import {
   Input,
   Select,
   Skeleton,
-  Stat,
-  StatGrid,
   type AppliedFilter,
   LoadState,
 } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import type { AuditEntry, AuditListParams } from "@/lib/api/audit";
-import { dayHeading, dayKey, readableDate } from "@/lib/audit/language";
+import { dayHeading, dayKey, nounOf, readableDate } from "@/lib/audit/language";
+import { sourceNote } from "@/lib/demo";
 import { usePermissions } from "@/lib/permissions";
 import { useAuditFilterOptions, useAuditTrail } from "@/lib/store/audit";
 import { useOrgTimezone } from "@/lib/store/session";
@@ -34,7 +31,7 @@ import { TrailEntry } from "./entry";
  * showing them nowhere. A control nobody can look at is not a control, so this
  * screen is the other half of the feature.
  *
- * ## A timeline, not a table
+ * ## Sentences under a date, not a table
  *
  * The rows were always available as JSON and that was never the problem. The
  * problem is that a table of `action`, `subject_type`, `subject_id` and `diff`
@@ -56,12 +53,12 @@ import { TrailEntry } from "./entry";
  * fall behind a module that ships next month, and neither offers a filter that
  * would return nothing.
  *
- * ## "Times the log was opened" is a tile, not a footnote
+ * ## How often the log was opened is said at the top
  *
  * Reading this log is itself recorded, because a permission only stops the
  * people who do not hold it. The guard against the person who does is that
- * looking leaves a mark. That count is on the dashboard for the same reason —
- * and the API reports it whatever the filters say, so it cannot be made to
+ * looking leaves a mark. So the count is in the line under the title, and the
+ * API reports it whatever the filters say, so it cannot be made to
  * disappear from this screen.
  */
 
@@ -89,10 +86,6 @@ type ScreenProps = {
  * the session resolves, so a bare check would flash "you cannot see this" at
  * somebody who can.
  */
-/** A figure the read did not send is a dash, not a 0: nothing was counted. */
-const dash = (value: number | undefined): string =>
-  value === undefined ? "—" : String(value);
-
 export function AuditScreen(props: ScreenProps = {}) {
   const { can, loading } = usePermissions();
 
@@ -119,15 +112,11 @@ export function AuditScreen(props: ScreenProps = {}) {
           breadcrumb={[{ href: "/settings", label: "Settings" }]}
         />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Lock aria-hidden="true" />}
-              title="You cannot see the audit log"
-              description="It shows who looked at whose pay, so it is kept to specific people. Ask whoever manages access to add the audit permission to your role."
-              action={<BackHome />}
-            />
-          </Card>
+          <NoAccess
+            title="The audit log is not part of your access"
+            what="Reading who did what"
+            permission="VIEW_AUDIT"
+          />
         </PageBody>
       </>
     );
@@ -245,15 +234,23 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
       ? [
           {
             label: "Kind",
-            value: sentenceCase(kindName ?? entityType),
+            value: sentenceCase(nounOf(kindName ?? entityType)),
             onClear: () => setEntityType(""),
           },
         ]
       : []),
     ...(from
-      ? [{ label: "From", value: from, onClear: () => setFrom("") }]
+      ? [
+          {
+            label: "From",
+            value: readableDate(from),
+            onClear: () => setFrom(""),
+          },
+        ]
       : []),
-    ...(to ? [{ label: "To", value: to, onClear: () => setTo("") }] : []),
+    ...(to
+      ? [{ label: "To", value: readableDate(to), onClear: () => setTo("") }]
+      : []),
     ...(includeReads
       ? [
           {
@@ -283,46 +280,33 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
     ? (trail.entries[0]?.entity.label ?? "this record")
     : null;
 
+  /* A figure the read did not send is left out, never a 0. */
+  const summary = options.summary;
+  const facts = [
+    summary?.changes !== undefined &&
+      `${plural(summary.changes, "change", "changes")}${
+        summary.actors === undefined
+          ? ""
+          : ` by ${plural(summary.actors, "person", "people")}`
+      }${periodHint(summary.from, summary.to)}`,
+    summary?.reads !== undefined &&
+      `this log was opened ${plural(summary.reads, "time", "times")}`,
+    sourceNote(trail.live),
+  ].filter(Boolean);
+
   return (
     <>
       <PageHeader
         title="Audit log"
         breadcrumb={[{ href: "/settings", label: "Settings" }]}
-        /* Connected says nothing a real customer needs told — "this is your
-           real log" is not information — and in a production build
-           `DEMO_ENABLED` is false, so the badge would otherwise be a
-           permanent, unremovable fixture on every live company's audit
-           screen. Only the demo case, where looking connected would be the
-           one thing worse than a demo, still earns a badge. */
-        meta={
-          !trail.live && DEMO_ENABLED ? (
-            <Badge tone="neutral" size="sm">
-              Demo data, this browser only
-            </Badge>
-          ) : undefined
-        }
+        {...(facts.length > 0 ? { subline: facts.join(", ") } : {})}
       />
 
-      <PageBody className="flex flex-col gap-5">
-        {options.summary && (
-          <StatGrid>
-            <Stat
-              label="Changes"
-              value={dash(options.summary.changes)}
-              hint={periodHint(options.summary.from, options.summary.to)}
-            />
-            <Stat label="People" value={dash(options.summary.actors)} />
-            <Stat
-              label="Times the log was opened"
-              value={dash(options.summary.reads)}
-            />
-          </StatGrid>
-        )}
-
+      <PageBody className="flex flex-col gap-6">
         <FilterBar
           search={search}
           onSearchChange={setSearch}
-          searchPlaceholder="A name, a kind of record, an action"
+          searchPlaceholder="Search the log"
           searchLabel="Search the audit log"
           applied={appliedFilters}
           onClearAll={clear}
@@ -376,7 +360,7 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
               <option value="">Everything</option>
               {options.kinds.map((kind) => (
                 <option key={kind.type} value={kind.type}>
-                  {sentenceCase(kind.noun)} ({kind.count})
+                  {sentenceCase(nounOf(kind.noun))} ({kind.count})
                 </option>
               ))}
             </Select>
@@ -411,19 +395,14 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
         </FilterBar>
 
         {oneRecord && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-canvas px-4 py-3">
-            <p className="text-body-sm text-body">
-              One record:{" "}
-              <span className="font-medium text-ink">{oneRecord}</span>
-            </p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setEntityId("")}
-            >
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted">
+            <span>
+              Only <span className="font-medium text-ink">{oneRecord}</span>
+            </span>
+            <Button variant="outline" size="sm" onClick={() => setEntityId("")}>
               Show everything
             </Button>
-          </div>
+          </p>
         )}
 
         <LoadState
@@ -435,66 +414,48 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
           skeleton="table"
         >
           {trail.entries.length === 0 ? (
-            <Card>
-              <EmptyState
-                mood={filtered ? "search" : "nothing"}
-                icon={<ShieldCheck aria-hidden="true" />}
-                title={
-                  filtered
-                    ? "Nothing matches those filters"
-                    : "Nothing recorded yet"
-                }
-                {...(filtered
-                  ? {
-                      description:
-                        "Widen the dates, or clear the filters and start again.",
-                    }
-                  : {})}
-                action={
-                  filtered ? (
-                    <Button variant="secondary" size="sm" onClick={clear}>
-                      Clear filters
-                    </Button>
-                  ) : undefined
-                }
-              />
-            </Card>
+            <EmptyState
+              plain
+              title={
+                filtered
+                  ? "Nothing matches those filters"
+                  : "Nothing recorded yet"
+              }
+              action={
+                filtered ? (
+                  <Button variant="outline" onClick={clear}>
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-8">
               {groups.map((group) => (
-                <section
-                  key={group.key}
-                  aria-labelledby={`audit-day-${group.key}`}
-                >
-                  <h2
-                    id={`audit-day-${group.key}`}
-                    className="mb-3 text-meta font-semibold text-faint"
+                <LedgerSection key={group.key} title={group.heading}>
+                  <ol
+                    role="list"
+                    className="divide-y divide-line border-y border-line"
                   >
-                    {group.heading}
-                  </h2>
-                  <ol role="list" className="flex flex-col">
-                    {group.entries.map((entry, index) => (
+                    {group.entries.map((entry) => (
                       <TrailEntry
                         key={entry.id}
                         entry={entry}
-                        now={trail.now}
                         timeZone={timeZone}
-                        rail={index < group.entries.length - 1}
                       />
                     ))}
                   </ol>
-                </section>
+                </LedgerSection>
               ))}
 
               {trail.hasMore && (
-                <div className="flex justify-center">
+                <div>
                   <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={trail.loading}
+                    variant="outline"
+                    loading={trail.loading}
                     onClick={trail.showMore}
                   >
-                    {trail.loading ? "Loading…" : "Show older"}
+                    Show older
                   </Button>
                 </div>
               )}
@@ -510,7 +471,10 @@ function Trail({ initialEntityType = "", initialEntityId = "" }: ScreenProps) {
 const sentenceCase = (word: string): string =>
   word.charAt(0).toUpperCase() + word.slice(1);
 
-function periodHint(from?: string, to?: string): string | undefined {
-  if (!from || !to) return undefined;
-  return `${readableDate(from)} to ${readableDate(to)}`;
+const plural = (count: number, one: string, many: string): string =>
+  `${count.toLocaleString("en-NG")} ${count === 1 ? one : many}`;
+
+function periodHint(from?: string, to?: string): string {
+  if (!from || !to) return "";
+  return ` from ${readableDate(from)} to ${readableDate(to)}`;
 }

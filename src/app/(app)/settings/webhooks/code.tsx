@@ -157,10 +157,8 @@ export function PayloadBlock({
       <CodeBlock>{json}</CodeBlock>
 
       {money.length > 0 && (
-        <dl className="flex flex-col gap-1 rounded-md border border-line bg-canvas p-3">
-          <p className="text-meta font-semibold text-muted">
-            Amounts are whole kobo
-          </p>
+        <dl className="flex flex-col gap-1">
+          <p className="text-body-sm text-muted">Amounts are whole kobo</p>
           {money.map((field) => (
             <div
               key={field.path}

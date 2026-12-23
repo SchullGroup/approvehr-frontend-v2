@@ -176,10 +176,6 @@ export type ApiWorkLocation = {
 export const GEOFENCE_ALL_OR_NOTHING =
   "A geofence needs latitude, longitude and a radius together, or none of them.";
 
-/** What a geofence is, in words somebody who has never met one can act on. */
-export const GEOFENCE_EXPLANATION =
-  "A radius is how far from that point a clock-in is accepted. Somebody standing further away is turned down and told how far off they are.";
-
 export type NewWorkLocationInput = {
   name: string;
   addressLine?: string;

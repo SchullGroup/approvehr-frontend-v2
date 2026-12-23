@@ -1,15 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImageUp, Trash2 } from "lucide-react";
-import { Button, Card, CardBody, CardHeader, Spinner } from "@/components/ui";
+import { Button, ConfirmDialog, Skeleton } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import {
-  ACCEPTED_LOGO_TYPES,
-  ACCEPTED_LOGO_WORDS,
-  LogoError,
-  prepareLogo,
-} from "@/lib/logo-file";
+import { ACCEPTED_LOGO_TYPES, LogoError, prepareLogo } from "@/lib/logo-file";
 import { useCompanyLogo } from "@/lib/store/company";
 
 /**
@@ -44,17 +38,16 @@ import { useCompanyLogo } from "@/lib/store/company";
  *
  * The old behaviour was a refusal telling somebody to go and export the file
  * smaller, which sends a person who wanted a logo on their payslip off to
- * find image software. `prepareLogo` brings it down instead. It still
- * returns a sentence describing what it did (`PreparedLogo.note`), at the
- * product owner's instruction this card no longer shows it — the resized
- * file speaks for itself in the preview above.
+ * find image software. `prepareLogo` brings it down instead, and the preview
+ * shows the result.
  */
 
-export function CompanyLogoCard() {
+export function CompanyLogo() {
   const logo = useCompanyLogo();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   async function choose(file: File) {
     setError(null);
@@ -78,6 +71,7 @@ export function CompanyLogoCard() {
     setError(null);
     try {
       await logo.save(null);
+      setRemoving(false);
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -87,106 +81,85 @@ export function CompanyLogoCard() {
     }
   }
 
+  if (logo.loading) return <Skeleton className="h-9 w-32" />;
+
   return (
-    <Card>
-      <CardHeader
-        title="Logo"
-        level={3}
-        description="Shown at the top of every payslip, beside your company name."
-      />
-      <CardBody className="flex flex-col gap-4">
-        {logo.loading ? (
-          <span className="flex items-center gap-2 text-body-sm text-muted">
-            <Spinner size="sm" />
-            Loading
-          </span>
-        ) : (
-          <>
-            {/* The ground is deliberately plain white rather than the card's
-                own surface: a payslip is printed on white, and a logo with a
-                white matte around it looks fine here and wrong there. This is
-                the preview that tells somebody that before they find out. */}
-            <div className="flex min-h-[5.5rem] items-center justify-center rounded-md border border-line bg-white p-4">
-              {logo.logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={logo.logoUrl}
-                  alt="Your company logo"
-                  className="max-h-16 max-w-[14rem] object-contain"
-                />
-              ) : (
-                <p className="text-body-sm text-muted">No logo yet</p>
-              )}
-            </div>
-
-            <input
-              ref={input}
-              type="file"
-              accept={ACCEPTED_LOGO_TYPES.join(",")}
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                /* Cleared so choosing the same file twice still fires a
-                   change — the second attempt after a failed one is exactly
-                   the case that would otherwise silently do nothing. */
-                event.target.value = "";
-                if (file) void choose(file);
-              }}
-            />
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={logo.saving || preparing}
-                disabled={!logo.available}
-                onClick={() => input.current?.click()}
-              >
-                <ImageUp aria-hidden="true" className="size-3.5" />
-                {logo.logoUrl ? "Replace" : "Upload a logo"}
-              </Button>
-              {logo.logoUrl && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={logo.saving || preparing || !logo.available}
-                  onClick={() => void remove()}
-                >
-                  <Trash2 aria-hidden="true" className="size-3.5" />
-                  Remove
-                </Button>
-              )}
-            </div>
-
-            {!logo.available && (
-              <p className="text-body-sm text-muted">
-                Saving a logo needs the API. One kept in this browser would
-                never reach a payslip anybody else opens.
-              </p>
-            )}
-
-            {error && (
-              <p role="status" className="text-body-sm text-danger-text">
-                {error}
-              </p>
-            )}
-
-            {/* The formats stay, because the wrong format is still a refusal
-                this card will make. The size is stated differently now that
-                it is not one: saying "under 48KB" beside a control that
-                cheerfully accepts 2MB would have somebody resizing a file by
-                hand for no reason.
-
-                The shape advice — "a wide logo reads better than a tall one"
-                — is gone at the product owner's instruction. It was taste
-                rather than a constraint: nothing refuses a tall logo, and a
-                company's logo is whatever shape their logo is. */}
-            <p className="text-meta leading-relaxed text-muted">
-              {ACCEPTED_LOGO_WORDS}. Anything over 48KB is resized to fit.
-            </p>
-          </>
+    <>
+      <span className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+        {/* Plain white, not the page's own colour: a payslip is printed on
+            white, and a logo with a white edge would look right here and wrong
+            there in the dark. */}
+        {logo.logoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logo.logoUrl}
+            alt="Your company logo"
+            className="mr-1 max-h-10 max-w-40 rounded-sm bg-white object-contain p-1"
+          />
         )}
-      </CardBody>
-    </Card>
+        {logo.available ? (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={!removing && (logo.saving || preparing)}
+              onClick={() => input.current?.click()}
+            >
+              {logo.logoUrl ? "Replace" : "Upload"}
+            </Button>
+            {logo.logoUrl && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={logo.saving || preparing}
+                onClick={() => {
+                  setError(null);
+                  setRemoving(true);
+                }}
+              >
+                Remove
+              </Button>
+            )}
+          </>
+        ) : (
+          !logo.logoUrl && (
+            <span className="font-normal text-muted">Not kept in the demo</span>
+          )
+        )}
+      </span>
+      {error && !removing && (
+        <span
+          role="alert"
+          className="mt-1 block text-body-sm font-normal text-ink"
+        >
+          {error}
+        </span>
+      )}
+      <input
+        ref={input}
+        type="file"
+        aria-label="Choose a logo"
+        accept={ACCEPTED_LOGO_TYPES.join(",")}
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          /* Cleared so choosing the same file twice still fires a change: the
+             second attempt after a failed one is exactly the case that would
+             otherwise silently do nothing. */
+          event.target.value = "";
+          if (file) void choose(file);
+        }}
+      />
+      <ConfirmDialog
+        open={removing}
+        title="Remove the logo?"
+        body="Payslips and emails will show the company name on its own."
+        confirmLabel="Remove the logo"
+        loading={logo.saving}
+        notice={error}
+        onClose={() => setRemoving(false)}
+        onConfirm={() => void remove()}
+      />
+    </>
   );
 }

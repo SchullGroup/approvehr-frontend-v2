@@ -1,15 +1,8 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
 import { useEffect, useState } from "react";
-import { Bell, Mail } from "lucide-react";
 import {
-  Badge,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
+  LoadState,
   Skeleton,
   Switch,
   TBody,
@@ -19,11 +12,9 @@ import {
   THead,
   TR,
   TableWrap,
-  useToast,
-  LoadState,
 } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
-import { PushPanel } from "./push-panel";
+import { LedgerSection } from "@/components/ui/ledger";
+import { NoAccess } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import { company } from "@/lib/api/endpoints";
@@ -31,6 +22,8 @@ import { performanceNoticeLabel } from "@/lib/performance/notice-labels";
 import { usePermissions } from "@/lib/permissions";
 import { useCompanySettings } from "@/lib/store/company";
 import { useSession } from "@/lib/store/session";
+import { refusalText } from "../setting-rows";
+import { PushPanel } from "./push-panel";
 
 /**
  * Notifications.
@@ -56,11 +49,10 @@ import { useSession } from "@/lib/store/session";
  * the organisation's own rows are, not a translation of the demo's eight.
  *
  * `isControlEvent` mirrors `isControl` in `company/service.ts` character for
- * character, so the "this is a control, not a convenience" banner means the same
- * thing connected as it does here. The API also names the same control in the
- * `warning` a `PATCH` returns; that sentence is shown verbatim rather than
- * reconstructed, for the reason `LoadFailure`'s header gives — paraphrasing a
- * server message locally is how the two stop agreeing.
+ * character, so the line under a control that has gone silent means the same thing
+ * connected as it does here. The API also names the same control in the `warning` a
+ * `PATCH` returns; that sentence is shown as it came rather than reconstructed,
+ * because paraphrasing a server message here is how the two stop agreeing.
  */
 const PROTECTED = ["n-record-change", "n-statutory-due"];
 
@@ -79,6 +71,10 @@ function humanizeEvent(event: string): string {
   const spaced = event.replace(/[._]/g, " ").trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
+
+/** Under a control nobody is told about: it is there to catch something. */
+const SILENT_CONTROL =
+  "Nobody is told about this now. It is there to catch fraud and missed deadlines.";
 
 /** The one shape both sources render through. */
 type Rule = {
@@ -111,15 +107,11 @@ export function NotificationSettings() {
       <>
         <Header />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Bell aria-hidden="true" />}
-              title="You cannot manage notifications"
-              description="Which alerts the company sends, and to whom, is a settings decision. Ask whoever manages settings to add that permission to your role."
-              action={<BackHome />}
-            />
-          </Card>
+          <NoAccess
+            title="Notifications are not part of your access"
+            what="Choosing what the company sends"
+            permission="MANAGE_SETTINGS"
+          />
         </PageBody>
       </>
     );
@@ -140,7 +132,8 @@ function Header() {
 function Rules() {
   const { isConnected } = useSession();
   const { settings, setNotification } = useCompanySettings();
-  const toast = useToast();
+  /* What the last press on a row said back, under that row. */
+  const [said, setSaid] = useState<Record<string, string>>({});
 
   const [fetched, setFetched] = useState<{
     rows: Rule[];
@@ -161,7 +154,7 @@ function Rules() {
               detail: null,
               email: rule.email,
               inApp: rule.inApp,
-              recipients: rule.recipients ?? "The event's default recipients",
+              recipients: rule.recipients ?? "Whoever it concerns",
               isProtected: isControlEvent(rule.event),
             })),
             error: null,
@@ -194,30 +187,24 @@ function Rules() {
   const rules = isConnected ? (fetched?.rows ?? []) : demoRules;
   const rulesLoading = isConnected && fetched === null;
 
-  const silenced = rules.filter((r) => !r.email && !r.inApp);
-  const protectedOff = rules.filter(
-    (r) => r.isProtected && !r.email && !r.inApp,
-  );
-
   async function toggle(
     rule: Rule,
     patch: { email?: boolean; inApp?: boolean },
   ) {
     if (!isConnected) {
       setNotification(rule.id, patch);
-      const next = { ...rule, ...patch };
-      if (rule.isProtected && !next.email && !next.inApp) {
-        toast.push({
-          title: `${rule.event} is now silent`,
-          tone: "danger",
-          detail:
-            "This one exists to catch fraud and missed deadlines. Consider leaving in-app on.",
-        });
-      }
       return;
     }
 
     const before = rule;
+    const say = (text: string | null) =>
+      setSaid((was) => {
+        const next = { ...was };
+        if (text === null) delete next[rule.id];
+        else next[rule.id] = text;
+        return next;
+      });
+    say(null);
     setFetched(
       (s) =>
         s && {
@@ -238,13 +225,7 @@ function Rules() {
             ),
           },
       );
-      if (result.warning) {
-        toast.push({
-          title: `${rule.event} is now silent`,
-          tone: "danger",
-          detail: result.warning,
-        });
-      }
+      say(result.warning ?? null);
     } catch (error) {
       /* Revert. A switch that stays flipped after the save failed is a lie
          about what is actually configured. */
@@ -255,48 +236,17 @@ function Rules() {
             rows: s.rows.map((r) => (r.id === rule.id ? before : r)),
           },
       );
-      toast.push({
-        title: "That did not save",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+      say(refusalText(error));
     }
   }
 
   return (
     <>
       <Header />
-
-      <PageBody className="flex flex-col gap-6">
+      <PageBody className="flex flex-col gap-10">
         <PushPanel />
 
-        {protectedOff.length > 0 && (
-          <Callout
-            tone="warning"
-            title={`${protectedOff[0].event} is now silent`}
-          >
-            This one is a control, not a convenience. With it off, a bank
-            account can be changed or a remittance deadline can pass and nobody
-            is told. Turn it back on unless you have another process covering
-            it.
-          </Callout>
-        )}
-
-        {silenced.length > 0 && protectedOff.length === 0 && (
-          <Callout tone="info" title={`${silenced.length} events are silent`}>
-            Nothing is sent for these. They still happen and are still recorded:
-            people just have to come looking.
-          </Callout>
-        )}
-
-        <Card>
-          <CardHeader
-            title="Events"
-            description="Changes save as you make them."
-          />
+        <LedgerSection title="What the company sends">
           <LoadState
             loading={rulesLoading}
             error={isConnected ? (fetched?.error ?? null) : null}
@@ -305,202 +255,78 @@ function Rules() {
             skeleton="table"
           >
             {rules.length === 0 ? (
-              <CardBody>
-                <p className="text-body-sm text-muted">
-                  No notification rules are set up yet.
-                </p>
-              </CardBody>
+              <p className="text-body-sm text-muted">Nothing is set up yet.</p>
             ) : (
-              <>
-                <div className="hidden sm:block">
-                  <TableWrap className="rounded-none border-0">
-                    <THead>
-                      <TH>Event</TH>
-                      <TH>Recipients</TH>
-                      <TH align="center">Email</TH>
-                      <TH align="center">In app</TH>
-                    </THead>
-                    <TBody>
-                      {rules.map((rule) => {
-                        const silent = !rule.email && !rule.inApp;
-                        return (
-                          <TR key={rule.id}>
-                            <TDPrimary
-                              title={
-                                <span className="flex flex-wrap items-center gap-2">
-                                  {rule.event}
-                                  {rule.isProtected && (
-                                    <Badge tone="warning" size="sm">
-                                      Control
-                                    </Badge>
-                                  )}
-                                  {silent && (
-                                    <Badge tone="neutral" size="sm">
-                                      Silent
-                                    </Badge>
-                                  )}
-                                </span>
-                              }
-                              subtitle={rule.detail ?? undefined}
-                            />
-                            <TD className="text-muted">{rule.recipients}</TD>
-                            <TD align="center">
-                              <span className="inline-flex justify-center">
-                                <Switch
-                                  checked={rule.email}
-                                  label=""
-                                  aria-label={`Email for ${rule.event}`}
-                                  onChange={(e) =>
-                                    void toggle(rule, {
-                                      email: e.target.checked,
-                                    })
-                                  }
-                                />
-                              </span>
-                            </TD>
-                            <TD align="center">
-                              <span className="inline-flex justify-center">
-                                <Switch
-                                  checked={rule.inApp}
-                                  label=""
-                                  aria-label={`In-app notification for ${rule.event}`}
-                                  onChange={(e) =>
-                                    void toggle(rule, {
-                                      inApp: e.target.checked,
-                                    })
-                                  }
-                                />
-                              </span>
-                            </TD>
-                          </TR>
-                        );
-                      })}
-                    </TBody>
-                  </TableWrap>
-                </div>
-
-                <ul className="divide-y divide-line sm:hidden">
+              <TableWrap caption="What the company sends, and how">
+                <THead>
+                  <TH>When</TH>
+                  <TH className="max-sm:hidden">Who is told</TH>
+                  <TH align="center">Email</TH>
+                  <TH align="center">In app</TH>
+                </THead>
+                <TBody>
                   {rules.map((rule) => {
-                    const silent = !rule.email && !rule.inApp;
+                    const line =
+                      said[rule.id] ??
+                      (rule.isProtected && !rule.email && !rule.inApp
+                        ? SILENT_CONTROL
+                        : null);
                     return (
-                      <li key={rule.id} className="flex flex-col gap-2 p-4">
-                        <div className="min-w-0">
-                          <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-                            {rule.event}
-                            {rule.isProtected && (
-                              <Badge tone="warning" size="sm">
-                                Control
-                              </Badge>
-                            )}
-                            {silent && (
-                              <Badge tone="neutral" size="sm">
-                                Silent
-                              </Badge>
-                            )}
-                          </p>
-                          {rule.detail && (
-                            <p className="mt-0.5 text-meta text-muted">
+                      <TR key={rule.id}>
+                        <TDPrimary
+                          title={rule.event}
+                          subtitle={
+                            <>
                               {rule.detail}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">
-                            Recipients
-                          </span>
-                          <span className="text-right text-body-sm text-muted">
-                            {rule.recipients}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">Email</span>
+                              <span className="block sm:hidden">
+                                {rule.recipients}
+                              </span>
+                              {line && (
+                                <span role="status" className="block text-ink">
+                                  {line}
+                                </span>
+                              )}
+                            </>
+                          }
+                        />
+                        <TD className="max-sm:hidden">{rule.recipients}</TD>
+                        <TD align="center" className="w-px">
                           <Switch
                             checked={rule.email}
                             label=""
                             aria-label={`Email for ${rule.event}`}
+                            className="justify-center"
                             onChange={(e) =>
                               void toggle(rule, { email: e.target.checked })
                             }
                           />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">
-                            In app
-                          </span>
+                        </TD>
+                        <TD align="center" className="w-px whitespace-nowrap">
                           <Switch
                             checked={rule.inApp}
                             label=""
                             aria-label={`In-app notification for ${rule.event}`}
+                            className="justify-center"
                             onChange={(e) =>
                               void toggle(rule, { inApp: e.target.checked })
                             }
                           />
-                        </div>
-                      </li>
+                        </TD>
+                      </TR>
                     );
                   })}
-                </ul>
-              </>
+                </TBody>
+              </TableWrap>
             )}
           </LoadState>
-        </Card>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader title="How delivery works" level={3} />
-            <CardBody className="flex flex-col gap-3 text-body-sm leading-relaxed text-body">
-              <p className="flex gap-2.5">
-                <Mail
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-faint"
-                />
-                <span>
-                  Email goes to the work address on the employee record. Someone
-                  with no email on file gets the in-app notification only.
-                </span>
-              </p>
-              <p className="flex gap-2.5">
-                <Bell
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-faint"
-                />
-                <span>
-                  In-app notifications appear in the bell in the top bar and
-                  stay until actioned. Approvals are never cleared by being
-                  read.
-                </span>
-              </p>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader
-              title="Not configurable, on purpose"
-              level={3}
-              description="Two things always send, whatever is set above."
-            />
-            <CardBody className="flex flex-col gap-3 text-body-sm leading-relaxed text-body">
-              <p>
-                <strong className="text-ink">
-                  A security event on your own account.
-                </strong>{" "}
-                A sign-in from a new device, or a password change. Nobody should
-                be able to switch off the alert that tells them they have been
-                compromised.
-              </p>
-              <p>
-                <strong className="text-ink">
-                  A data breach notification.
-                </strong>{" "}
-                The Nigeria Data Protection Act requires it within 72 hours, and
-                it is not ours to make optional.
-              </p>
-            </CardBody>
-          </Card>
-        </div>
+          {/* The alert that tells somebody their account was taken cannot be one
+              they can switch off, and the Nigeria Data Protection Act requires a
+              breach notice within 72 hours. */}
+          <p className="mt-3 max-w-3xl text-body-sm text-muted">
+            A new sign-in, a changed password and a data breach are always sent.
+            Somebody with no work email is told in the app only.
+          </p>
+        </LedgerSection>
       </PageBody>
     </>
   );

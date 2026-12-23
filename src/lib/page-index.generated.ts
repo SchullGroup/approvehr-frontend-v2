@@ -463,7 +463,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/settings/features",
-    "title": "Turn on more features",
+    "title": "Features",
     "description": "Every capability in the product, one line each, with a switch."
   },
   {
