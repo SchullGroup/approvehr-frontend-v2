@@ -1,4 +1,4 @@
-import { Pill } from "@/components/marketing/pill";
+import { ButtonLink } from "@/components/ui";
 import { CareersRetry } from "@/components/marketing/careers-retry";
 import { waitPhrase, type ReadFailure } from "@/lib/marketing/careers";
 
@@ -48,15 +48,15 @@ export function CareersNotice({
     <div
       data-testid="careers-notice"
       data-reason={reason}
-      className="rounded-3xl border border-sand-line bg-white/70 p-10 sm:p-14"
+      className="border-t border-sand-line pt-8"
     >
       <h2 className="text-h3 text-slate">{copy.title}</h2>
-      <p className="mt-3 max-w-md text-body leading-relaxed">{copy.body}</p>
-      <div className="mt-8 flex flex-wrap items-start gap-x-4 gap-y-3">
+      <p className="mt-3 max-w-md">{copy.body}</p>
+      <div className="mt-6 flex flex-wrap items-start gap-x-4 gap-y-3">
         {copy.retry && <CareersRetry />}
-        <Pill href={backHref} variant="quiet" arrow>
+        <ButtonLink href={backHref} variant="outline">
           {backLabel}
-        </Pill>
+        </ButtonLink>
       </div>
     </div>
   );

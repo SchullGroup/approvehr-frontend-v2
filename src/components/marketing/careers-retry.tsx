@@ -47,9 +47,9 @@ export function CareersRetry({
           start(() => router.refresh());
         }}
         className={cn(
-          "pill-press inline-flex h-10 items-center justify-center rounded-full bg-slate px-5",
-          "text-body-sm font-medium whitespace-nowrap text-white shadow-[0_1px_2px_rgb(20_18_15/0.14)]",
-          "hover:bg-slate-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate",
+          "inline-flex h-10 items-center justify-center rounded-md bg-accent px-4",
+          "text-body-sm font-medium whitespace-nowrap text-white",
+          "hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate",
           pending && "pointer-events-none opacity-60",
           className,
         )}

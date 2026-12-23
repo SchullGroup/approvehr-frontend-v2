@@ -1,6 +1,5 @@
-import { CalendarClock, MapPin } from "lucide-react";
+import { ButtonLink } from "@/components/ui";
 import { CareersBrand } from "@/components/marketing/careers-brand";
-import { Pill } from "@/components/marketing/pill";
 import { Reveal } from "@/components/marketing/motion";
 import { RichText } from "@/components/marketing/rich-text";
 import { accentFor } from "@/lib/marketing/accent";
@@ -45,47 +44,35 @@ export function RoleView({
   const Wrap = motion ? Reveal : Still;
 
   return (
-    <section className="px-4 pb-28 pt-16 sm:pt-24">
+    <section className="relative px-4 pb-28 pt-16 sm:pt-24">
       <div className="container-page">
         <CareersBrand company={role.company} branding={role.branding} />
       </div>
-      <div className="container-page grid grid-cols-1 gap-14 lg:grid-cols-[1.15fr_1fr] lg:gap-20">
+      <div className="container-page grid grid-cols-1 gap-14 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
         <Wrap>
           <div>
             <Title className="text-h1 text-slate">{role.title}</Title>
-            <p className="mt-5 text-lead text-slate-muted">{role.summary}</p>
+            <p className="mt-5 text-slate-muted">{role.summary}</p>
 
-            <dl className="mt-8 flex flex-wrap gap-2.5">
+            <dl className="mt-8 grid grid-cols-2 gap-x-8 gap-y-5 border-y border-sand-line py-5">
+              {role.location && <Fact label="Where" value={role.location} />}
               <Fact
                 label="Type of work"
                 value={workTypeLabel(role.employmentType)}
               />
-              {role.location && (
-                <Fact
-                  label="Where"
-                  value={role.location}
-                  icon={<MapPin aria-hidden="true" className="size-3.5" />}
-                />
-              )}
-              {pay && <Fact label="Pay" value={pay} tabular />}
+              {pay && <Fact label="Pay" value={pay} />}
               {role.closesOn && (
                 <Fact
                   label="Last day to apply"
                   value={readableDate(role.closesOn)}
-                  icon={
-                    <CalendarClock aria-hidden="true" className="size-3.5" />
-                  }
                 />
+              )}
+              {role.postedOn && (
+                <Fact label="Posted" value={readableDate(role.postedOn)} />
               )}
             </dl>
 
-            {role.postedOn && (
-              <p className="mt-5 text-body-sm text-slate-muted">
-                Posted {readableDate(role.postedOn)}
-              </p>
-            )}
-
-            <div className="mt-10 border-t border-sand-line pt-10 text-body">
+            <div className="mt-10">
               {role.descriptionHtml ? (
                 <RichText html={role.descriptionHtml} />
               ) : (
@@ -123,24 +110,11 @@ function Still({ children }: { children: React.ReactNode; delay?: number }) {
   return <div>{children}</div>;
 }
 
-function Fact({
-  label,
-  value,
-  icon,
-  tabular = false,
-}: {
-  label: string;
-  value: string;
-  icon?: React.ReactNode;
-  tabular?: boolean;
-}) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-full border border-sand-line bg-white px-3.5 py-2 text-body-sm text-slate-soft">
-      <dt className="sr-only-focusable">{label}</dt>
-      <dd className={`flex items-center gap-1.5 ${tabular ? "tabular" : ""}`}>
-        {icon}
-        {value}
-      </dd>
+    <div className="min-w-0">
+      <dt className="text-body-sm text-slate-muted">{label}</dt>
+      <dd className="tabular mt-0.5 font-medium text-slate">{value}</dd>
     </div>
   );
 }
@@ -154,18 +128,20 @@ export function Closed({
   closedOn: string | null;
 }) {
   return (
-    <div className="rounded-3xl border border-sand-line bg-white/70 p-7 sm:p-9">
+    <div className="lg:border-l lg:border-sand-line lg:pl-14">
       <h2 className="text-h3 text-slate">Applications have closed</h2>
-      <p className="mt-3 text-body leading-relaxed">
+      <p className="mt-3">
         {closedOn
           ? `The last day to apply was ${closedOn}.`
           : "This role is no longer taking applications."}
       </p>
-      <div className="mt-8">
-        <Pill href={`/careers/${org}`} variant="solid" arrow>
-          See what else is open
-        </Pill>
-      </div>
+      <ButtonLink
+        href={`/careers/${org}`}
+        variant="accent"
+        className="mt-6 self-start"
+      >
+        See what else is open
+      </ButtonLink>
     </div>
   );
 }

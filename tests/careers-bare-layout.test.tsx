@@ -30,7 +30,7 @@ describe("the careers layout", () => {
       </CareersLayout>,
     );
     const footer = screen.getByTestId("careers-footer");
-    expect(footer).toHaveTextContent("Careers page powered by ApproveHR");
+    expect(footer).toHaveTextContent("Powered by ApproveHR");
     expect(footer.querySelectorAll("a")).toHaveLength(1);
   });
 });
