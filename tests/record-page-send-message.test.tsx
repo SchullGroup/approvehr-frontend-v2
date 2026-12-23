@@ -43,6 +43,7 @@ vi.mock("@/lib/store/employees-api", () => ({
       employeeNo: "EMP-001",
       firstName: "Ada",
       lastName: "Okafor",
+      status: "active",
       managerId: null,
       ...(state.access ? { access: state.access } : {}),
     },
@@ -62,6 +63,22 @@ vi.mock("@/lib/store/employees-api", () => ({
 /* The record itself is a thousand lines of tabs and is not what is under test. */
 vi.mock("@/app/(app)/people/[id]/record", () => ({
   EmployeeRecord: () => <div>the record</div>,
+  enumKey: (value: string) => value.toLowerCase(),
+  statusOf: () => ({ tone: "good", label: "Active" }),
+}));
+/* What the header's menu opens, and what decides whether it is offered. */
+vi.mock("@/app/(app)/people/documents", () => ({
+  EmployeeFileDrawer: () => null,
+}));
+vi.mock("@/app/(app)/people/offboarding", () => ({
+  StartExitDialog: () => null,
+}));
+vi.mock("@/lib/store/departments", () => ({
+  useDepartments: () => ({ flat: [] }),
+}));
+vi.mock("@/lib/store/queries", () => ({
+  useQueriesSwitch: () => ({ on: false }),
+  useQueryRegister: () => ({ data: null }),
 }));
 vi.mock("@/components/portal/shell", () => ({
   PageBody: ({ children }: { children: React.ReactNode }) => (
@@ -105,7 +122,7 @@ describe("the Send message button on a record", () => {
     expect(sendMessage()).toBeInTheDocument();
   });
 
-  it("is not offered without MANAGE_SETTINGS, however much else they can do", () => {
+  it("is not offered without MANAGE_SETTINGS, however much else they can do", async () => {
     state.can = new Set([
       "EDIT_RECORDS",
       "VIEW_SALARIES",
@@ -118,7 +135,13 @@ describe("the Send message button on a record", () => {
     );
     expect(sendMessage()).toBeNull();
     /* The rest of the page is still there: this is about one button. */
-    expect(screen.getByRole("button", { name: "Archive" })).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "More actions for Ada Okafor" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Archive" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Send message" })).toBeNull();
   });
 
   it("is not offered with no API, where there is nowhere to send it", () => {

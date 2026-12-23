@@ -3,20 +3,31 @@
 import { sourceNote } from "@/lib/demo";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, MessageSquare, RotateCcw, UserRoundX } from "lucide-react";
 import {
-  Badge,
+  Archive,
+  FileText,
+  FolderOpen,
+  KeyRound,
+  Link2,
+  MessageCircleQuestion,
+  MessageSquare,
+  TrendingUp,
+  UserMinus,
+  UserRoundX,
+} from "lucide-react";
+import {
   Button,
   ButtonLink,
-  Card,
-  AttentionMark,
   ConfirmDialog,
   EmptyState,
+  RowActions,
   Skeleton,
   Spinner,
   useToast,
 } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
+import { StatusLine } from "@/components/ui/ledger";
+import { EmployeeFileDrawer } from "@/app/(app)/people/documents";
+import { StartExitDialog } from "@/app/(app)/people/offboarding";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -31,11 +42,17 @@ import {
 } from "@/lib/store/employees-api";
 import { useCan } from "@/lib/permissions";
 import { isUuid } from "@/lib/api/audit";
+import { useDepartments } from "@/lib/store/departments";
+import { useQueriesSwitch, useQueryRegister } from "@/lib/store/queries";
 import { useSession } from "@/lib/store/session";
-import { fullName } from "@/lib/types";
+import { formatDay } from "@/lib/time";
+import { shortDate } from "@/lib/today";
+import { fullName, type Employee } from "@/lib/types";
 import type { ApiCreateInviteOutcome } from "@/lib/api/endpoints";
 import { inviteWarningFrom } from "../new/form";
-import { EmployeeRecord } from "./record";
+import { InviteToSignIn } from "./invite-to-sign-in";
+import { LinkExistingAccount } from "./link-existing-account";
+import { EmployeeRecord, enumKey, statusOf } from "./record";
 import { SendMessageDialog } from "./send-message";
 
 /**
@@ -118,23 +135,21 @@ export function EmployeeRecordPage({ id }: { id: string }) {
   if (isConnected && !isUuid(id) && !/^p-\d+$/.test(id)) {
     return (
       <PageBody>
-        <Card>
-          <EmptyState
-            plain
-            icon={<UserRoundX aria-hidden="true" />}
-            title="No such employee"
-            description="This record does not exist, or it belongs to another company."
-            action={
-              <ButtonLink
-                href={canSeeDirectory ? "/people" : "/dashboard"}
-                variant="accent"
-                size="sm"
-              >
-                {canSeeDirectory ? "Back to directory" : "Back to Home"}
-              </ButtonLink>
-            }
-          />
-        </Card>
+        <EmptyState
+          plain
+          icon={<UserRoundX aria-hidden="true" />}
+          title="No such employee"
+          description="This record does not exist, or it belongs to another company."
+          action={
+            <ButtonLink
+              href={canSeeDirectory ? "/people" : "/dashboard"}
+              variant="accent"
+              size="sm"
+            >
+              {canSeeDirectory ? "Back to directory" : "Back to Home"}
+            </ButtonLink>
+          }
+        />
       </PageBody>
     );
   }
@@ -161,13 +176,33 @@ function EmployeeRecordReader({ id }: { id: string }) {
   /* Why the API refused the archive, kept in the dialog so it is read there. */
   const [archiveBlock, setArchiveBlock] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [messaging, setMessaging] = useState(false);
+  /* The one thing open over the page. Every act on the whole person is in the
+     header's menu, so at most one of these can be. */
+  const [open, setOpen] = useState<
+    "message" | "invite" | "link" | "documents" | "exit" | null
+  >(null);
+  const departments = useDepartments();
+  const canInvite = useCan("INVITE_STAFF");
+  /* Repointing an existing sign-in is tighter than sending a fresh invitation:
+     see the header of `linkToEmployee` on the API. */
+  const canLinkAccount = useCan("MANAGE_ROLES");
+  const holdsStartExitDepartment = useCan("START_EXIT_DEPARTMENT");
+  /* Only that there are some, and the way to them: never how many. */
+  const canIssueQueries = useCan("ISSUE_QUERIES");
+  const canDecideQueries = useCan("DECIDE_QUERIES");
+  const worksQueries = canIssueQueries || canDecideQueries;
+  const queries = useQueriesSwitch();
+  const aboutThem = useQueryRegister(
+    { subjectId: id, includeArchived: true, pageSize: 1 },
+    worksQueries && queries.on && !isSelf,
+  );
   /* Messages are noticeboard posts, so they need what posting needs, and a
      live API: demo mode has nowhere to send them. */
   const canPost = useCan("MANAGE_SETTINGS");
   /* The directory refuses everybody without it, so a refused record must not
-     send them there (UAT 23 Nov, SELF-12). */
-  const canSeeDirectory = useCan("EDIT_RECORDS");
+     send them there (UAT 23 Nov, SELF-12). It is also what verifying a document
+     and recording somebody else's exit need. */
+  const canEditRecords = useCan("EDIT_RECORDS");
   const canMessage = canPost && record.connected;
 
   const employee = record.employee;
@@ -251,29 +286,58 @@ function EmployeeRecordReader({ id }: { id: string }) {
 
     return (
       <PageBody>
-        <Card>
-          <EmptyState
-            plain
-            icon={<UserRoundX aria-hidden="true" />}
-            title={failure.title}
-            description={failure.detail}
-            action={
-              <ButtonLink
-                href={canSeeDirectory ? "/people" : "/dashboard"}
-                variant="accent"
-                size="sm"
-              >
-                {canSeeDirectory ? "Back to directory" : "Back to Home"}
-              </ButtonLink>
-            }
-          />
-        </Card>
+        <EmptyState
+          plain
+          icon={<UserRoundX aria-hidden="true" />}
+          title={failure.title}
+          description={failure.detail}
+          action={
+            <ButtonLink
+              href={canEditRecords ? "/people" : "/dashboard"}
+              variant="accent"
+              size="sm"
+            >
+              {canEditRecords ? "Back to directory" : "Back to Home"}
+            </ButtonLink>
+          }
+        />
       </PageBody>
     );
   }
 
   const name = fullName(employee);
   const archived = record.archived;
+  const status = statusOf(employee.status);
+  const hasLeft = enumKey(employee.status) === "exited";
+  /* An exit is recorded by whoever edits records, or by the head of this
+     person's own department: `leadsDepartmentOf` on the API, exactly. Somebody
+     already gone has no exit to start. An exit already open is refused by the
+     API, by name, inside the dialog. */
+  const canRecordExit =
+    !hasLeft &&
+    !archived &&
+    (canEditRecords ||
+      (holdsStartExitDepartment &&
+        me !== null &&
+        departments.flat.find((d) => d.name === employee.department)?.headId ===
+          me));
+  /* Where they stand with a login. `canLogin` is only that they may have one,
+     which the API requires before it invites anybody; whether they already do
+     is `access`, absent on an older API. */
+  const account = employee.access?.state ?? "NONE";
+  const canInviteThem =
+    canInvite &&
+    employee.canLogin === true &&
+    !hasLeft &&
+    !archived &&
+    (account === "NONE" || account === "SENT" || account === "EXPIRED");
+  const canLinkThem =
+    employee.canLogin === true && account === "NONE" && !hasLeft && !archived;
+  /* Getting them in comes before writing to them, once there is an address to
+     send it to and nothing already waiting on them. */
+  const inviteFirst =
+    canInviteThem && account !== "SENT" && Boolean(employee.email);
+
   const manager = employee.managerId
     ? (directory.employees.find((e) => e.id === employee.managerId) ?? null)
     : null;
@@ -350,84 +414,157 @@ function EmployeeRecordReader({ id }: { id: string }) {
   return (
     <>
       <PageHeader
-        breadcrumb={[
-          { href: "/people", label: "Employees" },
-          { href: `/people/${employee.id}`, label: name },
-        ]}
+        breadcrumb={[{ href: "/people", label: "Employees" }]}
         title={name}
         meta={
+          archived ? (
+            <StatusLine tone="quiet" strong>
+              Archived
+            </StatusLine>
+          ) : (
+            <StatusLine tone={status.tone} strong>
+              {status.label}
+            </StatusLine>
+          )
+        }
+        subline={
           <>
-            <Badge tone="neutral" size="sm">
-              {employee.employeeNo}
-            </Badge>
-            {/* Which source this record came from, stated rather than implied. */}
-            {sourceNote(record.connected) && (
-              <Badge tone="warning" size="sm" dot>
-                {sourceNote(record.connected)}
-              </Badge>
+            {employee.jobTitle && <span>{employee.jobTitle}</span>}
+            {employee.department && <span>{employee.department}</span>}
+            <span className="tabular">{employee.employeeNo}</span>
+            {employee.endDate ? (
+              <span>Last day {formatDay(employee.endDate)}</span>
+            ) : (
+              employee.startDate && (
+                <span>Started {formatDay(employee.startDate)}</span>
+              )
             )}
-            {archived && (
-              <>
-                <Badge tone="danger" size="sm" dot>
-                  Archived
-                </Badge>
-                <AttentionMark
-                  text={[
-                    "This record is archived.",
-                    "They are excluded from the directory and from payroll runs. Past payslips and approvals still resolve, so nothing in the history breaks.",
-                  ]}
-                />
-              </>
+            {!archived && <SignInFact access={employee.access} />}
+            {sourceNote(record.connected) && (
+              <span>{sourceNote(record.connected)}</span>
             )}
           </>
         }
         action={
-          archived ? (
-            <Button
-              variant="approve"
-              size="sm"
-              loading={busy}
-              onClick={() => void restore()}
-            >
-              <RotateCcw aria-hidden="true" className="size-3.5" />
-              Restore
-            </Button>
-          ) : isSelf ? null : (
-            <div className="flex flex-wrap gap-2">
-              {canMessage && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setMessaging(true)}
-                >
-                  <MessageSquare aria-hidden="true" className="size-3.5" />
-                  Send message
-                </Button>
-              )}
+          <>
+            {archived ? (
               <Button
-                variant="secondary"
+                variant="accent"
                 size="sm"
-                onClick={() => setConfirming(true)}
+                loading={busy}
+                onClick={() => void restore()}
               >
-                <Archive aria-hidden="true" className="size-3.5" />
-                Archive
+                Restore
               </Button>
-            </div>
-          )
+            ) : inviteFirst ? (
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => setOpen("invite")}
+              >
+                Invite to sign in
+              </Button>
+            ) : canMessage ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setOpen("message")}
+              >
+                Send message
+              </Button>
+            ) : null}
+            <RowActions
+              label={`More actions for ${name}`}
+              items={[
+                {
+                  label: "Send message",
+                  icon: <MessageSquare aria-hidden="true" />,
+                  available: canMessage && !archived && inviteFirst,
+                  onSelect: () => setOpen("message"),
+                },
+                {
+                  label:
+                    account === "SENT"
+                      ? "Their invitation"
+                      : "Invite to sign in",
+                  icon: <KeyRound aria-hidden="true" />,
+                  available: canInviteThem && !inviteFirst,
+                  onSelect: () => setOpen("invite"),
+                },
+                {
+                  label: "Documents",
+                  icon: <FolderOpen aria-hidden="true" />,
+                  available: canEditRecords,
+                  onSelect: () => setOpen("documents"),
+                },
+                {
+                  label: "Appraisal history",
+                  icon: <TrendingUp aria-hidden="true" />,
+                  href: `/performance/history/${employee.id}`,
+                },
+                {
+                  label: "Queries about them",
+                  icon: <MessageCircleQuestion aria-hidden="true" />,
+                  available:
+                    worksQueries &&
+                    queries.on &&
+                    (aboutThem.data?.meta.total ?? 0) > 0,
+                  href: `/people/queries?subject=${employee.id}`,
+                },
+                {
+                  /* Demo only: there a payslip's id is the person's id.
+                     Connected it is not, so this opened "No payslip here". */
+                  label: "Latest payslip",
+                  icon: <FileText aria-hidden="true" />,
+                  available: !record.connected,
+                  href: `/payroll/payslips/${employee.id}`,
+                },
+                {
+                  /* For somebody who already signs in, most often whoever
+                     registered the company, with no staff record pointing back
+                     at them. */
+                  label: "Link an existing sign-in",
+                  icon: <Link2 aria-hidden="true" />,
+                  available: canLinkAccount && canLinkThem,
+                  onSelect: () => setOpen("link"),
+                },
+                "separator",
+                {
+                  label: "Record their exit",
+                  icon: <UserMinus aria-hidden="true" />,
+                  available: canRecordExit,
+                  onSelect: () => setOpen("exit"),
+                },
+                {
+                  label: "Archive",
+                  icon: <Archive aria-hidden="true" />,
+                  tone: "danger",
+                  available: !archived,
+                  onSelect: () => setConfirming(true),
+                },
+              ]}
+            />
+          </>
         }
       />
 
-      <PageBody className="flex flex-col gap-5">
+      <PageBody className="flex flex-col gap-6">
         {/* The record itself is on screen; it is the directory read behind it
-            that failed, so this says what is missing from the page rather than
-            standing in for the page. */}
-        <LoadFailure
-          subject="the rest of the directory"
-          error={directory.error}
-          onRetry={directory.reload}
-        >
-          Their manager and direct reports may be missing below.
-        </LoadFailure>
+            that failed. */}
+        {directory.error && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-body">
+            <StatusLine tone="quiet" className="whitespace-normal">
+              Their manager and the people who report to them did not load
+            </StatusLine>
+            <button
+              type="button"
+              className="font-medium text-accent-text underline-offset-4 hover:underline"
+              onClick={directory.reload}
+            >
+              Try again
+            </button>
+          </p>
+        )}
 
         <EmployeeRecord
           employee={employee}
@@ -444,19 +581,54 @@ function EmployeeRecordReader({ id }: { id: string }) {
           balances={balances.balances}
           leaveRequests={leave.requests}
           leaveLoading={leave.loading || balances.loading}
+          onStartExit={canRecordExit ? () => setOpen("exit") : undefined}
           onSave={save}
         />
       </PageBody>
 
       {canMessage && (
         <SendMessageDialog
-          open={messaging}
-          onClose={() => setMessaging(false)}
+          open={open === "message"}
+          onClose={() => setOpen(null)}
           employeeId={employee.id}
           name={name}
           access={employee.access}
         />
       )}
+      {canInviteThem && (
+        <InviteToSignIn
+          open={open === "invite"}
+          onClose={() => setOpen(null)}
+          employeeId={employee.id}
+          name={name}
+          email={employee.email ?? null}
+        />
+      )}
+      {canLinkAccount && canLinkThem && (
+        <LinkExistingAccount
+          open={open === "link"}
+          onClose={() => setOpen(null)}
+          employeeId={employee.id}
+          employeeName={name}
+        />
+      )}
+      {/* The same file, and the same upload and request flow, as the documents
+          register, rather than a second list that drifts from it. */}
+      <EmployeeFileDrawer
+        employeeId={open === "documents" ? employee.id : null}
+        onClose={() => setOpen(null)}
+        onChanged={() => {}}
+      />
+      {/* The same dialog `/people/offboarding` opens, with the person already
+          named. It goes to the new checklist itself. */}
+      <StartExitDialog
+        open={open === "exit"}
+        employeeId={employee.id}
+        employeeName={name}
+        restrictKinds={!canEditRecords}
+        onClose={() => setOpen(null)}
+        onStarted={() => setOpen(null)}
+      />
 
       <ConfirmDialog
         open={confirming}
@@ -472,19 +644,43 @@ function EmployeeRecordReader({ id }: { id: string }) {
         confirmLabel="Archive record"
         tone="danger"
         body={
-          <div className="flex flex-col gap-3 text-body-sm text-body">
-            <p>
-              They drop out of the directory and will not be included in the
-              next payroll run.
-            </p>
-            <p>
-              Nothing is deleted. An employment record is a legal document, and
-              past payslips have to keep pointing at something: you can restore
-              them at any time.
-            </p>
-          </div>
+          <p className="text-body-sm text-body">
+            They leave the directory and the next payroll. Nothing is deleted,
+            and you can restore them at any time.
+          </p>
         }
       />
     </>
   );
+}
+
+/**
+ * Whether they can sign in, in the header's line of facts.
+ *
+ * Says nothing when the record does not say: an older API, or the demo.
+ */
+function SignInFact({ access }: { access: Employee["access"] }) {
+  if (!access) return null;
+  switch (access.state) {
+    case "NONE":
+      return <span>No login yet</span>;
+    case "SENT":
+      return (
+        <span>
+          Invited
+          {access.expiresAt && `, link ends ${shortDate(access.expiresAt)}`}
+        </span>
+      );
+    case "EXPIRED":
+      return <span>Invitation expired</span>;
+    case "ACCEPTED":
+      return (
+        <span>
+          Signs in
+          {access.roles.length > 0 && ` as ${access.roles.join(", ")}`}
+        </span>
+      );
+    case "DISABLED":
+      return <span>Login closed</span>;
+  }
 }
