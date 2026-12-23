@@ -298,7 +298,7 @@ export function RuleDialog({
 
         {rule === "split" && (
           <>
-            <div className="grid grid-cols-3 gap-3 [&>*]:min-w-0">
+            <FieldRow cols={3} phone="pair">
               {PARTS.map((part) => (
                 <Field
                   key={part}
@@ -315,7 +315,7 @@ export function RuleDialog({
                   />
                 </Field>
               ))}
-            </div>
+            </FieldRow>
             {at("salarySplit") && (
               <p role="alert" className="-mt-2 text-body-sm text-danger-text">
                 {at("salarySplit")}
