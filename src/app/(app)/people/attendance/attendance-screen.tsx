@@ -36,6 +36,7 @@ import { DayFigure, DayPeople, FindSomebody, dayTitle } from "./day-people";
 import { MyAttendanceHistoryPanel } from "./my-attendance-history";
 import { PageMenu } from "./page-menu";
 import { TIMESHEET_DAYS, TimesheetView } from "./timesheet";
+import { useOpened } from "./use-opened";
 
 type View = "today" | "timesheet" | "after-hours" | "mine";
 
@@ -114,8 +115,8 @@ export function AttendanceScreen() {
   );
 
   const [view, setView] = useState<View>("today");
-  const [correcting, setCorrecting] = useState<ApiRosterRow | null>(null);
-  const [settings, setSettings] = useState(false);
+  const correcting = useOpened<ApiRosterRow>();
+  const settings = useOpened<true>();
 
   /* Nothing on this screen refreshes itself after a clock or a correction.
      Every mutation that can move it calls `announceClock()`, and both reads here
@@ -144,7 +145,7 @@ export function AttendanceScreen() {
     },
     {
       label: "Attendance settings",
-      onSelect: () => setSettings(true),
+      onSelect: () => settings.show(true),
       available: maySet,
     },
   ];
@@ -194,7 +195,7 @@ export function AttendanceScreen() {
                   <TodayView
                     roster={roster}
                     canCorrect={canEditRecords}
-                    onCorrect={setCorrecting}
+                    onCorrect={correcting.show}
                   />
                 </LoadState>
               ) : view === "timesheet" ? (
@@ -224,18 +225,21 @@ export function AttendanceScreen() {
       </PageBody>
 
       {invite.dialog}
-      {settings && (
-        <AttendanceSettingsDialog onClose={() => setSettings(false)} />
+      {settings.value && (
+        <AttendanceSettingsDialog
+          open={settings.open}
+          onClose={settings.hide}
+        />
       )}
-      {/* Keyed so opening a different employee remounts with fresh state. */}
-      {correcting && (
+      {correcting.value && (
         <CorrectionDialog
-          key={correcting.employeeId}
-          row={correcting}
+          key={correcting.key}
+          open={correcting.open}
+          row={correcting.value}
           /* A night shift carried past midnight is yesterday's entry, so that
              is the day the correction is about, not the one on screen. */
-          date={correcting.startedOn ?? roster.date}
-          onClose={() => setCorrecting(null)}
+          date={correcting.value.startedOn ?? roster.date}
+          onClose={correcting.hide}
         />
       )}
     </LedgerPage>

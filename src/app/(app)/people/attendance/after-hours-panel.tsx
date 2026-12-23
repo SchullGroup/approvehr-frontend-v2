@@ -17,6 +17,7 @@ import { useCan } from "@/lib/permissions";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { formatTime } from "@/lib/time";
 import { shortDate } from "@/lib/today";
+import { useOpened } from "./use-opened";
 
 const NOTE_MIN = 3;
 const NOTE_MAX = 300;
@@ -47,7 +48,7 @@ export function AfterHoursPanel() {
   const [error, setError] = useState<ApiError | null>(null);
   const [tick, setTick] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [counting, setCounting] = useState<ApiAfterHoursScan | null>(null);
+  const counting = useOpened<ApiAfterHoursScan>();
   /** Why the last decision was turned down. */
   const [refused, setRefused] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -95,11 +96,11 @@ export function AfterHoursPanel() {
     try {
       await action();
       leave(id);
-      setCounting(null);
+      counting.hide();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         leave(id);
-        setCounting(null);
+        counting.hide();
       }
       setRefused(
         e instanceof ApiError ? e.message : "Something went wrong. Try again.",
@@ -109,6 +110,7 @@ export function AfterHoursPanel() {
     }
   }
 
+  const about = counting.value;
   const trimmed = note.trim();
   const noteOk = trimmed.length >= NOTE_MIN && trimmed.length <= NOTE_MAX;
 
@@ -122,7 +124,7 @@ export function AfterHoursPanel() {
         skeleton="list"
         hasData={rows !== null}
       >
-        {refused && !counting && (
+        {refused && !counting.open && (
           <p role="alert" className="mb-3 text-body-sm text-body">
             {refused}
           </p>
@@ -169,7 +171,7 @@ export function AfterHoursPanel() {
                         variant="outline"
                         size="sm"
                         disabled={busyId !== null}
-                        loading={busy && !counting}
+                        loading={busy && !counting.open}
                         onClick={() =>
                           void decide(scan.punchId, () =>
                             attendanceApi.dismissAfterHours(scan.punchId, {}),
@@ -185,7 +187,7 @@ export function AfterHoursPanel() {
                         onClick={() => {
                           setRefused(null);
                           setNote("");
-                          setCounting(scan);
+                          counting.show(scan);
                         }}
                       >
                         Count as extra hours
@@ -198,19 +200,19 @@ export function AfterHoursPanel() {
           ))}
       </LoadState>
 
-      {counting && (
+      {about && (
         <Modal
-          open
+          open={counting.open}
           size="sm"
-          onClose={() => setCounting(null)}
-          title={`Count ${counting.employeeName}'s extra hours`}
-          description={`${shortDate(counting.workDate)}, ${formatTime(counting.punchedAt, timeZone)}, ${counting.deviceLabel}`}
+          onClose={counting.hide}
+          title={`Count ${about.employeeName}'s extra hours`}
+          description={`${shortDate(about.workDate)}, ${formatTime(about.punchedAt, timeZone)}, ${about.deviceLabel}`}
           footer={
             <>
               <Button
                 variant="outline"
                 disabled={busyId !== null}
-                onClick={() => setCounting(null)}
+                onClick={counting.hide}
               >
                 Cancel
               </Button>
@@ -219,8 +221,8 @@ export function AfterHoursPanel() {
                 disabled={!noteOk || busyId !== null}
                 loading={busyId !== null}
                 onClick={() =>
-                  void decide(counting.punchId, () =>
-                    attendanceApi.countAfterHours(counting.punchId, {
+                  void decide(about.punchId, () =>
+                    attendanceApi.countAfterHours(about.punchId, {
                       note: trimmed,
                     }),
                   )

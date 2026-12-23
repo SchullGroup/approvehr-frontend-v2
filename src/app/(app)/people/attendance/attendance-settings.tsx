@@ -27,13 +27,19 @@ export function useMaySetAttendance(): boolean {
   return canOvertime || canSettings;
 }
 
-export function AttendanceSettingsDialog({ onClose }: { onClose: () => void }) {
+export function AttendanceSettingsDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
   const attendance = useAttendancePolicy();
   const overtime = useOvertimePolicy();
   const features = useFeatureSettings();
 
   return (
-    <Modal open onClose={onClose} title="Attendance settings">
+    <Modal open={open} onClose={onClose} title="Attendance settings">
       <div className="flex flex-col divide-y divide-line [&>*]:py-4 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
         {attendance.editable && (
           <SettingSwitch

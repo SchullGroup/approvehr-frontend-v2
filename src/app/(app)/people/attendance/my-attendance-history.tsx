@@ -40,6 +40,7 @@ import { weekdayIn } from "@/lib/time";
 import { shortDate } from "@/lib/today";
 import { STATUS_DOT, lateBy } from "./day-groups";
 import { RowMenu } from "./page-menu";
+import { useOpened } from "./use-opened";
 
 const HISTORY_STATUS_LABEL: Record<HistoryStatusFilter, string> = {
   ...STATUS_LABEL,
@@ -66,7 +67,7 @@ export function MyAttendanceHistoryPanel() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [status, setStatus] = useState<HistoryStatusFilter | "">("");
-  const [correcting, setCorrecting] = useState<ApiHistoryRow | null>(null);
+  const correcting = useOpened<ApiHistoryRow>();
   const [withdrawing, setWithdrawing] = useState<string | null>(null);
   /** Why a withdrawal was turned down, on the day it was about. */
   const [refused, setRefused] = useState<{ date: string; why: string } | null>(
@@ -162,7 +163,7 @@ export function MyAttendanceHistoryPanel() {
               (row.status === "PRESENT" ||
                 row.status === "LATE" ||
                 row.status === "ABSENT"),
-            onSelect: () => setCorrecting(row),
+            onSelect: () => correcting.show(row),
           },
           {
             label: "Withdraw your request",
@@ -330,16 +331,16 @@ export function MyAttendanceHistoryPanel() {
         )}
       </LoadState>
 
-      {correcting && (
+      {correcting.value && (
         <RequestCorrectionDialog
-          /* Keyed so opening a different day remounts with fresh state. */
-          key={correcting.date}
-          row={correcting}
+          key={correcting.key}
+          open={correcting.open}
+          row={correcting.value}
           decidedBySomeoneElse={decidesOthers}
-          onClose={() => setCorrecting(null)}
+          onClose={correcting.hide}
           /* Nothing to reload and nothing to announce: sending refreshes this
              list, and the day then says its correction is waiting. */
-          onSent={() => setCorrecting(null)}
+          onSent={correcting.hide}
         />
       )}
     </LedgerSection>
@@ -402,11 +403,13 @@ export function CorrectionOutcome({
  * with no history row to hand does not have to invent the rest of one.
  */
 export function RequestCorrectionDialog({
+  open = true,
   row,
   decidedBySomeoneElse = false,
   onClose,
   onSent,
 }: {
+  open?: boolean;
   row: Pick<ApiHistoryRow, "date" | "clockIn" | "clockOut">;
   /**
    * The person asking can decide corrections themselves, so for this one somebody
@@ -461,7 +464,7 @@ export function RequestCorrectionDialog({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
       title={`Correct ${shortDate(row.date)}`}
       description={

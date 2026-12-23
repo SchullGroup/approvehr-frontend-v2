@@ -11,13 +11,11 @@ import {
   type RowActionItem,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import {
-  HOLIDAY_DELETE_EFFECTS,
-  UNCONFIRMED_HOLIDAY_EFFECT,
-} from "@/lib/api/leave";
+import { UNCONFIRMED_HOLIDAY_EFFECT } from "@/lib/api/leave";
 import { useCan } from "@/lib/permissions";
 import { useHolidayMutations, usePublicHolidays } from "@/lib/store/holidays";
 import { dayTitle } from "../day-people";
+import { useOpened } from "../use-opened";
 
 /**
  * Making a date a public holiday, from the calendar you are looking at.
@@ -68,8 +66,8 @@ export function useDayHoliday({
   const calendar = usePublicHolidays(Number(date.slice(0, 4)));
   const mutations = useHolidayMutations();
 
-  const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const adding = useOpened<true>();
+  const removing = useOpened<string>();
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -89,7 +87,7 @@ export function useDayHoliday({
         caught instanceof ApiError ? caught.message : "Try again in a moment.",
       );
     } finally {
-      setRemoving(false);
+      removing.hide();
       setBusy(false);
     }
   };
@@ -114,13 +112,13 @@ export function useDayHoliday({
             {
               label: "Remove the holiday",
               tone: "danger",
-              onSelect: () => setRemoving(true),
+              onSelect: () => removing.show(row.name),
             },
           ]
         : [
             {
               label: "Make it a public holiday",
-              onSelect: () => setAdding(true),
+              onSelect: () => adding.show(true),
             },
           ];
 
@@ -130,29 +128,34 @@ export function useDayHoliday({
     refused,
     dialogs: (
       <>
-        {adding && (
+        {adding.value && (
           <AddHolidayDialog
+            key={adding.key}
+            open={adding.open}
             date={date}
-            onClose={() => setAdding(false)}
+            onClose={adding.hide}
             onAdded={() => {
-              setAdding(false);
+              adding.hide();
               calendar.reload();
               onChanged();
             }}
           />
         )}
-        {removing && row && (
+        {/* Named from what was opened: the day has lost its holiday by the time
+            this is on its way out. */}
+        {removing.value && (
           <ConfirmDialog
-            open
-            onClose={() => setRemoving(false)}
-            onConfirm={() => void change(() => mutations.remove(row.id))}
-            title={`Remove ${row.name}?`}
+            open={removing.open}
+            onClose={removing.hide}
+            onConfirm={() => {
+              if (row) void change(() => mutations.remove(row.id));
+            }}
+            title={`Remove ${removing.value}?`}
             confirmLabel="Remove it"
             tone="danger"
             loading={busy}
-            /* The API's own consequences, written once so this and the settings
-               page cannot describe the same act differently. */
-            body={HOLIDAY_DELETE_EFFECTS}
+            /* `HOLIDAY_DELETE_EFFECTS`, in two sentences. */
+            body="It becomes an ordinary day for attendance, overtime and any payroll not yet run. Leave already approved keeps its days."
           />
         )}
       </>
@@ -161,10 +164,12 @@ export function useDayHoliday({
 }
 
 function AddHolidayDialog({
+  open,
   date,
   onClose,
   onAdded,
 }: {
+  open: boolean;
   date: string;
   onClose: () => void;
   onAdded: () => void;
@@ -201,7 +206,7 @@ function AddHolidayDialog({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
       title="Add a public holiday"
       description={dayTitle(date)}

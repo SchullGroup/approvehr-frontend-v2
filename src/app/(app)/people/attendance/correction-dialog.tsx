@@ -107,11 +107,13 @@ function refusalDetail(error: unknown): string {
  * form stays open.
  */
 export function CorrectionDialog({
+  open = true,
   row,
   date,
   pastDay = false,
   onClose,
 }: {
+  open?: boolean;
   row: ApiRosterRow;
   /** `YYYY-MM-DD`, the day being corrected. */
   date: string;
@@ -168,7 +170,7 @@ export function CorrectionDialog({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
       title={
         blank

@@ -28,6 +28,7 @@ import { CorrectionDialog } from "../correction-dialog";
 import { isOffOnRota } from "../day-groups";
 import { DayFigure, DayPeople, FindSomebody, dayTitle } from "../day-people";
 import { PageMenu } from "../page-menu";
+import { useOpened } from "../use-opened";
 import { useDayHoliday } from "./day-holiday";
 import { MonthCalendar } from "./month-calendar";
 
@@ -205,7 +206,7 @@ function Day({
   onHolidayChanged: () => void;
 }) {
   const { date, rows } = roster;
-  const [correcting, setCorrecting] = useState<ApiRosterRow | null>(null);
+  const correcting = useOpened<ApiRosterRow>();
   const [search, setSearch] = useState("");
   /* A four-week window round the day: a rota row exists only for a day somebody
      is on, so one day cannot tell "off" from "not on a rota at all". */
@@ -312,7 +313,7 @@ function Day({
                 row.clockIn || row.clockOut
                   ? "Correct the day"
                   : "Record the day",
-              onSelect: () => setCorrecting(row),
+              onSelect: () => correcting.show(row),
               available: canCorrect && !unrecorded,
             },
             {
@@ -327,16 +328,16 @@ function Day({
       )}
 
       {holiday.dialogs}
-      {/* Keyed by person, so opening another remounts with fresh state. Nothing
-          to refresh afterwards: `correct` announces, and the day and the month
-          both listen. */}
-      {canCorrect && correcting && (
+      {/* Nothing to refresh afterwards: `correct` announces, and the day and
+          the month both listen. */}
+      {canCorrect && correcting.value && (
         <CorrectionDialog
-          key={correcting.employeeId}
-          row={correcting}
+          key={correcting.key}
+          open={correcting.open}
+          row={correcting.value}
           date={date}
           pastDay={date < today}
-          onClose={() => setCorrecting(null)}
+          onClose={correcting.hide}
         />
       )}
     </div>
