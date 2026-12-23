@@ -222,8 +222,8 @@ const SCREENS = [
         await import("@/app/(app)/surveys/surveys-screen");
       return <SurveysScreen />;
     },
-    empty: "None yet",
-    failed: "The surveys you are running did not load",
+    empty: "No surveys yet",
+    failed: "Your company's surveys did not load",
   },
 ];
 
