@@ -246,6 +246,12 @@ function questionFor(
   }
 }
 
+/** A few names as they are, a long list by its first three. Everybody is in the table behind this. */
+const someOf = (names: readonly string[]) =>
+  names.length <= 5
+    ? names.join(", ")
+    : `${names.slice(0, 3).join(", ")} and ${String(names.length - 3)} more`;
+
 /** The page a started or published period ends on, with the one thing next. */
 export function PeriodFinishPage({
   finish,
@@ -320,12 +326,12 @@ export function PeriodFinishPage({
           <p>People can now read what their manager wrote about them.</p>
           {result.unscored.length > 0 && (
             <p className="mt-2">
-              {`${people(result.unscored.length)} ${result.unscored.length === 1 ? "finishes" : "finish"} with no score: ${result.unscored.join(", ")}`}
+              {`${people(result.unscored.length)} ${result.unscored.length === 1 ? "finishes" : "finish"} with no score: ${someOf(result.unscored)}`}
             </p>
           )}
           {result.notFinalised.length > 0 && (
             <p className="mt-2">
-              {`Not told, because their score was never made final: ${result.notFinalised.join(", ")}`}
+              {`Not told, because their score was never made final: ${someOf(result.notFinalised)}`}
             </p>
           )}
         </>

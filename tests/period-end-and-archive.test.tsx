@@ -292,6 +292,27 @@ describe("End early", () => {
     ).toBeVisible();
   });
 
+  it("names the first of a long list and counts the rest", async () => {
+    publish.mockResolvedValue({
+      unscored: ["Ada", "Bola", "Chi", "Dele", "Efe", "Femi"],
+      notFinalised: [],
+    });
+    const user = userEvent.setup();
+    mount();
+    await openMenu(user);
+    await user.click(item("End early")!);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "End and publish",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "6 people finish with no score: Ada, Bola, Chi and 3 more",
+      ),
+    ).toBeVisible();
+  });
+
   it("does nothing when the question is dismissed", async () => {
     const user = userEvent.setup();
     mount();

@@ -50,9 +50,13 @@ export function ReviewLead({
         <LedgerHead
           title={label}
           figure={
-            <p className="tabular flex items-center gap-2 text-h2 font-semibold text-ink">
+            <p className="tabular text-h2 font-semibold text-ink">
               {scoreHeadline(headline)}
-              <AttentionMark text={about} label="About this appraiser" />
+              <AttentionMark
+                text={about}
+                label="About this appraiser"
+                className="ml-2"
+              />
             </p>
           }
         />

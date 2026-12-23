@@ -40,8 +40,7 @@ function standing(row: OwnPeriod): { words: string; tone: StatusTone } {
   }
   if (main.disputed) return { words: "Disputed", tone: "waiting" };
   if (main.acknowledged) return { words: "Acknowledged", tone: "good" };
-  if (main.finalised)
-    return { words: "Waiting for your answer", tone: "waiting" };
+  if (main.finalised) return { words: "Waiting for you", tone: "waiting" };
   return { words: "Shared", tone: "good" };
 }
 

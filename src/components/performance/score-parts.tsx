@@ -10,6 +10,7 @@ import {
   TR,
   TableWrap,
 } from "@/components/ui";
+import { LEDGER_TABLE } from "@/components/ui/ledger";
 import { ShareBar } from "./share-bar";
 import {
   outOf5FromBp,
@@ -238,7 +239,7 @@ export function ScoreParts({
   );
 
   return (
-    <TableWrap caption="What the score is made of">
+    <TableWrap caption="What the score is made of" className={LEDGER_TABLE}>
       <THead>
         <TH>Part</TH>
         <TH className="hidden sm:table-cell">

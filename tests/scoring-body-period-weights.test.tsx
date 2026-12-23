@@ -135,7 +135,6 @@ describe("the Overview's How a score is made tab", () => {
   it("says a period that set its own weights set them", () => {
     render(
       <ScoringSettingsBody
-        canManage
         period={cycle({
           basis: "period",
           values: { ...FROZEN.values, LEADERSHIP: 1000, SELF_ASSESSMENT: 2000 },
