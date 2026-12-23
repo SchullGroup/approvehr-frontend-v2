@@ -82,7 +82,8 @@ export function InviteToSignIn({
   name: string;
   /** From the record. Null sends them to the editor rather than a text box. */
   email: string | null;
-  onClose: () => void;
+  /** `changed` once an invitation has gone or been cancelled here. */
+  onClose: (changed: boolean) => void;
 }) {
   const [roles, setRoles] = useState<{ id: string; name: string }[] | null>(
     null,
@@ -104,6 +105,7 @@ export function InviteToSignIn({
     undefined,
   );
   const [revoked, setRevoked] = useState(false);
+  const close = () => onClose(sent !== null || revoked);
   /**
    * Whether this server can send email at all.
    *
@@ -237,6 +239,7 @@ export function InviteToSignIn({
     try {
       await invitesApi.revoke(pending.userId);
       setPending(null);
+      setRevoked(true);
       setSent(
         await invitesApi.send(
           employeeId,
@@ -261,9 +264,9 @@ export function InviteToSignIn({
     return (
       <Modal
         open={open}
-        onClose={onClose}
+        onClose={close}
         title="Invitation sent"
-        footer={<Button onClick={onClose}>Done</Button>}
+        footer={<Button onClick={close}>Done</Button>}
       >
         <div className="flex flex-col gap-4">
           {/* Two different facts, and the old copy asserted the wrong one
@@ -306,9 +309,9 @@ export function InviteToSignIn({
     return (
       <Modal
         open={open}
-        onClose={onClose}
+        onClose={close}
         title="They have no work email"
-        footer={<Button onClick={onClose}>Close</Button>}
+        footer={<Button onClick={close}>Close</Button>}
       >
         <p className="text-body-sm leading-relaxed text-body">
           Add a work email to {name} under Personal, then invite them.
@@ -320,7 +323,7 @@ export function InviteToSignIn({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       title={pending ? `${name} has been invited` : `Invite ${name} to sign in`}
       footer={
         /* Revoke sits on the left, away from the action somebody came to
@@ -339,7 +342,7 @@ export function InviteToSignIn({
             <span />
           )}
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose} disabled={busy}>
+            <Button variant="ghost" onClick={close} disabled={busy}>
               Close
             </Button>
             {pending === undefined ? null : pending ? (
