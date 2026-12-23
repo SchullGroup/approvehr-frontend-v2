@@ -183,7 +183,9 @@ describe("the switch", () => {
     features.editable = false;
     mount();
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeDisabled();
-    expect(screen.getAllByText(/Manage settings/).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Change company settings/).length,
+    ).toBeGreaterThan(0);
   });
 
   it("offers no switch where the server did not say, rather than 'off'", () => {

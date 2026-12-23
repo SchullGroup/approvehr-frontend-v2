@@ -474,7 +474,9 @@ describe("the templates card", () => {
     expect(screen.queryByRole("button", { name: /More for/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Absence/ })).toBeNull();
     expect(
-      screen.getByText(/Changing these needs the Manage settings permission/),
+      screen.getByText(
+        /Changing these needs the “Change company settings” permission/,
+      ),
     ).toBeInTheDocument();
   });
 });

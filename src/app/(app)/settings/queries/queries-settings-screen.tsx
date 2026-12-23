@@ -48,7 +48,7 @@ export function QueriesSettingsScreen() {
       <div className="flex flex-col gap-4">
         {!editable && (
           <p className="text-body-sm text-muted">
-            Changing these needs the Manage settings permission.
+            Changing these needs the “Change company settings” permission.
           </p>
         )}
         <SettingRows>

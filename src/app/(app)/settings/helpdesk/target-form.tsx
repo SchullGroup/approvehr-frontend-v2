@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, Modal, Select } from "@/components/ui";
+import { Button, Field, FieldRow, Input, Modal, Select } from "@/components/ui";
 import { Refusal, reasonOf } from "@/components/settings/setting-rows";
 import { PRIORITY } from "@/app/(app)/help/ticket-labels";
 import {
@@ -120,7 +120,7 @@ export function TargetForm({
             ))}
           </Select>
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <FieldRow phone="pair">
           <Field label="Reply within (hours)">
             <Input
               type="number"
@@ -141,7 +141,7 @@ export function TargetForm({
               onChange={(event) => setFinishHours(event.target.value)}
             />
           </Field>
-        </div>
+        </FieldRow>
         <p className="text-body-sm text-muted">
           {crossed
             ? "The time to finish cannot be shorter than the time to reply."

@@ -89,7 +89,7 @@ export function KnowledgeScreen() {
             plain
             icon={<BookOpen aria-hidden="true" />}
             title="You cannot change the help articles"
-            description="Changing them needs the Manage settings permission. Everybody can read them in the help centre."
+            description="Changing them needs the “Change company settings” permission. Everybody can read them in the help centre."
             action={
               <ButtonLink href="/help/kb" variant="accent">
                 Open the help centre

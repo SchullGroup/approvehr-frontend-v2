@@ -317,7 +317,7 @@ describe("the switch", () => {
       screen.getByRole("switch", { name: "Weekly text message" }),
     ).toBeDisabled();
     expect(
-      screen.getByText(/needs the Manage settings permission/),
+      screen.getByText(/needs the “Change company settings” permission/),
     ).toBeInTheDocument();
   });
 });

@@ -134,7 +134,7 @@ function Overview({ status }: { status: ReturnType<typeof useSmsStatus> }) {
             )}
             {!features.editable && (
               <p className="text-body-sm text-muted">
-                Changing this needs the Manage settings permission.
+                Changing this needs the “Change company settings” permission.
               </p>
             )}
             <SettingRows>
