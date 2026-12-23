@@ -508,11 +508,6 @@ export function LeaveScreen() {
                 title={
                   onlyMine ? "You have no leave booked" : "No leave booked yet"
                 }
-                action={
-                  <Button variant="outline" onClick={() => booking.show(true)}>
-                    Book leave
-                  </Button>
-                }
               />
             ) : (
               <LeaveList

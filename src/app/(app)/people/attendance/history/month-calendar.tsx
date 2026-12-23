@@ -25,7 +25,7 @@ import type { ApiAttendanceDay } from "@/lib/api/attendance";
  * ## Nothing is conveyed by colour alone
  *
  * A public holiday has a solid ring and a date awaiting proclamation a dashed
- * one, the same language `people/leave/holiday-calendar.tsx` uses. Every cell
+ * one, the same language `people/leave/public-holidays.tsx` uses. Every cell
  * carries its counts as an accessible label.
  */
 
