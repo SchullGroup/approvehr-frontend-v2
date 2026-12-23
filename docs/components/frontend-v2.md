@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Generated from_ `src/**/*.{ts,tsx}` (tests and type declarations excluded)
 
-_Snapshot:_ commit `948a451e` (2026-12-23) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `7895da9d` (2026-12-23) · regenerate with `npm run docs`, never by hand
 
 Every exported symbol, grouped by what it is for. **Components** render; **hooks** start with `use` and
 hold state or data; **functions** are plain callables. Constants and types are counted rather than listed —
@@ -24,21 +24,21 @@ component, and so does a symbol exported through an `export { … }` list.
 | [Domain helpers — `src/lib/*`](#domain-helpers--srclib)                                            |      315 |          0 |      60 |      1421 |
 | [Standalone hooks — `src/hooks`](#standalone-hooks--srchooks)                                      |        6 |          0 |       6 |         1 |
 | [Screens — `/dashboard`](#screens--dashboard)                                                      |       15 |         14 |       0 |         6 |
-| [Screens — `/people`](#screens--people)                                                            |      161 |        169 |       7 |        47 |
+| [Screens — `/people`](#screens--people)                                                            |      163 |        170 |       7 |        48 |
 | [Screens — `/payroll`](#screens--payroll)                                                          |      110 |        119 |       6 |        66 |
 | [Screens — `/performance`](#screens--performance)                                                  |      106 |        143 |       5 |        52 |
 | [Screens — `/hiring`](#screens--hiring)                                                            |       76 |         76 |       3 |        15 |
 | [Screens — `/projects`](#screens--projects)                                                        |       37 |         36 |       0 |         4 |
-| [Screens — `/help`](#screens--help)                                                                |        9 |         10 |       0 |         0 |
+| [Screens — `/help`](#screens--help)                                                                |        9 |         11 |       0 |         0 |
 | [Screens — `/reports`](#screens--reports)                                                          |       12 |         15 |       0 |         8 |
 | [Screens — `/settings`](#screens--settings)                                                        |      122 |        124 |       2 |        12 |
 | [Screens — `/approvals`](#screens--approvals)                                                      |       12 |         11 |       0 |         5 |
 | [Screens — `/assistant`](#screens--assistant)                                                      |        2 |          2 |       0 |         0 |
-| [Screens — the rest of the signed-in app](#screens--the-rest-of-the-signed-in-app)                 |       48 |         52 |       0 |         3 |
+| [Screens — the rest of the signed-in app](#screens--the-rest-of-the-signed-in-app)                 |       48 |         52 |       0 |         4 |
 | [Screens — full-window, `(focus)`](#screens--full-window-focus)                                    |       10 |         18 |       0 |        25 |
 | [Screens — public site, auth and setup](#screens--public-site-auth-and-setup)                      |       49 |         53 |       0 |         9 |
 | [Everything else](#everything-else)                                                                |        1 |          0 |       0 |         1 |
-| **Total**                                                                                          | **1656** |   **1397** | **546** |  **2279** |
+| **Total**                                                                                          | **1658** |   **1399** | **546** |  **2281** |
 
 ---
 
@@ -1119,7 +1119,9 @@ Screen components for the people module, including its dialogs and panels.
 | `src/app/(app)/people/leave/page.tsx`                               | `LeavePage`                                                                                   | —                                  | —                                                                      | 1 const            |
 | `src/app/(app)/people/leave/public-holidays.tsx`                    | `PublicHolidays`                                                                              | —                                  | —                                                                      | —                  |
 | `src/app/(app)/people/leave/request-panel.tsx`                      | `RequestPanel`                                                                                | —                                  | —                                                                      | —                  |
+| `src/app/(app)/people/new/first-payslip.tsx`                        | `FirstPayslip`                                                                                | —                                  | —                                                                      | —                  |
 | `src/app/(app)/people/new/form.tsx`                                 | `NewEmployeeForm`                                                                             | —                                  | —                                                                      | —                  |
+| `src/app/(app)/people/new/invite-outcome.ts`                        | —                                                                                             | —                                  | `inviteWarningFrom`                                                    | —                  |
 | `src/app/(app)/people/new/job-role.ts`                              | —                                                                                             | —                                  | `titleForRole`                                                         | —                  |
 | `src/app/(app)/people/new/page.tsx`                                 | `NewEmployeePage`                                                                             | —                                  | —                                                                      | 1 const            |
 | `src/app/(app)/people/offboarding/offboarding-screen.tsx`           | `OffboardingScreen`                                                                           | —                                  | —                                                                      | —                  |
@@ -1572,17 +1574,17 @@ Screen components for the projects module, including its dialogs and panels.
 
 Screen components for the help module, including its dialogs and panels.
 
-| File                                              | Components                          | Hooks | Functions | Also    |
-| ------------------------------------------------- | ----------------------------------- | ----- | --------- | ------- |
-| `src/app/(app)/help/help-screen.tsx`              | `HelpScreen`                        | —     | —         | —       |
-| `src/app/(app)/help/page.tsx`                     | `HelpPage`                          | —     | —         | 1 const |
-| `src/app/(app)/help/ticket-labels.tsx`            | `TicketClockBadge`, `InternalBadge` | —     | —         | 3 const |
-| `src/app/(app)/help/ticket-thread.tsx`            | `TicketThread`                      | —     | —         | —       |
-| `src/app/(app)/help/kb/kb-screen.tsx`             | `KbScreen`                          | —     | —         | —       |
-| `src/app/(app)/help/kb/kb-search.tsx`             | `KbSearch`                          | —     | —         | —       |
-| `src/app/(app)/help/kb/page.tsx`                  | `KbPage`                            | —     | —         | 1 const |
-| `src/app/(app)/help/kb/[slug]/article-screen.tsx` | `ArticleScreen`                     | —     | —         | —       |
-| `src/app/(app)/help/kb/[slug]/page.tsx`           | `KbArticlePage`                     | —     | —         | 1 const |
+| File                                              | Components                                        | Hooks | Functions | Also    |
+| ------------------------------------------------- | ------------------------------------------------- | ----- | --------- | ------- |
+| `src/app/(app)/help/help-screen.tsx`              | `HelpScreen`                                      | —     | —         | —       |
+| `src/app/(app)/help/page.tsx`                     | `HelpPage`                                        | —     | —         | 1 const |
+| `src/app/(app)/help/ticket-labels.tsx`            | `TicketStatusLine`, `TicketClock`, `InternalMark` | —     | —         | 3 const |
+| `src/app/(app)/help/ticket-thread.tsx`            | `TicketThread`                                    | —     | —         | —       |
+| `src/app/(app)/help/kb/kb-screen.tsx`             | `KbScreen`                                        | —     | —         | —       |
+| `src/app/(app)/help/kb/kb-search.tsx`             | `KbSearch`                                        | —     | —         | —       |
+| `src/app/(app)/help/kb/page.tsx`                  | `KbPage`                                          | —     | —         | 1 const |
+| `src/app/(app)/help/kb/[slug]/article-screen.tsx` | `ArticleScreen`                                   | —     | —         | —       |
+| `src/app/(app)/help/kb/[slug]/page.tsx`           | `KbArticlePage`                                   | —     | —         | 1 const |
 
 ---
 
@@ -1774,56 +1776,56 @@ Screen components for the assistant module, including its dialogs and panels.
 
 Everything else under `src/app/(app)`.
 
-| File                                              | Components                                                                    | Hooks | Functions      | Also             |
-| ------------------------------------------------- | ----------------------------------------------------------------------------- | ----- | -------------- | ---------------- |
-| `src/app/(app)/error.tsx`                         | `AppError`                                                                    | —     | —              | —                |
-| `src/app/(app)/layout.tsx`                        | `AppLayout`                                                                   | —     | —              | —                |
-| `src/app/(app)/loading.tsx`                       | `AppLoading`                                                                  | —     | —              | —                |
-| `src/app/(app)/not-found.tsx`                     | `AppNotFound`                                                                 | —     | —              | 1 const          |
-| `src/app/(app)/[...rest]/page.tsx`                | `UnmatchedAddress`                                                            | —     | —              | 1 const          |
-| `src/app/(app)/ask/ask-screen.tsx`                | `AskScreen`                                                                   | —     | —              | —                |
-| `src/app/(app)/ask/page.tsx`                      | `AskPage`                                                                     | —     | —              | 1 const          |
-| `src/app/(app)/billing/page.tsx`                  | `BillingPage`                                                                 | —     | —              | —                |
-| `src/app/(app)/billing/pay/page.tsx`              | `PayPage`                                                                     | —     | —              | 1 const          |
-| `src/app/(app)/billing/pay/pay-screen.tsx`        | `PayScreen`                                                                   | —     | —              | —                |
-| `src/app/(app)/borrow/borrow-screen.tsx`          | `BorrowScreen`                                                                | —     | —              | —                |
-| `src/app/(app)/borrow/company-lending-panel.tsx`  | `CompanyLendingPanel`                                                         | —     | —              | —                |
-| `src/app/(app)/borrow/page.tsx`                   | `BorrowPage`                                                                  | —     | —              | 1 const          |
-| `src/app/(app)/borrow/remittances-card.tsx`       | `RemittancesCard`                                                             | —     | —              | —                |
-| `src/app/(app)/documents/page.tsx`                | `MyDocumentsPage`                                                             | —     | —              | 1 const          |
-| `src/app/(app)/equipment/page.tsx`                | `MyEquipmentPage`                                                             | —     | —              | 1 const          |
-| `src/app/(app)/notifications/inbox.tsx`           | `NotificationsInbox`                                                          | —     | —              | —                |
-| `src/app/(app)/notifications/page.tsx`            | `NotificationsPage`                                                           | —     | —              | 1 const          |
-| `src/app/(app)/profile/health-cover-card.tsx`     | `HealthCoverCard`                                                             | —     | —              | —                |
-| `src/app/(app)/profile/my-details.tsx`            | `MyDetails`                                                                   | —     | —              | —                |
-| `src/app/(app)/profile/page.tsx`                  | `ProfilePage`                                                                 | —     | —              | 1 const          |
-| `src/app/(app)/profile/profile-screen.tsx`        | `ProfileScreen`                                                               | —     | —              | —                |
-| `src/app/(app)/profile/tabs.ts`                   | —                                                                             | —     | `isProfileTab` | 1 const · 1 type |
-| `src/app/(app)/profile/text-messages-card.tsx`    | `TextMessagesCard`                                                            | —     | —              | —                |
-| `src/app/(app)/surveys/answer-dialog.tsx`         | `AnswerDialog`                                                                | —     | `scaleLabel`   | —                |
-| `src/app/(app)/surveys/page.tsx`                  | `SurveysPage`                                                                 | —     | —              | 1 const          |
-| `src/app/(app)/surveys/results-panel.tsx`         | `ResultsPanel`                                                                | —     | —              | —                |
-| `src/app/(app)/surveys/surveys-screen.tsx`        | `SurveysScreen`                                                               | —     | —              | —                |
-| `src/app/(app)/wellness/board.tsx`                | `IndividualBoardView`, `TeamBoardView`                                        | —     | `peopleOf`     | —                |
-| `src/app/(app)/wellness/challenge-dialogs.tsx`    | `JoinDialog`, `ResultsDialog`, `EditChallengeDialog`, `CreateChallengeDialog` | —     | —              | —                |
-| `src/app/(app)/wellness/challenge-screen.tsx`     | `ChallengeScreen`                                                             | —     | —              | —                |
-| `src/app/(app)/wellness/challenges-screen.tsx`    | `ChallengesScreen`                                                            | —     | —              | —                |
-| `src/app/(app)/wellness/delivery-screen.tsx`      | `DeliveryScreen`                                                              | —     | —              | —                |
-| `src/app/(app)/wellness/kudos-reports.tsx`        | `KudosReports`                                                                | —     | —              | —                |
-| `src/app/(app)/wellness/overview-screen.tsx`      | `OverviewScreen`                                                              | —     | —              | —                |
-| `src/app/(app)/wellness/page.tsx`                 | `WellnessPage`                                                                | —     | —              | 1 const          |
-| `src/app/(app)/wellness/recognition-screen.tsx`   | `RecognitionScreen`                                                           | —     | —              | —                |
-| `src/app/(app)/wellness/reminders-delivery.tsx`   | `ReminderDelivery`                                                            | —     | —              | —                |
-| `src/app/(app)/wellness/reminders-screen.tsx`     | `RemindersScreen`                                                             | —     | —              | —                |
-| `src/app/(app)/wellness/settings-screen.tsx`      | `SettingsScreen`                                                              | —     | —              | —                |
-| `src/app/(app)/wellness/wellness-shell.tsx`       | `WellnessShell`, `NotYours`                                                   | —     | —              | —                |
-| `src/app/(app)/wellness/your-data.tsx`            | `YourDataMenu`                                                                | —     | —              | —                |
-| `src/app/(app)/wellness/challenges/page.tsx`      | `ChallengesPage`                                                              | —     | —              | 1 const          |
-| `src/app/(app)/wellness/challenges/[id]/page.tsx` | `ChallengePage`                                                               | —     | —              | 1 const          |
-| `src/app/(app)/wellness/delivery/page.tsx`        | `DeliveryPage`                                                                | —     | —              | 1 const          |
-| `src/app/(app)/wellness/recognition/page.tsx`     | `RecognitionPage`                                                             | —     | —              | 1 const          |
-| `src/app/(app)/wellness/reminders/page.tsx`       | `RemindersPage`                                                               | —     | —              | 1 const          |
-| `src/app/(app)/wellness/settings/page.tsx`        | `WellnessSettingsPage`                                                        | —     | —              | 1 const          |
+| File                                              | Components                                                                    | Hooks | Functions       | Also             |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- | ----- | --------------- | ---------------- |
+| `src/app/(app)/error.tsx`                         | `AppError`                                                                    | —     | —               | —                |
+| `src/app/(app)/layout.tsx`                        | `AppLayout`                                                                   | —     | —               | —                |
+| `src/app/(app)/loading.tsx`                       | `AppLoading`                                                                  | —     | —               | —                |
+| `src/app/(app)/not-found.tsx`                     | `AppNotFound`                                                                 | —     | —               | 1 const          |
+| `src/app/(app)/[...rest]/page.tsx`                | `UnmatchedAddress`                                                            | —     | —               | 1 const          |
+| `src/app/(app)/ask/ask-screen.tsx`                | `AskScreen`                                                                   | —     | —               | —                |
+| `src/app/(app)/ask/page.tsx`                      | `AskPage`                                                                     | —     | —               | 1 const          |
+| `src/app/(app)/billing/page.tsx`                  | `BillingPage`                                                                 | —     | —               | —                |
+| `src/app/(app)/billing/pay/page.tsx`              | `PayPage`                                                                     | —     | —               | 1 const          |
+| `src/app/(app)/billing/pay/pay-screen.tsx`        | `PayScreen`                                                                   | —     | —               | —                |
+| `src/app/(app)/borrow/borrow-screen.tsx`          | `BorrowScreen`                                                                | —     | —               | —                |
+| `src/app/(app)/borrow/company-lending-panel.tsx`  | `CompanyLendingPanel`                                                         | —     | —               | —                |
+| `src/app/(app)/borrow/page.tsx`                   | `BorrowPage`                                                                  | —     | —               | 1 const          |
+| `src/app/(app)/borrow/remittances-card.tsx`       | `RemittancesCard`                                                             | —     | —               | —                |
+| `src/app/(app)/documents/page.tsx`                | `MyDocumentsPage`                                                             | —     | —               | 1 const          |
+| `src/app/(app)/equipment/page.tsx`                | `MyEquipmentPage`                                                             | —     | —               | 1 const          |
+| `src/app/(app)/notifications/inbox.tsx`           | `NotificationsInbox`                                                          | —     | `readableDates` | —                |
+| `src/app/(app)/notifications/page.tsx`            | `NotificationsPage`                                                           | —     | —               | 1 const          |
+| `src/app/(app)/profile/health-cover-card.tsx`     | `HealthCoverCard`                                                             | —     | —               | —                |
+| `src/app/(app)/profile/my-details.tsx`            | `MyDetails`                                                                   | —     | —               | —                |
+| `src/app/(app)/profile/page.tsx`                  | `ProfilePage`                                                                 | —     | —               | 1 const          |
+| `src/app/(app)/profile/profile-screen.tsx`        | `ProfileScreen`                                                               | —     | —               | —                |
+| `src/app/(app)/profile/tabs.ts`                   | —                                                                             | —     | `isProfileTab`  | 1 const · 1 type |
+| `src/app/(app)/profile/text-messages-card.tsx`    | `TextMessagesCard`                                                            | —     | —               | —                |
+| `src/app/(app)/surveys/answer-dialog.tsx`         | `AnswerDialog`                                                                | —     | `scaleLabel`    | —                |
+| `src/app/(app)/surveys/page.tsx`                  | `SurveysPage`                                                                 | —     | —               | 1 const          |
+| `src/app/(app)/surveys/results-panel.tsx`         | `ResultsPanel`                                                                | —     | —               | —                |
+| `src/app/(app)/surveys/surveys-screen.tsx`        | `SurveysScreen`                                                               | —     | —               | —                |
+| `src/app/(app)/wellness/board.tsx`                | `IndividualBoardView`, `TeamBoardView`                                        | —     | `peopleOf`      | —                |
+| `src/app/(app)/wellness/challenge-dialogs.tsx`    | `JoinDialog`, `ResultsDialog`, `EditChallengeDialog`, `CreateChallengeDialog` | —     | —               | —                |
+| `src/app/(app)/wellness/challenge-screen.tsx`     | `ChallengeScreen`                                                             | —     | —               | —                |
+| `src/app/(app)/wellness/challenges-screen.tsx`    | `ChallengesScreen`                                                            | —     | —               | —                |
+| `src/app/(app)/wellness/delivery-screen.tsx`      | `DeliveryScreen`                                                              | —     | —               | —                |
+| `src/app/(app)/wellness/kudos-reports.tsx`        | `KudosReports`                                                                | —     | —               | —                |
+| `src/app/(app)/wellness/overview-screen.tsx`      | `OverviewScreen`                                                              | —     | —               | —                |
+| `src/app/(app)/wellness/page.tsx`                 | `WellnessPage`                                                                | —     | —               | 1 const          |
+| `src/app/(app)/wellness/recognition-screen.tsx`   | `RecognitionScreen`                                                           | —     | —               | —                |
+| `src/app/(app)/wellness/reminders-delivery.tsx`   | `ReminderDelivery`                                                            | —     | —               | —                |
+| `src/app/(app)/wellness/reminders-screen.tsx`     | `RemindersScreen`                                                             | —     | —               | —                |
+| `src/app/(app)/wellness/settings-screen.tsx`      | `SettingsScreen`                                                              | —     | —               | —                |
+| `src/app/(app)/wellness/wellness-shell.tsx`       | `WellnessShell`, `NotYours`                                                   | —     | —               | —                |
+| `src/app/(app)/wellness/your-data.tsx`            | `YourDataMenu`                                                                | —     | —               | —                |
+| `src/app/(app)/wellness/challenges/page.tsx`      | `ChallengesPage`                                                              | —     | —               | 1 const          |
+| `src/app/(app)/wellness/challenges/[id]/page.tsx` | `ChallengePage`                                                               | —     | —               | 1 const          |
+| `src/app/(app)/wellness/delivery/page.tsx`        | `DeliveryPage`                                                                | —     | —               | 1 const          |
+| `src/app/(app)/wellness/recognition/page.tsx`     | `RecognitionPage`                                                             | —     | —               | 1 const          |
+| `src/app/(app)/wellness/reminders/page.tsx`       | `RemindersPage`                                                               | —     | —               | 1 const          |
+| `src/app/(app)/wellness/settings/page.tsx`        | `WellnessSettingsPage`                                                        | —     | —               | 1 const          |
 
 ---
 

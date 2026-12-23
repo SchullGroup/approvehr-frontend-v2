@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `948a451e` (2026-12-23) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `7895da9d` (2026-12-23) · regenerate with `npm run docs`, never by hand
 
 **179 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
@@ -123,7 +123,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/hiring/postings`                        | —                            | —                                                                                                           | `src/app/(app)/hiring/postings/page.tsx`                        |
 | `/hiring/postings/[id]`                   | Advert                       | One job advert.                                                                                             | `src/app/(app)/hiring/postings/[id]/page.tsx`                   |
 | `/hiring/postings/[id]/assessment-scores` | Import assessment scores     | Bring a test's results in from a spreadsheet. Each score is matched to an applicant by email.               | `src/app/(app)/hiring/postings/[id]/assessment-scores/page.tsx` |
-| `/hiring/postings/[id]/below-pass-mark`   | Below the pass mark          | Applicants a person should look at, because of a score or an answer. Nobody is rejected until you confirm.  | `src/app/(app)/hiring/postings/[id]/below-pass-mark/page.tsx`   |
+| `/hiring/postings/[id]/below-pass-mark`   | Below the pass mark          | Applicants a person should look at, because of a score or an answer. Nobody is turned down until you do it. | `src/app/(app)/hiring/postings/[id]/below-pass-mark/page.tsx`   |
 | `/hiring/postings/[id]/preview`           | Preview an advert            | An advert as an applicant sees it. Nothing here is sent.                                                    | `src/app/(app)/hiring/postings/[id]/preview/page.tsx`           |
 | `/hiring/postings/applications`           | —                            | —                                                                                                           | `src/app/(app)/hiring/postings/applications/page.tsx`           |
 | `/hiring/postings/settings`               | Careers page settings        | How your company appears to applicants, what they are asked to accept, and the confirmation email they get. | `src/app/(app)/hiring/postings/settings/page.tsx`               |
