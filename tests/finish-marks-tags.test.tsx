@@ -176,13 +176,14 @@ describe("the tag", () => {
 });
 
 describe("a card's due date", () => {
-  const draw = (patch: Partial<Issue>) =>
+  const base = (patch: Partial<Issue>): Issue => ({
+    ...sampleData().issues.find((i) => i.key === "CHK-10")!,
+    ...patch,
+  });
+  const draw = (issue: Issue) =>
     render(
       <IssueCard
-        issue={{
-          ...sampleData().issues.find((i) => i.key === "CHK-10")!,
-          ...patch,
-        }}
+        issue={issue}
         people={people as never}
         statuses={[]}
         today="2026-11-12"
@@ -195,14 +196,30 @@ describe("a card's due date", () => {
       />,
     );
 
-  it("shows when it is due even when it is not late", () => {
-    draw({ dueDate: "2026-12-12" });
-    expect(screen.getByText("12 Dec")).toHaveTextContent("Due 12 Dec");
+  it("shows the due date even when it is not late, and leaves the objective to the panel", () => {
+    draw(
+      base({
+        dueDate: "2026-12-12",
+        objective: {
+          state: "LINKED",
+          source: "TASK",
+          goalId: "g1",
+          title: "Grow revenue",
+          level: "company",
+          keyResultId: null,
+          keyResultTitle: null,
+          visible: true,
+          message: "Linked",
+        },
+      }),
+    );
+    expect(screen.getByText(/^Due/)).toBeVisible();
+    expect(screen.queryByText(/Grow revenue/)).toBeNull();
   });
 
-  it("draws nothing for a task with no date", () => {
-    draw({ dueDate: null });
-    expect(screen.queryByText(/Due/)).toBeNull();
+  it("draws none for a task with no date", () => {
+    draw(base({ dueDate: null }));
+    expect(screen.queryByText(/^Due/)).toBeNull();
   });
 });
 

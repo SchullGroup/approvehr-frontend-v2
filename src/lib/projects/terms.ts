@@ -332,15 +332,13 @@ export const SWIMLANE_LABEL: Record<"none" | "assignee" | "epic", string> = {
 
 /**
  * A program's tabs. The keys are the `?view=` ids on `/projects/programs/[id]`.
- * Board, Tasks, Workload and Timeline read across every project in the program.
+ * All of them read across every project in the program.
  */
 export const PROGRAM_TAB_LABEL = {
   overview: "Overview",
-  projects: "Projects",
   tasks: "Tasks",
   timeline: "Timeline",
-  people: "People & access",
-  settings: "Settings",
+  people: "People",
 } as const;
 
 export type ProgramViewId = keyof typeof PROGRAM_TAB_LABEL;

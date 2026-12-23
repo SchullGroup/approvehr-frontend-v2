@@ -166,8 +166,6 @@ describe("the board card", () => {
     render(
       <IssueCard
         issue={{ ...chk10(data), ...patch }}
-        epic={data.issues.find((i) => i.type === "EPIC") ?? null}
-        subtasks={{ done: 1, total: 3 }}
         people={people as never}
         statuses={data.project.statuses}
         today="2026-10-15"

@@ -267,7 +267,7 @@ export function ProgramDialog({
         <Field
           label="Lead"
           required
-          hint={`They choose who has access, and manage its projects.`}
+          help="They choose who has access, and manage its projects."
           {...(leadError ? { error: leadError } : {})}
         >
           <PersonPicker
