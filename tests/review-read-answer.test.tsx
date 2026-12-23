@@ -11,7 +11,7 @@ import type {
 /**
  * An answer read back, on the record of a review and in the preview.
  *
- * `ReadAnswerBody` is how the record of a review, and the preview step of the
+ * `ReadAnswer` is how the record of a review, and the preview step of the
  * page-by-page flow, say what was answered. A directly rated subsection has to be
  * read from the subsection (its own scale, its own choices), a pick by the label
  * saved with it, and a server that sends none of the new fields must reach none
@@ -19,7 +19,7 @@ import type {
  *
  * These ran as part of `subsection-answer-popup.test.tsx`, beside the popup form
  * that drew the answers. The popup was deleted because nothing could open it;
- * `ReadAnswerBody` was not, so its tests stayed. Answering is covered by
+ * `ReadAnswer` was not, so its tests stayed. Answering is covered by
  * `subsection-answer-flow.test.tsx`.
  */
 
@@ -40,7 +40,7 @@ vi.mock("@/lib/store/performance", async (original) => ({
   useRatingScale: () => ({ scale, editable: true }),
 }));
 
-import { ReadAnswerBody, draftFrom } from "@/app/(app)/performance/review-parts";
+import { ReadAnswer, draftFrom } from "@/app/(app)/performance/review-parts";
 
 const CHOICES = [
   { id: "o1", label: "Delighted" },
@@ -103,10 +103,11 @@ const own = (over: Partial<ApiSelfAnswer> = {}): ApiSelfAnswer => ({
 
 describe("read back, on the record and in the preview", () => {
   const readBack = (question: ApiFormQuestion) =>
-    render(<ReadAnswerBody question={question} held={draftFrom(question)} />);
+    render(<ReadAnswer question={question} held={draftFrom(question)} />);
 
   it("reads a level in the company's words where its scale is this one", () => {
     readBack(direct({ scaleMax: 5 }, { answer: answer({ ratingValue: 4 }) }));
+    expect(screen.getByText("Adaptability")).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
   });
 
@@ -175,7 +176,7 @@ describe("a server that sends none of the new fields", () => {
       answer: answer({ ratingValue: 3 }),
     });
     const { unmount } = render(
-      <ReadAnswerBody question={rating} held={draftFrom(rating)} />,
+      <ReadAnswer question={rating} held={draftFrom(rating)} />,
     );
     expect(screen.getByText("Meets Expectations")).toBeInTheDocument();
     unmount();
@@ -187,7 +188,7 @@ describe("a server that sends none of the new fields", () => {
       options: ["Red"],
       answer: answer({ choiceValue: "Red" }),
     });
-    render(<ReadAnswerBody question={pick} held={draftFrom(pick)} />);
+    render(<ReadAnswer question={pick} held={draftFrom(pick)} />);
     expect(screen.getByText("Red")).toBeInTheDocument();
   });
 });

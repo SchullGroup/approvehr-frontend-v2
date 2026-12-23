@@ -1,7 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { StatusLine } from "@/components/ui/ledger";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
+import { Badge } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
 import { AnswerPins, type Pinning } from "@/components/performance/answer-pins";
 import { PinsRead } from "@/components/performance/pins-read";
 import { LanguageNote } from "@/components/performance/language-check";
@@ -19,7 +21,7 @@ import {
 } from "@/lib/api/performance";
 import {
   PeriodFraming,
-  ReadAnswerBody,
+  ReadAnswer,
   SelfAnswerLine,
   waitingForRating,
   filled,
@@ -27,7 +29,7 @@ import {
 } from "@/app/(app)/performance/review-parts";
 import { AnswerComment } from "@/components/performance/answer-comment";
 import { takesComment } from "@/lib/performance/answer-comments";
-import { dueLabel } from "@/lib/performance/due-time";
+import { shortDate } from "@/lib/today";
 import { COUNTS_LABEL } from "@/lib/performance/question-scoring";
 import { FormHeadings } from "@/components/performance/form-headings";
 import { headingOf, withHeadings } from "@/lib/performance/form-groups";
@@ -61,6 +63,7 @@ import { SelfAnswerPanel, type SelfBeside } from "./self-beside";
 /** The heading every page opens with. Focus lands on it unless there is a box to type in. */
 function Frame({
   kicker,
+  eyebrow,
   title,
   headingId,
   focusHeading = true,
@@ -69,6 +72,7 @@ function Frame({
 }: {
   /** The section and subsection a question sits under, above the page's own eyebrow. */
   kicker?: ReactNode;
+  eyebrow?: ReactNode;
   title: string;
   headingId: string;
   /** Off for a page that puts the cursor in a box instead. */
@@ -83,9 +87,10 @@ function Frame({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col">
-      {kicker && (
-        <p className="mb-2 flex items-center gap-1.5 text-body-sm text-muted">
-          {kicker}
+      {kicker && <p className="mb-1 text-body-sm text-muted">{kicker}</p>}
+      {eyebrow && (
+        <p className="mb-3 flex items-center gap-1.5 text-body-sm font-medium text-accent-text">
+          {eyebrow}
         </p>
       )}
       <h1
@@ -154,9 +159,11 @@ const LINK =
  */
 export function IntroStep({
   review,
+  onShowWork,
   onShowSelf = null,
 }: {
   review: ApiReviewDetail;
+  onShowWork: (() => void) | null;
   /**
    * Opens what the person wrote about themselves, read only, in a drawer: only on a manager's
    * form and only once the person has sent it, so a link is never offered to an empty page.
@@ -171,10 +178,10 @@ export function IntroStep({
       : total === 1
         ? "1 question"
         : `${String(total)} questions`,
-    review.dueDate ? `due ${dueLabel(review) ?? ""}` : null,
+    review.dueDate ? `due ${shortDate(review.dueDate)}` : null,
   ]
     .filter(Boolean)
-    .join(", ");
+    .join(" · ");
   const appraiserNote = review.appraiser?.note ?? null;
   /* The period's message is addressed to the people being appraised, so it is
      theirs and nobody else's: `PeriodFraming` draws it for a self-review only,
@@ -190,10 +197,8 @@ export function IntroStep({
       headingId={HEADING}
       title={
         review.kind === "SELF"
-          ? "Your self-appraisal"
-          : review.kind === "MANAGER"
-            ? `Appraise ${review.subjectName}`
-            : `Give feedback on ${review.subjectName}`
+          ? "Your self-review"
+          : `${review.kindLabel} for ${review.subjectName}`
       }
     >
       <div className="flex flex-col gap-2 text-body-sm text-muted">
@@ -208,7 +213,7 @@ export function IntroStep({
         {/* Whose answer counts, in the server's own sentence: one appraiser, several with their
             shares, or the person's own. Nothing where the server sends none. */}
         {review.scoredAnswers && <p>{review.scoredAnswers.line}</p>}
-        {(hasNotes || onShowSelf) && (
+        {(hasNotes || onShowWork || onShowSelf) && (
           <p className="flex flex-wrap gap-x-4 gap-y-1">
             {hasNotes && (
               <button
@@ -220,9 +225,16 @@ export function IntroStep({
                 {notesOpen ? "Hide the instructions" : "Read the instructions"}
               </button>
             )}
+            {onShowWork && (
+              <button type="button" onClick={onShowWork} className={LINK}>
+                {review.kind === "SELF"
+                  ? "Your work"
+                  : `${review.subjectName.split(" ")[0] ?? review.subjectName}'s work`}
+              </button>
+            )}
             {onShowSelf && (
               <button type="button" onClick={onShowSelf} className={LINK}>
-                {`${review.subjectName.split(" ")[0] ?? review.subjectName}'s self-appraisal`}
+                {`${review.subjectName.split(" ")[0] ?? review.subjectName}'s self review`}
               </button>
             )}
           </p>
@@ -251,6 +263,7 @@ export function IntroStep({
 
 export function QuestionStep({
   question,
+  position,
   held,
   reviewId,
   scale,
@@ -264,6 +277,7 @@ export function QuestionStep({
   onBusyChange,
 }: {
   question: ApiFormQuestion;
+  position: number;
   held: Draft;
   reviewId: string;
   scale: ApiRatingScale;
@@ -306,18 +320,10 @@ export function QuestionStep({
      question so a person knows what part of the form they are in. Nothing for a question that sits
      in no section. */
   const where = headingOf(question.placement, { subsections: true });
-  const title = questionLabel(question);
-  /* The section it sits under, never the title said again, and whether it moves
-     the score. */
-  const kicker = [
-    where.section,
-    where.subsection === title ? null : where.subsection,
-    (question.countsHere ?? question.countsTowardsScore) === true
-      ? COUNTS_LABEL
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const kicker =
+    where.section === null && where.subsection === null
+      ? null
+      : [where.section, where.subsection].filter(Boolean).join(" · ");
 
   /* The manager's own answer and what hangs off it, the same whether or not there is an answer beside it. */
   const controls = (
@@ -362,7 +368,25 @@ export function QuestionStep({
       headingId={HEADING}
       focusHeading={!isWriting}
       kicker={kicker}
-      title={title}
+      eyebrow={
+        <>
+          {String(position)}
+          <ArrowRight aria-hidden="true" className="size-3.5" />
+          {question.required && (
+            <Badge size="sm" className="font-normal">
+              Needed
+            </Badge>
+          )}
+          {/* Said plainly, never what a choice is worth: the form is shown what counts, and a
+              person answering decides which description fits, not which figure they want. */}
+          {(question.countsHere ?? question.countsTowardsScore) === true && (
+            <Badge size="sm" className="font-normal">
+              {COUNTS_LABEL}
+            </Badge>
+          )}
+        </>
+      }
+      title={questionLabel(question)}
     >
       {selfBeside ? (
         /* Side by side on a wide screen, the person's answer first and the manager's
@@ -420,7 +444,24 @@ export function MarkStep({
   const words = markPageWords(required, appraiser);
   const canClear = Boolean(mark) && !required && !held;
   return (
-    <Frame headingId={HEADING} title={words.title} kicker={words.tip}>
+    <Frame
+      headingId={HEADING}
+      title={words.title}
+      eyebrow={
+        required || words.tip ? (
+          <>
+            {required && (
+              <Badge size="sm" className="font-normal">
+                Needed
+              </Badge>
+            )}
+            {words.tip && (
+              <InfoTooltip label="What this counts for" text={words.tip} />
+            )}
+          </>
+        ) : undefined
+      }
+    >
       <div className="flex flex-col gap-3">
         <PickList
           name="overall-mark"
@@ -522,38 +563,6 @@ export function SummaryStep({
   );
 }
 
-/**
- * One line of the preview: what was asked, what was answered, and what is still
- * missing. The whole line goes back to that page.
- */
-function PreviewRow({
-  label,
-  onEdit,
-  missing = null,
-  children,
-}: {
-  label: string;
-  onEdit: () => void;
-  missing?: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onEdit}
-        className="grid w-full cursor-pointer gap-x-6 gap-y-1 border-b border-line py-3 text-left transition-colors hover:bg-sunken focus-visible:outline-2 focus-visible:outline-accent sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]"
-      >
-        <span className="text-body-sm text-muted">{label}</span>
-        <div className="min-w-0 text-body-sm leading-relaxed text-ink">
-          {children}
-          {missing && <StatusLine tone="waiting">{missing}</StatusLine>}
-        </div>
-      </button>
-    </li>
-  );
-}
-
 export function CheckStep({
   review,
   scale,
@@ -601,87 +610,123 @@ export function CheckStep({
       )}
       {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
 
-      <ul className="border-t border-line">
+      <ul className="flex flex-col gap-2">
         {withHeadings(review.questions, { subsections: true }).map(
           ({ item: question, section, subsection }) => {
-            const held = onRecord(question);
-            const label = questionLabel(question);
-            const under = subsection === label ? null : subsection;
+            const missing = outstanding.includes(question);
             return (
-              <Fragment key={question.id}>
-                {(section !== null || under !== null) && (
-                  <li className="border-b border-line pt-7 pb-2">
-                    <FormHeadings section={section} subsection={under} />
-                  </li>
+              <li key={question.id} className="flex flex-col gap-2">
+                {/* A heading only where the section changes, in the order the form was walked. */}
+                {(section !== null || subsection !== null) && (
+                  <div className="mt-2 first:mt-0">
+                    <FormHeadings section={section} subsection={subsection} />
+                  </div>
                 )}
-                <PreviewRow
-                  label={label}
-                  onEdit={() => onEdit(question)}
-                  missing={
-                    !outstanding.includes(question)
-                      ? null
-                      : waitingForRating(question, held)
-                        ? "Needs a rating"
-                        : "Needs an answer"
-                  }
+                <button
+                  type="button"
+                  onClick={() => onEdit(question)}
+                  className="block w-full cursor-pointer rounded-lg border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
                 >
                   {/* No `reviewId`: with one, an attached file brings its own
                     "Open" button, and a button inside the row's button is
-                    invalid. A file picked in this visit is not on the record
+                    invalid and jumps the page back to the question when it is
+                    pressed. A file picked in this visit is not on the record
                     yet, so its name is shown from the draft. */}
-                  {question.kind === "FILE" && held.file ? (
-                    <p>{held.file.filename}</p>
+                  {question.kind === "FILE" && onRecord(question).file ? (
+                    <div>
+                      <p className="text-meta font-medium text-muted">
+                        {question.prompt}
+                      </p>
+                      <p className="mt-1 text-body-sm leading-relaxed text-ink">
+                        {onRecord(question).file?.filename}
+                      </p>
+                    </div>
                   ) : (
-                    <ReadAnswerBody question={question} held={held} />
+                    <ReadAnswer question={question} held={onRecord(question)} />
                   )}
                   {/* Plain text, no links: this row is itself a button. */}
                   {pinsFor && <PinsRead pins={pinsFor(question.id)} linkless />}
-                </PreviewRow>
-              </Fragment>
+                  {missing && (
+                    <span className="mt-1.5 block">
+                      <Badge size="sm">
+                        {/* Words are in and the rating beside them is what is left. */}
+                        {waitingForRating(question, onRecord(question))
+                          ? "Needs a rating"
+                          : "Needed"}
+                      </Badge>
+                    </span>
+                  )}
+                </button>
+              </li>
             );
           },
         )}
         {withMark && (
-          <PreviewRow
-            label="Overall rating"
-            onEdit={() => onEdit("mark")}
-            missing={markMissing ? "Needs an answer" : null}
-          >
-            {mark
-              ? (words(Number(mark)) ?? mark)
-              : markRequired
-                ? "Not given yet"
-                : "No overall rating"}
-          </PreviewRow>
+          <li>
+            <button
+              type="button"
+              onClick={() => onEdit("mark")}
+              className="block w-full cursor-pointer rounded-lg border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            >
+              <p className="text-meta font-medium text-muted">Overall rating</p>
+              <p className="mt-1 text-body-sm leading-relaxed text-ink">
+                {mark
+                  ? (words(Number(mark)) ?? mark)
+                  : markRequired
+                    ? "Not given yet"
+                    : "No overall rating"}
+              </p>
+              {markMissing && (
+                <span className="mt-1.5 block">
+                  <Badge size="sm">Needed</Badge>
+                </span>
+              )}
+            </button>
+          </li>
         )}
         {withPotential && (
-          <PreviewRow
-            label={`How far could ${review.subjectName.split(" ")[0] ?? review.subjectName} go?`}
-            onEdit={() => onEdit("potential")}
-            missing={
-              potentialNeedsReason(potential, potentialReason)
-                ? "Needs an answer"
-                : null
-            }
-          >
-            {potential
-              ? (POTENTIAL_WORDS[potential] ?? potential)
-              : "Not answered"}
-            {potential === "HIGH" && potentialReason.trim() && (
-              <p className="mt-1 whitespace-pre-line text-body">
-                {potentialReason.trim()}
+          <li>
+            <button
+              type="button"
+              onClick={() => onEdit("potential")}
+              className="block w-full cursor-pointer rounded-lg border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            >
+              <p className="text-meta font-medium text-muted">
+                How far could{" "}
+                {review.subjectName.split(" ")[0] ?? review.subjectName} go?
               </p>
-            )}
-          </PreviewRow>
+              <p className="mt-1 text-body-sm leading-relaxed text-ink">
+                {potential
+                  ? (POTENTIAL_WORDS[potential] ?? potential)
+                  : "Not answered"}
+              </p>
+              {potential === "HIGH" && potentialReason.trim() && (
+                <p className="mt-1 whitespace-pre-line text-body-sm leading-relaxed text-body">
+                  {potentialReason.trim()}
+                </p>
+              )}
+              {potentialNeedsReason(potential, potentialReason) && (
+                <span className="mt-1.5 block">
+                  <Badge size="sm">Needed</Badge>
+                </span>
+              )}
+            </button>
+          </li>
         )}
-        <PreviewRow
-          label={closingNoteWords(review.kind).row}
-          onEdit={() => onEdit("summary")}
-        >
-          <p className="whitespace-pre-line">
-            {summary.trim() || "Nothing added"}
-          </p>
-        </PreviewRow>
+        <li>
+          <button
+            type="button"
+            onClick={() => onEdit("summary")}
+            className="block w-full cursor-pointer rounded-lg border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-control-line hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+          >
+            <p className="text-meta font-medium text-muted">
+              {closingNoteWords(review.kind).row}
+            </p>
+            <p className="mt-1 whitespace-pre-line text-body-sm leading-relaxed text-ink">
+              {summary.trim() || "Nothing added"}
+            </p>
+          </button>
+        </li>
       </ul>
     </Frame>
   );
@@ -754,7 +799,7 @@ export function PotentialStep({
             />
             {potentialNeedsReason(potential, reason) && (
               <span>
-                <StatusLine tone="waiting">Needs an answer</StatusLine>
+                <Badge size="sm">Needed</Badge>
               </span>
             )}
           </div>

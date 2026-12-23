@@ -1,7 +1,6 @@
 "use client";
 
 import { ButtonLink, SuccessMoment, TextLink } from "@/components/ui";
-import { ApprovalMark } from "@/components/ui/approval-mark";
 import { ratingWordsFrom, type ApiReviewDetail } from "@/lib/api/performance";
 import { useAppraisals, useRatingScale } from "@/lib/store/performance";
 
@@ -46,40 +45,33 @@ export function SentScreen({
 
   const title =
     review.kind === "SELF"
-      ? "Your self-appraisal is sent"
+      ? "Your self-review is sent"
       : review.anonymous
-        ? `Your feedback on ${review.subjectName} is sent`
-        : `${review.subjectName}'s appraisal is sent`;
-  const left =
-    remaining.length > 0
-      ? `${String(remaining.length)} more to write`
-      : review.kind === "MANAGER" && !appraisals.loading
-        ? "That was the last one"
-        : null;
+        ? `Your feedback for ${review.subjectName} is sent`
+        : `Your review of ${review.subjectName} is sent`;
+
+  const details: string[] = [
+    review.anonymous
+      ? "It is anonymous. Nobody is told who wrote it."
+      : "You can read it again, but it cannot be changed now.",
+  ];
+  if (remaining.length > 0) {
+    details.push(
+      remaining.length === 1
+        ? "You have 1 more review to write."
+        : `You have ${String(remaining.length)} more reviews to write.`,
+    );
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-5 py-12">
       <SuccessMoment
         headingLevel={1}
         focusHeading
-        align="center"
-        art={<ApprovalMark state="done" size={132} />}
+        markSize="lg"
         title={title}
-        lead={
-          <>
-            {answers}
-            {markWords ? ` and an overall rating of ${markWords}` : ""}, for{" "}
-            {review.cycleName}
-            <span className="mt-1 block text-body-sm text-muted">
-              {review.anonymous
-                ? "It is anonymous. Nobody is told who wrote it."
-                : "You can read it again, but not change it."}
-            </span>
-            {left && (
-              <span className="mt-1 block text-body-sm text-muted">{left}</span>
-            )}
-          </>
-        }
+        lead={`${answers}${markWords ? ` and an overall rating of ${markWords}` : ""}, for ${review.cycleName}.`}
+        details={details}
         actions={
           appraisals.loading ? undefined : next ? (
             <>
@@ -89,17 +81,15 @@ export function SentScreen({
                 size="lg"
               >
                 {next.kind === "SELF"
-                  ? next.cycleId === review.cycleId
-                    ? "Write your self-appraisal"
-                    : `Next: yours for ${next.cycleName}`
+                  ? "Write your self-review"
                   : `Next: ${next.subjectName}`}
               </ButtonLink>
-              <TextLink href="/performance">Back to Performance</TextLink>
+              <TextLink href="/performance">Back to performance</TextLink>
             </>
           ) : (
             <>
               <ButtonLink href="/performance" variant="accent" size="lg">
-                Back to Performance
+                Back to performance
               </ButtonLink>
               {!review.anonymous && (
                 <TextLink href={`/performance/reviews/${review.id}`}>
