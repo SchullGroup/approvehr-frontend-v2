@@ -451,8 +451,8 @@ export function LoansScreen() {
                 filter !== "ALL"
                   ? "Try another tab."
                   : seeEverybody
-                    ? "When you lend somebody money, put it here and payroll recovers it a month at a time."
-                    : "If you need one, ask for it here. You will see what it costs you a month before you send it."
+                    ? "When you lend somebody money, put it here."
+                    : "If you need one, ask for it here."
               }
               action={
                 filter === "ALL" ? (

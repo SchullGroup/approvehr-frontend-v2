@@ -777,7 +777,23 @@ export type RunBatch = {
   status: string;
 };
 
+/**
+ * Who can approve an open run, by the API's own rule: nobody approves a payroll
+ * they prepared while somebody else could. `id` is an employee id, or a user id
+ * for an account with no employee record.
+ */
+export type RunApproval = {
+  approvers: { id: string; name: string }[];
+  /** When the maker last pressed Send for approval. */
+  sentAt: string | null;
+  sentByName: string | null;
+};
+
 export type PayrollRunDetail = PayrollRun & {
+  /** Absent from an older API, null once the run is approved or cancelled. */
+  approval?: RunApproval | null;
+  preparedByName?: string | null;
+  approvedByName?: string | null;
   payslips: Payslip[];
   exceptions: RunException[];
   exclusions: RunExclusion[];
@@ -1028,6 +1044,8 @@ export type PayrollSettingsRow = {
   /** The company's own bonus and deduction kinds, offered as dropdown choices. */
   bonusReasons?: string[];
   deductionReasons?: string[];
+  /** Whole kobo by type name, for the types that have a usual amount. */
+  usualAmounts?: Partial<Record<"bonus" | "deduction", Record<string, number>>>;
   netSwingThreshold: Decimalish;
   requireBankAccount: boolean;
   requirePensionPin: boolean;
@@ -1072,6 +1090,7 @@ export type PayrollSettingsPatch = Partial<{
   walletPayoutEnabled: boolean;
   bonusReasons: string[];
   deductionReasons: string[];
+  usualAmounts: Record<"bonus" | "deduction", Record<string, number>>;
   netSwingThreshold: number;
   requireBankAccount: boolean;
   requirePensionPin: boolean;
@@ -1281,6 +1300,9 @@ type ApiRunDetail = ApiRun & {
      whether a payroll goes out. No `koboFromDecimal` here, deliberately. */
   funds?: RunFunds;
   batch: RunBatch | null;
+  approval?: RunApproval | null;
+  preparedByName?: string | null;
+  approvedByName?: string | null;
 };
 
 type ApiBankRegister = {
@@ -1588,6 +1610,9 @@ export const payrollApi = {
          one that never arrived. */
       ...(row.funds ? { funds: row.funds } : {}),
       batch: row.batch ?? null,
+      ...(row.approval !== undefined ? { approval: row.approval } : {}),
+      preparedByName: row.preparedByName ?? null,
+      approvedByName: row.approvedByName ?? null,
     };
   },
 
@@ -1945,6 +1970,32 @@ export const payrollApi = {
     },
   ) =>
     request<LinesSaved>(`/payroll/runs/${id}/lines`, { method: "PUT", body }),
+
+  /** Every line of one kind on the run, to fill in the many-people form. */
+  lineList: (id: string, kind: "bonus" | "deduction", signal?: AbortSignal) =>
+    request<
+      { employeeId: string; amountKobo: number; reason: string | null }[]
+    >(`/payroll/runs/${id}/lines`, {
+      query: { kind },
+      ...(signal ? { signal } : {}),
+    }),
+
+  /**
+   * One type of bonus or deduction, with an amount for each person. Zero takes it
+   * off. Anything else they carry is left alone, and the run is rebuilt once.
+   */
+  setLineType: (
+    id: string,
+    body: {
+      kind: "bonus" | "deduction";
+      name: string;
+      amounts: readonly { employeeId: string; amountKobo: number }[];
+    },
+  ) =>
+    request<{ people: number; totalKobo: number }>(
+      `/payroll/runs/${id}/line-types`,
+      { method: "PUT", body },
+    ),
 
   /**
    * A whole payroll's figures, from one uploaded spreadsheet.

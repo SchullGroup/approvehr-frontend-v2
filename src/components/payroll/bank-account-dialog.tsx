@@ -75,7 +75,6 @@ function BankAccountForm({
         if (!saving) onClose();
       }}
       title={`Add ${name}'s account number`}
-      description="Saved to their record, then this payroll is calculated again."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>

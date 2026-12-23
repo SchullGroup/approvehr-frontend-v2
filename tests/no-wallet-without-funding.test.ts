@@ -24,11 +24,11 @@ describe("whether a payroll is paid from the wallet", () => {
 });
 
 describe("the screens", () => {
-  it("pay panel and approve step ask it", () => {
+  it("the pay card and the run page ask it", () => {
     expect(read("src/app/(app)/payroll/runs/new/pay-panel.tsx")).toContain(
       "paysFromWallet(paySettings.payout.wallet, run)",
     );
-    expect(read("src/app/(app)/payroll/runs/new/approve-step.tsx")).toMatch(
+    expect(read("src/app/(app)/payroll/runs/new/wizard.tsx")).toMatch(
       /paysFromWallet\(/,
     );
   });

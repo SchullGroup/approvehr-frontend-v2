@@ -1,57 +1,67 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ExceptionList } from "@/components/payroll/run-panels";
+import {
+  BlockerRows,
+  IssueList,
+} from "@/app/(app)/payroll/runs/new/run-issues";
 import type { RunException } from "@/lib/api/payroll";
 
 /**
  * Owner direction, 24 Nov 2026: no warning walls. People who cannot be paid are
- * one progress line, a count per kind, and ONE button. Names are inside the
- * dialog, never on the page.
+ * one line per kind with ONE button. Names are inside the dialog, never on the
+ * page.
  */
 
-const blocker = (
-  id: string,
-  employeeId: string,
-  message: string,
-): RunException => ({
-  id,
+const NAMES: Record<string, string> = {
+  e1: "Ada Eze",
+  e2: "Bola Obi",
+  e3: "Chidi Nwosu",
+};
+
+const rows = Object.keys(NAMES).map((employeeId): RunException => ({
+  id: employeeId,
   employeeId,
   severity: "BLOCKER",
   code: "missing_bank_account",
-  message,
-});
+  message: `${NAMES[employeeId]!} has no account number on file.`,
+}));
 
-const rows = [
-  blocker("1", "e1", "Ada Eze has no account number on file."),
-  blocker("2", "e2", "Bola Obi has no account number on file."),
-  blocker("3", "e3", "Chidi Nwosu has no account number on file."),
-];
+function Blockers() {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <IssueList>
+      <BlockerRows
+        exceptions={rows}
+        nameOf={(id) => NAMES[id] ?? ""}
+        actionFor={() => <button type="button">Leave off</button>}
+        replaceFixFor={new Set(["missing_bank_account"])}
+        openCode={open}
+        onOpen={setOpen}
+      />
+    </IssueList>
+  );
+}
 
 describe("payroll blockers", () => {
-  it("shows a progress line, a count and one button, and no names", () => {
-    render(<ExceptionList exceptions={rows} total={10} />);
-    expect(screen.getByText("7 of 10 ready")).toBeInTheDocument();
+  it("are one line with a count and one button, and no names", () => {
+    render(<Blockers />);
     expect(
-      screen.getByText(/3 people have no usable bank account/),
+      screen.getByText("3 people have no usable bank account"),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Fix them" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Ada Eze/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Review and fix" })).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByText("Ada Eze")).toBeNull();
   });
 
-  it("puts the people in the dialog", async () => {
-    render(<ExceptionList exceptions={rows} total={10} />);
-    await userEvent.click(screen.getByRole("button", { name: "Fix them" }));
+  it("open the people, each with the way to fix them", async () => {
+    render(<Blockers />);
+    await userEvent.click(screen.getByRole("button", { name: "Fix" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText(/Ada Eze/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/Chidi Nwosu/)).toBeInTheDocument();
-  });
-
-  it("says nothing about progress when the run's size is not known", () => {
-    render(<ExceptionList exceptions={rows} />);
-    expect(screen.queryByText(/ready/)).toBeNull();
+    expect(within(dialog).getByText("Ada Eze")).toBeInTheDocument();
+    expect(within(dialog).getByText("Chidi Nwosu")).toBeInTheDocument();
+    expect(
+      within(dialog).getAllByRole("button", { name: "Leave off" }),
+    ).toHaveLength(3);
   });
 });

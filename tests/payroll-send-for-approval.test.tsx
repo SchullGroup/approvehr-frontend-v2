@@ -1,171 +1,108 @@
-/**
- * U78 (PAY-22): pressing Continue to look at the Approve step emailed the
- * approvers, and the preparer was not told. Asking is now a "Send for approval"
- * button, and entering the step sends nothing.
- *
- * U79 (PAY-23): an approver opened a run on the preparer's screen, and an
- * approved run reopened at step 1. Both now open on Approve.
- */
-import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import {
-  ApproveActions,
+  NextAction,
+  sendLabel,
   sentForApprovalDetail,
-} from "@/app/(app)/payroll/runs/new/approve-actions";
-import { opensOnApprove } from "@/app/(app)/payroll/runs/new/opening-step";
+} from "@/app/(app)/payroll/runs/new/next-action";
+import type { RunApproval } from "@/lib/api/payroll";
+
+/**
+ * The one button on an open payroll.
+ *
+ * Whoever prepared a payroll cannot approve it while somebody else can. The
+ * page used to offer them Approve and let the API refuse it at the end; it now
+ * offers to send it to the person who can, by name.
+ */
 
 const wizard = readFileSync(
   "src/app/(app)/payroll/runs/new/wizard.tsx",
   "utf8",
 );
 
-function actions(over: Partial<Parameters<typeof ApproveActions>[0]> = {}) {
-  const onApprove = vi.fn();
-  const onSend = vi.fn();
+const tunde: RunApproval = {
+  approvers: [{ id: "e-tunde", name: "Tunde Bakare" }],
+  sentAt: null,
+  sentByName: null,
+};
+
+function draw(over: Partial<Parameters<typeof NextAction>[0]> = {}) {
+  const acts = { onFix: vi.fn(), onSend: vi.fn(), onApprove: vi.fn() };
   render(
-    <ApproveActions
-      settled={false}
-      canApprove={false}
+    <NextAction
+      stage="send"
+      approval={tunde}
+      netKobo={1_500_000_00}
+      blockers={0}
       canPrepare
       canSend
-      ready
       busy={null}
-      onApprove={onApprove}
-      onSend={onSend}
+      {...acts}
       {...over}
     />,
   );
-  return { onApprove, onSend };
+  return acts;
 }
 
-describe("asking for approval", () => {
-  it("is a button the preparer presses", async () => {
-    const { onSend } = actions();
+describe("the one button on an open payroll", () => {
+  it("sends it to the approver by name", async () => {
+    const { onSend } = draw();
     await userEvent.click(
-      screen.getByRole("button", { name: "Send for approval" }),
+      screen.getByRole("button", { name: "Send to Tunde Bakare" }),
     );
     expect(onSend).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  it("does not show a preparer a greyed Approve they cannot press", () => {
-    actions();
+  it("names nobody when several people could approve", () => {
     expect(
-      screen.queryByRole("button", { name: /Approve this run/ }),
-    ).toBeNull();
+      sendLabel({
+        ...tunde,
+        approvers: [...tunde.approvers, { id: "e-ada", name: "Ada Obi" }],
+      }),
+    ).toBe("Send for approval");
+    expect(sendLabel(undefined)).toBe("Send for approval");
   });
 
-  it("shows only Approve to somebody who prepares and approves", () => {
-    /* Whoever may approve approves; asking somebody else is for the person who cannot (25 Nov 2026). */
-    actions({ canApprove: true });
-    expect(
-      screen.queryByRole("button", { name: "Send for approval" }),
-    ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /Approve this run/ }),
-    ).toBeEnabled();
+  it("is Approve, with the amount, for somebody who can", async () => {
+    const { onApprove } = draw({ stage: "approve", canPrepare: false });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Approve ₦1,500,000.00" }),
+    );
+    expect(onApprove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /Send/ })).toBeNull();
   });
 
-  it("shows an approver only Approve", () => {
-    actions({ canPrepare: false, canApprove: true });
-    expect(
-      screen.queryByRole("button", { name: "Send for approval" }),
-    ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /Approve this run/ }),
-    ).toBeEnabled();
+  it("is a reminder once it has been sent", () => {
+    draw({ stage: "waiting" });
+    expect(screen.getByRole("button", { name: "Remind Tunde" })).toBeEnabled();
   });
 
-  it("cannot be sent while something blocks the run", () => {
-    actions({ ready: false });
-    expect(
-      screen.getByRole("button", { name: "Send for approval" }),
-    ).toBeDisabled();
+  it("takes the preparer to what stops it, and nobody else", () => {
+    draw({ stage: "fix", blockers: 2 });
+    expect(screen.getByRole("button", { name: "Fix 2 things" })).toBeEnabled();
   });
 
-  it("shows nothing once the run is approved", () => {
-    actions({ settled: true, canApprove: true });
-    expect(screen.queryByRole("button")).toBeNull();
+  it("points at roles when nobody can approve payroll", () => {
+    draw({ approval: { approvers: [], sentAt: null, sentByName: null } });
+    expect(
+      screen.getByRole("link", { name: "Choose who approves payroll" }),
+    ).toHaveAttribute("href", "/settings/roles");
   });
 
   it("says how many approvers the server told", () => {
     expect(sentForApprovalDetail(2)).toBe("2 approvers were told.");
     expect(sentForApprovalDetail(1)).toBe("1 approver was told.");
-    expect(sentForApprovalDetail(0)).toMatch(/Nobody new was told/);
+    expect(sentForApprovalDetail(0)).toMatch(/told already/);
   });
 
-  it("is not sent by entering the step", () => {
-    /* The only call is inside the button's handler, never an effect. */
-    const effects = wizard.split("useEffect(").slice(1);
-    for (const body of effects) {
+  it("is never sent by opening the page", () => {
+    for (const body of wizard.split("useEffect(").slice(1)) {
       expect(body.slice(0, 600)).not.toContain("submitForApproval");
     }
     expect(wizard).toContain("payrollApi.submitForApproval");
-    expect(wizard).toContain("<ApproveActions");
-  });
-});
-
-describe("which step a run opens on", () => {
-  const base = {
-    stepRequested: false,
-    approved: false,
-    canPrepare: true,
-    canApprove: false,
-  };
-
-  it("opens an approved run on Approve", () => {
-    expect(opensOnApprove({ ...base, approved: true })).toBe(true);
-  });
-
-  it("opens a run on Approve for somebody who only approves", () => {
-    expect(
-      opensOnApprove({ ...base, canPrepare: false, canApprove: true }),
-    ).toBe(true);
-  });
-
-  it("opens a run in review on Period & review for the preparer", () => {
-    expect(opensOnApprove(base)).toBe(false);
-    expect(opensOnApprove({ ...base, canApprove: true })).toBe(false);
-  });
-
-  it("keeps somebody who came to pick a month on the month picker", () => {
-    /* "Another month" names no month. With the current month approved it used
-       to open on that month's pay card, and the next month could not be started. */
-    expect(opensOnApprove({ ...base, approved: true, monthNamed: false })).toBe(
-      false,
-    );
-  });
-
-  it("still opens an approved month that a link named on Approve", () => {
-    expect(opensOnApprove({ ...base, approved: true, monthNamed: true })).toBe(
-      true,
-    );
-  });
-
-  it("still opens on Approve for somebody who only approves, named month or not", () => {
-    expect(
-      opensOnApprove({
-        ...base,
-        approved: true,
-        monthNamed: false,
-        canPrepare: false,
-        canApprove: true,
-      }),
-    ).toBe(true);
-  });
-
-  it("tells the helper whether the link named a month", () => {
-    expect(wizard).toContain("monthNamed: periodParam !== null");
-  });
-
-  it("leaves a link that names a step alone", () => {
-    expect(
-      opensOnApprove({ ...base, approved: true, stepRequested: true }),
-    ).toBe(false);
-  });
-
-  it("is used by the wizard", () => {
-    expect(wizard).toContain("opensOnApprove(");
+    expect(wizard).toContain("<NextAction");
   });
 });

@@ -668,7 +668,13 @@ export function DonutChart({
   }));
 
   return (
-    <figure className={cn("flex items-center gap-5", className)}>
+    <figure
+      className={cn(
+        /* The names go under the ring where there is no room beside it. */
+        "flex flex-wrap items-center gap-x-5 gap-y-4",
+        className,
+      )}
+    >
       <div className="relative shrink-0" style={{ width: size, height: size }}>
         <svg
           width={size}

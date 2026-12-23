@@ -69,7 +69,6 @@ export function MyPayslipIndex() {
               compact
               icon={<FileQuestion aria-hidden="true" />}
               title="Nothing here yet"
-              description="A payslip appears here once a payroll you are on has been run."
             />
           ) : (
             <>

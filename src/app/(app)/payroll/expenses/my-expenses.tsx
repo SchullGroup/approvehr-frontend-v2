@@ -104,7 +104,6 @@ export function MyExpenses({ className }: { className?: string }) {
                 compact
                 icon={<ReceiptText aria-hidden="true" />}
                 title="No claims yet"
-                description="Claim a bus fare, fuel or a hotel night and it appears here."
               />
             ) : (
               <ul className="flex flex-col divide-y divide-line">

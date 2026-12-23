@@ -118,7 +118,6 @@ export function SheetPanel({
         open={open}
         onClose={onClose}
         title="Work this payroll in a spreadsheet"
-        description="Reading everyone's current figures…"
         size="lg"
       >
         <div className="flex items-center gap-3 py-6">
@@ -266,10 +265,7 @@ export function SheetPanel({
                 ))}
               </ul>
             )}
-            <p className="mt-2">
-              Nothing in the file was applied, so the payroll is exactly as it
-              was. Fix those rows and upload it again.
-            </p>
+            <p className="mt-2">Fix those rows and upload it again.</p>
           </Callout>
         )}
 
@@ -277,9 +273,7 @@ export function SheetPanel({
             does not have — a sentence describing a spreadsheet the reader is
             about to open and find different. */}
         <p className="text-body-sm text-muted">
-          Downloads with everybody on this payroll already in it: staff number,
-          name, contact, department, whether an account is on file, plus the
-          figures the run holds now. Fill in {fillable}, and upload it back.
+          Fill in {fillable}, and upload it back.
         </p>
 
         <div className="flex flex-wrap gap-2">
@@ -336,8 +330,7 @@ export function SheetPanel({
 
         {!editable && (
           <p className="text-body-sm text-muted">
-            This payroll is settled, so its figures cannot be changed. The
-            download still works: it is a record of what was paid.
+            This payroll is settled, so its figures cannot be changed.
           </p>
         )}
 
@@ -396,7 +389,6 @@ export function SheetPanel({
                   .{" "}
                   {parsed.ignored.length > 0 &&
                     `Ignoring ${parsed.ignored.join(", ")}. `}
-                  Every other figure on the payroll is left alone.
                 </p>
 
                 <div className="flex flex-wrap gap-2">

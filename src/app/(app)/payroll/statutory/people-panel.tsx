@@ -126,9 +126,7 @@ export function PeoplePanel({
           {null}
         </LoadState>
       ) : people.length === 0 ? (
-        <p className="text-body-sm text-body">
-          Nobody is on this schedule. The count above says the same.
-        </p>
+        <p className="text-body-sm text-body">Nobody is on this schedule.</p>
       ) : (
         <div className="flex flex-col gap-4">
           <TableWrap>
@@ -265,9 +263,8 @@ function TotalsLine({
         <span className="tabular font-medium">
           {formatKobo(scheduleAmountKobo)}
         </span>
-        {kind === "NSITF" || kind === "ITF"
-          ? ", worked out from the gross pay above."
-          : ", which is the total of the people listed."}
+        {(kind === "NSITF" || kind === "ITF") &&
+          ", worked out from the gross pay above."}
       </p>
     </div>
   );

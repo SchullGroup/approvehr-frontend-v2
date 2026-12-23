@@ -61,7 +61,7 @@ export function HmoDetails({ data }: { data: ApiComponentPeople }) {
               {missing.length}
             </span>
           }
-          hint="Add it on their record, under Pay & statutory. Or import it from a spreadsheet."
+          hint="Add it on their record, under Pay & statutory."
         >
           <ul className="flex max-h-56 flex-col divide-y divide-line overflow-y-auto">
             {missing.map((person) => (

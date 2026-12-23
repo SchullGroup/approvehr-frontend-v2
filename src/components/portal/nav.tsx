@@ -107,7 +107,12 @@ export type NavRowFact =
    */
   | "exits"
   /** Has somebody reporting to them: My team (U22). */
-  | "my-team";
+  | "my-team"
+  /**
+   * Sees everybody's overtime, or heads a department where the head enters it.
+   * The second is the company's switch and a relationship, so no permission says it.
+   */
+  | "overtime";
 
 /**
  * The permissions that put somebody else's request in front of you.
@@ -197,6 +202,7 @@ export const NOTHING_ANSWERED_YET: NavFacts = {
     "agrees-objectives": false,
     exits: false,
     "my-team": false,
+    overtime: false,
   },
   collaborator: false,
 };
@@ -1065,10 +1071,10 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       label: "Overtime",
       icon: <Timer aria-hidden="true" />,
       /* No feature flag: overtime has its own on/off in its policy, and
-         OrgFeatures has no key for it. Gating on the permission alone means
-         a company that has not switched it on still sees an empty screen
-         explaining how to, rather than nothing at all. */
-      permission: "VIEW_SALARIES",
+         OrgFeatures has no key for it. A company that has not switched it on
+         still sees an empty screen explaining how to, rather than nothing. */
+      rows: "overtime",
+      always: true,
     },
   ],
 

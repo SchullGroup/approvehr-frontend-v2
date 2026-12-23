@@ -6,7 +6,7 @@ import { ChangesScreen } from "./changes-screen";
 export const metadata: Metadata = {
   title: "Promotions and transfers",
   description:
-    "Promotions, transfers, regrades and pay changes waiting for a decision, and the ones agreed but not yet in effect.",
+    "Promotions, transfers and pay changes waiting for a decision, and the ones agreed but not yet in effect.",
 };
 
 export default function ChangesPage() {

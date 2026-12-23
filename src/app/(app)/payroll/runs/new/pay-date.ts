@@ -1,15 +1,14 @@
 /**
- * A payroll's pay date (L1, PAY-32, NC-31).
+ * A payroll's pay day before anybody has chosen one.
  *
- * The default was the 28th whatever day that was, so November 2026 paid on
- * Saturday 28 November, a day banks do not settle. The default is now the 28th,
- * or the working day before it when the 28th falls on a weekend. Public holidays
- * are not counted here; the person can still pick any date.
+ * Companies pay near the end of the month, on a day that moves (Kene, 22 Dec
+ * 2026). So this is only where the date starts: the last working day of the
+ * month. It is changed on the payroll's own card, and the day the bank actually
+ * paid replaces it when the payroll is marked as paid. Public holidays are not
+ * counted here.
  *
  * Dates are `YYYY-MM-DD` and worked in UTC, so no timezone can move a day.
  */
-
-const DEFAULT_DAY = 28;
 
 function lastDayOf(period: string): number {
   return new Date(
@@ -21,9 +20,9 @@ function dateIn(period: string, day: number): string {
   return `${period}-${String(day).padStart(2, "0")}`;
 }
 
-/** The 28th of the month, or the Friday before it when that is a weekend. */
+/** The last day of the month, or the Friday before it when that is a weekend. */
 export function defaultPayDate(period: string): string {
-  let day = Math.min(DEFAULT_DAY, lastDayOf(period));
+  let day = lastDayOf(period);
   for (;;) {
     const weekday = new Date(`${dateIn(period, day)}T00:00:00Z`).getUTCDay();
     if (weekday !== 0 && weekday !== 6) return dateIn(period, day);
@@ -35,7 +34,7 @@ export function defaultPayDate(period: string): string {
  * The pay date after moving from one month to another.
  *
  * A date left at its default gets the new month's default, so stepping on from
- * November does not carry its Friday the 27th into December. A day somebody
+ * November does not carry its Monday the 30th into December. A day somebody
  * chose is kept, clamped to the new month's length, so the 31st becomes the
  * 30th in September rather than rolling into October.
  */
@@ -45,6 +44,6 @@ export function payDateForMonth(
   toPeriod: string,
 ): string {
   if (payDate === defaultPayDate(fromPeriod)) return defaultPayDate(toPeriod);
-  const chosen = Number(payDate.slice(8, 10)) || DEFAULT_DAY;
+  const chosen = Number(payDate.slice(8, 10)) || lastDayOf(toPeriod);
   return dateIn(toPeriod, Math.min(chosen, lastDayOf(toPeriod)));
 }

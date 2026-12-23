@@ -32,6 +32,7 @@ import { useEmployeeStore } from "./employees";
 import { createPersistedState } from "./persisted";
 import { useSession } from "./session";
 import { useRevalidation } from "@/lib/revalidate";
+import { useFetched } from "@/lib/use-fetched";
 
 /**
  * Overtime, from whichever source is available.
@@ -152,7 +153,8 @@ const withCap = (
   policy: OvertimePolicy,
 ): OvertimeRow => ({
   ...record,
-  atCap: isAtCap(record.minutes, policy),
+  /* The daily cap is about one day off the clock, never a typed month. */
+  atCap: !record.wholeMonth && isAtCap(record.minutes, policy),
 });
 
 const toRecord = (
@@ -368,6 +370,8 @@ export type OvertimeState = {
     period: string,
   ) => Promise<{ found: number; written: number; skippedPaid: number }>;
   approve: (id: string) => Promise<void>;
+  /** Several at once. Resolves to why any were left waiting. */
+  approveMany: (ids: readonly string[]) => Promise<string[]>;
   decline: (id: string, reason: string) => Promise<void>;
   /** Nobody approves their own. Which rows are the viewer's. */
   ownEmployeeId: string | null;
@@ -648,6 +652,11 @@ export function useOvertime({
     reload: useCallback(() => setAttempt((n) => n + 1), []),
     workOut,
     approve: useCallback((id: string) => decide(id, true), [decide]),
+    approveMany: useCallback(async (ids: readonly string[]) => {
+      const { refused } = await overtimeApi.approveMany(ids);
+      setAttempt((n) => n + 1);
+      return [...new Set(refused.map((row) => row.why))];
+    }, []),
     decline: useCallback(
       (id: string, reason: string) => decide(id, false, reason),
       [decide],
@@ -759,3 +768,16 @@ export function useMyOvertime(take = 24): MyOvertimeState {
  * build, so in October the screen opened on August. Callers pass `useToday()`.
  */
 export const currentPeriod = (today: string): string => periodOf(today);
+
+const loadPolicy = (signal: AbortSignal) => overtimeApi.policy(signal);
+
+/** Whether the reader heads a department whose overtime they enter. */
+export function useEntersOvertime(ask: boolean): boolean {
+  const { isConnected } = useSession();
+  const { data } = useFetched(
+    "enters-overtime",
+    isConnected && ask,
+    loadPolicy,
+  );
+  return data?.mayEnter === true;
+}

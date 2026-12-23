@@ -1,16 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Search } from "lucide-react";
+import { Eye, Pencil, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   AttentionMark,
-  Badge,
   Button,
-  ButtonLink,
   Card,
-  CardBody,
   EmptyState,
+  IconButton,
   Input,
   Select,
   SortableTH,
@@ -25,7 +23,6 @@ import {
 import {
   formatKobo,
   overtimeOn,
-  payslipCountLabel,
   wasDeducted,
   type LineSummaryByEmployee,
   type Payslip,
@@ -98,10 +95,13 @@ export function ReviewStep({
   onAdjusted,
   scheduled,
   onChoosePaid,
+  onAddMany,
 }: {
   run: PayrollRunDetail;
   /** Opens the list of who is paid. Given only on an extra payroll that can still change. */
   onChoosePaid?: () => void;
+  /** Opens the bonus or deduction form for many people at once. */
+  onAddMany?: () => void;
   /** Which allowances fall due this month, and which are held back. */
   scheduled?: ScheduledAllowancesState;
   /** "September 2026". */
@@ -189,6 +189,12 @@ export function ReviewStep({
   const showBonus =
     paySettings.bonus.enabled ||
     payslips.some((slip) => (bonusOn(slip)?.amountKobo ?? 0) > 0);
+  /* The table shows a column only once somebody has money in it. Adding a bonus
+     or overtime is done in the drawer, which goes by the settings above. */
+  const overtimeColumn = payslips.some((slip) => overtimeOn(slip) > 0);
+  const bonusColumn = payslips.some(
+    (slip) => (bonusOn(slip)?.amountKobo ?? 0) > 0,
+  );
   const anyUnpaid = payslips.some((slip) => slip.unpaidDays > 0);
   const showLoans = payslips.some((slip) => loanTotal(slip) > 0);
 
@@ -253,7 +259,7 @@ export function ReviewStep({
         {/* The heading, the search and the count share one row: they were three stacked bands with a rule
             under each, and the search sat in a band of its own with a gap above the table. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line px-5 py-3">
-          <h3 className="text-body-md font-semibold text-ink">Every payslip</h3>
+          <h3 className="text-body-md font-semibold text-ink">Payslips</h3>
           <div className="relative min-w-44 max-w-full flex-1 sm:max-w-xs">
             <Search
               aria-hidden="true"
@@ -264,7 +270,7 @@ export function ReviewStep({
               onChange={(event) =>
                 change({ ...view, query: event.target.value })
               }
-              placeholder="Search by name or staff number"
+              placeholder="Search"
               aria-label="Search payslips by name or staff number"
               className="pl-9 max-sm:h-11"
             />
@@ -275,12 +281,12 @@ export function ReviewStep({
                 Choose who is paid
               </Button>
             )}
-            <Badge
-              tone={run.excludedCount > 0 ? "warning" : "neutral"}
-              size="sm"
-            >
-              {payslipCountLabel(run)}
-            </Badge>
+            {onAddMany && editable && (
+              <Button variant="secondary" size="sm" onClick={onAddMany}>
+                <Plus aria-hidden="true" className="size-4" />
+                Bonus or deduction
+              </Button>
+            )}
           </div>
         </div>
         {scheduled && (
@@ -319,10 +325,10 @@ export function ReviewStep({
               <option value="gross:desc">Gross, highest first</option>
               <option value="paye:desc">PAYE, highest first</option>
               <option value="deductions:desc">Deductions, highest first</option>
-              {showOvertime && (
+              {overtimeColumn && (
                 <option value="overtime:desc">Overtime, highest first</option>
               )}
-              {showBonus && (
+              {bonusColumn && (
                 <option value="bonus:desc">Bonus, highest first</option>
               )}
               {anyUnpaid && (
@@ -338,7 +344,7 @@ export function ReviewStep({
             className="border-b border-line px-5 py-3 text-meta text-muted"
           >
             {refreshing
-              ? "Recalculating the payroll. The figures below are the previous ones until it finishes."
+              ? "Recalculating the payroll. The figures below are the previous ones."
               : narrowed
                 ? `Showing ${String(visible.length)} of ${String(payslips.length)} payslips.`
                 : null}
@@ -356,7 +362,7 @@ export function ReviewStep({
           <EmptyState
             compact
             title="No payslips on this payroll"
-            description="Everybody in the period has been left off it. Who, and why, is listed below."
+            description="Everybody in the period has been left off it."
           />
         ) : visible.length === 0 ? (
           <EmptyState
@@ -368,13 +374,12 @@ export function ReviewStep({
                   ? "Nobody has an adjustment yet"
                   : "Nobody has a warning"
             }
-            description={
-              view.query.trim()
-                ? "Try a different name or staff number, or clear the filter."
-                : view.filter === "adjusted"
-                  ? "A figure somebody typed in (overtime, a bonus, PAYE, pension or a deduction) shows here."
-                  : "Everything that needed a look is on the Check step."
-            }
+            {...(view.query.trim()
+              ? {
+                  description:
+                    "Try a different name or staff number, or clear the filter.",
+                }
+              : {})}
             action={
               <Button
                 variant="secondary"
@@ -393,13 +398,13 @@ export function ReviewStep({
             <div className="hidden md:block">
               <TableWrap
                 caption={`Payslips for ${periodLabel}`}
-                className="rounded-none border-0"
+                className="rounded-none border-0 [&_td]:px-3 [&_th]:px-3"
               >
                 <ReviewHead
                   view={view}
                   onSort={onSort}
-                  showOvertime={showOvertime}
-                  showBonus={showBonus}
+                  showOvertime={overtimeColumn}
+                  showBonus={bonusColumn}
                   showLoans={showLoans}
                 />
                 <TBody>
@@ -407,8 +412,8 @@ export function ReviewStep({
                     <PayslipRow
                       key={slip.id}
                       slip={slip}
-                      showOvertime={showOvertime}
-                      showBonus={showBonus}
+                      showOvertime={overtimeColumn}
+                      showBonus={bonusColumn}
                       showLoans={showLoans}
                       anyUnpaid={anyUnpaid}
                       {...rowProps}
@@ -423,8 +428,8 @@ export function ReviewStep({
                 <PayslipCard
                   key={slip.id}
                   slip={slip}
-                  showOvertime={showOvertime}
-                  showBonus={showBonus}
+                  showOvertime={overtimeColumn}
+                  showBonus={bonusColumn}
                   showLoans={showLoans}
                   anyUnpaid={anyUnpaid}
                   {...rowProps}
@@ -443,23 +448,12 @@ export function ReviewStep({
                 </Button>
                 <span className="text-meta text-muted">
                   {rest} {rest === 1 ? "payslip is" : "payslips are"} not shown
-                  yet. Search to find somebody directly.
+                  yet.
                 </span>
               </div>
             )}
           </div>
         )}
-
-        <CardBody className="border-t border-line">
-          <ButtonLink
-            href="/payroll/payslips"
-            variant="secondary"
-            size="sm"
-            className={TOUCH}
-          >
-            Open the payslips
-          </ButtonLink>
-        </CardBody>
       </Card>
 
       {/* Outside the table, deliberately. A drawer rendered inside a `<tbody>`
@@ -495,12 +489,8 @@ export function ReviewStep({
 /* ------------------------------------------------------------------ table */
 
 /**
- * The header, in two rows.
- *
- * The top row names the group of columns a person can change, so the difference
- * between a figure the engine works out (gross, net) and one somebody may type
- * over is on the page rather than learned by clicking. The second row is the
- * sortable headings.
+ * The sortable headings. Unpaid days are a second line under Gross, not a
+ * column of their own: the extra column pushed Adjust off the edge at 1440px.
  */
 function ReviewHead({
   view,
@@ -517,25 +507,9 @@ function ReviewHead({
 }) {
   const active = view.sort?.column;
   const order = view.sort?.order ?? "asc";
-  const adjustable = 2 + (showOvertime ? 1 : 0) + (showBonus ? 1 : 0);
-  /* Employee and Gross. Unpaid days are a second line under Gross, not a
-     column of their own: the extra column is what pushed names onto three lines
-     and Adjust off the edge at 1440px (UAT 23 Nov, L6: PAY-27). */
-  const leading = 2;
 
   return (
     <thead className="border-b border-line bg-canvas">
-      <tr>
-        <td colSpan={leading} />
-        <th
-          scope="colgroup"
-          colSpan={adjustable}
-          className="border-b border-line px-4 py-1.5 text-center text-meta font-medium text-muted"
-        >
-          Can be adjusted
-        </th>
-        <td colSpan={2} />
-      </tr>
       <tr>
         <SortableTH column="name" active={active} order={order} onSort={onSort}>
           Employee
@@ -617,7 +591,7 @@ function ReviewHead({
         >
           Net pay
         </SortableTH>
-        <TH align="right">
+        <TH align="right" className="sticky right-0 bg-canvas">
           <span className="sr-only">Actions</span>
         </TH>
       </tr>
@@ -658,6 +632,7 @@ function PayslipRow({
     <TR>
       <TDPrimary
         className="whitespace-nowrap"
+        avatar={slip.name}
         title={
           <TextLink href={`/payroll/payslips/${slip.id}`}>{slip.name}</TextLink>
         }
@@ -701,9 +676,15 @@ function PayslipRow({
             facts.adjusted.includes("deductions")
           }
         />
-        {facts.deductionLabels.length > 0 && (
-          <span className="mt-0.5 block text-meta font-normal text-muted">
-            {facts.deductionLabels.join(", ")}
+        {/* Pension is on nearly every row, so it is named only beside another. */}
+        {facts.deductionLabels.some((label) => label !== "Pension") && (
+          <span
+            title={facts.deductionLabels.join(", ")}
+            className="mt-0.5 ml-auto block max-w-32 truncate text-meta font-normal text-muted"
+          >
+            {facts.deductionLabels
+              .filter((label) => label !== "Pension")
+              .join(", ")}
           </span>
         )}
       </TD>
@@ -720,7 +701,8 @@ function PayslipRow({
       >
         {formatKobo(slip.netKobo)}
       </TD>
-      <TD align="right">
+      {/* Stays in reach when the columns are wider than the screen. */}
+      <TD align="right" className="sticky right-0 bg-surface">
         <OpenButton
           slip={slip}
           editable={editable}
@@ -835,6 +817,7 @@ function PayslipCard({
             editable={editable}
             refreshing={refreshing}
             onOpen={onOpen}
+            block
           />
         </div>
       </div>
@@ -965,16 +948,34 @@ function OpenButton({
   onOpen: (slip: Payslip) => void;
   block?: boolean;
 }) {
+  const label = editable
+    ? `Adjust ${slip.name}'s payslip`
+    : `Details for ${slip.name}`;
+  if (!block) {
+    return (
+      <IconButton
+        label={label}
+        size="sm"
+        variant="ghost"
+        disabled={refreshing}
+        onClick={() => onOpen(slip)}
+      >
+        {editable ? (
+          <Pencil aria-hidden="true" className="size-4" />
+        ) : (
+          <Eye aria-hidden="true" className="size-4" />
+        )}
+      </IconButton>
+    );
+  }
   return (
     <Button
       type="button"
       size="sm"
       variant="secondary"
-      block={block}
+      block
       disabled={refreshing}
-      aria-label={
-        editable ? `Adjust ${slip.name}'s payslip` : `Details for ${slip.name}`
-      }
+      aria-label={label}
       className={TOUCH}
       onClick={() => onOpen(slip)}
     >
