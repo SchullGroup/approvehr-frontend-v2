@@ -172,11 +172,7 @@ function Diary({ canManage }: { canManage: boolean }) {
     };
   });
   const schedule = (
-    <Button
-      variant={comingUp.length + toFinish.length > 0 ? "outline" : "accent"}
-      size="sm"
-      onClick={() => setPicking(true)}
-    >
+    <Button variant="accent" size="sm" onClick={() => setPicking(true)}>
       <Plus aria-hidden="true" className="size-4" />
       Schedule interview
     </Button>

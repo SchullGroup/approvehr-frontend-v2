@@ -386,6 +386,14 @@ export function LeaveScreen() {
         }
         action={
           <>
+            {decidesLeave && (
+              <ButtonLink href="/approvals" variant="outline">
+                My approvals
+              </ButtonLink>
+            )}
+            <Button variant="accent" onClick={() => booking.show(true)}>
+              Book leave
+            </Button>
             {canManageSettings && (
               <PageMenu
                 label="Leave actions"
@@ -398,14 +406,6 @@ export function LeaveScreen() {
                 ]}
               />
             )}
-            {decidesLeave && (
-              <ButtonLink href="/approvals" variant="outline">
-                My approvals
-              </ButtonLink>
-            )}
-            <Button variant="accent" onClick={() => booking.show(true)}>
-              Book leave
-            </Button>
           </>
         }
         tabs={

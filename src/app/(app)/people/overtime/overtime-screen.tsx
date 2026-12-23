@@ -336,6 +336,8 @@ function AllOvertime({
         }
         action={
           <>
+            <MonthSelect value={period} onChange={changeMonth} />
+            {main}
             <PageMenu
               label="Overtime actions"
               items={[
@@ -348,8 +350,6 @@ function AllOvertime({
                 { label: "Monthly payroll", href: "/payroll" },
               ]}
             />
-            <MonthSelect value={period} onChange={changeMonth} />
-            {main}
           </>
         }
         tabs={

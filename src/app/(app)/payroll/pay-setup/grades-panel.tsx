@@ -173,6 +173,12 @@ export function GradesPanel({ back }: { back?: Back }) {
           : {})}
         action={
           <div className="flex items-center gap-2">
+            {grades.editable && grades.rows.length > 0 && (
+              <Button variant="accent" onClick={() => editing.show("new")}>
+                <Plus aria-hidden="true" className="size-4" />
+                Add a grade
+              </Button>
+            )}
             <RowActions
               label="More for salary grades"
               items={[
@@ -183,12 +189,6 @@ export function GradesPanel({ back }: { back?: Back }) {
                 },
               ]}
             />
-            {grades.editable && grades.rows.length > 0 && (
-              <Button variant="accent" onClick={() => editing.show("new")}>
-                <Plus aria-hidden="true" className="size-4" />
-                Add a grade
-              </Button>
-            )}
           </div>
         }
       />
