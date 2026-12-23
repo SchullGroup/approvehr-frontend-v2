@@ -191,6 +191,11 @@ function Loose({
             <Button variant="accent" onClick={controls.publish}>
               Publish advert
             </Button>
+          ) : posting.status === "CLOSED" ? (
+            /* Taken down. Past its last day, a new date on Edit is all it needs. */
+            <Button variant="accent" onClick={controls.publish}>
+              Advertise again
+            </Button>
           ) : undefined
         }
       />
