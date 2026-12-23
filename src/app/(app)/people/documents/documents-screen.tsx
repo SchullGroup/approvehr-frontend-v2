@@ -383,7 +383,7 @@ export function DocumentsScreen() {
               title: `${firstNameOf(created.employeeName)} was not told`,
               tone: "warning",
               detail:
-                "They have no sign-in yet. Remind gives you a message to copy.",
+                "They may not have a sign-in yet. Remind gives you a message to copy.",
             });
           }
         }}
