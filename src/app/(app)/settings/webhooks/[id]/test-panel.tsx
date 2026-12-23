@@ -1,26 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Send, XCircle } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
+  Disclosure,
+  Drawer,
   Field,
   Select,
+  StatusLine,
 } from "@/components/ui";
-import { ApiError } from "@/lib/api/client";
 import type { ApiTestResult } from "@/lib/api/webhooks";
 import type { CatalogueView } from "@/lib/store/webhooks";
 import { useWebhookActions } from "@/lib/store/webhooks";
+import { refusalText } from "../../setting-rows";
 import { CodeBlock, CopyButton, PayloadBlock } from "../code";
 
 /**
  * Send one sample and show everything.
  *
- * ## Why this is the top of the page
+ * ## Why this is the main button on the page
  *
  * The whole difficulty of webhooks is not knowing why the other end is silent.
  * A test that reports "sent" and nothing else leaves you exactly where you
@@ -38,18 +36,20 @@ import { CodeBlock, CopyButton, PayloadBlock } from "../code";
  * counts towards the failures that switch one off — so pressing this cannot
  * break the integration.
  */
-export function TestPanel({
+export function TestDrawer({
+  open,
+  onClose,
   webhookId,
   catalogue,
   events,
-  editable,
   onSent,
 }: {
+  open: boolean;
+  onClose: () => void;
   webhookId: string;
   catalogue: CatalogueView | null;
   /** What this endpoint actually subscribes to, so the picker can group. */
   events: string[];
-  editable: boolean;
   /** The test writes a delivery row, so the log below has to reload. */
   onSent: () => void;
 }) {
@@ -68,70 +68,64 @@ export function TestPanel({
       onSent();
     } catch (error) {
       setResult(null);
-      setFailure(
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong before we could send anything.",
-      );
+      setFailure(refusalText(error));
     } finally {
       setSending(false);
     }
   };
 
   return (
-    <Card>
-      <CardHeader title="Send a test" level={2} />
-      <CardBody className="flex flex-col gap-5">
-        {editable ? (
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Which sample" className="min-w-[16rem] flex-1">
-              <Select value={event} onChange={(e) => setEvent(e.target.value)}>
-                {catalogue ? (
-                  <>
-                    <Group
-                      label="This endpoint listens for these"
-                      names={catalogue.events
-                        .map((option) => option.name)
-                        .filter((name) => events.includes(name))}
-                    />
-                    <Group
-                      label="Other samples (sent once, changes nothing)"
-                      names={catalogue.events
-                        .map((option) => option.name)
-                        .filter((name) => !events.includes(name))}
-                    />
-                  </>
-                ) : (
-                  <option value="webhook.test">webhook.test</option>
-                )}
-              </Select>
-            </Field>
-            <Button
-              variant="accent"
-              loading={sending}
-              onClick={() => void send()}
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title="Send a test event"
+      size="lg"
+      footer={
+        <>
+          {failure && (
+            <p
+              role="alert"
+              className="mr-auto min-w-48 flex-1 text-body-sm text-ink"
             >
-              <Send aria-hidden="true" className="size-4" />
-              Send test event
-            </Button>
-          </div>
-        ) : (
-          <p className="text-body-sm text-body">
-            Sending needs the API: nothing in this browser can post to your
-            server.
-          </p>
-        )}
-
-        {failure && (
-          <p className="flex items-start gap-2 text-body-sm text-danger-text">
-            <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>{failure}</span>
-          </p>
-        )}
-
+              {failure}
+            </p>
+          )}
+          <Button
+            variant="accent"
+            loading={sending}
+            onClick={() => void send()}
+          >
+            {result ? "Send it again" : "Send it"}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-6">
+        <Field label="Which sample">
+          <Select value={event} onChange={(e) => setEvent(e.target.value)}>
+            {catalogue ? (
+              <>
+                <Group
+                  label="Sent to this endpoint"
+                  names={catalogue.events
+                    .map((option) => option.name)
+                    .filter((name) => events.includes(name))}
+                />
+                <Group
+                  label="Other samples (sent once, changes nothing)"
+                  names={catalogue.events
+                    .map((option) => option.name)
+                    .filter((name) => !events.includes(name))}
+                />
+              </>
+            ) : (
+              <option value="webhook.test">webhook.test</option>
+            )}
+          </Select>
+        </Field>
         {result && <TestResult result={result} />}
-      </CardBody>
-    </Card>
+      </div>
+    </Drawer>
   );
 }
 
@@ -159,41 +153,36 @@ function Group({ label, names }: { label: string; names: string[] }) {
 
 function TestResult({ result }: { result: ApiTestResult }) {
   return (
-    <div className="flex flex-col gap-5 border-t border-line pt-5">
-      <div className="flex flex-wrap items-center gap-3">
-        {result.ok ? (
-          <Badge tone="success" icon={<CheckCircle2 aria-hidden="true" />}>
-            Delivered
-          </Badge>
-        ) : (
-          <Badge tone="danger" icon={<XCircle aria-hidden="true" />}>
-            Not delivered
-          </Badge>
+    <div className="flex flex-col gap-6 border-t border-line pt-5">
+      <div role="status" className="flex flex-col gap-1 text-body-sm">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <StatusLine tone={result.ok ? "good" : "waiting"}>
+            {result.ok ? "Delivered" : "Not delivered"}
+          </StatusLine>
+          <span className="tabular text-muted">
+            {result.statusCode === null
+              ? "No response"
+              : `HTTP ${String(result.statusCode)}`}{" "}
+            in {timing(result.durationMs)}
+          </span>
+        </p>
+        {result.error && (
+          <p className="text-ink">
+            {result.error}
+            {result.error.startsWith("No answer within") &&
+              ` We wait ${String(Math.round(result.timeoutMs / 1000))} seconds and no longer.`}
+          </p>
         )}
-        <span className="text-body-sm text-ink">
-          {result.statusCode === null
-            ? "No response"
-            : `HTTP ${result.statusCode}`}{" "}
-          <span className="text-muted">in {timing(result.durationMs)}</span>
-        </span>
       </div>
 
-      {result.error && (
-        <p className="text-body-sm text-danger-text">
-          {result.error}
-          {result.error.startsWith("No answer within") &&
-            ` We wait ${Math.round(result.timeoutMs / 1000)} seconds and no longer.`}
-        </p>
-      )}
-
       <section className="flex flex-col gap-2">
-        <h3 className="text-body-sm font-semibold text-ink">What came back</h3>
+        <h3 className="text-body-sm font-medium text-ink">What came back</h3>
         {result.responseBody ? (
           <CodeBlock className="whitespace-pre-wrap break-all">
             {result.responseBody}
           </CodeBlock>
         ) : (
-          <p className="text-body-sm text-body">
+          <p className="text-body-sm text-muted">
             {result.statusCode === null
               ? "Nothing: the request never reached a server."
               : "An empty body, which is the right answer for a webhook receiver."}
@@ -201,41 +190,45 @@ function TestResult({ result }: { result: ApiTestResult }) {
         )}
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h3 className="text-body-sm font-semibold text-ink">What we sent</h3>
-        <div className="flex flex-col gap-1">
-          <p className="font-mono text-meta break-all text-ink">
-            {result.sent.method} {result.sent.url}
-          </p>
-          <CodeBlock>
-            {Object.entries(result.sent.headers)
-              .map(([name, value]) => `${name}: ${value}`)
-              .join("\n")}
-          </CodeBlock>
-        </div>
-
-        <PayloadBlock
-          title="Body, exactly as sent"
-          value={safeParse(result.sent.body)}
-          copyLabel="Copy body"
-        />
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-body-sm font-medium text-ink">
-              The string the signature covers
+      <Disclosure title="What we sent" dense>
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-1.5">
+            <p className="font-mono text-meta break-all text-ink">
+              {result.sent.method} {result.sent.url}
             </p>
-            <CopyButton value={result.sent.signedString} label="Copy string" />
+            <CodeBlock>
+              {Object.entries(result.sent.headers)
+                .map(([name, value]) => `${name}: ${value}`)
+                .join("\n")}
+            </CodeBlock>
           </div>
-          <CodeBlock className="whitespace-pre-wrap break-all">
-            {result.sent.signedString}
-          </CodeBlock>
-          <p className="text-body-sm text-body">
-            HMAC this with your secret. If it matches the signature header, your
-            code is right and you are hashing the wrong bytes.
-          </p>
+
+          <PayloadBlock
+            title="Body, exactly as sent"
+            value={safeParse(result.sent.body)}
+            copyLabel="Copy body"
+          />
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-body-sm font-medium text-ink">
+                The string the signature covers
+              </p>
+              <CopyButton
+                value={result.sent.signedString}
+                label="Copy string"
+              />
+            </div>
+            <CodeBlock className="whitespace-pre-wrap break-all">
+              {result.sent.signedString}
+            </CodeBlock>
+            <p className="text-body-sm text-muted">
+              HMAC this with your secret. If it matches the signature header,
+              your code is right and you are hashing the wrong bytes.
+            </p>
+          </div>
         </div>
-      </section>
+      </Disclosure>
     </div>
   );
 }

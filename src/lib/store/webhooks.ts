@@ -664,11 +664,14 @@ export function useWebhook(id: string) {
     };
   }
 
-  const matched = loaded !== null && loaded.key === key;
+  /* A reload keeps this endpoint's last answer until the next one lands. The page
+     used to go back to its skeleton after every test send, which threw away the
+     result of the test somebody had just asked for. */
+  const held = loaded !== null && loaded.key.startsWith(`${id}|`);
   return {
-    detail: matched ? loaded.detail : null,
-    loading: !matched,
-    error: matched ? loaded.error : null,
+    detail: held ? loaded.detail : null,
+    loading: !held,
+    error: held ? loaded.error : null,
     editable: true,
     reload,
   };
