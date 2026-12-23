@@ -186,14 +186,14 @@ describe("Callout is a sentence, never a box", () => {
     expect(screen.queryByRole("button", { name: "Read more" })).toBeNull();
   });
 
-  it("says a failure in plain red words, with no icon", () => {
+  it("says a failure in plain words, neither red nor with an icon", () => {
     const { container } = render(
       <Callout tone="danger" title="That was refused">
         The name is already in use.
       </Callout>,
     );
     const line = screen.getByText("That was refused").parentElement!;
-    expect(line.className).toMatch(/text-danger-text/);
+    expect(line.outerHTML).not.toMatch(/danger/);
     expect(line).toHaveTextContent("The name is already in use.");
     expect(container.querySelector("svg")).toBeNull();
   });
