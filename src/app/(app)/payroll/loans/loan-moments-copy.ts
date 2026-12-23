@@ -28,12 +28,6 @@ const money = (amountKobo: number): string =>
 const months = (n: number): string =>
   `${String(n)} ${n === 1 ? "month" : "months"}`;
 
-export type MomentCopy = {
-  title: string;
-  lead: string;
-  details: string[];
-};
-
 /** For the animated finish: the amount is drawn between the two. */
 export type FinishCopy = { title: string; line: string };
 
@@ -118,48 +112,22 @@ export function loanAddedCopy(
 /**
  * A loan an approver has just approved.
  *
- * `askedFor` is present only for an approval on different terms, and changes
- * the title: "approved" on its own would let an approver and an applicant each
- * read a different loan into it.
+ * `askedFor` is present only for an approval on different terms, and changes the
+ * words: "approved" on its own would let an approver and an applicant each read
+ * a different loan into it.
  */
-export function loanApprovedCopy({
+export function loanApprovedTitle({
   loan,
   askedFor,
 }: {
-  loan: Terms & {
-    employeeName: string;
-    /** Set by the decision. Null on a loan that has not been decided. */
-    startPeriod: string | null;
-  };
+  loan: Terms & { employeeName: string };
   askedFor?: { principalKobo: number; termMonths: number };
-}): MomentCopy {
+}): string {
   const changed =
     askedFor !== undefined &&
     (askedFor.principalKobo !== newMoneyKobo(loan) ||
       askedFor.termMonths !== loan.termMonths);
-
-  const details: string[] = [];
-  if ((loan.carriedForwardKobo ?? 0) > 0) {
-    details.push(
-      `It includes the ${money(loan.carriedForwardKobo ?? 0)} they still owed.`,
-    );
-  }
-  if (changed && askedFor) {
-    details.push(
-      `They asked for ${money(askedFor.principalKobo)} over ${months(askedFor.termMonths)}.`,
-    );
-  }
-  if (loan.interestKobo > 0) {
-    details.push(`It includes ${money(loan.interestKobo)} interest.`);
-  }
-
-  return {
-    title: changed
-      ? `${loan.employeeName}'s loan is approved on different terms`
-      : `${loan.employeeName}'s loan is approved`,
-    lead: loan.startPeriod
-      ? `${money(newMoneyKobo(loan))}, ${monthlyLine(loan, loan.startPeriod)}`
-      : `${money(newMoneyKobo(loan))} over ${months(loan.termMonths)}`,
-    details,
-  };
+  return changed
+    ? `${loan.employeeName}'s loan is approved on different terms`
+    : `${loan.employeeName}'s loan is approved`;
 }

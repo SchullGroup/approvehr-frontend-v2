@@ -441,9 +441,7 @@ describe("a month whose payroll is already approved", () => {
     loanOnScreen.current = pending({ startPeriod: "2026-10-01" });
     render(<LoanDetailScreen id="loan-9" />);
 
-    expect(
-      await screen.findByText("November 2026 to April 2027"),
-    ).toBeVisible();
+    expect(await screen.findByText("Nov 2026 to Apr 2027")).toBeVisible();
   });
 });
 
@@ -452,14 +450,14 @@ describe("a pending loan's proposed schedule", () => {
     loanOnScreen.current = pending({ startPeriod: null });
     render(<LoanDetailScreen id="loan-9" />);
 
-    expect(screen.getByText("October 2026 to March 2027")).toBeVisible();
+    expect(screen.getByText("Oct 2026 to Mar 2027")).toBeVisible();
   });
 
   it("keeps the month the applicant asked for", () => {
     loanOnScreen.current = pending({ startPeriod: "2026-12-01" });
     render(<LoanDetailScreen id="loan-9" />);
 
-    expect(screen.getByText("December 2026 to May 2027")).toBeVisible();
+    expect(screen.getByText("Dec 2026 to May 2027")).toBeVisible();
   });
 
   it("in demo mode, starts the month after the demo's day", () => {
@@ -467,6 +465,6 @@ describe("a pending loan's proposed schedule", () => {
     loanOnScreen.current = pending({ startPeriod: null });
     render(<LoanDetailScreen id="loan-9" />);
 
-    expect(screen.getByText("August 2026 to January 2027")).toBeVisible();
+    expect(screen.getByText("Aug 2026 to Jan 2027")).toBeVisible();
   });
 });

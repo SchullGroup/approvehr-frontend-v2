@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ApiLoan } from "@/lib/api/loans";
 import {
   loanAddedCopy,
-  loanApprovedCopy,
+  loanApprovedTitle,
   loanRequestedCopy,
 } from "@/app/(app)/payroll/loans/loan-moments-copy";
 
@@ -95,64 +95,27 @@ describe("a loan added by somebody who can approve it", () => {
 });
 
 describe("a loan an approver just approved", () => {
-  const approved = {
-    ...loan,
-    employeeName: "Chidi Nwosu",
-    startPeriod: "2026-11-01",
-  };
-  const copy = loanApprovedCopy({ loan: approved });
-
   it("names whose loan, and says approved", () => {
-    expect(copy.title).toBe("Chidi Nwosu's loan is approved");
-    expect(copy.lead).toBe(
-      "₦300,000.00, ₦50,000.00 a month from November 2026, for 6 months",
-    );
+    expect(loanApprovedTitle({ loan })).toBe("Chidi Nwosu's loan is approved");
   });
 
-  it("is one line: nothing to list when it was approved as asked", () => {
-    expect(copy.details).toEqual([]);
-  });
-
-  it("names no start month when the API has not set one", () => {
-    const none = loanApprovedCopy({ loan: { ...approved, startPeriod: null } });
-    expect(none.lead).toBe("₦300,000.00 over 6 months");
-  });
-
-  it("names interest only when there is some", () => {
-    const withInterest = loanApprovedCopy({
-      loan: { ...approved, interestKobo: 750_000 },
-    });
-    expect(withInterest.details).toContain("It includes ₦7,500.00 interest.");
-    expect(copy.details.join(" ")).not.toMatch(/interest/i);
-  });
-
-  it("says so when the approval changed the terms, and what was asked for", () => {
-    const changed = loanApprovedCopy({
-      loan: {
-        ...approved,
-        principalKobo: 20_000_000,
-        monthlyRepaymentKobo: 3_333_334,
-      },
-      askedFor: { principalKobo: 30_000_000, termMonths: 3 },
-    });
-    expect(changed.title).toBe(
-      "Chidi Nwosu's loan is approved on different terms",
-    );
-    expect(changed.lead).toBe(
-      "₦200,000.00, ₦33,333.34 a month from November 2026, for 6 months",
-    );
-    expect(changed.details).toContain(
-      "They asked for ₦300,000.00 over 3 months.",
-    );
+  it("says so when the approval changed the terms", () => {
+    expect(
+      loanApprovedTitle({
+        loan: { ...loan, principalKobo: 20_000_000 },
+        askedFor: { principalKobo: 30_000_000, termMonths: 3 },
+      }),
+    ).toBe("Chidi Nwosu's loan is approved on different terms");
   });
 
   it("does not call it different terms when only the start month moved", () => {
-    const same = loanApprovedCopy({
-      loan: approved,
-      askedFor: { principalKobo: 30_000_000, termMonths: 6 },
-    });
-    expect(same.title).toBe("Chidi Nwosu's loan is approved");
-    expect(same.details.join(" ")).not.toMatch(/asked for/);
+    const later: ApiLoan = { ...loan, startPeriod: "2026-12-01" };
+    expect(
+      loanApprovedTitle({
+        loan: later,
+        askedFor: { principalKobo: 30_000_000, termMonths: 6 },
+      }),
+    ).toBe("Chidi Nwosu's loan is approved");
   });
 });
 
@@ -192,22 +155,12 @@ describe("somebody who already has a loan", () => {
     monthlyRepaymentKobo: 6_000_000,
   };
 
-  it("names what was lent this time, and what came with it, once approved", () => {
-    const copy = loanApprovedCopy({ loan: taken });
-    expect(copy.lead).toBe(
-      "₦300,000.00, ₦60,000.00 a month from November 2026, for 6 months",
-    );
-    expect(copy.details).toEqual([
-      "It includes the ₦60,000.00 they still owed.",
-    ]);
-  });
-
   it("is not called different terms only because of what they owed", () => {
     expect(
-      loanApprovedCopy({
+      loanApprovedTitle({
         loan: taken,
         askedFor: { principalKobo: 30_000_000, termMonths: 6 },
-      }).title,
+      }),
     ).toBe("Chidi Nwosu's loan is approved");
   });
 });

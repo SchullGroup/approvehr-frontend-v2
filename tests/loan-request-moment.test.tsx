@@ -1,8 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
-import type { ApiLoan, ApiLoanDetail } from "@/lib/api/loans";
-import { ApprovedLoanCard } from "@/app/(app)/payroll/loans/approved-loan-card";
+import type { ApiLoanDetail } from "@/lib/api/loans";
 
 /**
  * Asking for a loan, and HR adding one.
@@ -327,55 +326,5 @@ describe("HR adding one for somebody", () => {
       }),
     ).toBeInTheDocument();
     expect(approve).not.toHaveBeenCalled();
-  });
-});
-
-const loan: ApiLoan = {
-  id: "loan-1",
-  employeeId: "e1",
-  employeeName: "Chidi Nwosu",
-  employeeNo: "AHR-1",
-  jobTitle: "Engineer",
-  principalKobo: 30_000_000,
-  interestRate: 0,
-  interestKobo: 0,
-  totalRepayableKobo: 30_000_000,
-  termMonths: 6,
-  monthlyRepaymentKobo: 5_000_000,
-  outstandingKobo: 30_000_000,
-  status: "ACTIVE",
-  reason: null,
-  startPeriod: "2026-11-01",
-  decidedById: "d1",
-  decidedByName: "Tunde Bakare",
-  decidedAt: "2026-10-09T10:00:00.000Z",
-  declinedReason: null,
-  completedAt: null,
-  createdAt: "2026-10-01T10:00:00.000Z",
-};
-
-describe("an approval card", () => {
-  it("carries the words, and a way to the schedule", () => {
-    render(<ApprovedLoanCard loan={loan} onDismiss={() => {}} />);
-
-    expect(
-      screen.getByRole("heading", { name: "Chidi Nwosu's loan is approved" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "₦300,000.00, ₦50,000.00 a month from November 2026, for 6 months",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "See the loan" })).toHaveAttribute(
-      "href",
-      "/payroll/loans/loan-1",
-    );
-  });
-
-  it("leaves the link out on the loan's own page", () => {
-    render(
-      <ApprovedLoanCard loan={loan} linkToLoan={false} onDismiss={() => {}} />,
-    );
-    expect(screen.queryByRole("link", { name: "See the loan" })).toBeNull();
   });
 });

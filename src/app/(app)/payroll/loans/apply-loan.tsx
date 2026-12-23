@@ -291,11 +291,7 @@ export function ApplyLoanModal({
       }
     >
       <div className="flex flex-col gap-5">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
 
         {canApplyForOthers && (
           <Field label="Who is it for?" required>
@@ -506,7 +502,7 @@ function WhatItCosts({
     <section
       aria-label="What it costs"
       aria-live="polite"
-      className="rounded-lg bg-well-peri-soft px-4 py-3.5"
+      className="border-t border-line pt-4"
     >
       <p className="flex flex-wrap items-baseline justify-between gap-x-4">
         <span>

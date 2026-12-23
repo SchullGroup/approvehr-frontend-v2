@@ -425,8 +425,9 @@ describe("a part-paid instalment on the loan screen", () => {
     expect(screen.getByText("Moved to Dec")).toBeVisible();
     /* Only December is next: November is not that. */
     expect(screen.getAllByText("Next")).toHaveLength(1);
-    /* The table's row, and the card's "Left to pay". */
-    expect(screen.getAllByText("₦33,333.34")).toHaveLength(2);
+    /* The table's row, and the figure at the top. */
+    expect(screen.getByText("₦33,333.34")).toBeVisible();
+    expect(document.body).toHaveTextContent(/₦33,333\.34Left to pay/);
     expect(screen.getByText("incl. ₦16,666.66 from Nov")).toBeVisible();
   });
 

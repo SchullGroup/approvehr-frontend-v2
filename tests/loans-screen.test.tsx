@@ -13,9 +13,9 @@ import type { ApiLoan, LoanListParams } from "@/lib/api/loans";
 /**
  * The staff loans page, for whoever keeps the book, an approver, and staff.
  *
- * Requests waiting for an answer come first and are answered where they are
- * read. Under them is everybody repaying, one row a person. Loans that are over
- * are a tab, there only once there are some.
+ * The request that has waited longest leads the page and is answered there, with
+ * any others under it. Then everybody repaying, one row a person. Loans that are
+ * over are a tab, there only once there are some.
  *
  * `useLoans` is replaced, so what is tested is the screen's own choices: how it
  * groups, what it prints, what it filters, and what it asks the store for.
@@ -188,9 +188,17 @@ const table = () => screen.getByRole("table");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 const rowFor = (name: string) =>
   rows().find((row) => within(row).queryByText(name) !== null)!;
-const requests = () => screen.getAllByRole("listitem");
+/** The request the page leads with. */
+const leading = (name: string) =>
+  screen.getByRole("region", { name: `${name}'s loan request` });
+/** The rest, as rows under it. */
+const requests = () => screen.queryAllByRole("listitem");
 const requestFrom = (name: string) =>
   requests().find((item) => within(item).queryByText(name) !== null)!;
+/** A fact in the strip, by its label. */
+const fact = (label: string): string | null =>
+  screen.queryAllByRole("term").find((term) => term.textContent === label)
+    ?.nextElementSibling?.textContent ?? null;
 const searchBox = () =>
   screen.queryByRole("textbox", {
     name: "Search staff loans by name or staff number",
@@ -226,18 +234,16 @@ describe("requests waiting for an answer", () => {
   it("come first, with what deciding needs", () => {
     show();
 
-    expect(
-      screen.getByRole("heading", { name: "1 request waiting" }),
-    ).toBeInTheDocument();
-    const kelechi = within(requestFrom("Kelechi Uzor"));
-    expect(kelechi.getByText("₦250,000.00")).toBeInTheDocument();
+    const region = leading("Kelechi Uzor");
+    expect(region).toHaveTextContent("₦250,000.00");
+    const kelechi = within(region);
+    expect(kelechi.getByText("Waiting on you")).toBeInTheDocument();
     expect(
       kelechi.getByText("₦50,000.00 a month for 5 months"),
     ).toBeInTheDocument();
-    expect(kelechi.getByRole("link", { name: "Kelechi Uzor" })).toHaveAttribute(
-      "href",
-      "/payroll/loans/kelechi-1",
-    );
+    expect(
+      kelechi.getByRole("link", { name: "See the request" }),
+    ).toHaveAttribute("href", "/payroll/loans/kelechi-1");
     /* And not a second time among the people repaying. */
     expect(within(table()).queryByText("Kelechi Uzor")).toBeNull();
   });
@@ -255,9 +261,38 @@ describe("requests waiting for an answer", () => {
     ];
     show();
 
+    expect(leading("Bola Ade")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "1 more waiting" }),
+    ).toBeInTheDocument();
     expect(
       requests().map((r) => within(r).getByRole("link").textContent),
-    ).toEqual(["Bola Ade", "Kelechi Uzor"]);
+    ).toEqual(["Kelechi Uzor"]);
+  });
+
+  it("bring the next one up once the first is answered", async () => {
+    world.loans = [
+      ...crafwell(),
+      loan({
+        id: "older",
+        employeeId: "e-old",
+        employeeName: "Bola Ade",
+        status: "PENDING",
+        createdAt: "2026-08-01T14:00:00.000Z",
+      }),
+    ];
+    world.approve.mockResolvedValue({
+      ...crafwell()[3]!,
+      id: "older",
+      employeeName: "Bola Ade",
+      status: "ACTIVE",
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Approve loan" }));
+
+    await waitFor(() => expect(leading("Kelechi Uzor")).toBeInTheDocument());
+    expect(world.approve).toHaveBeenCalledExactlyOnceWith("older");
+    expect(requests()).toHaveLength(0);
   });
 
   it("are approved in one press, and the answer says what was approved", async () => {
@@ -267,7 +302,7 @@ describe("requests waiting for an answer", () => {
       startPeriod: "2026-12-01",
     });
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve loan" }));
 
     expect(
       await screen.findByText("Kelechi Uzor's loan is approved"),
@@ -275,7 +310,7 @@ describe("requests waiting for an answer", () => {
     expect(world.approve).toHaveBeenCalledWith("kelechi-1");
     /* The list still holds the request until it has asked again: it is not
        offered a second time meanwhile. */
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
   });
 
   it("count what the person already owes into the monthly figure", () => {
@@ -301,7 +336,7 @@ describe("requests waiting for an answer", () => {
   it("keep saying what was approved while the list is asked for again", async () => {
     world.approve.mockResolvedValue({ ...crafwell()[3]!, status: "ACTIVE" });
     const { rerender } = show();
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve loan" }));
     await screen.findByText("Kelechi Uzor's loan is approved");
 
     world.loans = [];
@@ -318,11 +353,14 @@ describe("requests waiting for an answer", () => {
       new ApiError(409, "conflict", "That loan was already declined."),
     );
     show();
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve loan" }));
 
-    expect(
-      await within(requestFrom("Kelechi Uzor")).findByRole("alert"),
-    ).toHaveTextContent("That loan was already declined.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That loan was already declined.",
+    );
+    expect(leading("Kelechi Uzor").parentElement).toContainElement(
+      screen.getByRole("alert"),
+    );
   });
 
   it("ask for a reason before declining", async () => {
@@ -351,7 +389,7 @@ describe("requests waiting for an answer", () => {
     ];
     show();
 
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
     expect(
       screen.getByRole("button", { name: "Withdraw" }),
     ).toBeInTheDocument();
@@ -362,7 +400,7 @@ describe("requests waiting for an answer", () => {
     show();
 
     expect(requestFrom("Kelechi Uzor")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
   });
 
@@ -370,7 +408,7 @@ describe("requests waiting for an answer", () => {
     world.loans = crafwell().filter((l) => l.status !== "PENDING");
     show();
 
-    expect(screen.queryByText(/request/)).toBeNull();
+    expect(screen.queryByText(/request|waiting/i)).toBeNull();
   });
 });
 
@@ -473,7 +511,7 @@ describe("loans that are over", () => {
       }),
     ];
     show();
-    fireEvent.click(screen.getByRole("tab", { name: "Finished" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Finished/ }));
 
     expect(rows()).toHaveLength(2);
     expect(
@@ -521,7 +559,7 @@ describe("search", () => {
     show();
     fireEvent.change(searchBox()!, { target: { value: "kelechi" } });
 
-    expect(requestFrom("Kelechi Uzor")).toBeInTheDocument();
+    expect(leading("Kelechi Uzor")).toBeInTheDocument();
   });
 
   it("says so, and offers to clear it, when nobody matches", () => {
@@ -620,17 +658,16 @@ describe("somebody who cannot see the book", () => {
     ];
   });
 
-  it("sees their own loan as a card, and earlier ones under it", () => {
+  it("sees their own loan, and earlier ones under it", () => {
     show();
 
-    const card = within(screen.getByRole("region", { name: "Left to pay" }));
-    expect(card.getByText("₦400,000.00")).toBeInTheDocument();
-    expect(card.getByText("₦100,000.00 a month")).toBeInTheDocument();
-    expect(card.getByText("Ends December 2026")).toBeInTheDocument();
-    expect(card.getByRole("link", { name: "See every month" })).toHaveAttribute(
-      "href",
-      "/payroll/loans/mine-1",
-    );
+    const mine = screen.getByRole("region", { name: "Your loan" });
+    expect(mine).toHaveTextContent("₦400,000.00Left to pay");
+    expect(fact("Comes off pay")).toBe("₦100,000.00");
+    expect(fact("Ends")).toBe("December 2026");
+    expect(
+      within(mine).getByRole("link", { name: "See every month" }),
+    ).toHaveAttribute("href", "/payroll/loans/mine-1");
     expect(
       screen.getByRole("link", { name: "Generator repair" }),
     ).toHaveAttribute("href", "/payroll/loans/mine-2");
@@ -648,13 +685,13 @@ describe("somebody who cannot see the book", () => {
     ];
     show();
 
-    const card = within(
-      screen.getByRole("region", { name: "Waiting for approval" }),
-    );
-    expect(card.getByText("₦600,000.00")).toBeInTheDocument();
+    const mine = screen.getByRole("region", { name: "Your request" });
+    expect(mine).toHaveTextContent("₦600,000.00Waiting for approval");
     /* October is already paid, so it would start in November. */
-    expect(card.getByText("November 2026 to April 2027")).toBeInTheDocument();
-    expect(card.getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
+    expect(fact("For")).toBe("Nov 2026 to Apr 2027");
+    expect(
+      within(mine).getByRole("button", { name: "Withdraw" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ask for a loan" })).toBeNull();
   });
 
@@ -686,12 +723,12 @@ describe("somebody who cannot see the book", () => {
     show();
 
     expect(
-      within(requestFrom("Kelechi Uzor")).getByRole("button", {
-        name: "Approve",
+      within(leading("Kelechi Uzor")).getByRole("button", {
+        name: "Approve loan",
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "Left to pay" }),
+      screen.getByRole("region", { name: "Your loan" }),
     ).toBeInTheDocument();
   });
 });

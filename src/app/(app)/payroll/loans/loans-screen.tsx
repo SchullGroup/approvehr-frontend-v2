@@ -9,12 +9,16 @@ import {
   Button,
   EmptyState,
   FilterBar,
+  LEDGER_TABLE,
+  LedgerHead,
+  LedgerSection,
   LoadState,
   Money,
   Pagination,
   ProgressMeter,
   rowClick,
-  Spinner,
+  Skeleton,
+  StatusLine,
   TableWrap,
   Tabs,
   TBody,
@@ -25,8 +29,10 @@ import {
   THead,
   TR,
   formatMoney,
+  useToast,
+  type StatusTone,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { FeatureOffLine } from "@/components/portal/feature-off-line";
 import { ApiError } from "@/lib/api/client";
 import { naira, type ApiLoan, type LoanStatus } from "@/lib/api/loans";
@@ -38,7 +44,7 @@ import {
   sortPeople,
   type LoanPerson,
 } from "@/lib/loans/group";
-import { monthLabel } from "@/lib/loans/schedule";
+import { monthLabel, shortMonthLabel } from "@/lib/loans/schedule";
 import { proposedLoan } from "@/lib/loans/proposed";
 import {
   useLoanActions,
@@ -51,23 +57,26 @@ import { useSession } from "@/lib/store/session";
 import { shortDate } from "@/lib/today";
 import { useDebounced } from "@/lib/use-debounced";
 import { ApplyLoanModal } from "./apply-loan";
-import { ApprovedLoanCard } from "./approved-loan-card";
 import { DeclineLoanModal } from "./decisions";
-import { OwnLoanCard } from "./own-loan-card";
+import { loanApprovedTitle } from "./loan-moments-copy";
+import { OwnLoan } from "./own-loan";
+import { cn } from "@/lib/cn";
 
 /**
  * Staff loans: one address, and what is on it depends on who is looking.
  *
- * - **Whoever keeps the book** (`VIEW_SALARIES`) gets the requests waiting for
- *   an answer, then everybody repaying, one row a person. Loans that are over
- *   are a second tab, there only once there are some.
+ * - **Whoever keeps the book** (`VIEW_SALARIES`) gets the request that has
+ *   waited longest, then everybody repaying, one row a person. Loans that are
+ *   over are a second tab, there only once there are some.
  * - **An approver who may not see salaries** gets the requests and their own.
- * - **Everybody else** gets their own loan as a card, and asks for one here.
+ * - **Everybody else** gets their own loan, and asks for one here.
  *
  * ## Requests are answered where they are read
  *
- * A request carries what deciding needs: how much, what it takes a month and
- * what for. Approve is one press. A refusal is said under that request.
+ * The page leads with one request, the way a loan's own page does: how much,
+ * what it takes a month, what for, and the two answers. Answering it brings up
+ * the next. Any others are rows under it with the same two answers. Approve is
+ * one press. A refusal is said under that request.
  *
  * ## A book bigger than one request
  *
@@ -91,11 +100,11 @@ const isRepaying = (loan: ApiLoan): boolean =>
 const isFinished = (loan: ApiLoan): boolean =>
   !isRepaying(loan) && loan.status !== "PENDING";
 
-const OUTCOME: Partial<Record<LoanStatus, string>> = {
-  SETTLED: "Fully repaid",
-  DECLINED: "Declined",
-  CANCELLED: "Cancelled",
-  CONSOLIDATED: "Moved to another loan",
+const OUTCOME: Partial<Record<LoanStatus, [StatusTone, string]>> = {
+  SETTLED: ["good", "Fully repaid"],
+  DECLINED: ["quiet", "Declined"],
+  CANCELLED: ["quiet", "Cancelled"],
+  CONSOLIDATED: ["quiet", "Moved to another loan"],
 };
 
 const money = (amountKobo: number) =>
@@ -109,8 +118,10 @@ const endedAt = (loan: ApiLoan): string | null =>
   loan.decidedAt ??
   null;
 
-/** "₦50,000.00 a month for 5 months", or the whole of it when it is one month. */
-/** What approving it would take each month, with whatever they already owe. */
+/**
+ * What approving it would take, with whatever they already owe:
+ * "₦50,000.00 a month for 5 months", or the whole of it when it is one month.
+ */
 function askLine(loan: ApiLoan, first: string): string {
   const priced = proposedLoan(loan, first);
   const months = priced?.lines.length ?? loan.termMonths;
@@ -137,10 +148,12 @@ export function LoansScreen() {
 
   if (permissionsLoading) {
     return (
-      <PageBody className="flex items-center justify-center py-24">
-        <Spinner />
-        <span className="sr-only">Loading</span>
-      </PageBody>
+      <LedgerPage>
+        <PageBody>
+          <Skeleton className="h-72 w-full" />
+          <span className="sr-only">Loading</span>
+        </PageBody>
+      </LedgerPage>
     );
   }
 
@@ -177,7 +190,7 @@ function Frame({
 }) {
   const { isConnected } = useSession();
   return (
-    <>
+    <LedgerPage>
       <PageHeader
         title={title}
         meta={
@@ -189,18 +202,18 @@ function Frame({
         }
         action={
           add && (
-            <Button variant="accent" size="sm" onClick={add.onClick}>
+            <Button variant="outline" size="sm" onClick={add.onClick}>
               <Plus aria-hidden="true" className="size-4" />
               {add.label}
             </Button>
           )
         }
       />
-      <PageBody className="flex flex-col gap-6">
+      <PageBody className="flex flex-col gap-8">
         <FeatureOffLine feature="loans" />
         {children}
       </PageBody>
-    </>
+    </LedgerPage>
   );
 }
 
@@ -291,7 +304,6 @@ function Book({
           <EmptyState
             mood="start"
             title="Nobody has a staff loan"
-            description="When you lend somebody money, put it here."
             action={
               <Button variant="accent" onClick={onAdd}>
                 {label}
@@ -299,81 +311,89 @@ function Book({
             }
           />
         ) : (
-          <>
-            <div className="flex flex-col gap-4">
-              {hasFinished && (
-                <Tabs
-                  items={[
-                    { id: "current", label: "Being repaid" },
-                    { id: "finished", label: "Finished" },
-                  ]}
-                  value={shown}
-                  onChange={(id) => {
-                    setView(id as View);
-                    setPage(1);
-                  }}
-                />
-              )}
+          <div className="flex flex-col gap-4">
+            {hasFinished ? (
+              <Tabs
+                look="plain"
+                items={[
+                  {
+                    id: "current",
+                    label: "Being repaid",
+                    ...(larger ? {} : { count: counts.current }),
+                  },
+                  {
+                    id: "finished",
+                    label: "Finished",
+                    ...(larger ? {} : { count: counts.finished }),
+                  },
+                ]}
+                value={shown}
+                onChange={(id) => {
+                  setView(id as View);
+                  setPage(1);
+                }}
+              />
+            ) : (
+              <h2 className="text-body-md font-semibold text-ink">
+                Being repaid
+              </h2>
+            )}
 
-              {searchable && (
-                <FilterBar
-                  search={search}
-                  onSearchChange={(value) => {
-                    setSearch(value);
-                    setPage(1);
-                  }}
-                  searchPlaceholder="Search by name or staff number"
-                  searchLabel="Search staff loans by name or staff number"
-                />
-              )}
+            {searchable && (
+              <FilterBar
+                search={search}
+                onSearchChange={(value) => {
+                  setSearch(value);
+                  setPage(1);
+                }}
+                searchPlaceholder="Search by name or staff number"
+                searchLabel="Search staff loans by name or staff number"
+              />
+            )}
 
-              {list.total > list.loans.length && page === 1 && (
-                <p className="text-meta text-muted">
-                  {typed
-                    ? `Searching the first ${list.loans.length.toLocaleString("en-NG")} of ${list.total.toLocaleString("en-NG")} loans.`
-                    : `Showing the first ${list.loans.length.toLocaleString("en-NG")} of ${list.total.toLocaleString("en-NG")} loans. Search to narrow it.`}
-                </p>
-              )}
+            {list.total > list.loans.length && page === 1 && (
+              <p className="text-meta text-muted">
+                {typed
+                  ? `Searching the first ${list.loans.length.toLocaleString("en-NG")} of ${list.total.toLocaleString("en-NG")} loans.`
+                  : `Showing the first ${list.loans.length.toLocaleString("en-NG")} of ${list.total.toLocaleString("en-NG")} loans. Search to narrow it.`}
+              </p>
+            )}
 
-              {rows > 0 ? (
-                shown === "current" ? (
-                  <PeopleTable people={people} />
-                ) : (
-                  <FinishedTable loans={finished} />
-                )
-              ) : typed ? (
-                <EmptyState
-                  compact
-                  icon={<CreditCard aria-hidden="true" />}
-                  title="Nobody matches that"
-                  description="Try part of a name, or a staff number."
-                  action={
-                    <Button onClick={() => setSearch("")}>Clear search</Button>
-                  }
-                />
-              ) : shown === "current" ? (
-                <p className="text-body-sm text-muted">
-                  Nobody is repaying a loan.
-                </p>
+            {rows > 0 ? (
+              shown === "current" ? (
+                <PeopleTable people={people} />
               ) : (
-                <p className="text-body-sm text-muted">
-                  No finished loans here.
-                </p>
-              )}
+                <FinishedTable loans={finished} />
+              )
+            ) : typed ? (
+              <EmptyState
+                compact
+                icon={<CreditCard aria-hidden="true" />}
+                title="Nobody matches that"
+                action={
+                  <Button onClick={() => setSearch("")}>Clear search</Button>
+                }
+              />
+            ) : shown === "current" ? (
+              <p className="text-body-sm text-muted">
+                Nobody is repaying a loan.
+              </p>
+            ) : (
+              <p className="text-body-sm text-muted">No finished loans here.</p>
+            )}
 
-              {list.total > BOOK_PAGE_SIZE && (
-                <Pagination
-                  className="rounded-lg border border-line border-t bg-surface"
-                  page={page}
-                  pageSize={BOOK_PAGE_SIZE}
-                  total={list.total}
-                  onPageChange={setPage}
-                  noun={["loan", "loans"]}
-                  loading={list.loading}
-                />
-              )}
-            </div>
-          </>
+            {list.total > BOOK_PAGE_SIZE && (
+              <Pagination
+                className="border-t-0 px-0"
+                page={page}
+                pageSize={BOOK_PAGE_SIZE}
+                total={list.total}
+                onPageChange={setPage}
+                noun={["loan", "loans"]}
+                loading={list.loading}
+              />
+            )}
+          </div>
         )}
       </LoadState>
     </Frame>
@@ -398,6 +418,7 @@ function Requests({
 }) {
   const { employeeId } = useSession();
   const { approve } = useLoanActions();
+  const toast = useToast();
   const first = useLoanStartMonth();
   const [deciding, setDeciding] = useState<string | null>(null);
   const [declining, setDeclining] = useState<ApiLoan | null>(null);
@@ -409,10 +430,6 @@ function Requests({
     () => new Set(),
   );
   const answer = (id: string) => setAnswered((was) => new Set(was).add(id));
-  /* `n` makes each approval a new moment in the same place. */
-  const [approved, setApproved] = useState<{ loan: ApiLoan; n: number } | null>(
-    null,
-  );
 
   async function decide(loan: ApiLoan) {
     setDeciding(loan.id);
@@ -420,7 +437,8 @@ function Requests({
     try {
       const done = await approve(loan.id);
       answer(loan.id);
-      setApproved((was) => ({ loan: done, n: (was?.n ?? 0) + 1 }));
+      /* It leaves the queue for the list below, so this is what says it went. */
+      toast.push({ tone: "success", title: loanApprovedTitle({ loan: done }) });
     } catch (error) {
       setRefused({
         id: loan.id,
@@ -438,80 +456,131 @@ function Requests({
     .filter((loan) => !answered.has(loan.id))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
+  /* Nobody approves their own, so their own never leads. */
+  const mine = (loan: ApiLoan) => canDecide && loan.employeeId !== employeeId;
+  const lead = ordered.find(mine);
+  const rest = ordered.filter((loan) => loan !== lead);
+
+  const buttons = (loan: ApiLoan, leads: boolean) => {
+    const size = leads ? "md" : "sm";
+    if (loan.employeeId === employeeId) {
+      return (
+        <Button
+          size={size}
+          variant="outline"
+          onClick={() => setDeclining(loan)}
+        >
+          Withdraw
+        </Button>
+      );
+    }
+    if (!canDecide) return null;
+    return (
+      <>
+        <Button
+          size={size}
+          variant="outline"
+          onClick={() => setDeclining(loan)}
+        >
+          Decline
+        </Button>
+        <Button
+          size={size}
+          variant={leads ? "accent" : "outline"}
+          loading={deciding === loan.id}
+          onClick={() => void decide(loan)}
+        >
+          {leads ? "Approve loan" : "Approve"}
+        </Button>
+      </>
+    );
+  };
+  const refusal = (loan: ApiLoan) =>
+    refused?.id === loan.id && (
+      <p role="alert" className="text-body-sm font-medium text-ink">
+        {refused.why}
+      </p>
+    );
+
   return (
     <>
-      {approved && (
-        <ApprovedLoanCard
-          key={approved.n}
-          loan={approved.loan}
-          onDismiss={() => setApproved(null)}
-        />
+      {lead && (
+        <div className="flex flex-col gap-3 border-b border-line pb-8">
+          <LedgerHead
+            key={lead.id}
+            title={`${lead.employeeName}'s loan request`}
+            figure={
+              <Money
+                amount={naira(lead.principalKobo)}
+                decimals
+                quietKobo
+                size="figure"
+              />
+            }
+            subline={
+              <>
+                <StatusLine tone="waiting" strong>
+                  Waiting on you
+                </StatusLine>
+                <span>{askLine(lead, first)}</span>
+                {lead.reason && (
+                  <span className="line-clamp-1 min-w-0">{lead.reason}</span>
+                )}
+                <TextLink href={`/payroll/loans/${lead.id}`}>
+                  See the request
+                </TextLink>
+              </>
+            }
+            action={buttons(lead, true)}
+          />
+          {refusal(lead)}
+        </div>
       )}
-      {ordered.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="font-semibold text-ink">
-            {ordered.length === 1
-              ? "1 request waiting"
-              : `${String(ordered.length)} requests waiting`}
-          </h2>
-          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-            {ordered.map((loan) => {
-              const own = loan.employeeId === employeeId;
-              return (
-                <li key={loan.id} className="flex flex-col gap-3 p-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <Avatar name={loan.employeeName} size="md" />
-                      <div className="min-w-0">
-                        <p className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
-                          <TextLink href={`/payroll/loans/${loan.id}`}>
-                            {loan.employeeName}
-                          </TextLink>
-                          <span className="font-semibold text-ink">
-                            {money(loan.principalKobo)}
-                          </span>
-                          <span className="text-body">
-                            {askLine(loan, first)}
-                          </span>
-                        </p>
-                        {loan.reason && (
-                          <p className="mt-0.5 truncate text-meta text-muted">
-                            {loan.reason}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    {/* Nobody approves their own; taking it back is allowed. */}
-                    {own ? (
-                      <Button size="sm" onClick={() => setDeclining(loan)}>
-                        Withdraw
-                      </Button>
-                    ) : canDecide ? (
-                      <div className="flex gap-2 max-sm:[&>*]:flex-1">
-                        <Button
-                          size="sm"
-                          variant="accent"
-                          loading={deciding === loan.id}
-                          onClick={() => void decide(loan)}
+      {rest.length > 0 && (
+        <LedgerSection
+          title={
+            lead
+              ? `${String(rest.length)} more waiting`
+              : `${String(rest.length)} waiting for approval`
+          }
+        >
+          <ul className="divide-y divide-line border-y border-line">
+            {rest.map((loan) => (
+              <li key={loan.id} className="flex flex-col gap-2 py-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <Avatar name={loan.employeeName} size="sm" tone="accent" />
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
+                        <TextLink
+                          href={`/payroll/loans/${loan.id}`}
+                          className="font-medium text-ink"
                         >
-                          Approve
-                        </Button>
-                        <Button size="sm" onClick={() => setDeclining(loan)}>
-                          Decline
-                        </Button>
-                      </div>
-                    ) : null}
+                          {loan.employeeName}
+                        </TextLink>
+                        <span className="tabular font-semibold text-ink">
+                          {money(loan.principalKobo)}
+                        </span>
+                        <span className="text-body">
+                          {askLine(loan, first)}
+                        </span>
+                      </p>
+                      {loan.reason && (
+                        <p className="mt-0.5 truncate text-meta text-muted">
+                          {loan.reason}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  {refused?.id === loan.id && (
-                    <p role="alert" className="text-body-sm text-danger">
-                      {refused.why}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
+                  <div className="flex gap-2 empty:hidden max-sm:[&>*]:flex-1">
+                    {buttons(loan, false)}
+                  </div>
+                </div>
+                {refusal(loan)}
+              </li>
+            ))}
           </ul>
-        </section>
+        </LedgerSection>
       )}
       {declining && (
         <DeclineLoanModal
@@ -549,7 +618,7 @@ function Figures({
       <Money amount={naira(figures.monthlyKobo)} decimals />
     );
   const inMonth = figures.monthlyFor
-    ? ` in ${monthLabel(figures.monthlyFor)}`
+    ? ` in ${shortMonthLabel(figures.monthlyFor)}`
     : " a month";
   return (
     <>
@@ -600,7 +669,14 @@ function PeopleTable({ people }: { people: readonly LoanPerson[] }) {
     });
 
   return (
-    <TableWrap caption="Everybody repaying a loan, and what is left">
+    <TableWrap
+      caption="Everybody repaying a loan, and what is left"
+      className={cn(
+        LEDGER_TABLE,
+        /* On a phone what is left is the last column, so it meets the edge. */
+        !someHaveSeveral && "max-sm:[&_:is(th,td):nth-child(2)]:pr-0",
+      )}
+    >
       <THead>
         <TH>Person</TH>
         <TH align="right">Left to pay</TH>
@@ -629,9 +705,13 @@ function PeopleTable({ people }: { people: readonly LoanPerson[] }) {
               <TR interactive onClick={rowClick(go)}>
                 <TDPrimary
                   avatar={person.employeeName}
+                  avatarTone="accent"
                   title={
                     only ? (
-                      <TextLink href={`/payroll/loans/${only.id}`}>
+                      <TextLink
+                        href={`/payroll/loans/${only.id}`}
+                        className="text-ink"
+                      >
                         {person.employeeName}
                       </TextLink>
                     ) : (
@@ -668,13 +748,13 @@ function PeopleTable({ people }: { people: readonly LoanPerson[] }) {
               {isOpen &&
                 !only &&
                 person.loans.map((loan) => (
-                  <TR key={loan.id} className="bg-canvas">
+                  <TR key={loan.id}>
                     <TDPrimary
-                      className="pl-15"
+                      className="pl-11!"
                       title={
                         <TextLink
                           href={`/payroll/loans/${loan.id}`}
-                          className="block max-w-xs truncate"
+                          className="block max-w-xs truncate text-ink"
                         >
                           {loan.reason ?? "Staff loan"}
                         </TextLink>
@@ -704,7 +784,7 @@ function FinishedTable({
 }) {
   const router = useRouter();
   return (
-    <TableWrap caption="Loans that are over">
+    <TableWrap caption="Loans that are over" className={LEDGER_TABLE}>
       <THead>
         <TH>{own ? "Loan" : "Person"}</TH>
         <TH align="right">Amount</TH>
@@ -715,6 +795,7 @@ function FinishedTable({
         {loans.map((loan) => {
           const href = `/payroll/loans/${loan.id}`;
           const ended = endedAt(loan);
+          const outcome = OUTCOME[loan.status];
           return (
             <TR
               key={loan.id}
@@ -722,9 +803,11 @@ function FinishedTable({
               onClick={rowClick(() => router.push(href))}
             >
               <TDPrimary
-                {...(own ? {} : { avatar: loan.employeeName })}
+                {...(own
+                  ? {}
+                  : { avatar: loan.employeeName, avatarTone: "accent" })}
                 title={
-                  <TextLink href={href}>
+                  <TextLink href={href} className="text-ink">
                     {own ? (loan.reason ?? "Staff loan") : loan.employeeName}
                   </TextLink>
                 }
@@ -734,7 +817,9 @@ function FinishedTable({
                 <Money amount={naira(loan.principalKobo)} decimals />
               </TD>
               <TD>
-                <Badge size="sm">{OUTCOME[loan.status]}</Badge>
+                {outcome && (
+                  <StatusLine tone={outcome[0]}>{outcome[1]}</StatusLine>
+                )}
               </TD>
               <TD className="max-sm:hidden">
                 {ended && shortDate(ended.slice(0, 10))}
@@ -799,17 +884,16 @@ function OwnLoans({
         ) : (
           <>
             {current.map((loan) => (
-              <OwnLoanCard key={loan.id} loan={loan} />
+              <OwnLoan key={loan.id} loan={loan} />
             ))}
             {past.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <h2 className="font-semibold text-ink">Earlier loans</h2>
+              <LedgerSection title="Earlier loans">
                 <FinishedTable loans={past} own />
-              </section>
+              </LedgerSection>
             )}
             {list.total > list.pageSize && (
               <Pagination
-                className="rounded-lg border border-line border-t bg-surface"
+                className="border-t-0 px-0"
                 page={list.page}
                 pageSize={list.pageSize}
                 total={list.total}

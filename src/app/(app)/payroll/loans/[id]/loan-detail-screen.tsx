@@ -3,13 +3,19 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { CreditCard } from "lucide-react";
 import {
-  Badge,
+  AttentionMark,
   Button,
   ButtonLink,
-  AttentionMark,
   EmptyState,
+  FactStrip,
+  LEDGER_TABLE,
+  LedgerColumns,
+  LedgerSection,
   Money,
-  Spinner,
+  RowActions,
+  Skeleton,
+  StatusLine,
+  StepRail,
   TBody,
   TD,
   TDPrimary,
@@ -19,27 +25,30 @@ import {
   TableWrap,
   TextLink,
   formatMoney,
-  RowActions,
+  useToast,
+  type StatusTone,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import {
   naira,
   type ApiLoanDetail,
   type ApiRepayment,
   type LoanRepaymentStatus,
-  type LoanStatus,
 } from "@/lib/api/loans";
 import {
   effectiveSchedule,
   type EffectiveRepayment,
 } from "@/lib/loans/effective-schedule";
+import { loanRail, loanStatus } from "@/lib/loans/loan-rail";
 import { proposedLoan } from "@/lib/loans/proposed";
-import { monthLabel, shortMonthLabel } from "@/lib/loans/schedule";
-import { cn } from "@/lib/cn";
-import { formatDate } from "@/lib/time";
 import {
-  LOAN_STATUS_LABEL,
+  monthLabel,
+  shortMonthLabel,
+  type Schedule,
+} from "@/lib/loans/schedule";
+import { cn } from "@/lib/cn";
+import {
   REPAYMENT_STATUS_LABEL,
   useLoan,
   useLoanActions,
@@ -49,8 +58,8 @@ import {
 import { usePermissions } from "@/lib/permissions";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { usePayPreview } from "@/lib/store/pay-components";
-import { ApprovedLoanCard } from "../approved-loan-card";
-import { LoanHero } from "../loan-hero";
+import { PaidSoFar, leadingKobo, loanFacts } from "../loan-facts";
+import { loanApprovedTitle } from "../loan-moments-copy";
 import {
   CounterOfferModal,
   RescheduleLoanModal,
@@ -63,7 +72,7 @@ import {
 } from "../decisions";
 
 /**
- * One loan, and its schedule.
+ * One loan, on one page: read it, answer it, follow it.
  *
  * ## The schedule is the document
  *
@@ -74,12 +83,14 @@ import {
  * in full rather than a summary of it, and a figure that disagrees with the rows
  * beneath it is a bug worth seeing.
  *
- * ## One card, then the months
+ * ## One page for every state
  *
- * The card (`LoanHero`) is the loan in its own state: what is left, what comes
- * off a month and when it ends, or what is being asked for and what that would
- * leave the person. The months are under it, and are only drawn once they
- * exist: a request's would be the same figure over and over.
+ * The figure at the top is what is being asked for, or what is left. The strip
+ * explains it, the months are under that, and what happens next is down the
+ * side (`loanRail`). A request shows the months approving it would create, and
+ * what they would leave the person. Approving changes the page where it is: the
+ * figure, the months and the steps become the loan's, and nothing is laid over
+ * them to say so.
  *
  * ## One step, and the rest behind the dots
  *
@@ -103,28 +114,20 @@ import {
 const money = (amountKobo: number) =>
   formatMoney(naira(amountKobo), "NGN", { decimals: true });
 
-const STATUS_TONE: Record<
-  LoanStatus,
-  "warning" | "accent" | "info" | "success" | "neutral"
-> = {
-  PENDING: "warning",
-  APPROVED: "info",
-  ACTIVE: "accent",
-  SETTLED: "success",
-  DECLINED: "neutral",
-  CONSOLIDATED: "neutral",
-  CANCELLED: "neutral",
+const ROW_TONE: Record<LoanRepaymentStatus, StatusTone> = {
+  SCHEDULED: "quiet",
+  PARTIAL: "waiting",
+  PAID: "good",
+  WAIVED: "quiet",
 };
 
-const ROW_TONE: Record<
-  LoanRepaymentStatus,
-  "neutral" | "warning" | "success" | "info"
-> = {
-  SCHEDULED: "neutral",
-  PARTIAL: "warning",
-  PAID: "success",
-  WAIVED: "info",
-};
+/** Four columns have to fit a phone. */
+const MONTHS_TABLE = cn(LEDGER_TABLE, "max-sm:[&_td]:px-2 max-sm:[&_th]:px-2");
+
+const BREADCRUMB = [
+  { href: "/payroll", label: "Monthly payroll" },
+  { href: "/payroll/loans", label: "Loans" },
+];
 
 /**
  * The months a shortfall came from, for the few words under a folded amount:
@@ -223,7 +226,7 @@ function AmountCell({
 const LONG_REASON = 110;
 
 /**
- * "For: <reason>", on one line, with the rest a press away.
+ * What it is for, on one line, with the rest a press away.
  *
  * The reason is up to 500 characters and usually a few words, so it is clamped
  * to a line and the toggle appears only when that hides something. That is
@@ -261,7 +264,7 @@ function ClampedReason({ text }: { text: string }) {
           !open && "line-clamp-1",
         )}
       >
-        <span className="font-medium text-muted">For:</span> {text}
+        <span className="mr-1 text-muted">Reason</span> {text}
       </p>
       {overflows && (
         <button
@@ -277,11 +280,130 @@ function ClampedReason({ text }: { text: string }) {
   );
 }
 
+/** A bar drawn to the same scale as the one above it. */
+function TakeHomeBar({
+  label,
+  netKobo,
+  share,
+}: {
+  label: string;
+  netKobo: number;
+  /** Of the whole take-home, 0 to 100. */
+  share: number;
+}) {
+  return (
+    <div>
+      <p className="mb-1.5 flex items-baseline justify-between gap-4 text-body-sm">
+        <span className="text-body">{label}</span>
+        <Money amount={naira(netKobo)} decimals quietKobo />
+      </p>
+      <div
+        aria-hidden="true"
+        className="h-3 overflow-hidden rounded-full bg-[repeating-linear-gradient(-45deg,var(--color-line-strong)_0_1.5px,transparent_1.5px_6px)]"
+      >
+        <div
+          style={{ "--kept": `${String(share)}%` } as React.CSSProperties}
+          className="h-full w-(--kept) bg-accent transition-[width] duration-700 ease-out-soft motion-reduce:transition-none starting:w-full"
+        />
+      </div>
+    </div>
+  );
+}
+
+/** What they take home now, and what the loan would leave. */
+function TakeHome({
+  netKobo,
+  instalmentKobo,
+}: {
+  netKobo: number;
+  instalmentKobo: number;
+}) {
+  if (netKobo <= 0) return null;
+  const leftKobo = netKobo - instalmentKobo;
+  return (
+    <LedgerSection title="Monthly take-home">
+      {leftKobo >= 0 ? (
+        <div className="flex flex-col gap-4">
+          <TakeHomeBar label="Now" netKobo={netKobo} share={100} />
+          <TakeHomeBar
+            label="With this loan"
+            netKobo={leftKobo}
+            share={(leftKobo / netKobo) * 100}
+          />
+        </div>
+      ) : (
+        <p className="text-body-sm text-body">
+          This takes more than the whole {money(netKobo)}.
+        </p>
+      )}
+    </LedgerSection>
+  );
+}
+
+/** A request for more months than this is folded: they are one figure over and over. */
+const FOLD_AFTER = 12;
+
+/** The months approving a request would create. */
+function ProposedMonths({ priced }: { priced: Schedule }) {
+  const [all, setAll] = useState(false);
+  const rows = priced.lines.map((line, i) => ({
+    ...line,
+    leftKobo:
+      priced.totalKobo -
+      priced.lines.slice(0, i + 1).reduce((sum, l) => sum + l.amountKobo, 0),
+  }));
+  const folded = !all && rows.length > FOLD_AFTER;
+  return (
+    <LedgerSection title="Repayment">
+      <TableWrap
+        caption="What comes off each month, and what is left after it"
+        className={MONTHS_TABLE}
+      >
+        <THead>
+          <TH>Month</TH>
+          <TH align="right">Comes off pay</TH>
+          <TH align="right">Left to pay</TH>
+        </THead>
+        <TBody>
+          {(folded ? rows.slice(0, FOLD_AFTER) : rows).map((row) => (
+            <TR key={row.sequence}>
+              <TDPrimary
+                title={
+                  <span className="whitespace-nowrap">
+                    {shortMonthLabel(row.dueDate)}
+                  </span>
+                }
+              />
+              <TD align="right">
+                <Money amount={naira(row.amountKobo)} decimals />
+              </TD>
+              <TD align="right" className="tabular text-body">
+                {money(row.leftKobo)}
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </TableWrap>
+      {folded && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-2"
+          onClick={() => setAll(true)}
+        >
+          Show all {rows.length} months
+        </Button>
+      )}
+    </LedgerSection>
+  );
+}
+
 export function LoanDetailScreen({ id }: { id: string }) {
   const { loan: fetched, loading, error, live } = useLoan(id);
   const { can } = usePermissions();
   const { employeeId } = useSession();
   const { approve } = useLoanActions();
+  const toast = useToast();
   const first = useLoanStartMonth();
   const timeZone = useOrgTimezone();
   const today = useLoanToday();
@@ -289,14 +411,7 @@ export function LoanDetailScreen({ id }: { id: string }) {
   const [approving, setApproving] = useState(false);
   /* Why the approval was refused, said under the button that was pressed. */
   const [refused, setRefused] = useState<string | null>(null);
-  /* The approval just made on this page, kept at the top of it until the next
-     decision or until it is closed. `askedFor` is set when the approver changed
-     the terms, so the card can say what was applied for. */
-  const [approvedHere, setApprovedHere] = useState<{
-    loan: ApiLoanDetail;
-    askedFor?: { principalKobo: number; termMonths: number };
-    n: number;
-  } | null>(null);
+  const [approvedHere, setApprovedHere] = useState<ApiLoanDetail | null>(null);
   const [countering, setCountering] = useState<ApiLoanDetail | null>(null);
   const [declining, setDeclining] = useState<ApiLoanDetail | null>(null);
   const [cancelling, setCancelling] = useState<ApiLoanDetail | null>(null);
@@ -309,7 +424,7 @@ export function LoanDetailScreen({ id }: { id: string }) {
   /* The answer to the approval stands in until the page has asked again, so
      there is no moment with an Approve button on an approved loan. */
   const loan =
-    fetched?.status === "PENDING" && approvedHere ? approvedHere.loan : fetched;
+    fetched?.status === "PENDING" && approvedHere ? approvedHere : fetched;
 
   const canDecide = can("APPROVE_LOANS");
   const canRecord = can("EDIT_RECORDS");
@@ -320,39 +435,35 @@ export function LoanDetailScreen({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <PageBody className="flex items-center justify-center py-24">
-        <Spinner />
-        <span className="sr-only">Loading the loan</span>
-      </PageBody>
+      <LedgerPage>
+        <PageHeader title="Loan" breadcrumb={BREADCRUMB} />
+        <PageBody>
+          <div className="flex flex-col gap-5">
+            <Skeleton className="h-24 w-full max-w-md" />
+            <Skeleton className="h-72 w-full" />
+            <span className="sr-only">Loading the loan</span>
+          </div>
+        </PageBody>
+      </LedgerPage>
     );
   }
 
   if (!loan) {
     return (
-      <>
-        <PageHeader
-          title="Loan"
-          breadcrumb={[
-            { href: "/payroll", label: "Monthly payroll" },
-            { href: "/payroll/loans", label: "Loans" },
-          ]}
-        />
+      <LedgerPage>
+        <PageHeader title="Loan" breadcrumb={BREADCRUMB} />
         <PageBody>
           <EmptyState
             plain
             icon={<CreditCard aria-hidden="true" />}
             title="That loan is not here"
-            description={
-              error
-                ? error.message
-                : "It may have been created in another browser, or the link is wrong."
-            }
+            {...(error ? { description: error.message } : {})}
             action={
               <ButtonLink href="/payroll/loans">Back to loans</ButtonLink>
             }
           />
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
 
@@ -365,20 +476,30 @@ export function LoanDetailScreen({ id }: { id: string }) {
   /* What approving will fold in from their other live loans. The API prices the new loan the same
      way (`approve()`: borrowed less already repaid, plus what is still owed), so the schedule shown
      here is the one that will be created. */
-  const carriedKobo = pending ? (loan.combinesWith?.owedKobo ?? 0) : 0;
   const proposed = pending ? proposedLoan(loan, first) : null;
+
+  /* The page turns into the approved loan where it is, so all that is left to
+     say is that it happened. */
+  function approvedNow(
+    approved: ApiLoanDetail,
+    askedFor?: { principalKobo: number; termMonths: number },
+  ) {
+    setApprovedHere(approved);
+    toast.push({
+      tone: "success",
+      title: loanApprovedTitle({
+        loan: approved,
+        ...(askedFor ? { askedFor } : {}),
+      }),
+    });
+  }
 
   async function decide() {
     if (!loan) return;
     setApproving(true);
     setRefused(null);
     try {
-      const approved = await approve(loan.id);
-      /* No toast: the card at the top of the page says what was approved. */
-      setApprovedHere((current) => ({
-        loan: approved,
-        n: (current?.n ?? 0) + 1,
-      }));
+      approvedNow(await approve(loan.id));
     } catch (failure) {
       setRefused(
         failure instanceof ApiError
@@ -414,43 +535,53 @@ export function LoanDetailScreen({ id }: { id: string }) {
   const showMenu = active && (canRecord || canDecide);
 
   const netKobo = pay.data?.payslip.netKobo ?? null;
-  const leaves =
-    proposed && netKobo !== null && netKobo > proposed.instalmentKobo
-      ? `Take-home ${money(netKobo)} becomes ${money(netKobo - proposed.instalmentKobo)}`
-      : null;
-
-  const decidedOn = loan.decidedAt
-    ? ` on ${formatDate(loan.decidedAt, timeZone)}`
-    : "";
+  const progress = loan.schedule.length > 0 ? loan.progress : undefined;
+  const status = loanStatus(loan, deciding);
+  const rail = loanRail({
+    loan,
+    priced: proposed,
+    nextUp,
+    own,
+    deciding,
+    timeZone,
+  });
+  const why =
+    loan.status === "DECLINED"
+      ? loan.declinedReason
+      : loan.status === "CANCELLED"
+        ? loan.cancelledReason
+        : null;
+  const noun = pending ? "loan request" : "loan";
 
   return (
-    <>
+    <LedgerPage>
       <PageHeader
-        breadcrumb={[
-          { href: "/payroll", label: "Monthly payroll" },
-          { href: "/payroll/loans", label: "Loans" },
-        ]}
-        title={own ? "Your loan" : loan.employeeName}
-        {...(own ? {} : { subline: `${loan.employeeNo} · ${loan.jobTitle}` })}
-        meta={
-          <Badge tone={STATUS_TONE[loan.status]} size="sm" dot>
-            {LOAN_STATUS_LABEL[loan.status]}
-          </Badge>
+        breadcrumb={BREADCRUMB}
+        title={own ? `Your ${noun}` : `${loan.employeeName}'s ${noun}`}
+        figure={
+          <Money
+            amount={naira(leadingKobo(loan, progress))}
+            decimals
+            quietKobo
+            size="figure"
+          />
+        }
+        subline={
+          <>
+            <StatusLine tone={status.tone} strong>
+              {status.label}
+            </StatusLine>
+            {!own && (
+              <>
+                <span>{loan.jobTitle}</span>
+                <span>{loan.employeeNo}</span>
+              </>
+            )}
+          </>
         }
         action={
           deciding ? (
             <>
-              <Button
-                variant="accent"
-                size="sm"
-                loading={approving}
-                onClick={() => void decide()}
-              >
-                Approve
-              </Button>
-              <Button size="sm" onClick={() => setDeclining(loan)}>
-                Decline
-              </Button>
               <RowActions
                 label="More actions for this loan"
                 items={[
@@ -460,18 +591,23 @@ export function LoanDetailScreen({ id }: { id: string }) {
                   },
                 ]}
               />
+              <Button variant="outline" onClick={() => setDeclining(loan)}>
+                Decline
+              </Button>
+              <Button
+                variant="accent"
+                loading={approving}
+                onClick={() => void decide()}
+              >
+                Approve loan
+              </Button>
             </>
           ) : pending && own ? (
-            <Button size="sm" onClick={() => setDeclining(loan)}>
+            <Button variant="outline" onClick={() => setDeclining(loan)}>
               Withdraw
             </Button>
           ) : (active && canRecord && oldest) || managing ? (
             <>
-              {active && canRecord && oldest && (
-                <Button size="sm" onClick={() => setPaying(oldest)}>
-                  Record a payment
-                </Button>
-              )}
               {active && canDecide && (
                 <RowActions
                   label="More actions for this loan"
@@ -489,210 +625,189 @@ export function LoanDetailScreen({ id }: { id: string }) {
                     "separator",
                     {
                       label: "Cancel loan",
-                      tone: "danger",
                       onSelect: () => setCancelling(loan),
                       available: managing,
                     },
                   ]}
                 />
               )}
+              {active && canRecord && oldest && (
+                <Button variant="outline" onClick={() => setPaying(oldest)}>
+                  Record a payment
+                </Button>
+              )}
             </>
           ) : undefined
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        {approvedHere && (
-          <ApprovedLoanCard
-            key={approvedHere.n}
-            loan={approvedHere.loan}
-            {...(approvedHere.askedFor
-              ? { askedFor: approvedHere.askedFor }
-              : {})}
-            linkToLoan={false}
-            onDismiss={() => setApprovedHere(null)}
-          />
-        )}
-
+      <PageBody className="flex flex-col gap-8">
         {refused && (
-          <p role="alert" className="text-body-sm font-medium text-danger">
+          <p
+            role="alert"
+            className="-my-4 text-body-sm font-medium text-ink sm:text-right"
+          >
             {refused}
           </p>
         )}
 
-        <LoanHero
-          loan={loan}
-          {...(loan.schedule.length > 0 ? { progress: loan.progress } : {})}
-          proposed={
-            proposed
-              ? {
-                  monthlyKobo: proposed.instalmentKobo,
-                  from: proposed.lines[0]?.dueDate ?? first,
-                  to:
-                    proposed.lines[proposed.lines.length - 1]?.dueDate ?? first,
-                }
-              : undefined
-          }
-          extra={[
-            carriedKobo > 0
-              ? `Includes ${money(carriedKobo)} ${own ? "you" : "they"} still owe`
-              : null,
-            leaves,
-            loan.status === "SETTLED" && loan.completedAt
-              ? `Cleared ${formatDate(loan.completedAt, timeZone)}`
-              : null,
-          ]}
+        <FactStrip
+          facts={loanFacts({
+            loan,
+            priced: proposed,
+            own,
+            ...(progress ? { progress } : {}),
+          })}
+        />
+
+        <LedgerColumns
+          rail={<StepRail title={rail.title} steps={rail.steps} />}
         >
-          {loan.status === "DECLINED" && (
-            <p className="text-body-sm text-body">
-              {loan.declinedReason ?? "No reason was given."}
-              {loan.decidedByName && (
-                <span className="text-muted">
-                  {" "}
-                  {loan.decidedByName}
-                  {decidedOn}
-                </span>
-              )}
-            </p>
-          )}
-          {loan.status === "CANCELLED" && (
-            <p className="text-body-sm text-body">
-              {loan.cancelledReason ?? "No reason was given."}
-              {loan.cancelledAt && (
-                <span className="text-muted">
-                  {" "}
-                  Cancelled {formatDate(loan.cancelledAt, timeZone)}
-                </span>
-              )}
-            </p>
-          )}
-          {loan.status === "CONSOLIDATED" && (
-            <p className="text-body-sm text-body">
-              What was left moved to{" "}
-              {loan.consolidatedIntoId ? (
-                <TextLink href={`/payroll/loans/${loan.consolidatedIntoId}`}>
-                  {own ? "your current loan" : "their current loan"}
-                </TextLink>
-              ) : (
-                "another loan"
-              )}
-              {loan.consolidatedAt
-                ? ` on ${formatDate(loan.consolidatedAt, timeZone)}`
-                : ""}
-              .
-            </p>
-          )}
-          {loan.reason && <ClampedReason text={loan.reason} />}
-        </LoanHero>
-
-        {/* ------------------------------------------------------- schedule */}
-
-        {loan.schedule.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <TableWrap caption="Every month of the loan, and what has been paid">
-              <THead>
-                <TH>Month</TH>
-                <TH align="right">Amount</TH>
-                {showPaid && <TH align="right">Paid</TH>}
-                <TH>Status</TH>
-                {showMenu && (
-                  <TH>
-                    <span className="sr-only">Actions</span>
-                  </TH>
+          {/* A section's heading sits in a taller row than the steps' does. */}
+          <div className="flex flex-col gap-8 [&>section:first-child]:-mt-1.5">
+            {(why || loan.status === "CONSOLIDATED" || loan.reason) && (
+              <div className="flex flex-col gap-2">
+                {why && <p className="text-body-sm text-ink">{why}</p>}
+                {loan.status === "CONSOLIDATED" && (
+                  <p className="text-body-sm text-body">
+                    What was left moved to{" "}
+                    {loan.consolidatedIntoId ? (
+                      <TextLink
+                        href={`/payroll/loans/${loan.consolidatedIntoId}`}
+                      >
+                        {own ? "your current loan" : "their current loan"}
+                      </TextLink>
+                    ) : (
+                      "another loan"
+                    )}
+                    .
+                  </p>
                 )}
-              </THead>
-              <TBody>
-                {instalments.map((entry) => {
-                  const { row } = entry;
-                  const facts = rowFacts(entry);
-                  const from = paidFrom(row);
-                  const label =
-                    row.status !== "SCHEDULED" || entry.movedTo
-                      ? facts.statusLabel
-                      : row.id === nextUp?.id
-                        ? "Next"
-                        : null;
-                  return (
-                    <TR key={row.id}>
-                      <TDPrimary
-                        title={
-                          <span className="whitespace-nowrap">
-                            {shortMonthLabel(row.dueDate)}
-                          </span>
-                        }
-                        {...(from ? { subtitle: from } : {})}
-                      />
-                      <TD align="right">
-                        <AmountCell entry={entry} note={facts.note} />
-                      </TD>
-                      {showPaid && (
-                        <TD align="right">
-                          {row.paidAmountKobo > 0 && (
-                            <Money
-                              amount={naira(row.paidAmountKobo)}
-                              decimals
-                            />
-                          )}
-                        </TD>
-                      )}
-                      <TD>
-                        {label && (
-                          <Badge tone={ROW_TONE[row.status]} size="sm" dot>
-                            {label}
-                          </Badge>
-                        )}
-                        {facts.moved && (
-                          <AttentionMark
-                            text={facts.moved}
-                            className="ml-1.5"
+                {loan.reason && <ClampedReason text={loan.reason} />}
+              </div>
+            )}
+
+            {deciding && proposed && netKobo !== null && (
+              <TakeHome
+                netKobo={netKobo}
+                instalmentKobo={proposed.instalmentKobo}
+              />
+            )}
+
+            <PaidSoFar loan={loan} {...(progress ? { progress } : {})} />
+
+            {proposed && <ProposedMonths priced={proposed} />}
+
+            {loan.schedule.length > 0 && (
+              <LedgerSection title="Repayment">
+                <TableWrap
+                  caption="Every month of the loan, and what has been paid"
+                  className={MONTHS_TABLE}
+                >
+                  <THead>
+                    <TH>Month</TH>
+                    <TH align="right">Amount</TH>
+                    {showPaid && <TH align="right">Paid</TH>}
+                    <TH>Status</TH>
+                    {showMenu && (
+                      <TH>
+                        <span className="sr-only">Actions</span>
+                      </TH>
+                    )}
+                  </THead>
+                  <TBody>
+                    {instalments.map((entry) => {
+                      const { row } = entry;
+                      const facts = rowFacts(entry);
+                      const from = paidFrom(row);
+                      const label =
+                        row.status !== "SCHEDULED" || entry.movedTo
+                          ? facts.statusLabel
+                          : row.id === nextUp?.id
+                            ? "Next"
+                            : null;
+                      return (
+                        <TR key={row.id}>
+                          <TDPrimary
+                            title={
+                              <span className="whitespace-nowrap">
+                                {shortMonthLabel(row.dueDate)}
+                              </span>
+                            }
+                            {...(from ? { subtitle: from } : {})}
                           />
-                        )}
-                        {row.status === "WAIVED" && row.note && (
-                          <span className="mt-0.5 block text-meta text-muted">
-                            {row.note}
-                          </span>
-                        )}
-                      </TD>
-                      {showMenu && (
-                        <TD align="right">
-                          {(isOpen(row) || undoable(row)) && (
-                            <RowActions
-                              label={`More actions for ${monthLabel(row.dueDate)}`}
-                              items={[
-                                {
-                                  label: "Record a payment",
-                                  onSelect: () => setPaying(row),
-                                  available: isOpen(row) && canRecord,
-                                },
-                                {
-                                  label: "Undo the payment",
-                                  onSelect: () => setUndoing(row),
-                                  available: undoable(row) && canDecide,
-                                },
-                                {
-                                  label: "Write off",
-                                  tone: "danger",
-                                  onSelect: () => setWaiving(row),
-                                  available: isOpen(row) && canDecide,
-                                },
-                              ]}
-                            />
+                          <TD align="right">
+                            <AmountCell entry={entry} note={facts.note} />
+                          </TD>
+                          {showPaid && (
+                            <TD align="right">
+                              {row.paidAmountKobo > 0 && (
+                                <Money
+                                  amount={naira(row.paidAmountKobo)}
+                                  decimals
+                                />
+                              )}
+                            </TD>
                           )}
-                        </TD>
-                      )}
-                    </TR>
-                  );
-                })}
-              </TBody>
-            </TableWrap>
-            {loan.decidedByName && loan.status !== "DECLINED" && (
-              <p className="text-meta text-muted">
-                Approved by {loan.decidedByName}
-                {decidedOn}
-              </p>
+                          <TD>
+                            {label && (
+                              <StatusLine
+                                tone={
+                                  label === "Next"
+                                    ? "moving"
+                                    : ROW_TONE[row.status]
+                                }
+                              >
+                                {label}
+                              </StatusLine>
+                            )}
+                            {facts.moved && (
+                              <AttentionMark
+                                text={facts.moved}
+                                className="ml-1.5"
+                              />
+                            )}
+                            {row.status === "WAIVED" && row.note && (
+                              <span className="mt-0.5 block text-meta text-muted">
+                                {row.note}
+                              </span>
+                            )}
+                          </TD>
+                          {showMenu && (
+                            <TD align="right">
+                              {(isOpen(row) || undoable(row)) && (
+                                <RowActions
+                                  label={`More actions for ${monthLabel(row.dueDate)}`}
+                                  items={[
+                                    {
+                                      label: "Record a payment",
+                                      onSelect: () => setPaying(row),
+                                      available: isOpen(row) && canRecord,
+                                    },
+                                    {
+                                      label: "Undo the payment",
+                                      onSelect: () => setUndoing(row),
+                                      available: undoable(row) && canDecide,
+                                    },
+                                    {
+                                      label: "Write off",
+                                      onSelect: () => setWaiving(row),
+                                      available: isOpen(row) && canDecide,
+                                    },
+                                  ]}
+                                />
+                              )}
+                            </TD>
+                          )}
+                        </TR>
+                      );
+                    })}
+                  </TBody>
+                </TableWrap>
+              </LedgerSection>
             )}
           </div>
-        )}
+        </LedgerColumns>
       </PageBody>
 
       {countering && (
@@ -700,14 +815,10 @@ export function LoanDetailScreen({ id }: { id: string }) {
           loan={countering}
           onClose={() => setCountering(null)}
           onDone={(approved) =>
-            setApprovedHere((current) => ({
-              loan: approved,
-              askedFor: {
-                principalKobo: countering.principalKobo,
-                termMonths: countering.termMonths,
-              },
-              n: (current?.n ?? 0) + 1,
-            }))
+            approvedNow(approved, {
+              principalKobo: countering.principalKobo,
+              termMonths: countering.termMonths,
+            })
           }
         />
       )}
@@ -757,6 +868,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
           onClose={() => setWaiving(null)}
         />
       )}
-    </>
+    </LedgerPage>
   );
 }

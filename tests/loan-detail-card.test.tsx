@@ -8,13 +8,15 @@ import {
   it,
   vi,
 } from "vitest";
+import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { ApiLoanDetail, ApiRepayment } from "@/lib/api/loans";
 import { addMonths } from "@/lib/loans/schedule";
 
 /**
- * One loan's page: a card that is the loan in its own state, one step beside its
- * name, the rare things behind the dots, and the months under it.
+ * One loan's page: the figure for the state it is in, the few facts that explain
+ * it, the months, what happens next down the side, and the rare things behind
+ * the dots.
  *
  * The loan below is ₦720,000 over nine months, ₦80,000 a month, with the first
  * month taken.
@@ -189,10 +191,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const card = (name: string) => within(screen.getByRole("region", { name }));
+/** A fact in the strip, by its label. */
+const fact = (label: string): string | null =>
+  screen.queryAllByRole("term").find((term) => term.textContent === label)
+    ?.nextElementSibling?.textContent ?? null;
+/** The steps down the side, each as "label: state" and who or when. */
+const steps = (name: string): string[] =>
+  within(screen.getByRole("region", { name }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent ?? "");
+const top = (figure: string, status: string) => {
+  const heading = screen.getByRole("heading", { level: 1 });
+  const header = heading.parentElement!.parentElement!;
+  expect(header).toHaveTextContent(figure);
+  expect(header).toHaveTextContent(status);
+};
 const show = (loan: ApiLoanDetail) => {
   loanOnScreen.current = loan;
-  return render(<LoanDetailScreen id="loan-7" />);
+  return render(
+    <ToastProvider>
+      <LoanDetailScreen id="loan-7" />
+    </ToastProvider>,
+  );
 };
 const openMenu = (label = "More actions for this loan") => {
   fireEvent.click(screen.getByRole("button", { name: label }));
@@ -202,30 +222,66 @@ const openMenu = (label = "More actions for this loan") => {
 describe("a loan being repaid", () => {
   it("says what is left, what comes off a month, when it ends and how far along", () => {
     show(running());
-    const left = card("Left to pay");
 
-    expect(left.getByText("₦640,000.00")).toBeVisible();
-    expect(left.getByText("₦720,000.00 borrowed")).toBeVisible();
-    expect(left.getByText("₦80,000.00 a month")).toBeVisible();
-    expect(left.getByText("Ends June 2027")).toBeVisible();
-    expect(left.getByText("₦80,000.00 of ₦720,000.00 paid")).toBeVisible();
-    expect(left.getByRole("progressbar")).toHaveAttribute(
+    top("₦640,000.00", "Left to pay");
+    expect(fact("Borrowed")).toBe("₦720,000.00");
+    expect(fact("Comes off pay")).toBe("₦80,000.00");
+    expect(fact("Ends")).toBe("June 2027");
+    expect(screen.getByText("₦80,000.00 of ₦720,000.00 paid")).toBeVisible();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
       "11",
     );
-    expect(left.getByText(/HOUSE RENT/)).toBeVisible();
+    expect(screen.getByText(/HOUSE RENT/)).toBeVisible();
   });
 
-  it("names the person, and who approved it under the months", () => {
+  it("names the person, and who approved it", () => {
     show(running());
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Kenedy Obasi" }),
+      screen.getByRole("heading", { level: 1, name: "Kenedy Obasi's loan" }),
     ).toBeVisible();
-    expect(screen.getByText("CRF-0042 · Driver")).toBeVisible();
-    expect(
-      screen.getByText("Approved by Folake Adeyemi on 28 September 2026"),
-    ).toBeVisible();
+    expect(screen.getByText("CRF-0042")).toBeVisible();
+    expect(screen.getByText("Driver")).toBeVisible();
+    expect(screen.getByText("Folake Adeyemi, 28 Sep 2026")).toBeVisible();
+  });
+
+  it("shows where it has got to", () => {
+    show(running());
+
+    expect(steps("Where this is")).toEqual([
+      "Asked: Done27 Sep 2026",
+      "Approved: DoneFolake Adeyemi, 28 Sep 2026",
+      "First deduction: DoneOctober 2026",
+      "Next deduction: NowNovember 2026 payroll",
+      "Paid off: NextJune 2027",
+    ]);
+  });
+
+  it("never calls a loan paid off with a month still to come", () => {
+    show(
+      running({
+        schedule: [firstPaid, repayment(2)],
+      }),
+    );
+
+    expect(steps("Where this is").slice(-2)).toEqual([
+      "Last deduction: NowNovember 2026 payroll",
+      "Paid off: Next",
+    ]);
+  });
+
+  it("does not call money handed in a deduction", () => {
+    show(
+      running({
+        schedule: [
+          { ...firstPaid, payslipId: null },
+          ...[2, 3].map((n) => repayment(n)),
+        ],
+      }),
+    );
+
+    expect(steps("Where this is")[2]).toBe("First payment: DoneOctober 2026");
   });
 
   it("has one button, and the rare things behind the dots", () => {
@@ -257,17 +313,13 @@ describe("a loan being repaid", () => {
         progress: { ...base.progress, waivedKobo: 500_000 },
       }),
     );
-    expect(
-      card("Left to pay").getByText("₦27,000.00 interest (5.00% a year)"),
-    ).toBeVisible();
-    expect(
-      card("Left to pay").getByText("₦5,000.00 written off"),
-    ).toBeVisible();
+    expect(fact("Interest, 5% a year")).toBe("₦27,000.00");
+    expect(fact("Written off")).toBe("₦5,000.00");
     unmount();
 
     show(running());
-    expect(screen.queryByText(/interest/)).toBeNull();
-    expect(screen.queryByText(/written off/)).toBeNull();
+    expect(screen.queryByText(/interest/i)).toBeNull();
+    expect(screen.queryByText(/written off/i)).toBeNull();
   });
 
   it("shows the person their own with nothing to press", () => {
@@ -322,7 +374,9 @@ describe("the reason", () => {
   it("is on one line, with no control when it is short", () => {
     show(running());
 
-    expect(screen.getByText(/HOUSE RENT/)).toHaveTextContent("For: HOUSE RENT");
+    expect(screen.getByText(/HOUSE RENT/)).toHaveTextContent(
+      "Reason HOUSE RENT",
+    );
     expect(screen.queryByRole("button", { name: /^(More|Less)$/ })).toBeNull();
   });
 
@@ -346,7 +400,7 @@ describe("the reason", () => {
 
   it("is not there at all when there is none", () => {
     show(running({ reason: null }));
-    expect(screen.queryByText(/^For:/)).toBeNull();
+    expect(screen.queryByText("Reason")).toBeNull();
   });
 });
 
@@ -354,37 +408,90 @@ describe("a request nobody has decided", () => {
   it("says what is asked for, what it takes a month and what that leaves", () => {
     pay.netKobo = 40_000_000;
     show(pending());
-    const asked = card("Asked for");
 
-    expect(asked.getByText("₦720,000.00")).toBeVisible();
-    expect(asked.getByText("₦80,000.00 a month")).toBeVisible();
-    expect(asked.getByText("November 2026 to July 2027")).toBeVisible();
     expect(
-      asked.getByText("Take-home ₦400,000.00 becomes ₦320,000.00"),
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Kenedy Obasi's loan request",
+      }),
     ).toBeVisible();
-    expect(asked.queryByRole("progressbar")).toBeNull();
-    expect(screen.queryByRole("table")).toBeNull();
+    top("₦720,000.00", "Waiting on you");
+    expect(fact("Comes off pay")).toBe("₦80,000.00");
+    expect(fact("For")).toBe("Nov 2026 to Jul 2027");
+    const takeHome = screen.getByRole("heading", { name: "Monthly take-home" })
+      .parentElement!.parentElement!;
+    expect(takeHome).toHaveTextContent(
+      "Now₦400,000.00With this loan₦320,000.00",
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("says so when it would take more than they are paid", () => {
+    pay.netKobo = 5_000_000;
+    show(pending());
+
+    expect(
+      screen.getByText("This takes more than the whole ₦50,000.00."),
+    ).toBeVisible();
+  });
+
+  it("shows the months approving it would create, down to nothing left", () => {
+    show(pending());
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+
+    expect(rows).toHaveLength(9);
+    expect(rows[0]).toHaveTextContent("₦80,000.00₦640,000.00");
+    expect(rows[8]).toHaveTextContent("₦80,000.00₦0.00");
+    expect(rows[8]).toHaveTextContent("Jul 2027");
+  });
+
+  it("folds a long run of months, and opens them all", () => {
+    show(pending({ termMonths: 24, monthlyRepaymentKobo: 3_000_000 }));
+    const months = () => screen.getAllByRole("row").length - 1;
+
+    expect(months()).toBe(12);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 24 months" }));
+    expect(months()).toBe(24);
+  });
+
+  it("says what approving it sets going, handing the money over included", () => {
+    show(pending());
+
+    expect(steps("What happens")).toEqual([
+      "Asked: Done27 Sep 2026",
+      "Approve: NowWaiting on you",
+      "Pay Kenedy ₦720,000: NextStraight after approval",
+      "First deduction: NextNovember 2026 payroll",
+      "Paid off: NextJuly 2027",
+    ]);
+  });
+
+  it("asks nobody to pay out a loan some of which came back already", () => {
+    show(pending({ alreadyRepaidKobo: 8_000_000 }));
+
+    expect(steps("What happens").join()).not.toMatch(/Pay Kenedy/);
+    expect(fact("Already repaid")).toBe("₦80,000.00");
+    expect(fact("To repay")).toBe("₦640,000.00");
   });
 
   it("starts in the month asked for, when that is still to come", () => {
     show(pending({ startPeriod: "2027-01-01" }));
 
-    expect(
-      card("Asked for").getByText("January 2027 to September 2027"),
-    ).toBeVisible();
+    expect(fact("For")).toBe("January to September 2027");
   });
 
   it("is approved in one press, and cannot be pressed twice", async () => {
     approveLoan.mockResolvedValue(running());
     show(pending());
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve loan" }));
 
     expect(
       await screen.findByText("Kenedy Obasi's loan is approved"),
     ).toBeVisible();
     /* The page has not asked again yet: the loan on it is still the request. */
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Left to pay" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+    top("₦640,000.00", "Left to pay");
+    expect(steps("Where this is")[1]).toMatch(/^Approved: Done/);
   });
 
   it("says why under the buttons when it is refused", async () => {
@@ -392,7 +499,7 @@ describe("a request nobody has decided", () => {
       new ApiError(409, "conflict", "That loan was already declined."),
     );
     show(pending());
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve loan" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "That loan was already declined.",
@@ -411,7 +518,8 @@ describe("a request nobody has decided", () => {
     show(pending());
 
     expect(screen.getByRole("button", { name: "Withdraw" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+    top("₦720,000.00", "Waiting for approval");
   });
 
   it("counts what they still owe into the monthly figure", () => {
@@ -423,11 +531,11 @@ describe("a request nobody has decided", () => {
         combinesWith: { count: 1, owedKobo: 500_000 },
       }),
     );
-    const asked = card("Asked for");
 
     /* ₦5,000 owed plus ₦50,000 new, over two months. */
-    expect(asked.getByText("₦27,500.00 a month")).toBeVisible();
-    expect(asked.getByText("Includes ₦5,000.00 they still owe")).toBeVisible();
+    expect(fact("Comes off pay")).toBe("₦27,500.00");
+    expect(fact("Still owes")).toBe("₦5,000.00");
+    expect(fact("New total")).toBe("₦55,000.00");
     expect(screen.queryByText(/combin/i)).toBeNull();
   });
 });
@@ -437,10 +545,9 @@ describe("a loan that is over", () => {
     show(
       running({ status: "SETTLED", completedAt: "2027-06-25T09:00:00.000Z" }),
     );
-    const done = card("Fully repaid");
 
-    expect(done.getByText("₦720,000.00")).toBeVisible();
-    expect(done.getByText("Cleared 25 June 2027")).toBeVisible();
+    top("₦720,000.00", "Fully repaid");
+    expect(steps("What happened").at(-1)).toBe("Paid off: Done25 Jun 2027");
     expect(
       screen.queryByRole("button", { name: /Record a payment|More actions/ }),
     ).toBeNull();
@@ -455,8 +562,10 @@ describe("a loan that is over", () => {
       }),
     );
 
-    expect(card("Declined").getByText(/Not this quarter\./)).toHaveTextContent(
-      "Not this quarter. Folake Adeyemi on 28 September 2026",
+    top("₦720,000.00", "Declined");
+    expect(screen.getByText("Not this quarter.")).toBeVisible();
+    expect(steps("What happened").at(-1)).toBe(
+      "Declined: DoneFolake Adeyemi, 28 Sep 2026",
     );
   });
 
@@ -470,9 +579,9 @@ describe("a loan that is over", () => {
       }),
     );
 
-    expect(
-      card("Borrowed").getByText(/Approved for the wrong person/),
-    ).toHaveTextContent("Cancelled 26 November 2026");
+    top("₦720,000.00", "Cancelled");
+    expect(screen.getByText("Approved for the wrong person")).toBeVisible();
+    expect(steps("What happened").at(-1)).toBe("Cancelled: Done26 Nov 2026");
     expect(screen.queryByRole("button", { name: /More actions/ })).toBeNull();
   });
 
@@ -503,7 +612,7 @@ describe("one person, one loan", () => {
       }),
     );
 
-    expect(card("Left to pay").getByText("₦55,000.00 borrowed")).toBeVisible();
+    expect(fact("Borrowed")).toBe("₦55,000.00");
     expect(document.body.textContent).not.toMatch(/combin|earlier loan/i);
     expect(screen.queryByText("School fees")).toBeNull();
   });

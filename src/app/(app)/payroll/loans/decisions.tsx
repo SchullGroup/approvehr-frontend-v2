@@ -74,10 +74,7 @@ function MonthlyLine({
   const from = priced.lines[0]?.dueDate;
   const to = priced.lines[priced.lines.length - 1]?.dueDate;
   return (
-    <p
-      role="status"
-      className="rounded-lg bg-well-peri-soft px-4 py-3 text-body-sm text-body"
-    >
+    <p role="status" className="text-body-sm text-body">
       <strong className="font-semibold text-ink">
         {money(priced.instalmentKobo)} a month
       </strong>
@@ -95,7 +92,12 @@ function useFailure() {
      rather than silencing the dependency rule. */
   const clear = useCallback(() => setFailure(null), []);
   const capture = useCallback(
-    (error: unknown) => setFailure(error instanceof ApiError ? error : null),
+    (error: unknown) =>
+      setFailure(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, "unknown", "Something went wrong. Try again."),
+      ),
     [],
   );
   return { failure, clear, capture };
@@ -159,11 +161,7 @@ export function CancelLoanModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
         <Field label="Why?" required error={failure?.messageFor("reason")}>
           <Textarea
             rows={3}
@@ -229,7 +227,7 @@ export function DeclineLoanModal({
             Cancel
           </Button>
           <Button
-            variant="danger"
+            variant="accent"
             loading={saving}
             disabled={reason.trim().length < 3}
             onClick={() => void submit()}
@@ -240,11 +238,7 @@ export function DeclineLoanModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
         <Field
           label={own ? "Why?" : "Tell them why"}
           required
@@ -329,11 +323,7 @@ export function RescheduleLoanModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
         <Field
           label="First deduction"
           error={failure?.messageFor("startPeriod")}
@@ -429,11 +419,7 @@ export function SpreadLoanModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
         <FieldRow>
           <Field
             label="Months"
@@ -494,11 +480,7 @@ export function CounterOfferModal({
 }: {
   loan: ApiLoanDetail;
   onClose: () => void;
-  /**
-   * Told the loan as approved, so the caller can say what was approved. The
-   * modal does not announce it: its toast named the figure and was gone in six
-   * seconds, and the caller's card at the top of the page stays.
-   */
+  /** Told the loan as approved, so the page can become it and say so. */
   onDone?: (approved: ApiLoanDetail) => void;
 }) {
   const { approve } = useLoanActions();
@@ -587,11 +569,7 @@ export function CounterOfferModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Amount" error={failure?.messageFor("principalKobo")}>
@@ -751,11 +729,7 @@ export function PayInstalmentModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
         <Field
           label="Amount paid"
           required
@@ -843,7 +817,7 @@ export function UndoPaymentModal({
             Cancel
           </Button>
           <Button
-            variant="danger"
+            variant="accent"
             loading={saving}
             disabled={reason.trim().length < 3}
             onClick={() => void submit()}
@@ -854,11 +828,7 @@ export function UndoPaymentModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
         <Field label="Why?" required error={failure?.messageFor("reason")}>
           <Textarea
             rows={3}
@@ -926,11 +896,7 @@ export function WaiveInstalmentModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {failure && (
-          <Callout tone="danger" title="That did not go through">
-            {failure.message}
-          </Callout>
-        )}
+        {failure && <Callout tone="danger">{failure.message}</Callout>}
         <Field label="Why?" required error={failure?.messageFor("note")}>
           <Textarea
             rows={3}

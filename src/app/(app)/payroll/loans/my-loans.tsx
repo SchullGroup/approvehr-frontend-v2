@@ -12,12 +12,12 @@ import {
 import { useLoans } from "@/lib/store/loans";
 import { useSession } from "@/lib/store/session";
 import { ApplyLoanModal } from "./apply-loan";
-import { OwnLoanCard } from "./own-loan-card";
+import { OwnLoan } from "./own-loan";
 
 /**
  * The employee's own loan, for `/profile`.
  *
- * The same card the loans page shows them (`OwnLoanCard`), so there is one
+ * The same thing the loans page shows them (`OwnLoan`), so there is one
  * answer to "how much is left and when does it stop". Every month of it is one
  * link away: a profile is a summary.
  *
@@ -63,7 +63,7 @@ export function MyLoans({ className }: { className?: string }) {
             hasData={loans.length > 0}
           >
             {live.length > 0 ? (
-              live.map((loan) => <OwnLoanCard key={loan.id} loan={loan} />)
+              live.map((loan) => <OwnLoan key={loan.id} loan={loan} compact />)
             ) : (
               <p className="text-body-sm text-muted">You have no loan.</p>
             )}
