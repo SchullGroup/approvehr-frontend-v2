@@ -5,9 +5,11 @@ import { demoPipeline } from "@/lib/hiring/pipeline/demo-store";
 import { pipelineViewState } from "@/lib/hiring/pipeline/use-view";
 import {
   cardOf,
+  choose,
   column,
   dragTo,
   escapeDrag,
+  openMenu,
   peopleIn,
   renderInToasts,
 } from "./pipeline-workspace-helpers";
@@ -15,12 +17,15 @@ import {
 /**
  * A role's board, in a demo (so the real demo gateway, not a stub).
  *
- * The board used to be a table with a stage picker on every row for a hundred
- * people. It is columns now, each paged on its own with the server's count, with
- * three ways to move a card — drag, a "Move to…" menu, the record — and an
- * optimistic move that puts the card back and says why when the API refuses.
+ * Columns, each paged on its own with the server's count, with three ways to move a
+ * card — drag, the menu on it, the record — and an optimistic move that puts the card
+ * back and says why when the API refuses. A move that worked is on the board, so
+ * nothing else says so.
  */
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }),
+}));
 vi.mock("@/lib/store/session", () => ({
   useSession: () => ({
     isConnected: false,
@@ -109,13 +114,16 @@ describe("the columns", () => {
 });
 
 describe("a card", () => {
-  it("shows the name, the reference, where they came from and how long they have waited", async () => {
+  it("shows the name, where they came from, and how long they have waited once it is long", async () => {
     open();
     await ready();
     const card = cardOf("Jumoke Quadri");
-    expect(within(card).getByText(/^APP-/)).toBeInTheDocument();
-    expect(within(card).getByText("LinkedIn")).toBeInTheDocument();
-    expect(within(card).getByText(/day/)).toBeInTheDocument();
+    expect(within(card).getByText(/LinkedIn/)).toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/ here/);
+    /* Somebody who has been sitting there says so. */
+    expect(screen.getAllByText(/\d+ (days|weeks) here/).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("says when somebody needs a look or may be a duplicate, and never says rejected", async () => {
@@ -123,6 +131,10 @@ describe("a card", () => {
     await ready();
     expect(screen.getAllByText("Needs a look").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Possible duplicate").length).toBeGreaterThan(0);
+    const flagged = screen
+      .getAllByText("Needs a look")[0]!
+      .closest("article") as HTMLElement;
+    expect(flagged).not.toHaveTextContent(/reject|turned down/i);
   });
 
   it("links to the person's record", async () => {
@@ -138,26 +150,24 @@ describe("a card", () => {
   });
 });
 
+/** A stage that sends a message asks first; these tests are about the move. */
+const withoutEmail = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(
+    await screen.findByRole("button", { name: "Move without emailing" }),
+  );
+
 describe("moving with the menu", () => {
-  it("moves the card at once and names the person in the toast", async () => {
+  it("moves the card at once, with both counts, and leaves it at that", async () => {
     const user = userEvent.setup();
     open();
     await ready();
     const person = peopleIn("Sourced")[0] as string;
 
-    await user.selectOptions(
-      within(cardOf(person)).getByLabelText(`Move ${person} to…`),
-      "Shortlisted",
-    );
     /* Shortlisted sends a message to whoever is moved in, so it asks first. */
-    await user.click(
-      await screen.findByRole("button", { name: "Move without emailing" }),
-    );
+    await choose(user, person, "Move to Shortlisted");
+    await withoutEmail(user);
 
-    expect(
-      await screen.findByText(`${person} moved to Shortlisted`),
-    ).toBeInTheDocument();
-    expect(peopleIn("Shortlisted")).toContain(person);
+    await waitFor(() => expect(peopleIn("Shortlisted")).toContain(person));
     expect(peopleIn("Sourced")).not.toContain(person);
     expect(
       screen.getByRole("region", { name: "Sourced, 40 people" }),
@@ -165,21 +175,43 @@ describe("moving with the menu", () => {
     expect(
       screen.getByRole("region", { name: "Shortlisted, 12 people" }),
     ).toBeVisible();
+    /* No email went, so there is nothing the board does not already show. */
+    expect(screen.queryByText(/moved to/)).not.toBeInTheDocument();
   });
 
-  it("is on every card, is a real select, and does not offer the stage they are in", async () => {
+  it("is on every card, and offers neither the stage they are in nor Hired", async () => {
+    const user = userEvent.setup();
     open();
     await ready();
-    const person = peopleIn("Sourced")[0] as string;
-    const menu = within(cardOf(person)).getByLabelText(
-      `Move ${person} to…`,
-    ) as HTMLSelectElement;
-    expect(menu.tagName).toBe("SELECT");
-    const sourced = [...menu.options].find((o) => o.text === "Sourced");
-    expect(sourced?.disabled).toBe(true);
-    /* Hired is not offered at all: an accepted offer puts people there. */
-    expect([...menu.options].map((o) => o.text)).not.toContain("Hired");
-    expect([...menu.options].map((o) => o.text)).toContain("Reject…");
+    for (const card of within(column("Sourced")).getAllByRole("article"))
+      expect(
+        within(card).getByRole("button", { name: /^Actions for / }),
+      ).toBeInTheDocument();
+    const items = (await openMenu(user, peopleIn("Sourced")[0] as string)).map(
+      (item) => item.textContent,
+    );
+    /* An accepted offer puts people in Hired; Rejected is "Turn down", with a reason. */
+    expect(items).toEqual([
+      "Move to Shortlisted",
+      "Move to Pre-screening",
+      "Move to Interview",
+      "Move to Selection",
+      "Tags and talent pool",
+      "Turn down",
+    ]);
+  });
+
+  it("offers no move and no turning down for somebody already out of it", async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    const out = within(column("Rejected")).getAllByRole("article")[0]!;
+    await user.click(
+      within(out).getByRole("button", { name: /^Actions for / }),
+    );
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent),
+    ).toEqual(["Tags and talent pool"]);
   });
 
   it("is reachable and operable from the keyboard", async () => {
@@ -187,17 +219,31 @@ describe("moving with the menu", () => {
     open();
     await ready();
     const person = peopleIn("Sourced")[0] as string;
-    const menu = within(cardOf(person)).getByLabelText(`Move ${person} to…`);
-    menu.focus();
-    expect(menu).toHaveFocus();
-    await user.keyboard("{ArrowDown}");
-    await user.selectOptions(menu, "Interview");
-    await user.click(
-      await screen.findByRole("button", { name: "Move without emailing" }),
-    );
+    const trigger = within(cardOf(person)).getByRole("button", {
+      name: `Actions for ${person}`,
+    });
+    trigger.focus();
+    expect(trigger).toHaveFocus();
+    await user.keyboard("{Enter}");
+    const first = await screen.findByRole("menuitem", {
+      name: "Move to Shortlisted",
+    });
+    await waitFor(() => expect(first).toHaveFocus());
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(peopleIn("Pre-screening")).toContain(person));
+  });
+
+  it("opens the scheduling form once somebody is in an interview stage", async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    const person = peopleIn("Sourced")[0] as string;
+    await choose(user, person, "Move to Interview");
+    await withoutEmail(user);
     expect(
-      await screen.findByText(`${person} moved to Interview`),
-    ).toBeInTheDocument();
+      await screen.findByRole("dialog", { name: "Schedule an interview" }),
+    ).toHaveTextContent(person);
+    expect(peopleIn("Interview")).toContain(person);
   });
 
   it("puts the card back, and shows the API's own sentence, when the move is refused", async () => {
@@ -205,14 +251,10 @@ describe("moving with the menu", () => {
     open();
     await ready();
     /* The seed's first interviewee has an interview nobody has scored. */
-    const stuck = peopleIn("Interview");
-    const person = stuck.find((name) => name === "Ifeanyi Obi") as string;
-    expect(person).toBeDefined();
+    const person = "Ifeanyi Obi";
+    expect(peopleIn("Interview")).toContain(person);
 
-    await user.selectOptions(
-      within(cardOf(person)).getByLabelText(`Move ${person} to…`),
-      "Sourced",
-    );
+    await choose(user, person, "Move to Sourced");
 
     expect(
       await screen.findByText(`${person} was not moved`),
@@ -230,15 +272,13 @@ describe("moving with the menu", () => {
 });
 
 describe("dragging", () => {
-  it("drops a card on a column and moves it, with the same toast", async () => {
+  it("drops a card on a column and moves it", async () => {
     open();
     await ready();
     const person = peopleIn("Sourced")[0] as string;
     dragTo(person, column("Pre-screening"));
-    expect(
-      await screen.findByText(`${person} moved to Pre-screening`),
-    ).toBeInTheDocument();
-    expect(peopleIn("Pre-screening")).toContain(person);
+    await waitFor(() => expect(peopleIn("Pre-screening")).toContain(person));
+    expect(peopleIn("Sourced")).not.toContain(person);
   });
 
   it("does not light up Hired, and a drop there does nothing", async () => {
@@ -322,14 +362,14 @@ describe("filters", () => {
     await user.selectOptions(screen.getByLabelText("Heard via"), "referral");
     await waitFor(() => {
       for (const card of screen.getAllByRole("article")) {
-        expect(within(card).getByText("Referral")).toBeInTheDocument();
+        expect(within(card).getByText(/Referral/)).toBeInTheDocument();
       }
     });
     await user.selectOptions(screen.getByLabelText("Heard via"), "");
     await user.selectOptions(screen.getByLabelText("Tag"), "Strong CV");
     await waitFor(() => {
       for (const card of screen.getAllByRole("article")) {
-        expect(within(card).getByText("Strong CV")).toBeInTheDocument();
+        expect(within(card).getByText(/Strong CV/)).toBeInTheDocument();
       }
     });
   });
@@ -365,68 +405,78 @@ describe("filters", () => {
   });
 });
 
-describe("the table view", () => {
-  it("is a toggle, it is remembered, and it draws what the board already holds", async () => {
+describe("the list", () => {
+  const list = () =>
+    screen.findByRole("table", { name: "Candidates for this job" });
+  /** Each person's line, past the heading. */
+  const lines = async () =>
+    within(await list())
+      .getAllByRole("row")
+      .slice(1);
+
+  it("is a switch, it is remembered, and it draws what the board already holds", async () => {
     const user = userEvent.setup();
     const first = open();
     await ready();
-    await user.click(screen.getByRole("radio", { name: "Table" }));
-    expect(
-      await screen.findByRole("table", {
-        name: "Sourced: their stage and outcome",
-      }),
-    ).toBeInTheDocument();
+    const onBoard = screen.getAllByRole("article").length;
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    expect(await lines()).toHaveLength(onBoard);
 
     first.unmount();
     open();
+    expect(await list()).toBeInTheDocument();
+  });
+
+  it("says each person's stage, and brings the rest of one stage without the others", async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    const inStage = async (stage: string) =>
+      (await lines()).filter((line) => within(line).queryByText(stage)).length;
+    expect(await inStage("Sourced")).toBe(25);
+    const shortlisted = await inStage("Shortlisted");
+    await user.click(
+      screen.getByRole("button", { name: "More in Sourced (16)" }),
+    );
+    await waitFor(async () => expect(await inStage("Sourced")).toBe(41));
+    expect(await inStage("Shortlisted")).toBe(shortlisted);
     expect(
-      await screen.findByRole("table", {
-        name: "Sourced: their stage and outcome",
-      }),
+      screen.queryByRole("button", { name: /^More in Sourced/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("moves people with the same menu", async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    const person = peopleIn("Sourced")[0] as string;
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    const stages = async () =>
+      (await lines())
+        .filter((line) => within(line).queryByRole("link", { name: person }))
+        .map((line) => within(line).getAllByRole("cell")[1]?.textContent);
+    expect(await stages()).not.toContain("Pre-screening");
+    await choose(user, person, "Move to Pre-screening");
+    await waitFor(async () =>
+      expect(await stages()).toContain("Pre-screening"),
+    );
+  });
+
+  it("gives the same refusal", async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    await list();
+    await choose(user, "Ifeanyi Obi", "Move to Sourced");
+    expect(
+      await screen.findByText("Ifeanyi Obi was not moved"),
     ).toBeInTheDocument();
-  });
-
-  it("groups people by stage, each section with its own count and its own 'Load more'", async () => {
-    const user = userEvent.setup();
-    open();
-    await ready();
-    await user.click(screen.getByRole("radio", { name: "Table" }));
-    const sourced = await screen.findByRole("region", {
-      name: "Sourced, 41 people",
-    });
-    expect(within(sourced).getByText("Showing 25 of 41")).toBeInTheDocument();
-    await user.click(
-      within(sourced).getByRole("button", { name: "Load more (16 left)" }),
-    );
-    await waitFor(() =>
-      expect(
-        within(
-          screen.getByRole("region", { name: "Sourced, 41 people" }),
-        ).queryByText(/Showing/),
-      ).not.toBeInTheDocument(),
-    );
-  });
-
-  it("moves people with the same menu and the same refusals", async () => {
-    const user = userEvent.setup();
-    open();
-    await ready();
-    await user.click(screen.getByRole("radio", { name: "Table" }));
-    const sourced = await screen.findByRole("region", {
-      name: "Sourced, 41 people",
-    });
-    const menu = within(sourced)
-      .getAllByLabelText(/^Move .* to…$/)
-      .find((m) => m.closest("table")) as HTMLSelectElement;
-    const person = (menu.getAttribute("aria-label") as string)
-      .replace(/^Move /, "")
-      .replace(/ to…$/, "");
-    await user.selectOptions(menu, "Interview");
-    await user.click(
-      await screen.findByRole("button", { name: "Move without emailing" }),
-    );
     expect(
-      await screen.findByText(`${person} moved to Interview`),
+      within(
+        screen.getByRole("link", { name: "Ifeanyi Obi" }).closest("tr")!,
+      ).getByText("Interview"),
     ).toBeInTheDocument();
   });
 });

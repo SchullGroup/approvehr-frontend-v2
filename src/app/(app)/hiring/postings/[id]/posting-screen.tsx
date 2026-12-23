@@ -113,7 +113,12 @@ function Posting({
   initialPart: AdvertPart | null;
 }) {
   const router = useRouter();
-  const { posting, loading, error, reload } = usePosting(id);
+  const { posting: read, loading, error, reload } = usePosting(id);
+  /* Held while it is read again after a change. This page holds the share box that
+     opens once the advert is published, and a skeleton in its place would lose it. */
+  const [known, setKnown] = useState(read);
+  if (read && read !== known) setKnown(read);
+  const posting = read ?? (loading && known?.id === id ? known : null);
   const job = posting?.requisitionId ?? null;
 
   useEffect(() => {
@@ -123,7 +128,7 @@ function Posting({
     );
   }, [job, initialPart, router]);
 
-  if (loading || job !== null) return <Loading />;
+  if ((loading && !posting) || job !== null) return <Loading />;
   if (posting)
     return (
       <Loose posting={posting} initialPart={initialPart} onChanged={reload} />
@@ -185,6 +190,11 @@ function Loose({
           ) : state === "DRAFT" ? (
             <Button variant="accent" onClick={controls.publish}>
               Publish advert
+            </Button>
+          ) : posting.status === "CLOSED" ? (
+            /* Taken down. Past its last day, a new date on Edit is all it needs. */
+            <Button variant="accent" onClick={controls.publish}>
+              Advertise again
             </Button>
           ) : undefined
         }

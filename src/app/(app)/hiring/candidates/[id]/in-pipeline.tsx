@@ -215,7 +215,7 @@ export function InPipeline({
         (person) => person.employeeId === employeeId && !person.submitted,
       ),
   );
-  const [now] = useState(() => Date.now());
+  const [now] = useState(() => Date.now()); // reads-the-clock: an instant, to see whether an interview is over, never a calendar day
   const waiting = application.interviews.filter(
     (iv) => iv.status === "SCHEDULED",
   );
@@ -433,7 +433,7 @@ export function InPipeline({
         title="About them"
         action={
           <span className="flex items-center gap-1">
-            {candidate.cvStorageKey && canOpenCv && !record && (
+            {candidate.cvStorageKey && canOpenCv && !record?.hasCv && (
               <OpenCv
                 open={() => recruitmentApi.openCandidateCv(candidate.id)}
               />

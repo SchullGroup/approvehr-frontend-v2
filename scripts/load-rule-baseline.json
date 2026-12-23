@@ -2,10 +2,8 @@
   "src/app/(app)/help/help-screen.tsx",
   "src/app/(app)/help/kb/kb-screen.tsx",
   "src/app/(app)/hiring/my-interviews/[id]/my-application-screen.tsx",
-  "src/app/(app)/hiring/postings/[id]/posting-screen.tsx",
   "src/app/(app)/hiring/postings/[id]/preview/posting-preview.tsx",
   "src/app/(app)/payroll/payroll-screen.tsx",
-  "src/app/(app)/people/[id]/record-page.tsx",
   "src/app/(app)/reports/builder/builder-screen.tsx",
   "src/app/(app)/settings/bank-accounts/bank-accounts-screen.tsx"
 ]

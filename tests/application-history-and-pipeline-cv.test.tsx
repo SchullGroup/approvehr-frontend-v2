@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -6,7 +6,10 @@ import {
   describeEvent,
   type ApiHistoryEvent,
 } from "@/lib/api/application-history";
+import type { ApplicantRecord } from "@/lib/api/hiring";
 import type { ApiApplicationDetail } from "@/lib/api/recruitment";
+import { onAJob } from "./candidate-record-helpers";
+import { renderInToasts } from "./pipeline-workspace-helpers";
 
 /**
  * The record of what happened to an application, and the CV on the pipeline side
@@ -14,19 +17,27 @@ import type { ApiApplicationDetail } from "@/lib/api/recruitment";
  *
  * The history arrives with the application's own detail, so there is nothing to
  * load: what these pin is the sentence each kind of event becomes, who it names
- * when nobody pressed anything, and that an application with no history says so
- * honestly instead of looking broken.
+ * when nobody pressed anything, and that a page with no history claims nothing
+ * about it.
  */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/hiring/candidates/pa-1",
+}));
 
 vi.mock("@/lib/store/session", () => ({
   useOrgTimezone: () => "Africa/Lagos",
-  useSession: () => ({ isConnected: true, isLoading: false }),
+  useSession: () => ({ isConnected: true, isLoading: false, employeeId: null }),
 }));
 
-let allowed = true;
+let granted = new Set<string>();
 vi.mock("@/lib/permissions", () => ({
-  useCan: () => allowed,
-  usePermissions: () => ({ can: () => allowed, loading: false }),
+  useCan: (key: string) => granted.has(key),
+  usePermissions: () => ({
+    can: (key: string) => granted.has(key),
+    loading: false,
+  }),
 }));
 
 const openCandidateCv = vi.fn();
@@ -36,14 +47,15 @@ vi.mock("@/lib/api/recruitment", async (original) => {
     ...real,
     recruitmentApi: {
       ...real.recruitmentApi,
+      listStages: async () => [],
       openCandidateCv: (...a: unknown[]) => openCandidateCv(...a),
     },
   };
 });
 
 const { StageHistory } = await import("@/components/hiring/stage-history");
-const { RealScreening } =
-  await import("@/app/(app)/hiring/candidates/[id]/real-pipeline");
+const { InPipeline } =
+  await import("@/app/(app)/hiring/candidates/[id]/in-pipeline");
 
 const event = (over: Partial<ApiHistoryEvent> = {}): ApiHistoryEvent => ({
   id: "e1",
@@ -166,61 +178,88 @@ describe("the history card", () => {
     expect(items[2]).toHaveTextContent("by ApproveHR, automatically");
     expect(items[2]).toHaveTextContent("Role filled by Ada Obi.");
   });
-
-  it("says moves before history began are not listed, rather than 'nothing happened'", () => {
-    render(<StageHistory events={[]} />);
-    expect(screen.getByText(/No moves recorded/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/moves made before then are not listed/),
-    ).toBeInTheDocument();
-  });
-
-  it("draws nothing at all for an API that sent no history, because it claims nothing", () => {
-    const { container } = render(<StageHistory events={undefined} />);
-    expect(container).toBeEmptyDOMElement();
-  });
 });
 
 /* ------------------------------------------------- the CV on the pipeline side */
 
-const application = (cvStorageKey: string | null): ApiApplicationDetail =>
-  ({
-    id: "pa-1",
-    requisitionId: "req-1",
-    candidateId: "cand-1",
-    candidateName: "Chioma Aduba",
-    candidateEmail: "chioma@example.com",
-    stageId: "s1",
-    stageName: "Screening",
-    outcome: "IN_PROGRESS",
-    requisitionReference: "REQ-1",
-    requisitionJobTitle: "Payroll Analyst",
-    candidate: {
-      id: "cand-1",
-      firstName: "Chioma",
-      lastName: "Aduba",
-      name: "Chioma Aduba",
-      email: "chioma@example.com",
-      phone: null,
-      cvStorageKey,
-      source: "LinkedIn",
-      noticeDays: null,
-      currentSalaryKobo: null,
-      expectedSalaryKobo: null,
-      rightToWork: null,
-    },
-    interviews: [],
-    offer: null,
-    history: [],
-  }) as unknown as ApiApplicationDetail;
+const application = (
+  cvStorageKey: string | null,
+  history?: ApiHistoryEvent[],
+): ApiApplicationDetail =>
+  onAJob({ history }, { cvStorageKey, source: "LinkedIn" });
 
-describe("the CV a screener attached", () => {
+const open = (app: ApiApplicationDetail, record: ApplicantRecord | null) =>
+  renderInToasts(
+    <InPipeline application={app} record={record} onChanged={() => {}} />,
+  );
+
+/** The form they filled in, when they came through the careers page. */
+const applied = (over: Partial<ApplicantRecord> = {}): ApplicantRecord =>
+  ({
+    applicationId: "app-1",
+    candidateId: "cand-1",
+    name: "Chioma Aduba",
+    email: "chioma@example.com",
+    phone: null,
+    postingId: "p1",
+    postingTitle: "Payroll Analyst",
+    appliedOn: "2026-10-10",
+    status: "ADVANCED",
+    waiting: false,
+    source: "LinkedIn",
+    coverNote: null,
+    hasCv: false,
+    cvFlagged: false,
+    declineReason: null,
+    otherApplications: [],
+    extras: {
+      reference: null,
+      source: null,
+      answers: [],
+      consent: null,
+      flagCount: 0,
+      duplicate: null,
+    },
+    ...over,
+  }) as ApplicantRecord;
+
+describe("the history on a record", () => {
   beforeEach(() => {
-    allowed = true;
+    granted = new Set(["MANAGE_HIRING", "APPROVE_HIRING"]);
+  });
+
+  it("is folded away, and opens to the moves", async () => {
+    const user = userEvent.setup();
+    open(application(null, [event()]), null);
+    const fold = await screen.findByRole("button", { name: "History" });
+    expect(
+      screen.queryByText("Moved from Screening to Interview"),
+    ).not.toBeInTheDocument();
+    await user.click(fold);
+    expect(
+      await screen.findByText("Moved from Screening to Interview"),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["none", []],
+    ["an API that sends no history", undefined],
+  ])("is not on the page when there is %s", async (_name, history) => {
+    open(application(null, history as ApiHistoryEvent[] | undefined), null);
+    await screen.findByText("About them");
+    expect(
+      screen.queryByRole("button", { name: "History" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("the CV on their candidate record", () => {
+  beforeEach(() => {
+    granted = new Set(["MANAGE_HIRING", "APPROVE_HIRING"]);
     openCandidateCv.mockReset();
   });
 
-  it("no longer says it is a storage key that cannot be downloaded, and opens through the API instead", async () => {
+  it("opens through the API, on request, and never shows the storage key", async () => {
     openCandidateCv.mockResolvedValue({
       url: "https://files.example/cv.pdf?sig=2",
       note: null,
@@ -231,17 +270,12 @@ describe("the CV a screener attached", () => {
       vi.fn(() => tab),
     );
     const user = userEvent.setup();
-    render(
-      <RealScreening application={application("k/cv")} onChanged={() => {}} />,
-    );
+    open(application("k/cv"), null);
 
-    expect(screen.queryByText(/storage key/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/cannot be downloaded/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByText("A CV was attached on screening."),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Open CV" }));
+    const button = await screen.findByRole("button", { name: "Open CV" });
+    expect(document.body.innerHTML).not.toContain("k/cv");
+    expect(openCandidateCv).not.toHaveBeenCalled();
+    await user.click(button);
     await waitFor(() =>
       expect(tab.location.href).toBe("https://files.example/cv.pdf?sig=2"),
     );
@@ -249,29 +283,42 @@ describe("the CV a screener attached", () => {
     vi.unstubAllGlobals();
   });
 
-  it("offers nothing to somebody who may not read it, and says whose it is to open", () => {
-    allowed = false;
-    render(
-      <RealScreening application={application("k/cv")} onChanged={() => {}} />,
-    );
-
+  it("is still offered when the form they filled in came without one", async () => {
+    open(application("k/cv"), applied({ hasCv: false }));
     expect(
-      screen.queryByRole("button", { name: "Open CV" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/kept to whoever hires or approves hiring/),
+      await screen.findByRole("button", { name: "Open CV" }),
     ).toBeInTheDocument();
   });
 
-  it("says nothing about a CV when none was attached", () => {
-    render(
-      <RealScreening application={application(null)} onChanged={() => {}} />,
-    );
-    expect(screen.queryByText(/A CV was attached/)).not.toBeInTheDocument();
+  it("is offered once when the form carried one, and not at all past a failed virus check", async () => {
+    const { unmount } = open(application("k/cv"), applied({ hasCv: true }));
     expect(
-      within(document.body).queryByRole("button", { name: "Open CV" }),
+      await screen.findAllByRole("button", { name: "Open CV" }),
+    ).toHaveLength(1);
+    unmount();
+    open(application("k/cv"), applied({ hasCv: true, cvFlagged: true }));
+    expect(
+      await screen.findByText(/CV failed the virus check/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open CV" }),
     ).not.toBeInTheDocument();
-    /* The source line, which does not depend on a file, is still there. */
-    expect(screen.getByText("LinkedIn")).toBeInTheDocument();
+  });
+
+  it("is not offered to somebody who may not read it", async () => {
+    granted = new Set();
+    open(application("k/cv"), null);
+    await screen.findByText("About them");
+    expect(
+      screen.queryByRole("button", { name: "Open CV" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is not mentioned when none was attached", async () => {
+    open(application(null), null);
+    expect(await screen.findByText("LinkedIn")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open CV" }),
+    ).not.toBeInTheDocument();
   });
 });

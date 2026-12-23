@@ -521,6 +521,23 @@ const KEYWORDS: Record<string, string[]> = {
     "compliance",
   ],
 
+  /* Six rows where there were nine, so the names of the old ones are kept here. */
+  "hiring/Jobs": [
+    "new role",
+    "new job",
+    "job adverts",
+    "postings",
+    "requisition",
+    "headcount",
+    "advertise",
+  ],
+  "hiring/Candidates": ["applications", "applicants", "cv", "resume"],
+  "hiring/Interviews": ["schedule", "panel", "interviewing", "scorecard"],
+  "hiring/My interviews": ["panel", "feedback", "scorecard"],
+  "hiring/Offers": ["offer letter", "job offer", "hired", "new hires"],
+  "hiring/Talent pool": ["shortlist", "bench"],
+  "hiring/Settings": ["hiring settings", "pipelines", "stages", "careers page"],
+
   "time/Attendance": [
     "clock in",
     "clock out",

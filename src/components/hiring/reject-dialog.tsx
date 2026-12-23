@@ -103,7 +103,7 @@ export function RejectDialog({
       open={open}
       onClose={onClose}
       size="md"
-      title={title ?? `Reject ${subject}?`}
+      title={title ?? `Turn down ${subject}?`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>

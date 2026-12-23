@@ -5,6 +5,7 @@ import {
   ApprovalMark,
   Button,
   ButtonLink,
+  LoadFailure,
   LoadState,
   Select,
   Skeleton,
@@ -441,7 +442,10 @@ function Applicant({
   onForward: () => void;
   onTurnDown: () => void;
 }) {
-  const { record, loading } = useApplicantRecord(row.id, "applicant");
+  const { record, loading, error, reload } = useApplicantRecord(
+    row.id,
+    "applicant",
+  );
   const [testing, setTesting] = useState(false);
   const closed = posting
     ? requisitionClosedNote(posting.requisitionStatus)
@@ -489,8 +493,17 @@ function Applicant({
     >
       {record ? (
         <TheirApplication record={record} />
+      ) : loading ? (
+        <Skeleton className="h-40 w-full" />
       ) : (
-        loading && <Skeleton className="h-40 w-full" />
+        /* Said, or somebody is decided about without their answers or CV. */
+        error && (
+          <LoadFailure
+            subject="their application"
+            error={error}
+            onRetry={() => void reload()}
+          />
+        )
       )}
       <ScreeningCard
         subject={{ kind: "application", id: row.id }}

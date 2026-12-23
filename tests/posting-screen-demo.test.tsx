@@ -1,17 +1,17 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 
 /**
- * An advert's screen in a demo workspace: no API, so the form lives in this
- * browser, and says so. The share links, the builder, the preview and the guard
- * against leaving with unsaved work all work against the seeded adverts.
+ * An advert in a demo workspace: no API, so the form lives in this browser, and says
+ * so. It is worked on from its job's page. The share links, the builder, the preview
+ * and the guard against leaving with unsaved work all work against the seeded adverts.
  */
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => "/hiring/postings/demo-advert-req-01",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/hiring/requisitions/req-01",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -22,29 +22,35 @@ vi.mock("@/lib/permissions", () => ({
 
 const ID = "demo-advert-req-01";
 
+const { JobScreen } =
+  await import("@/app/(app)/hiring/requisitions/[id]/job-screen");
 const { PostingScreen } =
   await import("@/app/(app)/hiring/postings/[id]/posting-screen");
 
-const mount = (id = ID) =>
-  render(
+const mount = (job = "req-01", search = "?tab=advert&part=form") => {
+  window.history.replaceState(null, "", `/hiring/requisitions/${job}${search}`);
+  return render(
     <ToastProvider>
-      <PostingScreen id={id} />
+      <JobScreen id={job} />
     </ToastProvider>,
   );
+};
+
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 const questionCards = () => screen.getAllByTestId("form-question");
 
-describe("the advert's screen", () => {
-  it("names the advert, says it is demo data, and keeps the form in this browser", async () => {
+describe("the advert", () => {
+  it("says it is demo data, and keeps the form in this browser", async () => {
     mount();
     expect(
-      await screen.findByRole("heading", {
+      screen.getByRole("heading", {
         name: "Senior Backend Engineer",
         level: 1,
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText("Demo data, this browser only").length,
+      (await screen.findAllByText("Demo data, this browser only")).length,
     ).toBeGreaterThan(0);
     expect(
       screen.getByText(/kept on this device and are not published anywhere/),
@@ -52,37 +58,40 @@ describe("the advert's screen", () => {
   });
 
   it("says an advert that is not there is not there", async () => {
-    mount("no-such-advert");
+    render(
+      <ToastProvider>
+        <PostingScreen id="no-such-advert" initialPart={null} />
+      </ToastProvider>,
+    );
     expect(
       await screen.findByText("That advert is not here"),
     ).toBeInTheDocument();
   });
 
-  it("links to the advert's applications and to a preview", async () => {
-    mount();
-    await screen.findByRole("heading", {
-      name: "Senior Backend Engineer",
-      level: 1,
-    });
-    expect(screen.getByRole("link", { name: /Applications/ })).toHaveAttribute(
-      "href",
-      expect.stringContaining(`posting=${ID}`),
+  it("has a preview as an applicant", async () => {
+    const user = userEvent.setup();
+    mount("req-01", "?tab=advert");
+    await user.click(
+      await screen.findByRole("button", { name: "More for this advert" }),
     );
     expect(
-      screen.getByRole("link", { name: /Preview as an applicant/ }),
+      screen.getByRole("menuitem", { name: "Preview as an applicant" }),
     ).toHaveAttribute("href", `/hiring/postings/${ID}/preview`);
   });
 });
 
 describe("the links to share", () => {
-  it("lists a tagged link for every place, each ending ?src=<place>", async () => {
-    mount();
-    const links = await screen.findAllByTestId("share-link");
-    const urls = links.map(
-      (li) => li.querySelector("p.tabular")?.textContent ?? "",
-    );
-    expect(urls).toHaveLength(6);
-    const wanted = [
+  const share = async () => {
+    const user = userEvent.setup();
+    mount("req-01", "");
+    await user.click(await screen.findByRole("button", { name: "Share job" }));
+    await screen.findByRole("dialog", { name: "Share this job" });
+    return user;
+  };
+  it("copies a tagged link for every place, each ending ?src=<place>, and says it has", async () => {
+    const user = await share();
+    const rows = await screen.findAllByTestId("share-link");
+    const tagged = [
       "careers-page",
       "linkedin",
       "x",
@@ -90,34 +99,23 @@ describe("the links to share", () => {
       "facebook",
       "email",
     ];
-    wanted.forEach((channel, i) => {
-      expect(urls[i]).toMatch(
+    expect(rows).toHaveLength(tagged.length);
+    for (const [i, channel] of tagged.entries()) {
+      const copy = within(rows[i]!).getByRole("button", { name: /^Copy the/ });
+      await user.click(copy);
+      const copied = await navigator.clipboard.readText();
+      expect(rows[i]?.querySelector("p.tabular")).toHaveTextContent(copied);
+      expect(copied).toMatch(
         new RegExp(
           `/careers/schull-technologies/senior-backend-engineer\\?src=${channel}$`,
         ),
       );
-    });
-  });
-
-  it("copies exactly the link shown, and says it has", async () => {
-    const user = userEvent.setup();
-    mount();
-    const [first, linkedin] = await screen.findAllByTestId("share-link");
-    expect(first).toBeDefined();
-    await user.click(
-      within(linkedin!).getByRole("button", { name: "Copy the LinkedIn link" }),
-    );
-    /* `userEvent.setup()` stands in for the clipboard; read what was written. */
-    const copied = await navigator.clipboard.readText();
-    expect(copied).toBe(linkedin?.querySelector("p.tabular")?.textContent);
-    expect(copied).toMatch(/\?src=linkedin$/);
-    expect(
-      within(linkedin!).getByRole("button", { name: "Copy the LinkedIn link" }),
-    ).toHaveTextContent("Copied");
+      expect(copy).toHaveTextContent("Copied");
+    }
   });
 
   it("shows the link to select when the browser will not let the page copy", async () => {
-    const user = userEvent.setup();
+    const user = await share();
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
@@ -126,20 +124,17 @@ describe("the links to share", () => {
         }),
       },
     });
-    mount();
-    const [, linkedin] = await screen.findAllByTestId("share-link");
     await user.click(
-      within(linkedin!).getByRole("button", { name: "Copy the LinkedIn link" }),
+      screen.getByRole("button", { name: "Copy the LinkedIn link" }),
     );
     expect(
       await screen.findByText(/Your browser would not copy it/),
     ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/\?src=linkedin$/);
   });
 
   it("adds a link for another place by name, tidied, and refuses a blank one", async () => {
-    const user = userEvent.setup();
-    mount();
-    await screen.findAllByTestId("share-link");
+    const user = await share();
     await user.type(screen.getByLabelText("Another place"), "Campus Group!");
     await user.click(screen.getByRole("button", { name: "Add a link" }));
     const links = screen.getAllByTestId("share-link");
@@ -155,13 +150,6 @@ describe("the links to share", () => {
       screen.getByText("Name the place, like jobberman or campus."),
     ).toBeInTheDocument();
     expect(screen.getAllByTestId("share-link")).toHaveLength(7);
-  });
-
-  it("says the links open to nothing while the advert is a draft", async () => {
-    mount("demo-advert-req-04");
-    expect(
-      await screen.findByText(/will open to nothing until it is published/),
-    ).toBeInTheDocument();
   });
 });
 
@@ -282,7 +270,7 @@ describe("leaving with unsaved work", () => {
       screen.getByRole("button", { name: "Move question 2 up" }),
     );
 
-    const link = screen.getByRole("link", { name: /Applications/ });
+    const link = screen.getByRole("link", { name: "Back to Jobs" });
     let navigated = 0;
     link.addEventListener("click", (event) => {
       if (!event.defaultPrevented) navigated += 1;
@@ -302,12 +290,39 @@ describe("leaving with unsaved work", () => {
     confirm.mockRestore();
   });
 
+  it.each([
+    ["the way back to the advert", "button", "Advert"],
+    ["another tab of the job", "tab", "Candidates"],
+  ])("asks before %s too, which is no link", async (_door, role, name) => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm");
+    mount();
+    await screen.findAllByTestId("form-question");
+    await user.click(
+      screen.getByRole("button", { name: "Move question 2 up" }),
+    );
+
+    confirm.mockReturnValueOnce(false);
+    await user.click(screen.getByRole(role, { name }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
+
+    confirm.mockReturnValueOnce(true);
+    await user.click(screen.getByRole(role, { name }));
+    expect(screen.queryAllByTestId("form-question")).toHaveLength(0);
+
+    /* Nothing is held any more, so nothing asks again. */
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
+  });
+
   it("does not stop a click on a link when nothing is unsaved", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm");
     mount();
     await screen.findAllByTestId("form-question");
-    const link = screen.getByRole("link", { name: /Applications/ });
+    const link = screen.getByRole("link", { name: "Back to Jobs" });
     link.addEventListener("click", (event) => event.preventDefault());
     await user.click(link);
     expect(confirm).not.toHaveBeenCalled();

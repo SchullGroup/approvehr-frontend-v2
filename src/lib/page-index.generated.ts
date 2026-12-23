@@ -53,8 +53,13 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/hiring",
-    "title": "Hiring",
-    "description": "Every advertised role and everybody waiting on a decision."
+    "title": "Jobs",
+    "description": "Every job you are hiring for."
+  },
+  {
+    "href": "/hiring/candidates",
+    "title": "Candidates",
+    "description": "Everybody who has applied, and the ones nobody has looked at."
   },
   {
     "href": "/hiring/hired",
@@ -77,24 +82,14 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "description": "Offers to candidates, and where each one stands."
   },
   {
-    "href": "/hiring/postings",
-    "title": "Job adverts",
-    "description": "Every job advert on your careers page: what is live, what is still a draft, and the link to share."
-  },
-  {
-    "href": "/hiring/postings/applications",
-    "title": "Applications",
-    "description": "Everyone who applied through your careers page, with screening in and turning down on the row."
-  },
-  {
     "href": "/hiring/postings/settings",
     "title": "Careers page settings",
     "description": "How your company appears to applicants, what they are asked to accept, and the confirmation email they get."
   },
   {
     "href": "/hiring/requisitions/new",
-    "title": "New requisition",
-    "description": "Open a new role in five steps."
+    "title": "New job",
+    "description": "Open a job and write its advert."
   },
   {
     "href": "/hiring/settings",

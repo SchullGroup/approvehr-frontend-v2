@@ -43,6 +43,7 @@ import {
 } from "@/lib/store/recruitment";
 import { useSession } from "@/lib/store/session";
 import { actionMessage } from "@/lib/use-action";
+import { mayLeave } from "@/lib/use-unsaved-guard";
 import { EditJobDialog, EMPLOYMENT_TYPE_LABELS } from "./edit-job-dialog";
 import { JobTabs, useJobTab, writeAddress, type JobTabId } from "./job-tabs";
 import { PipelineWorkspace } from "./pipeline-workspace";
@@ -563,6 +564,7 @@ function JobPage({
           ]}
           value={tab}
           onChange={(to) => {
+            if (!mayLeave()) return;
             setPart(null);
             choose(to);
           }}

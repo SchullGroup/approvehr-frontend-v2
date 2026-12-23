@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApiApplicationDetail } from "@/lib/api/recruitment";
 import type { HiredSettings } from "@/lib/hiring/hired/model";
+import { onAJob } from "./candidate-record-helpers";
+import { renderInToasts } from "./pipeline-workspace-helpers";
 
 /**
  * Recording that a candidate accepted.
@@ -15,6 +16,11 @@ import type { HiredSettings } from "@/lib/hiring/hired/model";
  * what is said afterwards comes from the API's answer, never from the setting.
  */
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/hiring/candidates/pa-1",
+}));
+
 let granted = new Set<string>();
 vi.mock("@/lib/permissions", () => ({
   useCan: (permission: string) => granted.has(permission),
@@ -24,7 +30,7 @@ vi.mock("@/lib/permissions", () => ({
   }),
 }));
 vi.mock("@/lib/store/session", () => ({
-  useSession: () => ({ isConnected: true, isLoading: false }),
+  useSession: () => ({ isConnected: true, isLoading: false, employeeId: null }),
   useOrgTimezone: () => "Africa/Lagos",
 }));
 
@@ -54,8 +60,8 @@ vi.mock("@/lib/api/recruitment", async (original) => {
   };
 });
 
-const { RealPipeline } =
-  await import("@/app/(app)/hiring/candidates/[id]/real-pipeline");
+const { InPipeline } =
+  await import("@/app/(app)/hiring/candidates/[id]/in-pipeline");
 
 const settings = (over: Partial<HiredSettings> = {}): HiredSettings => ({
   onOfferAccepted: "HIRED_LIST_ONLY",
@@ -66,48 +72,55 @@ const settings = (over: Partial<HiredSettings> = {}): HiredSettings => ({
   ...over,
 });
 
-const application = (offer: Record<string, unknown> = {}) =>
-  ({
-    id: "pa-1",
-    requisitionId: "req-1",
-    candidateId: "cand-1",
-    candidateName: "Chioma Aduba",
-    candidateEmail: "chioma@example.com",
-    stageId: "s1",
-    stageName: "Offer",
-    outcome: "OFFER_MADE",
-    requisitionReference: "REQ-1",
-    requisitionJobTitle: "Payroll Analyst",
-    candidate: { id: "cand-1" },
-    interviews: [],
-    history: [],
-    offer: {
-      id: "offer-1",
-      applicationId: "pa-1",
-      grossMonthlyKobo: 50_000_000,
-      startDate: "2026-11-01",
-      status: "SENT",
-      outsideBand: false,
-      approvedById: "u1",
-      approvedAt: "2026-10-10T09:00:00.000Z",
-      sentAt: "2026-10-11T09:00:00.000Z",
-      respondedAt: null,
-      employeeId: null,
-      ...offer,
-    },
-  }) as unknown as ApiApplicationDetail;
-
 const open = (offer: Record<string, unknown> = {}, onChanged = () => {}) =>
-  render(
-    <RealPipeline application={application(offer)} onChanged={onChanged} />,
+  renderInToasts(
+    <InPipeline
+      application={onAJob({
+        stageName: "Offer",
+        outcome: "OFFER_MADE",
+        offer: {
+          id: "offer-1",
+          applicationId: "pa-1",
+          grossMonthlyKobo: 50_000_000,
+          startDate: "2026-11-01",
+          status: "SENT",
+          outsideBand: false,
+          approvedById: "u1",
+          approvedAt: "2026-10-10T09:00:00.000Z",
+          sentAt: "2026-10-11T09:00:00.000Z",
+          respondedAt: null,
+          employeeId: null,
+          ...offer,
+        },
+      })}
+      record={null}
+      onChanged={onChanged}
+    />,
   );
 
-const press = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole("button", { name: "Record accepted" }));
+type User = ReturnType<typeof userEvent.setup>;
+
+const YES = { name: "They said yes" };
+
+const press = async (user: User) => {
+  await user.click(await screen.findByRole("button", YES));
   return screen.findByRole("dialog", {
     name: "Record that Chioma Aduba accepted?",
   });
 };
+
+/** What is behind "…", by name. */
+const menuItems = async (user: User) => {
+  await user.click(
+    await screen.findByRole("button", {
+      name: "More actions for Chioma Aduba",
+    }),
+  );
+  return screen.getAllByRole("menuitem").map((item) => item.textContent);
+};
+
+/** The page has settled: the offer is on it, whatever may be done about it. */
+const settled = () => screen.findByRole("heading", { name: "Offer" });
 
 beforeEach(() => {
   accept.mockReset();
@@ -151,7 +164,7 @@ describe("recording that an offer was accepted", () => {
         /Chioma Aduba is on the Hired list\. No employee record was created\./,
       ),
     ).toBeInTheDocument();
-    /* A role with room for more is not filled by the first, and the banner says
+    /* A job with room for more is not filled by the first, and the line says
        which hire this was instead of leaving "accepted" to read as "done". */
     expect(
       screen.getByText(/That is hire 1 of 3 for this job, so it is still open/),
@@ -208,7 +221,7 @@ describe("recording that an offer was accepted", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the API's refusal on the card and says nothing was created", async () => {
+  it("shows the API's refusal by the offer and says nothing was created", async () => {
     granted = new Set(["MANAGE_HIRING"]);
     const { ApiError } = await import("@/lib/api/client");
     accept.mockRejectedValue(
@@ -221,7 +234,9 @@ describe("recording that an offer was accepted", () => {
       within(dialog).getByRole("button", { name: "Record accepted" }),
     );
     expect(
-      await screen.findByText("FIN-032 already has all 1 of its people."),
+      (
+        await screen.findByText("FIN-032 already has all 1 of its people.")
+      ).closest('[role="alert"]'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/is on the Hired list/)).not.toBeInTheDocument();
   });
@@ -299,69 +314,65 @@ describe("the sentence, by the company's setting and Core HR", () => {
 });
 
 describe("who is offered the button", () => {
-  it("is anybody who may manage hiring when it only adds to the Hired list", () => {
+  it("is anybody who may manage hiring when it only adds to the Hired list", async () => {
     granted = new Set(["MANAGE_HIRING"]);
     open();
-    expect(
-      screen.getByRole("button", { name: "Record accepted" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", YES)).toBeInTheDocument();
   });
 
-  it("needs permission to edit people as well where it makes the employee record, and says why", () => {
+  it("needs permission to edit people as well where it makes the employee record, and says why", async () => {
     granted = new Set(["MANAGE_HIRING"]);
     setting.current = settings({
       onOfferAccepted: "CREATE_EMPLOYEE",
       effective: "CREATE_EMPLOYEE",
     });
+    const user = userEvent.setup();
     open();
+    await settled();
+    expect(screen.queryByRole("button", YES)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Record accepted" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/also creates their employee record here/),
+      screen.getByText(/it needs somebody who can edit people/),
     ).toBeInTheDocument();
-    /* Declining creates nobody, so it is still theirs to press. */
-    expect(
-      screen.getByRole("button", { name: "Record declined" }),
-    ).toBeInTheDocument();
+    /* A no creates nobody, so it is still theirs to record. */
+    const items = await menuItems(user);
+    expect(items).toContain("They said no");
+    expect(items).not.toContain("They said yes");
   });
 
-  it("keeps the stricter rule while the setting is not known", () => {
+  it("keeps the stricter rule while the setting is not known", async () => {
     granted = new Set(["MANAGE_HIRING"]);
     setting.current = null;
     open();
-    expect(
-      screen.queryByRole("button", { name: "Record accepted" }),
-    ).not.toBeInTheDocument();
+    await settled();
+    expect(screen.queryByRole("button", YES)).not.toBeInTheDocument();
   });
 
-  it("is not offered to an approver who cannot manage hiring", () => {
+  it("is not offered to an approver who cannot manage hiring, and neither is any other act", async () => {
     granted = new Set(["APPROVE_HIRING", "EDIT_RECORDS"]);
+    const user = userEvent.setup();
     open();
-    expect(
-      screen.queryByRole("button", { name: "Record accepted" }),
-    ).not.toBeInTheDocument();
+    await settled();
+    expect(screen.queryByRole("button", YES)).not.toBeInTheDocument();
+    /* They may still have the letter they approved. */
+    expect(await menuItems(user)).toEqual(["Download offer letter"]);
   });
 });
 
 describe("an accepted offer", () => {
-  it("links to the employee record when there is one, and to the Hired list when there is not", () => {
+  it("links to the staff record when there is one, and to the Hired list when there is not", async () => {
     granted = new Set(["MANAGE_HIRING"]);
     const { unmount } = open({ status: "ACCEPTED", employeeId: "emp-9" });
     expect(
-      screen.getByRole("link", { name: "Employee record created." }),
+      await screen.findByRole("link", { name: "Open their staff record" }),
     ).toHaveAttribute("href", "/people/emp-9");
     unmount();
 
     open({ status: "ACCEPTED", employeeId: null });
     expect(
-      screen.getByText(/On the Hired list\. No employee record yet\./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Open the Hired list" }),
+      await screen.findByRole("link", { name: "Add them to your staff" }),
     ).toHaveAttribute("href", "/hiring/hired?job=req-1");
     expect(
-      screen.queryByText(/Became an employee record/),
+      screen.queryByRole("link", { name: "Open their staff record" }),
     ).not.toBeInTheDocument();
   });
 });

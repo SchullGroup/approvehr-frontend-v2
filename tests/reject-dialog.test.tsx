@@ -8,8 +8,8 @@ import type { RejectionReason } from "@/lib/hiring/pipeline/model";
  * Turning somebody down, with a reason from the company's list.
  *
  * Rejecting is a decision with a record, so the reason is required and comes from
- * the company's own list, only the reasons that are switched on are offered, the
- * words say it is the person's decision, and it starts blank every time.
+ * the company's own list, only the reasons that are switched on are offered, no
+ * email goes unless it was ticked, and it starts blank every time.
  */
 
 const reasons: RejectionReason[] = [
@@ -19,7 +19,7 @@ const reasons: RejectionReason[] = [
 ];
 
 describe("the reject dialog", () => {
-  it("needs a reason before Reject can be pressed", async () => {
+  it("needs a reason before anybody can be turned down", async () => {
     const user = userEvent.setup();
     render(
       <RejectDialog
@@ -30,7 +30,7 @@ describe("the reject dialog", () => {
         onConfirm={() => undefined}
       />,
     );
-    const reject = screen.getByRole("button", { name: "Reject" });
+    const reject = screen.getByRole("button", { name: "Turn down" });
     expect(reject).toBeDisabled();
     await user.selectOptions(
       screen.getByRole("combobox", { name: /Reason/ }),
@@ -73,7 +73,7 @@ describe("the reject dialog", () => {
       screen.getByRole("combobox", { name: /Reason/ }),
       "Cannot start in time",
     );
-    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await user.click(screen.getByRole("button", { name: "Turn down" }));
     expect(confirm).toHaveBeenLastCalledWith({
       reasonId: "r2",
       note: null,
@@ -84,7 +84,7 @@ describe("the reject dialog", () => {
       screen.getByRole("textbox", { name: /Note/ }),
       "  Needs three months  ",
     );
-    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await user.click(screen.getByRole("button", { name: "Turn down" }));
     expect(confirm).toHaveBeenLastCalledWith({
       reasonId: "r2",
       note: "Needs three months",
@@ -92,7 +92,7 @@ describe("the reject dialog", () => {
     });
   });
 
-  it("says it is the person's decision, recorded under their name, and sends nothing", () => {
+  it("says the note stays with the team, and never blames the system", () => {
     render(
       <RejectDialog
         open
@@ -102,11 +102,10 @@ describe("the reject dialog", () => {
         onConfirm={() => undefined}
       />,
     );
-    const dialog = screen.getByRole("dialog", { name: "Reject Ada Okafor?" });
+    const dialog = screen.getByRole("dialog", { name: "Turn down Ada Okafor?" });
     expect(dialog).toHaveTextContent(
-      "The decision is yours and is recorded under your name",
+      "Only your team sees this. It is not sent to the person.",
     );
-    expect(dialog).toHaveTextContent("It is not sent to the person.");
     expect(dialog).not.toHaveTextContent(/the system/i);
   });
 
@@ -126,7 +125,7 @@ describe("the reject dialog", () => {
     expect(
       screen.getByRole("link", { name: "Hiring settings" }),
     ).toHaveAttribute("href", "/hiring/settings/rejection-reasons");
-    expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Turn down" })).toBeDisabled();
   });
 
   it("starts blank each time it opens", async () => {
@@ -212,7 +211,7 @@ describe("the reject dialog", () => {
         screen.getByRole("combobox", { name: /Reason/ }),
         "Cannot start in time",
       );
-      await user.click(screen.getByRole("button", { name: "Reject" }));
+      await user.click(screen.getByRole("button", { name: "Turn down" }));
       expect(confirm).toHaveBeenLastCalledWith(
         expect.objectContaining({ sendEmail: false }),
       );
@@ -240,7 +239,7 @@ describe("the reject dialog", () => {
         screen.getByRole("combobox", { name: /Reason/ }),
         "Cannot start in time",
       );
-      await user.click(screen.getByRole("button", { name: "Reject" }));
+      await user.click(screen.getByRole("button", { name: "Turn down" }));
       expect(confirm).toHaveBeenLastCalledWith(
         expect.objectContaining({ sendEmail: true }),
       );
