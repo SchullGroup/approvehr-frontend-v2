@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `df621278` (2026-12-23) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `3cd64323` (2026-12-23) · regenerate with `npm run docs`, never by hand
 
 **179 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
@@ -282,7 +282,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/settings/bank-accounts`                   | Bank accounts               | The accounts salaries are paid out of. Exactly one is the salary account, and changing it is recorded.                                                                                                           | `src/app/(app)/settings/bank-accounts/page.tsx`                   |
 | `/settings/company`                         | Company profile             | Legal entities, RC numbers, registered addresses and tax states.                                                                                                                                                 | `src/app/(app)/settings/company/page.tsx`                         |
 | `/settings/devices`                         | Biometric terminals         | The clock-in terminals registered to this company, and which person each one's enrolment numbers mean.                                                                                                           | `src/app/(app)/settings/devices/page.tsx`                         |
-| `/settings/features`                        | Turn on more features       | Every capability in the product, one line each, with a switch.                                                                                                                                                   | `src/app/(app)/settings/features/page.tsx`                        |
+| `/settings/features`                        | Features                    | Every capability in the product, one line each, with a switch.                                                                                                                                                   | `src/app/(app)/settings/features/page.tsx`                        |
 | `/settings/helpdesk`                        | Help desk                   | Ticket categories and the reply-and-resolution promises behind them.                                                                                                                                             | `src/app/(app)/settings/helpdesk/page.tsx`                        |
 | `/settings/integrations`                    | Integrations                | Work trackers such as Jira, accounting, attendance devices, single sign-on and payment execution.                                                                                                                | `src/app/(app)/settings/integrations/page.tsx`                    |
 | `/settings/integrations/connect-return`     | Connecting · Integrations   | Finishing a work-tracker connection.                                                                                                                                                                             | `src/app/(app)/settings/integrations/connect-return/page.tsx`     |
