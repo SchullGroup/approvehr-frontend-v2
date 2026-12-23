@@ -24,6 +24,7 @@ import {
 } from "@/lib/api/careers";
 import type { FormDefinition } from "@/lib/marketing/apply-form";
 import { payRange } from "@/lib/marketing/careers";
+import { useCan } from "@/lib/permissions";
 import {
   DEMO_SETTINGS,
   useCareersSettings,
@@ -78,8 +79,11 @@ export function AdvertPanel({
 }) {
   const settings = useCareersSettings();
   const live = liveOf(posting).state === "LIVE";
+  /* Not `editable`, which is also false in a demo, where the form can be changed.
+     Somebody who only approves may read both, and every save would be refused. */
+  const canManage = useCan("MANAGE_HIRING");
 
-  if (part) {
+  if (part && canManage) {
     return (
       <div className="flex flex-col gap-6">
         <button
@@ -108,11 +112,19 @@ export function AdvertPanel({
 
   return (
     <div className="flex max-w-3xl flex-col gap-10">
-      <Words posting={posting} controls={controls} editable={editable} />
-      <FormLine postingId={posting.id} onOpen={() => onPart("form")} />
+      <Words
+        posting={posting}
+        controls={controls}
+        editable={editable}
+        canPreview={canManage}
+      />
+      <FormLine
+        postingId={posting.id}
+        onOpen={canManage ? () => onPart("form") : undefined}
+      />
       <ScreeningLine
         postingId={posting.id}
-        onOpen={() => onPart("screening")}
+        onOpen={canManage ? () => onPart("screening") : undefined}
       />
     </div>
   );
@@ -124,10 +136,13 @@ function Words({
   posting,
   controls,
   editable,
+  canPreview,
 }: {
   posting: ApiPosting;
   controls: AdvertControls;
   editable: boolean;
+  /** The preview page is kept to whoever runs hiring. */
+  canPreview: boolean;
 }) {
   /* The list has everything but the full text on some reads; the advert itself
      is asked for so what is shown is what applicants read. */
@@ -164,6 +179,7 @@ function Words({
             items={[
               {
                 label: "Preview as an applicant",
+                available: canPreview,
                 href: `/hiring/postings/${posting.id}/preview`,
               },
               {
@@ -248,16 +264,19 @@ function FormLine({
   onOpen,
 }: {
   postingId: string;
-  onOpen: () => void;
+  /** Left out for somebody who may only read it. */
+  onOpen: (() => void) | undefined;
 }) {
   const form = usePostingForm(postingId);
   return (
     <LedgerSection
       title="Application form"
       action={
-        <Button variant="outline" size="sm" onClick={onOpen}>
-          Edit
-        </Button>
+        onOpen && (
+          <Button variant="outline" size="sm" onClick={onOpen}>
+            Edit
+          </Button>
+        )
       }
     >
       <div className="border-t border-line pt-4">
@@ -284,7 +303,8 @@ function ScreeningLine({
   onOpen,
 }: {
   postingId: string;
-  onOpen: () => void;
+  /** Left out for somebody who may only read it. */
+  onOpen: (() => void) | undefined;
 }) {
   const gateway = useScreeningGateway();
   const criteria = useCriteria(postingId);
@@ -300,9 +320,11 @@ function ScreeningLine({
     <LedgerSection
       title="Screening"
       action={
-        <Button variant="outline" size="sm" onClick={onOpen}>
-          {on ? "Edit" : "Set up"}
-        </Button>
+        onOpen && (
+          <Button variant="outline" size="sm" onClick={onOpen}>
+            {on ? "Edit" : "Set up"}
+          </Button>
+        )
       }
     >
       <div className="border-t border-line pt-4">
@@ -319,7 +341,9 @@ function ScreeningLine({
                 ? `Looks for ${join(words.slice(0, 4))}${words.length > 4 ? ` and ${String(words.length - 4)} more` : ""}.`
                 : "On."
               : "Off. Applicants are listed newest first."}
-            {gateway.supports.passMark && <PassMarkWords postingId={postingId} />}
+            {gateway.supports.passMark && (
+              <PassMarkWords postingId={postingId} />
+            )}
           </p>
         </LoadState>
       </div>
