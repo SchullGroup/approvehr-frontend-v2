@@ -1,26 +1,28 @@
 "use client";
 
-import { Card, CardBody } from "@/components/ui";
+import { LedgerSection } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
 import {
-  METRIC_LABEL,
-  type ApiBoardTeam,
-  type ApiIndividualBoard,
-  type ApiTeamBoard,
-  type ChallengeStatus,
-} from "@/lib/api/wellness";
-import { cn } from "@/lib/cn";
-import {
   Podium,
-  RankBadge,
-  RankRow,
   WellnessArt,
-  YouRow,
+  artFor,
+  cleanName,
+  moodFor,
+  ordinal,
   rankWords,
   tiedRanks,
   type RankedPerson,
 } from "@/components/wellness";
-import { TONE_WASH } from "@/components/wellness";
+import {
+  METRIC_LABEL,
+  type ApiBoard,
+  type ApiBoardTeam,
+  type ApiChallengeDetail,
+  type ApiIndividualBoard,
+  type ApiTeamBoard,
+} from "@/lib/api/wellness";
+import { cn } from "@/lib/cn";
+import { shortDate } from "@/lib/today";
 import { amountText } from "@/lib/wellness/format";
 
 /**
@@ -35,21 +37,76 @@ import { amountText } from "@/lib/wellness/format";
  * person's number but your own. There is no points system, no company-wide table
  * and no "just now" feed: a board belongs to one challenge.
  *
+ * ## You first
+ *
+ * The page leads with your own place, from the API's `me` block, so it is there
+ * even when you are further down than the list the API sent.
+ *
  * ## Kind about the quiet states
  *
  * Fewer than three people, a team that is not shown yet, a board nobody has
- * logged on: none of these is an error, so none is drawn as one. They get a
- * resting mascot and a plain sentence.
- *
- * ## Your place stays in view
- *
- * Your row is highlighted where it sits and pinned at the bottom of the board as
- * you scroll, from the API's `me` block. It is there even when you are further
- * down than the list the API sent.
+ * logged on: none of these is an error, so none is drawn as one. Nobody is
+ * ranked first with nothing logged.
  */
 
+export function BoardView({
+  board,
+  challenge,
+}: {
+  board: ApiBoard;
+  challenge: ApiChallengeDetail;
+}) {
+  return board.mode === "INDIVIDUAL" ? (
+    <PeopleBoard board={board} challenge={challenge} />
+  ) : (
+    <TeamBoard board={board} challenge={challenge} />
+  );
+}
+
+/** The mascot, the one figure and a line under it. */
+function Lead({
+  challenge,
+  label,
+  accessibleLabel,
+  figure,
+  unit,
+  line,
+}: {
+  challenge: ApiChallengeDetail;
+  label: string;
+  accessibleLabel: string;
+  figure: string;
+  unit?: string | undefined;
+  line: React.ReactNode;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={accessibleLabel}
+      className="flex items-center gap-5"
+    >
+      <WellnessArt
+        name={artFor(challenge)}
+        mood={moodFor(challenge.status, true)}
+        size={92}
+        className="max-sm:size-18"
+      />
+      <div className="min-w-0">
+        <p className="text-body-sm font-medium text-muted">{label}</p>
+        <p className="flex flex-wrap items-baseline gap-x-2.5">
+          <span className="tabular text-h1 text-ink">{figure}</span>
+          {unit && <span className="text-body-md text-body">{unit}</span>}
+        </p>
+        <div className="mt-1 text-body-sm text-muted">{line}</div>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------- people */
+
 /** The people the API listed, ready for the podium and the rows. */
-export function peopleOf(board: ApiIndividualBoard): RankedPerson[] {
+function peopleOf(board: ApiIndividualBoard): RankedPerson[] {
   return board.entries.map((entry, index) => ({
     key: `${String(index)}-${entry.name}`,
     rank: entry.rank,
@@ -59,88 +116,187 @@ export function peopleOf(board: ApiIndividualBoard): RankedPerson[] {
   }));
 }
 
-export function IndividualBoardView({
+function PeopleBoard({
   board,
-  status,
-  endsOn,
+  challenge,
 }: {
   board: ApiIndividualBoard;
-  status: ChallengeStatus;
-  /** The challenge's last day, worded, for the open seats note. */
-  endsOn: string;
+  challenge: ApiChallengeDetail;
 }) {
   const people = peopleOf(board);
   const tied = tiedRanks(people.map((person) => person.rank));
-  const top = people.slice(0, 3);
-  const rest = people.slice(3);
-  const open = status === "ACTIVE" || status === "UPCOMING";
-  const alone = board.participants === 1;
-  const hidden = Math.max(0, board.participants - people.length);
+  const started = board.entries.some((entry) => entry.total > 0);
+  const rest = started ? people.slice(3) : people;
+  const open = challenge.status === "ACTIVE" || challenge.status === "UPCOMING";
+  const joinUntil = open
+    ? `Others can join until ${shortDate(challenge.endsOn)}.`
+    : "The challenge is over.";
+  const meTied = tied.has(board.me.rank);
+
+  const whoSees = (
+    <InfoTooltip
+      id="wellness-board-who"
+      label="Who sees this board"
+      text="Only people who joined this challenge see it, and they agreed to appear to each other. Leave and you disappear from it."
+    />
+  );
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="flex items-center gap-2 text-body-sm text-muted">
-        {board.participants} taking part
-        <InfoTooltip
-          id="wellness-board-who"
-          label="Who sees this board"
-          text="Only people who joined this challenge see it, and they agreed to appear to each other. Leave and you disappear from it."
+    <>
+      {started ? (
+        <Lead
+          challenge={challenge}
+          label="Your place"
+          accessibleLabel={`Your place: ${rankWords(board.me.rank, meTied)}, ${amountText(board.metric, board.me.total)}`}
+          figure={ordinal(board.me.rank)}
+          unit={meTied ? "shared place" : undefined}
+          line={amountText(board.metric, board.me.total)}
         />
-      </p>
+      ) : (
+        <Lead
+          challenge={challenge}
+          label="You are in"
+          accessibleLabel="You are in"
+          figure={amountText(board.metric, board.me.total)}
+          line={
+            challenge.status === "UPCOMING"
+              ? `It counts from ${shortDate(challenge.startsOn)}.`
+              : "Nobody has logged anything yet."
+          }
+        />
+      )}
 
-      <Card>
-        <CardBody>
+      <LedgerSection
+        title="The board"
+        action={
+          <span className="inline-flex items-center gap-2 text-body-sm text-muted">
+            {board.participants} taking part
+            {whoSees}
+          </span>
+        }
+      >
+        {started && (
           <Podium
-            people={top}
+            people={people.slice(0, 3)}
             tied={tied}
-            label={`Top ${top.length === 1 ? "place" : "three"}`}
+            label={people.length === 1 ? "Top place" : "Top three"}
+            className="py-6"
           />
-          {board.participants < 3 && (
-            <p className="mx-auto mt-5 flex max-w-sm items-center justify-center gap-3 text-center text-body-sm text-muted">
-              <WellnessArt
-                name="cherries"
-                mood="sleepy"
-                size={44}
-                animate={false}
-              />
-              <span>
-                {alone ? "You are the first one here. " : "Room for one more. "}
-                {open
-                  ? `Others can join until ${endsOn}.`
-                  : "The challenge is over."}
-              </span>
-            </p>
+        )}
+        {board.participants < 3 && (
+          <p className="text-center text-body-sm text-muted">
+            {board.participants === 1
+              ? "You are the first one here. "
+              : "Room for one more. "}
+            {joinUntil}
+          </p>
+        )}
+        {rest.length > 0 && (
+          <ol
+            aria-label={
+              started
+                ? `${METRIC_LABEL[board.metric]} board, from fourth place`
+                : "People taking part"
+            }
+            className="divide-y divide-line border-y border-line"
+          >
+            {rest.map((person) =>
+              started ? (
+                <RankedRow
+                  key={person.key}
+                  rank={person.rank}
+                  tied={tied.has(person.rank)}
+                  name={cleanName(person.name)}
+                  mine={person.mine ? "you" : null}
+                  figure={person.total}
+                />
+              ) : (
+                <li
+                  key={person.key}
+                  className={cn(
+                    "py-3 text-body-sm text-ink",
+                    person.mine && "font-semibold",
+                  )}
+                >
+                  {cleanName(person.name)}
+                  {person.mine && (
+                    <span className="font-normal text-muted">, you</span>
+                  )}
+                </li>
+              ),
+            )}
+          </ol>
+        )}
+        {board.participants > people.length && (
+          <p className="mt-3 text-body-sm text-muted">
+            The top {people.length} are shown.
+          </p>
+        )}
+      </LedgerSection>
+    </>
+  );
+}
+
+/** A place, who holds it and what they have, on one line. */
+function RankedRow({
+  rank,
+  tied,
+  name,
+  mine,
+  detail,
+  figure,
+  figureWord,
+}: {
+  rank: number;
+  tied: boolean;
+  name: string;
+  /** What to call the viewer's own row, or null for anybody else's. */
+  mine: string | null;
+  detail?: string;
+  figure: string;
+  /** Read out, and drawn after the figure: `average`. */
+  figureWord?: string;
+}) {
+  return (
+    <li className="flex items-center gap-4 py-3 text-body-sm">
+      <span className="sr-only">
+        {rankWords(rank, tied)}: {name}, {figureWord ? `${figureWord} ` : ""}
+        {figure}
+        {detail ? `, ${detail}` : ""}
+        {mine ? `, ${mine}` : ""}.
+      </span>
+      <span
+        aria-hidden="true"
+        className="tabular w-10 shrink-0 text-muted sm:w-24"
+      >
+        {tied ? `Joint ${ordinal(rank)}` : ordinal(rank)}
+      </span>
+      <span aria-hidden="true" className="min-w-0 flex-1">
+        <span
+          className={cn(
+            "block text-ink [overflow-wrap:anywhere]",
+            mine ? "font-semibold" : "font-medium",
           )}
-        </CardBody>
-      </Card>
-
-      {rest.length > 0 && (
-        <ol
-          aria-label={`${METRIC_LABEL[board.metric]} board, from fourth place`}
-          className="flex flex-col gap-2"
         >
-          {rest.map((person) => (
-            <RankRow
-              key={person.key}
-              person={person}
-              tied={tied.has(person.rank)}
-            />
-          ))}
-        </ol>
-      )}
-
-      {hidden > 0 && (
-        <p className="text-body-sm text-muted">
-          The top {people.length} are shown. Your place is pinned below.
-        </p>
-      )}
-
-      <YouRow
-        rank={board.me.rank}
-        tied={tied.has(board.me.rank)}
-        total={amountText(board.metric, board.me.total)}
-      />
-    </div>
+          {name}
+          {mine && <span className="font-normal text-muted">, {mine}</span>}
+        </span>
+        {detail && (
+          <span className="tabular block text-meta text-muted">{detail}</span>
+        )}
+      </span>
+      <span
+        aria-hidden="true"
+        className="tabular shrink-0 text-right font-medium text-ink"
+      >
+        {figure}
+        {figureWord && (
+          <span className="block text-meta font-normal text-muted">
+            {figureWord}
+          </span>
+        )}
+      </span>
+    </li>
   );
 }
 
@@ -159,83 +315,13 @@ function rankTeams(
   }));
 }
 
-function TeamRow({
-  team,
-  metric,
-  tied,
+function TeamBoard({
+  board,
+  challenge,
 }: {
-  team: ShownTeam & { rank: number };
-  metric: ApiTeamBoard["metric"];
-  tied: boolean;
+  board: ApiTeamBoard;
+  challenge: ApiChallengeDetail;
 }) {
-  return (
-    <li
-      className={cn(
-        "flex items-center gap-3 rounded-2xl border px-3 py-2.5 sm:gap-4 sm:px-4",
-        team.mine
-          ? "border-well-peri bg-well-peri-soft"
-          : "border-line bg-surface",
-      )}
-    >
-      <span className="sr-only">
-        {rankWords(team.rank, tied)}: {team.name}, average{" "}
-        {amountText(metric, team.average)} over {team.participants} taking part
-        {team.mine ? ", your team" : ""}.
-      </span>
-      <RankBadge rank={team.rank} tone={team.mine ? "green" : "plain"} />
-      <div aria-hidden="true" className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-2 text-body-md font-medium text-ink">
-          <span className="truncate" title={team.name}>
-            {team.name}
-          </span>
-          {team.mine && (
-            <span className="shrink-0 rounded-full bg-well-green px-2 py-0.5 text-meta font-semibold text-well-ink">
-              Your team
-            </span>
-          )}
-        </p>
-        <p className="tabular text-body-sm text-muted">
-          {team.participants} taking part, {amountText(metric, team.total)} in
-          all
-        </p>
-      </div>
-      <div aria-hidden="true" className="shrink-0 text-right">
-        <p className="tabular text-body-md font-semibold text-ink">
-          {team.average.toLocaleString("en-NG")}
-        </p>
-        <p className="text-meta text-muted">average</p>
-      </div>
-    </li>
-  );
-}
-
-function WithheldRow({ team }: { team: WithheldTeam }) {
-  return (
-    <li
-      className={cn(
-        "flex items-center gap-3 rounded-2xl p-4",
-        team.mine
-          ? "border border-well-peri bg-well-peri-soft"
-          : TONE_WASH.peri,
-      )}
-    >
-      <WellnessArt name="cherries" mood="sleepy" size={56} animate={false} />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-body-md font-medium text-ink">
-          <span className="[overflow-wrap:anywhere]">{team.name}</span>
-          {team.mine && (
-            <span className="rounded-full bg-well-green px-2 py-0.5 text-meta font-semibold text-well-ink">
-              Your team
-            </span>
-          )}
-        </p>
-        <p className="text-body-sm text-body">{team.note}</p>
-      </div>
-    </li>
-  );
-}
-
-export function TeamBoardView({ board }: { board: ApiTeamBoard }) {
   const shown = rankTeams(
     board.teams.filter((team): team is ShownTeam => !team.withheld),
   );
@@ -243,75 +329,111 @@ export function TeamBoardView({ board }: { board: ApiTeamBoard }) {
     (team): team is WithheldTeam => team.withheld,
   );
   const tied = tiedRanks(shown.map((team) => team.rank));
-  const podium: RankedPerson[] = shown.slice(0, 3).map((team) => ({
-    key: team.teamId,
-    rank: team.rank,
-    name: team.name,
-    total: `${team.average.toLocaleString("en-NG")} avg`,
-    mine: team.mine,
-  }));
-  const rest = shown.slice(podium.length >= 3 ? 3 : 0);
+  const three = shown.length >= 3;
+  const rest = shown.slice(three ? 3 : 0);
+  const total = amountText(board.metric, board.mine.total);
   const explain = `Teams appear once at least ${String(board.floor)} of their members have joined and logged something. Nobody is shown anyone else's own number.`;
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="flex items-center gap-2 text-body-sm text-muted">
-        Your total, {amountText(board.metric, board.mine.total)}
-        <InfoTooltip
-          id="wellness-team-board"
-          label="About this board"
-          text={explain}
-        />
-      </p>
+    <>
+      <Lead
+        challenge={challenge}
+        label="Your total"
+        accessibleLabel={`Your total, ${total}`}
+        figure={total}
+        line={
+          challenge.team
+            ? `For ${challenge.team.name}. Only you see this number.`
+            : "Only you see this number."
+        }
+      />
 
-      {shown.length === 0 ? (
-        <Card>
-          <CardBody className="flex flex-col items-center gap-3 py-8 text-center">
-            <WellnessArt name="cherries" mood="sleepy" size={96} />
-            <p className="text-h4 text-ink">No team is on the board yet</p>
-            <p className="max-w-md text-body-sm text-muted">{explain}</p>
-          </CardBody>
-        </Card>
-      ) : (
-        <>
-          {podium.length >= 3 && (
-            <Card>
-              <CardBody>
-                <Podium
-                  people={podium}
-                  tied={tied}
-                  label="Top three teams, by average"
-                  mineLabel="Your team"
-                />
-                <p className="mt-4 text-center text-meta text-muted">
-                  Ranked by the average per person who joined.
-                </p>
-              </CardBody>
-            </Card>
-          )}
+      <LedgerSection
+        title="The board"
+        action={
+          shown.length > 0 && (
+            <span className="inline-flex items-center gap-2 text-body-sm text-muted">
+              By average per person who joined
+              <InfoTooltip
+                id="wellness-team-board"
+                label="About this board"
+                text={explain}
+              />
+            </span>
+          )
+        }
+      >
+        {shown.length === 0 && (
+          <div className="border-t border-line py-4">
+            <p className="text-body-sm font-medium text-ink">
+              No team is on the board yet
+            </p>
+            <p className="mt-1 max-w-prose text-body-sm text-muted">
+              {explain}
+            </p>
+          </div>
+        )}
+        {three && (
+          <Podium
+            people={shown.slice(0, 3).map((team) => ({
+              key: team.teamId,
+              rank: team.rank,
+              name: team.name,
+              total: `${team.average.toLocaleString("en-NG")} average`,
+              mine: team.mine,
+            }))}
+            tied={tied}
+            label="Top three teams, by average"
+            mineLabel="your team"
+            className="py-6"
+          />
+        )}
+        {rest.length > 0 && (
           <ol
             aria-label={`Teams, ranked by average ${METRIC_LABEL[board.metric].toLowerCase()}`}
-            className="flex flex-col gap-2"
+            className="divide-y divide-line border-y border-line"
           >
             {rest.map((team) => (
-              <TeamRow
+              <RankedRow
                 key={team.teamId}
-                team={team}
-                metric={board.metric}
+                rank={team.rank}
                 tied={tied.has(team.rank)}
+                name={team.name}
+                mine={team.mine ? "your team" : null}
+                detail={`${String(team.participants)} taking part, ${amountText(board.metric, team.total)} in all`}
+                figure={amountText(board.metric, team.average)}
+                figureWord="average"
               />
             ))}
           </ol>
-        </>
-      )}
-
-      {withheld.length > 0 && (
-        <ul aria-label="Teams not shown yet" className="flex flex-col gap-2">
-          {withheld.map((team) => (
-            <WithheldRow key={team.teamId} team={team} />
-          ))}
-        </ul>
-      )}
-    </div>
+        )}
+        {withheld.length > 0 && (
+          <ul
+            aria-label="Teams not shown yet"
+            className={cn(
+              "divide-y divide-line border-b border-line",
+              rest.length === 0 && "border-t",
+            )}
+          >
+            {withheld.map((team) => (
+              <li key={team.teamId} className="py-3 text-body-sm">
+                <p
+                  className={cn(
+                    "text-ink [overflow-wrap:anywhere]",
+                    team.mine ? "font-semibold" : "font-medium",
+                  )}
+                >
+                  {team.name}
+                  {team.mine && (
+                    <span className="font-normal text-muted">, your team</span>
+                  )}
+                </p>
+                <p className="text-muted">{team.note}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </LedgerSection>
+    </>
   );
 }

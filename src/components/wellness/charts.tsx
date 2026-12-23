@@ -38,8 +38,8 @@ export function WeekBars({
       caption={caption}
       tones={points.map((_, index) =>
         index === todayIndex
-          ? "var(--color-accent)"
-          : "var(--color-well-peri)",
+          ? "var(--color-accent-text)"
+          : "color-mix(in srgb, var(--color-accent-text) 45%, var(--color-surface))",
       )}
       {...(className ? { className } : {})}
     />
@@ -48,10 +48,10 @@ export function WeekBars({
 
 const LEVEL_CLASS = [
   "bg-sunken",
-  "bg-accent/30",
-  "bg-accent/50",
-  "bg-accent/75",
-  "bg-accent",
+  "bg-accent-text/25",
+  "bg-accent-text/45",
+  "bg-accent-text/70",
+  "bg-accent-text",
 ] as const;
 
 export function HeatMap({

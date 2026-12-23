@@ -1,9 +1,4 @@
-export {
-  WellnessArt,
-  ART_NAMES,
-  type ArtMood,
-  type ArtName,
-} from "./art";
+export { WellnessArt, ART_NAMES, type ArtMood, type ArtName } from "./art";
 export {
   Podium,
   RankBadge,
