@@ -524,17 +524,14 @@ export function NewEmployeeForm() {
     setRefused(null);
     setBusy(true);
     try {
-      const { id, inviteWarning } = connected
+      const { id, invited, inviteWarning } = connected
         ? await createOnApi()
-        : { id: createLocally(), inviteWarning: null };
+        : { id: createLocally(), invited: false, inviteWarning: null };
 
       setAdded({
         id,
         name,
-        invited:
-          connected && !inviteWarning && draft.email.trim()
-            ? draft.email.trim()
-            : null,
+        invited: invited ? draft.email.trim() : null,
         needsBank,
         inviteWarning,
       });
@@ -586,6 +583,8 @@ export function NewEmployeeForm() {
   /** Returns the new record's id, which is a uuid the server chose. */
   async function createOnApi(): Promise<{
     id: string;
+    /** Only what the server says it sent: no word from it is not a yes. */
+    invited: boolean;
     inviteWarning: string | null;
   }> {
     const created = await mutations.create({
@@ -675,6 +674,7 @@ export function NewEmployeeForm() {
     });
     return {
       id: created.id,
+      invited: (created.invited?.sent ?? 0) > 0,
       inviteWarning: inviteWarningFrom(created.invited),
     };
   }
