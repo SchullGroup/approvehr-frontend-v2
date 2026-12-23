@@ -433,7 +433,7 @@ export function InPipeline({
         title="About them"
         action={
           <span className="flex items-center gap-1">
-            {candidate.cvStorageKey && canOpenCv && !record && (
+            {candidate.cvStorageKey && canOpenCv && !record?.hasCv && (
               <OpenCv
                 open={() => recruitmentApi.openCandidateCv(candidate.id)}
               />
