@@ -6,7 +6,6 @@ import {
   Field,
   Modal,
   Textarea,
-  useToast,
   type RowActionItem,
 } from "@/components/ui";
 import type { FinishRead } from "@/lib/api/projects";
@@ -102,7 +101,6 @@ type FinishMarksProps = {
 export function useFinishMarks(props: FinishMarksProps, menu = false) {
   const { issue, canMarkWontDo, canAccept, onSettled } = props;
   const timeZone = useOrgTimezone();
-  const toast = useToast();
   const { run, pending } = useAction();
   const [asking, setAsking] = useState(false);
   const wontDoRef = useRef<HTMLButtonElement>(null);
@@ -164,14 +162,12 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
     !shown.canAccept;
   const day = (iso: string) => formatDateShort(iso, timeZone);
 
-  /** Run one of the four writes: its words, its refusal in the server's sentence, and the re-read. */
-  async function write(
-    kind: FinishKind,
-    action: () => Promise<FinishRead>,
-    success: string,
-    subject: string,
-  ) {
-    const outcome = await run(action, { success, subject });
+  /**
+   * Run one of the four writes, its refusal in the server's own sentence, and the re-read. Nothing is
+   * said when it works: the words under the title change, which is the answer.
+   */
+  async function write(kind: FinishKind, action: () => Promise<FinishRead>) {
+    const outcome = await run(action, { subject: "that" });
     if (outcome.ok) setAnswered({ base, read: outcome.value });
     bump(kind);
     onSettled?.(outcome.ok ? outcome.value : null);
@@ -186,12 +182,7 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
             hint: TAKE_BACK_WONT_DO_MEANS,
             disabled: pending,
             onSelect: () =>
-              void write(
-                "wontDo",
-                () => projectsApi.takeBackWontDo(issue.id),
-                `${issue.key} is finished work again`,
-                "that",
-              ),
+              void write("wontDo", () => projectsApi.takeBackWontDo(issue.id)),
           }
         : {
             label: "Won't do…",
@@ -209,13 +200,8 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
             hint: ACCEPTANCE_MEANS,
             disabled: pending,
             onSelect: () =>
-              void write(
-                "accept",
-                () => projectsApi.withdrawAcceptance(issue.id),
-                /* Not "your": the server lets any leader of the person it is credited to take an
-                   acceptance back, whoever gave it. */
-                `The acceptance of ${issue.key} is taken back`,
-                "that",
+              void write("accept", () =>
+                projectsApi.withdrawAcceptance(issue.id),
               ),
           }
         : {
@@ -223,12 +209,7 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
             hint: ACCEPTANCE_MEANS,
             disabled: pending,
             onSelect: () =>
-              void write(
-                "accept",
-                () => projectsApi.acceptTask(issue.id),
-                `${issue.key} accepted`,
-                "that",
-              ),
+              void write("accept", () => projectsApi.acceptTask(issue.id)),
           },
     );
   }
@@ -264,10 +245,6 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
         try {
           const read = await projectsApi.markWontDo(issue.id, reason);
           setAnswered({ base, read });
-          toast.push({
-            tone: "success",
-            title: `${issue.key} closed as won't do`,
-          });
           bump("wontDo");
           onSettled?.(read);
         } catch (error) {
@@ -345,11 +322,8 @@ export function FinishMarks(props: FinishMarksProps) {
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
-                  void write(
-                    "wontDo",
-                    () => projectsApi.takeBackWontDo(issue.id),
-                    `${issue.key} is finished work again`,
-                    "that",
+                  void write("wontDo", () =>
+                    projectsApi.takeBackWontDo(issue.id),
                   )
                 }
               >
@@ -375,13 +349,8 @@ export function FinishMarks(props: FinishMarksProps) {
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
-                  void write(
-                    "accept",
-                    () => projectsApi.withdrawAcceptance(issue.id),
-                    /* Not "your": the server lets any leader of the person it is credited to take an
-                       acceptance back, whoever gave it. */
-                    `The acceptance of ${issue.key} is taken back`,
-                    "that",
+                  void write("accept", () =>
+                    projectsApi.withdrawAcceptance(issue.id),
                   )
                 }
               >
@@ -394,12 +363,7 @@ export function FinishMarks(props: FinishMarksProps) {
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
-                  void write(
-                    "accept",
-                    () => projectsApi.acceptTask(issue.id),
-                    `${issue.key} accepted`,
-                    "that",
-                  )
+                  void write("accept", () => projectsApi.acceptTask(issue.id))
                 }
               >
                 Accept

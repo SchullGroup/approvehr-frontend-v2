@@ -8,9 +8,10 @@ import {
   Button,
   ButtonLink,
   EmptyState,
+  Field,
   Select,
-  type BadgeTone,
 } from "@/components/ui";
+import { StatusLine } from "@/components/ui/ledger";
 import { useDragInto } from "@/components/ui/drag-into";
 import {
   BoardGhost,
@@ -18,11 +19,16 @@ import {
   type Settle,
 } from "@/components/projects/board-motion";
 import { cn } from "@/lib/cn";
+import {
+  ColumnHeading,
+  LANE,
+  LANE_OVER,
+  LANE_REST,
+} from "@/components/projects/board-card";
 import { IssueCard } from "@/components/projects/issue-card";
 import { IssueFilterBar } from "@/components/projects/issue-filter-bar";
 import { PersonAvatar } from "@/components/projects/person";
 import { useProject } from "@/components/projects/project-context";
-import { TypeIcon } from "@/components/projects/glyphs";
 import { CompleteSprintDialog } from "@/components/projects/sprint-dialogs";
 import { useQueryParam } from "@/components/projects/use-query-param";
 import {
@@ -35,7 +41,6 @@ import {
   laneGroups,
   resolveDrop,
   sprintStrip,
-  subtaskTallies,
   type Swimlanes,
 } from "@/lib/projects/board";
 import {
@@ -49,13 +54,14 @@ import {
   CYCLE,
   EFFORT,
   EMPTY,
+  GROUP_BY,
   LATER,
   LIMIT,
   TAB_LABEL,
   TASK,
   count as countNoun,
 } from "@/lib/projects/terms";
-import type { Issue, StatusCategory } from "@/lib/projects/types";
+import type { Issue } from "@/lib/projects/types";
 import { isDone, sortStatuses, wipState } from "@/lib/projects/workflow";
 import { shortDate } from "@/lib/today";
 
@@ -72,13 +78,12 @@ import { shortDate } from "@/lib/today";
  * "Move to…" menu and the drawer has a Status field, so nothing needs a drag.
  */
 
-const CATEGORY_RULE: Record<StatusCategory, string> = {
-  TODO: "border-t-line-strong",
-  IN_PROGRESS: "border-t-accent",
-  DONE: "border-t-accent-text",
-};
-
-const COLUMN_WIDTH = "17.5rem";
+/* Columns share the page's width, and scroll sideways once they would be too
+   narrow to read a title in. */
+const columnsOf = (n: number): React.CSSProperties => ({
+  gridTemplateColumns: `repeat(${String(n)}, minmax(16rem, 1fr))`,
+  maxWidth: `${String(n * 25)}rem`,
+});
 
 export function BoardView() {
   const {
@@ -121,10 +126,6 @@ export function BoardView() {
         doneDayOf: dayOf,
       }),
     [project, issues, sprints, today, dayOf],
-  );
-  const tallies = useMemo(
-    () => subtaskTallies(project.statuses, issues),
-    [project.statuses, issues],
   );
   /* From every task, not just the board's: a subtask outside the sprint still
      brings its parent up when its name is typed. */
@@ -356,10 +357,10 @@ export function BoardView() {
       <div className="space-y-6">
         <EmptyState
           title={EMPTY.noActiveCycle}
-          description={`Plan a ${CYCLE.one} on the ${TAB_LABEL.backlog} tab and start it. Its ${TASK.many} show up here as columns you can move work across.`}
+          description={`Its ${TASK.many} show here once you start one.`}
           action={
             <ButtonLink
-              variant="primary"
+              variant="outline"
               href={`/projects/${project.id}?view=backlog`}
             >
               Go to {TAB_LABEL.backlog}
@@ -372,41 +373,34 @@ export function BoardView() {
   }
 
   const filtering = isFiltering(filter);
+  /* A simple board lets go of work finished over 14 days ago. The way to it is
+     at the foot of the last Done column, where somebody would look for it. */
+  const lastDoneId = statuses.findLast((s) => s.category === "DONE")?.id;
 
   return (
     <div className="space-y-5">
-      {sprint ? (
+      {sprint && (
         <SprintHeader
           {...(canManage ? { onComplete: () => setCompleting(true) } : {})}
         />
-      ) : (
-        <div>
-          <h2 className="text-h4 text-ink">Simple board</h2>
-          <p className="mt-1 text-body-sm text-muted">
-            Done work drops off after 14 days.
-            {hiddenDone > 0 && (
-              <>
-                {" "}
-                {hiddenDone === 1
-                  ? `1 finished ${TASK.one} older than 14 days is hidden.`
-                  : `${hiddenDone} finished ${TASK.many} older than 14 days are hidden.`}{" "}
-                <Link
-                  className="font-medium text-accent-text underline-offset-4 hover:underline"
-                  href={`/projects/${project.id}?view=issues&status=DONE`}
-                >
-                  View all done {TASK.many}
-                </Link>
-              </>
-            )}
-          </p>
-        </div>
       )}
 
       <IssueFilterBar
-        extra={
-          <div className="w-[calc(50%-0.5rem)] sm:w-52">
+        count={shown.length}
+        applied={
+          mode === "none"
+            ? []
+            : [
+                {
+                  label: "Rows",
+                  value: SWIMLANE_LABEL[mode],
+                  onClear: () => setLanesParam("none", "replace"),
+                },
+              ]
+        }
+        panel={
+          <Field label={GROUP_BY}>
             <Select
-              aria-label="Swimlanes"
               value={mode}
               onChange={(event) => setLanesParam(event.target.value, "replace")}
             >
@@ -416,65 +410,53 @@ export function BoardView() {
                 </option>
               ))}
             </Select>
-          </div>
+          </Field>
         }
       />
 
       <div className="scroll-x -mx-5 px-5 pb-2 sm:-mx-7 sm:px-7">
-        <div ref={gridRef} className="min-w-max space-y-4">
-          <div
-            className="grid gap-3"
-            style={{
-              gridTemplateColumns: `repeat(${statuses.length}, ${COLUMN_WIDTH})`,
-            }}
-          >
+        <div ref={gridRef} className="w-max min-w-full space-y-1">
+          <div className="grid gap-4" style={columnsOf(statuses.length)}>
             {statuses.map((status) => {
               const count = columnCount(status.id);
               const state = wipState(count, status.wipLimit);
               return (
-                <div
-                  key={status.id}
-                  className={cn(
-                    /* `relative` is load-bearing: the count carries `sr-only` text,
-                       which is absolutely positioned, and without a positioned
-                       ancestor inside the scroller its containing block is the page —
-                       so it escapes the board's clipping and widens the document
-                       (and on a phone, the whole layout viewport). */
-                    "relative flex items-center gap-2 rounded-lg border border-t-[3px] border-line bg-sunken px-3 py-2.5",
-                    CATEGORY_RULE[status.category],
-                  )}
-                >
-                  <h3 className="min-w-0 flex-1 truncate text-body-sm font-semibold text-ink">
-                    {status.name}
-                  </h3>
-                  <span
-                    className={cn(
-                      "tabular text-body-sm",
-                      state === "over"
-                        ? "font-semibold text-warning-text"
-                        : "text-muted",
-                    )}
-                    title={
-                      status.wipLimit !== null
-                        ? `${LIMIT.One} ${status.wipLimit}`
-                        : undefined
+                <div key={status.id} className="relative min-w-0">
+                  {/* `relative` is load-bearing: the count carries `sr-only`
+                      text, which is absolutely positioned, and without a
+                      positioned ancestor inside the scroller it escapes the
+                      board's clipping and widens the page. */}
+                  <ColumnHeading
+                    category={status.category}
+                    name={status.name}
+                    aside={
+                      <span
+                        className={
+                          state === "over"
+                            ? "font-medium text-warning-text"
+                            : undefined
+                        }
+                      >
+                        <span className="sr-only">
+                          {state === "over"
+                            ? `${countNoun(count, "task")}, over the ${LIMIT.one} of ${status.wipLimit}`
+                            : countNoun(count, "task")}
+                        </span>
+                        <span aria-hidden="true">
+                          {count}
+                          {status.wipLimit !== null
+                            ? ` of ${status.wipLimit}`
+                            : ""}
+                        </span>
+                      </span>
                     }
                   >
-                    <span className="sr-only">
-                      {state === "over"
-                        ? `${countNoun(count, "task")}, over the ${LIMIT.one} of ${status.wipLimit}`
-                        : countNoun(count, "task")}
-                    </span>
-                    <span aria-hidden="true">
-                      {count}
-                      {status.wipLimit !== null ? `/${status.wipLimit}` : ""}
-                    </span>
-                  </span>
-                  {state === "over" && (
-                    <AttentionMark
-                      text={`Over the ${LIMIT.one} of ${status.wipLimit}`}
-                    />
-                  )}
+                    {state === "over" && (
+                      <AttentionMark
+                        text={`Over the ${LIMIT.one} of ${status.wipLimit}`}
+                      />
+                    )}
+                  </ColumnHeading>
                 </div>
               );
             })}
@@ -484,7 +466,7 @@ export function BoardView() {
             <section
               key={lane.key}
               aria-label={lane.label ?? TASK.Many}
-              className="space-y-2"
+              className={cn(lane.label !== null && "space-y-2 pt-3")}
             >
               {lane.label !== null && (
                 <h3 className="sticky left-0 flex w-fit items-center gap-2 text-body-sm font-semibold text-ink">
@@ -494,9 +476,6 @@ export function BoardView() {
                       id={lane.key === "none" ? null : lane.key}
                     />
                   )}
-                  {lane.kind === "epic" && lane.key !== "none" && (
-                    <TypeIcon type="EPIC" />
-                  )}
                   <span>{lane.label}</span>
                   <span className="tabular font-normal text-muted">
                     {lane.items.length}
@@ -504,10 +483,8 @@ export function BoardView() {
                 </h3>
               )}
               <div
-                className="grid items-start gap-3"
-                style={{
-                  gridTemplateColumns: `repeat(${statuses.length}, ${COLUMN_WIDTH})`,
-                }}
+                className="grid items-start gap-4"
+                style={columnsOf(statuses.length)}
               >
                 {statuses.map((status) => {
                   const id = encodeDropTarget({
@@ -521,12 +498,7 @@ export function BoardView() {
                       key={id}
                       data-drop-id={id}
                       aria-label={`${status.name}${lane.label ? `, ${lane.label}` : ""}`}
-                      className={cn(
-                        "relative flex min-h-24 flex-col gap-2 rounded-lg border p-2 transition-colors",
-                        over
-                          ? "border-accent bg-accent-soft"
-                          : "border-transparent bg-sunken",
-                      )}
+                      className={cn(LANE, over ? LANE_OVER : LANE_REST)}
                     >
                       {(() => {
                         const nodes: React.ReactNode[] = [];
@@ -544,7 +516,7 @@ export function BoardView() {
                                 data-placeholder=""
                                 data-flip="gap"
                                 aria-hidden="true"
-                                className="rounded-md border border-dashed border-accent bg-accent-soft"
+                                className="rounded-lg border border-dashed border-accent bg-accent-soft"
                                 style={{ height: grab?.h }}
                               />,
                             );
@@ -562,12 +534,6 @@ export function BoardView() {
                             >
                               <IssueCard
                                 issue={issue}
-                                subtasks={tallies.get(issue.id) ?? null}
-                                epic={
-                                  issue.epicId
-                                    ? (issueById.get(issue.epicId) ?? null)
-                                    : null
-                                }
                                 statuses={statuses}
                                 people={people}
                                 today={today}
@@ -589,17 +555,23 @@ export function BoardView() {
                               data-placeholder=""
                               data-flip="gap"
                               aria-hidden="true"
-                              className="rounded-md border border-dashed border-accent bg-accent-soft"
+                              className="rounded-lg border border-dashed border-accent bg-accent-soft"
                               style={{ height: grab?.h }}
                             />,
                           );
                         }
                         return nodes;
                       })()}
-                      {items.filter((i) => i.id !== dragId).length === 0 &&
-                        !(dragId !== null && where?.cellId === id) && (
-                          <li className="flex flex-1 items-center justify-center rounded-md border border-dashed border-line-strong px-3 py-5 text-center text-meta text-faint">
-                            {canWork ? "Drop a task here" : "Nothing here"}
+                      {status.id === lastDoneId &&
+                        lane === lanes[lanes.length - 1] &&
+                        hiddenDone > 0 && (
+                          <li className="px-1.5 py-1">
+                            <Link
+                              className="text-body-sm text-muted underline-offset-4 hover:text-ink hover:underline"
+                              href={`/projects/${project.id}?view=issues&status=DONE`}
+                            >
+                              {hiddenDone} finished earlier
+                            </Link>
                           </li>
                         )}
                     </ul>
@@ -620,13 +592,9 @@ export function BoardView() {
           </span>
           {project.type === "KANBAN" ? (
             canWork && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => openCreate()}
-              >
+              <Button size="sm" variant="outline" onClick={() => openCreate()}>
                 <Plus aria-hidden="true" className="size-4" />
-                Create the first one
+                Add the first one
               </Button>
             )
           ) : (
@@ -634,15 +602,13 @@ export function BoardView() {
               className="font-medium text-accent-text underline-offset-4 hover:underline"
               href={`/projects/${project.id}?view=backlog`}
             >
-              Add some from {LATER}
+              Choose some from {LATER}
             </Link>
           )}
         </div>
       )}
       {shown.length === 0 && filtering && (
-        <p className="text-body-sm text-muted">
-          No {TASK.many} match these filters.
-        </p>
+        <p className="text-body-sm text-muted">No {TASK.many} match.</p>
       )}
 
       {drag && held && grab && <BoardGhost x={drag.x} y={drag.y} grab={grab} />}
@@ -672,58 +638,53 @@ function cardBefore(
   return null;
 }
 
+/** The running cycle: its name, when it ends and how far along it is, on one line. */
 function SprintHeader({ onComplete }: { onComplete?: () => void }) {
   const { project, issues, sprints, today } = useProject();
   const sprint = sprints.find((s) => s.state === "ACTIVE");
   if (!sprint) return null;
   const { left, late } = sprintStrip(sprint, today);
   const points = sprintPoints(project.statuses, issues, sprint);
-  const tone: BadgeTone = late ? "danger" : "neutral";
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-h4 text-ink">{sprint.name}</h2>
-        {onComplete && (
-          <Button size="sm" onClick={onComplete}>
-            {COMPLETE_CYCLE}
-          </Button>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-body-sm text-muted">
+          <h2 className="text-body-md font-semibold text-ink">{sprint.name}</h2>
+          {left !== null &&
+            (late ? (
+              <StatusLine tone="waiting">
+                {countDays(Math.abs(left))} over
+              </StatusLine>
+            ) : (
+              <span>
+                {left === 0 ? "Ends today" : `${countDays(left)} left`}
+              </span>
+            ))}
+          {sprint.startDate && sprint.endDate && (
+            <span className="tabular">
+              {shortDate(sprint.startDate)} – {shortDate(sprint.endDate)}
+            </span>
+          )}
+          {points.total > 0 && (
+            <span className="tabular">
+              {points.done} of {points.total} {EFFORT.one} done
+            </span>
+          )}
+        </div>
+        {sprint.goal && (
+          <p className="mt-0.5 text-body-sm text-body">{sprint.goal}</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body-sm text-muted">
-        {sprint.goal && <span>{sprint.goal}</span>}
-        {sprint.startDate && sprint.endDate && (
-          <span className="tabular">
-            {shortDate(sprint.startDate)} – {shortDate(sprint.endDate)}
-          </span>
-        )}
-        {left !== null && (
-          <span
-            className={cn(
-              "tabular rounded-full border px-2.5 py-0.5 text-meta font-medium",
-              tone === "danger"
-                ? "border-warning-line bg-warning-soft text-warning-text"
-                : "border-line bg-surface text-body",
-            )}
-          >
-            {late
-              ? `${Math.abs(left)} ${Math.abs(left) === 1 ? "day" : "days"} over`
-              : `${left} ${left === 1 ? "day" : "days"} left`}
-          </span>
-        )}
-        <span>
-          <strong className="tabular font-semibold text-ink">
-            {points.done}
-          </strong>{" "}
-          of{" "}
-          <strong className="tabular font-semibold text-ink">
-            {points.total}
-          </strong>{" "}
-          {EFFORT.one} done
-        </span>
-      </div>
+      {onComplete && (
+        <Button size="sm" variant="outline" onClick={onComplete}>
+          {COMPLETE_CYCLE}
+        </Button>
+      )}
     </div>
   );
 }
+
+const countDays = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 function gapAt(
   dragId: string | null,

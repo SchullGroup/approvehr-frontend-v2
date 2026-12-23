@@ -1,6 +1,7 @@
 "use client";
 
 import { Select } from "@/components/ui";
+import { QuietSelect } from "./panel-parts";
 import type {
   ObjectiveGroup,
   ObjectiveMeasure,
@@ -35,19 +36,13 @@ export function ObjectivePicker({
   id?: string;
   /** For a control with no visible label of its own. */
   label?: string;
-  /** The drawer's row height, beside its other selects; settings uses the field default. */
+  /** The task panel's look, beside its other choices; settings uses the field default. */
   compact?: boolean;
 }) {
-  return (
-    <Select
-      {...(id ? { id } : {})}
-      {...(label ? { "aria-label": label } : {})}
-      value={value ?? ""}
-      disabled={disabled || loading}
-      onChange={(event) => onChange(event.target.value || null)}
-      {...(compact ? { className: "h-9" } : {})}
-    >
-      <option value="">{loading ? "Loading objectives" : "No link"}</option>
+  const none = loading ? "Loading objectives" : "No link";
+  const choices = (
+    <>
+      <option value="">{none}</option>
       {groups.map((group) => (
         <optgroup key={group.label} label={group.label}>
           {group.options.map((option) => (
@@ -57,6 +52,36 @@ export function ObjectivePicker({
           ))}
         </optgroup>
       ))}
+    </>
+  );
+  if (compact) {
+    const chosen = groups
+      .flatMap((group) => group.options)
+      .find((option) => option.id === value);
+    return (
+      <QuietSelect
+        {...(id ? { id } : {})}
+        {...(label ? { "aria-label": label } : {})}
+        value={value ?? ""}
+        disabled={disabled || loading}
+        onChange={(next) => onChange(next || null)}
+        face={
+          chosen ? chosen.title : <span className="text-muted">{none}</span>
+        }
+      >
+        {choices}
+      </QuietSelect>
+    );
+  }
+  return (
+    <Select
+      {...(id ? { id } : {})}
+      {...(label ? { "aria-label": label } : {})}
+      value={value ?? ""}
+      disabled={disabled || loading}
+      onChange={(event) => onChange(event.target.value || null)}
+    >
+      {choices}
     </Select>
   );
 }
@@ -83,6 +108,30 @@ export function MeasurePicker({
   /** A visible label already names it (a `Field`), so it carries no name of its own. */
   labelled?: boolean;
 }) {
+  const choices = (
+    <>
+      <option value="">Whole objective</option>
+      {measures.map((measure) => (
+        <option key={measure.id} value={measure.id}>
+          {measure.label}
+        </option>
+      ))}
+    </>
+  );
+  if (compact) {
+    return (
+      <QuietSelect
+        {...(id ? { id } : {})}
+        {...(labelled ? {} : { "aria-label": "Target (optional)" })}
+        value={value ?? ""}
+        disabled={disabled}
+        onChange={(next) => onChange(next || null)}
+        face={measures.find((m) => m.id === value)?.label ?? "Whole objective"}
+      >
+        {choices}
+      </QuietSelect>
+    );
+  }
   return (
     <Select
       {...(id ? { id } : {})}
@@ -90,14 +139,8 @@ export function MeasurePicker({
       value={value ?? ""}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value || null)}
-      {...(compact ? { className: "h-9" } : {})}
     >
-      <option value="">Whole objective</option>
-      {measures.map((measure) => (
-        <option key={measure.id} value={measure.id}>
-          {measure.label}
-        </option>
-      ))}
+      {choices}
     </Select>
   );
 }

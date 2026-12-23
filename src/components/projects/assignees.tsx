@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, Search, UserPlus, X } from "lucide-react";
-import { Avatar, IconButton } from "@/components/ui";
+import { Check, ChevronDown, Search, UserPlus } from "lucide-react";
+import { Avatar } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { People } from "@/lib/store/project-session";
-import { PersonAvatar, PersonPicker } from "./person";
+import { PersonAvatar } from "./person";
 import { registerPopup } from "./popups";
 
 /**
@@ -63,81 +63,12 @@ export function AssigneeStack({
   );
 }
 
-/**
- * The drawer's list: each person with a way to take them off, and a picker to
- * add another. Changes are saved as they are made, like every other field there.
- */
-export function AssigneeList({
-  people,
-  value,
-  candidates,
-  disabled,
-  onChange,
-  locked = [],
-}: {
-  people: People;
-  value: readonly string[];
-  /** Who may be put on it: the project's members. */
-  candidates: readonly string[];
-  disabled: boolean;
-  onChange: (next: string[]) => void;
-  /** People who stay on it: a personal list's owner. No way to take them off. */
-  locked?: readonly string[];
-}) {
-  return (
-    <div className="space-y-1.5">
-      {value.length > 0 && (
-        <ul className="space-y-1" aria-label="Assignees">
-          {value.map((id, index) => (
-            <li key={id} className="flex min-w-0 items-center gap-2">
-              <PersonAvatar people={people} id={id} decorative />
-              <span className="min-w-0 flex-1 truncate text-body-sm text-ink">
-                {people.nameOf(id)}
-              </span>
-              {index === 0 && value.length > 1 && (
-                <span className="shrink-0 text-meta text-muted">Lead</span>
-              )}
-              {!disabled && !locked.includes(id) && (
-                <IconButton
-                  label={`Take ${people.nameOf(id)} off this task`}
-                  size="sm"
-                  onClick={() => onChange(value.filter((x) => x !== id))}
-                >
-                  <X className="size-3.5" />
-                </IconButton>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!disabled && (
-        <PersonPicker
-          people={people}
-          value=""
-          ids={candidates}
-          exclude={value}
-          placeholder={
-            value.length === 0 ? "Unassigned: add someone" : "Add someone"
-          }
-          aria-label="Add an assignee"
-          onChange={(id) => {
-            if (id) onChange([...value, id]);
-          }}
-        />
-      )}
-      {disabled && value.length === 0 && (
-        <span className="text-body-sm text-muted">Unassigned</span>
-      )}
-    </div>
-  );
-}
-
 /** Past this many people a filter box appears. */
 const FILTER_FROM = 8;
 
 /**
- * A small button that opens a tick list of people: the sub-task row's assignee
- * control. Shows who is chosen on the button itself, as avatars.
+ * A button that opens a tick list of people, and says who is chosen: who does a
+ * task, wherever that is asked. Each tick is saved as it is made.
  */
 export function AssigneeMenu({
   people,
@@ -148,17 +79,26 @@ export function AssigneeMenu({
   disabled = false,
   align = "end",
   locked = [],
+  look = "faces",
+  meId = null,
 }: {
   people: People;
   value: readonly string[];
   candidates: readonly string[];
   onChange: (next: string[]) => void;
+  /**
+   * `faces` is only the avatars, for a row. `words` says who it is, for the
+   * panel. `field` says who it is in a box like the inputs beside it.
+   */
+  look?: "faces" | "words" | "field";
   label?: string;
   disabled?: boolean;
   /** Which edge of the button the list lines up with, so it stays in the panel. */
   align?: "start" | "end";
   /** People who stay on it, ticked and fixed: a personal list's owner. */
   locked?: readonly string[];
+  /** Listed first, as "(you)": the person most often chosen. */
+  meId?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -188,7 +128,11 @@ export function AssigneeMenu({
   const needle = query.trim().toLowerCase();
   const options = candidates
     .map((id) => ({ id, name: people.nameOf(id) }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        Number(b.id === meId) - Number(a.id === meId) ||
+        a.name.localeCompare(b.name),
+    )
     .filter((p) => !needle || p.name.toLowerCase().includes(needle));
 
   const toggle = (id: string) => {
@@ -211,9 +155,28 @@ export function AssigneeMenu({
         aria-controls={listId}
         title={chosen || "Assign people"}
         onClick={() => setOpen((now) => !now)}
-        className="inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-line bg-surface px-1.5 text-muted hover:border-ink-soft hover:text-ink focus:outline-none focus:ring-3 focus:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
+        className={cn(
+          "inline-flex h-9 items-center rounded-md pointer-coarse:h-11",
+          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text disabled:cursor-not-allowed disabled:opacity-60",
+          look === "words" &&
+            "-mx-2 max-w-[calc(100%+1rem)] gap-2 px-2 text-body-sm text-ink hover:bg-canvas",
+          look === "field" &&
+            "h-11 w-full justify-between gap-2 border border-field-line bg-surface px-3 text-body-sm text-ink hover:border-ink-soft",
+          look === "faces" &&
+            "min-w-9 justify-center px-1.5 text-muted hover:bg-sunken hover:text-ink pointer-coarse:min-w-11",
+        )}
       >
-        {value.length > 0 ? (
+        {look !== "faces" ? (
+          <>
+            <Named people={people} ids={value} />
+            {look === "field" && (
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted"
+              />
+            )}
+          </>
+        ) : value.length > 0 ? (
           <AssigneeStack people={people} ids={value} max={2} />
         ) : (
           <UserPlus aria-hidden="true" className="size-4" />
@@ -245,6 +208,7 @@ export function AssigneeMenu({
           <ul className="max-h-64 overflow-y-auto">
             {options.map((person) => {
               const on = value.includes(person.id);
+              const lead = value.length > 1 && value[0] === person.id;
               return (
                 <li key={person.id}>
                   <button
@@ -258,7 +222,11 @@ export function AssigneeMenu({
                     <PersonAvatar people={people} id={person.id} decorative />
                     <span className="min-w-0 flex-1 truncate">
                       {person.name}
+                      {person.id === meId && (
+                        <span className="text-muted"> (you)</span>
+                      )}
                     </span>
+                    {lead && <span className="text-meta text-muted">Lead</span>}
                     {on && (
                       <Check
                         aria-hidden="true"
@@ -278,5 +246,26 @@ export function AssigneeMenu({
         </div>
       )}
     </div>
+  );
+}
+
+/** Who is on it, in words: their name, or the first person's and how many more. */
+export function Named({
+  people,
+  ids,
+}: {
+  people: People;
+  ids: readonly string[];
+}) {
+  if (ids.length === 0) return <span className="text-muted">Nobody yet</span>;
+  const more = ids.length - 1;
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <AssigneeStack people={people} ids={ids} />
+      <span className="min-w-0 truncate">
+        {people.nameOf(ids[0])}
+        {more > 0 && ` and ${more} more`}
+      </span>
+    </span>
   );
 }

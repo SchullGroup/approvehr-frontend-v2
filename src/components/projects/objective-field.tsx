@@ -32,7 +32,7 @@ export function ObjectiveField({
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-body-sm font-medium text-ink">
-        Objective <span className="font-normal text-muted">(optional)</span>
+        Objective
       </label>
       <ObjectivePicker
         id={id}

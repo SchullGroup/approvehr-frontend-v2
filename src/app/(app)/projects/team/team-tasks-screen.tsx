@@ -1,18 +1,18 @@
 "use client";
 
-import { dueLabel } from "@/lib/projects/due";
-import { DueTimeInput } from "@/components/projects/due-time-input";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Users } from "lucide-react";
+import { ChevronRight, Plus, UserRound, Users } from "lucide-react";
 import {
-  Badge,
+  Avatar,
   Button,
   EmptyState,
   Field,
-  LoadState,
+  IconButton,
   Input,
+  LoadState,
   Modal,
+  RowActions,
   SegmentedControl,
   Select,
   Skeleton,
@@ -20,9 +20,12 @@ import {
   useToast,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { DueTimeInput } from "@/components/projects/due-time-input";
 import { ProjectsOff } from "@/components/projects/module-off";
 import { PersonalIssueDrawer } from "@/components/projects/personal-issue-drawer";
 import { ReducedIssueDrawer } from "@/components/projects/reduced-issue-drawer";
+import { DueText, TASK_ROW } from "@/components/projects/task-parts";
+import { useQueryParam } from "@/components/projects/use-query-param";
 import { ApiError } from "@/lib/api/client";
 import {
   isModuleOff,
@@ -32,21 +35,21 @@ import {
   type TeamPerson,
   type TeamTask,
 } from "@/lib/api/projects";
+import { cn } from "@/lib/cn";
 import { useDemoTeamOpen } from "@/lib/store/completions";
-import { useTeamScope } from "@/lib/store/team-tasks";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { useTeamScope } from "@/lib/store/team-tasks";
 import { todayIn } from "@/lib/time";
-import { useQueryParam } from "@/components/projects/use-query-param";
 import { CompletedTeam } from "./completed-view";
 
 /**
- * `/projects/team`: what the people you lead have on, as load rather than cards.
+ * `/projects/team`: what the people you lead have on.
  *
- * Each person is one row: who they are, one strip of their open work split into
- * overdue, due this week and the rest (overdue is the only ochre on the page), and
- * the counts written out. The strip has a text equivalent for a screen reader.
- * A row with overdue work opens by itself; the rest stay closed until asked.
+ * A row for each person, the ones with late work first: who they are, how much is
+ * late, how much is due this week, how much is open. Their tasks are under them,
+ * soonest first. A person with late work is open on arrival; the rest stay closed
+ * until asked. A number that would be nought is not drawn.
  *
  * ## Opening a task
  *
@@ -63,9 +66,9 @@ type Loaded =
   | { status: "ready"; filter: TeamFilter; people: TeamPerson[] };
 
 const EMPTY_BY_FILTER: Record<TeamFilter, string> = {
-  overdue: "Nothing overdue in your team.",
-  "due-week": "Nothing due this week in your team.",
-  open: "Nobody on your team has open tasks.",
+  overdue: "Nothing late in your team",
+  "due-week": "Nothing due this week in your team",
+  open: "Nobody on your team has open tasks",
 };
 
 /** Most overdue first, then by name; the API sorts the same way, and so does a refetch. */
@@ -90,7 +93,7 @@ export function TeamTasksScreen() {
 }
 
 type View = "open" | "completed";
-/** The one control: three cuts of open work, and what people have finished. */
+/** The page's one switch: three cuts of open work, and what people have finished. */
 type Show = TeamFilter | "completed";
 
 /**
@@ -125,27 +128,23 @@ function Team() {
           setAsked(nextView === home ? null : nextView);
         }}
         options={[
-          { value: "overdue", label: "Overdue" },
-          { value: "due-week", label: "Due this week" },
-          { value: "open", label: "All open" },
-          { value: "completed", label: "Completed" },
+          { value: "open", label: "Open" },
+          { value: "due-week", label: "This week" },
+          { value: "overdue", label: "Late" },
+          { value: "completed", label: "Done" },
         ]}
       />
     );
   if (view === "completed") {
     return (
       <>
-        <PageHeader
-          title="Team tasks"
-          {...(scope.everyone
-            ? {}
-            : {
-                description: "Everyone you manage or whose department you run.",
-              })}
-          action={switcher}
-        />
-        <PageBody className="space-y-4">
-          <CompletedTeam everyone={scope.everyone} leads={scope.leads} />
+        <PageHeader title="Team tasks" />
+        <PageBody>
+          <CompletedTeam
+            everyone={scope.everyone}
+            leads={scope.leads}
+            switcher={switcher}
+          />
         </PageBody>
       </>
     );
@@ -184,12 +183,12 @@ function OpenWork({
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
-  const [giving, setGiving] = useState<TeamPerson["employee"] | null>(null);
+  /* Who the task is for, "" when the page's own button was pressed and the
+     dialog asks; null while it is closed. */
+  const [giving, setGiving] = useState<string | null>(null);
   const [moving, setMoving] = useState<{
     task: TeamTask;
-    ownerId: string;
-    /** The owner's department: a task only moves inside it. */
-    departmentId: string | null;
+    to: TeamPerson["employee"][];
   } | null>(null);
   const [personalId, setPersonalId] = useState<string | null>(null);
   const [reduced, setReduced] = useState<{
@@ -260,6 +259,16 @@ function OpenWork({
     [data, filter, department],
   );
 
+  /* Who a person's own task can go to instead: a task only moves inside a
+     department. With nobody there the act is not offered. */
+  const colleagues = (owner: TeamPerson["employee"]) =>
+    team.filter(
+      (p) =>
+        p.id !== owner.id &&
+        owner.departmentId !== null &&
+        p.departmentId === owner.departmentId,
+    );
+
   if (data.status === "error" && isModuleOff(data.error)) {
     return <ProjectsOff />;
   }
@@ -296,7 +305,6 @@ function OpenWork({
     }
   }
 
-  const maxOpen = Math.max(1, ...people.map((p) => p.counts.open));
   const nobodyLed =
     data.status === "ready" && data.people.length === 0 && filter === "open";
 
@@ -304,16 +312,25 @@ function OpenWork({
     <>
       <PageHeader
         title="Team tasks"
-        description="Everyone you manage or whose department you run."
-        action={switcher}
+        action={
+          isConnected && team.length > 0 ? (
+            <Button variant="accent" onClick={() => setGiving("")}>
+              <Plus aria-hidden="true" className="size-4" />
+              Give a task
+            </Button>
+          ) : undefined
+        }
       />
-      <PageBody className="space-y-4">
-        {departments.length > 1 && (
-          <div className="w-full sm:w-64">
-            <Field label="Department" help="By the person's department">
+      <PageBody className="space-y-5">
+        {(switcher || departments.length > 1) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {switcher}
+            {departments.length > 1 && (
               <Select
+                aria-label="Department"
                 value={department}
                 onChange={(event) => setDepartment(event.target.value)}
+                className="w-full sm:w-56"
               >
                 <option value="">All departments</option>
                 {departments.map((d) => (
@@ -322,7 +339,7 @@ function OpenWork({
                   </option>
                 ))}
               </Select>
-            </Field>
+            )}
           </div>
         )}
         <LoadState
@@ -343,10 +360,9 @@ function OpenWork({
               <EmptyState
                 mood="search"
                 icon={<Users />}
-                title="Nobody in that department matches"
-                description="Choose another department, or all departments."
+                title="Nobody in that department"
                 action={
-                  <Button variant="secondary" onClick={() => setDepartment("")}>
+                  <Button variant="outline" onClick={() => setDepartment("")}>
                     Show all departments
                   </Button>
                 }
@@ -357,25 +373,32 @@ function OpenWork({
             !nobodyLed &&
             people.length === 0 &&
             department === "" && (
-              <EmptyState icon={<Users />} title={EMPTY_BY_FILTER[filter]} />
+              <EmptyState
+                mood="all-clear"
+                icon={<Users />}
+                title={EMPTY_BY_FILTER[filter]}
+              />
             )}
 
           {people.length > 0 && (
-            <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
+            <ul className="divide-y divide-line border-y border-line">
               {people.map((person) => (
                 <PersonRow
                   key={person.employee.id}
                   person={person}
-                  maxOpen={maxOpen}
-                  timeZone={timeZone}
-                  onGive={isConnected ? () => setGiving(person.employee) : null}
+                  today={todayIn(timeZone)}
+                  onGive={
+                    isConnected ? () => setGiving(person.employee.id) : null
+                  }
                   onOpen={(task) => void open(task, person)}
-                  onMove={(task) =>
-                    setMoving({
-                      task,
-                      ownerId: person.employee.id,
-                      departmentId: person.employee.departmentId,
-                    })
+                  onMove={
+                    colleagues(person.employee).length > 0
+                      ? (task) =>
+                          setMoving({
+                            task,
+                            to: colleagues(person.employee),
+                          })
+                      : null
                   }
                 />
               ))}
@@ -385,8 +408,10 @@ function OpenWork({
       </PageBody>
 
       <GiveTaskDialog
-        key={`give-${giving?.id ?? "none"}`}
-        person={giving}
+        key={`give-${giving ?? "none"}`}
+        open={giving !== null}
+        to={giving ?? ""}
+        team={team}
         onClose={() => setGiving(null)}
         onGiven={(name) => {
           setGiving(null);
@@ -397,16 +422,11 @@ function OpenWork({
       <MoveDialog
         key={`move-${moving?.task.id ?? "none"}`}
         task={moving?.task ?? null}
-        team={team.filter(
-          (p) =>
-            p.id !== moving?.ownerId &&
-            moving?.departmentId != null &&
-            p.departmentId === moving.departmentId,
-        )}
+        team={moving?.to ?? []}
         onClose={() => setMoving(null)}
         onMoved={(name) => {
           setMoving(null);
-          toast.push({ tone: "success", title: `Moved to ${name}` });
+          toast.push({ tone: "success", title: `Given to ${name}` });
           reload();
         }}
       />
@@ -427,106 +447,124 @@ function OpenWork({
 
 /* ------------------------------------------------------------------ one person */
 
+/** How many of one person's tasks are drawn before "more". */
+const FIRST = 8;
+
+const bySoonest = (a: TeamTask, b: TeamTask) =>
+  (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") ||
+  (a.dueTime ?? "99").localeCompare(b.dueTime ?? "99");
+
 function PersonRow({
   person,
-  maxOpen,
-  timeZone,
+  today,
   onGive,
   onOpen,
   onMove,
 }: {
   person: TeamPerson;
-  maxOpen: number;
-  timeZone: string;
+  today: string;
   /** Absent where it cannot be done (the demo has no personal lists to give to). */
   onGive: (() => void) | null;
   onOpen: (task: TeamTask) => void;
-  onMove: (task: TeamTask) => void;
+  /** Absent where there is nobody a task could go to instead. */
+  onMove: ((task: TeamTask) => void) | null;
 }) {
   const { employee, counts, tasks } = person;
-  /* Overdue work is open on arrival; a choice made here wins after that. */
+  /* Late work is open on arrival; a choice made here wins after that. */
   const [choice, setChoice] = useState<boolean | null>(null);
   const expanded = choice ?? counts.overdue > 0;
   const panel = `team-${employee.id}`;
+  /* Somebody with a long list must not push everybody else off the page. */
+  const [all, setAll] = useState(false);
+  const sorted = [...tasks].sort(bySoonest);
+  const shown = all ? sorted : sorted.slice(0, FIRST);
+  const more = sorted.length - shown.length;
 
   return (
     <li data-person-row>
-      <div className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={panel}
           onClick={() => setChoice(!expanded)}
-          className="flex min-w-0 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text sm:w-64 sm:shrink-0"
+          className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-md py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text"
         >
           <ChevronRight
             aria-hidden="true"
-            className={
-              expanded
-                ? "size-4 shrink-0 rotate-90 text-muted motion-safe:transition-transform"
-                : "size-4 shrink-0 text-muted motion-safe:transition-transform"
-            }
-          />
-          <span className="min-w-0">
-            <span className="block truncate text-body-sm font-medium text-ink">
-              {employee.name}
-            </span>
-            {employee.jobTitle && (
-              <span className="block truncate text-meta text-muted">
-                {employee.jobTitle}
-              </span>
+            className={cn(
+              "size-4 shrink-0 text-muted motion-safe:transition-transform",
+              expanded && "rotate-90",
             )}
+          />
+          <span className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-center">
+            <span className="flex min-w-0 flex-1 items-center gap-3">
+              <span aria-hidden="true" className="hidden sm:block">
+                <Avatar name={employee.name} size="sm" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-body-sm font-medium text-ink">
+                  {employee.name}
+                </span>
+                {employee.jobTitle && (
+                  <span className="block truncate text-meta text-muted">
+                    {employee.jobTitle}
+                  </span>
+                )}
+              </span>
+            </span>
+            <span className="tabular flex gap-x-4 text-body-sm text-muted sm:contents">
+              <Count
+                n={counts.overdue}
+                word="late"
+                className="text-ink sm:w-20"
+                late
+              />
+              <Count
+                n={counts.dueThisWeek}
+                word="this week"
+                className="sm:w-24"
+              />
+              <Count n={counts.open} word="open" className="sm:w-20" />
+            </span>
           </span>
         </button>
-
-        <LoadStrip name={employee.name} counts={counts} maxOpen={maxOpen} />
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
-          <span
-            className={
-              counts.overdue > 0
-                ? "tabular font-medium text-warning-text"
-                : "tabular"
-            }
-          >
-            {counts.overdue} overdue
-          </span>
-          <span className="tabular">{counts.dueThisWeek} this week</span>
-          <span className="tabular">{counts.open} open</span>
-          <span className="tabular">{counts.doneThisWeek} done this week</span>
-        </div>
-
         {onGive && (
-          <Button
-            type="button"
+          <IconButton
+            label={`Give a task to ${employee.name}`}
             size="sm"
-            variant="secondary"
-            className="self-start sm:ml-auto sm:self-auto"
             onClick={onGive}
           >
-            Give a task
-          </Button>
+            <Plus className="size-4" />
+          </IconButton>
         )}
       </div>
 
       {expanded && (
-        <div id={panel} className="border-t border-line bg-canvas">
+        <div id={panel} className="pb-3 pl-7 sm:pl-18">
           {tasks.length === 0 ? (
-            <p className="px-9 py-3 text-body-sm text-muted">
-              Nothing open for {employee.name}.
-            </p>
+            <p className="pb-2 text-body-sm text-muted">Nothing open</p>
           ) : (
-            <ul className="divide-y divide-line">
-              {tasks.map((task) => (
+            <ul>
+              {shown.map((task) => (
                 <TaskLine
                   key={task.id}
                   task={task}
-                  timeZone={timeZone}
+                  today={today}
                   onOpen={() => onOpen(task)}
-                  onMove={() => onMove(task)}
+                  onMove={task.personal && onMove ? () => onMove(task) : null}
                 />
               ))}
             </ul>
+          )}
+          {more > 0 && (
+            <button
+              type="button"
+              onClick={() => setAll(true)}
+              className="mt-1 rounded-sm text-body-sm text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent-text"
+            >
+              {more} more
+            </button>
           )}
         </div>
       )}
@@ -534,82 +572,87 @@ function PersonRow({
   );
 }
 
-/**
- * The one bold element: a person's open work as a bar, overdue first. Its length
- * says how much they hold against the busiest person here; its colours say how
- * late it is. The text is the same facts for a reader who cannot see it.
- */
-function LoadStrip({
-  name,
-  counts,
-  maxOpen,
+/** "2 late". Nought is left out, and its place kept so the columns line up. */
+function Count({
+  n,
+  word,
+  late = false,
+  className,
 }: {
-  name: string;
-  counts: TeamPerson["counts"];
-  maxOpen: number;
+  n: number;
+  word: string;
+  late?: boolean;
+  className?: string;
 }) {
-  const text = `${name}: ${counts.overdue} overdue, ${counts.dueThisWeek} due this week, ${counts.open} open`;
-  const seg = (n: number) => ({ flexGrow: n, flexBasis: 0 });
   return (
-    <div
-      role="img"
-      aria-label={text}
-      className="h-3 w-full min-w-24 flex-1 overflow-hidden rounded-full bg-sunken sm:max-w-sm"
+    <span
+      className={cn(
+        "tabular inline-flex items-center gap-1.5 whitespace-nowrap text-body-sm text-muted empty:hidden sm:justify-end sm:empty:inline-flex",
+        className,
+      )}
     >
-      <div
-        className="flex h-full"
-        style={{ width: `${(counts.open / maxOpen) * 100}%` }}
-      >
-        <span className="bg-warning" style={seg(counts.overdue)} />
-        <span className="bg-accent" style={seg(counts.dueThisWeek)} />
-        <span className="bg-line-strong" style={seg(counts.laterOrNoDate)} />
-      </div>
-    </div>
+      {n > 0 && (
+        <>
+          {late && (
+            <span
+              aria-hidden="true"
+              className="size-1.5 shrink-0 rounded-full bg-warning"
+            />
+          )}
+          {n} {word}
+        </>
+      )}
+    </span>
   );
 }
 
 function TaskLine({
   task,
-  timeZone,
+  today,
   onOpen,
   onMove,
 }: {
   task: TeamTask;
-  timeZone: string;
+  today: string;
   onOpen: () => void;
-  onMove: () => void;
+  onMove: (() => void) | null;
 }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-1 pl-9 pr-3 sm:grid-cols-[5rem_minmax(0,1fr)_12rem_10rem_8rem]">
+    <li className={cn(TASK_ROW, "min-h-10 items-center")}>
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`Open ${task.key} ${task.title}`}
-        className="col-span-2 grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 py-2 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text sm:col-span-3 sm:grid-cols-subgrid"
+        title={task.key}
+        className="flex min-w-0 flex-1 flex-col gap-x-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text sm:flex-row sm:items-center"
       >
-        <span className="tabular text-meta text-muted">{task.key}</span>
-        <span className="min-w-0 truncate text-body-sm text-ink">
+        <span className="min-w-0 flex-1 text-body-sm text-ink sm:truncate">
           {task.title}
         </span>
-        <span className="col-start-2 text-meta text-muted sm:col-start-auto">
-          {task.projectName}
+        <span className="flex items-center gap-x-3 sm:contents">
+          <span className="truncate text-meta text-muted sm:w-44">
+            {task.projectName}
+          </span>
+          <span className="flex shrink-0 items-center sm:w-36">
+            {task.dueDate ? (
+              <DueText task={task} today={today} late={task.overdue} />
+            ) : (
+              <span className="text-meta text-muted">No date</span>
+            )}
+          </span>
         </span>
       </button>
-      <span className="flex items-center gap-2 text-meta text-muted">
-        {task.dueDate ? (
-          <>
-            <span>{dueLabel(task, todayIn(timeZone))}</span>
-            {task.overdue && <Badge size="sm">Overdue</Badge>}
-          </>
-        ) : (
-          <span>No date</span>
-        )}
-      </span>
-      <span className="justify-self-end">
-        {task.personal && (
-          <Button type="button" size="sm" variant="ghost" onClick={onMove}>
-            Reassign…
-          </Button>
+      <span className="flex w-9 shrink-0 justify-end">
+        {onMove && (
+          <RowActions
+            label={`More for ${task.title}`}
+            items={[
+              {
+                label: "Give to somebody else",
+                icon: <UserRound />,
+                onSelect: onMove,
+              },
+            ]}
+          />
         )}
       </span>
     </li>
@@ -624,25 +667,39 @@ function failure(error: unknown) {
     : "Check your connection and try again.";
 }
 
+/** A task for one of your people: it goes on their own list, marked as set by you. */
 function GiveTaskDialog({
-  person,
+  open,
+  to,
+  team,
   onClose,
   onGiven,
 }: {
-  person: TeamPerson["employee"] | null;
+  open: boolean;
+  /** Who it is for, or "" to ask. */
+  to: string;
+  team: TeamPerson["employee"][];
   onClose: () => void;
   onGiven: (name: string) => void;
 }) {
-  const toast = useToast();
+  const [who, setWho] = useState(to);
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");
   const [dueTime, setDueTime] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  const person = team.find((p) => p.id === who) ?? null;
 
   async function submit() {
-    if (!person || !title.trim() || busy) return;
+    if (busy) return;
+    if (!person || !title.trim()) {
+      setAsked(true);
+      return;
+    }
     setBusy(true);
+    setProblem(null);
     try {
       await projectsApi.giveTask({
         employeeId: person.id,
@@ -651,17 +708,9 @@ function GiveTaskDialog({
         ...(due ? { dueDate: due } : {}),
         ...(due && dueTime ? { dueTime } : {}),
       });
-      setTitle("");
-      setDue("");
-      setDueTime(null);
-      setDescription("");
       onGiven(person.name);
     } catch (error) {
-      toast.push({
-        tone: "danger",
-        title: "Could not give the task",
-        detail: failure(error),
-      });
+      setProblem(failure(error));
     } finally {
       setBusy(false);
     }
@@ -669,10 +718,9 @@ function GiveTaskDialog({
 
   return (
     <Modal
-      open={person !== null}
+      open={open}
       onClose={onClose}
-      title={person ? `Give a task to ${person.name}` : "Give a task"}
-      description="It goes on their own list, and shows that you set it."
+      title="Give a task"
       footer={
         <>
           <Button type="button" variant="ghost" onClick={onClose}>
@@ -680,8 +728,8 @@ function GiveTaskDialog({
           </Button>
           <Button
             type="button"
-            variant="primary"
-            disabled={!title.trim() || busy}
+            variant="accent"
+            loading={busy}
             onClick={() => void submit()}
           >
             Give task
@@ -690,44 +738,80 @@ function GiveTaskDialog({
       }
     >
       <form
-        className="space-y-3"
+        className="space-y-4"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <Input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          aria-label="Task title"
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void submit();
-            }
-          }}
-          placeholder="What needs doing?"
-          autoComplete="off"
-          maxLength={240}
-        />
-        <Input
-          type="date"
-          value={due}
-          onChange={(event) => {
-            setDue(event.target.value);
-            if (!event.target.value) setDueTime(null);
-          }}
-          aria-label="Due date"
-          className="w-auto"
-        />
-        <DueTimeInput date={due} value={dueTime} onChange={setDueTime} />
-        <Textarea
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          rows={3}
-          aria-label="Description"
-          placeholder="Say more about it, if that helps"
-        />
+        <Field
+          label="Who"
+          {...(asked && !person ? { error: "Choose who it is for." } : {})}
+        >
+          <Select value={who} onChange={(event) => setWho(event.target.value)}>
+            <option value="">Choose a person</option>
+            {[...team]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </Select>
+        </Field>
+        <Field
+          label="Task"
+          {...(asked && !title.trim()
+            ? { error: "Say what needs doing." }
+            : {})}
+        >
+          <Input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void submit();
+              }
+            }}
+            placeholder="What needs doing"
+            autoComplete="off"
+            maxLength={240}
+          />
+        </Field>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
+          <Field label="Due date">
+            <Input
+              type="date"
+              value={due}
+              onChange={(event) => {
+                setDue(event.target.value);
+                if (!event.target.value) setDueTime(null);
+              }}
+            />
+          </Field>
+          <Field label="Due time">
+            <DueTimeInput
+              date={due}
+              value={dueTime}
+              onChange={setDueTime}
+              className="[&_input]:h-10"
+            />
+          </Field>
+        </div>
+        <Field label="Description">
+          <Textarea
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            rows={3}
+          />
+        </Field>
+        {problem && (
+          <p role="alert" className="text-body-sm text-ink">
+            {problem}
+          </p>
+        )}
       </form>
     </Modal>
   );
@@ -740,28 +824,25 @@ function MoveDialog({
   onMoved,
 }: {
   task: TeamTask | null;
+  /** The people in the owner's department it can go to. Never empty when open. */
   team: TeamPerson["employee"][];
   onClose: () => void;
   onMoved: (name: string) => void;
 }) {
-  const toast = useToast();
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   async function submit() {
     const to = team.find((p) => p.id === target);
     if (!task || !to || busy) return;
     setBusy(true);
+    setProblem(null);
     try {
       await projectsApi.moveTask(task.id, to.id);
-      setTarget("");
       onMoved(to.name);
     } catch (error) {
-      toast.push({
-        tone: "danger",
-        title: "Could not move the task",
-        detail: failure(error),
-      });
+      setProblem(failure(error));
     } finally {
       setBusy(false);
     }
@@ -771,8 +852,9 @@ function MoveDialog({
     <Modal
       open={task !== null}
       onClose={onClose}
-      title="Reassign task"
-      description={task ? `${task.key} ${task.title}` : undefined}
+      title="Give to somebody else"
+      description={task?.title}
+      size="sm"
       footer={
         <>
           <Button type="button" variant="ghost" onClick={onClose}>
@@ -780,32 +862,34 @@ function MoveDialog({
           </Button>
           <Button
             type="button"
-            variant="primary"
-            disabled={!target || busy}
+            variant="accent"
+            disabled={!target}
+            loading={busy}
             onClick={() => void submit()}
           >
-            Reassign task
+            Give task
           </Button>
         </>
       }
     >
-      <Select
-        value={target}
-        onChange={(event) => setTarget(event.target.value)}
-        aria-label="Reassign to"
-        disabled={team.length === 0}
-      >
-        <option value="">
-          {team.length === 0
-            ? "No one else in their department is on your team"
-            : "Choose someone in their department"}
-        </option>
-        {team.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </Select>
+      <Field label="Who">
+        <Select
+          value={target}
+          onChange={(event) => setTarget(event.target.value)}
+        >
+          <option value="">Choose a person</option>
+          {team.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {problem && (
+        <p role="alert" className="mt-3 text-body-sm text-ink">
+          {problem}
+        </p>
+      )}
     </Modal>
   );
 }
