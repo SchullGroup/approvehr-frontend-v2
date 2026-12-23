@@ -1,22 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ConfirmDialog, Disclosure, Money, useToast } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
+import { ConfirmDialog, Disclosure } from "@/components/ui";
+import { FactStrip } from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
-import {
-  aprPercent,
-  lendingApi,
-  nairaOf,
-  type ApiOffer,
-} from "@/lib/api/lending";
+import { aprPercent, lendingApi, type ApiOffer } from "@/lib/api/lending";
 import { monthsText, nairaText, ratePercent } from "@/lib/lending/words";
 
-/**
- * The lender's offer, led by the two numbers a person decides on: what they receive, and what
- * comes off the payslip each month. The rest is four plain rows and the schedule behind a click.
- * The button that accepts it is the page's next step, not part of this card.
- */
+/** What the loan costs, under the figure she would receive. */
 export function OfferCard({
   offer,
   lender,
@@ -28,48 +19,33 @@ export function OfferCard({
   return (
     <section
       aria-label={`Offer from ${lender}`}
-      className="flex flex-col gap-5 rounded-lg border border-line bg-surface p-5"
+      className="flex flex-col gap-8"
     >
-      <div className="flex flex-col gap-3">
-        <div>
-          <p className="text-meta text-muted">You receive</p>
-          <Money amount={nairaOf(offer.netPayoutKobo)} size="xl" />
-        </div>
-        {first ? (
-          <p className="text-body-sm text-ink">
-            You repay{" "}
-            <span className="tabular font-medium">
-              {nairaText(first.amountKobo)} a month
-            </span>{" "}
-            for {monthsText(offer.termMonths)}
-          </p>
-        ) : null}
-      </div>
+      <FactStrip
+        facts={[
+          first && {
+            label: `For ${monthsText(offer.termMonths)}`,
+            value: `${nairaText(first.amountKobo)} a month`,
+          },
+          {
+            label: "Total you repay",
+            value: nairaText(offer.totalRepayableKobo),
+          },
+          { label: "Loan fee", value: nairaText(offer.loanFeeKobo) },
+          {
+            label: "Interest a month",
+            value: ratePercent(offer.monthlyRateBp),
+          },
+          { label: "Yearly rate (APR)", value: aprPercent(offer.apr) },
+        ]}
+      />
 
-      <dl className="divide-y divide-line">
-        <Row
-          term="Total you repay"
-          value={nairaText(offer.totalRepayableKobo)}
-        />
-        <Row term="Loan fee" value={nairaText(offer.loanFeeKobo)} />
-        <Row term="Interest a month" value={ratePercent(offer.monthlyRateBp)} />
-        <Row
-          term={
-            <span className="inline-flex items-center gap-1">
-              Yearly rate (APR)
-              <InfoTooltip text="The yearly cost of the loan, with the fee and interest counted together." />
-            </span>
-          }
-          value={aprPercent(offer.apr)}
-        />
-      </dl>
-
-      <Disclosure title="Repayment schedule" level={3} dense>
-        <ol className="flex flex-col gap-1.5">
+      <Disclosure title="Every repayment" level={3} dense>
+        <ol className="divide-y divide-line">
           {offer.schedule.map((slot, index) => (
             <li
               key={slot.sequence}
-              className="flex items-baseline justify-between gap-3 text-body-sm"
+              className="flex items-baseline justify-between gap-3 py-2 text-body-sm"
             >
               <span className="text-muted">
                 {index + 1} of {offer.schedule.length}
@@ -82,15 +58,6 @@ export function OfferCard({
         </ol>
       </Disclosure>
     </section>
-  );
-}
-
-function Row({ term, value }: { term: React.ReactNode; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
-      <dt className="text-meta text-muted">{term}</dt>
-      <dd className="tabular text-right text-body-sm text-ink">{value}</dd>
-    </div>
   );
 }
 
@@ -116,7 +83,6 @@ export function AcceptOfferDialog({
   lender: string;
   onAccepted: (consentText: string) => void;
 }) {
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -128,12 +94,11 @@ export function AcceptOfferDialog({
       onClose();
       onAccepted(result.consentText);
     } catch (caught) {
-      const message =
+      setProblem(
         caught instanceof ApiError
           ? caught.message
-          : "Could not accept the offer.";
-      setProblem(message);
-      toast.push({ tone: "danger", title: message });
+          : "Could not accept the offer.",
+      );
     } finally {
       setBusy(false);
     }

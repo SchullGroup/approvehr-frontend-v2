@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ConfirmDialog, useToast } from "@/components/ui";
+import { ConfirmDialog } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { lendingApi, type ApiApplication } from "@/lib/api/lending";
 
@@ -28,7 +28,6 @@ export function WithdrawDialog({
   application: ApiApplication;
   onWithdrawn: () => void;
 }) {
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -42,7 +41,6 @@ export function WithdrawDialog({
     setProblem(null);
     try {
       await lendingApi.withdraw(application.id);
-      toast.push({ tone: "success", title: "Application withdrawn" });
       onClose();
       onWithdrawn();
     } catch (caught) {

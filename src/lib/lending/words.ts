@@ -5,6 +5,7 @@ import type {
   ApiLoan,
   ApiLoanStatus,
 } from "@/lib/api/lending";
+import { dayIn, formatDateShort, formatMonth } from "@/lib/time";
 
 /**
  * The words the Borrow screen uses, one name per state. `WITH_LENDER` and `IN_REVIEW` are the
@@ -66,6 +67,40 @@ export function instalmentWord(
   }
 }
 
+/** The dot beside an instalment: a missed one is the only one to look at. */
+export function instalmentTone(
+  status: ApiInstalment["status"],
+): "waiting" | "good" | "quiet" {
+  if (status === "MISSED" || status === "PARTIAL") return "waiting";
+  if (status === "DEDUCTED" || status === "REMITTED") return "good";
+  return "quiet";
+}
+
+/** The dot beside a loan or an application. */
+export function stateTone(
+  application: ApiApplication | null,
+  loan: ApiLoan | null,
+): "waiting" | "moving" | "good" | "quiet" {
+  if (loan) {
+    if (loan.status === "IN_ARREARS") return "waiting";
+    if (loan.status === "SETTLED") return "good";
+    return loan.status === "ACTIVE" || loan.status === "AWAITING_PAYOUT"
+      ? "moving"
+      : "quiet";
+  }
+  switch (application?.status) {
+    case "OFFERED":
+      return "waiting";
+    case "SUBMITTED":
+    case "IN_REVIEW":
+    case "WITH_LENDER":
+    case "ACCEPTED":
+      return "moving";
+    default:
+      return "quiet";
+  }
+}
+
 /** The one phrase for a history row: the loan's word once there is a loan. */
 export function stateWord(
   application: ApiApplication | null,
@@ -90,19 +125,15 @@ export function nairaText(kobo: number): string {
   })}`;
 }
 
+/** Lenders and their dates are Nigerian; an instant is read in Lagos. */
+const LAGOS = "Africa/Lagos";
+
 export function dateText(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDateShort(iso, LAGOS);
 }
 
 export function monthText(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", {
-    month: "short",
-    year: "numeric",
-  });
+  return formatMonth(dayIn(iso, LAGOS)?.slice(0, 7));
 }
 
 /** A rate in basis points as a percentage with two decimals: 450 is "4.50%". */

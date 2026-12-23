@@ -3,16 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Checkbox,
   Field,
   Input,
   Switch,
   useToast,
 } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
 import {
   lendingApi,
@@ -20,6 +17,7 @@ import {
   type ApiLenderOpen,
   type ApiLendingPolicy,
 } from "@/lib/api/lending";
+import { monthsText, nairaText, ratePercent } from "@/lib/lending/words";
 import { useCan } from "@/lib/permissions";
 
 /**
@@ -37,11 +35,11 @@ export function CompanyLendingPanel() {
 }
 
 function PartnersCard() {
-  const toast = useToast();
   const [company, setCompany] = useState<ApiCompanyLending | null>(null);
   const [partners, setPartners] = useState<ApiLenderOpen[] | null>(null);
   const [agreementVersion, setAgreementVersion] = useState<string>("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -70,123 +68,97 @@ function PartnersCard() {
   }, [version]);
 
   async function accept(lenderId: string) {
+    setRefusal(null);
     try {
       await lendingApi.acceptAgreement(lenderId, agreementVersion);
-      toast.push({ tone: "success", title: "Agreement accepted" });
       reload();
     } catch (caught) {
-      toast.push({
-        tone: "danger",
-        title:
-          caught instanceof ApiError
-            ? caught.message
-            : "Could not accept the agreement.",
-      });
+      setRefusal(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not accept the agreement.",
+      );
     }
   }
 
   async function setAvailable(lenderId: string, available: boolean) {
+    setRefusal(null);
     try {
       await lendingApi.setAvailability(lenderId, available);
-      toast.push({
-        tone: "success",
-        title: available
-          ? "Staff can now apply to this partner"
-          : "Staff can no longer apply to this partner",
-      });
       reload();
     } catch (caught) {
-      toast.push({
-        tone: "danger",
-        title:
-          caught instanceof ApiError
-            ? caught.message
-            : "Could not change this partner.",
-      });
+      setRefusal(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not change this partner.",
+      );
     }
   }
 
   const anyAvailable = (partners ?? []).some((p) => p.enrolled && p.available);
 
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="Lending partners"
-        info="Accept a partner's agreement, then switch it on for staff. Only people with the lending permission can see this."
-      />
-      <CardBody>
+    <>
+      <LedgerSection title="Lending partners">
         {problem ? (
-          <Callout tone="danger" title="Could not load">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
-          </Callout>
-        ) : null}
-
-        {partners && partners.length === 0 ? (
-          <p className="text-body-sm text-muted">
-            No lending partner is set up yet. ApproveHR adds them.
           </p>
         ) : null}
-
-        <ul className="flex flex-col gap-5">
-          {(partners ?? []).map((partner) => (
-            <li
-              key={partner.lenderId}
-              className="flex flex-col gap-3 border-b border-line pb-5 last:border-b-0"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-medium">{partner.name}</p>
+        {partners && partners.length === 0 ? (
+          <p className="text-body-sm text-muted">
+            None yet. ApproveHR adds them.
+          </p>
+        ) : null}
+        {partners && partners.length > 0 ? (
+          <ul className="divide-y divide-line border-y border-line">
+            {partners.map((partner) => (
+              <li
+                key={partner.lenderId}
+                className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4"
+              >
+                <div className="min-w-0 grow basis-72">
+                  <p className="font-medium text-ink">{partner.name}</p>
                   <p className="text-body-sm text-muted">
-                    {partner.lenderStatus === "SANDBOX"
-                      ? "Sandbox, for testing"
-                      : "Live"}{" "}
-                    · lends {formatNaira(partner.terms.minAmountKobo)} to{" "}
-                    {formatNaira(partner.terms.maxAmountKobo)} over{" "}
+                    {nairaText(partner.terms.minAmountKobo)} to{" "}
+                    {nairaText(partner.terms.maxAmountKobo)},{" "}
                     {partner.terms.minTermMonths} to{" "}
-                    {partner.terms.maxTermMonths} months, up to{" "}
-                    {(partner.terms.maxMonthlyRateBp / 100).toFixed(2)}% a month
+                    {monthsText(partner.terms.maxTermMonths)}, up to{" "}
+                    {ratePercent(partner.terms.maxMonthlyRateBp)} a month
+                    {partner.lenderStatus === "SANDBOX" ? ". For testing" : ""}
                   </p>
                 </div>
-                {!partner.enrolled ? (
+                {partner.enrolled ? (
+                  <Switch
+                    label="Open to staff"
+                    checked={partner.available}
+                    onChange={(event) =>
+                      setAvailable(partner.lenderId, event.target.checked)
+                    }
+                  />
+                ) : (
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     onClick={() => accept(partner.lenderId)}
                   >
                     Accept agreement {agreementVersion}
                   </Button>
-                ) : null}
-              </div>
-
-              {partner.enrolled ? (
-                <Switch
-                  label="Available to staff"
-                  description={
-                    partner.available
-                      ? undefined
-                      : "Loans already running are not affected."
-                  }
-                  checked={partner.available}
-                  onChange={(event) =>
-                    setAvailable(partner.lenderId, event.target.checked)
-                  }
-                />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-
-        {company && anyAvailable ? (
-          <PolicyForm policy={company.policy} onSaved={reload} />
+                )}
+              </li>
+            ))}
+          </ul>
         ) : null}
-        {company && !anyAvailable && partners && partners.length > 0 ? (
-          <p className="mt-4 text-body-sm text-muted">
-            Make a partner available to staff above before you set who may
-            borrow.
+        {refusal ? (
+          <p role="alert" className="mt-3 text-body-sm text-ink">
+            {refusal}
           </p>
         ) : null}
-      </CardBody>
-    </Card>
+      </LedgerSection>
+
+      {company && anyAvailable ? (
+        <PolicyForm policy={company.policy} onSaved={reload} />
+      ) : null}
+    </>
   );
 }
 
@@ -223,7 +195,7 @@ function PolicyForm({
         maxOpenLoans: Number(maxOpen),
         pilotReview,
       });
-      toast.push({ tone: "success", title: "Lender loan settings saved" });
+      toast.push({ tone: "success", title: "Saved" });
       onSaved();
     } catch (caught) {
       setProblem(
@@ -237,67 +209,64 @@ function PolicyForm({
   }
 
   return (
-    <div className="mt-6 flex flex-col gap-4">
-      <h3 className="text-sm font-semibold">Who may borrow</h3>
-      <Checkbox
-        label="Staff can borrow from a partner"
-        checked={enabled}
-        onChange={(event) => setEnabled(event.target.checked)}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Months on payroll before they can borrow">
-          <Input
-            inputMode="numeric"
-            value={minMonths}
-            onChange={(e) => setMinMonths(e.target.value)}
-          />
-        </Field>
-        <Field label="Largest loan, as a share of net pay (%)">
-          <Input
-            inputMode="decimal"
-            value={maxPercent}
-            onChange={(e) => setMaxPercent(e.target.value)}
-          />
-        </Field>
-        <Field label="Most deductions, all together, as a share of net pay (%)">
-          <Input
-            inputMode="decimal"
-            value={cap}
-            onChange={(e) => setCap(e.target.value)}
-          />
-        </Field>
-        <Field label="Most open loans at once">
-          <Input
-            inputMode="numeric"
-            value={maxOpen}
-            onChange={(e) => setMaxOpen(e.target.value)}
-          />
-        </Field>
+    <LedgerSection title="Who may borrow">
+      <div className="flex max-w-3xl flex-col gap-5 border-t border-line pt-5">
+        <Checkbox
+          label="Staff can borrow from a partner"
+          checked={enabled}
+          onChange={(event) => setEnabled(event.target.checked)}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Months on payroll first">
+            <Input
+              inputMode="numeric"
+              value={minMonths}
+              onChange={(e) => setMinMonths(e.target.value)}
+            />
+          </Field>
+          <Field label="Largest loan, against net pay (%)">
+            <Input
+              inputMode="decimal"
+              value={maxPercent}
+              onChange={(e) => setMaxPercent(e.target.value)}
+            />
+          </Field>
+          <Field label="Most taken from net pay each month (%)">
+            <Input
+              inputMode="decimal"
+              value={cap}
+              onChange={(e) => setCap(e.target.value)}
+            />
+          </Field>
+          <Field label="Open loans at once">
+            <Input
+              inputMode="numeric"
+              value={maxOpen}
+              onChange={(e) => setMaxOpen(e.target.value)}
+            />
+          </Field>
+        </div>
+        <Checkbox
+          label="We check each application before it goes to the lender"
+          checked={pilotReview}
+          onChange={(event) => setPilotReview(event.target.checked)}
+        />
+        {problem ? (
+          <p role="alert" className="text-body-sm text-ink">
+            {problem}
+          </p>
+        ) : null}
+        <div>
+          <Button
+            variant="accent"
+            onClick={save}
+            loading={saving}
+            disabled={saving}
+          >
+            Save
+          </Button>
+        </div>
       </div>
-      <Checkbox
-        label="Someone reviews each application before it goes to the partner"
-        checked={pilotReview}
-        onChange={(event) => setPilotReview(event.target.checked)}
-      />
-      {problem ? (
-        <Callout tone="danger" title="Not saved">
-          {problem}
-        </Callout>
-      ) : null}
-      <div>
-        <Button
-          variant="accent"
-          onClick={save}
-          loading={saving}
-          disabled={saving}
-        >
-          Save settings
-        </Button>
-      </div>
-    </div>
+    </LedgerSection>
   );
-}
-
-function formatNaira(kobo: number): string {
-  return `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }

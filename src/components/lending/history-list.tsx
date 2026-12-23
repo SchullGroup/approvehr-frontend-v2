@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { Button, Drawer, DrawerSection, EmptyState } from "@/components/ui";
-import { QueryRows } from "@/components/queries/list-row";
+import { StatusLine } from "@/components/ui/ledger";
 import type { ApiApplication, ApiLoan } from "@/lib/api/lending";
 import {
   dateText,
   monthsText,
   nairaText,
+  stateTone,
   stateWord,
 } from "@/lib/lending/words";
 import { ClearanceLetterDialog } from "./clearance-letter-dialog";
@@ -49,51 +49,43 @@ export function HistoryList({
   const open = entries.find((e) => e.application.id === openId) ?? null;
 
   if (entries.length === 0) {
-    return (
-      <EmptyState
-        compact
-        title="No loans yet"
-        description="Your applications and loans will be listed here."
-      />
-    );
+    return <EmptyState plain title="No loans yet" />;
   }
 
   return (
     <>
-      <QueryRows label="Loan history" className="overflow-hidden">
+      <ul
+        aria-label="Loan history"
+        className="divide-y divide-line border-y border-line"
+      >
         {entries.map(({ application, loan }) => (
           <li key={application.id}>
             <button
               type="button"
               onClick={() => setOpenId(application.id)}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-none"
+              className="group flex w-full cursor-pointer flex-wrap items-baseline gap-x-6 gap-y-1 py-3.5 text-left focus-visible:outline-2 focus-visible:outline-accent-text"
             >
-              <span className="min-w-0 flex-1">
-                <span className="block break-words text-body-sm text-ink">
-                  {application.lender},{" "}
-                  <span className="tabular">
-                    {nairaText(
-                      loan
-                        ? loan.principalKobo
-                        : application.requestedAmountKobo,
-                    )}
-                  </span>
-                </span>
-                <span className="mt-0.5 block text-meta text-muted">
-                  {dateText(application.appliedAt)}
-                </span>
+              <span className="min-w-0 grow basis-48 font-medium text-ink underline-offset-4 group-hover:underline">
+                {application.lender}
               </span>
-              <span className="flex shrink-0 items-center gap-2 text-body-sm text-muted">
+              <StatusLine
+                tone={stateTone(application, loan)}
+                className="sm:w-56"
+              >
                 {stateWord(application, loan)}
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 text-faint"
-                />
+              </StatusLine>
+              <span className="text-body-sm text-muted sm:w-28">
+                {dateText(application.appliedAt)}
+              </span>
+              <span className="tabular font-medium text-ink sm:w-32 sm:text-right">
+                {nairaText(
+                  loan ? loan.principalKobo : application.requestedAmountKobo,
+                )}
               </span>
             </button>
           </li>
         ))}
-      </QueryRows>
+      </ul>
 
       <Drawer
         open={open !== null}
@@ -145,7 +137,7 @@ function Details({ entry }: { entry: Entry }) {
           {loan.status === "SETTLED" ? (
             <>
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 className="mt-3"
                 onClick={() => setLetterOpen(true)}
@@ -190,7 +182,7 @@ function Details({ entry }: { entry: Entry }) {
                 key={term}
                 className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0"
               >
-                <dt className="text-meta text-muted">{term}</dt>
+                <dt className="text-body-sm text-muted">{term}</dt>
                 <dd className="tabular text-right text-body-sm text-ink">
                   {value}
                 </dd>

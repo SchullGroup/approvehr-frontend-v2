@@ -111,25 +111,20 @@ describe("Borrow stages", () => {
     expect(screen.queryByText("Your limit")).toBeNull();
   });
 
-  it("ready: one Apply, tabs without counts", async () => {
+  it("ready: one Apply, and no tabs with nothing behind them", async () => {
     await show(my());
-    expect(
-      await screen.findByText("You can borrow up to ₦200,000"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("You can borrow up to")).toBeInTheDocument();
+    expect(screen.getAllByText(/₦200,000/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Apply" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
-      "Your loan",
-      "Partners",
-      "History",
-    ]);
+    /* The lenders are already the page and there is no history yet. */
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByText("Interest, at most")).toBeInTheDocument();
   });
 
   it("waiting: the request in one line and a quiet Check again", async () => {
     await show(my({ applications: [application()] }));
     expect(await screen.findByText("With Acme Credit")).toBeInTheDocument();
-    expect(
-      screen.getByText(/₦100,000 over 3 months, sent/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/3 months, sent/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(me).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button", { name: /Apply/ })).toBeNull();
@@ -146,7 +141,7 @@ describe("Borrow stages", () => {
       }),
     );
     expect(await screen.findByText("You receive")).toBeInTheDocument();
-    expect(screen.getByText(/₦98,000/)).toBeInTheDocument();
+    expect(screen.getByText(/98,000/)).toBeInTheDocument();
     expect(screen.getByText("₦37,833.33 a month")).toBeInTheDocument();
     expect(screen.getByText("59.6%")).toBeInTheDocument();
 
@@ -326,9 +321,7 @@ describe("Borrow stages", () => {
         ],
       }),
     );
-    expect(
-      await screen.findByText("Acme Credit: Not approved"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Not approved")).toBeInTheDocument();
     expect(screen.getByText("Credit check did not pass.")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Apply again" }),
@@ -411,9 +404,7 @@ describe("What the API now keeps", () => {
         ],
       }),
     );
-    expect(
-      await screen.findByText("Acme Credit: Offer expired"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Offer expired")).toBeInTheDocument();
     expect(screen.getByText("Ended 8 Nov 2026")).toBeInTheDocument();
   });
 
@@ -551,9 +542,7 @@ describe("Taking an application back", () => {
     expect(withdraw).toHaveBeenCalledWith("a-1");
 
     /* Withdrawn, and she can apply again straight away. */
-    expect(
-      await screen.findByText("Acme Credit: Withdrawn"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Withdrawn")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apply again" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
   });

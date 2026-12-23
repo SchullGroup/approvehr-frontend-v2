@@ -9,7 +9,7 @@ import {
   Modal,
   SegmentedControl,
   Select,
-  useToast,
+  SuccessMoment,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { lendingApi, type ApiLenderOption } from "@/lib/api/lending";
@@ -60,7 +60,6 @@ function ApplyForm({
   consentVersion: string;
   onSent: () => void;
 }) {
-  const toast = useToast();
   const [step, setStep] = useState<1 | 2>(1);
   const [chosen, setChosen] = useState(lenderId ?? lenders[0]?.lenderId ?? "");
   const lender = lenders.find((l) => l.lenderId === chosen) ?? lenders[0];
@@ -69,6 +68,7 @@ function ApplyForm({
   const [agreed, setAgreed] = useState(false);
   const [bvn, setBvn] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   if (!lender) return null;
@@ -109,7 +109,9 @@ function ApplyForm({
   const detailsReady = agreed && (consented || /^\d{11}$/.test(bvn));
 
   function close() {
-    if (!busy) onClose();
+    if (busy) return;
+    onClose();
+    if (sent) onSent();
   }
 
   async function send() {
@@ -124,12 +126,7 @@ function ApplyForm({
         termMonths: Number(selectedTerm),
         idempotencyKey: crypto.randomUUID(),
       });
-      toast.push({
-        tone: "success",
-        title: `Sent to ${lender.name} for an eligibility check`,
-      });
-      onClose();
-      onSent();
+      setSent(true);
     } catch (caught) {
       setProblem(
         caught instanceof ApiError
@@ -139,6 +136,28 @@ function ApplyForm({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (sent) {
+    return (
+      <Modal
+        open={open}
+        onClose={close}
+        title={`Borrow from ${lender.name}`}
+        size="md"
+        footer={
+          <Button variant="accent" onClick={close}>
+            Done
+          </Button>
+        }
+      >
+        <SuccessMoment
+          align="center"
+          title={`Sent to ${lender.name}`}
+          lead={`You asked for ${nairaText(kobo)} over ${monthsText(Number(selectedTerm))}. We will tell you when they answer.`}
+        />
+      </Modal>
+    );
   }
 
   return (
@@ -154,7 +173,11 @@ function ApplyForm({
             <Button variant="ghost" onClick={close}>
               Cancel
             </Button>
-            <Button onClick={() => setStep(2)} disabled={!amountReady}>
+            <Button
+              variant="accent"
+              onClick={() => setStep(2)}
+              disabled={!amountReady}
+            >
               Continue
             </Button>
           </>
@@ -164,6 +187,7 @@ function ApplyForm({
               Back
             </Button>
             <Button
+              variant="accent"
               onClick={() => void send()}
               disabled={!detailsReady}
               loading={busy}
@@ -204,7 +228,7 @@ function ApplyForm({
           {most >= terms.minAmountKobo ? (
             <div>
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 onClick={() => setAmount(String(most / 100))}
               >
@@ -283,7 +307,7 @@ function ApplyForm({
             </Field>
           ) : null}
           {problem ? (
-            <p role="alert" className="text-body-sm text-danger-text">
+            <p role="alert" className="text-body-sm text-ink">
               {problem}
             </p>
           ) : null}

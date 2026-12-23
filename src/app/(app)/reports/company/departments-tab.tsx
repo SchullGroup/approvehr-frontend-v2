@@ -95,7 +95,7 @@ export function DepartmentsTab({ report }: { report: CompanyReport }) {
   const cycle = report.cycle;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 pt-4">
       {lens === "results" && (
         <ResultsChart
           shown={shown}

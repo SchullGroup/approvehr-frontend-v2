@@ -31,7 +31,7 @@ const AXES: { id: ReportAxis; label: string }[] = [
 
 export function Overview({ report }: { report: CompanyReport }) {
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-10 pt-4">
       {report.actions.length > 0 && <Actions actions={report.actions} />}
       <Findings report={report} />
       {report.strengths && report.strengths.length > 0 && (
