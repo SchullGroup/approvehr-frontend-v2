@@ -20,7 +20,7 @@ import { useCan } from "@/lib/permissions";
 import { useFeatureSettings } from "@/lib/store/features";
 import { useSession } from "@/lib/store/session";
 import { SettingRows, SwitchRow, refusalText } from "../setting-rows";
-import { CopyButton } from "../webhooks/code";
+import { CopyButton } from "../webhooks";
 
 /**
  * Two-factor: the company's switch, and this person's own.
