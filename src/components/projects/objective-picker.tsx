@@ -7,6 +7,8 @@ import type {
   ObjectiveMeasure,
 } from "@/lib/projects/objectives";
 
+const UNCHOSEN = "unchosen";
+
 /**
  * A choice of objective, with "No link".
  *
@@ -24,10 +26,13 @@ export function ObjectivePicker({
   id,
   label,
   compact = false,
+  placeholder,
 }: {
   groups: readonly ObjectiveGroup[];
   /** The linked objective's id, or `null` for none. */
   value: string | null;
+  /** Shown until something is chosen, and never a choice itself: for a question where "No link" is an answer. */
+  placeholder?: string | undefined;
   /** `null` is "No link". */
   onChange: (next: string | null) => void;
   disabled?: boolean;
@@ -77,10 +82,15 @@ export function ObjectivePicker({
     <Select
       {...(id ? { id } : {})}
       {...(label ? { "aria-label": label } : {})}
-      value={value ?? ""}
+      value={placeholder ? UNCHOSEN : (value ?? "")}
       disabled={disabled || loading}
       onChange={(event) => onChange(event.target.value || null)}
     >
+      {placeholder && (
+        <option value={UNCHOSEN} disabled>
+          {placeholder}
+        </option>
+      )}
       {choices}
     </Select>
   );

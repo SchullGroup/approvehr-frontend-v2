@@ -94,28 +94,37 @@ function mount(marks: {
   };
 }
 
-const rowOf = (key: string) => {
-  const cell = screen.getAllByText(key).find((el) => el.closest("tr"));
+/* A row is known by its title: the task number is not shown on the list. */
+const rowOf = (title: string) => {
+  const cell = screen.getAllByText(title).find((el) => el.closest("tr"));
   return within(cell!.closest("tr") as HTMLElement);
+};
+
+/* The row is drawn for a phone (its stage under the title) and for a wide page
+   (its stage in a column), one of them hidden at any width: once in each. */
+const onceEach = (found: HTMLElement[]) => {
+  const phone = found.filter((el) => el.closest(".sm\\:hidden"));
+  expect(phone).toHaveLength(1);
+  expect(found).toHaveLength(2);
 };
 
 describe("the List tab", () => {
   it("says a task was closed as won't do, in that task's own row", () => {
     const { marked, plain } = mount({ wontDo: WONT_DO });
-    expect(rowOf(marked.key).getByText("Won't do")).toBeInTheDocument();
-    expect(rowOf(plain.key).queryByText("Won't do")).toBeNull();
+    onceEach(rowOf(marked.title).getAllByText("Won't do"));
+    expect(rowOf(plain.title).queryByText("Won't do")).toBeNull();
   });
 
   it("says a task was accepted, in that task's own row", () => {
     const { accepted, plain } = mount({ accepted: ACCEPTED });
-    expect(rowOf(accepted.key).getByText("Accepted")).toBeInTheDocument();
-    expect(rowOf(plain.key).queryByText("Accepted")).toBeNull();
+    onceEach(rowOf(accepted.title).getAllByText("Accepted"));
+    expect(rowOf(plain.title).queryByText("Accepted")).toBeNull();
   });
 
   it("says each once, and says nothing at all when nobody marked anything", () => {
     mount({ wontDo: WONT_DO, accepted: ACCEPTED });
-    expect(screen.getAllByText("Won't do")).toHaveLength(1);
-    expect(screen.getAllByText("Accepted")).toHaveLength(1);
+    onceEach(screen.getAllByText("Won't do"));
+    onceEach(screen.getAllByText("Accepted"));
   });
 
   it("reads a task with no mark fields as unmarked", () => {

@@ -59,6 +59,11 @@ function renderLinks(
   return ctx;
 }
 
+/* A linked task is a button that says its title; its key is for a screen reader. */
+const linkTo = (key: string) => ({ name: new RegExp(`^${key}:`) });
+const startAdding = async () =>
+  userEvent.click(await screen.findByRole("button", { name: "Link a task" }));
+
 beforeEach(() => {
   push.mockReset();
   Object.values(api).forEach((m) => m.mockReset());
@@ -67,16 +72,17 @@ beforeEach(() => {
 });
 
 describe("the linked tasks list", () => {
-  it("shows each link as label, key and title, with the note in italics", async () => {
+  it("shows each link as label and title, with the note under it", async () => {
     api.links.mockResolvedValue([
       visible({ note: "Needs the template first" }),
     ]);
     renderLinks();
-    const row = (await screen.findByText("PAY-120")).closest("li")!;
+    const row = (await screen.findByRole("button", linkTo("PAY-120"))).closest(
+      "li",
+    )!;
     expect(row).toHaveTextContent("Blocked by");
     expect(row).toHaveTextContent("Payslip PDF template");
-    const note = within(row).getByText("Needs the template first");
-    expect(note.tagName).toBe("EM");
+    expect(row).toHaveTextContent("Needs the template first");
   });
 
   it("still shows a stored link of a type the picker no longer offers", async () => {
@@ -88,7 +94,9 @@ describe("the linked tasks list", () => {
       }),
     ]);
     renderLinks();
-    const row = (await screen.findByText("PAY-120")).closest("li")!;
+    const row = (await screen.findByRole("button", linkTo("PAY-120"))).closest(
+      "li",
+    )!;
     expect(row).toHaveTextContent("Front end for");
   });
 
@@ -119,9 +127,7 @@ describe("the linked tasks list", () => {
       }),
     ]);
     const ctx = renderLinks();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "PAY-120" }),
-    );
+    await userEvent.click(await screen.findByRole("button", linkTo("PAY-120")));
     expect(ctx.openIssue).toHaveBeenCalledWith({ key: "PAY-120" });
     expect(push).not.toHaveBeenCalled();
   });
@@ -129,11 +135,11 @@ describe("the linked tasks list", () => {
   it("goes to the other project's page for a task in another project", async () => {
     api.links.mockResolvedValue([visible()]);
     const ctx = renderLinks();
-    const row = (
-      await screen.findByRole("button", { name: "PAY-120" })
-    ).closest("li")!;
-    expect(row).toHaveTextContent("· Payroll");
-    await userEvent.click(within(row).getByRole("button", { name: "PAY-120" }));
+    const row = (await screen.findByRole("button", linkTo("PAY-120"))).closest(
+      "li",
+    )!;
+    expect(row).toHaveTextContent("in Payroll");
+    await userEvent.click(within(row).getByRole("button", linkTo("PAY-120")));
     expect(push).toHaveBeenCalledWith("/projects/p2?issue=PAY-120");
     expect(ctx.openIssue).not.toHaveBeenCalled();
   });
@@ -151,7 +157,7 @@ describe("the linked tasks list", () => {
       }),
     ]);
     const ctx = renderLinks();
-    await userEvent.click(await screen.findByRole("button", { name: "MY-4" }));
+    await userEvent.click(await screen.findByRole("button", linkTo("MY-4")));
     expect(push).toHaveBeenCalledWith("/projects/tasks/i9");
     expect(ctx.openIssue).not.toHaveBeenCalled();
   });
@@ -165,7 +171,9 @@ describe("the linked tasks list", () => {
     );
     expect(api.removeLink).toHaveBeenCalledWith("l1");
     await waitFor(() =>
-      expect(screen.queryByText("PAY-120")).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("button", linkTo("PAY-120")),
+      ).not.toBeInTheDocument(),
     );
   });
 });
@@ -181,7 +189,9 @@ describe("keeping the list and history in step", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "That link was already removed.",
     );
-    expect(screen.queryByText("PAY-120")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", linkTo("PAY-120")),
+    ).not.toBeInTheDocument();
   });
 
   it("tells the drawer to reload after a remove", async () => {
@@ -207,6 +217,7 @@ describe("keeping the list and history in step", () => {
     api.addLink.mockResolvedValue(visible());
     const onChanged = vi.fn();
     renderLinks({}, onChanged);
+    await startAdding();
     await userEvent.type(
       await screen.findByLabelText("Find a task"),
       "payslip",
@@ -220,6 +231,18 @@ describe("keeping the list and history in step", () => {
 });
 
 describe("adding a link", () => {
+  it("is offered to nobody who can only read", async () => {
+    api.links.mockResolvedValue([visible()]);
+    renderLinks({ canWork: false });
+    await screen.findByRole("button", linkTo("PAY-120"));
+    expect(
+      screen.queryByRole("button", { name: "Link a task" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Remove/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not offer the task itself in the search results", async () => {
     api.searchIssues.mockResolvedValue([
       {
@@ -236,6 +259,7 @@ describe("adding a link", () => {
       },
     ]);
     renderLinks();
+    await startAdding();
     await userEvent.type(await screen.findByLabelText("Find a task"), "task");
     expect(
       await screen.findByRole("button", { name: /PAY-120/ }),
@@ -244,6 +268,7 @@ describe("adding a link", () => {
   });
 
   async function pick(typeLabel: string) {
+    await startAdding();
     await userEvent.selectOptions(
       await screen.findByLabelText("Link type"),
       typeLabel,
@@ -256,6 +281,7 @@ describe("adding a link", () => {
 
   it("offers the five types in order, without the software-team ones", async () => {
     renderLinks();
+    await startAdding();
     const select = await screen.findByLabelText("Link type");
     expect(
       within(select)

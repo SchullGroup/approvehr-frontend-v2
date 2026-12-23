@@ -173,7 +173,7 @@ export function LinkedTasks({
   );
 
   /* While they load nothing is said: there usually are none. */
-  if (rows.length === 0 && !adding && !loadError) {
+  if (rows.length === 0 && !adding && !loadError && !removeError) {
     return offerAdd ? <div className="order-2">{offerAdd}</div> : null;
   }
 
