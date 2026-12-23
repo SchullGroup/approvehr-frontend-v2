@@ -100,7 +100,8 @@ const ON_APPROACH =
   "opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
 /** On a card the menu is dots, not a box with dots in it. */
-const QUIET_TRIGGER = "bg-transparent text-muted hover:bg-sunken hover:text-ink";
+const QUIET_TRIGGER =
+  "bg-transparent text-muted hover:bg-sunken hover:text-ink";
 
 const SHELL =
   "group/card relative rounded-lg border border-line bg-surface py-3 pr-2 pl-3.5 transition-[border-color,box-shadow] hover:border-line-strong hover:shadow-xs focus-within:border-line-strong";

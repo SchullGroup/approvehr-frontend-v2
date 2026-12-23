@@ -102,7 +102,9 @@ describe("the reject dialog", () => {
         onConfirm={() => undefined}
       />,
     );
-    const dialog = screen.getByRole("dialog", { name: "Turn down Ada Okafor?" });
+    const dialog = screen.getByRole("dialog", {
+      name: "Turn down Ada Okafor?",
+    });
     expect(dialog).toHaveTextContent(
       "Only your team sees this. It is not sent to the person.",
     );

@@ -140,7 +140,7 @@ function MonthSelect({
   const today = useToday();
   const periods = useMemo(() => recentPeriods(today, 12), [today]);
   return (
-    <div className="w-44">
+    <div className="w-38 sm:w-44">
       <Select
         aria-label="Month"
         value={value}

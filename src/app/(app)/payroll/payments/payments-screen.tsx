@@ -126,7 +126,7 @@ export function PaymentsScreen() {
       <PageBody className="flex flex-col gap-10">
         {summary.summary && !summary.summary.primaryAccount && (
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <StatusLine tone="waiting">
+            <StatusLine tone="waiting" className="whitespace-normal">
               There is no bank account for salaries to be paid from
             </StatusLine>
             <ButtonLink
