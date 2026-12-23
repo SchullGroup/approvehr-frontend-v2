@@ -22,7 +22,7 @@ export function TierNotes({ explanations }: { explanations: unknown }) {
   const list: ApiTierExplanation[] = toTierExplanations(explanations);
   if (list.length === 0) return null;
   return (
-    <LedgerSection title="How each group of appraisers counted">
+    <LedgerSection title="How the tiers counted">
       <ul className="divide-y divide-line border-y border-line">
         {list.map((one) => (
           <li

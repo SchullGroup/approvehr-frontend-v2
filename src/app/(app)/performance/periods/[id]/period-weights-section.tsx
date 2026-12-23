@@ -178,7 +178,7 @@ function DraftWeights({
         hideReset
       />
       {error && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {error}
         </p>
       )}
@@ -205,7 +205,7 @@ function DraftWeights({
           weights.parts ?? companyPartsOf(companyDefaults),
         ) && (
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             disabled={saving}
             onClick={() =>

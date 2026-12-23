@@ -154,10 +154,6 @@ describe("showsOverallMark", () => {
   });
 });
 
-/** The Answers tab, where the two overall ratings sit side by side. */
-const openAnswers = async () =>
-  userEvent.click(screen.getByRole("tab", { name: "Answers" }));
-
 describe("a manager's record where the company does not ask for an overall rating", () => {
   beforeEach(() => {
     state.review = review({ overallMark: false });
@@ -175,7 +171,7 @@ describe("a manager's record where the company does not ask for an overall ratin
   it("keeps who wrote it, and when, in one line under the title", () => {
     mount();
     expect(
-      screen.getByRole("heading", { name: "Emeka Anyanwu's manager review" }),
+      screen.getByRole("heading", { name: "Emeka Anyanwu's appraisal" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/^Adaeze Okonkwo · sent 29 Oct 2026$/),
@@ -196,8 +192,12 @@ describe("a manager's record where the company does not ask for an overall ratin
     state.review = review({ overallMark: false, rating: 4 });
     state.score = score(7500);
     mount();
+    /* Nothing is worked out yet, so the appraiser's own rating leads, said as that. */
+    state.score = null;
+    cleanup();
+    mount();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
-    expect(screen.queryByText("Overall rating")).toBeNull();
+    expect(screen.getAllByText("Overall rating")).toHaveLength(1);
     expect(screen.queryByText("Appraisers' overall rating")).toBeNull();
   });
 });
@@ -220,6 +220,7 @@ describe("a manager's record where the company asks for an overall rating", () =
 
   it("shows the score in the company's own words when there is one", () => {
     state.review = review({ overallMark: true, rating: 3 });
+    state.score = null;
     mount();
     expect(screen.queryByText("None given")).toBeNull();
     expect(screen.getByText("Meets Expectations")).toBeInTheDocument();
@@ -250,7 +251,7 @@ describe("a self-review's record", () => {
     state.review = { ...(state.review as object), overallMark: false };
     mount();
     expect(
-      screen.getByRole("heading", { name: "Emeka Anyanwu's self review" }),
+      screen.getByRole("heading", { name: "Emeka Anyanwu's self-appraisal" }),
     ).toBeInTheDocument();
     for (const gone of [
       "The self-rating",
@@ -302,7 +303,6 @@ describe("the overall ratings beside each other, on a manager's record with the 
     state.review = review({ overallMark: false, summary: "Good half." });
     state.self = selfReview({ overallMark: false });
     mount();
-    await openAnswers();
     expect(screen.queryByText("Overall rating")).toBeNull();
     expect(screen.queryByText("Their overall rating")).toBeNull();
   });
@@ -311,10 +311,8 @@ describe("the overall ratings beside each other, on a manager's record with the 
     state.review = review({ overallMark: true, rating: 4 });
     state.self = selfReview({ overallMark: true });
     mount();
-    /* One row, not the manager's in the Rating tab's headline and both again
-       here: with the self review in, the marks are said once, side by side. */
-    expect(screen.queryByText("Exceeds Expectations")).toBeNull();
-    await openAnswers();
+    /* One row, not the manager's in the headline and both again here: with the
+       self-appraisal in, the marks are said once, side by side. */
     expect(screen.getAllByText("Overall rating")).toHaveLength(1);
     const row = within(screen.getByText("Overall rating").closest("li")!);
     expect(row.getByText("Exceeds Expectations")).toBeInTheDocument();
@@ -325,7 +323,6 @@ describe("the overall ratings beside each other, on a manager's record with the 
     state.review = review({ overallMark: false });
     state.self = selfReview({ overallMark: false, rating: 5 });
     mount();
-    await openAnswers();
     const row = within(screen.getByText("Overall rating").closest("li")!);
     expect(row.getByText("Exceptional")).toBeInTheDocument();
   });
@@ -333,8 +330,9 @@ describe("the overall ratings beside each other, on a manager's record with the 
   it("keeps the manager's own score as the headline when there is no self review to put beside it", () => {
     state.review = review({ overallMark: true, rating: 4 });
     state.self = null;
+    state.score = null;
     mount();
-    expect(screen.queryByText("Overall rating")).toBeNull();
+    expect(screen.getAllByText("Overall rating")).toHaveLength(1);
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
   });
 });
@@ -369,15 +367,17 @@ describe("making a rating final", () => {
     }
   });
 
-  it("names the rating they will read, which is the period's score and not the appraiser's mark", () => {
+  it("names the score they will read, which is the period's and not the appraiser's mark", () => {
     renderDialog({ overallMark: false, rating: 4 }, "Meets Expectations · 3.1");
     const dialog = within(screen.getByRole("dialog"));
     expect(
       dialog.getByText(
-        /Emeka will be told their rating, "Meets Expectations · 3\.1"\./,
+        /Emeka will be told their score, "Meets Expectations · 3\.1", as it stands now\./,
       ),
     ).toBeInTheDocument();
-    expect(dialog.queryByText(/Exceeds Expectations/)).toBeNull();
+    expect(
+      dialog.queryByText(/told their (score|rating), "Exceeds/),
+    ).toBeNull();
   });
 
   it("says it once, in one sentence, that it cannot be changed", () => {

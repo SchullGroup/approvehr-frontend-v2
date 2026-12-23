@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { ApiSectionScore, ApiSectionScores } from "@/lib/api/performance";
 import { SectionScores } from "@/components/performance/section-scores";
@@ -6,9 +7,11 @@ import { SectionScores } from "@/components/performance/section-scores";
 /**
  * A person's score by section, under the parts of the score.
  *
- * It moves no mark and writes no sentence: a figure is the server's, a section
- * with no figure is the server's own sentence and no number, and a figure that
- * was never produced is never drawn as 0%. Two sides, kept apart.
+ * One table: a row for each section somebody recorded something in, a column for
+ * the manager and one for the employee. It moves no mark and writes no sentence:
+ * a figure is the server's, a section with none is named in one tooltip with the
+ * server's own sentence, and a figure that was never produced is an empty cell
+ * and never a 0.
  */
 
 const section = (over: Partial<ApiSectionScore>): ApiSectionScore => ({
@@ -66,7 +69,21 @@ const sections: ApiSectionScores = {
   ],
 };
 
-const sideOf = (title: string) => screen.getByRole("list", { name: title });
+/** A section's cells, by column: [manager, employee]. */
+const row = (name: string) => {
+  const found = screen.getByRole("rowheader", { name }).closest("tr");
+  return within(found as HTMLElement)
+    .getAllByRole("cell")
+    .map((cell) => cell.textContent);
+};
+const columns = () =>
+  screen.getAllByRole("columnheader").map((one) => one.textContent);
+const left = async () => {
+  await userEvent.click(
+    screen.getByRole("button", { name: "Sections not in this list" }),
+  );
+  return document.body;
+};
 
 describe("SectionScores", () => {
   it("draws nothing where the server sent no sections", () => {
@@ -81,56 +98,50 @@ describe("SectionScores", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("draws nothing where nobody recorded a figure for any of them", () => {
+    const { container } = render(
+      <SectionScores
+        sections={{
+          manager: [
+            section({ scoreBp: null, evidenceCount: 0, reason: "NO_DATA" }),
+          ],
+          self: [],
+        }}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("keeps what the manager recorded apart from what the person answered", () => {
-    render(<SectionScores sections={sections} />);
-    const manager = sideOf("Recorded by the manager");
-    const self = sideOf("Answered by the employee");
-    expect(within(manager).getByText("Leadership")).toBeInTheDocument();
-    expect(within(self).queryByText("Leadership")).toBeNull();
-    expect(within(self).getByText("Reflection")).toBeInTheDocument();
-    expect(within(manager).queryByText("Reflection")).toBeNull();
-  });
-
-  it("gives a section's figure out of 5 and what it is over", () => {
-    render(<SectionScores sections={sections} />);
-    const manager = sideOf("Recorded by the manager");
+    render(
+      <SectionScores
+        sections={{
+          manager: [
+            section({ scoreBp: 7500 }),
+            section({ sectionId: "s2", name: "Craft", scoreBp: 10000 }),
+          ],
+          self: [section({ scoreBp: 5000 })],
+        }}
+      />,
+    );
+    expect(columns().slice(1)).toEqual(["Manager", "Employee"]);
     // 7500 basis points is 4.0 on the 1.0 to 5.0 scale.
-    expect(within(manager).getByText("4.0 out of 5")).toBeInTheDocument();
-    expect(within(manager).getByText("4 answers")).toBeInTheDocument();
-    expect(
-      within(manager).getByRole("progressbar", { name: "Core competency" }),
-    ).toHaveAttribute("aria-valuenow", "7500");
+    expect(row("Core competency")).toEqual(["4.0", "3.0"]);
+    /* The person was not asked about it: an empty cell, never a 0. */
+    expect(row("Craft")).toEqual(["5.0", ""]);
   });
 
-  it("says why in the server's own sentence, with no figure, for a section nothing was recorded in", () => {
+  it("names a section with no figure once, with the server's own sentence, and never as a row or a 0", async () => {
     render(<SectionScores sections={sections} />);
-    const manager = sideOf("Recorded by the manager");
-    expect(within(manager).getByText("Nothing recorded.")).toBeInTheDocument();
-    expect(
-      within(manager).queryByRole("progressbar", {
-        name: "Behavioural competency",
-      }),
-    ).toBeNull();
-  });
-
-  it("never draws an absence as 0%", () => {
-    render(<SectionScores sections={sections} />);
+    for (const name of ["Behavioural competency", "Leadership", "Reflection"]) {
+      expect(screen.queryByRole("rowheader", { name })).toBeNull();
+    }
     expect(screen.queryByText(/0%/)).toBeNull();
-    expect(screen.queryByText(/^0(\.0)? out of 5$/)).toBeNull();
-    // Three sections have no figure on the manager side and one on the self side.
-    expect(screen.getAllByRole("progressbar")).toHaveLength(2);
-  });
-
-  it("draws a section that is not asked as the server's sentence and no figure", () => {
-    render(<SectionScores sections={sections} />);
-    expect(screen.getByText(LEADS_NOBODY)).toBeInTheDocument();
-    expect(screen.getByText(NOT_ASKED)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("progressbar", { name: "Leadership" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("progressbar", { name: "Reflection" }),
-    ).toBeNull();
+    expect(screen.queryByText(/^0(\.0)?$/)).toBeNull();
+    const said = await left();
+    expect(said).toHaveTextContent("Behavioural competency: Nothing recorded.");
+    expect(said).toHaveTextContent(LEADS_NOBODY);
+    expect(said).toHaveTextContent(NOT_ASKED);
   });
 
   it("draws no subsection lines where the company does not use subsections", () => {
@@ -138,7 +149,7 @@ describe("SectionScores", () => {
     expect(screen.queryByText("Teamwork")).toBeNull();
   });
 
-  it("draws the subsections under their section where the server sends them", () => {
+  it("draws the subsections under their section where the server sends them", async () => {
     render(
       <SectionScores
         sections={{
@@ -182,11 +193,11 @@ describe("SectionScores", () => {
         }}
       />,
     );
-    expect(screen.getByText("Teamwork")).toBeInTheDocument();
-    expect(screen.getByText("5.0 out of 5")).toBeInTheDocument();
+    expect(row("Teamwork")).toEqual(["5.0"]);
     // A written answer is read, not scored, in the server's words.
-    expect(screen.getByText(WRITTEN)).toBeInTheDocument();
-    expect(screen.getByText("Nothing recorded.")).toBeInTheDocument();
+    const said = await left();
+    expect(said).toHaveTextContent(WRITTEN);
+    expect(said).toHaveTextContent("Initiative: Nothing recorded.");
     expect(screen.queryByText(/0%/)).toBeNull();
   });
 
@@ -194,9 +205,6 @@ describe("SectionScores", () => {
     render(
       <SectionScores sections={{ manager: sections.manager, self: [] }} />,
     );
-    expect(
-      screen.queryByRole("list", { name: "Answered by the employee" }),
-    ).toBeNull();
-    expect(sideOf("Recorded by the manager")).toBeInTheDocument();
+    expect(columns().slice(1)).toEqual(["Manager"]);
   });
 });

@@ -290,7 +290,7 @@ export function AttachedEvidence({
       {canOpen && evidence.canOpen(reviewId, questionId) && (
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           size="sm"
           loading={opening}
           onClick={() => void open()}

@@ -183,7 +183,7 @@ function EditPeriodForm({
       footer={
         <>
           {refusal && (
-            <p role="alert" className="mr-auto text-body-sm text-danger-text">
+            <p role="alert" className="mr-auto text-body-sm text-ink">
               {refusal}
             </p>
           )}

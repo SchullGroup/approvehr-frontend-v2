@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Spinner } from "@/components/ui";
 import {
   dayOf,
@@ -98,35 +98,39 @@ export function ReviewAnswers({
             Loading their self-appraisal
           </p>
         )}
-        {withHeadings(inGroupOrder(review.questions, { subsections }), {
-          subsections,
-        }).map(({ item: question, section, subsection }) => (
-          <Fragment key={question.id}>
-            <Headings
-              section={section}
-              subsection={subsection}
-              label={questionLabel(question)}
-            />
-            <Line label={questionLabel(question)}>
-              <ReadAnswerBody
-                question={question}
-                held={draftFrom(question)}
-                reviewId={review.id}
-                {...(review.kind === "SELF"
-                  ? {
-                      pins: pinsOf(question.pins),
-                      pinnedBy: review.mine ? "you" : review.subjectName,
-                    }
-                  : {})}
+        <ul className="[&>li:first-child>[data-headings]]:pt-0">
+          {withHeadings(inGroupOrder(review.questions, { subsections }), {
+            subsections,
+          }).map(({ item: question, section, subsection }) => (
+            <li key={question.id}>
+              <Headings
+                section={section}
+                subsection={subsection}
+                label={questionLabel(question)}
               />
-            </Line>
-          </Fragment>
-        ))}
-        {review.summary && (
-          <Line label={closingNoteLabel(review.kind)}>
-            <Note text={review.summary} />
-          </Line>
-        )}
+              <Line label={questionLabel(question)}>
+                <ReadAnswerBody
+                  question={question}
+                  held={draftFrom(question)}
+                  reviewId={review.id}
+                  {...(review.kind === "SELF"
+                    ? {
+                        pins: pinsOf(question.pins),
+                        pinnedBy: review.mine ? "you" : review.subjectName,
+                      }
+                    : {})}
+                />
+              </Line>
+            </li>
+          ))}
+          {review.summary && (
+            <li>
+              <Line label={closingNoteLabel(review.kind)}>
+                <Note text={review.summary} />
+              </Line>
+            </li>
+          )}
+        </ul>
       </div>
     );
   }
@@ -160,42 +164,48 @@ export function ReviewAnswers({
         />
       </div>
 
-      {rows.map(({ item: row, section, subsection }) => (
-        <Fragment key={row.id}>
-          <Headings
-            section={section}
-            subsection={subsection}
-            label={row.prompt}
-          />
-          <Pair
-            label={row.wordings === null ? row.prompt : null}
-            selfWording={row.wordings?.self}
-            managerWording={row.wordings?.manager}
-            self={
-              <Answer
-                question={row.self}
-                reviewId={selfReview.id}
-                pinnedBy={selfReview.mine ? "you" : selfReview.subjectName}
-              />
-            }
-            manager={<Answer question={row.manager} reviewId={review.id} />}
-          />
-        </Fragment>
-      ))}
-      {showMark && (
-        <Pair
-          label="Overall rating"
-          self={<Mark rating={selfReview.rating} words={ratingWords} />}
-          manager={<Mark rating={review.rating} words={ratingWords} />}
-        />
-      )}
-      {showNote && (
-        <Pair
-          label={closingNoteLabel("BOTH")}
-          self={<Note text={selfReview.summary} />}
-          manager={<Note text={review.summary} />}
-        />
-      )}
+      <ul>
+        {rows.map(({ item: row, section, subsection }) => (
+          <li key={row.id}>
+            <Headings
+              section={section}
+              subsection={subsection}
+              label={row.prompt}
+            />
+            <Pair
+              label={row.wordings === null ? row.prompt : null}
+              selfWording={row.wordings?.self}
+              managerWording={row.wordings?.manager}
+              self={
+                <Answer
+                  question={row.self}
+                  reviewId={selfReview.id}
+                  pinnedBy={selfReview.mine ? "you" : selfReview.subjectName}
+                />
+              }
+              manager={<Answer question={row.manager} reviewId={review.id} />}
+            />
+          </li>
+        ))}
+        {showMark && (
+          <li>
+            <Pair
+              label="Overall rating"
+              self={<Mark rating={selfReview.rating} words={ratingWords} />}
+              manager={<Mark rating={review.rating} words={ratingWords} />}
+            />
+          </li>
+        )}
+        {showNote && (
+          <li>
+            <Pair
+              label={closingNoteLabel("BOTH")}
+              self={<Note text={selfReview.summary} />}
+              manager={<Note text={review.summary} />}
+            />
+          </li>
+        )}
+      </ul>
     </div>
   );
 }
@@ -215,7 +225,7 @@ function Headings({
   const under = subsection === label ? null : subsection;
   if (section === null && under === null) return null;
   return (
-    <div className="border-b border-line pt-7 pb-2 first:pt-0">
+    <div data-headings="" className="border-b border-line pt-7 pb-2">
       <FormHeadings
         section={section}
         subsection={under}

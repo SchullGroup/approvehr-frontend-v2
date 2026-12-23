@@ -203,25 +203,29 @@ describe("scorePartsOf", () => {
   });
 });
 
+/** One appraisal's rows: its own heading row and the parts under it. */
+const under = (name: string) =>
+  within(
+    Array.from(document.querySelectorAll('th[scope="rowgroup"]'))
+      .find((one) => one.textContent === name)
+      ?.closest("tbody") as HTMLElement,
+  );
+const cellsOf = (row: HTMLElement) =>
+  Array.from(row.children)
+    .map((cell) => cell.textContent)
+    .filter(Boolean);
+
 describe("the breakdown", () => {
   it("lists a company's own sections under Manager appraisal, which says the share it carried", () => {
     render(<ScoreParts {...ownCompany} />);
-    const manager = screen
-      .getByRole("button", { name: /Manager appraisal/ })
-      .closest("li") as HTMLElement;
+    const [heading, craft, conduct] = under("Manager appraisal").getAllByRole(
+      "row",
+    ) as [HTMLElement, HTMLElement, HTMLElement];
     /* It carried 60% of the score. With no old part under it, it used to read "Not counted". */
-    expect(within(manager).getByText("60% of the score")).toBeInTheDocument();
-    expect(within(manager).queryByText("Not counted")).not.toBeInTheDocument();
-    expect(
-      within(manager).getByRole("progressbar", { name: "Craft" }),
-    ).toBeInTheDocument();
-    expect(
-      within(manager).getByRole("progressbar", { name: "Conduct" }),
-    ).toBeInTheDocument();
-    expect(within(manager).getByText("5.0 out of 5")).toBeInTheDocument();
-    expect(within(manager).getByText("36% weight")).toBeInTheDocument();
-    expect(within(manager).getByText("3.0 out of 5")).toBeInTheDocument();
-    expect(within(manager).getByText("24% weight")).toBeInTheDocument();
+    expect(heading).toHaveTextContent("60%");
+    expect(heading).not.toHaveTextContent("Not counted");
+    expect(cellsOf(craft)).toEqual(["Craft", "5.0", "36%"]);
+    expect(cellsOf(conduct)).toEqual(["Conduct", "3.0", "24%"]);
   });
 
   it("lists an old part and a section of the company's own together, the old part first", () => {
@@ -245,14 +249,11 @@ describe("the breakdown", () => {
         ]}
       />,
     );
-    const manager = screen
-      .getByRole("button", { name: /Manager appraisal/ })
-      .closest("li") as HTMLElement;
-    expect(
-      within(manager)
-        .getAllByRole("progressbar")
-        .map((bar) => bar.getAttribute("aria-label")),
-    ).toEqual(["Core competencies", "Craft"]);
+    const [, ...rows] = under("Manager appraisal").getAllByRole("row");
+    expect(rows.map((row) => cellsOf(row)[0])).toEqual([
+      "Core competencies",
+      "Craft",
+    ]);
   });
 
   it("is a flat list, sections included, from an API that sends no appraisals", () => {
@@ -263,9 +264,9 @@ describe("the breakdown", () => {
       />,
     );
     expect(
-      screen
-        .getAllByRole("progressbar")
-        .map((bar) => bar.getAttribute("aria-label")),
+      Array.from(document.querySelectorAll('th[scope="row"]')).map(
+        (part) => part.textContent,
+      ),
     ).toEqual(["Delivery", "Craft", "Conduct"]);
   });
 
@@ -281,9 +282,9 @@ describe("the breakdown", () => {
       />,
     );
     expect(
-      screen
-        .getAllByRole("progressbar")
-        .map((bar) => bar.getAttribute("aria-label")),
+      Array.from(document.querySelectorAll('th[scope="row"]')).map(
+        (part) => part.textContent,
+      ),
     ).toEqual(["Delivery"]);
     expect(screen.queryByText("Craft")).not.toBeInTheDocument();
   });

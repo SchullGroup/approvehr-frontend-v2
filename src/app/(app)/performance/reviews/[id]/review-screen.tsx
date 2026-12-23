@@ -435,7 +435,7 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
                 items={[...more, history]}
               />
             ) : (
-              <ButtonLink variant="secondary" href={history.href}>
+              <ButtonLink variant="outline" href={history.href}>
                 {history.label}
               </ButtonLink>
             )}

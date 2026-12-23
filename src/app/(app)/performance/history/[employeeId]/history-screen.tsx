@@ -1,33 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Drawer,
-  LoadState,
-  TBody,
-  TD,
-  TDPrimary,
-  TH,
-  THead,
-  TR,
-  TableWrap,
-  rowClick,
-} from "@/components/ui";
+import { Drawer, LoadState } from "@/components/ui";
 import { NoticeLine } from "@/components/portal/notice-line";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ScoreParts, scorePartsOf } from "@/components/performance/score-parts";
-import { scoreWords, type ApiHistoryPoint } from "@/lib/api/performance";
+import {
+  outOf5FromBp,
+  outOf5Label,
+  type ApiHistoryPoint,
+} from "@/lib/api/performance";
 import { dueLabel } from "@/lib/performance/due-time";
 import { stageName } from "@/lib/performance/person-period";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useScoreHistory } from "@/lib/store/performance";
 
 /**
- * One person's past scores: a row for each period, newest first, with where it
- * got to and the score in words, or "No score yet".
+ * One person's past scores, as cards (the owner's choice, 24 Nov 2026): a card
+ * for each period, newest first, with the score as its big figure and one line
+ * saying where the period got to.
  *
- * A row opens that period's score broken down by part (`ScoreParts`), and only
- * where there is something recorded to break down.
+ * The whole card opens that period's score broken down by part (`ScoreParts`),
+ * and only where there is something recorded to break down.
  *
  * Every figure is the cycle screen's own (the API builds each point from the
  * same register, against the weights that period was frozen with); nothing here
@@ -78,54 +72,24 @@ export function ScoreHistoryScreen({ employeeId }: { employeeId: string }) {
                   No appraisal period has covered them yet
                 </p>
               ) : (
-                <TableWrap caption="Scores by appraisal period, newest first">
-                  <THead>
-                    <TH>Period</TH>
-                    <TH align="right">Score</TH>
-                  </THead>
-                  <TBody>
-                    {[...history.points].reverse().map((point) => {
-                      const opens =
-                        scorePartsOf(point.components, {
+                <ul
+                  aria-label="Past scores, newest first"
+                  className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                >
+                  {[...history.points].reverse().map((point) => (
+                    <li key={point.cycleId} className="min-w-0">
+                      <PeriodCard
+                        point={point}
+                        {...(scorePartsOf(point.components, {
                           projects: projects.enabled,
                           sectionParts: point.sectionParts,
-                        }).rows.length > 0;
-                      return (
-                        <TR
-                          key={point.cycleId}
-                          {...(opens
-                            ? {
-                                interactive: true,
-                                onClick: rowClick(() => setOpen(point)),
-                              }
-                            : {})}
-                        >
-                          <TDPrimary
-                            title={
-                              opens ? (
-                                <button
-                                  type="button"
-                                  className="cursor-pointer text-left font-medium hover:underline"
-                                  onClick={() => setOpen(point)}
-                                >
-                                  {point.cycleName}
-                                </button>
-                              ) : (
-                                point.cycleName
-                              )
-                            }
-                            subtitle={stageLine(point)}
-                          />
-                          <TD align="right" className="tabular text-ink">
-                            {scoreWords(point) ?? (
-                              <span className="text-muted">No score yet</span>
-                            )}
-                          </TD>
-                        </TR>
-                      );
-                    })}
-                  </TBody>
-                </TableWrap>
+                        }).rows.length > 0
+                          ? { onOpen: () => setOpen(point) }
+                          : {})}
+                      />
+                    </li>
+                  ))}
+                </ul>
               )}
             </>
           )}
@@ -165,4 +129,62 @@ function stageLine(point: ApiHistoryPoint): string {
   ]
     .filter(Boolean)
     .join(", ");
+}
+
+/**
+ * A period: its name, the score, and where it got to. A button only where there
+ * is a breakdown to open.
+ */
+function PeriodCard({
+  point,
+  onOpen,
+}: {
+  point: ApiHistoryPoint;
+  onOpen?: () => void;
+}) {
+  const figure =
+    point.scoreOutOf5 ??
+    (point.scoreBp === null ? null : outOf5FromBp(point.scoreBp));
+  const face = (
+    <>
+      <span className="block text-body-md font-medium break-words text-ink">
+        {point.cycleName}
+      </span>
+      <span className="mt-6 block">
+        {figure === null ? (
+          <span className="block text-h3 font-normal text-muted">
+            No score yet
+          </span>
+        ) : (
+          <>
+            <span className="tabular block text-h2 text-ink">
+              {outOf5Label(figure)}
+            </span>
+            {point.bandLabel && (
+              <span className="mt-1 block text-body-md text-ink">
+                {point.bandLabel}
+              </span>
+            )}
+          </>
+        )}
+      </span>
+      <span className="mt-auto block pt-4 text-body-sm text-muted">
+        {stageLine(point)}
+      </span>
+    </>
+  );
+  const shape =
+    "flex h-full min-h-44 w-full min-w-0 flex-col rounded-xl border border-line bg-surface p-5 text-left";
+
+  return onOpen ? (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`${shape} cursor-pointer transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+    >
+      {face}
+    </button>
+  ) : (
+    <div className={shape}>{face}</div>
+  );
 }

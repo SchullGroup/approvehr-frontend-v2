@@ -1,7 +1,10 @@
 import { AttentionMark } from "@/components/ui";
 import { LedgerHead } from "@/components/ui/ledger";
 import type { ApiReviewDetail } from "@/lib/api/performance";
-import { appraiserStripLine } from "@/lib/performance/score-wording";
+import {
+  appraiserStripLine,
+  scoreHeadline,
+} from "@/lib/performance/score-wording";
 
 /**
  * What the appraisal came to: the score in the company's words with its figure
@@ -48,7 +51,7 @@ export function ReviewLead({
           title={label}
           figure={
             <p className="tabular flex items-center gap-2 text-h2 font-semibold text-ink">
-              {headline}
+              {scoreHeadline(headline)}
               <AttentionMark text={about} label="About this appraiser" />
             </p>
           }

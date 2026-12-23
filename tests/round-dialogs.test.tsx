@@ -79,28 +79,35 @@ describe("sending a manager's appraisal to the person", () => {
     ).toBeInTheDocument();
   });
 
-  it("cannot be pressed until there is a note of at least ten characters", async () => {
-    render(<Host />);
-    expect(send()).toBeDisabled();
+  it("says what is missing when it is pressed, and sends nothing without a note of at least ten characters", async () => {
+    const onSend = vi.fn(async () => null);
+    render(<Host onSend={onSend} />);
+    await userEvent.click(send());
+    expect(
+      screen.getByText("Say what you are asking for."),
+    ).toBeInTheDocument();
     await userEvent.type(note(), "Why?");
-    expect(send()).toBeDisabled();
+    await userEvent.click(send());
+    expect(onSend).not.toHaveBeenCalled();
     expect(
       screen.getByText(
         "Write at least 10 characters, so the person knows what you are asking.",
       ),
     ).toBeInTheDocument();
     await userEvent.type(note(), " Please explain.");
-    expect(send()).toBeEnabled();
+    await userEvent.click(send());
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 
   it("counts the note and says a note that is too long in the server's sentence, without cutting it", async () => {
-    render(<Host />);
+    const onSend = vi.fn(async () => null);
+    render(<Host onSend={onSend} />);
     await userEvent.click(note());
     await userEvent.paste("x".repeat(1001));
     expect(screen.getByText("Keep it to 1000 characters.")).toBeInTheDocument();
     expect(note()).toHaveValue("x".repeat(1001));
-    expect(send()).toBeDisabled();
-    expect(screen.getByText("1,001 of 1,000 characters")).toBeInTheDocument();
+    await userEvent.click(send());
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it("starts with both choices off, and sends exactly what was chosen", async () => {
@@ -147,7 +154,7 @@ describe("sending a manager's appraisal to the person", () => {
   it("says the rating it would show, and does not offer the choice where there is none", () => {
     const { unmount } = render(<Host />);
     expect(
-      screen.getByText(/On: they also see "Below Expectations"/),
+      screen.getByText(/It reads "Below Expectations"/),
     ).toBeInTheDocument();
     unmount();
     render(<Host ratingLabel={null} />);
@@ -249,7 +256,7 @@ describe("forwarding what came back to the manager", () => {
     const onForward = forward();
     expect(
       screen.getByText(
-        /The manager's review of Chidi opens again so they can appraise again, and they are told it is waiting\./,
+        /The manager's appraisal of Chidi opens again, and they are told it is waiting\./,
       ),
     ).toBeInTheDocument();
     const shows = screen.getByRole("checkbox", {

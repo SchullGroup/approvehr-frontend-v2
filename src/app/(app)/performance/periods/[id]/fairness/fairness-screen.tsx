@@ -114,7 +114,7 @@ export function FairnessScreen({
               action={
                 <ButtonLink
                   href={`/performance/periods/${cycleId}`}
-                  variant="secondary"
+                  variant="outline"
                 >
                   Back to the period
                 </ButtonLink>

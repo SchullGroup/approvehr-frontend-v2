@@ -134,7 +134,7 @@ function RoundBody({
             <div>
               <ButtonLink
                 href={`/performance/reviews/${round.reviewId}`}
-                variant="secondary"
+                variant="outline"
                 size="sm"
               >
                 Open the appraisal
@@ -288,7 +288,7 @@ function Respond({
           )}
 
           {problem && (
-            <p role="alert" className="text-body-sm text-danger-text">
+            <p role="alert" className="text-body-sm text-ink">
               {problem}
             </p>
           )}

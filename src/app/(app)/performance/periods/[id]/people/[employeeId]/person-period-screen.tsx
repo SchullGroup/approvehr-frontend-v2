@@ -39,6 +39,7 @@ import {
   stageName,
   type ReviewLine,
 } from "@/lib/performance/person-period";
+import { scoreHeadline } from "@/lib/performance/score-wording";
 import { useRatingScale, useEmployeeScore } from "@/lib/store/performance";
 import { usePersonReviews } from "@/lib/store/person-reviews";
 
@@ -113,7 +114,7 @@ export function PersonPeriodScreen({
         action={
           <ButtonLink
             href={`/performance/history/${employeeId}`}
-            variant="secondary"
+            variant="outline"
           >
             Past scores
           </ButtonLink>
@@ -193,7 +194,7 @@ function Lead({ score }: { score: ApiEmployeeScore }) {
               : "tabular text-h2 font-semibold text-ink"
           }
         >
-          {words ?? "Not recorded"}
+          {words === null ? "Not recorded" : scoreHeadline(words)}
         </p>
       }
       subline={
@@ -288,6 +289,11 @@ function Appraisals({
                       <StatusLine tone={LINE_TONE[line.status] ?? "moving"}>
                         {line.sentOn ?? line.status}
                       </StatusLine>
+                      {line.rating !== null && (
+                        <span className="mt-0.5 block text-ink sm:hidden">
+                          {ratingWords(line.rating)}
+                        </span>
+                      )}
                     </TD>
                     {rated && (
                       <TD
@@ -360,8 +366,8 @@ function Written({ lines }: { lines: ReviewLine[] }) {
                     key: `${line.id}-response`,
                     label:
                       line.responseKind === "disputed"
-                        ? "Why they disputed the rating"
-                        : "Their comment on the rating",
+                        ? "Why they disputed the score"
+                        : "Their comment on the score",
                     text: line.response,
                   },
                 ]

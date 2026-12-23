@@ -841,7 +841,7 @@ export function QuestionsDialog({
               Keep editing
             </Button>
             <Button
-              variant="secondary"
+              variant="outline"
               disabled={saving}
               onClick={discardAndClose}
             >
@@ -872,7 +872,7 @@ export function QuestionsDialog({
               <p className="text-body-sm text-danger-text">{orderError}</p>
             )}
             {notice && (
-              <p role="alert" className="text-body-sm text-danger-text">
+              <p role="alert" className="text-body-sm text-ink">
                 {notice}
               </p>
             )}
@@ -978,7 +978,7 @@ function QuestionRow({
         />
       </div>
       {error && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {error}
         </p>
       )}

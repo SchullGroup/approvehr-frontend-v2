@@ -376,7 +376,7 @@ function ChangeForm({ goal, back }: { goal: ApiGoal; back: string }) {
 
           <div className="flex flex-col gap-3 border-t border-line pt-5">
             {error && (
-              <p role="alert" className="text-body-sm text-danger-text">
+              <p role="alert" className="text-body-sm text-ink">
                 {error}
               </p>
             )}

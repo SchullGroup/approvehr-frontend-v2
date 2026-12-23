@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiFormQuestion, ApiReviewDetail } from "@/lib/api/performance";
-import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
+import { ReviewAnswers } from "@/app/(app)/performance/reviews/[id]/review-answers";
 import { comparisonRows } from "@/lib/performance/review-comparison";
 
 /**
@@ -107,7 +107,7 @@ const self = (questions: ApiFormQuestion[]) =>
 
 const mount = (managerReview: ApiReviewDetail, selfReview: ApiReviewDetail) =>
   render(
-    <ReviewFormCard
+    <ReviewAnswers
       review={managerReview}
       selfReview={selfReview}
       selfLoading={false}

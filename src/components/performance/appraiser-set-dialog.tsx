@@ -270,7 +270,7 @@ export function AppraiserSetDialog({
               : `${weightLabel(entries.reduce((sum, entry) => sum + entry.weightBp, 0))} of ${weightLabel(FULL_WEIGHT_BP)}`}
           </p>
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button
@@ -384,7 +384,7 @@ export function AppraiserSetDialog({
         })}
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={addRow}>
+          <Button variant="outline" size="sm" onClick={addRow}>
             <Plus aria-hidden="true" className="size-4" />
             Add an appraiser
           </Button>

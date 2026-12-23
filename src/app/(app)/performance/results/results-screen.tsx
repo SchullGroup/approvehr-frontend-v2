@@ -149,7 +149,7 @@ function ResultsScreen({
             {canSeeCompany && (
               <ButtonLink
                 href={`/performance/periods/${cycleId}/report`}
-                variant="secondary"
+                variant="outline"
                 size="sm"
               >
                 Full report
@@ -168,7 +168,7 @@ function ResultsScreen({
               title={RESULTS_RESTRICTED.title}
               description={RESULTS_RESTRICTED.description}
               action={
-                <ButtonLink href="/performance" variant="secondary">
+                <ButtonLink href="/performance" variant="outline">
                   Your own rating
                 </ButtonLink>
               }

@@ -393,7 +393,7 @@ export function PeriodWeights({
         weightsDifferFromCompany(value, companyDefaults, only) && (
           <div>
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               disabled={disabled}
               onClick={reset}

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as steps from "@/app/(focus)/performance/reviews/[id]/answer/focus-steps";
-import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
+import { ReviewAnswers } from "@/app/(app)/performance/reviews/[id]/review-answers";
 import type {
   ApiFormQuestion,
   ApiPlacement,
@@ -172,7 +172,7 @@ describe("the preview", () => {
 describe("the record", () => {
   const mount = (subsections: boolean | undefined, form = review(grouped)) =>
     render(
-      <ReviewFormCard
+      <ReviewAnswers
         review={form}
         selfReview={null}
         selfLoading={false}
@@ -221,9 +221,10 @@ describe("the record", () => {
   it("draws no headings, and keeps the list as it was, when the server sends no placement", () => {
     mount(true, review([text("a", "First?", 1), text("b", "Second?", 2)]));
     expect(screen.queryAllByRole("heading")).toHaveLength(0);
-    const card = screen.getByText("First?").closest("div") as HTMLElement;
     expect(
-      within(card.parentElement as HTMLElement).getByText("Second?"),
+      within(screen.getByText("First?").closest("ul") as HTMLElement).getByText(
+        "Second?",
+      ),
     ).toBeInTheDocument();
   });
 });

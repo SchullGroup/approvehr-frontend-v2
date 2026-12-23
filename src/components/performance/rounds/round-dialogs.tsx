@@ -143,7 +143,7 @@ function SendRoundForm({
         {ratingLabel !== null && (
           <Checkbox
             label={`Show ${first} the manager's rating`}
-            description={`They also see "${ratingLabel}"`}
+            description={`It reads "${ratingLabel}"`}
             checked={showRating}
             onChange={(event) => setShowRating(event.target.checked)}
           />
@@ -160,7 +160,7 @@ function SendRoundForm({
         </p>
 
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}
@@ -267,7 +267,7 @@ function ForwardRoundForm({
           />
         </Field>
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}
@@ -368,7 +368,7 @@ function CloseRoundForm({
           />
         </Field>
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}

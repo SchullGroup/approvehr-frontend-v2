@@ -431,7 +431,7 @@ export function StructureEditor({
                 <Sentence key={problem.sentence} problem={problem} />
               ))}
               {saveError && (
-                <p role="alert" className="text-body-sm text-danger-text">
+                <p role="alert" className="text-body-sm text-ink">
                   {saveError}
                 </p>
               )}
@@ -439,7 +439,7 @@ export function StructureEditor({
             {editable && (
               <>
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   disabled={!dirty || saving}
                   onClick={() => {
                     setDraft(EMPTY_DRAFT);

@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -75,7 +76,6 @@ vi.mock("@/lib/store/performance", async (importOriginal) => ({
   }),
 }));
 vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
   AskPeersDialog: () => null,
 }));
 vi.mock("@/components/performance/calibrate-dialog", () => ({
@@ -180,20 +180,26 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** What the score is made of sits on its own tab, behind the answers. */
+const openScore = async () =>
+  userEvent.click(screen.getByRole("tab", { name: "Score" }));
+
 describe("a score row on the record of a rating", () => {
-  it("draws the server's sentence as it came, in plain words", () => {
+  it("draws the server's sentence as it came, in plain words", async () => {
     state.score = parts({
       departmentWeights: { departmentId: "d1", name: "Sales", sentence: ROW },
     });
     render(<ReviewScreen reviewId="r-1" />);
+    await openScore();
     expect(screen.getByText(ROW)).toBeInTheDocument();
   });
 
-  it("draws the other sentence for a person kept on the department they started in, as it came", () => {
+  it("draws the other sentence for a person kept on the department they started in, as it came", async () => {
     state.score = parts({
       departmentWeights: { departmentId: "d1", name: "Sales", sentence: KEPT },
     });
     render(<ReviewScreen reviewId="r-1" />);
+    await openScore();
     expect(screen.getByText(KEPT)).toBeInTheDocument();
   });
 

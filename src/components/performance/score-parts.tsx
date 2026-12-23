@@ -176,6 +176,12 @@ export function shareLabels(weightsBp: readonly number[]): string[] {
   return whole.map((share) => `${String(share)}%`);
 }
 
+/** What the parts of one appraisal carried together: the shares beside them, added up. */
+const groupShare = (subtotalBp: number, shares: readonly string[]): string =>
+  subtotalBp % 50 === 0
+    ? weightLabel(subtotalBp)
+    : `${String(shares.reduce((sum, share) => sum + parseFloat(share), 0))}%`;
+
 export function ScoreParts({
   components,
   sectionParts,
@@ -254,16 +260,20 @@ export function ScoreParts({
               <tr>
                 <th
                   scope="rowgroup"
-                  colSpan={3}
+                  colSpan={2}
                   className="pt-5 pb-2 text-left text-body-sm font-semibold text-ink"
                 >
                   {group.label}
                 </th>
+                <td className="hidden sm:table-cell" />
                 <td className="tabular pt-5 pb-2 text-right text-body-sm whitespace-nowrap text-muted">
                   {items.length === 0
                     ? "Not counted"
                     : items.length > 1
-                      ? shareLabels([group.subtotalBp])[0]
+                      ? groupShare(
+                          group.subtotalBp,
+                          items.map((part) => shares.get(part.key) ?? "0"),
+                        )
                       : null}
                 </td>
               </tr>

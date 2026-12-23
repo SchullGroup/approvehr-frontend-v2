@@ -73,7 +73,7 @@ export function DepartmentScope({
       <Button
         type="button"
         size="sm"
-        variant="secondary"
+        variant="outline"
         disabled={disabled}
         aria-label={`${label}, departments for ${name}`}
         onClick={() => setOpen(true)}
@@ -150,7 +150,7 @@ function DepartmentDialogForm({
       description="Choose the departments it is asked of. None chosen means every department."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -166,7 +166,7 @@ function DepartmentDialogForm({
     >
       <div className="flex flex-col gap-2">
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}

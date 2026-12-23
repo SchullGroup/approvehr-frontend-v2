@@ -153,6 +153,7 @@ export function FinaliseDialog({
           {canRecommend && (
             <Field
               label="Your recommendation"
+              optional
               help={`${first} will read it with their score.`}
               {...(over > 0
                 ? {
@@ -168,7 +169,7 @@ export function FinaliseDialog({
             </Field>
           )}
           {failed && (
-            <p role="alert" className="text-body-sm text-danger-text">
+            <p role="alert" className="text-body-sm text-ink">
               {failed}
             </p>
           )}

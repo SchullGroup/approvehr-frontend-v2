@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
   review: null as unknown,
   self: null as unknown,
   flag: null as unknown,
+  score: null as unknown,
   permissions: new Set<string>(),
   canFinalise: true,
   acknowledge: vi.fn(),
@@ -59,9 +60,6 @@ vi.mock("@/components/performance/kept-work", () => ({
 }));
 vi.mock("@/components/performance/record-check", () => ({
   RecordCheck: () => <div data-testid="record-check" />,
-  StatusBadge: ({ status }: { status: string }) => (
-    <span data-testid="evidence-badge">{status}</span>
-  ),
 }));
 vi.mock("@/lib/store/project-session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/store/project-session")>()),
@@ -87,7 +85,7 @@ vi.mock("@/lib/store/performance", async (importOriginal) => ({
   }),
   useSubjectSelfReview: () => ({ selfReview: state.self, loading: false }),
   useEmployeeScore: () => ({
-    score: null,
+    score: state.score,
     loading: false,
     available: false,
     error: null,
@@ -97,7 +95,7 @@ vi.mock("@/lib/store/performance", async (importOriginal) => ({
   useReviewFlag: () => ({ flag: state.flag, claims: [] }),
   useSignOff: () => ({
     canFinalise: state.canFinalise,
-    finaliseRefusal: "Making a rating final needs the live service.",
+    finaliseRefusal: "Making a score final needs the live service.",
     acknowledge: state.acknowledge,
     finalise: state.finalise,
   }),
@@ -175,6 +173,7 @@ beforeEach(() => {
   state.review = review();
   state.self = null;
   state.flag = null;
+  state.score = null;
   state.permissions = new Set();
   state.canFinalise = true;
   state.acknowledge = vi.fn(async () => ({
@@ -188,7 +187,7 @@ describe("the title", () => {
   it("names whose it is, with the period small beneath it, and does not say which reading it is", () => {
     mount();
     expect(
-      screen.getByRole("heading", { name: "Femi Balogun's manager review" }),
+      screen.getByRole("heading", { name: "Femi Balogun's appraisal" }),
     ).toBeInTheDocument();
     expect(screen.getByText("H2 2026 Appraisal")).toBeInTheDocument();
     expect(screen.queryByText(/You are reading this/)).toBeNull();
@@ -198,14 +197,14 @@ describe("the title", () => {
     state.actingId = "emp-subject";
     mount();
     expect(
-      screen.getByRole("heading", { name: "Your manager review" }),
+      screen.getByRole("heading", { name: "Your appraisal" }),
     ).toBeInTheDocument();
   });
 
   it("has no card heading that repeats it", () => {
     mount();
     expect(
-      screen.queryByRole("heading", { name: "Manager review" }),
+      screen.queryByRole("heading", { name: "Manager appraisal" }),
     ).toBeNull();
     expect(screen.queryByRole("heading", { name: "The rating" })).toBeNull();
   });
@@ -216,13 +215,13 @@ describe("the title", () => {
         { kind: "SELF", kindLabel: "Self-review", subjectName: "Ada Obi" },
         false,
       ),
-    ).toBe("Ada Obi's self review");
+    ).toBe("Ada Obi's self-appraisal");
     expect(
       recordTitle(
         { kind: "SELF", kindLabel: "Self-review", subjectName: "Ada Obi" },
         true,
       ),
-    ).toBe("Your self review");
+    ).toBe("Your self-appraisal");
     expect(
       recordTitle(
         { kind: "PEER", kindLabel: "Peer feedback", subjectName: "Ada Obi" },
@@ -322,59 +321,65 @@ describe("the line under the rating", () => {
 });
 
 describe("the tabs", () => {
-  it("are Rating and Answers where there is something to read, and no more", () => {
+  const scored = {
+    scoreBp: 5200,
+    scoreOutOf5: 3.1,
+    bandLabel: "Meets Expectations",
+    weightsFrom: "snapshot",
+    components: [
+      {
+        component: "OBJECTIVES",
+        label: "Objectives",
+        scoreBp: 5000,
+        weightBp: 10000,
+        effectiveWeightBp: 10000,
+        included: true,
+        excludedBecause: null,
+        excludedNote: null,
+        evidenceCount: 2,
+      },
+    ],
+    objectives: { agreed: 2, measured: 1, awaitingApproval: 0 },
+    unmappedRatings: 0,
+    exceptions: [],
+  };
+
+  it("are what there is to read, the answers first, with the score leading the page", async () => {
+    state.score = scored;
     mount();
-    expect(tabNames()).toEqual(["Rating", "Answers"]);
+    expect(tabNames()).toEqual(["Answers", "Score"]);
+    expect(screen.getByText("Meets Expectations · 3.1")).toBeVisible();
+    expect(screen.getByText("How did the period go?")).toBeInTheDocument();
+    expect(screen.getByText("Steady.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Score" }));
+    expect(screen.getByText("Objectives")).toBeInTheDocument();
+    expect(screen.queryByText("How did the period go?")).toBeNull();
   });
 
-  it("are not drawn at all where there is only the rating", () => {
+  it("are not drawn at all where there is only one thing to read, or nothing", () => {
+    mount();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByText("Steady.")).toBeInTheDocument();
+    cleanup();
     state.review = review({ questions: [] });
     mount();
-    expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.getByText(/Chidinma Ipoola · sent 3 Sep 2026/)).toBeVisible();
   });
-
-  it("open on the rating once it is sent, and on the answers while it is being written", () => {
-    mount();
-    expect(screen.getByRole("tab", { name: "Rating" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    cleanup();
-    state.review = review({
-      mine: true,
-      submitted: false,
-      submittedAt: null,
-    });
-    mount();
-    expect(screen.getByRole("tab", { name: "Answers" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
-  it("show the answers when they are chosen", async () => {
-    mount();
-    expect(screen.queryByText("How did the period go?")).toBeNull();
-    await userEvent.click(screen.getByRole("tab", { name: "Answers" }));
-    expect(screen.getByText("How did the period go?")).toBeInTheDocument();
-    expect(screen.getByText("Steady.")).toBeInTheDocument();
-  });
 });
 
-describe("the HR tab", () => {
+describe("the Fairness tab", () => {
   const flag = { status: "below", employeeId: "emp-subject" };
 
   it("is there for the people who can read the score against the evidence, and holds only that", async () => {
     state.permissions = new Set(["VIEW_FAIRNESS"]);
     state.flag = flag;
     mount();
-    expect(tabNames()).toEqual(["Rating", "Answers", "HR"]);
-    /* The header carries the one badge of it. */
-    expect(screen.getByTestId("evidence-badge")).toHaveTextContent("below");
+    expect(tabNames()).toEqual(["Answers", "Fairness"]);
+    /* The header says it once, in words. */
+    expect(screen.getByText("Below the evidence")).toBeInTheDocument();
     expect(screen.queryByTestId("record-check")).toBeNull();
-    await userEvent.click(screen.getByRole("tab", { name: "HR" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Fairness" }));
     expect(screen.getByTestId("record-check")).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Score against the evidence" }),
@@ -384,8 +389,8 @@ describe("the HR tab", () => {
   it("is not there when there is nothing to read, which is every other reader", () => {
     state.flag = null;
     mount();
-    expect(screen.queryByRole("tab", { name: "HR" })).toBeNull();
-    expect(screen.queryByTestId("evidence-badge")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Fairness" })).toBeNull();
+    expect(screen.queryByText(/the evidence$/)).toBeNull();
   });
 });
 
@@ -393,11 +398,34 @@ describe("the one thing to do", () => {
   it("is to fill the form in, for the author whose form is not sent, and the header does not say it too", () => {
     state.review = review({ mine: true, submitted: false, submittedAt: null });
     mount();
-    expect(screen.getByRole("link", { name: "Fill it in" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute(
       "href",
       "/performance/reviews/r-1/answer",
     );
     expect(screen.getAllByText("Not sent yet")).toHaveLength(1);
+  });
+
+  it("names the job in the button where nothing has been answered", () => {
+    const blank = text("q1", "How did the period go?", "");
+    const mine = { mine: true, submitted: false, submittedAt: null };
+    state.review = review({
+      ...mine,
+      questions: [{ ...blank, answer: null }],
+    });
+    mount();
+    expect(screen.getByRole("link", { name: "Appraise Femi" })).toBeVisible();
+    cleanup();
+    state.actingId = "emp-subject";
+    state.review = review({
+      ...mine,
+      kind: "SELF",
+      kindLabel: "Self-review",
+      questions: [{ ...blank, answer: null }],
+    });
+    mount();
+    expect(
+      screen.getByRole("link", { name: "Write your self-appraisal" }),
+    ).toBeVisible();
   });
 
   it("is to make it final, for HR and the author of a sent review, as one button", async () => {
@@ -416,7 +444,7 @@ describe("the one thing to do", () => {
     mount();
     expect(screen.queryByRole("button", { name: "Make it final" })).toBeNull();
     expect(
-      screen.queryByText("Making a rating final needs the live service."),
+      screen.queryByText("Making a score final needs the live service."),
     ).toBeNull();
   });
 
@@ -436,26 +464,23 @@ describe("acknowledging", () => {
     });
   };
 
-  it("is a banner with one button, and what it means is one tooltip", async () => {
+  it("is the one button at the top, and the dialog says it is not agreement", async () => {
     final();
     mount();
-    expect(screen.getByText("Your rating is final")).toBeInTheDocument();
     expect(
       screen.queryByText(/needs your response|Acknowledging is not agreeing/),
     ).toBeNull();
     await userEvent.click(
-      screen.getByRole("button", { name: "What acknowledging means" }),
+      screen.getByRole("button", { name: "I have seen this" }),
     );
     expect(
-      screen.getAllByText("This records that you saw it, not that you agree.")
-        .length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByRole("button", { name: "I have seen this" }),
-    ).toHaveLength(1);
+      within(screen.getByRole("dialog")).getByText(
+        "This records that you saw it, not that you agree.",
+      ),
+    ).toBeVisible();
   });
 
-  it("opens a dialog of the optional comment and one button, records it, says so in a toast, and leaves no card behind", async () => {
+  it("records it with what was typed, and ends on what was done", async () => {
     final();
     mount();
     await userEvent.click(
@@ -464,7 +489,7 @@ describe("acknowledging", () => {
     const dialog = screen.getByRole("dialog");
     await userEvent.type(within(dialog).getByRole("textbox"), "Noted.");
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "I have seen this" }),
+      within(dialog).getByRole("button", { name: "I have seen it" }),
     );
     await waitFor(() =>
       expect(state.acknowledge).toHaveBeenCalledWith(
@@ -472,15 +497,19 @@ describe("acknowledging", () => {
         "Noted.",
       ),
     );
-    expect(await screen.findByText("Acknowledged")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("Acknowledged, with your comment"),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.queryByText("Your acknowledgement is recorded")).toBeNull();
   });
 
   it("is not asked of anybody but the person it is about, and only once", () => {
     state.review = review({ finalised: true });
     mount();
-    expect(screen.queryByText("Your rating is final")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "I have seen this" }),
+    ).toBeNull();
     cleanup();
     final();
     state.review = review({
@@ -489,7 +518,6 @@ describe("acknowledging", () => {
       acknowledgedAt: "2026-09-06T10:00:00.000Z",
     });
     mount();
-    expect(screen.queryByText("Your rating is final")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "I have seen this" }),
     ).toBeNull();

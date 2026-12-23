@@ -199,7 +199,7 @@ export function ObjectiveTasks({
           </p>
         )}
         {refused && (
-          <p role="alert" className="mt-3 text-body-sm text-danger-text">
+          <p role="alert" className="mt-3 text-body-sm text-ink">
             {refused}
           </p>
         )}
@@ -379,7 +379,7 @@ function LinkForm({
                       .join(" · ")}
                   />
                   {failure && (
-                    <p role="alert" className="pl-7 text-meta text-danger-text">
+                    <p role="alert" className="pl-7 text-meta text-ink">
                       {failure.reason}
                     </p>
                   )}

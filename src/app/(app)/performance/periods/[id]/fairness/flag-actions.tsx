@@ -135,7 +135,7 @@ export function FlagActions({
           </Button>
           {canMove && (
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               aria-label="Change the score"
               title="Change the score"

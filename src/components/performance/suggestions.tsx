@@ -55,7 +55,7 @@ export function SuggestButton({
   return (
     <Button
       type="button"
-      variant="secondary"
+      variant="outline"
       size={size}
       loading={loading}
       onClick={onClick}
@@ -168,7 +168,7 @@ export function SuggestionPanel({
             {/* Rule 1: the only way a suggestion reaches a field. */}
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               size="sm"
               onClick={() => onUse(suggestion)}
             >

@@ -149,7 +149,26 @@ const review = (over: Partial<ApiReviewDetail> = {}): ApiReviewDetail =>
     employeeComment: null,
     hrRecommendation: null,
     mine: false,
-    questions: [],
+    questions: [
+      {
+        id: "q1",
+        competencyId: null,
+        prompt: "How did the period go?",
+        kind: "TEXT",
+        required: true,
+        options: [],
+        allowCustom: false,
+        order: 1,
+        answer: {
+          ratingValue: null,
+          textValue: "Steady.",
+          choiceValue: null,
+          boolValue: null,
+          attachment: null,
+          answeredAt: "2026-09-03T08:00:00.000Z",
+        },
+      },
+    ],
     outstanding: [],
     instructions: null,
     guideUrl: null,
@@ -215,29 +234,33 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("HR sends it to the person", () => {
-  it("has a Send to employee button where the server says a send is open, and it opens the dialog", async () => {
+  it("offers Send to employee in the menu where the server says a send is open, and it opens the dialog", async () => {
     state.rounds = forHr();
     mount();
     await userEvent.click(
-      screen.getByRole("button", { name: "Send to employee" }),
+      screen.getByRole("button", { name: "More for this appraisal" }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Send to employee" }),
     );
     expect(
       screen.getByRole("heading", { name: "Send to Femi" }),
     ).toBeInTheDocument();
     /* The rating the review carries is the one it would show, in the company's words. */
     expect(
-      screen.getByText(/On: they also see "Below Expectations"/),
+      screen.getByText(/It reads "Below Expectations"/),
     ).toBeInTheDocument();
   });
 
-  it("has no button where the server says a send is not open, and says nothing in its place", () => {
+  it("has nothing to send where the server says a send is not open, and says nothing in its place", () => {
     state.rounds = forHr({
       can: { send: false, sendAgain: false, forward: false, close: false },
       sendBlockedBy: "Femi's rating is final.",
     });
     mount();
+    /* Nothing else to offer either, so there is no menu to open. */
     expect(
-      screen.queryByRole("button", { name: "Send to employee" }),
+      screen.queryByRole("button", { name: "More for this appraisal" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/rating is final/)).not.toBeInTheDocument();
   });
@@ -245,8 +268,9 @@ describe("HR sends it to the person", () => {
   it("has no button where the server said nothing at all", () => {
     state.rounds = null;
     mount();
+    /* Nothing else to offer either, so there is no menu to open. */
     expect(
-      screen.queryByRole("button", { name: "Send to employee" }),
+      screen.queryByRole("button", { name: "More for this appraisal" }),
     ).not.toBeInTheDocument();
     /* One tab draws no strip at all. */
     expect(tabs()).toEqual([]);
@@ -261,8 +285,9 @@ describe("HR sends it to the person", () => {
         (call) => (call as { enabled: boolean }).enabled === false,
       ),
     ).toBe(true);
+    /* Nothing else to offer either, so there is no menu to open. */
     expect(
-      screen.queryByRole("button", { name: "Send to employee" }),
+      screen.queryByRole("button", { name: "More for this appraisal" }),
     ).not.toBeInTheDocument();
   });
 
@@ -275,8 +300,9 @@ describe("HR sends it to the person", () => {
         (call) => (call as { enabled: boolean }).enabled === false,
       ),
     ).toBe(true);
+    /* Nothing else to offer either, so there is no menu to open. */
     expect(
-      screen.queryByRole("button", { name: "Send to employee" }),
+      screen.queryByRole("button", { name: "More for this appraisal" }),
     ).not.toBeInTheDocument();
   });
 
@@ -311,13 +337,12 @@ describe("what was sent", () => {
       rounds: [round()],
     });
     mount();
-    expect(tabs()).toEqual(["Rating", "Sent to employee"]);
-    expect(screen.getByText("Femi has responded")).toBeInTheDocument();
+    expect(tabs()).toEqual(["Answers", "Sent to employee"]);
     await userEvent.click(
-      screen.getByRole("button", { name: "Read the response" }),
+      screen.getByRole("button", { name: "Read Femi's response" }),
     );
     expect(
-      screen.getByRole("heading", { name: "Round 1" }),
+      screen.getByRole("heading", { name: "Request 1" }),
     ).toBeInTheDocument();
     expect(screen.getByText("My side of it.")).toBeInTheDocument();
   });
@@ -327,7 +352,7 @@ describe("what was sent", () => {
     mount();
     /* One tab draws no strip at all. */
     expect(tabs()).toEqual([]);
-    expect(screen.queryByText(/has responded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/response$/)).not.toBeInTheDocument();
   });
 
   it("does not say it has come back while it is still with the person", () => {
@@ -344,8 +369,8 @@ describe("what was sent", () => {
       ],
     });
     mount();
-    expect(tabs()).toEqual(["Rating", "Sent to employee"]);
-    expect(screen.queryByText("Femi has responded")).not.toBeInTheDocument();
+    expect(tabs()).toEqual(["Answers", "Sent to employee"]);
+    expect(screen.queryByText("Read Femi's response")).not.toBeInTheDocument();
   });
 
   it("is a tab named From HR for the author, with one next step saying HR returned it", async () => {
@@ -382,10 +407,8 @@ describe("what was sent", () => {
       ],
     } satisfies ApiReviewRounds;
     mount();
-    expect(tabs()).toEqual(["Rating", "From HR"]);
-    expect(
-      screen.getByText("HR returned this review to you"),
-    ).toBeInTheDocument();
+    expect(tabs()).toEqual(["Answers", "From HR"]);
+    expect(screen.getByText("HR sent this back to you")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Read HR's note" }),
     );
@@ -475,7 +498,7 @@ describe("making the rating final, under a round", () => {
     mount();
     expect(makeFinal()).not.toBeInTheDocument();
     /* The one next step is the response, and it is the only one. */
-    expect(screen.getByText("Femi has responded")).toBeInTheDocument();
+    expect(screen.getByText("Read Femi's response")).toBeInTheDocument();
     expect(screen.queryByText("Ready to make final")).not.toBeInTheDocument();
   });
 
@@ -495,17 +518,16 @@ describe("making the rating final, under a round", () => {
     });
     mount();
     expect(makeFinal()).not.toBeInTheDocument();
-    expect(screen.getByText("Waiting for Femi")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "The rating can be made final once you close the request.",
+        "Waiting for Femi to answer. Close the request to make the score final.",
       ),
     ).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "See the request" }),
     );
     expect(
-      screen.getByRole("heading", { name: "Round 1" }),
+      screen.getByRole("heading", { name: "Request 1" }),
     ).toBeInTheDocument();
   });
 
@@ -519,7 +541,7 @@ describe("making the rating final, under a round", () => {
     });
     mount();
     expect(makeFinal()).toBeInTheDocument();
-    expect(screen.queryByText("Waiting for Femi")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for Femi/)).not.toBeInTheDocument();
   });
 
   it("is not offered to HR until the rounds have been read: it would be drawn and then taken away", () => {
@@ -561,17 +583,19 @@ describe("making the rating final, under a round", () => {
 });
 
 describe("what the manager is told first", () => {
-  it("is that HR returned the review, before it says it is not sent: that is why it is not", () => {
+  it("is that HR sent it back, beside the one button that opens the form again", () => {
     state.permissions = new Set();
     state.review = review({ mine: true, submitted: false, submittedAt: null });
     state.rounds = forwardedTo();
     mount();
-    const returned = screen.getByText("HR returned this review to you");
-    const unsent = screen.getByText("Not sent yet");
+    expect(screen.getByText("HR sent this back to you")).toBeInTheDocument();
     expect(
-      returned.compareDocumentPosition(unsent) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      screen.getByRole("button", { name: "Read HR's note" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute(
+      "href",
+      "/performance/reviews/r-1/answer",
+    );
   });
 
   it("is nothing about HR once they have sent the review again", () => {
@@ -580,9 +604,9 @@ describe("what the manager is told first", () => {
     state.rounds = forwardedTo();
     mount();
     expect(
-      screen.queryByText("HR returned this review to you"),
+      screen.queryByText("HR sent this back to you"),
     ).not.toBeInTheDocument();
     /* The tab is still there, as a record of what HR said. */
-    expect(tabs()).toEqual(["Rating", "From HR"]);
+    expect(tabs()).toEqual(["Answers", "From HR"]);
   });
 });

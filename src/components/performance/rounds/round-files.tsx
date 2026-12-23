@@ -128,7 +128,7 @@ export function RoundFileList({
         ))}
       </ul>
       {problem && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {problem}
         </p>
       )}
@@ -192,7 +192,7 @@ export function AttachRoundFile({
       />
       <div>
         <Button
-          variant="secondary"
+          variant="outline"
           size="sm"
           disabled={!picked || reading}
           loading={attaching}
@@ -202,7 +202,7 @@ export function AttachRoundFile({
         </Button>
       </div>
       {problem && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {problem}
         </p>
       )}

@@ -2,9 +2,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiFormQuestion, ApiReviewDetail } from "@/lib/api/performance";
 import {
-  ReviewFormCard,
+  ReviewAnswers,
   hasAnswers,
-} from "@/app/(app)/performance/reviews/[id]/review-form-card";
+} from "@/app/(app)/performance/reviews/[id]/review-answers";
 
 /**
  * A person's self review and their manager's review, in one card: the Answers tab
@@ -121,12 +121,12 @@ const self = (over: Partial<ApiReviewDetail> = {}) =>
   });
 
 const mount = (
-  props: Partial<Parameters<typeof ReviewFormCard>[0]> & {
+  props: Partial<Parameters<typeof ReviewAnswers>[0]> & {
     review: ApiReviewDetail;
   },
 ) =>
   render(
-    <ReviewFormCard
+    <ReviewAnswers
       selfReview={null}
       selfLoading={false}
       ratingWords={words}
@@ -136,7 +136,7 @@ const mount = (
 
 afterEach(cleanup);
 
-describe("with the self review in", () => {
+describe("with the self-appraisal in", () => {
   it("is one card with no heading and no description, and not two", () => {
     mount({ review: manager(), selfReview: self() });
     expect(screen.queryByRole("heading")).toBeNull();
@@ -160,9 +160,9 @@ describe("with the self review in", () => {
     const head = document.querySelector('[aria-hidden="true"].hidden');
     expect(head).not.toBeNull();
     const heading = within(head as HTMLElement);
-    expect(heading.getByText("Self review")).toBeInTheDocument();
+    expect(heading.getByText("Self-appraisal")).toBeInTheDocument();
     expect(heading.getByText(/Femi Balogun, sent/)).toBeInTheDocument();
-    expect(heading.getByText("Manager review")).toBeInTheDocument();
+    expect(heading.getByText("Manager appraisal")).toBeInTheDocument();
     expect(heading.getByText(/Chidinma Ipoola, sent/)).toBeInTheDocument();
   });
 
@@ -181,11 +181,11 @@ describe("with the self review in", () => {
     mount({ review: manager(), selfReview: self() });
     const row = screen.getByText("Where do they need support?").closest("li");
     const labels = within(row as HTMLElement).getAllByText(
-      /^(Self review|Manager review)$/,
+      /^(Self-appraisal|Manager appraisal)$/,
     );
     expect(labels.map((label) => label.textContent)).toEqual([
-      "Self review",
-      "Manager review",
+      "Self-appraisal",
+      "Manager appraisal",
     ]);
     /* Visible on a phone, read out always, hidden only where the heading shows. */
     for (const label of labels) expect(label.className).toContain("sm:sr-only");
@@ -292,11 +292,11 @@ describe("with the self review in", () => {
   });
 });
 
-describe("without the self review", () => {
-  it("is the manager review alone, and says nothing about why the other is not there", () => {
+describe("without the self-appraisal", () => {
+  it("is the manager's appraisal alone, and says nothing about why the other is not there", () => {
     mount({ review: manager({ summary: "Recommend a pay review." }) });
     expect(screen.queryByRole("heading")).toBeNull();
-    expect(screen.queryByText(/Self review/)).toBeNull();
+    expect(screen.queryByText(/Self-appraisal/)).toBeNull();
     expect(screen.queryByText(/not sent/)).toBeNull();
     expect(
       screen.getByText("Steady, and ahead on delivery."),
@@ -306,13 +306,15 @@ describe("without the self review", () => {
     expect(screen.getByText("Recommend a pay review.")).toBeInTheDocument();
   });
 
-  it("says it is loading while the self review is on its way, and does not leave a column empty", () => {
+  it("says it is loading while the self-appraisal is on its way, and does not leave a column empty", () => {
     mount({ review: manager(), selfLoading: true });
-    expect(screen.getByText("Loading their self review")).toBeInTheDocument();
+    expect(
+      screen.getByText("Loading their self-appraisal"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Not asked")).toBeNull();
   });
 
-  it("has no heading on a self review or on peer feedback either, and calls the note a note", () => {
+  it("has no heading on a self-appraisal or on peer feedback either, and calls the note a note", () => {
     mount({ review: self({ summary: "Thanks." }) });
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.getByText("Note")).toBeInTheDocument();
@@ -353,7 +355,7 @@ describe("whether there is anything to read (the tab is there only then)", () =>
     ).toBe(true);
   });
 
-  it("beside a self review, has something when either wrote a note or the company asks for an overall rating", () => {
+  it("beside a self-appraisal, has something when either wrote a note or the company asks for an overall rating", () => {
     const bare = { questions: [] as ApiFormQuestion[] };
     expect(hasAnswers(manager(bare), self(bare))).toBe(false);
     expect(hasAnswers(manager({ ...bare, summary: "x" }), self(bare))).toBe(
