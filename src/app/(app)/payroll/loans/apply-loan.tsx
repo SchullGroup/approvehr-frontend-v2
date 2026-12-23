@@ -1,75 +1,58 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Wallet } from "lucide-react";
 import {
+  ApprovedScene,
   Button,
   ButtonLink,
   Callout,
-  DescriptionList,
+  Disclosure,
   Field,
+  FieldRow,
   Input,
   Modal,
-  Select,
+  Money,
+  SearchPicker,
+  SentScene,
+  SuccessDialog,
   Switch,
-  SuccessMoment,
-  Textarea,
   formatMoney,
+  type PickerOption,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { kobo, naira, type ApiLoanDetail } from "@/lib/api/loans";
+import { groupAmount } from "@/lib/loans/amount-text";
 import { addMonths, monthLabel, priceLoan } from "@/lib/loans/schedule";
-import { useLoanActions, useLoanToday } from "@/lib/store/loans";
-import { useEmployeeDirectory } from "@/lib/store/employees-api";
+import { useLoanActions, useLoanStartMonth } from "@/lib/store/loans";
+import { useEmployeeSearch } from "@/lib/store/employees-api";
 import { usePayPreview } from "@/lib/store/pay-components";
+import { usePermissions } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
-import { loanRequestedCopy, type MomentCopy } from "./loan-moments-copy";
+import {
+  loanAddedCopy,
+  loanRequestedCopy,
+  newMoneyKobo,
+} from "./loan-moments-copy";
 import { StartMonthSelect, useStartMonths } from "./start-months";
 
 /**
- * Applying for a staff loan.
+ * One form for a staff loan, from either side.
  *
- * ## The form asks three things
+ * - **Somebody asking for their own** gives an amount, the months, when it
+ *   starts and what it is for, and sends it for approval.
+ * - **HR adding one for somebody** picks the person first. If they may approve
+ *   loans too, adding it is the approval: they were always allowed to do both,
+ *   one after the other, and the second step only asked the same person the same
+ *   question. Their own loan still goes to somebody else, which the API insists
+ *   on.
  *
- * How much, over how many months, and what for. Everything else — who it is for,
- * when the deductions start, whether interest is charged — has a sensible answer
- * already and sits behind one disclosure. A Nigerian small-business owner who
- * lends a member of staff ₦200,000 is not filling in an origination form.
+ * ## The number they are deciding on
  *
- * ## Sending it ends in a statement, not a toast
- *
- * Asking for money is a one-way step somebody will wonder about afterwards: did
- * it go, for how much, is anything deducted yet. The toast that answered it
- * carried good wording and vanished in six seconds, so the dialog stays and
- * turns into that wording instead — what was asked for, that nothing is
- * deducted yet, and where to see it. It reads the loan the API answered with,
- * so what is shown is what was saved.
- *
- * ## And then it shows the number they are actually deciding on
- *
- * Not the amount borrowed — they already know that, they typed it. **The monthly
- * deduction and what it leaves them to live on.** "₦50,000 a month comes out of
- * your pay, leaving about ₦339,000" is the sentence somebody weighs before they
- * commit, and a form that collects an amount and a term without showing it has
- * made the applicant do payroll arithmetic in their head.
- *
- * The take-home figure is the applicant's real one, read from the API — the same
- * payslip preview the record page and the allowances panel show, computed by the
- * engine the payroll run uses. This screen used to compute it in the browser
- * from a second copy of that engine, which for a while was on the 2011 PAYE
- * bands and therefore quoted a take-home ₦683.33 a month too high.
- *
- * The "after" figure needs no engine at all, which is the point worth keeping: a
- * loan repayment is an **after-tax** deduction, so it comes off net once PAYE,
- * pension and NHF are all settled and take-home falls by exactly its own
- * amount. The single piece of arithmetic here is the cap — an instalment cannot
- * take more than there is, and the payroll run carries the remainder forward
- * rather than paying somebody a negative amount.
- *
- * When the pay figure is not available — no API, no permission to read it, or no
- * salary on the record — the deduction is still shown and the take-home line
- * says plainly that it cannot be worked out. An invented number here would be a
- * number somebody borrows against.
+ * Not the amount borrowed, which they typed, but what comes off each month and
+ * what that leaves. The take-home is the person's own, from the API's payslip
+ * preview; a repayment comes off after tax, so take-home falls by exactly its
+ * own amount. When there is no pay figure the line is left out: a guess here is
+ * a number somebody borrows against.
  */
 
 /* ------------------------------------------------------------------ parsing */
@@ -97,6 +80,7 @@ function parseWhole(text: string): number | null {
  */
 function comfortableTerm(
   principalKobo: number,
+  carriedKobo: number,
   interestRate: number,
   netKobo: number,
   from: number,
@@ -107,6 +91,7 @@ function comfortableTerm(
   for (let term = from + 1; term <= 60; term += 1) {
     const priced = priceLoan({
       principalKobo,
+      carriedKobo,
       termMonths: term,
       interestRate,
       startPeriod,
@@ -116,163 +101,89 @@ function comfortableTerm(
   return null;
 }
 
-/* --------------------------------------------------------------- the picker */
-
-/**
- * Who the loan is for.
- *
- * Rendered only for somebody with `EDIT_RECORDS`, which is also the permission
- * the API checks — so the request that follows cannot be one this control
- * offered and the server refuses. It exists because plenty of staff loans are
- * asked for in person and typed in by whoever was asked.
- */
-function PersonPicker({
-  value,
-  onChange,
-  selfId,
-}: {
-  value: string;
-  onChange: (id: string) => void;
-  selfId: string | null;
-}) {
-  const { employees, loading } = useEmployeeDirectory({ pageSize: 200 });
-
-  return (
-    <Field
-      label="Who is this for?"
-      help={loading ? "Loading the directory…" : undefined}
-    >
-      <Select value={value} onChange={(event) => onChange(event.target.value)}>
-        {selfId && <option value={selfId}>Me</option>}
-        {employees
-          .filter((employee) => employee.id !== selfId)
-          .map((employee) => (
-            <option key={employee.id} value={employee.id}>
-              {employee.firstName} {employee.lastName} · {employee.jobTitle}
-            </option>
-          ))}
-      </Select>
-    </Field>
-  );
-}
-
 /* ----------------------------------------------------------------- the form */
 
-/**
- * Mounted when opened, rather than kept alive behind an `open` flag.
- *
- * A form that stays mounted has to clear itself when it is reopened, and that
- * means a `setState` in an effect — a cascading render, and what
- * `react-hooks/set-state-in-effect` exists to prevent. Callers render
- * `{applying && <ApplyLoanModal … />}` and every field starts empty because it
- * is a new mount.
- */
+/** What was just saved. While it is set the form has done its job. */
+type Done = { loan: ApiLoanDetail; added: boolean; startPeriod: string };
+
+/** Mounted when opened, so every field starts empty. */
 export function ApplyLoanModal({
   onClose,
   onApplied,
-  /** Fixes the applicant. Used by `MyLoans`, where the answer is never in doubt. */
   forEmployeeId,
   canApplyForOthers = false,
 }: {
   onClose: () => void;
   onApplied?: (loan: ApiLoanDetail) => void;
+  /** Fixes the person. Used by `MyLoans`, where the answer is never in doubt. */
   forEmployeeId?: string | null;
   canApplyForOthers?: boolean;
 }) {
   const { employeeId: selfId } = useSession();
-  const { apply } = useLoanActions();
-  const today = useLoanToday();
+  const { can } = usePermissions();
+  const { apply, approve } = useLoanActions();
+  const first = useLoanStartMonth();
+  const people = useEmployeeSearch();
 
-  const fixedId = forEmployeeId ?? selfId ?? null;
-  const [target, setTarget] = useState<string>(fixedId ?? "");
+  const [person, setPerson] = useState<PickerOption | null>(null);
   const [amount, setAmount] = useState("");
-  const [repaidText, setRepaidText] = useState("");
-  const [monthlyText, setMonthlyText] = useState("");
   const [term, setTerm] = useState("6");
-  const [reason, setReason] = useState("");
+  const [byMonthly, setByMonthly] = useState(false);
+  const [monthlyText, setMonthlyText] = useState("");
   const [startsIn, setStartsIn] = useState("0");
+  const [reason, setReason] = useState("");
+  const [repaidText, setRepaidText] = useState("");
   const [charging, setCharging] = useState(false);
   const [rate, setRate] = useState("5");
-  const [showMore, setShowMore] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
-  /* What was just sent. While it is set the dialog shows it in place of the
-     form. */
-  const [sent, setSent] = useState<{ copy: MomentCopy; loanId: string } | null>(
-    null,
-  );
+  const [done, setDone] = useState<Done | null>(null);
 
-  const applicantId = canApplyForOthers ? target || fixedId : fixedId;
-  const forSomebodyElse = Boolean(
-    applicantId && selfId && applicantId !== selfId,
-  );
-  /**
-   * Whether the request should name the applicant explicitly, as against
-   * relying on the API's own `actor.employeeId` fallback.
-   *
-   * Not the same question as `forSomebodyElse`, which is "is this applicant
-   * someone other than me" and exists for the pronoun in the copy below. This
-   * one is "did this screen choose an applicant at all" — true whenever
-   * `canApplyForOthers` picked somebody, even if that somebody is the caller
-   * themselves, and even when the caller's own login has no linked employee
-   * record (`selfId === null`) to compare against. Using `forSomebodyElse`
-   * here was the bug: with no employee record on their own login, it could
-   * never be true, so `employeeId` was never sent and the API fell back to
-   * `actor.employeeId` — also null — and refused with "This login is not
-   * linked to an employee record" no matter who was chosen in the picker.
-   */
-  const explicitApplicant = canApplyForOthers && Boolean(applicantId);
-  /**
-   * The applicant's payslip, from the API.
-   *
-   * `GET /pay-components/preview/:employeeId` — their real net, with their real
-   * allowances and deductions in it, rather than a figure derived from the
-   * headline salary. Offline it is unavailable and every figure below that
-   * depends on it disappears; there is no browser-side engine to fall back to
-   * any more, and a loan is the last place to want an estimate.
-   *
-   * Not debounced: nothing the applicant types changes this request. Only the
-   * instalment moves, and that is arithmetic on the answer rather than a new
-   * question.
-   */
+  const applicantId = canApplyForOthers
+    ? (person?.value ?? null)
+    : (forEmployeeId ?? selfId ?? null);
+  const own =
+    !canApplyForOthers || (applicantId !== null && applicantId === selfId);
+  /* Adding it is the approval, for somebody who may do both. */
+  const approves = !own && can("APPROVE_LOANS");
+
   const pay = usePayPreview(applicantId);
-  const netBeforeKobo = pay.data?.payslip.netKobo ?? null;
+  const netKobo = pay.data?.payslip.netKobo ?? null;
 
   const principal = parseNaira(amount);
-  /* What was repaid before this was entered. The loan keeps its original amount
-     (it is the "accumulated loan" the payslip shows); only what is left is
-     scheduled. */
+  /* Repaid before it was entered here. The loan keeps its original amount; only
+     what is left is scheduled. */
   const alreadyRepaid = parseNaira(repaidText) ?? 0;
-  /* A loan that already exists is usually known by what comes off each month,
-     not by a number of months. Given that, the term follows from it. */
-  const monthlyNaira = parseNaira(monthlyText);
-  const monthlyKobo =
-    monthlyNaira !== null && monthlyNaira > 0 && !charging
-      ? kobo(monthlyNaira)
+  const owedKobo =
+    principal !== null && alreadyRepaid < principal
+      ? kobo(principal) - kobo(alreadyRepaid)
       : null;
-  const months =
-    monthlyKobo !== null && principal !== null && alreadyRepaid < principal
-      ? Math.max(
-          1,
-          Math.ceil((kobo(principal) - kobo(alreadyRepaid)) / monthlyKobo),
-        )
-      : parseWhole(term);
-  const interestRate = charging ? (parseNaira(rate) ?? 0) / 100 : 0;
-  const startPeriod = addMonths(today, Number(startsIn));
-  /* The months on offer, and where this person's current loan (if they have one) ends. For themselves the list is
-     their own; for somebody else it is the company's, narrowed to that person. */
+  const interestRate =
+    charging && !byMonthly ? (parseNaira(rate) ?? 0) / 100 : 0;
+  const monthly = byMonthly ? parseNaira(monthlyText) : null;
+  const monthlyKobo = monthly !== null ? kobo(monthly) : null;
+  const startPeriod = addMonths(first, Number(startsIn));
   const startMonths = useStartMonths({
-    today,
-    employeeId: applicantId ?? null,
-    scope: forSomebodyElse || canApplyForOthers ? "all" : "mine",
-    labelThisMonth: true,
+    first,
+    employeeId: applicantId,
+    scope: canApplyForOthers ? "all" : "mine",
   });
+  /* One person, one loan: what they still owe goes into this one, so the figure
+     shown is the whole of what will come off. */
+  const carriedKobo = startMonths.owedKobo;
+  const totalKobo = owedKobo !== null ? owedKobo + carriedKobo : null;
+  const months = byMonthly
+    ? monthlyKobo !== null && totalKobo !== null
+      ? Math.max(1, Math.ceil(totalKobo / monthlyKobo))
+      : null
+    : parseWhole(term);
 
   const priced = useMemo(
     () =>
-      principal !== null && months !== null && alreadyRepaid < principal
+      totalKobo !== null && months !== null
         ? priceLoan({
-            principalKobo: kobo(principal) - kobo(alreadyRepaid),
+            principalKobo: totalKobo,
+            carriedKobo,
             termMonths: months,
             interestRate,
             startPeriod,
@@ -281,56 +192,20 @@ export function ApplyLoanModal({
               : {}),
           })
         : null,
-    [principal, alreadyRepaid, months, interestRate, startPeriod, monthlyKobo],
+    [totalKobo, carriedKobo, months, interestRate, startPeriod, monthlyKobo],
   );
 
-  /**
-   * The whole point of the screen, in whole kobo.
-   *
-   * `netBeforeKobo` is the engine's. The instalment is subtracted from it and
-   * capped at what is there — the same cap `computePayslip` applies, for the
-   * same reason: a month of unpaid leave is enough to make an instalment
-   * unrecoverable, and the loan carries the remainder rather than the payslip
-   * going negative.
-   */
-  const effect = useMemo(() => {
-    if (!priced || netBeforeKobo === null || netBeforeKobo <= 0) return null;
-    const monthlyKobo = priced.instalmentKobo;
-    const takenKobo = Math.min(monthlyKobo, netBeforeKobo);
-    return {
-      monthlyKobo,
-      netBeforeKobo,
-      netAfterKobo: netBeforeKobo - takenKobo,
-    };
-  }, [priced, netBeforeKobo]);
-
-  const overCommitted =
-    effect !== null && effect.netAfterKobo <= 0
-      ? "none"
-      : effect !== null && effect.monthlyKobo > effect.netBeforeKobo / 3
-        ? "tight"
-        : null;
-
-  const suggestion =
-    overCommitted && priced && effect
-      ? comfortableTerm(
-          priced.principalKobo,
-          interestRate,
-          effect.netBeforeKobo,
-          months ?? 1,
-          startPeriod,
-        )
-      : null;
-
-  const ready = priced !== null && Boolean(applicantId);
+  const ready = priced !== null && applicantId !== null;
 
   async function submit() {
     if (!priced || !months || principal === null) return;
     setSubmitting(true);
     setFailure(null);
     try {
-      const loan = await apply({
-        ...(explicitApplicant && applicantId
+      const asked = await apply({
+        /* Always named when it was chosen here: a login with no employee record
+           of its own has nobody for the API to fall back to. */
+        ...(canApplyForOthers && applicantId
           ? { employeeId: applicantId }
           : {}),
         principalKobo: kobo(principal),
@@ -342,358 +217,350 @@ export function ApplyLoanModal({
         ...(reason.trim() ? { reason: reason.trim() } : {}),
         startPeriod,
       });
-      setSent({
-        loanId: loan.id,
-        copy: loanRequestedCopy({
-          loan,
-          startPeriod,
-          forName: forSomebodyElse ? loan.employeeName : null,
-        }),
-      });
+      /* If only the approval fails the loan is saved and waiting, so what is
+         shown is a request that was sent, which is what is true. */
+      const loan = approves
+        ? await approve(asked.id).catch(() => asked)
+        : asked;
+      setDone({ loan, added: loan.status !== "PENDING", startPeriod });
       onApplied?.(loan);
     } catch (error) {
-      setFailure(error instanceof ApiError ? error : null);
+      setFailure(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, "unknown", "Something went wrong. Try again."),
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
-  const money = (amountKobo: number) =>
-    formatMoney(naira(amountKobo), "NGN", { decimals: true });
+  if (done) {
+    const copy = done.added
+      ? loanAddedCopy(done.loan, done.startPeriod)
+      : loanRequestedCopy({
+          loan: done.loan,
+          own,
+          startPeriod: done.startPeriod,
+          forName: own ? null : done.loan.employeeName,
+        });
+    return (
+      <SuccessDialog
+        open
+        onClose={onClose}
+        scene={done.added ? <ApprovedScene /> : <SentScene />}
+        title={copy.title}
+        figure={
+          <Money amount={naira(newMoneyKobo(done.loan))} decimals size="hero" />
+        }
+        line={copy.line}
+        actions={
+          <>
+            <Button variant="accent" onClick={onClose}>
+              Done
+            </Button>
+            <ButtonLink variant="ghost" href={`/payroll/loans/${done.loan.id}`}>
+              See the loan
+            </ButtonLink>
+          </>
+        }
+      />
+    );
+  }
 
   return (
     <Modal
       open
       onClose={onClose}
-      title="Apply for a loan"
-      size="lg"
+      title={canApplyForOthers ? "Add a loan" : "Ask for a loan"}
+      size="md"
       footer={
-        sent ? undefined : (
-          <>
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              variant="accent"
-              onClick={() => void submit()}
-              disabled={!ready}
-              loading={submitting}
-            >
-              Send for approval
-            </Button>
-          </>
-        )
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="accent"
+            onClick={() => void submit()}
+            disabled={!ready}
+            loading={submitting}
+          >
+            {approves ? "Add loan" : "Send for approval"}
+          </Button>
+        </>
       }
     >
-      {sent ? (
-        <SuccessMoment
-          /* Under the dialog's own `h2`, not beside it. */
-          headingLevel={3}
-          align="center"
-          /* The button that was just pressed has left with the footer, so
-             focus goes to what replaced it. */
-          focusHeading
-          title={sent.copy.title}
-          lead={sent.copy.lead}
-          details={sent.copy.details}
-          actions={
-            <>
-              <Button variant="accent" onClick={onClose}>
-                Done
-              </Button>
-              <ButtonLink
-                variant="ghost"
-                href={`/payroll/loans/${sent.loanId}`}
-              >
-                See the details
-              </ButtonLink>
-            </>
-          }
-        />
-      ) : (
-        <div className="flex flex-col gap-5">
-          {failure && (
-            <Callout tone="danger" title="That did not go through">
-              {failure.message}
-            </Callout>
-          )}
+      <div className="flex flex-col gap-5">
+        {failure && (
+          <Callout tone="danger" title="That did not go through">
+            {failure.message}
+          </Callout>
+        )}
 
-          {canApplyForOthers && (
-            <PersonPicker value={target} onChange={setTarget} selfId={selfId} />
-          )}
-
-          <Field
-            label="How much do you need?"
-            required
-            error={failure?.messageFor("principalKobo")}
-            help="In naira. Type it however you like: 500000 or 500,000."
-          >
-            <Input
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="500,000"
+        {canApplyForOthers && (
+          <Field label="Who is it for?" required>
+            <SearchPicker
+              selected={person}
+              onSelect={setPerson}
+              onQueryChange={people.search}
+              options={people.options}
+              pending={people.pending}
+              failed={people.failed}
+              onRetry={people.retry}
+              more={people.more}
+              placeholder="Search for somebody"
+              aria-label="Who is it for?"
             />
           </Field>
+        )}
 
-          <Field
-            label="Over how many months?"
-            required
-            error={failure?.messageFor("termMonths")}
-          >
-            <Input
-              value={term}
-              onChange={(event) => setTerm(event.target.value)}
-              inputMode="numeric"
-              autoComplete="off"
-              className="max-w-32"
-            />
-          </Field>
-
-          <Field label="What is it for?" error={failure?.messageFor("reason")}>
-            <Textarea
-              rows={2}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="School fees for my daughter's second term."
-            />
-          </Field>
-
-          {/* ------------------------------------------------ what it costs */}
-
-          {priced && (
-            <div className="rounded-lg border border-line bg-canvas p-4">
-              <p className="text-body leading-relaxed">
-                <strong className="font-semibold">
-                  {money(priced.instalmentKobo)} a month
-                </strong>{" "}
-                comes out of {forSomebodyElse ? "their" : "your"} pay for{" "}
-                {months} {months === 1 ? "month" : "months"}
-                {/* Only when something is actually left. A deduction bigger than
-                  the pay it comes out of has no "leaving about" — printing a
-                  negative take-home would be arithmetic nobody can act on, and
-                  the warning underneath is the thing to read instead. */}
-                {effect && effect.netAfterKobo > 0 ? (
-                  <>
-                    , leaving about{" "}
-                    <strong className="font-semibold">
-                      {money(effect.netAfterKobo)}
-                    </strong>{" "}
-                    to take home.
-                  </>
-                ) : (
-                  "."
-                )}
-              </p>
-
-              {effect && effect.netAfterKobo > 0 ? (
-                <p className="mt-1.5 text-body-sm text-body">
-                  Take-home now {money(effect.netBeforeKobo)} · first deduction{" "}
-                  {monthLabel(startPeriod)} · last{" "}
-                  {monthLabel(
-                    priced.lines[priced.lines.length - 1]?.dueDate ??
-                      startPeriod,
-                  )}
-                </p>
-              ) : (
-                <p className="mt-1.5 text-body-sm text-body">
-                  First deduction {monthLabel(startPeriod)}, last{" "}
-                  {monthLabel(
-                    priced.lines[priced.lines.length - 1]?.dueDate ??
-                      startPeriod,
-                  )}
-                  .
-                  {effect
-                    ? ` Take-home now ${money(effect.netBeforeKobo)}.`
-                    : pay.available
-                      ? " Take-home is not shown: no pay figure on this record."
-                      : " Take-home is not shown: the payroll engine is not answering."}
-                </p>
-              )}
-
-              <DescriptionList
-                className="mt-4"
-                columns={2}
-                items={[
-                  ...(alreadyRepaid > 0
-                    ? [
-                        {
-                          term: "Originally lent",
-                          value: money(kobo(principal ?? 0)),
-                        },
-                        {
-                          term: "Already repaid",
-                          value: money(kobo(alreadyRepaid)),
-                        },
-                        {
-                          term: "Still to repay",
-                          value: money(priced.principalKobo),
-                        },
-                      ]
-                    : [
-                        {
-                          term: "Borrowing",
-                          value: money(priced.principalKobo),
-                        },
-                      ]),
-                  {
-                    term: "Interest",
-                    value:
-                      priced.interestKobo === 0
-                        ? "None"
-                        : `${money(priced.interestKobo)} · ${(
-                            interestRate * 100
-                          ).toFixed(2)}% a year`,
-                  },
-                  { term: "Total to repay", value: money(priced.totalKobo) },
-                  {
-                    term:
-                      priced.finalInstalmentKobo === priced.instalmentKobo
-                        ? "Every month"
-                        : "Last month",
-                    value:
-                      priced.finalInstalmentKobo === priced.instalmentKobo
-                        ? money(priced.instalmentKobo)
-                        : `${money(priced.finalInstalmentKobo)} (the balancing figure)`,
-                  },
-                ]}
+        <div className="flex flex-col gap-1.5">
+          <FieldRow phone="pair">
+            <Field
+              label="Amount"
+              required
+              error={failure?.messageFor("principalKobo")}
+            >
+              <Input
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                onBlur={() => setAmount(groupAmount)}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="500,000"
               />
-            </div>
-          )}
-
-          {/* The rule: a sentence explaining a problem should be a button fixing
-            it. So the warning names the figure and the button changes the term. */}
-          {overCommitted === "none" && effect && (
-            <Callout
-              tone="danger"
-              icon={<AlertTriangle aria-hidden="true" />}
-              title="That leaves nothing to live on"
-            >
-              <p className="text-body-sm leading-relaxed">
-                {money(effect.monthlyKobo)} a month is more than the whole
-                take-home of {money(effect.netBeforeKobo)}.
-              </p>
-              {suggestion && (
-                <Button
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => setTerm(String(suggestion))}
-                >
-                  Spread it over {suggestion} months instead
-                </Button>
-              )}
-            </Callout>
-          )}
-
-          {overCommitted === "tight" && effect && (
-            <Callout
-              tone="warning"
-              icon={<Wallet aria-hidden="true" />}
-              title="More than a third of take-home"
-            >
-              <p className="text-body-sm leading-relaxed">
-                {money(effect.monthlyKobo)} out of {money(effect.netBeforeKobo)}{" "}
-                a month.
-              </p>
-              {suggestion && (
-                <Button
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => setTerm(String(suggestion))}
-                >
-                  Spread it over {suggestion} months instead
-                </Button>
-              )}
-            </Callout>
-          )}
-
-          {/* ------------------------------------------------- everything else */}
-
-          <Field
-            label="When do deductions start?"
-            error={failure?.messageFor("startPeriod")}
-            help={
-              startMonths.endsLabel
-                ? `Their current loan finishes ${startMonths.endsLabel}.`
-                : undefined
-            }
-          >
-            <StartMonthSelect
-              value={startsIn}
-              onChange={setStartsIn}
-              months={startMonths}
-            />
-          </Field>
-
-          {showMore ? (
-            <div className="flex flex-col gap-4 rounded-lg border border-line p-4">
+            </Field>
+            {byMonthly ? (
               <Field
-                label="Monthly deduction"
+                label="Each month"
+                required
                 error={failure?.messageFor("monthlyKobo")}
-                help="If you know what is taken each month, type it here instead of the number of months. The last month takes whatever is left."
               >
                 <Input
                   value={monthlyText}
                   onChange={(event) => setMonthlyText(event.target.value)}
+                  onBlur={() => setMonthlyText(groupAmount)}
                   inputMode="decimal"
-                  placeholder="e.g. 50,000"
-                  className="max-w-48"
+                  autoComplete="off"
+                  placeholder="50,000"
                 />
               </Field>
+            ) : (
+              <Field
+                label="Months"
+                required
+                error={failure?.messageFor("termMonths")}
+              >
+                <Input
+                  value={term}
+                  onChange={(event) => setTerm(event.target.value)}
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+              </Field>
+            )}
+          </FieldRow>
+          <button
+            type="button"
+            onClick={() => setByMonthly((was) => !was)}
+            className="inline-flex min-h-11 items-center self-end text-meta font-medium text-accent-text underline-offset-2 hover:underline sm:min-h-0"
+          >
+            {byMonthly
+              ? "Set the number of months instead"
+              : "Set the monthly amount instead"}
+          </button>
+        </div>
 
+        <Field
+          label="First deduction"
+          error={failure?.messageFor("startPeriod")}
+        >
+          <StartMonthSelect
+            value={startsIn}
+            onChange={setStartsIn}
+            months={startMonths}
+          />
+        </Field>
+
+        <Field
+          label="What is it for?"
+          optional
+          error={failure?.messageFor("reason")}
+        >
+          <Input
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="School fees"
+          />
+        </Field>
+
+        {/* HR's alone: nobody asking for their own loan sets its interest. */}
+        {canApplyForOthers && (
+          <Disclosure
+            title="Already part repaid, or charging interest"
+            dense
+            keepMounted
+          >
+            <div className="flex flex-col gap-4 pt-1">
               <Field
                 label="Already repaid"
                 error={failure?.messageFor("alreadyRepaidKobo")}
-                help="Only for a loan that already exists on paper. Enter the full amount lent above, and what has been paid back so far here."
               >
                 <Input
                   value={repaidText}
                   onChange={(event) => setRepaidText(event.target.value)}
+                  onBlur={() => setRepaidText(groupAmount)}
                   inputMode="decimal"
                   placeholder="0"
-                  className="max-w-48"
                 />
               </Field>
-
-              <Switch
-                label="Charge interest on this loan"
-                checked={charging}
-                onChange={(event) => setCharging(event.target.checked)}
-              />
-
-              {charging && (
+              {!byMonthly && (
+                <Switch
+                  label="Charge interest"
+                  checked={charging}
+                  onChange={(event) => setCharging(event.target.checked)}
+                />
+              )}
+              {charging && !byMonthly && (
                 <Field
-                  label="Rate a year"
+                  label="Percent a year"
                   error={failure?.messageFor("interestRate")}
-                  help="A flat annual rate, as a percentage. 5% on ₦300,000 over six months is ₦7,500."
                 >
                   <Input
                     value={rate}
                     onChange={(event) => setRate(event.target.value)}
                     inputMode="decimal"
-                    className="max-w-32"
                   />
                 </Field>
               )}
             </div>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              /* A button is `whitespace-nowrap`, which is right for "Save" and
-                 wrong for a sentence: at 320px this label was 17px wider than
-                 the sheet's content box. On a phone it wraps and grows a line;
-                 from `sm` up it is the button it always was. */
-              className="max-w-full self-start max-sm:h-auto max-sm:whitespace-normal max-sm:py-1.5 max-sm:text-left"
-              onClick={() => setShowMore(true)}
-            >
-              Change the start month, add interest or record what is already
-              repaid
-            </Button>
-          )}
-        </div>
-      )}
+          </Disclosure>
+        )}
+
+        {priced && months !== null && (
+          <WhatItCosts
+            priced={priced}
+            months={months}
+            netKobo={netKobo}
+            interestRate={interestRate}
+            partRepaid={alreadyRepaid > 0}
+            carriedKobo={carriedKobo}
+            own={own}
+            first={first}
+            onSpread={(longer) => {
+              setByMonthly(false);
+              setTerm(String(longer));
+            }}
+          />
+        )}
+      </div>
     </Modal>
+  );
+}
+
+const money = (amountKobo: number) =>
+  formatMoney(naira(amountKobo), "NGN", { decimals: true });
+
+/** What comes off each month, until when, and what it leaves. */
+function WhatItCosts({
+  priced,
+  months,
+  netKobo,
+  interestRate,
+  partRepaid,
+  carriedKobo,
+  own,
+  first,
+  onSpread,
+}: {
+  priced: NonNullable<ReturnType<typeof priceLoan>>;
+  months: number;
+  netKobo: number | null;
+  interestRate: number;
+  partRepaid: boolean;
+  /** Still owed on the loan they already have, and part of this one's figures. */
+  carriedKobo: number;
+  own: boolean;
+  /** The next payroll a loan can come off. */
+  first: string;
+  onSpread: (months: number) => void;
+}) {
+  const firstMonth = priced.lines[0]?.dueDate;
+  const lastMonth = priced.lines[priced.lines.length - 1]?.dueDate;
+  const net = netKobo !== null && netKobo > 0 ? netKobo : null;
+  const left = net !== null ? net - priced.instalmentKobo : null;
+  const heavy = net !== null && priced.instalmentKobo > net / 3;
+  const longer =
+    heavy && net !== null && firstMonth
+      ? comfortableTerm(
+          priced.principalKobo,
+          carriedKobo,
+          interestRate,
+          net,
+          months,
+          firstMonth,
+        )
+      : null;
+
+  return (
+    <section
+      aria-label="What it costs"
+      aria-live="polite"
+      className="rounded-lg bg-well-peri-soft px-4 py-3.5"
+    >
+      <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <span>
+          <Money amount={naira(priced.instalmentKobo)} decimals size="lg" />{" "}
+          <span className="text-body-sm text-body">a month</span>
+        </span>
+        {firstMonth && lastMonth && (
+          <span className="text-body-sm text-body">
+            {months === 1
+              ? monthLabel(firstMonth)
+              : `${monthLabel(firstMonth)} to ${monthLabel(lastMonth)}`}
+          </span>
+        )}
+      </p>
+      {carriedKobo > 0 && (
+        <p className="mt-1 text-body-sm text-body">
+          Includes {money(carriedKobo)} {own ? "you" : "they"} still owe
+          {firstMonth && firstMonth > first
+            ? `. Nothing comes off before ${monthLabel(firstMonth)}`
+            : ""}
+        </p>
+      )}
+      {left !== null && left > 0 && (
+        <p className="mt-1 text-body-sm text-body">
+          Take-home {money(net!)} becomes {money(left)}
+        </p>
+      )}
+      {priced.interestKobo > 0 && (
+        <p className="mt-1 text-body-sm text-body">
+          {money(priced.interestKobo)} interest, {money(priced.totalKobo)} in
+          all
+        </p>
+      )}
+      {partRepaid && (
+        <p className="mt-1 text-body-sm text-body">
+          {money(priced.principalKobo - carriedKobo)} left to repay
+        </p>
+      )}
+      {heavy && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 text-body-sm font-medium text-ink">
+          {left !== null && left <= 0
+            ? `More than the whole take-home of ${money(net!)}`
+            : "More than a third of take-home"}
+          {longer !== null && (
+            <button
+              type="button"
+              onClick={() => onSpread(longer)}
+              className="inline-flex min-h-11 items-center text-accent-text underline underline-offset-2 sm:min-h-0"
+            >
+              Spread over {longer} months
+            </button>
+          )}
+        </p>
+      )}
+    </section>
   );
 }

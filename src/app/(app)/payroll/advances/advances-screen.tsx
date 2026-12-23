@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Banknote, Info, TriangleAlert, Wallet } from "lucide-react";
+import { Banknote, TriangleAlert, Wallet } from "lucide-react";
 import {
   Badge,
   Button,
@@ -17,8 +17,6 @@ import {
   Modal,
   Money,
   Spinner,
-  Stat,
-  StatGrid,
   SuccessMoment,
   Textarea,
   useToast,
@@ -45,6 +43,7 @@ import {
 } from "@/lib/store/advances";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
+import { formatDay } from "@/lib/time";
 import {
   advanceApprovedCopy,
   advanceDeclinedToast,
@@ -247,89 +246,60 @@ function Mine({
 
   const { earned, eligibility } = read.data;
 
-  return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="What you have earned this month"
-        description={`${String(earned.daysEarned)} of ${String(earned.workingDaysInMonth)} working days, to ${earned.asOf}.`}
-        action={
-          /* Absent, not present-and-refusing. `refusal` is the API's own
-             sentence and it is rendered below either way. */
-          eligibility.refusal === null ? (
-            <Button size="sm" variant="accent" onClick={onAsk}>
-              <Banknote aria-hidden="true" className="size-4" />
-              Draw some of it
-            </Button>
-          ) : (
-            /* The API's own sentence says why not, one hover away. */
-            <InfoTooltip
-              id="advance-refusal"
-              label="Why pay early is not available"
-              text={eligibility.refusal}
-            />
-          )
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
-        <StatGrid columns={3}>
-          <Stat
-            label="Earned so far"
-            value={
-              /* Null is not zero. No salary on file is a missing fact about the
-                 company's data, not a person who has earned nothing. */
-              earned.earnedKobo === null ? (
-                <span className="text-faint">—</span>
-              ) : (
-                <Money amount={earned.earnedKobo / 100} decimals size="xl" />
-              )
-            }
-            hint={
-              earned.unpaidDaysSoFar > 0
-                ? `${String(earned.unpaidDaysSoFar)} unpaid ${earned.unpaidDaysSoFar === 1 ? "day" : "days"} taken off`
-                : undefined
-            }
-          />
-          <Stat
-            label="You can draw up to"
-            value={
-              eligibility.capKobo === null ? (
-                <span className="text-faint">—</span>
-              ) : (
-                <Money amount={eligibility.capKobo / 100} decimals size="xl" />
-              )
-            }
-          />
-          <Stat
-            label="Available now"
-            value={
-              eligibility.availableKobo === null ? (
-                <span className="text-faint">—</span>
-              ) : (
-                <Money
-                  amount={eligibility.availableKobo / 100}
-                  decimals
-                  size="xl"
-                />
-              )
-            }
-            hint={
-              eligibility.outstandingKobo > 0
-                ? "after what you have already drawn"
-                : undefined
-            }
-          />
-        </StatGrid>
+  const facts = [
+    earned.earnedKobo === null
+      ? null
+      : `${formatMoney(earned.earnedKobo / 100)} earned so far`,
+    `${String(earned.daysEarned)} of ${String(earned.workingDaysInMonth)} working days, to ${formatDay(earned.asOf)}`,
+    earned.unpaidDaysSoFar > 0
+      ? `${String(earned.unpaidDaysSoFar)} unpaid ${earned.unpaidDaysSoFar === 1 ? "day" : "days"} taken off`
+      : null,
+    eligibility.outstandingKobo > 0
+      ? `${formatMoney(eligibility.outstandingKobo / 100)} already drawn`
+      : null,
+  ].filter((fact): fact is string => fact !== null);
 
-        <Callout
-          tone="info"
-          title="This is an estimate"
-          icon={<Info aria-hidden="true" />}
-        >
-          {eligibility.estimateNotice}
-        </Callout>
-      </CardBody>
-    </Card>
+  return (
+    <section
+      aria-label="Available now"
+      className="flex flex-col gap-3 rounded-xl border border-line bg-well-peri-soft px-5 py-4"
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-1.5 text-body-sm font-medium text-body">
+            Available now
+            <InfoTooltip
+              id="advance-estimate"
+              label="How this is worked out"
+              text={eligibility.estimateNotice}
+            />
+          </h2>
+          {/* Null is not zero: no salary on file is a missing fact, and the
+              API's sentence below says so. */}
+          {eligibility.availableKobo !== null && (
+            <Money
+              amount={eligibility.availableKobo / 100}
+              decimals
+              size="xl"
+            />
+          )}
+          <p className="mt-0.5 flex flex-wrap gap-x-4 text-body-sm text-muted">
+            {facts.map((fact) => (
+              <span key={fact}>{fact}</span>
+            ))}
+          </p>
+        </div>
+        {/* Absent, not present and refusing. */}
+        {eligibility.refusal === null && (
+          <Button variant="accent" onClick={onAsk}>
+            Draw some of it
+          </Button>
+        )}
+      </div>
+      {eligibility.refusal !== null && (
+        <p className="text-body-sm text-ink">{eligibility.refusal}</p>
+      )}
+    </section>
   );
 }
 

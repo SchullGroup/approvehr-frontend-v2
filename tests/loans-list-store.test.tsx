@@ -172,6 +172,30 @@ describe("connected", () => {
     expect(result.current.loans.map((l) => l.id)).toEqual(["l2"]);
   });
 
+  it("keeps the rows after a write, until the new answer lands", async () => {
+    list.mockResolvedValueOnce(answer([row("l1", "Ime")]));
+    const next = deferred<ReturnType<typeof answer>>();
+    list.mockReturnValueOnce(next.promise);
+
+    const { result } = renderHook(() =>
+      useLoans({ scope: "all", keepPrevious: true }),
+    );
+    await waitFor(() => expect(result.current.loans).toHaveLength(1));
+
+    act(() => result.current.reload());
+
+    expect(result.current.loading).toBe(true);
+    expect(result.current.loans.map((l) => l.id)).toEqual(["l1"]);
+
+    await act(async () => {
+      next.resolve(answer([row("l2", "Ada")]));
+      await next.promise;
+    });
+    await waitFor(() =>
+      expect(result.current.loans.map((l) => l.id)).toEqual(["l2"]),
+    );
+  });
+
   it("does not keep the rows when something other than the search changed", async () => {
     list.mockResolvedValueOnce(answer([row("l1", "Ime")]));
     list.mockReturnValueOnce(deferred<ReturnType<typeof answer>>().promise);

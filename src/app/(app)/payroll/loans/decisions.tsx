@@ -11,7 +11,6 @@ import {
   Select,
   Textarea,
   formatMoney,
-  useToast,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -21,14 +20,15 @@ import {
   type ApiLoanDetail,
   type ApiRepayment,
 } from "@/lib/api/loans";
-import {
-  allocatePayment,
-  describeSplit,
-  sharesList,
-} from "@/lib/loans/payment-split";
+import { groupAmount } from "@/lib/loans/amount-text";
+import { allocatePayment, describeSplit } from "@/lib/loans/payment-split";
 import { addMonths, monthLabel, priceLoan } from "@/lib/loans/schedule";
-import { useLoanActions, useLoanToday } from "@/lib/store/loans";
-import { StartMonthSelect, useStartMonths } from "./start-months";
+import { useLoanActions, useLoanStartMonth } from "@/lib/store/loans";
+import {
+  StartMonthSelect,
+  useStartMonths,
+  monthsBetween,
+} from "./start-months";
 
 /**
  * The dialogs behind the four decisions that need more than one click.
@@ -62,6 +62,32 @@ import { StartMonthSelect, useStartMonths } from "./start-months";
 const money = (amountKobo: number) =>
   formatMoney(naira(amountKobo), "NGN", { decimals: true });
 
+const months = (n: number): string =>
+  `${String(n)} ${n === 1 ? "month" : "months"}`;
+
+/** What new terms come to: the monthly figure, and the months it runs. */
+function MonthlyLine({
+  priced,
+}: {
+  priced: NonNullable<ReturnType<typeof priceLoan>>;
+}) {
+  const from = priced.lines[0]?.dueDate;
+  const to = priced.lines[priced.lines.length - 1]?.dueDate;
+  return (
+    <p
+      role="status"
+      className="rounded-lg bg-well-peri-soft px-4 py-3 text-body-sm text-body"
+    >
+      <strong className="font-semibold text-ink">
+        {money(priced.instalmentKobo)} a month
+      </strong>
+      {from && to && `, ${monthLabel(from)} to ${monthLabel(to)}`}
+      {priced.interestKobo > 0 &&
+        `, with ${money(priced.interestKobo)} interest`}
+    </p>
+  );
+}
+
 /** Turns an ApiError into something to render, keeping the API's words. */
 function useFailure() {
   const [failure, setFailure] = useState<ApiError | null>(null);
@@ -91,7 +117,6 @@ export function CancelLoanModal({
   onDone?: () => void;
 }) {
   const { cancel } = useLoanActions();
-  const toast = useToast();
   const { failure, clear, capture } = useFailure();
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
@@ -101,10 +126,6 @@ export function CancelLoanModal({
     clear();
     try {
       await cancel(loan.id, reason.trim());
-      toast.push({
-        title: `Cancelled ${loan.employeeName}'s loan`,
-        tone: "success",
-      });
       onDone?.();
       onClose();
     } catch (error) {
@@ -120,7 +141,7 @@ export function CancelLoanModal({
       onClose={onClose}
       size="sm"
       title={`Cancel ${loan.employeeName}'s loan`}
-      description={`${money(loan.principalKobo)} over ${loan.termMonths} months. ${money(loan.outstandingKobo)} is still to be repaid.`}
+      description={`Nothing more is deducted. ${money(loan.outstandingKobo)} is written off.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -143,12 +164,7 @@ export function CancelLoanModal({
             {failure.message}
           </Callout>
         )}
-        <Field
-          label="Why is it being cancelled?"
-          required
-          error={failure?.messageFor("reason")}
-          help="Anything already repaid stays on its schedule, and the rest is written off."
-        >
+        <Field label="Why?" required error={failure?.messageFor("reason")}>
           <Textarea
             rows={3}
             value={reason}
@@ -180,7 +196,6 @@ export function DeclineLoanModal({
   onDone?: () => void;
 }) {
   const { decline } = useLoanActions();
-  const toast = useToast();
   const { failure, clear, capture } = useFailure();
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
@@ -190,13 +205,6 @@ export function DeclineLoanModal({
     clear();
     try {
       await decline(loan.id, reason.trim());
-      toast.push({
-        title: own
-          ? "Application withdrawn"
-          : `Declined ${loan.employeeName}'s loan`,
-        tone: "success",
-        detail: own ? undefined : "They will see the reason you gave.",
-      });
       onDone?.();
       onClose();
     } catch (error) {
@@ -212,15 +220,13 @@ export function DeclineLoanModal({
       onClose={onClose}
       size="sm"
       title={
-        own
-          ? "Withdraw this application"
-          : `Decline ${loan.employeeName}'s loan`
+        own ? "Withdraw your request" : `Decline ${loan.employeeName}'s loan`
       }
-      description={`${money(loan.principalKobo)} over ${loan.termMonths} months.`}
+      description={`${money(loan.principalKobo)} over ${months(loan.termMonths)}.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Keep it open
+            Cancel
           </Button>
           <Button
             variant="danger"
@@ -228,7 +234,7 @@ export function DeclineLoanModal({
             disabled={reason.trim().length < 3}
             onClick={() => void submit()}
           >
-            {own ? "Withdraw it" : "Decline it"}
+            {own ? "Withdraw" : "Decline"}
           </Button>
         </>
       }
@@ -240,9 +246,7 @@ export function DeclineLoanModal({
           </Callout>
         )}
         <Field
-          label={
-            own ? "Why are you withdrawing it?" : "Why are you declining it?"
-          }
+          label={own ? "Why?" : "Tell them why"}
           required
           error={failure?.messageFor("reason")}
         >
@@ -253,7 +257,7 @@ export function DeclineLoanModal({
             placeholder={
               own
                 ? "Sorted it another way."
-                : "Twelve months instead of four keeps the deduction under a third of your pay. Reapply and I will approve it."
+                : "Ask again over 12 months and I will approve it."
             }
           />
         </Field>
@@ -278,14 +282,13 @@ export function RescheduleLoanModal({
   onClose: () => void;
 }) {
   const { reschedule } = useLoanActions();
-  const today = useLoanToday();
-  const toast = useToast();
+  const first = useLoanStartMonth();
   const { failure, clear, capture } = useFailure();
   const [startsIn, setStartsIn] = useState("0");
   const [saving, setSaving] = useState(false);
-  const startPeriod = addMonths(today, Number(startsIn));
+  const startPeriod = addMonths(first, Number(startsIn));
   const startMonths = useStartMonths({
-    today,
+    first,
     employeeId: loan.employeeId,
     scope: "all",
     excludeLoanId: loan.id,
@@ -296,10 +299,6 @@ export function RescheduleLoanModal({
     clear();
     try {
       await reschedule(loan.id, startPeriod);
-      toast.push({
-        title: `${loan.employeeName}'s loan now starts in ${monthLabel(startPeriod)}`,
-        tone: "success",
-      });
       onClose();
     } catch (error) {
       capture(error);
@@ -314,7 +313,6 @@ export function RescheduleLoanModal({
       onClose={onClose}
       size="sm"
       title="Change the first deduction"
-      description={`${loan.employeeName}'s loan. The amounts stay; every date moves.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -325,7 +323,7 @@ export function RescheduleLoanModal({
             loading={saving}
             onClick={() => void submit()}
           >
-            Move it to {monthLabel(startPeriod)}
+            Start in {monthLabel(startPeriod)}
           </Button>
         </>
       }
@@ -339,9 +337,6 @@ export function RescheduleLoanModal({
         <Field
           label="First deduction"
           error={failure?.messageFor("startPeriod")}
-          {...(startMonths.endsLabel
-            ? { help: `Their other loan finishes ${startMonths.endsLabel}.` }
-            : {})}
         >
           <StartMonthSelect
             value={startsIn}
@@ -371,20 +366,27 @@ export function SpreadLoanModal({
   onClose: () => void;
 }) {
   const { respread } = useLoanActions();
-  const today = useLoanToday();
-  const toast = useToast();
+  const first = useLoanStartMonth();
   const { failure, clear, capture } = useFailure();
-  const [months, setMonths] = useState("5");
-  const [startsIn, setStartsIn] = useState("1");
+  const [term, setTerm] = useState("6");
+  const [startsIn, setStartsIn] = useState("0");
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
-  const startPeriod = addMonths(today, Number(startsIn));
-  const count = Number(months);
+  const startPeriod = addMonths(first, Number(startsIn));
+  const count = Number(term);
   const valid =
     Number.isInteger(count) &&
     count >= 1 &&
     count <= 60 &&
     reason.trim().length >= 3;
+  /* What is unpaid from that month on is what moves; earlier ones stay. */
+  const movingKobo = loan.schedule
+    .filter((row) => row.dueDate >= startPeriod && row.status !== "WAIVED")
+    .reduce((total, row) => total + row.remainingKobo, 0);
+  const priced =
+    movingKobo > 0 && Number.isInteger(count) && count >= 1 && count <= 60
+      ? priceLoan({ principalKobo: movingKobo, termMonths: count, startPeriod })
+      : null;
 
   async function submit() {
     setSaving(true);
@@ -394,11 +396,6 @@ export function SpreadLoanModal({
         startPeriod,
         termMonths: count,
         reason: reason.trim(),
-      });
-      toast.push({
-        title: `${loan.employeeName}'s loan is spread over ${String(count)} ${count === 1 ? "month" : "months"}`,
-        tone: "success",
-        detail: `From ${monthLabel(startPeriod)}.`,
       });
       onClose();
     } catch (error) {
@@ -414,7 +411,7 @@ export function SpreadLoanModal({
       onClose={onClose}
       size="sm"
       title="Spread over months"
-      description={`${loan.employeeName}'s loan still owes ${money(loan.outstandingKobo)}. What is owed does not change, only when it comes off.`}
+      description={`${money(loan.outstandingKobo)} left to pay.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -426,7 +423,7 @@ export function SpreadLoanModal({
             disabled={!valid}
             onClick={() => void submit()}
           >
-            Spread it
+            Save
           </Button>
         </>
       }
@@ -437,26 +434,21 @@ export function SpreadLoanModal({
             {failure.message}
           </Callout>
         )}
-        <p className="text-body-sm leading-relaxed text-body">
-          Everything still owed from {monthLabel(startPeriod)} on is divided
-          into equal monthly instalments. Instalments before then stay as they
-          are.
-        </p>
         <FieldRow>
           <Field
-            label="Over how many months"
+            label="Months"
             required
             error={failure?.messageFor("termMonths")}
           >
             <Input
               inputMode="numeric"
-              value={months}
+              value={term}
               disabled={saving}
-              onChange={(event) => setMonths(event.target.value)}
+              onChange={(event) => setTerm(event.target.value)}
             />
           </Field>
           <Field
-            label="Starting"
+            label="From"
             required
             error={failure?.messageFor("startPeriod")}
           >
@@ -466,18 +458,19 @@ export function SpreadLoanModal({
             >
               {Array.from({ length: 13 }, (_, i) => (
                 <option key={i} value={String(i)}>
-                  {monthLabel(addMonths(today, i))}
+                  {monthLabel(addMonths(first, i))}
                 </option>
               ))}
             </Select>
           </Field>
         </FieldRow>
+        {priced && <MonthlyLine priced={priced} />}
         <Field label="Why?" required error={failure?.messageFor("reason")}>
           <Textarea
             rows={3}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Two loans were combined on a one-month term; too much to pay at once."
+            placeholder="Too much to pay at once."
           />
         </Field>
       </div>
@@ -509,28 +502,43 @@ export function CounterOfferModal({
   onDone?: (approved: ApiLoanDetail) => void;
 }) {
   const { approve } = useLoanActions();
-  const today = useLoanToday();
+  const first = useLoanStartMonth();
   const { failure, clear, capture } = useFailure();
   /* Seeded from what was applied for, because a counter-offer is an edit to it. */
-  const [amount, setAmount] = useState(String(naira(loan.principalKobo)));
+  const [amount, setAmount] = useState(
+    groupAmount(String(naira(loan.principalKobo))),
+  );
   const [term, setTerm] = useState(String(loan.termMonths));
-  const [startsIn, setStartsIn] = useState("0");
+  /* The month they asked for, until somebody picks another. */
+  const [chosen, setChosen] = useState<string | null>(null);
+  const startsIn =
+    chosen ??
+    String(
+      loan.startPeriod
+        ? Math.max(0, monthsBetween(first, loan.startPeriod))
+        : 0,
+    );
   const [saving, setSaving] = useState(false);
 
   const principal = Number(amount.replace(/[^0-9.]/g, ""));
-  const months = Number(term.replace(/[^0-9]/g, ""));
-  const startPeriod = addMonths(today, Number(startsIn));
+  const monthCount = Number(term.replace(/[^0-9]/g, ""));
+  const carriedKobo = loan.combinesWith?.owedKobo ?? 0;
+  const startPeriod = addMonths(first, Number(startsIn));
   const startMonths = useStartMonths({
-    today,
+    first,
     employeeId: loan.employeeId,
     scope: "all",
     excludeLoanId: loan.id,
   });
+  /* Priced as the API will: less what was repaid before it was entered, with
+     what they still owe on the loan they have. */
   const priced =
-    principal > 0 && months > 0
+    principal > 0 && monthCount > 0
       ? priceLoan({
-          principalKobo: kobo(principal),
-          termMonths: months,
+          principalKobo:
+            kobo(principal) - (loan.alreadyRepaidKobo ?? 0) + carriedKobo,
+          carriedKobo,
+          termMonths: monthCount,
           interestRate: loan.interestRate,
           startPeriod,
         })
@@ -542,8 +550,8 @@ export function CounterOfferModal({
     clear();
     try {
       const approved = await approve(loan.id, {
-        principalKobo: priced.principalKobo,
-        termMonths: months,
+        principalKobo: kobo(principal),
+        termMonths: monthCount,
         startPeriod,
       });
       onDone?.(approved);
@@ -560,20 +568,20 @@ export function CounterOfferModal({
       open
       onClose={onClose}
       size="md"
-      title="Approve different terms"
-      description={`${loan.employeeName} asked for ${money(loan.principalKobo)} over ${loan.termMonths} months.`}
+      title="Change the terms"
+      description={`${loan.employeeName} asked for ${money(loan.principalKobo)} over ${months(loan.termMonths)}.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
-            variant="approve"
+            variant="accent"
             loading={saving}
             disabled={!priced}
             onClick={() => void submit()}
           >
-            Approve these terms
+            Approve
           </Button>
         </>
       }
@@ -591,6 +599,7 @@ export function CounterOfferModal({
               value={amount}
               inputMode="decimal"
               onChange={(event) => setAmount(event.target.value)}
+              onBlur={() => setAmount(groupAmount)}
             />
           </Field>
           <Field label="Months" error={failure?.messageFor("termMonths")}>
@@ -605,36 +614,19 @@ export function CounterOfferModal({
         <Field
           label="First deduction"
           error={failure?.messageFor("startPeriod")}
-          help={
-            startMonths.endsLabel
-              ? `Their current loan finishes ${startMonths.endsLabel}.`
-              : "This month comes off the payroll being worked the next time it is calculated."
-          }
         >
           <StartMonthSelect
             value={startsIn}
-            onChange={setStartsIn}
+            onChange={setChosen}
             months={startMonths}
           />
         </Field>
 
-        {priced && (
-          <div className="rounded-lg border border-line bg-canvas p-4 text-ink">
-            <strong className="font-semibold">
-              {money(priced.instalmentKobo)} a month
-            </strong>{" "}
-            from {monthLabel(startPeriod)} until{" "}
-            {monthLabel(
-              priced.lines[priced.lines.length - 1]?.dueDate ?? startPeriod,
-            )}
-            .
-            {priced.interestKobo > 0 && (
-              <span className="text-body">
-                {" "}
-                Includes {money(priced.interestKobo)} interest.
-              </span>
-            )}
-          </div>
+        {priced && <MonthlyLine priced={priced} />}
+        {carriedKobo > 0 && (
+          <p className="-mt-2 text-body-sm text-body">
+            Includes {money(carriedKobo)} they still owe
+          </p>
         )}
       </div>
     </Modal>
@@ -671,11 +663,12 @@ export function PayInstalmentModal({
   onDone?: () => void;
 }) {
   const { pay } = useLoanActions();
-  const toast = useToast();
   const { failure, clear, capture } = useFailure();
   /* Prefilled with what is still owing — what somebody clearing it hands over
      nine times in ten. */
-  const [amount, setAmount] = useState(String(naira(repayment.remainingKobo)));
+  const [amount, setAmount] = useState(
+    groupAmount(String(naira(repayment.remainingKobo))),
+  );
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -698,7 +691,6 @@ export function PayInstalmentModal({
     () => allocatePayment(rows, repayment.sequence, 1).maxKobo,
     [rows, repayment.sequence],
   );
-  const spills = maxKobo > repayment.remainingKobo;
 
   const split = valid
     ? allocatePayment(rows, repayment.sequence, kobo(value))
@@ -707,9 +699,15 @@ export function PayInstalmentModal({
      else the API refuses is shown as the API worded it. */
   const tooMuch =
     split && !split.ok && split.refusal.kind === "TOO_MUCH"
-      ? split.refusal.message
+      ? `Only ${money(maxKobo)} is left to pay.`
       : null;
-  const where = split?.ok ? describeSplit(split.shares, money) : null;
+  /* By month, as the page behind this dialog names them. */
+  const monthOf = (sequence: number) =>
+    monthLabel(
+      loan.schedule.find((row) => row.sequence === sequence)?.dueDate ??
+        repayment.dueDate,
+    );
+  const where = split?.ok ? describeSplit(split.shares, money, monthOf) : null;
 
   async function submit() {
     if (!valid || tooMuch) return;
@@ -719,14 +717,6 @@ export function PayInstalmentModal({
       await pay(loan.id, repayment.sequence, {
         amountKobo: kobo(value),
         ...(note.trim() ? { note: note.trim() } : {}),
-      });
-      toast.push({
-        title: `${money(kobo(value))} recorded`,
-        tone: "success",
-        detail:
-          split?.ok && split.shares.length > 1
-            ? `Instalments ${sharesList(split.shares)} of ${loan.termMonths}.`
-            : `Instalment ${repayment.sequence} of ${loan.termMonths}.`,
       });
       onDone?.();
       onClose();
@@ -742,8 +732,8 @@ export function PayInstalmentModal({
       open
       onClose={onClose}
       size="sm"
-      title={`Record a payment for instalment ${repayment.sequence}`}
-      description={`${money(repayment.remainingKobo)} still owing on this one.`}
+      title="Record a payment"
+      description={`${money(repayment.remainingKobo)} is due for ${monthLabel(repayment.dueDate)}. ${money(maxKobo)} left to pay in all.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -755,7 +745,7 @@ export function PayInstalmentModal({
             disabled={!valid || tooMuch !== null}
             onClick={() => void submit()}
           >
-            Record it
+            Record payment
           </Button>
         </>
       }
@@ -767,19 +757,15 @@ export function PayInstalmentModal({
           </Callout>
         )}
         <Field
-          label="How much came in?"
+          label="Amount paid"
           required
           error={failure?.messageFor("amountKobo") ?? tooMuch ?? undefined}
-          help={
-            spills
-              ? `Less than the full instalment is fine: the rest stays owing. The most you can record is ${money(maxKobo)}.`
-              : "Less than the full instalment is fine: the rest stays owing."
-          }
         >
           <Input
             value={amount}
             inputMode="decimal"
             onChange={(event) => setAmount(event.target.value)}
+            onBlur={() => setAmount(groupAmount)}
           />
         </Field>
         {where && (
@@ -787,11 +773,11 @@ export function PayInstalmentModal({
             {where}.
           </p>
         )}
-        <Field label="Note">
+        <Field label="Note" optional>
           <Input
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Bank transfer, 14 August"
+            placeholder="Bank transfer"
           />
         </Field>
       </div>
@@ -826,7 +812,6 @@ export function UndoPaymentModal({
   onDone?: () => void;
 }) {
   const { undoPayment } = useLoanActions();
-  const toast = useToast();
   const { failure, clear, capture } = useFailure();
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
@@ -836,10 +821,6 @@ export function UndoPaymentModal({
     clear();
     try {
       await undoPayment(loan.id, repayment.sequence, reason.trim());
-      toast.push({
-        title: "Payment taken back",
-        tone: "success",
-      });
       onDone?.();
       onClose();
     } catch (error) {
@@ -854,8 +835,8 @@ export function UndoPaymentModal({
       open
       onClose={onClose}
       size="sm"
-      title={`Undo the payment on instalment ${repayment.sequence}`}
-      description={`${money(repayment.paidAmountKobo)} comes off the record, with anything it spilled onto the next instalments.`}
+      title={`Undo the ${monthLabel(repayment.dueDate)} payment`}
+      description={`${money(repayment.paidAmountKobo)} goes back to being owed.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -903,7 +884,6 @@ export function WaiveInstalmentModal({
   onDone?: () => void;
 }) {
   const { waive } = useLoanActions();
-  const toast = useToast();
   const { failure, clear, capture } = useFailure();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -913,11 +893,6 @@ export function WaiveInstalmentModal({
     clear();
     try {
       await waive(loan.id, repayment.sequence, note.trim());
-      toast.push({
-        title: `${money(repayment.remainingKobo)} written off`,
-        tone: "success",
-        detail: `${loan.employeeName} no longer owes instalment ${repayment.sequence}.`,
-      });
       onDone?.();
       onClose();
     } catch (error) {
@@ -932,8 +907,8 @@ export function WaiveInstalmentModal({
       open
       onClose={onClose}
       size="sm"
-      title={`Write off instalment ${repayment.sequence}`}
-      description={`${loan.employeeName} stops owing ${money(repayment.remainingKobo)}. This does not come back.`}
+      title={`Write off ${monthLabel(repayment.dueDate)}`}
+      description={`${loan.employeeName} will no longer owe ${money(repayment.remainingKobo)}. This cannot be undone.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -945,7 +920,7 @@ export function WaiveInstalmentModal({
             disabled={note.trim().length < 3}
             onClick={() => void submit()}
           >
-            Write it off
+            Write off
           </Button>
         </>
       }
@@ -956,12 +931,7 @@ export function WaiveInstalmentModal({
             {failure.message}
           </Callout>
         )}
-        <Field
-          label="Why?"
-          required
-          error={failure?.messageFor("note")}
-          help="This is the only record of the decision."
-        >
+        <Field label="Why?" required error={failure?.messageFor("note")}>
           <Textarea
             rows={3}
             value={note}

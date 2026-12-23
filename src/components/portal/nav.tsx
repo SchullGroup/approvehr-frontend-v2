@@ -339,12 +339,11 @@ export type NavItem = {
   hideWhenEarlyPayOff?: true;
 
   /**
-   * Lender loans. `"on"` is for staff and needs the company to have switched
-   * them on; `"allowed"` is for the company's own people (HR, payroll, the pilot
-   * reviewer) and needs only that we allow it, so they can set it up before it
-   * is on. Like `earlyPay`, neither is a question about the reader.
+   * Lender loans: hidden until the company has switched them on, as pay early
+   * is. Whoever can switch them on (`MANAGE_LENDING`) sees the row as soon as we
+   * allow it, because the switch is behind it.
    */
-  lending?: "on" | "allowed";
+  lending?: true;
 
   /**
    * Hidden unless the **rows** say this is the reader's.
@@ -874,12 +873,12 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
     },
     {
       /* Lender loans: a loan from a third-party lender, repaid from payslips. Separate from
-         the company's own "Loans" above, which keep their name. Visible to everyone, and the
-         screen says when the company has not switched it on. */
+         the company's own "Loans" above, which keep their name. */
       href: "/borrow",
       label: "Borrow",
       icon: <HandCoins aria-hidden="true" />,
       always: true,
+      lending: true,
     },
     {
       href: "/payroll/expenses",
@@ -1407,9 +1406,14 @@ export function visibleNav(
         /* Both: switched on at the company means nothing if we have not
            allowed it. The API sends them that way already; this does not
            lean on it. */
-        if (item.lending === "on" && !(facts.lending && facts.lendingOn))
+        if (
+          item.lending &&
+          !(
+            facts.lending &&
+            (facts.lendingOn || permissions.has("MANAGE_LENDING"))
+          )
+        )
           return [];
-        if (item.lending === "allowed" && !facts.lending) return [];
         /* Before the permission checks, and before `always`, because it is a
            different question from all of them: `always` opts out of asking
            about the *reader*, and this is not about the reader. */

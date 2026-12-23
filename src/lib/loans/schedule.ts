@@ -40,6 +40,11 @@ export type ScheduleInput = {
   startPeriod: string;
   /** Take this much a month and let the term follow. Interest-free loans only. */
   fixedInstalmentKobo?: number;
+  /**
+   * Part of `principalKobo` that was already owed on a loan this one takes in. It is repaid with the
+   * rest and earns no new interest, as the API works it out.
+   */
+  carriedKobo?: number;
 };
 
 export type ScheduleLine = {
@@ -124,6 +129,7 @@ export function buildSchedule({
   interestRate,
   startPeriod,
   fixedInstalmentKobo,
+  carriedKobo = 0,
 }: ScheduleInput): Schedule {
   /* Mirrors the API: the monthly amount is the decision and the term follows. */
   const termMonths =
@@ -143,7 +149,7 @@ export function buildSchedule({
   /* Rounded once, here, so every figure downstream divides from a whole
      number of kobo. */
   const interestKobo = Math.round(
-    (principalKobo * interestRate * termMonths) / 12,
+    ((principalKobo - carriedKobo) * interestRate * termMonths) / 12,
   );
   const totalKobo = principalKobo + interestKobo;
   const instalmentKobo =
@@ -199,6 +205,7 @@ export function priceLoan(input: {
   interestRate?: number;
   startPeriod: string;
   fixedInstalmentKobo?: number;
+  carriedKobo?: number;
 }): Schedule | null {
   const {
     principalKobo,
@@ -206,6 +213,7 @@ export function priceLoan(input: {
     interestRate = 0,
     startPeriod,
     fixedInstalmentKobo,
+    carriedKobo = 0,
   } = input;
   if (!Number.isInteger(principalKobo) || principalKobo <= 0) return null;
   if (!Number.isInteger(termMonths) || termMonths < 1) return null;
@@ -221,6 +229,7 @@ export function priceLoan(input: {
       termMonths,
       interestRate,
       startPeriod,
+      carriedKobo,
       ...(fixedInstalmentKobo !== undefined ? { fixedInstalmentKobo } : {}),
     });
   } catch {

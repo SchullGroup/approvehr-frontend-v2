@@ -5,7 +5,7 @@
  * ## Why this exists on the frontend at all
  *
  * The "Record a payment" dialog says where the money will go while somebody is
- * typing ("₦16,666.66 clears instalment 1, ₦3,333.34 goes to instalment 2") and
+ * typing ("₦16,666.66 clears October 2026, ₦3,333.34 goes to November 2026") and
  * refuses an amount the loan cannot take before anything is sent. The server
  * decides, and this is only the screen telling the truth about what the server
  * will do. It is also what the demo book runs, so a laptop with no database
@@ -169,71 +169,40 @@ export function allocatePayment(
   return { ok: true, shares, maxKobo };
 }
 
-/** `1`, `1 and 2`, `1, 2 and 4`, or `1 to 4` for a run of four or more in a row. */
-function sequenceList(sequences: readonly number[]): string {
-  const parts: string[] = [];
-  let index = 0;
-  while (index < sequences.length) {
-    let end = index;
-    while (
-      end + 1 < sequences.length &&
-      sequences[end + 1] === (sequences[end] ?? 0) + 1
-    ) {
-      end += 1;
-    }
-    const first = sequences[index] ?? 0;
-    const last = sequences[end] ?? 0;
-    if (end - index >= 3) parts.push(`${first} to ${last}`);
-    else for (let i = index; i <= end; i += 1) parts.push(String(sequences[i]));
-    index = end + 1;
-  }
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-}
-
 /**
  * One short line saying where a payment goes, or null when it all lands on the
- * instalment chosen (there is nothing to explain then).
+ * month chosen (there is nothing to explain then).
  *
- * "₦16,666.66 clears instalment 1, ₦3,333.34 goes to instalment 2". An
- * instalment the payment clears says "clears"; one it only part fills says "goes
- * to". Past three instalments it folds the cleared ones together so the line
- * stays a line.
+ * "₦16,666.66 clears October 2026, ₦3,333.34 goes to November 2026". A month the
+ * payment clears says "clears"; one it only part fills says "goes to". Past
+ * three it folds the cleared ones together so the line stays a line.
  *
  * `format` turns kobo into text, so this file stays free of the UI's money
- * component.
+ * component; `monthOf` names an instalment by the month it comes off in.
  */
 export function describeSplit(
   shares: readonly PaymentShare[],
-  format: (amountKobo: number) => string = nairaText,
+  format: (amountKobo: number) => string,
+  monthOf: (sequence: number) => string,
 ): string | null {
   if (shares.length < 2) return null;
-
-  const verb = (share: PaymentShare) =>
-    share.status === "PAID" ? "clears" : "goes to";
 
   if (shares.length <= 3) {
     return shares
       .map(
         (share) =>
-          `${format(share.amountKobo)} ${verb(share)} instalment ${share.sequence}`,
+          `${format(share.amountKobo)} ${share.status === "PAID" ? "clears" : "goes to"} ${monthOf(share.sequence)}`,
       )
       .join(", ");
   }
 
   const cleared = shares.filter((share) => share.status === "PAID");
   const part = shares.find((share) => share.status === "PARTIAL");
-  const clearedText =
-    cleared.length === 0
-      ? null
-      : `${format(cleared.reduce((total, share) => total + share.amountKobo, 0))} clears instalment${cleared.length === 1 ? "" : "s"} ${sequenceList(cleared.map((share) => share.sequence))}`;
-  const partText = part
-    ? `${format(part.amountKobo)} goes to instalment ${part.sequence}`
-    : null;
-  return [clearedText, partText].filter(Boolean).join(", ");
-}
-
-/** The instalments a payment lands on, for a toast: `1 and 2`, `1 to 5`. */
-export function sharesList(shares: readonly PaymentShare[]): string {
-  return sequenceList(shares.map((share) => share.sequence));
+  const total = cleared.reduce((sum, share) => sum + share.amountKobo, 0);
+  const from = monthOf(cleared[0]!.sequence);
+  const to = monthOf(cleared[cleared.length - 1]!.sequence);
+  const clearedText = `${format(total)} clears ${cleared.length} months, ${from} to ${to}`;
+  return part
+    ? `${clearedText}. ${format(part.amountKobo)} goes to ${monthOf(part.sequence)}`
+    : clearedText;
 }

@@ -1,19 +1,14 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
-import { CheckCircle2, CreditCard } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { CreditCard } from "lucide-react";
 import {
   Badge,
   Button,
   ButtonLink,
   AttentionMark,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
   Money,
-  ProgressMeter,
   Spinner,
   TBody,
   TD,
@@ -22,10 +17,8 @@ import {
   THead,
   TR,
   TableWrap,
-  Tag,
   TextLink,
   formatMoney,
-  useToast,
   RowActions,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
@@ -41,7 +34,8 @@ import {
   effectiveSchedule,
   type EffectiveRepayment,
 } from "@/lib/loans/effective-schedule";
-import { monthLabel, priceLoan, shortMonthLabel } from "@/lib/loans/schedule";
+import { proposedLoan } from "@/lib/loans/proposed";
+import { monthLabel, shortMonthLabel } from "@/lib/loans/schedule";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/time";
 import {
@@ -49,11 +43,14 @@ import {
   REPAYMENT_STATUS_LABEL,
   useLoan,
   useLoanActions,
+  useLoanStartMonth,
   useLoanToday,
 } from "@/lib/store/loans";
 import { usePermissions } from "@/lib/permissions";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { usePayPreview } from "@/lib/store/pay-components";
 import { ApprovedLoanCard } from "../approved-loan-card";
+import { LoanHero } from "../loan-hero";
 import {
   CounterOfferModal,
   RescheduleLoanModal,
@@ -77,14 +74,17 @@ import {
  * in full rather than a summary of it, and a figure that disagrees with the rows
  * beneath it is a bug worth seeing.
  *
- * ## The top card says four things
+ * ## One card, then the months
  *
- * Who approved it, what was borrowed, what is left, and how far along it is,
- * with the reason on one line under them. The first deduction, the monthly
- * figure and the next due date are all in the table below, so they are not
- * repeated above it. An application nobody has decided yet is the exception:
- * the person deciding needs the monthly figure and the month it would start in
- * before there is a table to read them from.
+ * The card (`LoanHero`) is the loan in its own state: what is left, what comes
+ * off a month and when it ends, or what is being asked for and what that would
+ * leave the person. The months are under it, and are only drawn once they
+ * exist: a request's would be the same figure over and over.
+ *
+ * ## One step, and the rest behind the dots
+ *
+ * A request is approved or declined. A running loan has a payment recorded
+ * against it. Everything rarer is in the menu beside them.
  *
  * ## A short month is moved forward, not explained
  *
@@ -98,12 +98,6 @@ import {
  * nothing left for it to say. This is display only. The stored schedule keeps
  * the row `PARTIAL`, because that is what payroll reads and what tells HR a
  * month was short.
- *
- * ## Approving is one button
- *
- * No confirmation dialog. The counter-offer, the decline and the write-off all
- * need something typed and get a dialog; agreeing to what was asked for does
- * not.
  */
 
 const money = (amountKobo: number) =>
@@ -158,12 +152,12 @@ function monthsFrom(months: readonly string[], movedTo: string): string {
  * was missed and moved on, which is the one case where that label is wrong.
  */
 /**
- * Where the money on an instalment came from, said in words: a payslip took it, the month's payroll will
- * take what was recorded by hand, or it really was paid outside payroll. Nothing for an instalment with
- * no money on it.
+ * Where the money on an instalment came from, when it was not simply taken by payroll: the month's payroll
+ * will take what was recorded by hand, or it really was paid outside payroll. Nothing for an instalment
+ * with no money on it.
  */
 function paidFrom(row: ApiRepayment): string | null {
-  if (row.payslipId) return "taken by payroll";
+  if (row.payslipId) return null; // payroll took it, which is the usual way
   if (!row.paidAt || row.status === "SCHEDULED") return null;
   const hand = row.handRecordedFor;
   if (hand && !hand.payrollClosed) {
@@ -283,34 +277,18 @@ function ClampedReason({ text }: { text: string }) {
   );
 }
 
-/** One of the three figures along the top of the card. */
-function Figure({
-  term,
-  className,
-  children,
-}: {
-  term: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <dt className="text-meta font-medium text-muted">{term}</dt>
-      <dd className="mt-1 break-words text-ink">{children}</dd>
-    </div>
-  );
-}
-
 export function LoanDetailScreen({ id }: { id: string }) {
-  const { loan, loading, error, live } = useLoan(id);
+  const { loan: fetched, loading, error, live } = useLoan(id);
   const { can } = usePermissions();
   const { employeeId } = useSession();
   const { approve } = useLoanActions();
-  const toast = useToast();
+  const first = useLoanStartMonth();
   const timeZone = useOrgTimezone();
   const today = useLoanToday();
 
   const [approving, setApproving] = useState(false);
+  /* Why the approval was refused, said under the button that was pressed. */
+  const [refused, setRefused] = useState<string | null>(null);
   /* The approval just made on this page, kept at the top of it until the next
      decision or until it is closed. `askedFor` is set when the approver changed
      the terms, so the card can say what was applied for. */
@@ -328,8 +306,17 @@ export function LoanDetailScreen({ id }: { id: string }) {
   const [waiving, setWaiving] = useState<ApiRepayment | null>(null);
   const [undoing, setUndoing] = useState<ApiRepayment | null>(null);
 
+  /* The answer to the approval stands in until the page has asked again, so
+     there is no moment with an Approve button on an approved loan. */
+  const loan =
+    fetched?.status === "PENDING" && approvedHere ? approvedHere.loan : fetched;
+
   const canDecide = can("APPROVE_LOANS");
   const canRecord = can("EDIT_RECORDS");
+  /* What a request would leave them to live on, for the person deciding. */
+  const deciding =
+    loan?.status === "PENDING" && canDecide && loan.employeeId !== employeeId;
+  const pay = usePayPreview(deciding ? loan.employeeId : null);
 
   if (loading) {
     return (
@@ -379,19 +366,12 @@ export function LoanDetailScreen({ id }: { id: string }) {
      way (`approve()`: borrowed less already repaid, plus what is still owed), so the schedule shown
      here is the one that will be created. */
   const carriedKobo = pending ? (loan.combinesWith?.owedKobo ?? 0) : 0;
-  const proposed = pending
-    ? priceLoan({
-        principalKobo:
-          loan.principalKobo - (loan.alreadyRepaidKobo ?? 0) + carriedKobo,
-        termMonths: loan.termMonths,
-        interestRate: loan.interestRate,
-        startPeriod: loan.startPeriod ?? today,
-      })
-    : null;
+  const proposed = pending ? proposedLoan(loan, first) : null;
 
   async function decide() {
     if (!loan) return;
     setApproving(true);
+    setRefused(null);
     try {
       const approved = await approve(loan.id);
       /* No toast: the card at the top of the page says what was approved. */
@@ -400,41 +380,48 @@ export function LoanDetailScreen({ id }: { id: string }) {
         n: (current?.n ?? 0) + 1,
       }));
     } catch (failure) {
-      toast.push({
-        title: "Could not approve it",
-        tone: "danger",
-        detail:
-          failure instanceof ApiError
-            ? failure.message
-            : "Something went wrong. Try again.",
-      });
+      setRefused(
+        failure instanceof ApiError
+          ? failure.message
+          : "Something went wrong. Try again.",
+      );
     } finally {
       setApproving(false);
     }
   }
 
-  const paidPercent =
-    loan.progress.scheduledKobo > 0
-      ? ((loan.progress.paidKobo + loan.progress.waivedKobo) /
-          loan.progress.scheduledKobo) *
-        100
-      : 0;
-
   const instalments = effectiveSchedule(loan.schedule, today);
+  const isOpen = (row: ApiRepayment) =>
+    row.status === "SCHEDULED" || row.status === "PARTIAL";
+  const nextUp = instalments.find(
+    (entry) => isOpen(entry.row) && entry.amountKobo > 0,
+  )?.row;
+  /* The oldest month still owing is what a payment clears first. */
+  const oldest = loan.schedule.find(isOpen);
+  const untouched = loan.schedule.every(
+    (row) =>
+      row.status === "SCHEDULED" &&
+      row.paidAmountKobo === 0 &&
+      row.payslipId === null,
+  );
+  const active = loan.status === "ACTIVE";
+  const managing = (active || loan.status === "APPROVED") && canDecide && !own;
+  /* Most months are paid in full or not at all, and then "Paid" only repeats
+     the amount beside it. */
+  const showPaid = loan.schedule.some(
+    (row) => row.paidAmountKobo > 0 && row.paidAmountKobo !== row.amountKobo,
+  );
+  const showMenu = active && (canRecord || canDecide);
 
-  /* A loan that costs nothing extra says nothing: no "Interest: None", no
-     total that repeats the amount borrowed. */
-  /* With a carry, the total and the monthly figure are the combined loan's, not the application's. */
-  const repayableKobo =
-    carriedKobo > 0 && proposed ? proposed.totalKobo : loan.totalRepayableKobo;
-  const costLines = [
-    loan.interestKobo > 0
-      ? `${money(loan.interestKobo)} interest (${(loan.interestRate * 100).toFixed(2)}% a year)`
-      : null,
-    repayableKobo !== loan.principalKobo
-      ? `${money(repayableKobo)} to repay in all`
-      : null,
-  ].filter((line): line is string => line !== null);
+  const netKobo = pay.data?.payslip.netKobo ?? null;
+  const leaves =
+    proposed && netKobo !== null && netKobo > proposed.instalmentKobo
+      ? `Take-home ${money(netKobo)} becomes ${money(netKobo - proposed.instalmentKobo)}`
+      : null;
+
+  const decidedOn = loan.decidedAt
+    ? ` on ${formatDate(loan.decidedAt, timeZone)}`
+    : "";
 
   return (
     <>
@@ -443,109 +430,73 @@ export function LoanDetailScreen({ id }: { id: string }) {
           { href: "/payroll", label: "Monthly payroll" },
           { href: "/payroll/loans", label: "Loans" },
         ]}
-        title={own ? "Your staff loan" : loan.employeeName}
+        title={own ? "Your loan" : loan.employeeName}
+        {...(own ? {} : { subline: `${loan.employeeNo} · ${loan.jobTitle}` })}
         meta={
-          <>
-            <Badge tone={STATUS_TONE[loan.status]} size="sm" dot>
-              {LOAN_STATUS_LABEL[loan.status]}
-            </Badge>
-            {loan.status === "DECLINED" && (
-              <AttentionMark
-                text={[
-                  "This was declined.",
-                  `${loan.declinedReason ?? "No reason was recorded."}${
-                    loan.decidedByName
-                      ? ` \u2014 ${loan.decidedByName}${
-                          loan.decidedAt
-                            ? ` on ${formatDate(loan.decidedAt, timeZone)}`
-                            : ""
-                        }`
-                      : ""
-                  }`,
-                ]}
-              />
-            )}
-            {loan.status === "SETTLED" && (
-              <AttentionMark
-                text={
-                  loan.completedAt
-                    ? `Cleared on ${formatDate(loan.completedAt, timeZone)}.`
-                    : null
-                }
-              />
-            )}
-          </>
+          <Badge tone={STATUS_TONE[loan.status]} size="sm" dot>
+            {LOAN_STATUS_LABEL[loan.status]}
+          </Badge>
         }
         action={
-          pending && canDecide && !own ? (
+          deciding ? (
             <>
               <Button
-                variant="approve"
+                variant="accent"
                 size="sm"
                 loading={approving}
                 onClick={() => void decide()}
               >
-                <CheckCircle2 aria-hidden="true" className="size-4" />
                 Approve
               </Button>
-              <Button size="sm" onClick={() => setCountering(loan)}>
-                Different terms
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setDeclining(loan)}
-              >
+              <Button size="sm" onClick={() => setDeclining(loan)}>
                 Decline
               </Button>
+              <RowActions
+                label="More actions for this loan"
+                items={[
+                  {
+                    label: "Change the terms",
+                    onSelect: () => setCountering(loan),
+                  },
+                ]}
+              />
             </>
           ) : pending && own ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setDeclining(loan)}
-            >
-              Withdraw it
+            <Button size="sm" onClick={() => setDeclining(loan)}>
+              Withdraw
             </Button>
-          ) : (loan.status === "ACTIVE" || loan.status === "APPROVED") &&
-            canDecide &&
-            !own ? (
+          ) : (active && canRecord && oldest) || managing ? (
             <>
-              {loan.status === "ACTIVE" &&
-                loan.schedule.every(
-                  (row) =>
-                    row.status === "SCHEDULED" &&
-                    row.paidAmountKobo === 0 &&
-                    row.payslipId === null,
-                ) && (
-                  <Button size="sm" onClick={() => setRescheduling(loan)}>
-                    Change first deduction
-                  </Button>
-                )}
-              {live && loan.status === "ACTIVE" && loan.outstandingKobo > 0 && (
-                <Button size="sm" onClick={() => setSpreading(loan)}>
-                  Spread over months
+              {active && canRecord && oldest && (
+                <Button size="sm" onClick={() => setPaying(oldest)}>
+                  Record a payment
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCancelling(loan)}
-              >
-                Cancel loan
-              </Button>
+              {active && canDecide && (
+                <RowActions
+                  label="More actions for this loan"
+                  items={[
+                    {
+                      label: "Spread over months",
+                      onSelect: () => setSpreading(loan),
+                      available: managing && live && loan.outstandingKobo > 0,
+                    },
+                    {
+                      label: "Change first deduction",
+                      onSelect: () => setRescheduling(loan),
+                      available: untouched,
+                    },
+                    "separator",
+                    {
+                      label: "Cancel loan",
+                      tone: "danger",
+                      onSelect: () => setCancelling(loan),
+                      available: managing,
+                    },
+                  ]}
+                />
+              )}
             </>
-          ) : loan.status === "ACTIVE" &&
-            canDecide &&
-            loan.schedule.every(
-              (row) =>
-                row.status === "SCHEDULED" &&
-                row.paidAmountKobo === 0 &&
-                row.payslipId === null,
-            ) ? (
-            <Button size="sm" onClick={() => setRescheduling(loan)}>
-              Change first deduction
-            </Button>
           ) : undefined
         }
       />
@@ -563,423 +514,185 @@ export function LoanDetailScreen({ id }: { id: string }) {
           />
         )}
 
-        {/* One person, one loan. These three say so where it matters: on the loan that was folded into
-            another, on the loan that took others in, and on an application that is about to. */}
-        {loan.status === "CANCELLED" && (
-          <Callout tone="info" title="This loan was cancelled">
-            {loan.cancelledReason ?? "No reason was recorded."}
-            {loan.cancelledAt
-              ? ` Cancelled on ${formatDate(loan.cancelledAt, timeZone)}.`
-              : ""}
-          </Callout>
+        {refused && (
+          <p role="alert" className="text-body-sm font-medium text-danger">
+            {refused}
+          </p>
         )}
 
-        {loan.status === "CONSOLIDATED" && (
-          <Callout tone="info" title="This loan continues in another one">
-            What was still owed on this loan
-            {loan.consolidatedAt
-              ? ` moved, on ${formatDate(loan.consolidatedAt, timeZone)},`
-              : " moved"}{" "}
-            into{" "}
-            {loan.consolidatedIntoId ? (
-              <TextLink href={`/payroll/loans/${loan.consolidatedIntoId}`}>
-                the loan that took it over
-              </TextLink>
-            ) : (
-              "another loan"
-            )}
-            .
-          </Callout>
-        )}
-        {pending && loan.combinesWith && (
-          <Callout tone="info" title="They are still repaying a loan">
-            {money(loan.combinesWith.owedKobo)} is still owed on{" "}
-            {loan.combinesWith.count === 1
-              ? "their current loan"
-              : `${String(loan.combinesWith.count)} of their current loans`}
-            . Approving this makes it one loan: about{" "}
-            {money(
-              Math.floor(
-                (loan.combinesWith.owedKobo + loan.totalRepayableKobo) /
-                  Math.max(1, loan.termMonths),
-              ),
-            )}{" "}
-            a month over {loan.termMonths}{" "}
-            {loan.termMonths === 1 ? "month" : "months"}, with no interest on
-            what is already owed.
-          </Callout>
-        )}
-
-        {/* What was asked for, and by whom. The reason is the whole case. */}
-        <Card>
-          <CardHeader
-            title={pending ? "The application" : "The loan"}
-            description={
-              own ? undefined : `${loan.employeeNo} · ${loan.jobTitle}`
-            }
-            level={2}
-          />
-          <CardBody className="flex flex-col gap-4">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
-              <Figure
-                term="Borrowed"
-                {...(costLines.length > 0
-                  ? { className: "col-span-2 sm:col-span-1" }
-                  : {})}
-              >
-                <Money amount={naira(loan.principalKobo)} decimals size="lg" />
-                {costLines.map((line) => (
-                  <span
-                    key={line}
-                    className="mt-0.5 block text-meta text-muted"
-                  >
-                    {line}
-                  </span>
-                ))}
-              </Figure>
-              {pending ? (
-                /* An approver needs the monthly figure and the month it would
-                   start in: there is no table yet to read them from. */
-                <>
-                  <Figure term="A month">
-                    <Money
-                      amount={naira(
-                        carriedKobo > 0 && proposed
-                          ? proposed.instalmentKobo
-                          : loan.monthlyRepaymentKobo,
-                      )}
-                      decimals
-                      size="lg"
-                    />
-                  </Figure>
-                  <Figure term="First deduction">
-                    <span className="text-body-md font-medium">
-                      {loan.startPeriod
-                        ? monthLabel(loan.startPeriod)
-                        : proposed
-                          ? `${monthLabel(proposed.lines[0]?.dueDate ?? today)} if approved now`
-                          : "Not set"}
-                    </span>
-                  </Figure>
-                </>
-              ) : (
-                <>
-                  {loan.schedule.length > 0 && (
-                    <Figure term="Left to pay">
-                      <Money
-                        amount={naira(loan.progress.remainingKobo)}
-                        decimals
-                        size="lg"
-                      />
-                    </Figure>
-                  )}
-                  <Figure
-                    term={
-                      loan.status === "DECLINED" ? "Declined by" : "Approved by"
-                    }
-                  >
-                    <span className="text-body-md font-medium">
-                      {loan.decidedByName ?? "Not recorded"}
-                    </span>
-                  </Figure>
-                </>
+        <LoanHero
+          loan={loan}
+          {...(loan.schedule.length > 0 ? { progress: loan.progress } : {})}
+          proposed={
+            proposed
+              ? {
+                  monthlyKobo: proposed.instalmentKobo,
+                  from: proposed.lines[0]?.dueDate ?? first,
+                  to:
+                    proposed.lines[proposed.lines.length - 1]?.dueDate ?? first,
+                }
+              : undefined
+          }
+          extra={[
+            carriedKobo > 0
+              ? `Includes ${money(carriedKobo)} ${own ? "you" : "they"} still owe`
+              : null,
+            leaves,
+            loan.status === "SETTLED" && loan.completedAt
+              ? `Cleared ${formatDate(loan.completedAt, timeZone)}`
+              : null,
+          ]}
+        >
+          {loan.status === "DECLINED" && (
+            <p className="text-body-sm text-body">
+              {loan.declinedReason ?? "No reason was given."}
+              {loan.decidedByName && (
+                <span className="text-muted">
+                  {" "}
+                  {loan.decidedByName}
+                  {decidedOn}
+                </span>
               )}
-            </dl>
-
-            {!pending && loan.schedule.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <ProgressMeter
-                  label={`${money(loan.progress.paidKobo)} of ${money(loan.progress.scheduledKobo)} recovered`}
-                  value={paidPercent}
-                  tone={loan.status === "SETTLED" ? "success" : "accent"}
-                />
-                {loan.progress.waivedKobo > 0 && (
-                  <div>
-                    <Tag>{money(loan.progress.waivedKobo)} written off</Tag>
-                  </div>
-                )}
-              </div>
-            )}
-            {loan.reason && <ClampedReason text={loan.reason} />}
-          </CardBody>
-        </Card>
+            </p>
+          )}
+          {loan.status === "CANCELLED" && (
+            <p className="text-body-sm text-body">
+              {loan.cancelledReason ?? "No reason was given."}
+              {loan.cancelledAt && (
+                <span className="text-muted">
+                  {" "}
+                  Cancelled {formatDate(loan.cancelledAt, timeZone)}
+                </span>
+              )}
+            </p>
+          )}
+          {loan.status === "CONSOLIDATED" && (
+            <p className="text-body-sm text-body">
+              What was left moved to{" "}
+              {loan.consolidatedIntoId ? (
+                <TextLink href={`/payroll/loans/${loan.consolidatedIntoId}`}>
+                  {own ? "your current loan" : "their current loan"}
+                </TextLink>
+              ) : (
+                "another loan"
+              )}
+              {loan.consolidatedAt
+                ? ` on ${formatDate(loan.consolidatedAt, timeZone)}`
+                : ""}
+              .
+            </p>
+          )}
+          {loan.reason && <ClampedReason text={loan.reason} />}
+        </LoanHero>
 
         {/* ------------------------------------------------------- schedule */}
 
-        {loan.schedule.length > 0 ? (
+        {loan.schedule.length > 0 && (
           <div className="flex flex-col gap-3">
-            <h2 className="font-semibold text-ink">The repayment schedule</h2>
-            <div className="hidden sm:block">
-              <TableWrap caption="Every instalment, what was taken and what is still owed">
-                <THead>
-                  <TH>Instalment</TH>
-                  <TH>Due</TH>
-                  <TH align="right">Amount</TH>
-                  <TH align="right">Paid</TH>
-                  <TH>Status</TH>
-                  {(canRecord || canDecide) && loan.status === "ACTIVE" && (
-                    <TH>
-                      <span className="sr-only">Record</span>
-                    </TH>
-                  )}
-                </THead>
-                <TBody>
-                  {instalments.map((entry) => {
-                    const { row } = entry;
-                    const facts = rowFacts(entry);
-                    const columns =
-                      (canRecord || canDecide) && loan.status === "ACTIVE"
-                        ? 6
-                        : 5;
-                    const open =
-                      row.status === "SCHEDULED" || row.status === "PARTIAL";
-                    return (
-                      /* The fragment is the list item, so the key belongs on
-                         it — a waived instalment renders two rows. */
-                      <Fragment key={row.id}>
-                        <TR>
-                          <TDPrimary
-                            title={`${row.sequence} of ${loan.progress.instalmentsTotal}`}
-                            {...(paidFrom(row)
-                              ? { subtitle: paidFrom(row)! }
-                              : {})}
-                          />
-                          <TD>{shortMonthLabel(row.dueDate)}</TD>
-                          <TD align="right">
-                            <AmountCell entry={entry} note={facts.note} />
-                          </TD>
-                          <TD align="right">
-                            {row.paidAmountKobo === 0 ? null : (
-                              <Money
-                                amount={naira(row.paidAmountKobo)}
-                                decimals
-                              />
-                            )}
-                          </TD>
-                          <TD>
-                            <Badge tone={ROW_TONE[row.status]} size="sm" dot>
-                              {facts.statusLabel}
-                            </Badge>
-                            {facts.moved && (
-                              <AttentionMark
-                                text={facts.moved}
-                                className="ml-1.5"
-                              />
-                            )}
-                          </TD>
-                          {columns === 6 && (
-                            <TD align="right">
-                              {(open || undoable(row)) &&
-                                (canRecord || canDecide) && (
-                                  <RowActions
-                                    label={`More actions for instalment ${String(row.sequence)}`}
-                                    items={[
-                                      ...(open && canRecord
-                                        ? [
-                                            {
-                                              label: "Record a payment",
-                                              onSelect: () => setPaying(row),
-                                            },
-                                          ]
-                                        : []),
-                                      ...(undoable(row) && canDecide
-                                        ? [
-                                            {
-                                              label: "Undo the payment",
-                                              onSelect: () => setUndoing(row),
-                                            },
-                                          ]
-                                        : []),
-                                      ...(open && canDecide
-                                        ? [
-                                            {
-                                              label: "Write off",
-                                              tone: "danger" as const,
-                                              onSelect: () => setWaiving(row),
-                                            },
-                                          ]
-                                        : []),
-                                    ]}
-                                  />
-                                )}
-                            </TD>
+            <TableWrap caption="Every month of the loan, and what has been paid">
+              <THead>
+                <TH>Month</TH>
+                <TH align="right">Amount</TH>
+                {showPaid && <TH align="right">Paid</TH>}
+                <TH>Status</TH>
+                {showMenu && (
+                  <TH>
+                    <span className="sr-only">Actions</span>
+                  </TH>
+                )}
+              </THead>
+              <TBody>
+                {instalments.map((entry) => {
+                  const { row } = entry;
+                  const facts = rowFacts(entry);
+                  const from = paidFrom(row);
+                  const label =
+                    row.status !== "SCHEDULED" || entry.movedTo
+                      ? facts.statusLabel
+                      : row.id === nextUp?.id
+                        ? "Next"
+                        : null;
+                  return (
+                    <TR key={row.id}>
+                      <TDPrimary
+                        title={
+                          <span className="whitespace-nowrap">
+                            {shortMonthLabel(row.dueDate)}
+                          </span>
+                        }
+                        {...(from ? { subtitle: from } : {})}
+                      />
+                      <TD align="right">
+                        <AmountCell entry={entry} note={facts.note} />
+                      </TD>
+                      {showPaid && (
+                        <TD align="right">
+                          {row.paidAmountKobo > 0 && (
+                            <Money
+                              amount={naira(row.paidAmountKobo)}
+                              decimals
+                            />
                           )}
-                        </TR>
-
-                        {row.status === "WAIVED" && (
-                          <TR className="bg-canvas">
-                            <TD
-                              colSpan={columns}
-                              className="text-body-sm text-body"
-                            >
-                              Written off.
-                              {row.note ? ` ${row.note}` : ""}
-                            </TD>
-                          </TR>
+                        </TD>
+                      )}
+                      <TD>
+                        {label && (
+                          <Badge tone={ROW_TONE[row.status]} size="sm" dot>
+                            {label}
+                          </Badge>
                         )}
-                      </Fragment>
-                    );
-                  })}
-                </TBody>
-              </TableWrap>
-            </div>
-
-            <ul className="divide-y divide-line sm:hidden">
-              {instalments.map((entry) => {
-                const { row } = entry;
-                const facts = rowFacts(entry);
-                const open =
-                  row.status === "SCHEDULED" || row.status === "PARTIAL";
-                return (
-                  <li key={row.id} className="flex flex-col gap-2 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-body-sm font-medium text-ink">
-                          {row.sequence} of {loan.progress.instalmentsTotal}
-                        </p>
-                        {paidFrom(row) && (
-                          <p className="mt-0.5 text-meta text-muted">
-                            {paidFrom(row)}
-                          </p>
-                        )}
-                      </div>
-                      <span className="flex shrink-0 items-center">
-                        <Badge tone={ROW_TONE[row.status]} size="sm" dot>
-                          {facts.statusLabel}
-                        </Badge>
                         {facts.moved && (
                           <AttentionMark
                             text={facts.moved}
                             className="ml-1.5"
                           />
                         )}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-body-sm text-muted">Due</span>
-                      <span className="tabular text-body-sm text-body">
-                        {shortMonthLabel(row.dueDate)}
-                      </span>
-                    </div>
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="text-body-sm text-muted">Amount</span>
-                      <span className="tabular text-body-sm text-body">
-                        <AmountCell entry={entry} note={facts.note} />
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-body-sm text-muted">Paid</span>
-                      <span className="tabular text-body-sm font-medium text-ink">
-                        {row.paidAmountKobo === 0 ? null : (
-                          <Money amount={naira(row.paidAmountKobo)} decimals />
+                        {row.status === "WAIVED" && row.note && (
+                          <span className="mt-0.5 block text-meta text-muted">
+                            {row.note}
+                          </span>
                         )}
-                      </span>
-                    </div>
-
-                    {row.status === "WAIVED" && (
-                      <p className="rounded-md bg-canvas p-2.5 text-meta leading-relaxed text-body">
-                        Written off.
-                        {row.note ? ` ${row.note}` : ""}
-                      </p>
-                    )}
-
-                    {(open || undoable(row)) &&
-                      (canRecord || canDecide) &&
-                      loan.status === "ACTIVE" && (
-                        <div className="flex gap-1.5">
-                          {open && canRecord && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setPaying(row)}
-                            >
-                              Record a payment
-                            </Button>
-                          )}
-                          {undoable(row) && canDecide && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setUndoing(row)}
-                            >
-                              Undo the payment
-                            </Button>
-                          )}
-                          {open && canDecide && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setWaiving(row)}
-                            >
-                              Write off
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : proposed ? (
-          <div className="flex flex-col gap-3">
-            <h2 className="font-semibold text-ink">
-              What the schedule would be
-            </h2>
-            <div className="hidden sm:block">
-              <TableWrap caption="The schedule this loan would create if it were approved">
-                <THead>
-                  <TH>Instalment</TH>
-                  <TH>Due</TH>
-                  <TH align="right">Amount</TH>
-                </THead>
-                <TBody>
-                  {proposed.lines.map((line) => (
-                    <TR key={line.sequence}>
-                      <TDPrimary
-                        title={`${line.sequence} of ${proposed.lines.length}`}
-                        {...(line.sequence === proposed.lines.length &&
-                        proposed.finalInstalmentKobo !== proposed.instalmentKobo
-                          ? { subtitle: "the balancing figure" }
-                          : {})}
-                      />
-                      <TD>{shortMonthLabel(line.dueDate)}</TD>
-                      <TD align="right">
-                        <Money amount={naira(line.amountKobo)} decimals />
                       </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </div>
-
-            <ul className="divide-y divide-line sm:hidden">
-              {proposed.lines.map((line) => (
-                <li key={line.sequence} className="flex flex-col gap-1 p-4">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-body-sm font-medium text-ink">
-                      {line.sequence} of {proposed.lines.length}
-                    </span>
-                    <span className="tabular text-body-sm text-body">
-                      <Money amount={naira(line.amountKobo)} decimals />
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 text-meta text-muted">
-                    <span className="tabular">
-                      {shortMonthLabel(line.dueDate)}
-                    </span>
-                    {line.sequence === proposed.lines.length &&
-                      proposed.finalInstalmentKobo !==
-                        proposed.instalmentKobo && (
-                        <span>the balancing figure</span>
+                      {showMenu && (
+                        <TD align="right">
+                          {(isOpen(row) || undoable(row)) && (
+                            <RowActions
+                              label={`More actions for ${monthLabel(row.dueDate)}`}
+                              items={[
+                                {
+                                  label: "Record a payment",
+                                  onSelect: () => setPaying(row),
+                                  available: isOpen(row) && canRecord,
+                                },
+                                {
+                                  label: "Undo the payment",
+                                  onSelect: () => setUndoing(row),
+                                  available: undoable(row) && canDecide,
+                                },
+                                {
+                                  label: "Write off",
+                                  tone: "danger",
+                                  onSelect: () => setWaiving(row),
+                                  available: isOpen(row) && canDecide,
+                                },
+                              ]}
+                            />
+                          )}
+                        </TD>
                       )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </TableWrap>
+            {loan.decidedByName && loan.status !== "DECLINED" && (
+              <p className="text-meta text-muted">
+                Approved by {loan.decidedByName}
+                {decidedOn}
+              </p>
+            )}
           </div>
-        ) : null}
+        )}
       </PageBody>
 
       {countering && (

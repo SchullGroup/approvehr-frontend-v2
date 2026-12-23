@@ -49,6 +49,12 @@ vi.mock("@/lib/store/session", async (original) => ({
 
 const apply = vi.fn();
 const approve = vi.fn();
+const startMonth = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/api/loans", async (original) => {
+  const real = await original<typeof import("@/lib/api/loans")>();
+  return { ...real, loansApi: { ...real.loansApi, startMonth } };
+});
 const loanOnScreen = vi.hoisted(() => ({ current: null as unknown }));
 /** The loans the person is already repaying, as the Loans list would hand them back. */
 const activeLoans = vi.hoisted(() => ({ current: [] as unknown[] }));
@@ -139,6 +145,8 @@ beforeEach(() => {
   activeLoans.current = [];
   apply.mockReset();
   approve.mockReset();
+  /* No payroll approved this month, so the first open month is this one. */
+  startMonth.mockReset().mockRejectedValue(new Error("not asked"));
   session.isConnected = true;
   session.timeZone = "Africa/Lagos";
   /* Only the clock: React's own scheduling has to keep running. */
@@ -150,11 +158,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The start-month select inside the "Change the start month" disclosure. */
+/** The first deduction, on the form. */
 function openStartMonths() {
-  return screen.getByLabelText(
-    /When do deductions start/i,
-  ) as HTMLSelectElement;
+  return screen.getByLabelText(/First deduction/i) as HTMLSelectElement;
 }
 
 const labelsOf = (select: HTMLSelectElement) =>
@@ -219,7 +225,7 @@ describe("applying for a loan", () => {
     const select = openStartMonths();
 
     expect(labelsOf(select)).toEqual([
-      "October 2026 (this month’s payroll)",
+      "October 2026 (next payroll)",
       "November 2026",
       "December 2026",
       "January 2027",
@@ -251,9 +257,7 @@ describe("applying for a loan", () => {
   it("connected, reads the month off the company's zone", () => {
     vi.setSystemTime(new Date("2026-09-30T23:30:00Z"));
     renderApply();
-    expect(labelsOf(openStartMonths())[0]).toBe(
-      "October 2026 (this month’s payroll)",
-    );
+    expect(labelsOf(openStartMonths())[0]).toBe("October 2026 (next payroll)");
   });
 
   it("in demo mode, stays on the demo dataset's calendar", async () => {
@@ -263,7 +267,7 @@ describe("applying for a loan", () => {
     const select = openStartMonths();
 
     expect(labelsOf(select)).toEqual([
-      "August 2026 (this month’s payroll)",
+      "August 2026 (next payroll)",
       "September 2026",
       "October 2026",
       "November 2026",
@@ -297,7 +301,7 @@ describe("approving different terms", () => {
     const select = screen.getByRole("combobox") as HTMLSelectElement;
 
     expect(labelsOf(select)).toEqual([
-      "October 2026",
+      "October 2026 (next payroll)",
       "November 2026",
       "December 2026",
       "January 2027",
@@ -307,9 +311,7 @@ describe("approving different terms", () => {
     ]);
     expect(select.value).toBe("0");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Approve these terms" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(approve).toHaveBeenCalledOnce());
     expect(approve.mock.calls[0]?.[1]).toMatchObject({
       startPeriod: "2026-10-01",
@@ -321,7 +323,7 @@ describe("approving different terms", () => {
     renderCounter();
     expect(labelsOf(screen.getByRole("combobox") as HTMLSelectElement)).toEqual(
       [
-        "August 2026",
+        "August 2026 (next payroll)",
         "September 2026",
         "October 2026",
         "November 2026",
@@ -349,7 +351,7 @@ describe("when the person is already repaying a loan", () => {
     renderApply();
 
     expect(labelsOf(openStartMonths())).toEqual([
-      "October 2026 (this month’s payroll)",
+      "October 2026 (next payroll)",
       "November 2026",
       "December 2026",
       "January 2027",
@@ -357,9 +359,6 @@ describe("when the person is already repaying a loan", () => {
       "March 2027",
       "April 2027",
     ]);
-    expect(
-      screen.getByText("Their current loan finishes February 2027."),
-    ).toBeVisible();
   });
 
   it("runs the list on to the month after the loan finishes when that is further out", () => {
@@ -380,9 +379,9 @@ describe("when the person is already repaying a loan", () => {
     ];
     renderApply();
 
-    expect(
-      screen.getByText("Their current loan finishes February 2027."),
-    ).toBeVisible();
+    expect(labelsOf(openStartMonths())).toContain(
+      "February 2027 (current loan ends)",
+    );
   });
 
   it("ignores a loan nobody has agreed a start for, and one that has already finished", () => {
@@ -397,7 +396,6 @@ describe("when the person is already repaying a loan", () => {
         label.includes("current loan"),
       ),
     ).toBe(false);
-    expect(screen.queryByText(/current loan finishes/)).toBeNull();
   });
 
   it("does not count the loan being decided as the person's other loan", () => {
@@ -419,19 +417,49 @@ describe("when the person is already repaying a loan", () => {
   });
 });
 
+describe("a month whose payroll is already approved", () => {
+  /* The API skips it (`GET /loans/start-month`), so the form does not offer it. */
+  it("is not offered: the list starts at the next one", async () => {
+    startMonth.mockResolvedValue({ month: "2026-11-01" });
+    apply.mockResolvedValue(pending());
+    renderApply();
+
+    await waitFor(() =>
+      expect(labelsOf(openStartMonths())[0]).toBe(
+        "November 2026 (next payroll)",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    await waitFor(() => expect(apply).toHaveBeenCalledOnce());
+    expect(apply.mock.calls[0]?.[0]).toMatchObject({
+      startPeriod: "2026-11-01",
+    });
+  });
+
+  it("moves a request that asked for it on to the next one", async () => {
+    startMonth.mockResolvedValue({ month: "2026-11-01" });
+    loanOnScreen.current = pending({ startPeriod: "2026-10-01" });
+    render(<LoanDetailScreen id="loan-9" />);
+
+    expect(
+      await screen.findByText("November 2026 to April 2027"),
+    ).toBeVisible();
+  });
+});
+
 describe("a pending loan's proposed schedule", () => {
   it("connected, starts this month when no start was asked for, as the API will", () => {
     loanOnScreen.current = pending({ startPeriod: null });
     render(<LoanDetailScreen id="loan-9" />);
 
-    expect(screen.getByText("October 2026 if approved now")).toBeVisible();
+    expect(screen.getByText("October 2026 to March 2027")).toBeVisible();
   });
 
   it("keeps the month the applicant asked for", () => {
     loanOnScreen.current = pending({ startPeriod: "2026-12-01" });
     render(<LoanDetailScreen id="loan-9" />);
 
-    expect(screen.getByText("December 2026")).toBeVisible();
+    expect(screen.getByText("December 2026 to May 2027")).toBeVisible();
   });
 
   it("in demo mode, starts the month after the demo's day", () => {
@@ -439,6 +467,6 @@ describe("a pending loan's proposed schedule", () => {
     loanOnScreen.current = pending({ startPeriod: null });
     render(<LoanDetailScreen id="loan-9" />);
 
-    expect(screen.getByText("August 2026 if approved now")).toBeVisible();
+    expect(screen.getByText("August 2026 to January 2027")).toBeVisible();
   });
 });

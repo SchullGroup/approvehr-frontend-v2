@@ -19,13 +19,13 @@ import { ApiError } from "@/lib/api/client";
 import type { ApiLoanDetail, ApiRepayment } from "@/lib/api/loans";
 
 /**
- * Recording a payment that is bigger than the instalment it is taken against.
+ * Recording a payment that is bigger than the month it is taken against.
  *
- * The dialog used to imply an amount could be at most what was left on that one
- * instalment. It now takes up to what the loan still owes from that instalment on,
- * says where the money will go as it is typed (the same split the API makes), and
+ * The dialog takes up to what the loan still owes from that month on, says which
+ * months the money clears as it is typed (the same split the API makes), and
  * refuses more than the loan owes before anything is sent. When the server
- * disagrees, its own words still show.
+ * disagrees, its own words still show. Nothing announces it afterwards: the
+ * month it cleared says so on the page behind.
  *
  * The loan below is ₦50,000 over three months, the shape of the figure that
  * prompted this: ₦16,666.66, ₦16,666.66 and ₦16,666.68.
@@ -166,46 +166,39 @@ function renderPay(loan: ApiLoanDetail, sequence: number) {
   return { onClose, onDone };
 }
 
-const amountField = () => screen.getByLabelText(/How much came in/i);
+const amountField = () => screen.getByLabelText(/Amount paid/);
 const typeAmount = (value: string) =>
   fireEvent.change(amountField(), { target: { value } });
-const recordButton = () => screen.getByRole("button", { name: "Record it" });
+const recordButton = () =>
+  screen.getByRole("button", { name: "Record payment" });
 
 describe("the record-a-payment dialog", () => {
-  it("says what is owing on this instalment, and the most that can be recorded", () => {
+  it("says what is due for the month and what is left in all, and fills in the month", () => {
     renderPay(fresh(), 1);
     expect(
-      screen.getByText("₦16,666.66 still owing on this one."),
+      screen.getByText(
+        "₦16,666.66 is due for October 2026. ₦50,000.00 left to pay in all.",
+      ),
     ).toBeVisible();
-    expect(screen.getByText(/The most you can record is/)).toBeInTheDocument();
-    /* Prefilled with this instalment's balance, which needs no explaining. */
-    expect(amountField()).toHaveValue("16666.66");
+    expect(amountField()).toHaveValue("16,666.66");
     expect(screen.queryByRole("status")).toBeNull();
     expect(recordButton()).toBeEnabled();
   });
 
-  it("names no maximum when there is no next month", () => {
-    renderPay(fresh(), 3);
-    expect(
-      screen.getByText("₦16,666.68 still owing on this one."),
-    ).toBeVisible();
-    expect(screen.queryByText(/The most you can record is/)).toBeNull();
-  });
-
-  it("says where the money goes once the amount is above this instalment", () => {
+  it("says which months the money clears once it is more than this one", () => {
     renderPay(fresh(), 1);
     typeAmount("20000");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "₦16,666.66 clears instalment 1, ₦3,333.34 goes to instalment 2.",
+      "₦16,666.66 clears October 2026, ₦3,333.34 goes to November 2026.",
     );
     expect(recordButton()).toBeEnabled();
 
-    /* Back under this instalment's balance, and the line goes. */
+    /* Back under this month's balance, and the line goes. */
     typeAmount("5000");
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("counts only what is still owing: a paid instalment after this one is skipped", () => {
+  it("counts only what is still owing: a paid month after this one is skipped", () => {
     const loan = loanWith([
       row({ sequence: 1 }),
       row({
@@ -219,19 +212,15 @@ describe("the record-a-payment dialog", () => {
     renderPay(loan, 1);
     typeAmount("20000");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "₦16,666.66 clears instalment 1, ₦3,333.34 goes to instalment 3.",
+      "₦16,666.66 clears October 2026, ₦3,333.34 goes to December 2026.",
     );
   });
 
-  it("refuses more than the loan owes from here on, naming the most, and sends nothing", () => {
+  it("refuses more than is left, naming what is, and sends nothing", () => {
     renderPay(fresh(), 1);
     typeAmount("50000.01");
 
-    expect(
-      screen.getByText(
-        "Only ₦50,000.00 is left to pay from instalment 1 onwards. Record ₦50,000.00 or less.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("Only ₦50,000.00 is left to pay.")).toBeVisible();
     expect(recordButton()).toBeDisabled();
     fireEvent.click(recordButton());
     expect(pay).not.toHaveBeenCalled();
@@ -242,17 +231,13 @@ describe("the record-a-payment dialog", () => {
     expect(recordButton()).toBeEnabled();
   });
 
-  it("counts from the instalment chosen, not from the first", () => {
+  it("counts from the month chosen, not from the first", () => {
     renderPay(fresh(), 2);
     typeAmount("33333.35");
-    expect(
-      screen.getByText(
-        "Only ₦33,333.34 is left to pay from instalment 2 onwards. Record ₦33,333.34 or less.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("Only ₦33,333.34 is left to pay.")).toBeVisible();
   });
 
-  it("sends the amount as kobo and says which instalments it covered", async () => {
+  it("sends the amount as kobo, closes, and leaves the page to say it", async () => {
     pay.mockResolvedValue(fresh());
     const { onDone, onClose } = renderPay(fresh(), 1);
     typeAmount("20000");
@@ -262,27 +247,19 @@ describe("the record-a-payment dialog", () => {
     expect(pay).toHaveBeenCalledWith("loan-3", 1, { amountKobo: 2_000_000 });
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(onClose).toHaveBeenCalled();
-    expect(screen.getByText("₦20,000.00 recorded")).toBeVisible();
-    expect(screen.getByText("Instalments 1 and 2 of 3.")).toBeVisible();
+    expect(screen.queryByText(/recorded/)).toBeNull();
   });
 
   it("still shows the server's own words when the server disagrees", async () => {
     pay.mockRejectedValue(
-      new ApiError(
-        422,
-        "unprocessable",
-        "Only ₦1.00 is left to pay from instalment 1 onwards. Record ₦1.00 or less.",
-      ),
+      new ApiError(422, "unprocessable", "Only ₦1.00 is left to pay."),
     );
-    renderPay(fresh(), 1);
+    const { onClose } = renderPay(fresh(), 1);
     typeAmount("20000");
     fireEvent.click(recordButton());
 
-    expect(
-      await screen.findByText(
-        "Only ₦1.00 is left to pay from instalment 1 onwards. Record ₦1.00 or less.",
-      ),
-    ).toBeVisible();
+    expect(await screen.findByText("Only ₦1.00 is left to pay.")).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -317,16 +294,16 @@ describe("a part-paid instalment on the loan screen", () => {
     loanOnScreen.current = shortOctober();
     render(<LoanDetailScreen id="loan-3" />);
 
-    /* The desktop table and the phone list both render, so each fact is twice. */
-    expect(screen.getAllByText("₦23,333.32")).toHaveLength(2);
-    expect(screen.getAllByText("incl. ₦6,666.66 from Oct")).toHaveLength(2);
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("₦23,333.32")).toBeVisible();
+    expect(table.getByText("incl. ₦6,666.66 from Oct")).toBeVisible();
     /* October is settled at what was taken. */
-    expect(screen.getAllByText("₦10,000.00").length).toBeGreaterThanOrEqual(2);
+    expect(table.getAllByText("₦10,000.00").length).toBeGreaterThan(0);
     /* December is untouched. */
-    expect(screen.getAllByText("₦16,666.68")).toHaveLength(2);
+    expect(table.getByText("₦16,666.68")).toBeVisible();
     expect(
-      screen.getAllByRole("button", { name: /₦6,666\.66 short\./ }),
-    ).toHaveLength(2);
+      table.getByRole("button", { name: /₦6,666\.66 short\./ }),
+    ).toBeVisible();
   });
 
   it("no longer spells it out in a sentence", () => {
@@ -346,10 +323,10 @@ describe("a part-paid instalment on the loan screen", () => {
     loanOnScreen.current = shortOctober();
     render(<LoanDetailScreen id="loan-3" />);
 
-    /* The Amount column is the second cell of each body row. */
+    /* The month heads each row, so the amount is its first plain cell. */
     const amountCells = Array.from(
       screen.getByRole("table").querySelectorAll("tbody tr"),
-    ).map((tr) => tr.querySelectorAll("td")[1]?.textContent ?? "");
+    ).map((tr) => tr.querySelectorAll("td")[0]?.textContent ?? "");
     const kobo = amountCells.map((text) => {
       const figure = /₦([\d,]+\.\d\d)/.exec(text)?.[1];
       return figure ? Math.round(Number(figure.replaceAll(",", "")) * 100) : 0;
@@ -366,7 +343,7 @@ describe("a part-paid instalment on the loan screen", () => {
 
     expect(screen.queryByText(/^incl\./)).toBeNull();
     expect(screen.queryByText("₦23,333.32")).toBeNull();
-    expect(screen.getAllByText("₦6,666.66 left to pay")).toHaveLength(2);
+    expect(screen.getByText("₦6,666.66 left to pay")).toBeVisible();
     expect(screen.queryByRole("button", { name: /short\./ })).toBeNull();
   });
 
@@ -394,7 +371,7 @@ describe("a part-paid instalment on the loan screen", () => {
     expect(screen.getAllByText("paid outside payroll").length).toBeGreaterThan(
       0,
     );
-    expect(screen.getAllByText("₦13,333.32 left to pay")).toHaveLength(2);
+    expect(screen.getByText("₦13,333.32 left to pay")).toBeVisible();
     expect(screen.queryByText(/The remaining/)).toBeNull();
   });
 
@@ -445,12 +422,12 @@ describe("a part-paid instalment on the loan screen", () => {
     ]);
     render(<LoanDetailScreen id="loan-3" />);
 
-    expect(screen.getAllByText("Moved to Dec")).toHaveLength(2);
-    /* Only December still reads "Not yet due": November is not that. */
-    expect(screen.getAllByText("Not yet due")).toHaveLength(2);
-    /* The table's row and the phone list's, and the card's "Left to pay". */
-    expect(screen.getAllByText("₦33,333.34")).toHaveLength(3);
-    expect(screen.getAllByText("incl. ₦16,666.66 from Nov")).toHaveLength(2);
+    expect(screen.getByText("Moved to Dec")).toBeVisible();
+    /* Only December is next: November is not that. */
+    expect(screen.getAllByText("Next")).toHaveLength(1);
+    /* The table's row, and the card's "Left to pay". */
+    expect(screen.getAllByText("₦33,333.34")).toHaveLength(2);
+    expect(screen.getByText("incl. ₦16,666.66 from Nov")).toBeVisible();
   });
 
   it("lets an administrator take a payment recorded by hand back out, with a reason, and never one payroll took", async () => {
@@ -476,10 +453,14 @@ describe("a part-paid instalment on the loan screen", () => {
     ]);
     render(<LoanDetailScreen id="loan-3" />);
 
-    /* The one recorded by hand, on the phone list and the table's menu; the one a payslip took, neither. */
-    const undo = screen.getAllByRole("button", { name: "Undo the payment" });
-    expect(undo).toHaveLength(1);
-    fireEvent.click(undo[0]!);
+    /* The one a payslip took has nothing to undo, so it has no menu. */
+    expect(
+      screen.queryByRole("button", { name: "More actions for November 2026" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "More actions for October 2026" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Undo the payment" }));
 
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", {
@@ -500,19 +481,16 @@ describe("a part-paid instalment on the loan screen", () => {
     );
   });
 
-  it("keeps the row actions on the part-paid instalment, on both layouts", () => {
+  it("keeps a part-paid month's actions behind its dots", () => {
     onDay("2026-11-18");
     loanOnScreen.current = shortOctober();
     render(<LoanDetailScreen id="loan-3" />);
 
-    expect(
-      screen.getByRole("button", { name: "More actions for instalment 1" }),
-    ).toBeVisible();
-    expect(
-      screen.getAllByRole("button", { name: "Record a payment" }),
-    ).toHaveLength(3);
-    expect(screen.getAllByRole("button", { name: "Write off" })).toHaveLength(
-      3,
+    fireEvent.click(
+      screen.getByRole("button", { name: "More actions for October 2026" }),
     );
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual(["Record a payment", "Write off"]);
   });
 });

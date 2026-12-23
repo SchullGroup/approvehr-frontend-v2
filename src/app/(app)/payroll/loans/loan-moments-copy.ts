@@ -1,4 +1,6 @@
 import { formatMoney } from "@/components/ui/money-format";
+import type { ApiLoan } from "@/lib/api/loans";
+import { proposedLoan } from "@/lib/loans/proposed";
 import { monthLabel } from "@/lib/loans/schedule";
 
 /**
@@ -32,55 +34,84 @@ export type MomentCopy = {
   details: string[];
 };
 
+/** For the animated finish: the amount is drawn between the two. */
+export type FinishCopy = { title: string; line: string };
+
 type Terms = {
   principalKobo: number;
   termMonths: number;
   monthlyRepaymentKobo: number;
   interestKobo: number;
+  /** What was still owed on the loan they had, once this one took it in. */
+  carriedForwardKobo?: number;
 };
 
-/** "₦300,000.00 over 6 months, ₦50,000.00 a month." */
-function termsLine(loan: Terms): string {
-  return `${money(loan.principalKobo)} over ${months(loan.termMonths)}, ${money(loan.monthlyRepaymentKobo)} a month.`;
+/** What was lent this time, without what they already owed. */
+export const newMoneyKobo = (loan: Terms): number =>
+  loan.principalKobo - (loan.carriedForwardKobo ?? 0);
+
+/** "₦50,000.00 a month from January 2027, for 6 months". */
+const monthlyLine = (loan: Terms, startPeriod: string): string =>
+  loan.termMonths === 1
+    ? `${money(loan.monthlyRepaymentKobo)} in ${monthLabel(startPeriod)}`
+    : `${money(loan.monthlyRepaymentKobo)} a month from ${monthLabel(startPeriod)}, for ${months(loan.termMonths)}`;
+
+/** The terms approving a request would give it, as `proposedLoan` prices them. */
+function asAsked(loan: ApiLoan, startPeriod: string): Terms {
+  const priced = proposedLoan({ ...loan, startPeriod }, startPeriod);
+  return priced
+    ? {
+        ...loan,
+        termMonths: priced.lines.length,
+        monthlyRepaymentKobo: priced.instalmentKobo,
+      }
+    : loan;
 }
 
+/** ", with the ₦5,000.00 they still owe", or nothing. */
+const withOwed = (owedKobo: number, words: string): string =>
+  owedKobo > 0 ? `, with the ${money(owedKobo)} ${words}` : "";
+
 /**
- * A loan that has just been asked for, as the person asking sees it.
+ * A loan that has just been asked for.
  *
- * `forName` is set only when somebody who may apply on another person's behalf
- * did so for somebody else, because "your loan" is then not true and "you can
- * withdraw it" is a thing only the applicant can do.
+ * `forName` is set only when it was asked for on somebody else's behalf. The
+ * figure is what approving it would take each month, older balance and all.
  */
 export function loanRequestedCopy({
   loan,
+  own = false,
   startPeriod,
   forName,
 }: {
-  loan: Terms;
-  /** The month the applicant asked for the first deduction in. */
+  loan: ApiLoan;
+  own?: boolean;
+  /** The month asked for. The API does not echo it until a decision. */
   startPeriod: string;
   forName?: string | null;
-}): MomentCopy {
+}): FinishCopy {
   const name = forName?.trim() || null;
-  const first = monthLabel(startPeriod);
-
-  const details = [
-    "Nothing is deducted until somebody approves it.",
-    name
-      ? `The first deduction asked for is ${first}.`
-      : `You asked for the first deduction in ${first}.`,
-  ];
-  if (loan.interestKobo > 0) {
-    details.push(`It includes ${money(loan.interestKobo)} interest.`);
-  }
-  if (!name) details.push("You can withdraw it while it is waiting.");
-
   return {
-    title: name
-      ? `${name}'s loan request is sent for approval`
-      : "Your loan request is sent for approval",
-    lead: termsLine(loan),
-    details,
+    title: name ? `${name}'s loan sent for approval` : "Sent for approval",
+    line:
+      monthlyLine(asAsked(loan, startPeriod), startPeriod) +
+      withOwed(
+        loan.combinesWith?.owedKobo ?? 0,
+        own ? "you still owe" : "they still owe",
+      ),
+  };
+}
+
+/** A loan added by somebody who could approve it, which is then approved. */
+export function loanAddedCopy(
+  loan: Terms & { employeeName: string; startPeriod: string | null },
+  asked: string,
+): FinishCopy {
+  return {
+    title: `Loan added for ${loan.employeeName}`,
+    line:
+      monthlyLine(loan, loan.startPeriod ?? asked) +
+      withOwed(loan.carriedForwardKobo ?? 0, "they still owed"),
   };
 }
 
@@ -104,12 +135,14 @@ export function loanApprovedCopy({
 }): MomentCopy {
   const changed =
     askedFor !== undefined &&
-    (askedFor.principalKobo !== loan.principalKobo ||
+    (askedFor.principalKobo !== newMoneyKobo(loan) ||
       askedFor.termMonths !== loan.termMonths);
 
   const details: string[] = [];
-  if (loan.startPeriod) {
-    details.push(`The first deduction is ${monthLabel(loan.startPeriod)}.`);
+  if ((loan.carriedForwardKobo ?? 0) > 0) {
+    details.push(
+      `It includes the ${money(loan.carriedForwardKobo ?? 0)} they still owed.`,
+    );
   }
   if (changed && askedFor) {
     details.push(
@@ -119,13 +152,14 @@ export function loanApprovedCopy({
   if (loan.interestKobo > 0) {
     details.push(`It includes ${money(loan.interestKobo)} interest.`);
   }
-  details.push("It comes out of their net pay, after tax.");
 
   return {
     title: changed
       ? `${loan.employeeName}'s loan is approved on different terms`
       : `${loan.employeeName}'s loan is approved`,
-    lead: termsLine(loan),
+    lead: loan.startPeriod
+      ? `${money(newMoneyKobo(loan))}, ${monthlyLine(loan, loan.startPeriod)}`
+      : `${money(newMoneyKobo(loan))} over ${months(loan.termMonths)}`,
     details,
   };
 }

@@ -1,18 +1,19 @@
 "use client";
 
-import { sourceNote } from "@/lib/demo";
-import { Fragment, useMemo, useState } from "react";
-import { cn } from "@/lib/cn";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, CreditCard, Plus } from "lucide-react";
 import {
+  Avatar,
   Badge,
   Button,
   EmptyState,
   FilterBar,
+  LoadState,
   Money,
   Pagination,
+  ProgressMeter,
   rowClick,
-  SortableTH,
   Spinner,
   TableWrap,
   Tabs,
@@ -23,34 +24,27 @@ import {
   TH,
   THead,
   TR,
-  useToast,
-  LoadState,
+  formatMoney,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { FeatureOffLine } from "@/components/portal/feature-off-line";
 import { ApiError } from "@/lib/api/client";
-import {
-  naira,
-  type ApiLoan,
-  type LoanListParams,
-  type LoanStatus,
-} from "@/lib/api/loans";
+import { naira, type ApiLoan, type LoanStatus } from "@/lib/api/loans";
+import { sourceNote } from "@/lib/demo";
 import {
   groupLoansByPerson,
   loanFigures,
   matchesLoanSearch,
   sortPeople,
-  type LoanFigures,
   type LoanPerson,
 } from "@/lib/loans/group";
 import { monthLabel } from "@/lib/loans/schedule";
+import { proposedLoan } from "@/lib/loans/proposed";
 import {
-  LOAN_STATUS_LABEL,
-  finishesLabel,
   useLoanActions,
+  useLoanStartMonth,
   useLoanToday,
   useLoans,
-  useLoanSummary,
 } from "@/lib/store/loans";
 import { usePermissions } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
@@ -59,284 +53,87 @@ import { useDebounced } from "@/lib/use-debounced";
 import { ApplyLoanModal } from "./apply-loan";
 import { ApprovedLoanCard } from "./approved-loan-card";
 import { DeclineLoanModal } from "./decisions";
+import { OwnLoanCard } from "./own-loan-card";
 
 /**
- * Staff loans.
+ * Staff loans: one address, and what is on it depends on who is looking.
  *
- * ## One route, rendered by role
+ * - **Whoever keeps the book** (`VIEW_SALARIES`) gets the requests waiting for
+ *   an answer, then everybody repaying, one row a person. Loans that are over
+ *   are a second tab, there only once there are some.
+ * - **An approver who may not see salaries** gets the requests and their own.
+ * - **Everybody else** gets their own loan as a card, and asks for one here.
  *
- * There is no separate approval queue page, and there is no separate "my loans"
- * page. `PARITY.md`'s first rule is one route per concept, and this is one
- * concept: money the company has lent its staff and is recovering from payroll.
+ * ## Requests are answered where they are read
  *
- * - Somebody with `VIEW_SALARIES` sees the whole book, filtered by status.
- * - Somebody with `APPROVE_LOANS` gets **Approve and Decline on the row** — the
- *   queue is this table with the status filter set to waiting, because a product
- *   called ApproveHR should not make you navigate to approve something.
- * - Everybody else sees their own loans and can apply. Same URL, so the link a
- *   colleague sends works for them too.
+ * A request carries what deciding needs: how much, what it takes a month and
+ * what for. Approve is one press. A refusal is said under that request.
  *
- * ## One row per person
+ * ## A book bigger than one request
  *
- * The API answers with a row per loan. The book is read by person ("what does
- * Ime Dennis still owe?") and a person with a finished loan and a live one used
- * to be two rows in two places, with no search to find either. So the whole
- * book is loaded in one request, grouped by `employeeId` (`lib/loans/group.ts`)
- * and searched in the browser; the grouping is pure and has its own tests.
- *
- * - A person with **one** loan is that loan's row: the name links to it and
- *   Approve, Decline or Withdraw sit on the row, as they always did.
- * - A person with **several** shows their totals and "2 loans"; the chevron
- *   opens one row per loan, each with its own figures, link and action.
- *
- * The columns are the questions asked about a staff loan, in order: who, how
- * much was lent, how much is left, what comes out a month (the figure on a
- * payslip), when it finishes. Nothing is abbreviated: a figure somebody has to
- * reconcile against a bank statement is written out in full, with kobo —
- * `₦2.9m` is unreconcilable. A person with nothing being repaid has no "left to
- * pay", and the cell says "—", not ₦0.00.
- *
- * ## The order is fixed, and the headers do not sort
- *
- * People with a loan waiting for a decision first, then the biggest balance
- * still owed, then name. A header that sorts the rows in hand is only honest
- * when they are the whole book, and this screen cannot always tell (below), so
- * the columns are plain rather than some of them doing nothing.
- *
- * ## Search, and a book bigger than one request
- *
- * Typing filters what is loaded, at once, on the name and the staff number.
- * That is the whole of search for any company the product has today, and it does
- * not need the server.
- *
- * The API caps a page at 200. If the book is bigger than that the screen says
- * so — "Showing the first 200 of 312 loans" — and **also** sends what was typed
- * to the API as `q`, after a pause, so the server can find the rest once it
- * searches on it. Until it does it ignores `q` and the screen is searching the
- * 200 in hand, which the notice says.
- *
- * ## One line, not three cards
- *
- * What is still owed and what comes out of this month's payroll are the two
- * numbers somebody opens the screen for, and they are one sentence under the
- * title. The third card, loans waiting, said what the Waiting tab's count
- * already does.
+ * The API gives at most 200 loans at a time, unfinished ones first. That is the
+ * whole book for every company there is today, so searching filters what is in
+ * hand. Past that the screen says how many it is showing, pages, and sends the
+ * search to the API as well.
  */
 
-type Filter = LoanStatus | "ALL";
+type View = "current" | "finished";
 
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: "ALL", label: "All" },
-  { id: "PENDING", label: "Waiting" },
-  { id: "ACTIVE", label: "Being repaid" },
-  { id: "SETTLED", label: "Fully repaid" },
-  { id: "CANCELLED", label: "Cancelled" },
-  { id: "DECLINED", label: "Declined" },
-];
-
-/**
- * The words in a status cell and the tabs, so a row and the tab it is under say
- * the same thing. `LOAN_STATUS_LABEL` is the long form, for a sentence.
- */
-const STATUS_WORD: Record<LoanStatus, string> = {
-  PENDING: "Waiting",
-  APPROVED: "Approved",
-  ACTIVE: "Being repaid",
-  SETTLED: "Fully repaid",
-  DECLINED: "Declined",
-  CONSOLIDATED: "Moved",
-  CANCELLED: "Cancelled",
-};
-
-/** The API's own allow-list, taken from its params rather than re-typed. */
-type LoanSort = NonNullable<LoanListParams["sort"]>;
-
-/** The API's page cap. One request of this size is the whole book for a
- *  company with a few hundred loans, which is every one there is today. */
+/** The API's page cap. */
 const BOOK_PAGE_SIZE = 200;
 
-/** Renders the Approve / Decline / Withdraw buttons for one loan, or nothing. */
-type RenderAction = (loan: ApiLoan, className?: string) => React.ReactNode;
+/** Below this a list is read, not searched. */
+const SEARCH_FROM = 9;
+
+const isRepaying = (loan: ApiLoan): boolean =>
+  loan.status === "ACTIVE" || loan.status === "APPROVED";
+
+const isFinished = (loan: ApiLoan): boolean =>
+  !isRepaying(loan) && loan.status !== "PENDING";
+
+const OUTCOME: Partial<Record<LoanStatus, string>> = {
+  SETTLED: "Fully repaid",
+  DECLINED: "Declined",
+  CANCELLED: "Cancelled",
+  CONSOLIDATED: "Moved to another loan",
+};
+
+const money = (amountKobo: number) =>
+  formatMoney(naira(amountKobo), "NGN", { decimals: true });
+
+/** The day a loan stopped being one, whichever way it did. */
+const endedAt = (loan: ApiLoan): string | null =>
+  loan.completedAt ??
+  loan.cancelledAt ??
+  loan.consolidatedAt ??
+  loan.decidedAt ??
+  null;
+
+/** "₦50,000.00 a month for 5 months", or the whole of it when it is one month. */
+/** What approving it would take each month, with whatever they already owe. */
+function askLine(loan: ApiLoan, first: string): string {
+  const priced = proposedLoan(loan, first);
+  const months = priced?.lines.length ?? loan.termMonths;
+  const monthlyKobo = priced?.instalmentKobo ?? loan.monthlyRepaymentKobo;
+  const owedKobo = loan.combinesWith?.owedKobo ?? 0;
+  const line =
+    months === 1
+      ? owedKobo > 0
+        ? `${money(monthlyKobo)} in one month`
+        : "all in one month"
+      : `${money(monthlyKobo)} a month for ${String(months)} months`;
+  return owedKobo > 0
+    ? `${line}, with the ${money(owedKobo)} still owed`
+    : line;
+}
 
 export function LoansScreen() {
   const { can, loading: permissionsLoading } = usePermissions();
-  const { employeeId, isConnected } = useSession();
-  const toast = useToast();
+  const [adding, setAdding] = useState(false);
 
-  const seeEverybody = can("VIEW_SALARIES");
+  const seesBook = can("VIEW_SALARIES");
   const canDecide = can("APPROVE_LOANS");
-  const canApplyForOthers = can("EDIT_RECORDS");
-
-  const [filter, setFilter] = useState<Filter>("ALL");
-  /* Page one, unless the book is bigger than one request. */
-  const [page, setPage] = useState(1);
-  /* The own-loans list's page size. The whole book is always one 200. */
-  const [pageSize, setPageSize] = useState(25);
-  const [search, setSearch] = useState("");
-  /* Whose loans are open, by employee. Local: a refresh closes them. */
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const [applying, setApplying] = useState(false);
-  const [declining, setDeclining] = useState<ApiLoan | null>(null);
-  const [deciding, setDeciding] = useState<string | null>(null);
-  /* The loan just approved, kept above the list until the next decision
-     replaces it or it is closed. `n` makes each approval a new moment. */
-  const [approvedLoan, setApprovedLoan] = useState<{
-    loan: ApiLoan;
-    n: number;
-  } | null>(null);
-
-  /**
-   * Which endpoint answers.
-   *
-   * The Waiting tab is the approval queue, so somebody who can decide gets
-   * `/loans/pending` — oldest first, because the person who has waited longest
-   * should be at the top of a queue. Everybody else gets the plain list with a
-   * status filter, newest first, and never asks for an endpoint their
-   * permissions would refuse.
-   */
-  const scope =
-    filter === "PENDING" && canDecide
-      ? "pending"
-      : seeEverybody
-        ? "all"
-        : "mine";
-
-  /**
-   * The column the **server** orders by, on the own-loans list.
-   *
-   * Server-side, which is the only kind that is not a lie on a paged table. The
-   * book's own table has no sortable headers (see the header note), so this is
-   * only ever the person's own few loans.
-   */
-  const [sort, setSort] = useState<LoanSort>("createdAt");
-  const [order, setOrder] = useState<"asc" | "desc">("desc");
-  const toggleSort = (column: string, startDescending = false) => {
-    const next = column as LoanSort;
-    if (sort !== next) {
-      setSort(next);
-      setOrder(startDescending ? "desc" : "asc");
-    } else {
-      setOrder(order === "asc" ? "desc" : "asc");
-    }
-    /* Back to page one. Somebody on page 3 who re-sorts is asking a different
-       question, and page 3 of the new answer is not where they were. */
-    setPage(1);
-  };
-
-  /**
-   * Whether the book outgrew one request, learned from an answer to the
-   * question asked **without** a search.
-   *
-   * It has to be remembered rather than read off the current answer: a search
-   * the server has narrowed to three loans has a total of three, which would
-   * say the book is small, stop the search being sent, and bring the whole book
-   * back — and so on, round and round.
-   */
-  const [bookIsLarger, setBookIsLarger] = useState(false);
-  const typed = search.trim();
-  const settled = useDebounced(typed, 250);
-  const sendSearch = seeEverybody && bookIsLarger && settled !== "";
-
-  const list = useLoans({
-    scope,
-    page,
-    pageSize: seeEverybody ? BOOK_PAGE_SIZE : pageSize,
-    /* Newest first within each status, which is how the API orders everything:
-       status first, so a book too big for one request cuts off its settled and
-       declined tail, not the loans still being repaid. */
-    sort: seeEverybody ? "createdAt" : sort,
-    order: seeEverybody ? "desc" : order,
-    ...(scope === "pending" || filter === "ALL" ? {} : { status: filter }),
-    ...(sendSearch ? { q: settled } : {}),
-    /* Typing must not collapse the list to a skeleton. */
-    keepPrevious: seeEverybody,
-  });
-  const { summary } = useLoanSummary(seeEverybody);
-  const { approve } = useLoanActions();
-  const today = useLoanToday();
-
-  /* Set during render, guarded so it settles: React re-renders at once with the
-     new value and the condition is false the second time. */
-  if (seeEverybody && !sendSearch && !list.loading && !list.error) {
-    const larger = list.total > list.loans.length;
-    if (larger !== bookIsLarger) setBookIsLarger(larger);
-  }
-
-  const people = useMemo(
-    () =>
-      seeEverybody
-        ? sortPeople(
-            groupLoansByPerson(list.loans, today).filter((person) =>
-              matchesLoanSearch(person, search),
-            ),
-          )
-        : [],
-    [seeEverybody, list.loans, search, today],
-  );
-  const loanCount = people.reduce((total, person) => total + person.count, 0);
-
-  const tabs = useMemo(
-    () =>
-      FILTERS.map((item) => ({
-        id: item.id,
-        label: item.label,
-        ...(item.id === "PENDING" && summary && summary.pendingCount > 0
-          ? { count: summary.pendingCount }
-          : {}),
-      })),
-    [summary],
-  );
-
-  /** One click, from wherever you already are. No dialog in the way. */
-  async function decide(loan: ApiLoan) {
-    setDeciding(loan.id);
-    try {
-      const approved = await approve(loan.id);
-      /* No toast: the card above the list says what was approved. */
-      setApprovedLoan((current) => ({
-        loan: approved,
-        n: (current?.n ?? 0) + 1,
-      }));
-    } catch (error) {
-      toast.push({
-        title: "Could not approve it",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
-    } finally {
-      setDeciding(null);
-    }
-  }
-
-  const toggle = (id: string) =>
-    setOpen((was) => {
-      const next = new Set(was);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-
-  /** Back to everything: the way out of an empty tab. */
-  const showAll = () => {
-    setApprovedLoan(null);
-    setFilter("ALL");
-    setPage(1);
-    setSearch("");
-  };
-
-  const rowAction: RenderAction = (loan, className) => (
-    <LoanRowAction
-      loan={loan}
-      own={loan.employeeId === employeeId}
-      canDecide={canDecide}
-      deciding={deciding === loan.id}
-      onDecide={() => void decide(loan)}
-      onDecline={() => setDeclining(loan)}
-      {...(className ? { className } : {})}
-    />
-  );
+  const forOthers = can("EDIT_RECORDS");
 
   if (permissionsLoading) {
     return (
@@ -347,15 +144,42 @@ export function LoansScreen() {
     );
   }
 
-  /* The count is for the rows on screen, so it waits for there to be some: a
-     first load has no answer yet, and "0 people" would be a claim. */
-  const countKnown = !list.error && (!list.loading || list.loans.length > 0);
-  const searching = typed !== "";
+  const add = () => setAdding(true);
+  return (
+    <>
+      {seesBook ? (
+        <Book canDecide={canDecide} forOthers={forOthers} onAdd={add} />
+      ) : (
+        <OwnLoans canDecide={canDecide} onAdd={add} />
+      )}
+      {adding && (
+        <ApplyLoanModal
+          onClose={() => setAdding(false)}
+          canApplyForOthers={forOthers}
+        />
+      )}
+    </>
+  );
+}
 
+/**
+ * The page around either view. `add` is left out where the page already offers
+ * it (an empty list says it in the middle) or where asking again makes no sense.
+ */
+function Frame({
+  title,
+  add,
+  children,
+}: {
+  title: string;
+  add?: { label: string; onClick: () => void } | undefined;
+  children: ReactNode;
+}) {
+  const { isConnected } = useSession();
   return (
     <>
       <PageHeader
-        title="Staff loans"
+        title={title}
         meta={
           sourceNote(isConnected) && (
             <Badge tone="warning" size="sm" dot>
@@ -364,117 +188,160 @@ export function LoansScreen() {
           )
         }
         action={
-          <Button variant="accent" size="sm" onClick={() => setApplying(true)}>
-            <Plus aria-hidden="true" className="size-4" />
-            {canApplyForOthers ? "Add a loan" : "Apply for a loan"}
-          </Button>
-        }
-        tabs={
-          seeEverybody ? (
-            <Tabs
-              items={tabs}
-              value={filter}
-              onChange={(id) => {
-                /* An approval belongs to the list it was made from. */
-                setApprovedLoan(null);
-                setFilter(id as Filter);
-                setPage(1);
-              }}
-            />
-          ) : undefined
+          add && (
+            <Button variant="accent" size="sm" onClick={add.onClick}>
+              <Plus aria-hidden="true" className="size-4" />
+              {add.label}
+            </Button>
+          )
         }
       />
-
       <PageBody className="flex flex-col gap-6">
         <FeatureOffLine feature="loans" />
+        {children}
+      </PageBody>
+    </>
+  );
+}
 
-        {approvedLoan && (
-          <ApprovedLoanCard
-            key={approvedLoan.n}
-            loan={approvedLoan.loan}
-            onDismiss={() => setApprovedLoan(null)}
-          />
-        )}
+/* ---------------------------------------------------------------- the book */
 
-        {/* Outside the load state, so the box keeps its focus and its text
-            while the list under it is being replaced. */}
-        {seeEverybody && (
-          <FilterBar
-            search={search}
-            onSearchChange={(value) => {
-              setSearch(value);
-              setPage(1);
-            }}
-            searchPlaceholder="Search by name or staff number"
-            searchLabel="Search staff loans by name or staff number"
-            actions={
-              countKnown && (
-                <p className="text-meta text-muted">
-                  <span className="font-medium text-ink">
-                    {people.length.toLocaleString("en-NG")}
-                  </span>{" "}
-                  {people.length === 1 ? "person" : "people"} ·{" "}
-                  <span className="font-medium text-ink">
-                    {loanCount.toLocaleString("en-NG")}
-                  </span>{" "}
-                  {loanCount === 1 ? "loan" : "loans"}
-                  {searching && " match"}
-                </p>
-              )
+function Book({
+  canDecide,
+  forOthers,
+  onAdd,
+}: {
+  canDecide: boolean;
+  forOthers: boolean;
+  onAdd: () => void;
+}) {
+  const today = useLoanToday();
+  const [view, setView] = useState<View>("current");
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+
+  /* Whether the book outgrew one request, learned from an answer to the question
+     asked without a search. Remembered, because a search the server narrowed to
+     three would say the book is small and stop itself being sent. */
+  const [larger, setLarger] = useState(false);
+  const typed = search.trim();
+  const settled = useDebounced(typed, 250);
+  const sendSearch = larger && settled !== "";
+
+  const list = useLoans({
+    scope: "all",
+    page,
+    pageSize: BOOK_PAGE_SIZE,
+    sort: "createdAt",
+    order: "desc",
+    ...(sendSearch ? { q: settled } : {}),
+    keepPrevious: true,
+  });
+
+  if (!sendSearch && !list.loading && !list.error) {
+    const now = list.total > list.loans.length;
+    if (now !== larger) setLarger(now);
+  }
+
+  const { waiting, people, finished, counts } = useMemo(() => {
+    const matching = list.loans.filter((loan) =>
+      matchesLoanSearch(loan, search),
+    );
+    return {
+      waiting: matching.filter((loan) => loan.status === "PENDING"),
+      people: sortPeople(
+        groupLoansByPerson(matching.filter(isRepaying), today),
+      ),
+      finished: matching
+        .filter(isFinished)
+        .sort((a, b) => (endedAt(b) ?? "").localeCompare(endedAt(a) ?? "")),
+      counts: {
+        current: new Set(list.loans.filter(isRepaying).map((l) => l.employeeId))
+          .size,
+        finished: list.loans.filter(isFinished).length,
+      },
+    };
+  }, [list.loans, search, today]);
+
+  const hasFinished = counts.finished > 0 || larger;
+  const shown: View = hasFinished ? view : "current";
+  const searchable = larger || typed !== "" || counts[shown] >= SEARCH_FROM;
+  const rows = shown === "current" ? people.length : finished.length;
+  const none =
+    !list.loading && !list.error && list.loans.length === 0 && !typed;
+  const label = forOthers ? "Add a loan" : "Ask for a loan";
+
+  return (
+    <Frame
+      title="Staff loans"
+      add={none ? undefined : { label, onClick: onAdd }}
+    >
+      {/* Outside the list, so what was just approved is still said while the
+          list is asked for again. */}
+      <Requests loans={waiting} canDecide={canDecide} />
+      <LoadState
+        loading={list.loading}
+        error={list.error}
+        subject="the loans"
+        onRetry={list.reload}
+        skeleton="table"
+        hasData={list.loans.length > 0}
+      >
+        {none ? (
+          <EmptyState
+            mood="start"
+            title="Nobody has a staff loan"
+            description="When you lend somebody money, put it here."
+            action={
+              <Button variant="accent" onClick={onAdd}>
+                {label}
+              </Button>
             }
           />
-        )}
+        ) : (
+          <>
+            <div className="flex flex-col gap-4">
+              {hasFinished && (
+                <Tabs
+                  items={[
+                    { id: "current", label: "Being repaid" },
+                    { id: "finished", label: "Finished" },
+                  ]}
+                  value={shown}
+                  onChange={(id) => {
+                    setView(id as View);
+                    setPage(1);
+                  }}
+                />
+              )}
 
-        {/* The one loading and failure rule. After a failed read this printed
-            "Nobody has a staff loan" under the failure card. `hasData` is the
-            rows in hand, which the hook keeps across a search. */}
-        <LoadState
-          loading={list.loading}
-          error={list.error}
-          subject="the loans"
-          onRetry={list.reload}
-          skeleton="table"
-          hasData={list.loans.length > 0}
-        >
-          {list.loans.length === 0 ? (
-            <EmptyState
-              mood={filter !== "ALL" ? "search" : "start"}
-              icon={<CreditCard aria-hidden="true" />}
-              title={
-                filter !== "ALL"
-                  ? `No loans ${LOAN_STATUS_LABEL[filter as LoanStatus].toLowerCase()}`
-                  : seeEverybody
-                    ? "Nobody has a staff loan"
-                    : "You have no loan"
-              }
-              description={
-                filter !== "ALL"
-                  ? "Try another tab."
-                  : seeEverybody
-                    ? "When you lend somebody money, put it here."
-                    : "If you need one, ask for it here."
-              }
-              action={
-                filter === "ALL" ? (
-                  <Button variant="accent" onClick={() => setApplying(true)}>
-                    {canApplyForOthers ? "Add a loan" : "Apply for a loan"}
-                  </Button>
-                ) : (
-                  <Button onClick={showAll}>Show all loans</Button>
-                )
-              }
-            />
-          ) : seeEverybody ? (
-            <>
+              {searchable && (
+                <FilterBar
+                  search={search}
+                  onSearchChange={(value) => {
+                    setSearch(value);
+                    setPage(1);
+                  }}
+                  searchPlaceholder="Search by name or staff number"
+                  searchLabel="Search staff loans by name or staff number"
+                />
+              )}
+
               {list.total > list.loans.length && page === 1 && (
                 <p className="text-meta text-muted">
-                  {searching
+                  {typed
                     ? `Searching the first ${list.loans.length.toLocaleString("en-NG")} of ${list.total.toLocaleString("en-NG")} loans.`
                     : `Showing the first ${list.loans.length.toLocaleString("en-NG")} of ${list.total.toLocaleString("en-NG")} loans. Search to narrow it.`}
                 </p>
               )}
 
-              {people.length === 0 ? (
+              {rows > 0 ? (
+                shown === "current" ? (
+                  <PeopleTable people={people} />
+                ) : (
+                  <FinishedTable loans={finished} />
+                )
+              ) : typed ? (
                 <EmptyState
                   compact
                   icon={<CreditCard aria-hidden="true" />}
@@ -484,28 +351,16 @@ export function LoansScreen() {
                     <Button onClick={() => setSearch("")}>Clear search</Button>
                   }
                 />
+              ) : shown === "current" ? (
+                <p className="text-body-sm text-muted">
+                  Nobody is repaying a loan.
+                </p>
               ) : (
-                <>
-                  <div className="hidden sm:block">
-                    <PeopleTable
-                      people={people}
-                      open={open}
-                      onToggle={toggle}
-                      rowAction={rowAction}
-                    />
-                  </div>
-                  <PeopleList
-                    people={people}
-                    open={open}
-                    onToggle={toggle}
-                    rowAction={rowAction}
-                  />
-                </>
+                <p className="text-body-sm text-muted">
+                  No finished loans here.
+                </p>
               )}
 
-              {/* Only for a book bigger than one request: the way to the rest
-                  before the server searches. Otherwise the line above the
-                  table has already said how many there are. */}
               {list.total > BOOK_PAGE_SIZE && (
                 <Pagination
                   className="rounded-lg border border-line border-t bg-surface"
@@ -517,57 +372,153 @@ export function LoansScreen() {
                   loading={list.loading}
                 />
               )}
-            </>
-          ) : (
-            <>
-              <OwnLoans
-                loans={list.loans}
-                sort={sort}
-                order={order}
-                onSort={toggleSort}
-                rowAction={rowAction}
-              />
+            </div>
+          </>
+        )}
+      </LoadState>
+    </Frame>
+  );
+}
 
-              {/* The shared control, replacing a hand-rolled Showing-x–y-of-z and
-                two default-variant buttons. Only when there is another page
-                to go to: on one page it was a full-width bar that said "21
-                loans" and nothing else, under a table whose rows can be
-                counted. */}
-              {list.total > list.pageSize && (
-                <Pagination
-                  className="rounded-lg border border-line border-t bg-surface"
-                  page={list.page}
-                  pageSize={list.pageSize}
-                  total={list.total}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size);
-                    setPage(1);
-                  }}
-                  noun={["loan", "loans"]}
-                  loading={list.loading}
-                />
-              )}
-            </>
-          )}
-        </LoadState>
-      </PageBody>
+/* ---------------------------------------------------------------- requests */
 
-      {/* Mounted on open rather than hidden behind a flag, so each one starts
-          with empty fields and no leftover error. The `key` covers reopening the
-          same dialog for a different loan. */}
-      {applying && (
-        <ApplyLoanModal
-          onClose={() => setApplying(false)}
-          canApplyForOthers={canApplyForOthers}
+/** The queue for an approver who cannot open the book. */
+function Queue() {
+  const { loans } = useLoans({ scope: "pending", pageSize: 100 });
+  return <Requests loans={loans} canDecide />;
+}
+
+/** Everybody waiting for an answer, the longest wait first. */
+function Requests({
+  loans,
+  canDecide,
+}: {
+  loans: readonly ApiLoan[];
+  canDecide: boolean;
+}) {
+  const { employeeId } = useSession();
+  const { approve } = useLoanActions();
+  const first = useLoanStartMonth();
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const [declining, setDeclining] = useState<ApiLoan | null>(null);
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(
+    null,
+  );
+  /* Answered here, so not offered again while the list is asked for afresh. */
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const answer = (id: string) => setAnswered((was) => new Set(was).add(id));
+  /* `n` makes each approval a new moment in the same place. */
+  const [approved, setApproved] = useState<{ loan: ApiLoan; n: number } | null>(
+    null,
+  );
+
+  async function decide(loan: ApiLoan) {
+    setDeciding(loan.id);
+    setRefused(null);
+    try {
+      const done = await approve(loan.id);
+      answer(loan.id);
+      setApproved((was) => ({ loan: done, n: (was?.n ?? 0) + 1 }));
+    } catch (error) {
+      setRefused({
+        id: loan.id,
+        why:
+          error instanceof ApiError
+            ? error.message
+            : "Something went wrong. Try again.",
+      });
+    } finally {
+      setDeciding(null);
+    }
+  }
+
+  const ordered = loans
+    .filter((loan) => !answered.has(loan.id))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  return (
+    <>
+      {approved && (
+        <ApprovedLoanCard
+          key={approved.n}
+          loan={approved.loan}
+          onDismiss={() => setApproved(null)}
         />
       )}
-
+      {ordered.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-semibold text-ink">
+            {ordered.length === 1
+              ? "1 request waiting"
+              : `${String(ordered.length)} requests waiting`}
+          </h2>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {ordered.map((loan) => {
+              const own = loan.employeeId === employeeId;
+              return (
+                <li key={loan.id} className="flex flex-col gap-3 p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <Avatar name={loan.employeeName} size="md" />
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
+                          <TextLink href={`/payroll/loans/${loan.id}`}>
+                            {loan.employeeName}
+                          </TextLink>
+                          <span className="font-semibold text-ink">
+                            {money(loan.principalKobo)}
+                          </span>
+                          <span className="text-body">
+                            {askLine(loan, first)}
+                          </span>
+                        </p>
+                        {loan.reason && (
+                          <p className="mt-0.5 truncate text-meta text-muted">
+                            {loan.reason}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {/* Nobody approves their own; taking it back is allowed. */}
+                    {own ? (
+                      <Button size="sm" onClick={() => setDeclining(loan)}>
+                        Withdraw
+                      </Button>
+                    ) : canDecide ? (
+                      <div className="flex gap-2 max-sm:[&>*]:flex-1">
+                        <Button
+                          size="sm"
+                          variant="accent"
+                          loading={deciding === loan.id}
+                          onClick={() => void decide(loan)}
+                        >
+                          Approve
+                        </Button>
+                        <Button size="sm" onClick={() => setDeclining(loan)}>
+                          Decline
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                  {refused?.id === loan.id && (
+                    <p role="alert" className="text-body-sm text-danger">
+                      {refused.why}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {declining && (
         <DeclineLoanModal
           key={declining.id}
           loan={declining}
           own={declining.employeeId === employeeId}
+          onDone={() => answer(declining.id)}
           onClose={() => setDeclining(null)}
         />
       )}
@@ -575,570 +526,301 @@ export function LoansScreen() {
   );
 }
 
-/* ------------------------------------------------------------ the book view */
+/* ------------------------------------------------------------ being repaid */
 
-/* An absent figure is an empty cell, not a mark: a blank says "nothing here" and cannot be read as a zero. */
-const dash = null;
-
-/** A kobo figure written out in full, or the dash for one that is absent. */
-const money = (kobo: number | null) =>
-  kobo === null ? dash : <Money amount={naira(kobo)} decimals />;
-
-/** What the Finishes cell says when there is no month to give. */
-const whenNoFinish = (loan: ApiLoan | null): string =>
-  loan?.status === "PENDING" ? "Once approved" : "";
-
-/** "1 fully repaid, 1 declined": the loans the status badge's "+n" stands for. */
-function otherStatuses(person: LoanPerson): string {
-  return (Object.keys(STATUS_WORD) as LoanStatus[])
-    .filter((status) => status !== person.headline && person.counts[status] > 0)
-    .map(
-      (status) =>
-        `${person.counts[status]} ${STATUS_WORD[status].toLowerCase()}`,
-    )
-    .join(", ");
+/** How much of what is being repaid has come back, 0 to 100. */
+function paidShare(loans: readonly ApiLoan[]): number {
+  const total = loans.reduce((sum, loan) => sum + loan.totalRepayableKobo, 0);
+  const left = loans.reduce((sum, loan) => sum + loan.outstandingKobo, 0);
+  return total > 0 ? ((total - left) / total) * 100 : 0;
 }
 
-function PersonStatus({ person }: { person: LoanPerson }) {
-  return (
-    <Badge size="sm">
-      {STATUS_WORD[person.headline]}
-      {person.others > 0 && (
-        <span className="text-faint" title={`Also ${otherStatuses(person)}`}>
-          +{person.others}
-          <span className="sr-only"> more: {otherStatuses(person)}</span>
-        </span>
-      )}
-    </Badge>
-  );
-}
-
-/** Borrowed, Left to pay, A month, Finishes: four cells, for a loan or a person. */
-function FigureCells({
+/** Left to pay, A month, Paid off, Ends: for a person, or one of their loans. */
+function Figures({
+  loans,
   figures,
-  noFinish,
 }: {
-  figures: LoanFigures;
-  noFinish: string;
+  loans: readonly ApiLoan[];
+  figures: LoanPerson["figures"];
 }) {
+  const share = paidShare(loans);
+  const monthly =
+    figures.monthlyKobo === null ? null : (
+      <Money amount={naira(figures.monthlyKobo)} decimals />
+    );
+  const inMonth = figures.monthlyFor
+    ? ` in ${monthLabel(figures.monthlyFor)}`
+    : " a month";
   return (
     <>
-      <TD align="right">{money(figures.borrowedKobo)}</TD>
-      <TD align="right">{money(figures.leftKobo)}</TD>
       <TD align="right">
-        {money(figures.monthlyKobo)}
-        {figures.monthlyFor ? (
-          <span className="block text-meta text-muted">
-            {monthLabel(figures.monthlyFor)} payroll
-          </span>
-        ) : null}
-      </TD>
-      <TD>
-        {figures.finishes ? (
-          monthLabel(figures.finishes)
-        ) : (
-          <span className="text-muted">{noFinish}</span>
+        {figures.leftKobo !== null && (
+          <Money amount={naira(figures.leftKobo)} decimals />
         )}
+        {/* The columns after this one are not on a phone. */}
+        {figures.monthlyKobo !== null && (
+          <span className="block whitespace-nowrap text-meta text-muted sm:hidden">
+            {money(figures.monthlyKobo)}
+            {inMonth}
+          </span>
+        )}
+      </TD>
+      <TD align="right" className="max-sm:hidden">
+        {monthly}
+        {figures.monthlyFor && (
+          <span className="block text-meta text-muted">
+            in {monthLabel(figures.monthlyFor)}
+          </span>
+        )}
+      </TD>
+      <TD className="max-md:hidden">
+        <span className="flex items-center gap-3">
+          <ProgressMeter value={share} size="sm" className="w-28" />
+          <span className="tabular text-meta text-muted">
+            {Math.round(share)}%
+          </span>
+        </span>
+      </TD>
+      <TD className="max-sm:hidden">
+        {figures.finishes && monthLabel(figures.finishes)}
       </TD>
     </>
   );
 }
 
-function ExpandButton({
-  person,
-  open,
-  onToggle,
-  className,
-}: {
-  person: LoanPerson;
-  open: boolean;
-  onToggle: () => void;
-  className?: string;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={onToggle}
-      aria-expanded={open}
-      aria-label={`${open ? "Hide" : "Show"} ${person.employeeName}’s ${person.count} loans`}
-      {...(className ? { className } : {})}
-    >
-      {person.count} loans
-      {open ? (
-        <ChevronDown aria-hidden="true" className="size-4" />
-      ) : (
-        <ChevronRight aria-hidden="true" className="size-4" />
-      )}
-    </Button>
-  );
-}
+function PeopleTable({ people }: { people: readonly LoanPerson[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const someHaveSeveral = people.some((person) => person.count > 1);
+  const toggle = (id: string) =>
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
-type BookProps = {
-  people: LoanPerson[];
-  open: ReadonlySet<string>;
-  onToggle: (employeeId: string) => void;
-  rowAction: RenderAction;
-};
-
-function PeopleTable({ people, open, onToggle, rowAction }: BookProps) {
   return (
-    <TableWrap caption="Staff loans, one row for each person, with what is left to repay">
+    <TableWrap caption="Everybody repaying a loan, and what is left">
       <THead>
-        <TH>Who</TH>
-        <TH align="right">Borrowed</TH>
+        <TH>Person</TH>
         <TH align="right">Left to pay</TH>
-        <TH align="right">A month</TH>
-        <TH>Finishes</TH>
-        <TH>Status</TH>
-        <TH>
-          <span className="sr-only">Actions</span>
+        <TH align="right" className="max-sm:hidden">
+          A month
         </TH>
+        <TH className="max-md:hidden">Paid off</TH>
+        <TH className="max-sm:hidden">Ends</TH>
+        {someHaveSeveral && (
+          <TH>
+            <span className="sr-only">Loans</span>
+          </TH>
+        )}
       </THead>
       <TBody>
-        {people.map((person) => (
-          <PersonRows
-            key={person.employeeId}
-            person={person}
-            open={open.has(person.employeeId)}
-            onToggle={() => onToggle(person.employeeId)}
-            rowAction={rowAction}
-          />
-        ))}
+        {people.map((person) => {
+          const only = person.count === 1 ? person.loans[0]! : null;
+          const isOpen = open.has(person.employeeId);
+          const go = only
+            ? () => router.push(`/payroll/loans/${only.id}`)
+            : () => toggle(person.employeeId);
+          return (
+            <Fragment key={person.employeeId}>
+              {/* The row is for the mouse. The link, or the button, is the
+                  keyboard's way in and the one a screen reader finds. */}
+              <TR interactive onClick={rowClick(go)}>
+                <TDPrimary
+                  avatar={person.employeeName}
+                  title={
+                    only ? (
+                      <TextLink href={`/payroll/loans/${only.id}`}>
+                        {person.employeeName}
+                      </TextLink>
+                    ) : (
+                      person.employeeName
+                    )
+                  }
+                  subtitle={person.jobTitle}
+                />
+                <Figures
+                  loans={person.loans}
+                  figures={only ? loanFigures(only) : person.figures}
+                />
+                {someHaveSeveral && (
+                  <TD align="right">
+                    {!only && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggle(person.employeeId)}
+                        aria-expanded={isOpen}
+                        aria-label={`${isOpen ? "Hide" : "Show"} ${person.employeeName}’s ${String(person.count)} loans`}
+                      >
+                        {person.count} loans
+                        {isOpen ? (
+                          <ChevronDown aria-hidden="true" className="size-4" />
+                        ) : (
+                          <ChevronRight aria-hidden="true" className="size-4" />
+                        )}
+                      </Button>
+                    )}
+                  </TD>
+                )}
+              </TR>
+              {isOpen &&
+                !only &&
+                person.loans.map((loan) => (
+                  <TR key={loan.id} className="bg-canvas">
+                    <TDPrimary
+                      className="pl-15"
+                      title={
+                        <TextLink
+                          href={`/payroll/loans/${loan.id}`}
+                          className="block max-w-xs truncate"
+                        >
+                          {loan.reason ?? "Staff loan"}
+                        </TextLink>
+                      }
+                    />
+                    <Figures loans={[loan]} figures={loanFigures(loan)} />
+                    <TD />
+                  </TR>
+                ))}
+            </Fragment>
+          );
+        })}
       </TBody>
     </TableWrap>
   );
 }
 
-function PersonRows({
-  person,
-  open,
-  onToggle,
-  rowAction,
-}: {
-  person: LoanPerson;
-  open: boolean;
-  onToggle: () => void;
-  rowAction: RenderAction;
-}) {
-  const only = person.count === 1 ? person.loans[0]! : null;
-  const subtitle = `${person.employeeNo} · ${person.jobTitle}`;
+/* ---------------------------------------------------------------- finished */
 
-  return (
-    <Fragment>
-      {/* The whole row opens a person's loans, for the mouse; the button is the
-          keyboard's way in and the one a screen reader finds. A row of one has
-          nothing to open and is not clickable, as before. */}
-      <TR
-        interactive={only === null}
-        {...(only === null ? { onClick: rowClick(onToggle) } : {})}
-      >
-        <TDPrimary
-          title={
-            only ? (
-              <TextLink href={`/payroll/loans/${only.id}`}>
-                {person.employeeName}
-              </TextLink>
-            ) : (
-              person.employeeName
-            )
-          }
-          subtitle={subtitle}
-        />
-        <FigureCells
-          figures={only ? loanFigures(only) : person.figures}
-          noFinish={whenNoFinish(only)}
-        />
-        <TD>
-          {only ? (
-            <Badge size="sm">{STATUS_WORD[only.status]}</Badge>
-          ) : (
-            <PersonStatus person={person} />
-          )}
-        </TD>
-        <TD align="right">
-          {only ? (
-            rowAction(only, "justify-end")
-          ) : (
-            <ExpandButton person={person} open={open} onToggle={onToggle} />
-          )}
-        </TD>
-      </TR>
-
-      {open &&
-        only === null &&
-        person.loans.map((loan) => (
-          <TR key={loan.id} className="bg-canvas">
-            <TDPrimary
-              className="pl-8"
-              title={
-                <TextLink
-                  href={`/payroll/loans/${loan.id}`}
-                  className="block max-w-xs truncate"
-                >
-                  {loan.reason ?? "Staff loan"}
-                </TextLink>
-              }
-              subtitle={`Applied ${shortDate(loan.createdAt.slice(0, 10))}`}
-            />
-            <FigureCells
-              figures={loanFigures(loan)}
-              noFinish={whenNoFinish(loan)}
-            />
-            <TD>
-              <Badge size="sm">{STATUS_WORD[loan.status]}</Badge>
-            </TD>
-            <TD align="right">{rowAction(loan, "justify-end")}</TD>
-          </TR>
-        ))}
-    </Fragment>
-  );
-}
-
-/** The same book on a phone: a card for a person, a card inside it for a loan. */
-function PeopleList({ people, open, onToggle, rowAction }: BookProps) {
-  return (
-    <ul className="divide-y divide-line sm:hidden">
-      {people.map((person) => {
-        const only = person.count === 1 ? person.loans[0]! : null;
-        const isOpen = open.has(person.employeeId);
-        return (
-          <li key={person.employeeId} className="flex flex-col gap-2 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                {only ? (
-                  <TextLink
-                    href={`/payroll/loans/${only.id}`}
-                    className="text-body-sm"
-                  >
-                    {person.employeeName}
-                  </TextLink>
-                ) : (
-                  <span className="text-body-sm font-medium text-ink">
-                    {person.employeeName}
-                  </span>
-                )}
-                <p className="mt-0.5 text-meta text-muted">
-                  {person.employeeNo} · {person.jobTitle}
-                </p>
-              </div>
-              {only ? (
-                <Badge size="sm">{STATUS_WORD[only.status]}</Badge>
-              ) : (
-                <PersonStatus person={person} />
-              )}
-            </div>
-
-            <CardFigures
-              figures={only ? loanFigures(only) : person.figures}
-              noFinish={whenNoFinish(only)}
-            />
-
-            {only ? (
-              rowAction(only)
-            ) : (
-              <ExpandButton
-                person={person}
-                open={isOpen}
-                onToggle={() => onToggle(person.employeeId)}
-                className="self-start"
-              />
-            )}
-
-            {isOpen && only === null && (
-              <ul className="divide-y divide-line rounded-lg border border-line bg-canvas">
-                {person.loans.map((loan) => (
-                  <li key={loan.id} className="flex flex-col gap-2 p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <TextLink
-                          href={`/payroll/loans/${loan.id}`}
-                          className="text-body-sm"
-                        >
-                          {loan.reason ?? "Staff loan"}
-                        </TextLink>
-                        <p className="mt-0.5 text-meta text-muted">
-                          Applied {shortDate(loan.createdAt.slice(0, 10))}
-                        </p>
-                      </div>
-                      <Badge size="sm">{STATUS_WORD[loan.status]}</Badge>
-                    </div>
-                    <CardFigures
-                      figures={loanFigures(loan)}
-                      noFinish={whenNoFinish(loan)}
-                    />
-                    {rowAction(loan)}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** The label-and-figure lines of a card. */
-function CardFigures({
-  figures,
-  noFinish,
-}: {
-  figures: LoanFigures;
-  noFinish: string;
-}) {
-  return (
-    <>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-body-sm text-muted">Borrowed</span>
-        <span className="tabular text-body-sm text-body">
-          {money(figures.borrowedKobo)}
-        </span>
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-body-sm text-muted">Left to pay</span>
-        <span className="tabular text-body-sm font-medium text-ink">
-          {money(figures.leftKobo)}
-        </span>
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-body-sm text-muted">
-          A month
-          {figures.monthlyFor ? (
-            <span className="text-meta">
-              {" "}
-              ({monthLabel(figures.monthlyFor)} payroll)
-            </span>
-          ) : null}
-        </span>
-        <span className="tabular text-body-sm text-body">
-          {money(figures.monthlyKobo)}
-        </span>
-      </div>
-      <p className="text-meta text-muted">
-        Finishes{" "}
-        {figures.finishes
-          ? monthLabel(figures.finishes)
-          : noFinish.toLowerCase()}
-      </p>
-    </>
-  );
-}
-
-/* ------------------------------------------------------- somebody's own view */
-
-/**
- * The loans of somebody who cannot see the book: theirs, one row each. Not
- * grouped and not searched — a person has a handful — and still sorted by the
- * server, which is the only sort that is not a lie on a paged list.
- */
-function OwnLoans({
+function FinishedTable({
   loans,
-  sort,
-  order,
-  onSort,
-  rowAction,
+  own = false,
 }: {
-  loans: ApiLoan[];
-  sort: LoanSort;
-  order: "asc" | "desc";
-  onSort: (column: string, startDescending?: boolean) => void;
-  rowAction: RenderAction;
+  loans: readonly ApiLoan[];
+  /** Somebody's own list: named by what each was for, not by whose it was. */
+  own?: boolean;
 }) {
+  const router = useRouter();
   return (
-    <>
-      <div className="hidden sm:block">
-        <TableWrap caption="Your staff loans, with what is left to repay on each">
-          <THead>
-            <TH>What for</TH>
-            {/* Only the columns the API's own allow-list accepts:
-                `createdAt | principal | outstanding | status | startPeriod`.
-                A header offering a column it refuses is one that appears to
-                do nothing. "A month" and "Finishes" are derived from the
-                schedule and are not among them. */}
-            <SortableTH
-              column="principal"
-              active={sort}
-              order={order}
-              onSort={(column) => onSort(column, true)}
-              align="right"
-              startDescending
-            >
-              Borrowed
-            </SortableTH>
-            <SortableTH
-              column="outstanding"
-              active={sort}
-              order={order}
-              onSort={(column) => onSort(column, true)}
-              align="right"
-              startDescending
-            >
-              Left to pay
-            </SortableTH>
-            <TH align="right">A month</TH>
-            <TH>Finishes</TH>
-            <SortableTH
-              column="status"
-              active={sort}
-              order={order}
-              onSort={(column) => onSort(column)}
-            >
-              Status
-            </SortableTH>
-            <TH>
-              <span className="sr-only">Decide</span>
-            </TH>
-          </THead>
-          <TBody>
-            {loans.map((loan) => {
-              const finishes = finishesLabel(loan);
-              return (
-                <TR key={loan.id}>
-                  <TDPrimary
-                    title={
-                      <TextLink href={`/payroll/loans/${loan.id}`}>
-                        {loan.reason ?? "Staff loan"}
-                      </TextLink>
-                    }
-                    subtitle={`Applied ${shortDate(loan.createdAt.slice(0, 10))}`}
-                  />
-                  <TD align="right">
-                    <Money amount={naira(loan.principalKobo)} decimals />
-                  </TD>
-                  <TD align="right">
-                    {/* Nothing is owed until somebody approves it, and
-                        nothing is owed on a decline. Showing the total
-                        repayable here would read as a debt that exists,
-                        and on an interest-bearing application it would
-                        show more than the row says was borrowed. */}
-                    {loan.status === "PENDING" ||
-                    loan.status === "DECLINED" ? null : (
-                      <Money amount={naira(loan.outstandingKobo)} decimals />
-                    )}
-                  </TD>
-                  <TD align="right">
-                    <Money amount={naira(loan.monthlyRepaymentKobo)} decimals />
-                  </TD>
-                  <TD>
-                    {finishes ?? (
-                      <span className="text-muted">
-                        {loan.status === "PENDING" ? "Once approved" : ""}
-                      </span>
-                    )}
-                  </TD>
-                  <TD>
-                    <Badge size="sm">{LOAN_STATUS_LABEL[loan.status]}</Badge>
-                  </TD>
-                  <TD align="right">{rowAction(loan, "justify-end")}</TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </TableWrap>
-      </div>
-
-      <ul className="divide-y divide-line sm:hidden">
+    <TableWrap caption="Loans that are over">
+      <THead>
+        <TH>{own ? "Loan" : "Person"}</TH>
+        <TH align="right">Amount</TH>
+        <TH>How it ended</TH>
+        <TH className="max-sm:hidden">When</TH>
+      </THead>
+      <TBody>
         {loans.map((loan) => {
-          const finishes = finishesLabel(loan);
+          const href = `/payroll/loans/${loan.id}`;
+          const ended = endedAt(loan);
           return (
-            <li key={loan.id} className="flex flex-col gap-2 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <TextLink
-                    href={`/payroll/loans/${loan.id}`}
-                    className="text-body-sm"
-                  >
-                    {loan.reason ?? "Staff loan"}
+            <TR
+              key={loan.id}
+              interactive
+              onClick={rowClick(() => router.push(href))}
+            >
+              <TDPrimary
+                {...(own ? {} : { avatar: loan.employeeName })}
+                title={
+                  <TextLink href={href}>
+                    {own ? (loan.reason ?? "Staff loan") : loan.employeeName}
                   </TextLink>
-                  <p className="mt-0.5 text-meta text-muted">
-                    Applied {shortDate(loan.createdAt.slice(0, 10))}
-                  </p>
-                </div>
-                <Badge size="sm">{LOAN_STATUS_LABEL[loan.status]}</Badge>
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-body-sm text-muted">Borrowed</span>
-                <span className="tabular text-body-sm text-body">
-                  <Money amount={naira(loan.principalKobo)} decimals />
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-body-sm text-muted">Left to pay</span>
-                <span className="tabular text-body-sm font-medium text-ink">
-                  {loan.status === "PENDING" ||
-                  loan.status === "DECLINED" ? null : (
-                    <Money amount={naira(loan.outstandingKobo)} decimals />
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-body-sm text-muted">A month</span>
-                <span className="tabular text-body-sm text-body">
-                  <Money amount={naira(loan.monthlyRepaymentKobo)} decimals />
-                </span>
-              </div>
-              <p className="text-meta text-muted">
-                Finishes{" "}
-                {finishes ?? (loan.status === "PENDING" ? "once approved" : "")}
-              </p>
-
-              {rowAction(loan)}
-            </li>
+                }
+                {...(own || !loan.reason ? {} : { subtitle: loan.reason })}
+              />
+              <TD align="right">
+                <Money amount={naira(loan.principalKobo)} decimals />
+              </TD>
+              <TD>
+                <Badge size="sm">{OUTCOME[loan.status]}</Badge>
+              </TD>
+              <TD className="max-sm:hidden">
+                {ended && shortDate(ended.slice(0, 10))}
+              </TD>
+            </TR>
           );
         })}
-      </ul>
-    </>
+      </TBody>
+    </TableWrap>
   );
 }
 
-/** Shared by the desktop `<TD>` and the mobile `<li>` so the two cannot offer
- *  different actions for the same loan. */
-function LoanRowAction({
-  loan,
-  own,
+/* ---------------------------------------------------------- somebody's own */
+
+function OwnLoans({
   canDecide,
-  deciding,
-  onDecide,
-  onDecline,
-  className,
+  onAdd,
 }: {
-  loan: ApiLoan;
-  own: boolean;
+  /** An approver who may not see salaries: the queue, then their own. */
   canDecide: boolean;
-  deciding: boolean;
-  onDecide: () => void;
-  onDecline: () => void;
-  className?: string;
+  onAdd: () => void;
 }) {
-  if (loan.status !== "PENDING") return null;
-  /* Self-approval is refused by the API whatever your permissions are, so the
-     row does not offer it. Withdrawing your own is allowed, and is what you
-     would want from this row. */
-  if (own) {
-    return (
-      <Button size="sm" variant="ghost" onClick={onDecline}>
-        Withdraw
-      </Button>
-    );
-  }
-  if (canDecide) {
-    return (
-      <div className={cn("flex gap-1.5", className)}>
-        <Button
-          size="sm"
-          variant="approve"
-          loading={deciding}
-          onClick={onDecide}
-        >
-          Approve
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onDecline}>
-          Decline
-        </Button>
-      </div>
-    );
-  }
-  return null;
+  const [page, setPage] = useState(1);
+  const list = useLoans({
+    scope: "mine",
+    page,
+    pageSize: 50,
+    sort: "createdAt",
+    order: "desc",
+  });
+  const current = list.loans.filter((loan) => !isFinished(loan));
+  const past = list.loans.filter(isFinished);
+  const asked = current.some((loan) => loan.status === "PENDING");
+  const none = !list.loading && !list.error && list.loans.length === 0;
+
+  return (
+    <Frame
+      title={canDecide ? "Staff loans" : "Your loan"}
+      add={
+        none || asked ? undefined : { label: "Ask for a loan", onClick: onAdd }
+      }
+    >
+      {canDecide && <Queue />}
+      <LoadState
+        loading={list.loading}
+        error={list.error}
+        subject="your loans"
+        onRetry={list.reload}
+        skeleton="table"
+        hasData={list.loans.length > 0}
+      >
+        {none ? (
+          <EmptyState
+            mood="start"
+            title="You have no loan"
+            action={
+              <Button variant="accent" onClick={onAdd}>
+                Ask for a loan
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            {current.map((loan) => (
+              <OwnLoanCard key={loan.id} loan={loan} />
+            ))}
+            {past.length > 0 && (
+              <section className="flex flex-col gap-3">
+                <h2 className="font-semibold text-ink">Earlier loans</h2>
+                <FinishedTable loans={past} own />
+              </section>
+            )}
+            {list.total > list.pageSize && (
+              <Pagination
+                className="rounded-lg border border-line border-t bg-surface"
+                page={list.page}
+                pageSize={list.pageSize}
+                total={list.total}
+                onPageChange={setPage}
+                noun={["loan", "loans"]}
+                loading={list.loading}
+              />
+            )}
+          </>
+        )}
+      </LoadState>
+    </Frame>
+  );
 }

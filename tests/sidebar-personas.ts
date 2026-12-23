@@ -54,6 +54,9 @@ const facts = (
 ): NavFacts => ({
   assistantWired,
   earlyPay: true,
+  /* Lender loans allowed by us and switched on by the company. */
+  lending: true,
+  lendingOn: true,
   rows: { ...NOTHING_ANSWERED_YET.rows, ...rows },
 });
 

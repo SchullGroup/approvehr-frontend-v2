@@ -42,7 +42,7 @@ export function ApprovedLoanCard({
                 size="sm"
                 href={`/payroll/loans/${loan.id}`}
               >
-                See the schedule
+                See the loan
               </ButtonLink>
             ),
           }

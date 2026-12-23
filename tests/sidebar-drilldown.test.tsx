@@ -284,6 +284,21 @@ describe("the top level", () => {
     expect(labels()).toContain("Wellness");
   });
 
+  it("shows Borrow only once lender loans are on, and to whoever can switch them on", () => {
+    const has = (over: Partial<typeof admin.facts>, who = employee) =>
+      groupsFor({ ...who, facts: { ...who.facts, ...over } }).some((group) =>
+        group.items.some((item) => item.label === "Borrow"),
+      );
+
+    expect(has({ lending: true, lendingOn: true })).toBe(true);
+    expect(has({ lending: true, lendingOn: false })).toBe(false);
+    /* The administrator needs the way in, to switch it on. */
+    expect(has({ lending: true, lendingOn: false }, admin)).toBe(true);
+    /* Not until we have allowed it for the company, whoever asks. */
+    expect(has({ lending: false, lendingOn: false }, admin)).toBe(false);
+    expect(has({ lending: false, lendingOn: true }, admin)).toBe(false);
+  });
+
   it("is a labelled navigation landmark with Find in its own search landmark", () => {
     setup(admin);
     expect(

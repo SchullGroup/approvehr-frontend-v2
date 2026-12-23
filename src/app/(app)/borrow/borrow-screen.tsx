@@ -369,11 +369,7 @@ function StageBody({
   switch (stage.kind) {
     case "off":
       return (
-        <EmptyState
-          plain
-          title="Lender loans are not on for your company"
-          description="Your company has not switched lender loans on. Ask HR if you think it should."
-        />
+        <EmptyState plain title="Lender loans are not on for your company" />
       );
     case "no_partner":
       return (

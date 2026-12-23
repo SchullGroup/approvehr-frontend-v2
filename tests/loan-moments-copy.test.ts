@@ -1,83 +1,96 @@
 import { describe, expect, it } from "vitest";
+import type { ApiLoan } from "@/lib/api/loans";
 import {
+  loanAddedCopy,
   loanApprovedCopy,
   loanRequestedCopy,
 } from "@/app/(app)/payroll/loans/loan-moments-copy";
 
 /**
- * What is said when a staff loan is asked for, or approved.
+ * What is said when a staff loan is asked for, added, or approved.
  *
- * Tested because each sentence has to be true of what just happened: a request
- * deducts nothing and decides nothing, an approval on different terms is not
- * the loan that was applied for, and nobody is said to have been told.
+ * Tested because each line has to be true of what just happened: a request is
+ * not a loan yet, an approval on different terms is not the loan that was
+ * applied for, and nobody is said to have been told.
  */
 
-const loan = {
+const loan: ApiLoan = {
+  id: "loan-1",
+  employeeId: "e1",
+  employeeName: "Chidi Nwosu",
+  employeeNo: "AHR-1",
+  jobTitle: "Engineer",
   principalKobo: 30_000_000,
+  interestRate: 0,
+  interestKobo: 0,
+  totalRepayableKobo: 30_000_000,
   termMonths: 6,
   monthlyRepaymentKobo: 5_000_000,
-  interestKobo: 0,
+  outstandingKobo: 30_000_000,
+  status: "PENDING",
+  reason: null,
+  startPeriod: null,
+  decidedById: null,
+  decidedByName: null,
+  decidedAt: null,
+  declinedReason: null,
+  completedAt: null,
+  createdAt: "2026-10-01T10:00:00.000Z",
 };
 
 describe("a loan that was just asked for", () => {
   const copy = loanRequestedCopy({ loan, startPeriod: "2026-11-01" });
 
-  it("says what happened, about the request", () => {
-    expect(copy.title).toBe("Your loan request is sent for approval");
+  it("says it is sent for approval, never that it is approved", () => {
+    expect(copy.title).toBe("Sent for approval");
   });
 
-  it("carries the amount, the term and the monthly figure", () => {
-    expect(copy.lead).toBe("₦300,000.00 over 6 months, ₦50,000.00 a month.");
+  it("carries the monthly figure, the month asked for and the term", () => {
+    expect(copy.line).toBe(
+      "₦50,000.00 a month from November 2026, for 6 months",
+    );
   });
 
-  it("says nothing is deducted, and asks for a start month rather than fixing one", () => {
-    expect(copy.details).toEqual([
-      "Nothing is deducted until somebody approves it.",
-      "You asked for the first deduction in November 2026.",
-      "You can withdraw it while it is waiting.",
-    ]);
-  });
-
-  it("names interest only when there is some", () => {
-    const withInterest = loanRequestedCopy({
-      loan: { ...loan, interestKobo: 750_000 },
-      startPeriod: "2026-11-01",
-    });
-    expect(withInterest.details).toContain("It includes ₦7,500.00 interest.");
-    expect(copy.details.join(" ")).not.toMatch(/interest/i);
-  });
-
-  it("says a month in the singular", () => {
+  it("names one month as one month", () => {
     const one = loanRequestedCopy({
       loan: { ...loan, termMonths: 1, monthlyRepaymentKobo: 30_000_000 },
       startPeriod: "2026-11-01",
     });
-    expect(one.lead).toBe("₦300,000.00 over 1 month, ₦300,000.00 a month.");
+    expect(one.line).toBe("₦300,000.00 in November 2026");
+  });
+
+  it("names the person when it was asked for on their behalf", () => {
+    const theirs = loanRequestedCopy({
+      loan,
+      startPeriod: "2026-11-01",
+      forName: "Chidi Nwosu",
+    });
+    expect(theirs.title).toBe("Chidi Nwosu's loan sent for approval");
   });
 
   it("never says anybody has been told", () => {
-    const all = [copy.title, copy.lead, ...copy.details].join(" ");
-    expect(all).not.toMatch(/told|notified|informed|alerted/i);
-    expect(all).not.toMatch(/!/);
+    expect(`${copy.title} ${copy.line}`).not.toMatch(
+      /told|notified|informed|alerted|!/i,
+    );
   });
 });
 
-describe("a loan applied for on somebody else's behalf", () => {
-  const copy = loanRequestedCopy({
-    loan,
-    startPeriod: "2026-11-01",
-    forName: "Chidi Nwosu",
+describe("a loan added by somebody who can approve it", () => {
+  const added = { ...loan, employeeName: "Chidi Nwosu" };
+
+  it("names whose, and starts from the month the API settled on", () => {
+    expect(
+      loanAddedCopy({ ...added, startPeriod: "2027-01-01" }, "2026-12-01"),
+    ).toEqual({
+      title: "Loan added for Chidi Nwosu",
+      line: "₦50,000.00 a month from January 2027, for 6 months",
+    });
   });
 
-  it("is about them, and does not offer them a withdrawal that is theirs to make", () => {
-    expect(copy.title).toBe("Chidi Nwosu's loan request is sent for approval");
-    expect(copy.details).toEqual([
-      "Nothing is deducted until somebody approves it.",
-      "The first deduction asked for is November 2026.",
-    ]);
-    expect([copy.title, ...copy.details].join(" ")).not.toMatch(
-      /\byou\b|\byour\b/i,
-    );
+  it("falls back to the month asked for when the API names none", () => {
+    expect(
+      loanAddedCopy({ ...added, startPeriod: null }, "2026-12-01").line,
+    ).toContain("from December 2026");
   });
 });
 
@@ -91,21 +104,26 @@ describe("a loan an approver just approved", () => {
 
   it("names whose loan, and says approved", () => {
     expect(copy.title).toBe("Chidi Nwosu's loan is approved");
-    expect(copy.lead).toBe("₦300,000.00 over 6 months, ₦50,000.00 a month.");
+    expect(copy.lead).toBe(
+      "₦300,000.00, ₦50,000.00 a month from November 2026, for 6 months",
+    );
   });
 
-  it("says when it starts and where it comes out of", () => {
-    expect(copy.details).toEqual([
-      "The first deduction is November 2026.",
-      "It comes out of their net pay, after tax.",
-    ]);
+  it("is one line: nothing to list when it was approved as asked", () => {
+    expect(copy.details).toEqual([]);
   });
 
-  it("has no start line when the API has not set one", () => {
-    const none = loanApprovedCopy({
-      loan: { ...approved, startPeriod: null },
+  it("names no start month when the API has not set one", () => {
+    const none = loanApprovedCopy({ loan: { ...approved, startPeriod: null } });
+    expect(none.lead).toBe("₦300,000.00 over 6 months");
+  });
+
+  it("names interest only when there is some", () => {
+    const withInterest = loanApprovedCopy({
+      loan: { ...approved, interestKobo: 750_000 },
     });
-    expect(none.details).toEqual(["It comes out of their net pay, after tax."]);
+    expect(withInterest.details).toContain("It includes ₦7,500.00 interest.");
+    expect(copy.details.join(" ")).not.toMatch(/interest/i);
   });
 
   it("says so when the approval changed the terms, and what was asked for", () => {
@@ -120,7 +138,9 @@ describe("a loan an approver just approved", () => {
     expect(changed.title).toBe(
       "Chidi Nwosu's loan is approved on different terms",
     );
-    expect(changed.lead).toBe("₦200,000.00 over 6 months, ₦33,333.34 a month.");
+    expect(changed.lead).toBe(
+      "₦200,000.00, ₦33,333.34 a month from November 2026, for 6 months",
+    );
     expect(changed.details).toContain(
       "They asked for ₦300,000.00 over 3 months.",
     );
@@ -133,5 +153,61 @@ describe("a loan an approver just approved", () => {
     });
     expect(same.title).toBe("Chidi Nwosu's loan is approved");
     expect(same.details.join(" ")).not.toMatch(/asked for/);
+  });
+});
+
+describe("somebody who already has a loan", () => {
+  /* ₦60,000 still owed, on top of the ₦300,000 asked for. */
+  const second: ApiLoan = {
+    ...loan,
+    combinesWith: { count: 1, owedKobo: 6_000_000 },
+  };
+
+  it("is told the whole monthly figure when they ask, not the new loan's alone", () => {
+    expect(
+      loanRequestedCopy({ loan: second, own: true, startPeriod: "2026-11-01" })
+        .line,
+    ).toBe(
+      "₦60,000.00 a month from November 2026, for 6 months, with the ₦60,000.00 you still owe",
+    );
+  });
+
+  it("keeps a monthly amount that was chosen, and runs for longer", () => {
+    expect(
+      loanRequestedCopy({
+        loan: { ...second, fixedInstalment: true },
+        startPeriod: "2026-11-01",
+      }).line,
+    ).toBe(
+      "₦50,000.00 a month from November 2026, for 8 months, with the ₦60,000.00 they still owe",
+    );
+  });
+
+  const taken: ApiLoan = {
+    ...loan,
+    status: "ACTIVE",
+    startPeriod: "2026-11-01",
+    principalKobo: 36_000_000,
+    carriedForwardKobo: 6_000_000,
+    monthlyRepaymentKobo: 6_000_000,
+  };
+
+  it("names what was lent this time, and what came with it, once approved", () => {
+    const copy = loanApprovedCopy({ loan: taken });
+    expect(copy.lead).toBe(
+      "₦300,000.00, ₦60,000.00 a month from November 2026, for 6 months",
+    );
+    expect(copy.details).toEqual([
+      "It includes the ₦60,000.00 they still owed.",
+    ]);
+  });
+
+  it("is not called different terms only because of what they owed", () => {
+    expect(
+      loanApprovedCopy({
+        loan: taken,
+        askedFor: { principalKobo: 30_000_000, termMonths: 6 },
+      }).title,
+    ).toBe("Chidi Nwosu's loan is approved");
   });
 });

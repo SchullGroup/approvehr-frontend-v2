@@ -54,22 +54,21 @@ export function DecidedCard({
   return (
     <div
       ref={surface}
-      className="relative scroll-mt-24 rounded-lg border border-success-line bg-surface p-5"
+      className="relative flex scroll-mt-24 flex-col gap-3 rounded-xl border border-success-line bg-surface py-4 pl-5 pr-14 sm:flex-row sm:items-center sm:justify-between"
     >
-      {/* Right padding clears the close button, which sits over the corner. */}
+      {/* The padding on the right clears the close button in the corner. */}
       <SuccessMoment
         compact
-        className="pr-9"
         title={title}
         {...(lead ? { lead } : {})}
-        {...(details ? { details } : {})}
-        {...(actions ? { actions } : {})}
+        {...(details && details.length > 0 ? { details } : {})}
       />
+      {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
       <IconButton
         label="Close"
         size="sm"
         onClick={onDismiss}
-        className="absolute right-3 top-3"
+        className="absolute right-3 top-4"
       >
         <X aria-hidden="true" className="size-4" />
       </IconButton>

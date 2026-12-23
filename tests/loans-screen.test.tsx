@@ -7,20 +7,15 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
-import type {
-  ApiLoan,
-  ApiLoanSummary,
-  LoanListParams,
-  LoanStatus,
-} from "@/lib/api/loans";
+import { ApiError } from "@/lib/api/client";
+import type { ApiLoan, LoanListParams } from "@/lib/api/loans";
 
 /**
- * The staff loans list: one row for each person, searchable.
+ * The staff loans page, for whoever keeps the book, an approver, and staff.
  *
- * The screen was one row for each loan with no search, so somebody with two
- * loans appeared twice and finding a person meant reading the table. These
- * render it with the stores replaced by a book the test controls, and press
- * what a person would.
+ * Requests waiting for an answer come first and are answered where they are
+ * read. Under them is everybody repaying, one row a person. Loans that are over
+ * are a tab, there only once there are some.
  *
  * `useLoans` is replaced, so what is tested is the screen's own choices: how it
  * groups, what it prints, what it filters, and what it asks the store for.
@@ -31,11 +26,15 @@ const N = (naira: number): number => Math.round(naira * 100);
 const world = vi.hoisted(() => ({
   seeEverybody: true,
   canDecide: true,
+  addsForOthers: true,
   loans: [] as unknown[],
   /** What the server says the whole book is, when it is more than was sent. */
   total: null as number | null,
-  summary: null as unknown,
+  loading: false,
   asked: [] as unknown[],
+  push: vi.fn(),
+  approve: vi.fn(),
+  decline: vi.fn(),
 }));
 
 vi.mock("@/lib/store/session", async (original) => ({
@@ -57,22 +56,25 @@ vi.mock("@/lib/permissions", async (original) => ({
         ? world.seeEverybody
         : permission === "APPROVE_LOANS"
           ? world.canDecide
-          : false,
+          : permission === "EDIT_RECORDS"
+            ? world.addsForOthers
+            : false,
   }),
 }));
 
 vi.mock("@/lib/store/loans", async (original) => ({
   ...(await original<typeof import("@/lib/store/loans")>()),
-  useLoanActions: () => ({ approve: vi.fn() }),
-  useLoanSummary: () => ({
-    summary: world.summary,
-    loading: false,
-    error: null,
-  }),
+  useLoanActions: () => ({ approve: world.approve, decline: world.decline }),
+  useLoanStartMonth: () => "2026-11-01",
+  useLoanToday: () => "2026-11-18",
   useLoans: (params: LoanListParams & { scope?: string }) => {
     world.asked.push(params);
-    const rows = (world.loans as ApiLoan[]).filter(
-      (loan) => !params.status || loan.status === params.status,
+    const rows = (world.loans as ApiLoan[]).filter((loan) =>
+      params.scope === "mine"
+        ? loan.employeeId === "me"
+        : params.scope === "pending"
+          ? loan.status === "PENDING"
+          : true,
     );
     return {
       loans: rows,
@@ -80,7 +82,7 @@ vi.mock("@/lib/store/loans", async (original) => ({
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 25,
       totalPages: 1,
-      loading: false,
+      loading: world.loading,
       error: null,
       live: true,
       reload: vi.fn(),
@@ -90,7 +92,7 @@ vi.mock("@/lib/store/loans", async (original) => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/payroll/loans",
-  useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push: world.push, back: vi.fn() }),
 }));
 
 const { LoansScreen } = await import("@/app/(app)/payroll/loans/loans-screen");
@@ -139,7 +141,7 @@ const crafwell = (): ApiLoan[] => [
   loan({
     id: "ime-old",
     reason: "Generator repair",
-    status: "SETTLED" as LoanStatus,
+    status: "SETTLED",
     createdAt: "2026-01-18T09:00:00.000Z",
     principalKobo: N(180_000),
     monthlyRepaymentKobo: N(60_000),
@@ -170,74 +172,214 @@ const crafwell = (): ApiLoan[] => [
     monthlyRepaymentKobo: N(50_000),
     outstandingKobo: N(250_000),
     startPeriod: null,
+    termMonths: 5,
     createdAt: "2026-08-14T14:00:00.000Z",
   }),
 ];
 
-const summary = (over: Partial<ApiLoanSummary> = {}): ApiLoanSummary => ({
-  period: "2026-11",
-  outstandingKobo: N(3_125_000),
-  activeCount: 19,
-  pendingCount: 1,
-  thisMonth: {
-    deductionKobo: N(622_857.12),
-    instalmentCount: 15,
-    arrearsKobo: 0,
-  },
-  ...over,
-});
+const page = () => (
+  <ToastProvider>
+    <LoansScreen />
+  </ToastProvider>
+);
+const show = () => render(page());
 
-function show() {
-  return render(
-    <ToastProvider>
-      <LoansScreen />
-    </ToastProvider>,
-  );
-}
-
-/** The desktop table. The phone list is in the DOM too, with the same text. */
 const table = () => screen.getByRole("table");
-
+const rows = () => within(table()).getAllByRole("row").slice(1);
 const rowFor = (name: string) =>
-  within(table())
-    .getAllByRole("row")
-    .find((row) => within(row).queryByText(name) !== null)!;
+  rows().find((row) => within(row).queryByText(name) !== null)!;
+const requests = () => screen.getAllByRole("listitem");
+const requestFrom = (name: string) =>
+  requests().find((item) => within(item).queryByText(name) !== null)!;
+const searchBox = () =>
+  screen.queryByRole("textbox", {
+    name: "Search staff loans by name or staff number",
+  });
+
+/** Enough people that a list wants searching. */
+const crowd = (): ApiLoan[] => [
+  ...crafwell(),
+  ...Array.from({ length: 8 }, (_, i) =>
+    loan({
+      employeeId: `e-${i}`,
+      employeeName: `Staff ${"ABCDEFGH"[i]!}`,
+      employeeNo: `CRF-9${i}`,
+    }),
+  ),
+];
 
 beforeEach(() => {
   count = 0;
   world.seeEverybody = true;
   world.canDecide = true;
+  world.addsForOthers = true;
   world.loans = crafwell();
   world.total = null;
-  world.summary = summary();
+  world.loading = false;
   world.asked = [];
+  world.push.mockReset();
+  world.approve.mockReset();
+  world.decline.mockReset();
 });
 
-describe("one row for each person", () => {
-  it("shows a person with two loans once", () => {
+describe("requests waiting for an answer", () => {
+  it("come first, with what deciding needs", () => {
     show();
 
-    /* Header, then Ime, Joseph and Kelechi. Ime's two loans are not rows yet. */
-    expect(within(table()).getAllByRole("row")).toHaveLength(4);
-    expect(within(table()).getAllByText("Ime Dennis")).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { name: "1 request waiting" }),
+    ).toBeInTheDocument();
+    const kelechi = within(requestFrom("Kelechi Uzor"));
+    expect(kelechi.getByText("₦250,000.00")).toBeInTheDocument();
+    expect(
+      kelechi.getByText("₦50,000.00 a month for 5 months"),
+    ).toBeInTheDocument();
+    expect(kelechi.getByRole("link", { name: "Kelechi Uzor" })).toHaveAttribute(
+      "href",
+      "/payroll/loans/kelechi-1",
+    );
+    /* And not a second time among the people repaying. */
+    expect(within(table()).queryByText("Kelechi Uzor")).toBeNull();
   });
 
-  it("lists waiting first, then the biggest balance", () => {
+  it("are in the order they were asked", () => {
+    world.loans = [
+      ...crafwell(),
+      loan({
+        id: "older",
+        employeeId: "e-old",
+        employeeName: "Bola Ade",
+        status: "PENDING",
+        createdAt: "2026-08-01T14:00:00.000Z",
+      }),
+    ];
     show();
 
-    const names = within(table())
-      .getAllByRole("row")
-      .slice(1)
-      .map((row) => within(row).getAllByRole("rowheader")[0]!.textContent);
-
-    expect(names[0]).toContain("Kelechi Uzor");
-    expect(names[1]).toContain("Joseph Ogbonna");
-    expect(names[2]).toContain("Ime Dennis");
+    expect(
+      requests().map((r) => within(r).getByRole("link").textContent),
+    ).toEqual(["Bola Ade", "Kelechi Uzor"]);
   });
 
-  it("links a person with one loan straight to it", () => {
+  it("are approved in one press, and the answer says what was approved", async () => {
+    world.approve.mockResolvedValue({
+      ...crafwell()[3]!,
+      status: "ACTIVE",
+      startPeriod: "2026-12-01",
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect(
+      await screen.findByText("Kelechi Uzor's loan is approved"),
+    ).toBeInTheDocument();
+    expect(world.approve).toHaveBeenCalledWith("kelechi-1");
+    /* The list still holds the request until it has asked again: it is not
+       offered a second time meanwhile. */
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("count what the person already owes into the monthly figure", () => {
+    world.loans = [
+      crafwell()[0]!,
+      {
+        ...crafwell()[3]!,
+        principalKobo: 20_000_000,
+        termMonths: 4,
+        monthlyRepaymentKobo: 5_000_000,
+        combinesWith: { count: 1, owedKobo: 10_000_000 },
+      },
+    ];
     show();
 
+    expect(
+      screen.getByText(
+        "₦75,000.00 a month for 4 months, with the ₦100,000.00 still owed",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keep saying what was approved while the list is asked for again", async () => {
+    world.approve.mockResolvedValue({ ...crafwell()[3]!, status: "ACTIVE" });
+    const { rerender } = show();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText("Kelechi Uzor's loan is approved");
+
+    world.loans = [];
+    world.loading = true;
+    rerender(page());
+
+    expect(
+      screen.getByText("Kelechi Uzor's loan is approved"),
+    ).toBeInTheDocument();
+  });
+
+  it("say why under the request when an approval is refused", async () => {
+    world.approve.mockRejectedValue(
+      new ApiError(409, "conflict", "That loan was already declined."),
+    );
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect(
+      await within(requestFrom("Kelechi Uzor")).findByRole("alert"),
+    ).toHaveTextContent("That loan was already declined.");
+  });
+
+  it("ask for a reason before declining", async () => {
+    world.decline.mockResolvedValue({});
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const go = dialog.getByRole("button", { name: "Decline" });
+    expect(go).toBeDisabled();
+    fireEvent.change(dialog.getByRole("textbox"), {
+      target: { value: "Not this quarter" },
+    });
+    fireEvent.click(go);
+
+    await waitFor(() =>
+      expect(world.decline).toHaveBeenCalledWith(
+        "kelechi-1",
+        "Not this quarter",
+      ),
+    );
+  });
+
+  it("can only be withdrawn by the person who asked", () => {
+    world.loans = [
+      loan({ employeeId: "me", employeeName: "Me Myself", status: "PENDING" }),
+    ];
+    show();
+
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Withdraw" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offer nothing to somebody who cannot decide", () => {
+    world.canDecide = false;
+    show();
+
+    expect(requestFrom("Kelechi Uzor")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+  });
+
+  it("take no room when there are none", () => {
+    world.loans = crafwell().filter((l) => l.status !== "PENDING");
+    show();
+
+    expect(screen.queryByText(/request/)).toBeNull();
+  });
+});
+
+describe("everybody repaying, one row a person", () => {
+  it("lists the biggest balance first, and links to the loan", () => {
+    show();
+
+    expect(rows()).toHaveLength(2);
+    expect(within(rows()[0]!).getByText("Joseph Ogbonna")).toBeInTheDocument();
     expect(
       within(rowFor("Joseph Ogbonna")).getByRole("link", {
         name: "Joseph Ogbonna",
@@ -245,279 +387,152 @@ describe("one row for each person", () => {
     ).toHaveAttribute("href", "/payroll/loans/joseph-1");
   });
 
-  it("prints that one loan's own figures, in full with kobo", () => {
-    show();
-
-    const joseph = within(rowFor("Joseph Ogbonna"));
-    expect(joseph.getByText("₦900,000.00")).toBeInTheDocument();
-    expect(joseph.getByText("₦750,000.00")).toBeInTheDocument();
-    expect(joseph.getByText("₦150,000.00")).toBeInTheDocument();
-    /* June 2026, six months: the last deduction is November's. */
-    expect(joseph.getByText("November 2026")).toBeInTheDocument();
-    expect(joseph.getByText("Being repaid")).toBeInTheDocument();
-  });
-
-  it("shows a waiting request's ask and says when it will finish once approved", () => {
-    show();
-
-    const kelechi = within(rowFor("Kelechi Uzor"));
-    expect(kelechi.getByText("₦250,000.00")).toBeInTheDocument();
-    expect(kelechi.getByText("Once approved")).toBeInTheDocument();
-    expect(kelechi.getByText("Waiting")).toBeInTheDocument();
-  });
-
-  it("adds a person's loans together, and says there are two", () => {
+  it("prints what is left, what comes off a month, how far along and when it ends", () => {
     show();
 
     const ime = within(rowFor("Ime Dennis"));
-    /* 240,000 + 180,000 lent; only the live one is left to pay and deducted. */
-    expect(ime.getByText("₦420,000.00")).toBeInTheDocument();
     expect(ime.getByText("₦200,000.00")).toBeInTheDocument();
     expect(ime.getByText("₦40,000.00")).toBeInTheDocument();
+    /* 600,000 to repay in the fixture, 200,000 of it left. */
+    expect(ime.getByText("67%")).toBeInTheDocument();
     expect(ime.getByText("December 2026")).toBeInTheDocument();
-    expect(ime.getByText("Being repaid")).toBeInTheDocument();
-    expect(ime.getByText("+1")).toBeInTheDocument();
-    expect(
-      ime.getByRole("button", { name: "Show Ime Dennis’s 2 loans" }),
-    ).toHaveTextContent("2 loans");
+    /* Their repaid loan is under Finished, not added in here. */
+    expect(ime.queryByRole("button")).toBeNull();
   });
 
-  it("does not make the person a link when there is more than one loan to go to", () => {
+  it("opens the loan from anywhere on the row", () => {
     show();
+    fireEvent.click(within(rowFor("Joseph Ogbonna")).getByText("Foreman"));
 
-    expect(within(rowFor("Ime Dennis")).queryByRole("link")).toBeNull();
+    expect(world.push).toHaveBeenCalledWith("/payroll/loans/joseph-1");
   });
 
-  it("leaves the cell empty, not zero, where a person has nothing being repaid", () => {
+  it("adds two running loans together, and opens to show each", () => {
     world.loans = [
+      loan({ id: "a", reason: "Laptop", outstandingKobo: N(200_000) }),
       loan({
-        employeeId: "e-x",
-        employeeName: "Solomon Augustine",
-        employeeNo: "CRF-0300",
-        status: "SETTLED",
-        outstandingKobo: 0,
-        createdAt: "2026-02-01T00:00:00.000Z",
-      }),
-      loan({
-        employeeId: "e-x",
-        employeeName: "Solomon Augustine",
-        employeeNo: "CRF-0300",
-        status: "DECLINED",
-        startPeriod: null,
-        createdAt: "2026-04-01T00:00:00.000Z",
+        id: "b",
+        reason: "Rent",
+        outstandingKobo: N(100_000),
+        createdAt: "2026-07-01T10:00:00.000Z",
       }),
     ];
     show();
 
-    const row = within(rowFor("Solomon Augustine"));
-    /* Empty, as asked (25 Nov 2026): no dash and no zero. */
-    expect(row.queryByText("—")).toBeNull();
-    expect(row.queryByText("₦0.00")).toBeNull();
-  });
-});
+    expect(rows()).toHaveLength(1);
+    expect(within(rows()[0]!).getByText("₦300,000.00")).toBeInTheDocument();
+    /* Two loans to go to, so the name is not a link to either. */
+    expect(within(rows()[0]!).queryByRole("link")).toBeNull();
 
-describe("opening a person's loans", () => {
-  it("opens one row for each loan, each with a link, and closes them again", () => {
-    show();
-
-    const button = within(rowFor("Ime Dennis")).getByRole("button", {
+    const button = screen.getByRole("button", {
       name: "Show Ime Dennis’s 2 loans",
     });
     expect(button).toHaveAttribute("aria-expanded", "false");
-
     fireEvent.click(button);
 
     expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(button).toHaveAccessibleName("Hide Ime Dennis’s 2 loans");
-    expect(within(table()).getAllByRole("row")).toHaveLength(6);
-
-    const newer = within(table()).getByRole("link", {
-      name: "Laptop for evening classes",
-    });
-    expect(newer).toHaveAttribute("href", "/payroll/loans/ime-new");
-    const older = within(table()).getByRole("link", {
-      name: "Generator repair",
-    });
-    expect(older).toHaveAttribute("href", "/payroll/loans/ime-old");
-
-    fireEvent.click(button);
-
-    expect(within(table()).getAllByRole("row")).toHaveLength(4);
-  });
-
-  it("gives each loan its own figures and status", () => {
-    show();
-    fireEvent.click(
-      within(rowFor("Ime Dennis")).getByRole("button", {
-        name: "Show Ime Dennis’s 2 loans",
-      }),
+    expect(rows()).toHaveLength(3);
+    expect(
+      within(rowFor("Laptop")).getByText("₦200,000.00"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Rent" })).toHaveAttribute(
+      "href",
+      "/payroll/loans/b",
     );
-
-    const live = within(rowFor("Laptop for evening classes"));
-    expect(live.getByText("₦240,000.00")).toBeInTheDocument();
-    expect(live.getByText("₦200,000.00")).toBeInTheDocument();
-    expect(live.getByText("Being repaid")).toBeInTheDocument();
-
-    /* A repaid loan takes nothing a month, whatever it once did. */
-    const done = within(rowFor("Generator repair"));
-    expect(done.getByText("₦180,000.00")).toBeInTheDocument();
-    expect(done.getByText("Fully repaid")).toBeInTheDocument();
-    expect(done.queryByText("₦60,000.00")).toBeNull();
+    fireEvent.click(button);
+    expect(rows()).toHaveLength(1);
   });
 
-  it("opens from a click on the row too", () => {
+  it("has no total of what is owed, and never says a loan was combined", () => {
     show();
 
-    fireEvent.click(within(rowFor("Ime Dennis")).getByText(/Site engineer/));
-
-    expect(within(table()).getAllByRole("row")).toHaveLength(6);
+    expect(
+      screen.queryByText(/still owed|out of this month|in all/),
+    ).toBeNull();
+    expect(document.body.textContent).not.toMatch(/combin|consolidat/i);
   });
 
-  it("keeps a loan's Approve and Decline on its own row", () => {
+  it("says so in a line when nobody is", () => {
+    world.loans = crafwell().filter((l) => l.status !== "ACTIVE");
+    show();
+
+    expect(screen.getByText("Nobody is repaying a loan.")).toBeInTheDocument();
+  });
+});
+
+describe("loans that are over", () => {
+  it("are a tab, saying how each ended", () => {
     world.loans = [
       ...crafwell(),
       loan({
-        id: "ime-ask",
-        status: "PENDING",
-        reason: "School fees",
-        createdAt: "2026-08-20T09:00:00.000Z",
-        startPeriod: null,
+        id: "no",
+        employeeId: "e-no",
+        employeeName: "Solomon Augustine",
+        status: "DECLINED",
+        decidedAt: "2026-09-02T10:00:00.000Z",
       }),
     ];
     show();
+    fireEvent.click(screen.getByRole("tab", { name: "Finished" }));
 
-    fireEvent.click(
-      within(rowFor("Ime Dennis")).getByRole("button", {
-        name: "Show Ime Dennis’s 3 loans",
-      }),
+    expect(rows()).toHaveLength(2);
+    expect(
+      within(rowFor("Solomon Augustine")).getByText("Declined"),
+    ).toBeInTheDocument();
+    const ime = within(rowFor("Ime Dennis"));
+    expect(ime.getByText("Fully repaid")).toBeInTheDocument();
+    expect(ime.getByText("₦180,000.00")).toBeInTheDocument();
+    expect(ime.getByRole("link")).toHaveAttribute(
+      "href",
+      "/payroll/loans/ime-old",
     );
-
-    const ask = within(rowFor("School fees"));
-    expect(ask.getByRole("button", { name: "Approve" })).toBeInTheDocument();
-    expect(ask.getByRole("button", { name: "Decline" })).toBeInTheDocument();
-    expect(
-      within(rowFor("Generator repair")).queryByRole("button", {
-        name: "Approve",
-      }),
-    ).toBeNull();
   });
 
-  it("offers Approve and Decline on a single waiting loan's row", () => {
+  it("have no tab until there is one", () => {
+    world.loans = [loan()];
     show();
 
-    const kelechi = within(rowFor("Kelechi Uzor"));
-    expect(
-      kelechi.getByRole("button", { name: "Approve" }),
-    ).toBeInTheDocument();
-    expect(
-      kelechi.getByRole("button", { name: "Decline" }),
-    ).toBeInTheDocument();
-  });
-
-  it("offers nothing to somebody who cannot decide", () => {
-    world.canDecide = false;
-    show();
-
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 });
 
 describe("search", () => {
-  const search = () =>
-    screen.getByRole("textbox", {
-      name: "Search staff loans by name or staff number",
-    });
-
-  it("has a box with its placeholder, and says how many people and loans", () => {
+  it("is not there for a list short enough to read", () => {
     show();
-
-    expect(search()).toHaveAttribute(
-      "placeholder",
-      "Search by name or staff number",
-    );
-    expect(screen.getByText(/people ·/)).toHaveTextContent(
-      "3 people · 4 loans",
-    );
+    expect(searchBox()).toBeNull();
   });
 
-  it("narrows to the people whose name matches, case aside", () => {
+  it("narrows by name, case aside, or by staff number", () => {
+    world.loans = crowd();
     show();
+    expect(rows()).toHaveLength(10);
 
-    fireEvent.change(search(), { target: { value: "IME" } });
+    fireEvent.change(searchBox()!, { target: { value: "dennis IME" } });
+    expect(rows()).toHaveLength(1);
+    expect(rowFor("Ime Dennis")).toBeInTheDocument();
 
-    expect(within(table()).getAllByRole("row")).toHaveLength(2);
-    expect(within(table()).getByText("Ime Dennis")).toBeInTheDocument();
-    expect(within(table()).queryByText("Joseph Ogbonna")).toBeNull();
+    fireEvent.change(searchBox()!, { target: { value: "crf-0107" } });
+    expect(rows()).toHaveLength(1);
+    expect(rowFor("Joseph Ogbonna")).toBeInTheDocument();
   });
 
-  it("says how many matched", () => {
+  it("finds a request too", () => {
+    world.loans = crowd();
     show();
+    fireEvent.change(searchBox()!, { target: { value: "kelechi" } });
 
-    fireEvent.change(search(), { target: { value: "ime" } });
-
-    expect(screen.getByText(/person ·/)).toHaveTextContent(
-      "1 person · 2 loans match",
-    );
-  });
-
-  it("narrows by staff number", () => {
-    show();
-
-    fireEvent.change(search(), { target: { value: "crf-0107" } });
-
-    expect(within(table()).getAllByRole("row")).toHaveLength(2);
-    expect(within(table()).getByText("Joseph Ogbonna")).toBeInTheDocument();
-  });
-
-  it("needs every word", () => {
-    show();
-
-    fireEvent.change(search(), { target: { value: "dennis ime" } });
-    expect(within(table()).getByText("Ime Dennis")).toBeInTheDocument();
-
-    fireEvent.change(search(), { target: { value: "ime ogbonna" } });
-    expect(screen.queryByRole("table")).toBeNull();
-  });
-
-  it("does not drop a person's other loans when their name matches", () => {
-    show();
-
-    fireEvent.change(search(), { target: { value: "ime" } });
-    fireEvent.click(
-      within(rowFor("Ime Dennis")).getByRole("button", {
-        name: "Show Ime Dennis’s 2 loans",
-      }),
-    );
-
-    expect(
-      within(table()).getByRole("link", { name: "Laptop for evening classes" }),
-    ).toBeInTheDocument();
-    expect(
-      within(table()).getByRole("link", { name: "Generator repair" }),
-    ).toBeInTheDocument();
+    expect(requestFrom("Kelechi Uzor")).toBeInTheDocument();
   });
 
   it("says so, and offers to clear it, when nobody matches", () => {
+    world.loans = crowd();
     show();
-
-    fireEvent.change(search(), { target: { value: "zzz" } });
+    fireEvent.change(searchBox()!, { target: { value: "ime ogbonna" } });
 
     expect(screen.getByText("Nobody matches that")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
-    expect(search()).toHaveValue("");
-    expect(within(table()).getAllByRole("row")).toHaveLength(4);
-  });
-
-  it("does not open anybody on its own", () => {
-    show();
-
-    fireEvent.change(search(), { target: { value: "ime" } });
-
-    expect(
-      within(rowFor("Ime Dennis")).getByRole("button", {
-        name: "Show Ime Dennis’s 2 loans",
-      }),
-    ).toHaveAttribute("aria-expanded", "false");
+    expect(searchBox()).toHaveValue("");
+    expect(rows()).toHaveLength(10);
   });
 });
 
@@ -525,123 +540,64 @@ describe("asking for the book", () => {
   const lastAsked = () =>
     world.asked[world.asked.length - 1] as LoanListParams & { scope: string };
 
-  it("asks for the whole book at the API's page size", () => {
+  it("asks for all of it at the API's page size, holding rows while it asks again", () => {
     show();
 
     expect(lastAsked()).toMatchObject({
       scope: "all",
       pageSize: 200,
       page: 1,
+      keepPrevious: true,
     });
+    expect(lastAsked().status).toBeUndefined();
   });
 
   it("does not send the search when the whole book is in hand", async () => {
+    world.loans = crowd();
     show();
-    fireEvent.change(
-      screen.getByRole("textbox", {
-        name: "Search staff loans by name or staff number",
-      }),
-      { target: { value: "ime" } },
-    );
-
+    fireEvent.change(searchBox()!, { target: { value: "ime" } });
     /* Past the pause a send would have waited for. */
     await new Promise((resolve) => setTimeout(resolve, 400));
 
     expect(world.asked.some((asked) => "q" in (asked as object))).toBe(false);
   });
 
-  it("sends the search as well when the book is bigger than one request", async () => {
+  it("sends it as well when the book is bigger than one request", async () => {
     world.total = 450;
     show();
-    fireEvent.change(
-      screen.getByRole("textbox", {
-        name: "Search staff loans by name or staff number",
-      }),
-      { target: { value: "  ime  " } },
-    );
-
-    await waitFor(() => expect(lastAsked().q).toBe("ime"));
-    /* Still filtered in the browser too, in case the server ignores it. */
-    expect(within(table()).queryByText("Joseph Ogbonna")).toBeNull();
-  });
-
-  it("holds the previous rows while a search is asked for", () => {
-    show();
-
-    expect(lastAsked()).toMatchObject({ keepPrevious: true });
-  });
-});
-
-describe("a book bigger than one request", () => {
-  it("says it is showing the first of them, and how many there are", () => {
-    world.total = 450;
-    show();
-
     expect(
       screen.getByText(
         "Showing the first 4 of 450 loans. Search to narrow it.",
       ),
     ).toBeInTheDocument();
-    /* The way to the rest, until the server searches. */
     expect(screen.getByText("1–200 of 450 loans")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Next/ })).toBeInTheDocument();
-  });
 
-  it("says it is searching only those, once something is typed", () => {
-    world.total = 450;
-    show();
-
-    fireEvent.change(
-      screen.getByRole("textbox", {
-        name: "Search staff loans by name or staff number",
-      }),
-      { target: { value: "ime" } },
-    );
-
+    fireEvent.change(searchBox()!, { target: { value: "  ime  " } });
+    await waitFor(() => expect(lastAsked().q).toBe("ime"));
     expect(
       screen.getByText("Searching the first 4 of 450 loans."),
     ).toBeInTheDocument();
-  });
-
-  it("says nothing when the whole book is shown", () => {
-    show();
-
-    expect(screen.queryByText(/Showing the first/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
+    /* Still filtered in the browser too, in case the server ignores it. */
+    expect(within(table()).queryByText("Joseph Ogbonna")).toBeNull();
   });
 });
 
-describe("under the title", () => {
-  it("has no owed-and-payroll summary line", () => {
+describe("the way to add one", () => {
+  it("is one button, in the header while there are loans", () => {
     show();
-
-    expect(screen.queryByText(/still owed across/)).toBeNull();
-    expect(screen.queryByText(/comes out of this month/)).toBeNull();
-    expect(screen.queryByText("No loan is being repaid right now.")).toBeNull();
-    expect(screen.queryByText("Waiting for a decision")).toBeNull();
-  });
-});
-
-describe("the empty tab", () => {
-  it("shows everything again, and clears the search, from the button", () => {
-    show();
-    const search = screen.getByRole("textbox", {
-      name: "Search staff loans by name or staff number",
-    });
-    fireEvent.change(search, { target: { value: "ime" } });
-
-    /* Nobody has a declined loan in this book. */
-    fireEvent.click(screen.getByRole("tab", { name: "Declined" }));
-    expect(screen.getByText("No loans declined")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Show all loans" }));
-
-    expect(screen.getByRole("tab", { name: "All" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    expect(screen.getAllByRole("button", { name: "Add a loan" })).toHaveLength(
+      1,
     );
-    expect(search).toHaveValue("");
-    expect(within(table()).getAllByRole("row")).toHaveLength(4);
+  });
+
+  it("is one button, in the middle, when there are none", () => {
+    world.loans = [];
+    show();
+
+    expect(screen.getByText("Nobody has a staff loan")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Add a loan" })).toHaveLength(
+      1,
+    );
   });
 });
 
@@ -649,56 +605,93 @@ describe("somebody who cannot see the book", () => {
   beforeEach(() => {
     world.seeEverybody = false;
     world.canDecide = false;
+    world.addsForOthers = false;
     world.loans = [
-      loan({
-        id: "mine-1",
-        employeeId: "me",
-        employeeName: "Me Myself",
-        reason: "Rent deposit",
-      }),
+      loan({ id: "mine-1", employeeId: "me", reason: "Rent deposit" }),
       loan({
         id: "mine-2",
         employeeId: "me",
-        employeeName: "Me Myself",
         reason: "Generator repair",
         status: "SETTLED",
         outstandingKobo: 0,
-        createdAt: "2026-01-18T09:00:00.000Z",
+        completedAt: "2026-04-28T09:00:00.000Z",
       }),
+      loan({ id: "theirs", employeeName: "Ime Dennis" }),
     ];
   });
 
-  it("sees their own loans as they always did: what for, one row each", () => {
+  it("sees their own loan as a card, and earlier ones under it", () => {
     show();
 
+    const card = within(screen.getByRole("region", { name: "Left to pay" }));
+    expect(card.getByText("₦400,000.00")).toBeInTheDocument();
+    expect(card.getByText("₦100,000.00 a month")).toBeInTheDocument();
+    expect(card.getByText("Ends December 2026")).toBeInTheDocument();
+    expect(card.getByRole("link", { name: "See every month" })).toHaveAttribute(
+      "href",
+      "/payroll/loans/mine-1",
+    );
     expect(
-      screen.getByRole("columnheader", { name: "What for" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Who" })).toBeNull();
-    expect(within(table()).getAllByRole("row")).toHaveLength(3);
-    expect(
-      within(table()).getByRole("link", { name: "Rent deposit" }),
-    ).toHaveAttribute("href", "/payroll/loans/mine-1");
-    expect(
-      within(table()).getByRole("link", { name: "Generator repair" }),
+      screen.getByRole("link", { name: "Generator repair" }),
     ).toHaveAttribute("href", "/payroll/loans/mine-2");
+    expect(screen.queryByText("Ime Dennis")).toBeNull();
   });
 
-  it("has no search, no grouping and no summary line", () => {
+  it("sees a request as waiting, can take it back, and is not asked to ask again", () => {
+    world.loans = [
+      loan({
+        employeeId: "me",
+        status: "PENDING",
+        startPeriod: "2026-10-01",
+        monthlyRepaymentKobo: N(100_000),
+      }),
+    ];
     show();
 
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: /loans$/ })).toBeNull();
-    expect(screen.queryByRole("tablist")).toBeNull();
+    const card = within(
+      screen.getByRole("region", { name: "Waiting for approval" }),
+    );
+    expect(card.getByText("₦600,000.00")).toBeInTheDocument();
+    /* October is already paid, so it would start in November. */
+    expect(card.getByText("November 2026 to April 2027")).toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask for a loan" })).toBeNull();
   });
 
-  it("asks for their own, a page at a time, and never sends a search", () => {
+  it("asks from the middle of the page when they have none", () => {
+    world.loans = [];
     show();
 
-    const asked = world.asked[world.asked.length - 1] as LoanListParams & {
-      scope: string;
-    };
-    expect(asked).toMatchObject({ scope: "mine", pageSize: 25 });
-    expect(asked.q).toBeUndefined();
+    expect(screen.getByText("You have no loan")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Ask for a loan" }),
+    ).toHaveLength(1);
+  });
+
+  it("asks the store for their own and nobody else's", () => {
+    show();
+
+    expect(
+      world.asked.every(
+        (asked) => (asked as { scope: string }).scope === "mine",
+      ),
+    ).toBe(true);
+    expect(searchBox()).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("still answers requests when that is their job", () => {
+    world.canDecide = true;
+    world.loans = [...(world.loans as ApiLoan[]), crafwell()[3]!];
+    show();
+
+    expect(
+      within(requestFrom("Kelechi Uzor")).getByRole("button", {
+        name: "Approve",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Left to pay" }),
+    ).toBeInTheDocument();
   });
 });
