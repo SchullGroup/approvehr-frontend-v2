@@ -3,7 +3,7 @@ import type { CheckedRowFacts, Dictionary } from "./spec";
 import type { TemplateLists } from "./template-file";
 
 /**
- * Everything the four-step import screen needs that is not in the dictionary.
+ * Everything the import screen needs that is not in the dictionary.
  *
  * The dictionary is the data contract — columns, aliases, which cells are dates,
  * what one row is called. This is the *screen's* description of the entity: the
@@ -18,34 +18,40 @@ import type { TemplateLists } from "./template-file";
 /**
  * Something a row can name that has to exist first.
  *
- * The check returns `missing` as a map — `{ departments: [...], salaryGrades:
- * [...] }` for employees — and each key gets a callout with the names in it and
- * a link to where they are created. A key with no entry here still renders, with
- * the names and no link, because naming what is missing matters more than
- * knowing where to fix it.
+ * The check returns `missing` as a map, `{ departments: [...], salaryGrades: [...] }` for employees,
+ * and each key is one question: the names, what happens to their rows if nothing is done, and where
+ * they are made. A key with no entry here is still asked, by its names alone.
  */
 export type ImportPrerequisite = {
-  /** "Some departments do not exist yet" */
-  title: string;
-  /** What the rows naming them will do. "will be skipped until they exist" */
-  consequence: string;
+  /** After the count: "department is not set up yet", "departments are not set up yet". */
+  one: string;
+  many: string;
+  /** What happens to the rows naming them if nothing is done. A whole sentence. */
+  otherwise: string;
+  /** Where they are made. Opens beside the import, which stays where it is. */
   action?: { href: string; label: string };
+  /**
+   * The field that settles it, when that is not the cell holding the name.
+   *
+   * A new kind of equipment needs no setting up: what is missing is another cell on the same rows. While
+   * that cell is itself being asked for, this is not asked as well.
+   */
+  answeredIn?: string;
 };
 
 /**
- * A sentence about the whole file, said once above the report.
+ * A sentence about the whole file, said once on the summary before anything is imported.
  *
- * For a consequence that no single row carries and that costs somebody something
- * if it is missed. A warning on a cell is real and is already in the report, but
- * the report groups the same warning from every row into one collapsed section,
- * and `PARITY.md` Rule 5 is explicit that a reveal must not be the only place a
- * thing that matters is said. Never a blocker: a row that will not import is
- * `errors`, and says so on its own line.
+ * For a consequence that no single row carries and that costs somebody something if it is missed.
+ * `PARITY.md` Rule 5 is explicit that a reveal must not be the only place a thing that matters is said,
+ * so it is written out and never behind a press. Never a blocker: a row that will not import is
+ * `errors`, and is asked about.
  */
 export type ImportCheckNotice = {
-  tone: "warning" | "info";
   title: string;
   body: string;
+  /** The field it is about, so the rows can be opened from the sentence. */
+  field?: string;
 };
 
 export type ImportSurface = {
@@ -71,15 +77,20 @@ export type ImportSurface = {
     rows: readonly CheckedRowFacts[],
   ) => readonly ImportCheckNotice[];
   /**
-   * Counts only this entity's writer can report, for the result screen.
+   * Counts only this entity's writer can report, said under the result.
    *
-   * `managersLinked` for people; `handedOver` and `kindsAdded` for equipment.
-   * `key` names the field the API spreads flat onto the apply response, and the
-   * result screen renders a stat only when that key is **present** — so an
-   * entity that links nothing shows three stats rather than a fourth reading
-   * zero, and a key the writer did not report is absent rather than none.
+   * `managersLinked` for people; `handedOver` and `kindsAdded` for equipment. `key` names the field the
+   * API spreads onto the apply response, and it is said only when that key is **present** and is not
+   * nought, so an entity that links nothing says nothing about it.
    */
-  linkedStats?: readonly { key: string; label: string; hint: string }[];
+  linkedStats?: readonly { key: string; one: string; many: string }[];
+  /**
+   * Fields where one answer is often right for many rows, such as whether a leaver hands a laptop back.
+   *
+   * After the first is typed the rest can take the same. Never a field that belongs to one record: an
+   * email or an account number.
+   */
+  sameForMany?: readonly string[];
   /**
    * Who may use this screen. A hook, because the answer is read off the session.
    *
@@ -114,7 +125,7 @@ export type ImportSurface = {
    * What the file cannot say and the screen has to, sent with both steps as the
    * API's `context` — the year a sheet of DD/MM holiday dates lands in.
    *
-   * `control` is rendered under the steps, so it can be changed at any point;
+   * `control` is shown at every step, so it can be changed at any point;
    * changing a value after a check sends the flow back to re-check, because the
    * API's fingerprint covers the context and the old check is for other rows.
    * Absent for every entity whose file says everything about itself. Always the

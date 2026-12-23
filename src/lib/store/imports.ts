@@ -225,16 +225,6 @@ export type CheckOutcome = {
    */
   missingOrgTaxState: boolean;
   /**
-   * How many corrections had been made when this check ran.
-   *
-   * The comparison against the live count is what tells the screen whether the
-   * report in front of somebody still describes the rows that would be sent. A
-   * fix typed after a check is a fix the API has not seen, and confirming on the
-   * strength of the old report would import the unmended row while the screen
-   * showed it as mended.
-   */
-  fixCount: number;
-  /**
    * False when this was the browser's own file check.
    *
    * The screen must say so: an unauthoritative check cannot know who is new,
@@ -408,6 +398,10 @@ function applyFixes(
   return rows;
 }
 
+/** The corrections as one value, whatever order they were typed in. */
+const keyOf = (fixes: Readonly<Record<string, string>>): string =>
+  JSON.stringify(Object.entries(fixes).sort(([a], [b]) => (a < b ? -1 : 1)));
+
 const messageOf = (error: unknown): string =>
   error instanceof ApiError
     ? error.message
@@ -480,6 +474,8 @@ export function useImport(
     if (result === null) setCheck(null);
   }
   const [progress, setProgress] = useState<Progress | null>(null);
+  /** True while rows are being written, as against checked. */
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [template, setTemplate] = useState<ApiImportTemplate | null>(null);
 
@@ -508,6 +504,14 @@ export function useImport(
    * raw file stays the raw file, and re-running is idempotent.
    */
   const [fixes, setFixes] = useState<Record<string, string>>({});
+  /**
+   * The corrections the last check carried.
+   *
+   * What they were and not how many: a correction typed over an earlier one leaves
+   * the count alone, and importing on the count would have written the first of the
+   * two while the screen showed the second.
+   */
+  const [checkedFixes, setCheckedFixes] = useState("");
 
   /**
    * Records a correction to one cell.
@@ -627,11 +631,11 @@ export function useImport(
   /**
    * Reads and parses the file. Everything downstream resets.
    *
-   * Answers whether it worked, so the screen can move to the next step without
-   * waiting a render for state it just set.
+   * Answers with what it read, or null, so the screen can decide the next step
+   * without waiting a render for state it just set.
    */
   const chooseFile = useCallback(
-    async (chosen: File): Promise<boolean> => {
+    async (chosen: File): Promise<CsvFile | null> => {
       setError(null);
       setCheck(null);
       setResult(null);
@@ -648,13 +652,13 @@ export function useImport(
       const read = await readImportFile(chosen);
       if (!read.ok) {
         setError(read.message);
-        return false;
+        return null;
       }
       const { csv } = read;
 
       setFile({ name: chosen.name, size: chosen.size, csv });
       setMapping(guessMapping(dictionary, csv.headers));
-      return true;
+      return csv;
     },
     [dictionary],
   );
@@ -662,8 +666,8 @@ export function useImport(
   /**
    * Pick up a past import from the rows it was checked against.
    *
-   * The same landing point as choosing a file — mapping guessed, step two —
-   * rather than jumping to the report, and that is deliberate: the rows are
+   * The same landing point as choosing a file, mapping guessed and the check still
+   * to run, rather than jumping to the stored report. Deliberate: the rows are
    * re-checked from scratch against today's data, so a department somebody
    * created since, or a rule that has changed, applies. Resuming to a stored
    * verdict would show a report that is no longer true.
@@ -674,7 +678,7 @@ export function useImport(
    * the API rather than a disk.
    */
   const resumeFrom = useCallback(
-    async (batchId: string): Promise<boolean> => {
+    async (batchId: string): Promise<CsvFile | null> => {
       setError(null);
       setCheck(null);
       setResult(null);
@@ -692,15 +696,20 @@ export function useImport(
             ? cause.message
             : "That import could not be opened. Upload the file again.",
         );
-        return false;
+        return null;
       }
 
-      const headers = Object.keys(answer.rows[0] ?? {});
+      /* From every row and not the first: an empty cell was never sent, so the
+         first row names only the columns it had something in, and going by it
+         alone dropped the rest of the file's columns without a word. */
+      const headers = [
+        ...new Set(answer.rows.flatMap((row) => Object.keys(row))),
+      ];
       if (headers.length === 0) {
         setError(
           "That import kept no columns, so there is nothing to pick up.",
         );
-        return false;
+        return null;
       }
 
       const csv = fileFromRecords([
@@ -717,7 +726,7 @@ export function useImport(
          refusal, which this path has already passed by being stored. */
       setFile({ name: answer.filename, size: 0, csv });
       setMapping(guessMapping(dictionary, csv.headers));
-      return true;
+      return csv;
     },
     [dictionary],
   );
@@ -770,7 +779,7 @@ export function useImport(
     const rows = applyFixes(mapRows(dictionary, file.csv.rows, mapping), fixes);
     mapped.current = rows;
     const columns = reverseHeadings(dictionary, mapping);
-    const fixCount = Object.keys(fixes).length;
+    const checking = keyOf(fixes);
 
     /* The row numbers to send, and the payload built from them. After a partial
        import that is only the rows that did not land; otherwise it is the file.
@@ -815,9 +824,9 @@ export function useImport(
         flagged: local.flagged,
         /* Nothing offline knows the organisation's own tax state either. */
         missingOrgTaxState: false,
-        fixCount,
         authoritative: false,
       });
+      setCheckedFixes(checking);
       return true;
     }
 
@@ -960,10 +969,10 @@ export function useImport(
       duplicates,
       flagged,
       missingOrgTaxState,
-      fixCount,
       authoritative: true,
       toInvite,
     });
+    setCheckedFixes(checking);
     return true;
   }, [
     dictionary,
@@ -995,8 +1004,9 @@ export function useImport(
       /* A correction typed after the check is a correction the API has not seen.
        Applying now would import the unmended row while the screen showed it as
        mended — so this refuses, and the screen offers the re-check instead. */
-      if (Object.keys(fixes).length !== check.fixCount) return false;
+      if (keyOf(fixes) !== checkedFixes) return false;
       setError(null);
+      setImporting(true);
 
       const rows = mapped.current;
       const columns = reverseHeadings(dictionary, mapping);
@@ -1073,6 +1083,7 @@ export function useImport(
       }
 
       setProgress(null);
+      setImporting(false);
       problems.sort((a, b) => a.row - b.row);
       notImported.sort((a, b) => a - b);
 
@@ -1090,7 +1101,7 @@ export function useImport(
       });
       return failure === null;
     },
-    [check, dictionary, mapping, fixes, decisions, contextBody],
+    [check, checkedFixes, dictionary, mapping, fixes, decisions, contextBody],
   );
 
   /**
@@ -1100,11 +1111,19 @@ export function useImport(
    * only way back was to download the rejects, open them in Excel and start
    * over. The rows keep their own numbers, the 47 that landed are not sent again
    * — a second attempt at them would be a harmless update, but "harmless" is a
-   * claim about somebody's salary that nobody needs to test.
+   * claim about somebody's salary that nobody needs to test. Neither is a row
+   * somebody chose to leave alone: that was an answer, and not a failure.
    */
   const retryNotImported = useCallback((): boolean => {
-    if (!result || result.notImported.length === 0) return false;
-    setSelection([...result.notImported]);
+    if (!result) return false;
+    const alone = new Set(
+      result.problems
+        .filter((line) => line.duplicate?.decision === "skip")
+        .map((line) => line.row),
+    );
+    const again = result.notImported.filter((row) => !alone.has(row));
+    if (again.length === 0) return false;
+    setSelection(again);
     setResult(null);
     setCheck(null);
     setError(null);
@@ -1240,6 +1259,7 @@ export function useImport(
     check,
     result,
     progress,
+    importing,
     error,
     template,
     isConnected,
@@ -1257,15 +1277,15 @@ export function useImport(
     retryNotImported,
     fixCell,
     fixes,
-    fixCount: Object.keys(fixes).length,
     /**
-     * True when a correction has been typed since the check ran.
+     * True when a correction has been typed, changed or taken back since the
+     * check ran.
      *
      * The screen uses it to make the re-check the primary action and to refuse
      * the confirmation, because the report on display no longer describes the
      * rows that would be sent.
      */
-    unchecked: check !== null && Object.keys(fixes).length !== check.fixCount,
+    unchecked: check !== null && keyOf(fixes) !== checkedFixes,
     decisions,
     decide,
     decideAll,
