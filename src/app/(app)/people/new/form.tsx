@@ -131,6 +131,8 @@ function focusField(field: string) {
 const OWNER: Record<string, string> = {
   firstName: "who",
   lastName: "who",
+  middleName: "who",
+  gender: "who",
   email: "who",
   phone: "who",
   dateOfBirth: "who",
@@ -558,16 +560,22 @@ export function NewEmployeeForm() {
               message: d.message,
             }))
           : [];
+      /* A message with no input to sit on would be shown nowhere, so anything
+         else the API named is said beside the button. */
+      const onAnInput = fieldErrors.filter(
+        (e) => stepAt(OWNER[e.field] ?? "") >= 0,
+      );
+      const first = onAnInput[0];
 
-      if (fieldErrors.length > 0) {
-        const index = stepAt(OWNER[fieldErrors[0].field] ?? "review");
-        if (index >= 0) stepper.goTo(index);
-        raise(fieldErrors);
+      if (first) {
+        stepper.goTo(stepAt(OWNER[first.field] ?? ""));
+        raise(onAnInput);
       } else {
         setRefused(
-          error instanceof ApiError
-            ? error.message
-            : "They were not added. Try again.",
+          fieldErrors[0]?.message ??
+            (error instanceof ApiError
+              ? error.message
+              : "They were not added. Try again."),
         );
       }
     } finally {
@@ -1282,9 +1290,11 @@ export function NewEmployeeForm() {
                       </Field>
                       <Field
                         label="Tax state"
+                        error={errorFor("taxState")}
                         help="Where their PAYE is sent. Left alone, it is your company's own state."
                       >
                         <Select
+                          data-employee-field="taxState"
                           value={draft.taxState}
                           onChange={(e) => set("taxState", e.target.value)}
                         >
@@ -1401,7 +1411,11 @@ export function NewEmployeeForm() {
                           </Select>
                         )}
                       </Field>
-                      <Field label="NHF number" optional>
+                      <Field
+                        label="NHF number"
+                        optional
+                        error={errorFor("nhfNumber")}
+                      >
                         <Input {...text("nhfNumber")} />
                       </Field>
                     </div>
