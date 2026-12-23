@@ -128,7 +128,7 @@ export function AssistantChat() {
         )}
 
         {chat.error && (
-          <Callout tone="danger" title="That turn did not go through">
+          <Callout tone="danger">
             <p>{chat.error}</p>
             {!chat.sending && (
               <Button
@@ -365,7 +365,7 @@ function Proposal({
       )}
 
       {turn.actionError && (
-        <Callout tone="danger" title="It was not done" className="mt-3">
+        <Callout tone="danger" className="mt-3">
           {turn.actionError}
         </Callout>
       )}

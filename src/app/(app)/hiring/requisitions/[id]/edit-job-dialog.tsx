@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { nairaTyped } from "@/lib/loans/amount-text";
 import {
   Button,
   Field,
@@ -77,8 +78,8 @@ export function EditJobDialog({
   );
   const [saving, setSaving] = useState(false);
 
-  const min = Number(bandMin.replace(/\D/g, "")) || 0;
-  const max = Number(bandMax.replace(/\D/g, "")) || 0;
+  const min = nairaTyped(bandMin);
+  const max = nairaTyped(bandMax);
   const bandInvalid = !frozen && min > 0 && max > 0 && min > max;
   const titleMissing = !frozen && jobTitle.trim().length === 0;
 
