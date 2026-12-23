@@ -313,7 +313,11 @@ describe("the templates card", () => {
     expect(screen.getByText("No templates yet")).toBeInTheDocument();
     expect(screen.queryByText(/Nothing is pre-written/)).toBeNull();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(
+      within(
+        screen.getByText("No templates yet").closest("section")!,
+      ).queryAllByRole("listitem"),
+    ).toHaveLength(0);
   });
 
   it("opens a blank form, with no example text anywhere in it, and lists the server's merge fields", async () => {
@@ -441,13 +445,22 @@ describe("the templates card", () => {
     actions.restoreTemplate.mockResolvedValue(row({ id: "t-2" }));
     const { container } = mount();
     expect(container.textContent).not.toMatch(/SECRET/);
-    await userEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for Absence" }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
     await waitFor(() =>
       expect(actions.archiveTemplate).toHaveBeenCalledWith("t-1"),
     );
     expect(await screen.findByText(/Nothing was deleted/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Archived" }));
-    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for letter templates" }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Show archived templates" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "More for Old" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Restore" }));
     await waitFor(() =>
       expect(actions.restoreTemplate).toHaveBeenCalledWith("t-2"),
     );
@@ -458,9 +471,10 @@ describe("the templates card", () => {
     templates = { ...templates, data: templateList([row()]) };
     mount();
     expect(screen.queryByRole("button", { name: /Add a template/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More for/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Absence/ })).toBeNull();
     expect(
-      screen.getByText(/changing these needs the Manage settings permission/),
+      screen.getByText(/Changing these needs the Manage settings permission/),
     ).toBeInTheDocument();
   });
 });
@@ -530,10 +544,11 @@ describe("managers drafting", () => {
   it("says nobody holds the permission until it is given on Roles", () => {
     mount();
     expect(
-      screen.getByText(/Nobody holds it until you give it to them/),
+      screen.getByText(/Nobody holds Draft queries until you give it on Roles/),
     ).toBeInTheDocument();
-    for (const link of screen.getAllByRole("link", { name: "Roles" }))
-      expect(link).toHaveAttribute("href", "/settings/roles");
+    expect(
+      screen.getByRole("link", { name: /Who may issue, decide or draft/ }),
+    ).toHaveAttribute("href", "/settings/roles");
   });
 
   it("shows the server's refusal, in its words", async () => {

@@ -13,10 +13,7 @@ export default function QueriesSettingsPage() {
     <>
       <PageHeader
         title="Queries"
-        breadcrumb={[
-          { href: "/settings", label: "Settings" },
-          { href: "/settings/queries", label: "Queries" },
-        ]}
+        breadcrumb={[{ href: "/settings", label: "Settings" }]}
       />
       <PageBody>
         <QueriesSettingsScreen />
