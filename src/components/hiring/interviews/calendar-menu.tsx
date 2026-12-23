@@ -168,7 +168,7 @@ export function CalendarMenu({
             id={`${id}-menu`}
             role="menu"
             aria-label="Add to calendar"
-            className={`${closing ? "animate-scale-out" : "animate-scale-in"} origin-top-left absolute left-0 z-50 mt-1.5 w-56 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
+            className={`${closing ? "motion-menu-out" : "motion-menu-in"} origin-top-left absolute left-0 z-50 mt-1.5 w-56 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
           >
             <a
               ref={first}

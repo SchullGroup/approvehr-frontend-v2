@@ -357,7 +357,7 @@ export function RowActions({
             /* Hidden until `place` has measured it, so it never flashes in the
                corner. */
             style={{ position: "fixed", left: 0, top: 0, visibility: "hidden" }}
-            className="z-50 w-max min-w-52 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-surface p-1 shadow-lg focus:outline-none"
+            className="motion-menu-in origin-top-right z-50 w-max min-w-52 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-surface p-1 shadow-lg focus:outline-none"
           >
             {shown.map((item, index) => {
               if (item === "separator") {

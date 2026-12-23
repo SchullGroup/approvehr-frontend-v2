@@ -89,12 +89,18 @@ export function Tabs({
   items,
   value,
   onChange,
+  look = "ruled",
+  aside,
   className,
   children,
 }: {
   items: TabItem[];
   value: string;
   onChange: (id: string) => void;
+  /** `plain` has no rule under the strip: for a table that brings its own. */
+  look?: "ruled" | "plain";
+  /** What acts on the open tab, at the other end of the strip. */
+  aside?: React.ReactNode;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -109,12 +115,17 @@ export function Tabs({
      `value` with no scroll of its own, unlike a click. Without this, the
      panel shown and the tab visibly marked active can be two different
      ones until somebody happens to scroll the strip themselves.
-     `block: "nearest"` keeps this scoped to the strip's own horizontal
-     scroll rather than moving the page vertically. */
+     Only the strip moves. `scrollIntoView` also scrolled the page, so a
+     page whose tabs sit below the fold opened part of the way down. */
   useEffect(() => {
-    listRef.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const strip = listRef.current;
+    const tab = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!strip || !tab) return;
+    const from = tab.offsetLeft - strip.offsetLeft;
+    const to = from + tab.offsetWidth;
+    if (from < strip.scrollLeft) strip.scrollLeft = from;
+    else if (to > strip.scrollLeft + strip.clientWidth)
+      strip.scrollLeft = to - strip.clientWidth;
   }, [value]);
 
   function onKeyDown(event: React.KeyboardEvent) {
@@ -155,54 +166,62 @@ export function Tabs({
           </Select>
         </div>
       )}
-      <div
-        ref={listRef}
-        role="tablist"
-        onKeyDown={onKeyDown}
-        className={cn(
-          "scroll-x flex gap-1 border-b border-line",
-          long && "hidden sm:flex",
-        )}
-      >
-        {items.map((item) => {
-          const selected = item.id === value;
-          return (
-            <button
-              key={item.id}
-              role="tab"
-              type="button"
-              id={`${baseId}-tab-${item.id}`}
-              aria-selected={selected}
-              aria-controls={`${baseId}-panel-${item.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => onChange(item.id)}
-              className={cn(
-                "relative flex items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-body-sm font-medium",
-                "transition-colors duration-150 -mb-px border-b-2",
-                selected
-                  ? "border-accent text-ink"
-                  : "border-transparent text-muted hover:text-ink hover:border-line-strong",
-              )}
-            >
-              {item.icon && (
-                <span aria-hidden="true" className="[&>svg]:size-4">
-                  {item.icon}
-                </span>
-              )}
-              {item.label}
-              {item.count !== undefined && (
-                <Badge
-                  tone={selected ? "accent" : "neutral"}
-                  size="sm"
-                  className="tabular font-semibold"
-                >
-                  {item.count}
-                </Badge>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <TabRow aside={aside}>
+        <div
+          ref={listRef}
+          role="tablist"
+          onKeyDown={onKeyDown}
+          className={cn(
+            "scroll-x flex",
+            look === "plain" ? "gap-6" : "gap-1 border-b border-line",
+            long && "hidden sm:flex",
+          )}
+        >
+          {items.map((item) => {
+            const selected = item.id === value;
+            return (
+              <button
+                key={item.id}
+                role="tab"
+                type="button"
+                id={`${baseId}-tab-${item.id}`}
+                aria-selected={selected}
+                aria-controls={`${baseId}-panel-${item.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => onChange(item.id)}
+                className={cn(
+                  "relative flex items-center gap-2 whitespace-nowrap py-2.5 text-body-sm font-medium",
+                  "transition-colors duration-150 border-b-2",
+                  look === "plain"
+                    ? "pointer-coarse:min-h-11"
+                    : "-mb-px px-3.5",
+                  selected
+                    ? look === "plain"
+                      ? "border-ink text-ink"
+                      : "border-accent text-ink"
+                    : "border-transparent text-muted hover:text-ink hover:border-line-strong",
+                )}
+              >
+                {item.icon && (
+                  <span aria-hidden="true" className="[&>svg]:size-4">
+                    {item.icon}
+                  </span>
+                )}
+                {item.label}
+                {item.count !== undefined && (
+                  <Badge
+                    tone={selected ? "accent" : "neutral"}
+                    size="sm"
+                    className="tabular font-semibold"
+                  >
+                    {item.count}
+                  </Badge>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </TabRow>
 
       {children && (
         <div
@@ -210,11 +229,30 @@ export function Tabs({
           id={`${baseId}-panel-${value}`}
           aria-labelledby={`${baseId}-tab-${value}`}
           tabIndex={0}
-          className="pt-5 focus-visible:outline-none"
+          className={cn(
+            "focus-visible:outline-none",
+            look === "plain" ? "pt-2" : "pt-5",
+          )}
         >
           {children}
         </div>
       )}
+    </div>
+  );
+}
+
+function TabRow({
+  aside,
+  children,
+}: {
+  aside: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  if (!aside) return children;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="min-w-0">{children}</div>
+      <div className="flex items-center gap-2">{aside}</div>
     </div>
   );
 }

@@ -119,6 +119,7 @@ const THEMES: Record<"light" | "dark", Theme> = {
         4.5,
         "winner badge numeral, chips",
       ],
+      ["well-ink on check", "#0a1f2d", "#8ac97d", 4.5, "tick on a done step"],
       [
         "well-green-text on surface",
         "#17703a",
@@ -455,6 +456,7 @@ const THEMES: Record<"light" | "dark", Theme> = {
         4.5,
         "fixed fill, both themes",
       ],
+      ["well-ink on check", "#0a1f2d", "#8ac97d", 4.5, "tick on a done step"],
       [
         "well-green-text on surface",
         "#7be29c",

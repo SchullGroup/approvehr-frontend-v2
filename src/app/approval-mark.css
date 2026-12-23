@@ -1,0 +1,64 @@
+/* The ApproveHR mark, moving. The shapes and what each state is for are in
+   `components/ui/approval-mark.tsx`. */
+.mark {
+  overflow: visible;
+}
+.mark-ground {
+  fill: #dbe2e8;
+}
+[data-theme="dark"] .mark-ground {
+  fill: #33425a;
+}
+.mark-ink {
+  fill: var(--color-logo-wordmark);
+}
+.mark-pen {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 150;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100 200;
+}
+
+/* One dash and one gap to the length of the path, so the stroke is already
+   coming in at the start as it leaves at the end. There is always some of it
+   on screen. */
+.mark-working .mark-pen-peak {
+  stroke-dasharray: 36 64;
+  animation: mark-run 1.6s cubic-bezier(0.45, 0.2, 0.55, 0.8) infinite;
+}
+.mark-done .mark-pen-peak {
+  animation: mark-draw 700ms cubic-bezier(0.45, 0, 0.2, 1) backwards;
+}
+.mark-done .mark-pen-tick {
+  animation: mark-draw 420ms 620ms cubic-bezier(0.3, 0, 0.1, 1) backwards;
+}
+.mark-part .mark-pen-peak {
+  animation: mark-draw 600ms cubic-bezier(0.45, 0, 0.2, 1) backwards;
+}
+.mark-resting .mark-pen-tick {
+  animation: mark-draw 500ms 150ms cubic-bezier(0.3, 0, 0.1, 1) backwards;
+}
+@keyframes mark-run {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* Past the end by the width of the round cap, or a dot shows before it starts. */
+@keyframes mark-draw {
+  from {
+    stroke-dashoffset: 104;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark-pen {
+    animation: none !important;
+  }
+}

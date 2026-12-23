@@ -252,10 +252,13 @@ export function TDPrimary({
   subtitle,
   mark,
   avatar,
+  avatarTone,
   className,
 }: {
   /** A person's name: draws their coloured initials before the title. */
   avatar?: string;
+  /** `accent` gives everybody the brand's tint, where the figures should lead. */
+  avatarTone?: "auto" | "accent";
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   /**
@@ -271,7 +274,13 @@ export function TDPrimary({
       className={cn("px-4 py-3 text-left align-middle font-normal", className)}
     >
       <span className="flex items-center gap-3">
-        {avatar && <Avatar name={avatar} size="sm" />}
+        {avatar && (
+          <Avatar
+            name={avatar}
+            size="sm"
+            {...(avatarTone ? { tone: avatarTone } : {})}
+          />
+        )}
         <span className="min-w-0">
           <span className="block text-body-sm font-medium text-ink">
             {title}

@@ -145,7 +145,8 @@ export function Callout({
     plainText(children) ??
     (inDialog || tone === "danger" ? null : readable(children));
 
-  /* A failure: plain red words, inline. No role is added: a failure shown on
+  /* A failure: plain words, inline, and never red (Kene, 23 Dec 2026). It says
+     what happened beside the button that caused it, and that is enough. No role is added: a failure shown on
      arrival is announced by whoever raised it. The title is the heavier of the
      two words, so a message after it reads as the rest of the sentence. */
   if (tone === "danger") {
@@ -154,11 +155,11 @@ export function Callout({
       <div
         role={slot ? "alert" : undefined}
         className={cn(
-          "flex flex-wrap items-baseline gap-x-2 text-body-sm leading-relaxed text-danger-text",
+          "flex flex-wrap items-baseline gap-x-2 text-body-sm leading-relaxed text-body",
           className,
         )}
       >
-        {title && <span className="font-medium">{title}</span>}
+        {title && <span className="font-medium text-ink">{title}</span>}
         {message && <div className="min-w-0">{children}</div>}
       </div>
     );

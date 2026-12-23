@@ -187,7 +187,7 @@ export function FilterBar({
               if (event.key === "Escape") setOpen(false);
             }}
             className={cn(
-              closing ? "animate-scale-out" : "animate-scale-in",
+              closing ? "motion-menu-out" : "motion-menu-in",
               align === "end"
                 ? "right-0 origin-top-right"
                 : "left-0 origin-top-left",

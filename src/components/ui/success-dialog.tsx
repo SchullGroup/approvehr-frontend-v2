@@ -7,8 +7,8 @@ import { useDismiss } from "@/hooks/use-dismiss";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useIsClient } from "@/hooks/use-is-client";
 
-/* The backdrop's own fade out, as in `modal.tsx`. */
-const EXIT_MS = 250;
+/* The slowest exit in `motion.css`, as in `modal.tsx`. */
+const EXIT_MS = 270;
 
 /**
  * The end of something big: a payroll approved, people paid, payslips sent.
@@ -58,8 +58,8 @@ export function SuccessDialog({
         aria-hidden="true"
         onClick={onClose}
         className={cn(
-          "absolute inset-0 bg-scrim/45 backdrop-blur-[2px]",
-          closing ? "animate-fade-out" : "animate-fade",
+          "absolute inset-0 bg-scrim/45",
+          closing ? "motion-veil-out" : "motion-veil-in",
         )}
       />
       <div
@@ -70,7 +70,7 @@ export function SuccessDialog({
         tabIndex={-1}
         className={cn(
           "relative z-10 max-h-[92dvh] w-full overflow-x-clip overflow-y-auto rounded-t-xl bg-surface shadow-xl sm:mx-5 sm:max-w-md sm:rounded-xl",
-          closing ? "animate-scale-out" : "animate-scale-in",
+          closing ? "motion-dialog-out" : "motion-dialog-in",
         )}
       >
         <div

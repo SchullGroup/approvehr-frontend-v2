@@ -138,7 +138,7 @@ export function ClockMenu({ roster }: { roster: RosterState }) {
             role="dialog"
             aria-label="Your clock"
             className={cn(
-              closing ? "animate-scale-out" : "animate-scale-in",
+              closing ? "motion-menu-out" : "motion-menu-in",
               "origin-top-right absolute right-0 z-50 mt-1.5 w-72 rounded-lg border border-line bg-surface p-3 shadow-lg",
               /* A phone: the full width of the header, less its own gutter,
                  directly under it. From `sm` it is the 288px popover it was. */

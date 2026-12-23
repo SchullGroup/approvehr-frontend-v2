@@ -578,7 +578,7 @@ function DownloadMenu({
           />
           <div
             role="menu"
-            className={`${closing ? "animate-scale-out" : "animate-scale-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
+            className={`${closing ? "motion-menu-out" : "motion-menu-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
           >
             {(
               [

@@ -31,6 +31,8 @@ export function Money({
    */
   alwaysShow = false,
   onDark = false,
+  quietKobo = false,
+  signed = false,
 }: {
   /**
    * The figure, or **null** where there is not one.
@@ -58,7 +60,7 @@ export function Money({
    */
   absent?: string;
   className?: string;
-  size?: "sm" | "md" | "lg" | "xl" | "hero";
+  size?: "sm" | "md" | "lg" | "xl" | "hero" | "figure" | "inherit";
   /** Exempt this figure from the hide-figures preference. See above. */
   alwaysShow?: boolean;
   /**
@@ -66,6 +68,13 @@ export function Money({
    * inner span, so a parent's `text-white` cannot reach it; this is the one way to ask.
    */
   onDark?: boolean;
+  /**
+   * The kobo in a softer ink than the naira. For a figure that is read before
+   * it is checked: the one at the top of a page, and the few under it.
+   */
+  quietKobo?: boolean;
+  /** A plus in front of a rise. For a difference, never for an amount. */
+  signed?: boolean;
 }) {
   /*
    * The size lands on the inner span, not the outer one `className` reaches —
@@ -81,6 +90,11 @@ export function Money({
     xl: "text-h3",
     /** The one figure a page is about, on a gradient card. Smaller on a phone so a seven-digit balance fits. */
     hero: "text-h2 sm:text-[2.5rem] sm:leading-none",
+    /** The same figure on a plain page, where its size is all it has. */
+    figure:
+      "text-h2 font-semibold tracking-[-0.03em] sm:text-[2.75rem] sm:leading-[1.15]",
+    /** Whatever it is sitting in: a fact strip, a table cell. */
+    inherit: "font-[inherit]",
   } as const;
   const strong = onDark ? "text-white" : "text-ink";
   const soft = onDark ? "text-white/80" : "text-muted";
@@ -121,7 +135,15 @@ export function Money({
   return (
     <span className={cn("inline-flex flex-col", className)}>
       <span className={cn("tabular font-medium", strong, sizes[size])}>
-        {formatMoneyRaw(amount, currency, { compact, decimals })}
+        {signed && amount > 0 && "+"}
+        {quietKobo && decimals ? (
+          <Quiet
+            text={formatMoneyRaw(amount, currency, { compact, decimals })}
+            soft={soft}
+          />
+        ) : (
+          formatMoneyRaw(amount, currency, { compact, decimals })
+        )}
         {per && <span className={cn("font-normal", soft)}> per {per}</span>}
       </span>
       {ngnRate !== undefined && currency === "USD" && (
@@ -131,6 +153,18 @@ export function Money({
         </span>
       )}
     </span>
+  );
+}
+
+/** The same characters in the same order, with everything from the point softer. */
+function Quiet({ text, soft }: { text: string; soft: string }) {
+  const at = text.lastIndexOf(".");
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className={soft}>{text.slice(at)}</span>
+    </>
   );
 }
 

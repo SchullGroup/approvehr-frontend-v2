@@ -23,11 +23,10 @@ import { InDialog } from "./in-dialog";
  * leave, via `mounted`/`closing` from `useDismiss`, which is a second, later
  * signal layered on top rather than a replacement for the first.
  *
- * 250ms is the slower of the two animations either surface runs at once —
- * the 0.25s fade on the backdrop outlasts the 0.16s/0.2s scale or slide on
- * the panel — so nothing is cut off waiting for the shorter one to finish.
+ * How they move is `app/motion.css`. 270ms is its slowest exit, a sheet going
+ * down on a phone, with a frame to spare.
  */
-const EXIT_MS = 250;
+const EXIT_MS = 270;
 
 export type ModalSize = "sm" | "md" | "lg" | "xl" | "full";
 
@@ -75,8 +74,8 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
       <div
         className={cn(
-          "absolute inset-0 bg-scrim/45 backdrop-blur-[2px]",
-          closing ? "animate-fade-out" : "animate-fade",
+          "absolute inset-0 bg-scrim/45",
+          closing ? "motion-veil-out" : "motion-veil-in",
         )}
         onClick={dismissible ? onClose : undefined}
         aria-hidden="true"
@@ -95,7 +94,7 @@ export function Modal({
              child stretched the whole sheet past the screen, which is the
              failure this whole block exists to refuse. */
           "relative z-10 flex w-full min-w-0 flex-col bg-surface shadow-xl",
-          closing ? "animate-scale-out" : "animate-scale-in",
+          closing ? "motion-dialog-out" : "motion-dialog-in",
           "max-h-[92dvh] sm:max-h-[88dvh]",
           "rounded-t-xl sm:rounded-xl",
           SIZES[size],
@@ -235,8 +234,8 @@ export function Drawer({
     >
       <div
         className={cn(
-          "absolute inset-0 bg-scrim/45 backdrop-blur-[2px]",
-          closing ? "animate-fade-out" : "animate-fade",
+          "absolute inset-0 bg-scrim/45",
+          closing ? "motion-veil-out" : "motion-veil-in",
         )}
         onClick={onClose}
         aria-hidden="true"
@@ -262,11 +261,11 @@ export function Drawer({
              way it came rather than by some other motion. */
           closing
             ? side === "right"
-              ? "animate-slide-to-right"
-              : "animate-slide-to-left"
+              ? "motion-right-out"
+              : "motion-left-out"
             : side === "right"
-              ? "animate-slide-from-right"
-              : "animate-slide-from-left",
+              ? "motion-right-in"
+              : "motion-left-in",
           className,
         )}
       >

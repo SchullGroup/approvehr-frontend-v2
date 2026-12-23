@@ -67,7 +67,7 @@ const ICONS = {
 const TONES = {
   success: "text-accent-text",
   warning: "text-warning-text",
-  danger: "text-danger-text",
+  danger: "text-warning-text",
   info: "text-accent-text",
 } as const;
 

@@ -71,6 +71,7 @@ export type ButtonVariant =
   | "success"
   | "secondary"
   | "ghost"
+  | "outline"
   | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
@@ -114,6 +115,10 @@ const VARIANTS: Record<ButtonVariant, string> = {
   success: SECONDARY_GREEN,
   secondary: GHOST_TREATMENT,
   ghost: GHOST_TREATMENT,
+  /** On a white page, where a grey fill reads as a second object. */
+  outline:
+    "border border-line-strong bg-surface text-ink hover:bg-canvas " +
+    "active:bg-sunken disabled:hover:bg-surface",
   danger:
     "bg-danger-fill text-white shadow-sm hover:brightness-110 active:brightness-95",
 };
