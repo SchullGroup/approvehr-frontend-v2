@@ -149,13 +149,18 @@ export function ProgramDialog({
     const leadProblem = !draft.leadId ? "Choose who will lead it." : undefined;
     setNameError(nameProblem);
     setLeadError(leadProblem);
-    setDepartmentError(department ? undefined : "Choose a department.");
-    if (nameProblem || leadProblem || !department) return;
+    /* A program made before every one had a department can still be edited. */
+    const departmentProblem =
+      department || (program && !program.departmentId)
+        ? undefined
+        : "Choose a department.";
+    setDepartmentError(departmentProblem);
+    if (nameProblem || leadProblem || departmentProblem) return;
 
     setBusy(true);
     setFailure(null);
     if (program) await save(program, name, department);
-    else await make(name, department);
+    else if (department) await make(name, department);
     setBusy(false);
   }
 
@@ -163,7 +168,7 @@ export function ProgramDialog({
   async function save(
     was: Program,
     name: string,
-    chosen: { id: string; name: string },
+    chosen: { id: string; name: string } | undefined,
   ) {
     const description = draft.description.trim();
     const patch = {
@@ -172,7 +177,7 @@ export function ProgramDialog({
       ...(draft.color.toLowerCase() !== was.color.toLowerCase()
         ? { color: draft.color }
         : {}),
-      ...(chosen.id !== (was.departmentId ?? "")
+      ...(chosen && chosen.id !== (was.departmentId ?? "")
         ? { departmentId: chosen.id, departmentName: chosen.name }
         : {}),
       ...(draft.leadId !== was.leadId ? { leadId: draft.leadId } : {}),
@@ -287,6 +292,7 @@ export function ProgramDialog({
             departments.reload();
           }}
           value={draft.departmentId}
+          {...(program ? { help: "It gives nobody access by itself." } : {})}
           error={departmentError}
           onChange={(id) => {
             setDraft((d) => ({ ...d, departmentId: id }));

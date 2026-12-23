@@ -193,7 +193,7 @@ const tabs = () =>
 /* ------------------------------------------------------------ the index -- */
 
 describe("the Programs index", () => {
-  it("shows HR a card per program, the Unassigned bucket, and a way to start one", () => {
+  it("shows HR a row per program, the Unassigned bucket, and a way to start one", () => {
     render(<ProgramsScreen />);
     expect(screen.getByText("Operations")).toBeInTheDocument();
     expect(screen.getByText("Technology")).toBeInTheDocument();
@@ -203,13 +203,28 @@ describe("the Programs index", () => {
     ).toBeInTheDocument();
   });
 
-  it("says who leads each program and how many projects and people it has", () => {
+  /** The row a program is on. */
+  const row = (name: string) =>
+    screen.getByRole("link", { name }).closest("tr")!;
+
+  it("says who leads each program and how many projects it has, and opens it", async () => {
     render(<ProgramsScreen />);
-    const card = screen.getByText("Operations").closest("a")!;
-    expect(within(card).getByText("Halima Sani")).toBeInTheDocument();
-    expect(card).toHaveTextContent("2 projects");
-    expect(card).toHaveTextContent("3 people");
-    expect(card).toHaveAttribute("href", "/projects/programs/pg-ops");
+    expect(screen.getByRole("link", { name: "Operations" })).toHaveAttribute(
+      "href",
+      "/projects/programs/pg-ops",
+    );
+    const operations = row("Operations");
+    expect(
+      within(operations).getByRole("cell", { name: "Halima Sani" }),
+    ).toBeInTheDocument();
+    expect(
+      within(operations).getByRole("cell", { name: "2" }),
+    ).toBeInTheDocument();
+    /* The whole row opens it, not only its name. */
+    await userEvent.click(
+      within(operations).getByRole("cell", { name: "Halima Sani" }),
+    );
+    expect(push).toHaveBeenCalledWith("/projects/programs/pg-ops");
   });
 
   it("shows a reader only the program they have, with no button to start one and no Unassigned", () => {
@@ -226,8 +241,7 @@ describe("the Programs index", () => {
   it("does not tell a reader how many people are on the list, which is not theirs to see", () => {
     who = WHO.read;
     render(<ProgramsScreen />);
-    const card = screen.getByText("Operations").closest("a")!;
-    expect(card).not.toHaveTextContent(/\d+ (people|person)/);
+    expect(row("Operations")).not.toHaveTextContent(/\d+ (people|person)/);
   });
 
   it("tells somebody with no programs so, plainly, and does not offer to start one", () => {
@@ -237,15 +251,19 @@ describe("the Programs index", () => {
     expect(
       screen.queryByRole("button", { name: "New program" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Go to all projects" }),
-    ).toHaveAttribute("href", "/projects");
   });
 
-  it("searches by program or lead", async () => {
+  it("draws no search over a list this short", () => {
     render(<ProgramsScreen />);
-    await userEvent.type(screen.getByLabelText(/search programs/i), "adaeze");
-    /* The search lives in the address bar; the stub keeps it, so ask again. */
+    expect(screen.queryByLabelText(/search programs/i)).toBeNull();
+  });
+
+  it("finds a program by its lead, from the address, and keeps the search there", async () => {
+    search = new URLSearchParams("q=adaeze");
+    render(<ProgramsScreen />);
+    expect(screen.getByText("Technology")).toBeInTheDocument();
+    expect(screen.queryByText("Operations")).toBeNull();
+    await userEvent.type(screen.getByLabelText(/search programs/i), "x");
     expect(replace).toHaveBeenCalled();
   });
 });
@@ -274,16 +292,16 @@ describe("New program", () => {
     const dialog = await open();
     expect(within(dialog).getByLabelText("Lead")).toHaveValue("p-05");
     /* The level is asked only once a department is chosen, and starts at nobody. */
-    expect(
-      within(dialog).queryByLabelText("Add this department's people as"),
-    ).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Access for people in/)).toBeNull();
     await userEvent.selectOptions(
       within(dialog).getByLabelText(/^Department/),
       "d-eng",
     );
-    expect(
-      within(dialog).getByLabelText("Add this department's people as"),
-    ).toHaveValue("none");
+    const access = within(dialog).getByLabelText(
+      "Access for people in Engineering",
+    );
+    expect(access).toHaveValue("none");
+    expect(access).toHaveTextContent("None for now");
   });
 
   it("will not make a program without a department", async () => {
@@ -306,7 +324,6 @@ describe("New program", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Add Operations" }),
     );
-    expect(dialog).toHaveTextContent("Linking Operations gives nobody access");
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Create program" }),
     );
@@ -320,24 +337,19 @@ describe("New program", () => {
     );
   });
 
-  it("says that linking a department gives nobody access, and how many a level would add", async () => {
+  it("says how many a level would add now, and who is not added later", async () => {
     const dialog = await open();
     await userEvent.selectOptions(
       within(dialog).getByLabelText(/^Department/),
       "d-eng",
     );
-    expect(dialog).toHaveTextContent(
-      "Linking Engineering gives nobody access by itself",
-    );
+    expect(dialog).not.toHaveTextContent(/3 people/);
     await userEvent.selectOptions(
-      within(dialog).getByLabelText("Add this department's people as"),
+      within(dialog).getByLabelText("Access for people in Engineering"),
       "WRITE",
     );
     expect(dialog).toHaveTextContent(
-      "3 people in Engineering will be added now, once, with read and write access",
-    );
-    expect(dialog).toHaveTextContent(
-      "People who join the department later are not added",
+      "3 people now. People who join later are not added.",
     );
   });
 
@@ -374,7 +386,7 @@ describe("New program", () => {
       "d-eng",
     );
     await userEvent.selectOptions(
-      within(dialog).getByLabelText("Add this department's people as"),
+      within(dialog).getByLabelText("Access for people in Engineering"),
       "READ",
     );
     await userEvent.click(
@@ -444,28 +456,63 @@ describe("a program's page", () => {
     expect(screen.getByRole("link", { name: /^Back to / }).className).toContain(
       "min-h-10",
     );
-    const swatch = screen.getAllByRole("radio")[0]!;
+    const swatch = screen.getAllByRole("radio", { hidden: true })[0]!;
     expect(swatch.className).toContain("max-sm:size-10");
   });
 
   it("offers its lead every tab", () => {
     who = WHO.lead;
     render(<ProgramScreen id="pg-ops" />);
-    expect(tabs()).toEqual([
-      "Overview",
-      "Projects",
-      "Tasks",
-      "Timeline",
-      "People & access",
-      "Settings",
-    ]);
+    expect(tabs()).toEqual(["Overview", "Tasks", "Timeline", "People"]);
   });
 
-  it("leaves People & access and Settings off for a reader, and says what they have", () => {
+  /** The menu beside the name, or null where there is none. */
+  async function headerMenu() {
+    const trigger = screen.queryByRole("button", {
+      name: /^More actions for Operations/,
+    });
+    if (!trigger) return null;
+    await userEvent.click(trigger);
+    return screen.getAllByRole("menuitem").map((el) => el.textContent?.trim());
+  }
+
+  it("gives its lead a menu to edit and archive it", async () => {
+    who = WHO.lead;
+    render(<ProgramScreen id="pg-ops" />);
+    expect(await headerMenu()).toEqual(["Edit program", "Archive program"]);
+  });
+
+  it.each(["read", "write", "projectOnly"] as const)(
+    "gives no menu, no People and no edit form to %s, even from an old link",
+    async (person) => {
+      who = WHO[person];
+      search = new URLSearchParams("view=settings");
+      render(<ProgramScreen id="pg-ops" />);
+      expect(await headerMenu()).toBeNull();
+      expect(tabs()).not.toContain("People");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.querySelector("[aria-current=page]")?.textContent).toBe(
+        "Overview",
+      );
+    },
+  );
+
+  it("lands an old Projects link on the Overview, where the projects are", () => {
+    who = WHO.lead;
+    search = new URLSearchParams("view=projects");
+    render(<ProgramScreen id="pg-ops" />);
+    expect(document.querySelector("[aria-current=page]")?.textContent).toBe(
+      "Overview",
+    );
+    expect(
+      screen.getByRole("link", { name: "Content calendar" }),
+    ).toHaveAttribute("href", "/projects/pj-cnt");
+  });
+
+  it("leaves People off for a reader, and says what they have", () => {
     who = WHO.read;
     render(<ProgramScreen id="pg-ops" />);
-    expect(tabs()).not.toContain("People & access");
-    expect(tabs()).not.toContain("Settings");
+    expect(tabs()).toEqual(["Overview", "Tasks", "Timeline"]);
     expect(
       screen.getByText(
         "You can read this program, but you can't change it. Ask its lead for read and write access.",
@@ -479,7 +526,7 @@ describe("a program's page", () => {
   it("gives read and write people the work tabs but not the management ones", () => {
     who = WHO.write;
     render(<ProgramScreen id="pg-ops" />);
-    expect(tabs()).toEqual(["Overview", "Projects", "Tasks", "Timeline"]);
+    expect(tabs()).toEqual(["Overview", "Tasks", "Timeline"]);
     expect(
       screen.queryByText(/but you can't change it/),
     ).not.toBeInTheDocument();
@@ -495,23 +542,18 @@ describe("a program's page", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the four tiles from the rollup", () => {
+  it("says how much is left, from the rollup", () => {
     who = WHO.lead;
     render(<ProgramScreen id="pg-ops" />);
-    for (const label of [
-      "Open",
-      "Overdue",
-      "Due this week",
-      "Done this week",
-    ]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
     /* However many tasks the demo's two Operations projects hold. */
-    const total = programRollup(scene, viewerOf(WHO.lead), "pg-ops", NOW)!
-      .totals.total;
+    const open = programRollup(scene, viewerOf(WHO.lead), "pg-ops", NOW)!.totals
+      .open;
     expect(
-      screen.getByText(new RegExp(`of ${total} tasks`)),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: `${open} tasks left` }),
+    ).toHaveAttribute(
+      "href",
+      "/projects/programs/pg-ops?view=tasks&bucket=open",
+    );
   });
 
   it("lists a project-only member's one project, and not its sibling", () => {
@@ -525,9 +567,14 @@ describe("a program's page", () => {
     who = WHO.read;
     search = new URLSearchParams("view=people");
     render(<ProgramScreen id="pg-ops" />);
-    expect(screen.getByText("Open")).toBeInTheDocument();
     expect(
-      screen.queryByText("What each level can do"),
+      screen.getAllByRole("link", { name: /tasks? left$/ })[0],
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "What each level can do" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add people" }),
     ).not.toBeInTheDocument();
   });
 
@@ -552,65 +599,50 @@ describe("a program's page", () => {
     expect(
       screen.getByRole("heading", { name: "Unassigned" }),
     ).toBeInTheDocument();
-    expect(tabs()).not.toContain("People & access");
-    expect(tabs()).not.toContain("Settings");
+    expect(tabs()).toEqual(["Overview", "Tasks"]);
     expect(screen.getByText("Office move")).toBeInTheDocument();
     expect(screen.queryByText("Content calendar")).not.toBeInTheDocument();
   });
 });
 
-/* ------------------------------------------------------- people & access -- */
+/* ---------------------------------------------------------------- people -- */
 
-describe("People & access", () => {
+describe("a program's people", () => {
   const open = () => {
     who = WHO.lead;
     search = new URLSearchParams("view=people");
     render(<ProgramScreen id="pg-ops" />);
   };
+  const menus = () =>
+    screen.getAllByRole("button", { name: /^More actions for (?!Operations)/ });
+  const menuOf = (name: string) =>
+    userEvent.click(
+      screen.getByRole("button", { name: `More actions for ${name}` }),
+    );
+  const SEARCH =
+    "Search the people with access by name, job or department" as const;
 
   it("draws fifty people at a time, with a search over all of them", async () => {
     crowd = 400;
     open();
-    const rows = () =>
-      screen.getAllByRole("combobox", { name: /^Access for / });
-    expect(rows()).toHaveLength(50);
+    expect(menus()).toHaveLength(50);
     expect(screen.getByText("Showing 50 of 400 people")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Load more" }));
-    expect(rows()).toHaveLength(100);
+    expect(menus()).toHaveLength(100);
     /* The search looks through everybody, not only who is drawn. */
-    await userEvent.type(
-      screen.getByLabelText("Search the people with access"),
-      "Person 399",
-    );
-    expect(rows()).toHaveLength(1);
-    expect(
-      screen.getByRole("combobox", { name: "Access for Person 399" }),
-    ).toBeInTheDocument();
-    await userEvent.clear(
-      screen.getByLabelText("Search the people with access"),
-    );
-    await userEvent.type(
-      screen.getByLabelText("Search the people with access"),
-      "nobody called this",
-    );
-    expect(screen.getByText("Nobody matches that search.")).toBeInTheDocument();
-  });
-
-  it("keeps Remove 40px tall on a phone", () => {
-    open();
-    const remove = screen.getAllByRole("button", { name: /^Remove / })[0]!;
-    expect(remove.className).toContain("max-sm:h-10");
+    await userEvent.type(screen.getByLabelText(SEARCH), "Person 399");
+    expect(menus()).toHaveLength(1);
+    expect(screen.getByText("Person 399")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText(SEARCH));
+    await userEvent.type(screen.getByLabelText(SEARCH), "nobody called this");
+    expect(screen.getByText("Nobody matches.")).toBeInTheDocument();
   });
 
   it("offers no search and no footer for a small list", () => {
-    crowd = 12;
+    crowd = 11;
     open();
-    expect(
-      screen.getAllByRole("combobox", { name: /^Access for / }),
-    ).toHaveLength(12);
-    expect(
-      screen.queryByLabelText("Search the people with access"),
-    ).not.toBeInTheDocument();
+    expect(menus()).toHaveLength(11);
+    expect(screen.queryByLabelText(SEARCH)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Load more" }),
     ).not.toBeInTheDocument();
@@ -618,11 +650,10 @@ describe("People & access", () => {
 
   it("says what each level can do, in one plain sentence each", async () => {
     open();
-    /* One quiet line and an info tooltip; the sentences are in its text. */
-    const info = screen.getByRole("button", {
-      name: "What each level can do",
-    });
-    await userEvent.click(info);
+    /* One info tooltip; the sentences are in its text. */
+    await userEvent.click(
+      screen.getByRole("button", { name: "What each level can do" }),
+    );
     expect(
       await screen.findByText(
         /Can see every project, task and comment in it\. Cannot change anything\./,
@@ -633,24 +664,28 @@ describe("People & access", () => {
 
   it("lists the lead and everybody with a level", () => {
     open();
-    const list = screen
-      .getByText("People with access")
-      .closest("section, div")!;
-    expect(screen.getByLabelText("Access for Grace Effiong")).toHaveValue(
-      "WRITE",
-    );
-    expect(screen.getByLabelText("Access for Musa Ibrahim")).toHaveValue(
-      "READ",
-    );
-    expect(list).toBeInTheDocument();
-    expect(screen.getByText("Leads this program")).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "People in Operations" });
+    const accessOf = (name: string) =>
+      within(within(table).getByText(name).closest("tr")!)
+        .getAllByRole("cell")
+        .at(-2)!.textContent;
+    expect(accessOf("Halima Sani")).toBe("Lead");
+    expect(accessOf("Grace Effiong")).toBe("Read and write");
+    expect(accessOf("Musa Ibrahim")).toBe("Read");
+    /* The lead is changed by editing the program, so their row has no menu. */
+    expect(
+      screen.queryByRole("button", { name: "More actions for Halima Sani" }),
+    ).toBeNull();
   });
 
   it("changes a level at once, naming the person and the program", async () => {
     open();
-    await userEvent.selectOptions(
-      screen.getByLabelText("Access for Musa Ibrahim"),
-      "WRITE",
+    await menuOf("Musa Ibrahim");
+    expect(
+      screen.queryByRole("menuitem", { name: "Change to read only" }),
+    ).toBeNull();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Change to read and write" }),
     );
     expect(actions.setLevel).toHaveBeenCalledWith(
       expect.objectContaining({ id: "pg-ops" }),
@@ -661,8 +696,9 @@ describe("People & access", () => {
 
   it("asks before it removes somebody, and says what that means", async () => {
     open();
+    await menuOf("Musa Ibrahim");
     await userEvent.click(
-      screen.getByRole("button", { name: "Remove Musa Ibrahim" }),
+      screen.getByRole("menuitem", { name: "Remove from program" }),
     );
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Remove Musa Ibrahim?");
@@ -679,90 +715,158 @@ describe("People & access", () => {
     );
   });
 
-  it("adds a person at the level chosen, and leaves the lead and people already on it out of the choices", async () => {
-    open();
-    const picker = screen.getByLabelText("Person to add");
-    const choices = within(picker)
-      .getAllByRole("option")
-      .map((o) => o.textContent);
-    expect(choices).not.toContain("Halima Sani");
-    expect(choices).not.toContain("Musa Ibrahim");
-    await userEvent.selectOptions(picker, "p-03");
-    await userEvent.click(screen.getByRole("button", { name: "Add person" }));
-    await waitFor(() =>
-      expect(actions.addPeople).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "pg-ops" }),
-        ["p-03"],
-        "READ",
-      ),
-    );
-  });
+  describe("adding", () => {
+    async function openAdd() {
+      open();
+      await userEvent.click(screen.getByRole("button", { name: "Add people" }));
+      return screen.getByRole("dialog", { name: "Add people" });
+    }
+    const list = async (dialog: HTMLElement) => {
+      await userEvent.click(
+        within(dialog).getByRole("combobox", { name: /Person or department/ }),
+      );
+      return within(dialog).getAllByRole("option");
+    };
+    async function choose(dialog: HTMLElement, name: RegExp) {
+      const option = (await list(dialog)).find((o) =>
+        name.test(o.textContent ?? ""),
+      )!;
+      await userEvent.click(option);
+    }
 
-  it("adds a whole department with a level, and says who is not added later", async () => {
-    open();
-    expect(
-      screen.getByText(
-        /People who join the department later are not added automatically/,
-      ),
-    ).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("Department"), "d-eng");
-    await userEvent.selectOptions(
-      screen.getAllByLabelText("Access")[1]!,
-      "WRITE",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Add department" }),
-    );
-    await waitFor(() => expect(actions.addDepartment).toHaveBeenCalled());
-    const call = actions.addDepartment.mock.calls[0]! as unknown as [
-      { id: string },
-      { id: string },
-      string,
-      string[],
-    ];
-    expect(call[1].id).toBe("d-eng");
-    expect(call[2]).toBe("WRITE");
-    expect([...call[3]].sort()).toEqual(["p-01", "p-03", "p-09"]);
+    it("leaves the lead and people already on it out of the choices", async () => {
+      const dialog = await openAdd();
+      const names = (await list(dialog)).map((o) => o.textContent);
+      expect(names.some((n) => /Adaeze Okonkwo/.test(n ?? ""))).toBe(true);
+      expect(names.some((n) => /Halima Sani/.test(n ?? ""))).toBe(false);
+      expect(names.some((n) => /Musa Ibrahim/.test(n ?? ""))).toBe(false);
+    });
+
+    it("says what is missing, and asks the API for nothing", async () => {
+      const dialog = await openAdd();
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Add" }),
+      );
+      expect(
+        within(dialog).getByText("Choose a person or a department."),
+      ).toBeInTheDocument();
+      expect(actions.addPeople).not.toHaveBeenCalled();
+    });
+
+    it("adds one person, to read unless something else is chosen", async () => {
+      const dialog = await openAdd();
+      await choose(dialog, /Chidi Nwosu/);
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Add 1 person" }),
+      );
+      await waitFor(() =>
+        expect(actions.addPeople).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "pg-ops" }),
+          ["p-03"],
+          "READ",
+          expect.anything(),
+        ),
+      );
+      expect(actions.addDepartment).not.toHaveBeenCalled();
+    });
+
+    it("adds a department with a level, counts its people, and says who is not added later", async () => {
+      const dialog = await openAdd();
+      await choose(dialog, /^Engineering/);
+      expect(dialog).toHaveTextContent(
+        "People who join a department later are not added.",
+      );
+      await userEvent.selectOptions(
+        within(dialog).getByLabelText("Access"),
+        "WRITE",
+      );
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Add 3 people" }),
+      );
+      await waitFor(() => expect(actions.addDepartment).toHaveBeenCalled());
+      const call = actions.addDepartment.mock.calls[0]! as unknown as [
+        { id: string },
+        { id: string },
+        string,
+        string[],
+      ];
+      expect(call[1].id).toBe("d-eng");
+      expect(call[2]).toBe("WRITE");
+      expect([...call[3]].sort()).toEqual(["p-01", "p-03", "p-09"]);
+      expect(actions.addPeople).not.toHaveBeenCalled();
+    });
+
+    it("says a refusal beside the button, and keeps only who is still to add", async () => {
+      actions.addDepartment.mockResolvedValueOnce({
+        ok: false,
+        message: "This program is archived.",
+        error: new Error("x"),
+      } as never);
+      const dialog = await openAdd();
+      await choose(dialog, /Chidi Nwosu/);
+      await choose(dialog, /^Engineering/);
+      /* Somebody named and in the department is one person, not two. */
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Add 3 people" }),
+      );
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "This program is archived.",
+      );
+      expect(
+        within(dialog).queryByRole("button", { name: "Take off Chidi Nwosu" }),
+      ).toBeNull();
+      expect(
+        within(dialog).getByRole("button", { name: "Take off Engineering" }),
+      ).toBeInTheDocument();
+    });
   });
 });
 
-/* ---------------------------------------------------------------- settings -- */
+/* ------------------------------------------------- its details, archiving -- */
 
-describe("Program settings", () => {
+describe("Edit program", () => {
   const open = () => {
     who = WHO.lead;
     search = new URLSearchParams("view=settings");
     render(<ProgramScreen id="pg-ops" />);
+    return screen.getByRole("dialog", { name: "Edit Operations" });
   };
 
-  it("has nothing to save until something changes, then saves only what changed", async () => {
-    open();
-    const save = screen.getByRole("button", { name: "Save changes" });
-    expect(save).toBeDisabled();
-    const name = screen.getByLabelText(/^Name/);
+  it("saves only what changed, and closes the old Settings link's address", async () => {
+    const dialog = open();
+    const name = within(dialog).getByLabelText(/^Name/);
+    expect(name).toHaveValue("Operations");
     await userEvent.clear(name);
     await userEvent.type(name, "Ops and people");
-    expect(save).toBeEnabled();
-    await userEvent.click(save);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(actions.updateProgram).toHaveBeenCalled());
     expect(actions.updateProgram.mock.calls[0]![1]).toEqual({
       name: "Ops and people",
     });
+    expect(replace).toHaveBeenCalledWith("/projects/programs/pg-ops", {
+      scroll: false,
+    });
   });
 
-  it("says the department link grants nothing", () => {
-    open();
-    expect(screen.getByText(/It gives nobody access;/)).toBeInTheDocument();
+  it("asks the API for nothing when nothing changed", async () => {
+    const dialog = open();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(actions.updateProgram).not.toHaveBeenCalled();
   });
 
   it("asks before archiving, and says everybody keeps their access", async () => {
-    open();
+    who = WHO.lead;
+    render(<ProgramScreen id="pg-ops" />);
     await userEvent.click(
-      screen.getByRole("button", { name: "Archive program" }),
+      screen.getByRole("button", { name: "More actions for Operations" }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Archive program" }),
     );
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Archive Operations?");
     expect(dialog).toHaveTextContent("Everybody keeps the access they have");
+    expect(actions.archiveProgram).not.toHaveBeenCalled();
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Archive program" }),
     );
