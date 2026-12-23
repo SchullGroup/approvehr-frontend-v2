@@ -32,15 +32,6 @@ import { request } from "@/lib/api/client";
 export type ApiAdvanceStatus =
   "REQUESTED" | "APPROVED" | "PAID" | "DECLINED" | "CANCELLED" | "RECOVERED";
 
-export const STATUS_LABELS: Record<ApiAdvanceStatus, string> = {
-  REQUESTED: "Waiting on a decision",
-  APPROVED: "Approved, money not sent yet",
-  PAID: "Paid, to come off your payslip",
-  DECLINED: "Declined",
-  CANCELLED: "Withdrawn",
-  RECOVERED: "Repaid from your payslip",
-};
-
 export type ApiEarned = {
   employeeId: string;
   period: string;
@@ -93,6 +84,8 @@ export type ApiAdvance = {
 
 export type ApiAdvancePolicy = {
   enabled: boolean;
+  /** False when ApproveHR does not offer this company early pay at all. */
+  allowedByPlatform?: boolean;
   maxPercentBp: number;
   minAmountKobo: number;
   maxAmountKobo: number | null;

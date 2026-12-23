@@ -1,130 +1,84 @@
 "use client";
 
 import { useState } from "react";
-import { Banknote, Wallet } from "lucide-react";
+import { Banknote, Settings2 } from "lucide-react";
 import {
-  Badge,
+  ApprovalMark,
+  Avatar,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  Checkbox,
-  ConfirmDialog,
   EmptyState,
-  Field,
-  Input,
-  Modal,
-  Money,
-  Spinner,
-  SuccessMoment,
-  Textarea,
-  useToast,
-  Tabs,
-  type TabItem,
+  LEDGER_TABLE,
+  LedgerSection,
   LoadState,
-  Illustration,
+  Money,
+  RowActions,
+  StatusLine,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
+  useToast,
 } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
-import { formatMoney, moneyHiddenNow } from "@/components/ui/money-format";
-import { DecidedCard } from "@/components/payroll/decided-card";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { ApiError } from "@/lib/api/client";
-import {
-  STATUS_LABELS,
-  type ApiAdvance,
-  type ApiAdvanceStatus,
-} from "@/lib/api/advances";
+import { RequestQueue } from "@/components/payroll/request-queue";
+import { useOpened } from "@/components/payroll/use-opened";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import type { ApiAdvance } from "@/lib/api/advances";
 import {
   useAdvanceMutations,
   useAdvancePolicy,
   useAdvances,
   useMyAdvance,
+  type Read,
 } from "@/lib/store/advances";
 import { useCan } from "@/lib/permissions";
-import { useSession } from "@/lib/store/session";
-import { formatDay } from "@/lib/time";
+import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { dayIn, formatDay } from "@/lib/time";
 import {
-  advanceApprovedCopy,
-  advanceDeclinedToast,
-  advanceRequestedCopy,
-  policySavedToast,
-  type MomentCopy,
+  ADVANCE_STATUS,
+  advanceApprovedTitle,
+  money,
 } from "./advance-moments-copy";
+import { AdvanceDrawer } from "./advance-drawer";
+import { AskForm } from "./ask-form";
+import { ConfirmAdvance, DeclineAdvanceModal } from "./decisions";
+import { OwnPay, isOpen } from "./own-pay";
+import { PayEarlySettings } from "./settings-dialog";
 
 /**
- * Earned wage access: drawing pay you have already earned.
+ * Drawing pay already earned, before payday.
  *
- * ## Three sentences from the API that must reach the screen
+ * - **Everybody** gets one figure: what they can draw, or where the last one
+ *   they asked for has got to.
+ * - **An approver** (`APPROVE_LOANS`) gets the request that has waited longest
+ *   first, then what is approved and still to be sent, then every request.
  *
- * The earned figure is an **estimate** worked out from days at work — it knows
- * nothing about a bonus or leave taken later. The money comes out of the
- * **company's own wallet** before payday. And a **fee** may bring this under
- * lending rules. All three are the API's own words, rendered where the decision
- * is made rather than in a settings page nobody opens.
+ * ## Approved is not paid
  *
- * ## Null is not zero
- *
- * Somebody with no salary on their record has `earnedKobo: null`. That renders
- * as the API's own refusal — "there is no salary on your record yet" — never as
- * ₦0.00, which would tell them they had earned nothing when the truth is that
- * nobody has recorded what they earn.
- *
- * ## Approved is not paid, and the screen says which
- *
- * `APPROVED` means somebody signed it off; the money has not moved. Marking it
- * paid is a separate press, and it exists precisely so nobody can mistake a
- * signature for a transfer.
+ * Approving signs it off; no money has moved. "Mark as paid" is a separate
+ * press, for once somebody has sent it, and payroll takes back only what has
+ * been marked as paid.
  */
-
-const TONE: Record<
-  ApiAdvanceStatus,
-  "warning" | "info" | "success" | "danger" | "neutral"
-> = {
-  REQUESTED: "warning",
-  APPROVED: "info",
-  PAID: "success",
-  DECLINED: "danger",
-  CANCELLED: "neutral",
-  RECOVERED: "neutral",
-};
-
-type AdvanceTab = "earned" | "waiting" | "history";
-
 export function AdvancesScreen() {
   const canDecide = useCan("APPROVE_LOANS");
   const canSetPolicy = useCan("MANAGE_PAY_STRUCTURE");
+  const { employeeId } = useSession();
 
-  const mine = useMyAdvance();
-  const waiting = useAdvances("REQUESTED");
-  const all = useAdvances();
+  const mine = useKept(useMyAdvance());
+  const waiting = useKept(useAdvances("REQUESTED"));
+  const all = useKept(useAdvances());
   const policy = useAdvancePolicy();
-  const [asking, setAsking] = useState(false);
-  const [policyOpen, setPolicyOpen] = useState(false);
-  /* The advance just approved, kept above the queue until the next decision
-     replaces it or it is closed. It lives here and not in `Waiting`, which
-     returns nothing while the queue reloads and would take the card with it. */
-  const [approved, setApproved] = useState<{
-    advance: ApiAdvance;
-    n: number;
-  } | null>(null);
+  const mutations = useAdvanceMutations();
+  const toast = useToast();
 
-  const [tab, setTab] = useState<AdvanceTab>("earned");
-  const tabItems: TabItem[] = [
-    { id: "earned", label: "Earned" },
-    ...(canDecide
-      ? [
-          {
-            id: "waiting",
-            label: "Waiting on you",
-            ...(waiting.data && waiting.data.length > 0
-              ? { count: waiting.data.length }
-              : {}),
-          },
-        ]
-      : []),
-    { id: "history", label: "Advances" },
-  ];
+  const asking = useOpened<true>();
+  const settings = useOpened<{ switchOn: boolean }>();
+  const reading = useOpened<ApiAdvance>();
+  const withdrawing = useOpened<ApiAdvance>();
+  const paying = useOpened<ApiAdvance>();
 
   const reloadAll = () => {
     mine.reload();
@@ -132,820 +86,388 @@ export function AdvancesScreen() {
     all.reload();
   };
 
+  if (!mine.available) {
+    return (
+      <LedgerPage>
+        <PageHeader title="Pay early" />
+        <PageBody>
+          <EmptyState
+            plain
+            icon={<Banknote aria-hidden="true" />}
+            title="Pay early is not in the demo"
+          />
+        </PageBody>
+      </LedgerPage>
+    );
+  }
+
+  const isOwn = (advance: ApiAdvance) =>
+    employeeId !== null && advance.employeeId === employeeId;
+  const canPay = (advance: ApiAdvance) =>
+    canDecide && advance.status === "APPROVED";
+  const canWithdraw = (advance: ApiAdvance) =>
+    advance.status === "REQUESTED" && isOwn(advance);
+
+  const requests = canDecide ? (waiting.data ?? []) : [];
+  const leads = requests.some((advance) => !isOwn(advance));
+  const toSend = (all.data ?? []).filter(canPay);
+  const current = (all.data ?? []).find(
+    (advance) => isOwn(advance) && isOpen(advance),
+  );
+  /* The one that leads somebody's own page is not listed again under it. */
+  const cannotDraw = mine.data?.eligibility.refusal != null;
+  const listed = (all.data ?? []).filter(
+    (advance) => canDecide || !cannotDraw || advance !== current,
+  );
+
+  const read = reading.about;
+  const swap = (to: { show: (advance: ApiAdvance) => void }) => () => {
+    if (!read) return;
+    reading.close();
+    to.show(read);
+  };
+
   return (
-    <>
+    <LedgerPage>
       <PageHeader
-        breadcrumb={[{ href: "/payroll", label: "Payroll" }]}
         title="Pay early"
         action={
-          canSetPolicy && policy.available ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setPolicyOpen(true)}
-            >
-              How it works here
-            </Button>
-          ) : undefined
+          canSetPolicy && (
+            <RowActions
+              label="More for pay early"
+              items={[
+                {
+                  label: "Pay early settings",
+                  icon: <Settings2 aria-hidden="true" />,
+                  onSelect: () => settings.show({ switchOn: false }),
+                },
+              ]}
+            />
+          )
         }
       />
-      <PageBody>
-        {!mine.available ? (
-          <Callout tone="info" title="This needs the API">
-            {mine.refusal}
-          </Callout>
-        ) : (
-          <Tabs
-            items={tabItems}
-            value={tab}
-            onChange={(next) => setTab(next as AdvanceTab)}
+      <PageBody className="flex flex-col gap-10">
+        {canDecide && (
+          <LoadState
+            loading={waiting.loading}
+            error={waiting.error}
+            subject="the requests waiting for you"
+            onRetry={waiting.reload}
+            hasData={waiting.data !== null}
+            skeleton="list"
           >
-            {tab === "earned" && (
-              <Mine read={mine} onAsk={() => setAsking(true)} />
-            )}
-            {tab === "waiting" && canDecide && (
-              <div className="flex flex-col gap-6">
-                {approved && (
-                  <DecidedCard
-                    key={approved.n}
-                    {...advanceApprovedCopy(approved.advance)}
-                    onDismiss={() => setApproved(null)}
+            <RequestQueue
+              approveLabel="Approve request"
+              requests={[...requests]
+                .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
+                .map((advance) => ({
+                  id: advance.id,
+                  item: advance,
+                  name: advance.employeeName,
+                  amount: advance.amountKobo / 100,
+                  title: `${advance.employeeName} asked for pay early`,
+                  facts: [
+                    `${money(advance.earnedAtRequestKobo)} earned when they asked`,
+                    `could draw up to ${money(advance.capAtRequestKobo)}`,
+                  ],
+                  own: isOwn(advance),
+                }))}
+              onApprove={async (advance) => {
+                await mutations.approve(advance.id);
+                reloadAll();
+                toast.push({
+                  tone: "success",
+                  title: advanceApprovedTitle(advance),
+                });
+              }}
+              onOpen={reading.show}
+              decline={({ item, own, open, onDone, onClose }) =>
+                own ? (
+                  <Withdraw
+                    open={open}
+                    advance={item}
+                    onDone={() => {
+                      onDone();
+                      reloadAll();
+                    }}
+                    onClose={onClose}
                   />
-                )}
-                <Waiting
-                  read={waiting}
-                  onChanged={reloadAll}
-                  onApproved={(advance) =>
-                    setApproved((current) => ({
-                      advance,
-                      n: (current?.n ?? 0) + 1,
-                    }))
-                  }
-                />
-              </div>
-            )}
-            {tab === "history" && <History read={all} />}
-          </Tabs>
+                ) : (
+                  <DeclineAdvanceModal
+                    open={open}
+                    advance={item}
+                    onDecline={async (reason) => {
+                      await mutations.decline(item.id, reason);
+                      onDone();
+                      reloadAll();
+                    }}
+                    onClose={onClose}
+                  />
+                )
+              }
+            />
+          </LoadState>
         )}
+
+        {toSend.length > 0 && (
+          <LedgerSection title="Approved, not sent yet">
+            <ul className="divide-y divide-line border-y border-line">
+              {toSend.map((advance) => (
+                <li
+                  key={advance.id}
+                  className="flex items-center gap-x-5 gap-y-2 py-3"
+                >
+                  <Avatar name={advance.employeeName} size="sm" tone="accent" />
+                  <div className="flex min-w-0 flex-1 gap-x-5 max-sm:flex-col sm:items-center">
+                    <button
+                      type="button"
+                      onClick={() => reading.show(advance)}
+                      className="min-w-0 flex-1 text-left text-body-sm font-medium text-ink underline-offset-4 hover:underline"
+                    >
+                      {advance.employeeName}
+                    </button>
+                    <Money amount={advance.amountKobo / 100} decimals />
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => paying.show(advance)}
+                  >
+                    Mark as paid
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </LedgerSection>
+        )}
+
+        <LoadState
+          loading={mine.loading}
+          error={mine.error}
+          subject="what you have earned"
+          onRetry={mine.reload}
+          hasData={mine.data !== null}
+          skeleton="detail"
+        >
+          {mine.data && (
+            <OwnPay
+              earned={mine.data.earned}
+              eligibility={mine.data.eligibility}
+              current={current}
+              compact={leads || toSend.length > 0}
+              onAsk={() => asking.show(true)}
+              onSwitchOn={
+                canSetPolicy &&
+                !mine.data.eligibility.enabled &&
+                policy.data?.allowedByPlatform !== false
+                  ? () => settings.show({ switchOn: true })
+                  : undefined
+              }
+              onWithdraw={withdrawing.show}
+            />
+          )}
+        </LoadState>
+
+        <LoadState
+          loading={all.loading}
+          error={all.error}
+          subject="the requests"
+          onRetry={all.reload}
+          hasData={all.data !== null}
+          skeleton="table"
+        >
+          {listed.length > 0 ? (
+            <Register
+              title={
+                canDecide
+                  ? "All requests"
+                  : cannotDraw && current
+                    ? "Earlier requests"
+                    : "Your requests"
+              }
+              rows={listed}
+              showWho={canDecide}
+              onOpen={reading.show}
+            />
+          ) : (
+            canDecide &&
+            requests.length === 0 && (
+              <EmptyState
+                compact
+                art={<ApprovalMark state="resting" size={104} />}
+                title="Nobody has asked for pay early"
+              />
+            )
+          )}
+        </LoadState>
       </PageBody>
-      {/* `mine.data` is a data-readiness guard, not an open/close one: the
-          button that sets `asking` only ever renders once `mine.data` exists.
-          `open` is the real, independent open/close signal, so `AskDialog`
-          stays mounted (able to play its own exit animation) across an
-          open/close cycle instead of being torn down with the rest of the
-          subtree the instant `asking` goes false. */}
-      {mine.data && (
-        <AskDialog
-          availableKobo={mine.data.eligibility.availableKobo ?? 0}
-          minKobo={mine.data.eligibility.minAmountKobo}
-          feeKobo={mine.data.eligibility.feeKobo}
-          open={asking}
-          onClose={() => setAsking(false)}
+
+      {asking.about && mine.data && (
+        <AskForm
+          key={`ask-${String(asking.key)}`}
+          open={asking.open}
+          eligibility={mine.data.eligibility}
+          onClose={asking.close}
           onDone={() => {
-            setAsking(false);
+            asking.close();
             reloadAll();
           }}
         />
       )}
-      <PolicyDialog
-        open={policyOpen}
-        onClose={() => setPolicyOpen(false)}
-        onDone={() => {
-          setPolicyOpen(false);
-          policy.reload();
-          reloadAll();
-        }}
-      />
-    </>
-  );
-}
-
-function Mine({
-  read,
-  onAsk,
-}: {
-  read: ReturnType<typeof useMyAdvance>;
-  onAsk: () => void;
-}) {
-  /* The one loading and failure rule, as a gate: skeleton while it asks, the
-     failure card after it could not, and only a read that has answered goes on
-     to say what has been earned. */
-  if (read.error || read.loading || !read.data) {
-    return (
-      <LoadState
-        loading={read.loading}
-        error={read.error}
-        subject="what you have earned"
-        onRetry={read.reload}
-        skeleton="detail"
-      >
-        {null}
-      </LoadState>
-    );
-  }
-
-  const { earned, eligibility } = read.data;
-
-  const facts = [
-    earned.earnedKobo === null
-      ? null
-      : `${formatMoney(earned.earnedKobo / 100)} earned so far`,
-    `${String(earned.daysEarned)} of ${String(earned.workingDaysInMonth)} working days, to ${formatDay(earned.asOf)}`,
-    earned.unpaidDaysSoFar > 0
-      ? `${String(earned.unpaidDaysSoFar)} unpaid ${earned.unpaidDaysSoFar === 1 ? "day" : "days"} taken off`
-      : null,
-    eligibility.outstandingKobo > 0
-      ? `${formatMoney(eligibility.outstandingKobo / 100)} already drawn`
-      : null,
-  ].filter((fact): fact is string => fact !== null);
-
-  return (
-    <section
-      aria-label="Available now"
-      className="flex flex-col gap-3 rounded-xl border border-line bg-well-peri-soft px-5 py-4"
-    >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-1.5 text-body-sm font-medium text-body">
-            Available now
-            <InfoTooltip
-              id="advance-estimate"
-              label="How this is worked out"
-              text={eligibility.estimateNotice}
-            />
-          </h2>
-          {/* Null is not zero: no salary on file is a missing fact, and the
-              API's sentence below says so. */}
-          {eligibility.availableKobo !== null && (
-            <Money
-              amount={eligibility.availableKobo / 100}
-              decimals
-              size="xl"
-            />
-          )}
-          <p className="mt-0.5 flex flex-wrap gap-x-4 text-body-sm text-muted">
-            {facts.map((fact) => (
-              <span key={fact}>{fact}</span>
-            ))}
-          </p>
-        </div>
-        {/* Absent, not present and refusing. */}
-        {eligibility.refusal === null && (
-          <Button variant="accent" onClick={onAsk}>
-            Draw some of it
-          </Button>
-        )}
-      </div>
-      {eligibility.refusal !== null && (
-        <p className="text-body-sm text-ink">{eligibility.refusal}</p>
-      )}
-    </section>
-  );
-}
-
-function Waiting({
-  read,
-  onChanged,
-  onApproved,
-}: {
-  read: ReturnType<typeof useAdvances>;
-  onChanged: () => void;
-  /** Told the advance as approved, so the screen can say what was approved. */
-  onApproved: (advance: ApiAdvance) => void;
-}) {
-  const mutations = useAdvanceMutations();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [declining, setDeclining] = useState<ApiAdvance | null>(null);
-
-  /* Was `return null` for all three of these, so a failed read drew nothing at
-     all: no card, no reason, no retry. */
-  if (read.error || read.loading || !read.data) {
-    return (
-      <LoadState
-        loading={read.loading}
-        error={read.error}
-        subject="the advances waiting on you"
-        onRetry={read.reload}
-        skeleton="list"
-      >
-        {null}
-      </LoadState>
-    );
-  }
-  if (read.data.length === 0) {
-    return <EmptyState plain title="Nothing waiting on you" />;
-  }
-
-  /* No toast on success: the card above this one says what was approved. */
-  const approve = async (advance: ApiAdvance) => {
-    setBusy(true);
-    try {
-      const approved = await mutations.approve(advance.id);
-      onApproved(approved);
-      onChanged();
-    } catch (error) {
-      toast.push({
-        tone: "danger",
-        title:
-          error instanceof ApiError ? error.message : "Something went wrong.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card>
-      <CardHeader level={2} title="Waiting on you" />
-      <CardBody className="flex flex-col gap-3">
-        {read.data.map((advance) => (
-          <div
-            key={advance.id}
-            className="flex flex-wrap items-center gap-3 border-b border-line pb-3 last:border-0"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="text-body-sm font-medium text-body">
-                {advance.employeeName}
-              </p>
-              <p className="text-meta text-faint">
-                Had earned{" "}
-                <Money amount={advance.earnedAtRequestKobo / 100} decimals />{" "}
-                when they asked · cap was{" "}
-                <Money amount={advance.capAtRequestKobo / 100} decimals />
-              </p>
-            </div>
-            <Money amount={advance.amountKobo / 100} decimals size="lg" />
-            <Button
-              variant="approve"
-              size="sm"
-              loading={busy}
-              onClick={() => void approve(advance)}
-            >
-              Approve
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => setDeclining(advance)}
-            >
-              Decline
-            </Button>
-          </div>
-        ))}
-      </CardBody>
-      <DeclineDialog
-        advance={declining}
-        onClose={() => setDeclining(null)}
-        onDone={() => {
-          setDeclining(null);
-          onChanged();
-        }}
-      />
-    </Card>
-  );
-}
-
-function History({ read }: { read: ReturnType<typeof useAdvances> }) {
-  const mutations = useAdvanceMutations();
-  const canDecide = useCan("APPROVE_LOANS");
-  const { employeeId } = useSession();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  /* Your own request, while nobody has decided it, can be taken back (L3). The
-     API allows exactly that and nothing more, so the button is offered on
-     exactly those rows. */
-  const [withdrawing, setWithdrawing] = useState<ApiAdvance | null>(null);
-  const [withdrawBusy, setWithdrawBusy] = useState(false);
-
-  async function withdraw() {
-    if (!withdrawing) return;
-    setWithdrawBusy(true);
-    try {
-      await mutations.cancel(withdrawing.id);
-      toast.push({ tone: "success", title: "Request withdrawn" });
-      setWithdrawing(null);
-      read.reload();
-    } catch (error) {
-      toast.push({
-        tone: "danger",
-        title:
-          error instanceof ApiError ? error.message : "Could not withdraw it.",
-      });
-    } finally {
-      setWithdrawBusy(false);
-    }
-  }
-
-  if (read.error || read.loading || !read.data) {
-    return (
-      <LoadState
-        loading={read.loading}
-        error={read.error}
-        subject="the advances"
-        onRetry={read.reload}
-        skeleton="list"
-      >
-        {null}
-      </LoadState>
-    );
-  }
-  if (read.data.length === 0) {
-    return (
-      <EmptyState
-        icon={<Banknote aria-hidden="true" />}
-        title="Nothing drawn yet"
-      />
-    );
-  }
-
-  return (
-    <Card>
-      <CardHeader level={2} title="Advances" />
-      <CardBody className="flex flex-col gap-3">
-        {read.data.map((advance) => (
-          <div
-            key={advance.id}
-            className="flex flex-wrap items-center gap-3 border-b border-line pb-3 last:border-0"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="text-body-sm font-medium text-body">
-                {advance.employeeName}
-                <span className="ml-2 text-meta text-faint">
-                  {advance.period.slice(0, 7)}
-                </span>
-              </p>
-              {advance.declineReason && (
-                <p className="text-meta text-faint">{advance.declineReason}</p>
-              )}
-              {advance.outstandingKobo > 0 &&
-                advance.status !== "REQUESTED" &&
-                advance.status !== "DECLINED" &&
-                advance.status !== "CANCELLED" && (
-                  <p className="text-meta text-faint">
-                    <Money amount={advance.outstandingKobo / 100} decimals />{" "}
-                    still to come off a payslip
-                  </p>
-                )}
-            </div>
-            <Money amount={advance.amountKobo / 100} decimals />
-            <Badge tone={TONE[advance.status]} size="sm" dot>
-              {STATUS_LABELS[advance.status]}
-            </Badge>
-            {advance.status === "REQUESTED" &&
-              employeeId !== null &&
-              advance.employeeId === employeeId && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setWithdrawing(advance)}
-                >
-                  Withdraw
-                </Button>
-              )}
-            {/* Approved is not paid. Marking it paid is its own press, so a
-                signature cannot be mistaken for a transfer. */}
-            {canDecide && advance.status === "APPROVED" && (
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={busy}
-                onClick={() => {
-                  void (async () => {
-                    setBusy(true);
-                    try {
-                      await mutations.markPaid(advance.id);
-                      toast.push({
-                        tone: "success",
-                        title: "Recorded as paid",
-                      });
-                      read.reload();
-                    } catch (error) {
-                      toast.push({
-                        tone: "danger",
-                        title:
-                          error instanceof ApiError
-                            ? error.message
-                            : "Could not record it.",
-                      });
-                    } finally {
-                      setBusy(false);
-                    }
-                  })();
-                }}
-              >
-                The money has gone
-              </Button>
-            )}
-          </div>
-        ))}
-      </CardBody>
-      <ConfirmDialog
-        open={withdrawing !== null}
-        onClose={() => setWithdrawing(null)}
-        onConfirm={() => void withdraw()}
-        tone="danger"
-        confirmLabel="Withdraw request"
-        loading={withdrawBusy}
-        title="Withdraw this request?"
-        body={<p>Nobody will decide it.</p>}
-      />
-    </Card>
-  );
-}
-
-/**
- * Asking for pay early.
- *
- * ## It says what it sent before it closes
- *
- * This used to toast "Asked for" — a fragment — and shut. The dialog stays now
- * and turns into a statement of what was asked and what has to happen next,
- * which is the thing somebody about to rely on this money wants to read. The
- * figures come from the advance the API answered with.
- *
- * The screen is told only when the dialog is closed (`onDone`), not when the
- * request lands: telling it reloads what is behind the dialog, and `AskDialog`
- * is mounted only while that data is present, so doing it early would take the
- * statement away the moment it appeared.
- */
-function AskDialog({
-  availableKobo,
-  minKobo,
-  feeKobo,
-  open,
-  onClose,
-  onDone,
-}: {
-  availableKobo: number;
-  minKobo: number;
-  feeKobo: number;
-  open: boolean;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const mutations = useAdvanceMutations();
-  const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  /* What was just asked for. While it is set the dialog shows it in place of
-     the form. */
-  const [sent, setSent] = useState<MomentCopy | null>(null);
-
-  /* Opening it again after a request went in starts a clean form, because the
-     old answer belongs to a request that exists now. */
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open && sent) {
-      setSent(null);
-      setAmount("");
-    }
-  }
-
-  const kobo = Math.round((Number(amount.replace(/,/g, "")) || 0) * 100);
-
-  return (
-    <Modal
-      open={open}
-      /* Once it has gone in, every way out means "done": the request exists
-         whichever one they use, and the screen behind needs to hear. */
-      onClose={sent ? onDone : onClose}
-      title="Draw pay early"
-      footer={
-        sent ? undefined : (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="accent"
-              loading={busy}
-              disabled={kobo <= 0}
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  setFailure(null);
-                  try {
-                    const advance = await mutations.request(kobo);
-                    setSent(advanceRequestedCopy(advance));
-                  } catch (error) {
-                    setFailure(
-                      error instanceof ApiError
-                        ? error.message
-                        : "Something went wrong. Try again.",
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
-            >
-              Ask for it
-            </Button>
-            <Button variant="ghost" onClick={onClose} disabled={busy}>
-              Cancel
-            </Button>
-          </div>
-        )
-      }
-    >
-      {sent ? (
-        <SuccessMoment
-          /* Under the dialog's own `h2`, not beside it. */
-          headingLevel={3}
-          align="center"
-          art={<Illustration name="on-phone" height={128} />}
-          /* The button that was just pressed has left with the footer, so
-             focus goes to what replaced it. */
-          focusHeading
-          title={sent.title}
-          lead={sent.lead}
-          details={sent.details}
-          actions={
-            <Button variant="accent" onClick={onDone}>
-              Done
-            </Button>
-          }
+      {read && (
+        <AdvanceDrawer
+          key={`read-${String(reading.key)}`}
+          open={reading.open}
+          advance={read}
+          own={isOwn(read)}
+          onWithdraw={canWithdraw(read) ? swap(withdrawing) : undefined}
+          onMarkPaid={canPay(read) ? swap(paying) : undefined}
+          onClose={reading.close}
         />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <Field
-            label="How much"
-            help={`Between ${formatMoney(minKobo / 100)} and ${formatMoney(availableKobo / 100)}.`}
-          >
-            <Input
-              inputMode="decimal"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              placeholder={
-                moneyHiddenNow() ? "" : String(Math.floor(availableKobo / 100))
-              }
-            />
-          </Field>
-
-          {kobo > 0 && (
-            <p className="text-body-sm text-body">
-              <Money amount={(kobo + feeKobo) / 100} decimals /> comes off your
-              next payslip
-              {feeKobo > 0 && (
-                <>
-                  , with a <Money amount={feeKobo / 100} decimals /> fee
-                </>
-              )}
-              .
-            </p>
-          )}
-
-          {failure && (
-            <p role="alert" className="text-body-sm text-warning-text">
-              {failure}
-            </p>
-          )}
-        </div>
       )}
-    </Modal>
-  );
-}
-
-function DeclineDialog({
-  advance,
-  onClose,
-  onDone,
-}: {
-  /* Nullable: the caller renders this unconditionally now (see
-     `AdvancesScreen`) and passes whichever advance is being declined, or
-     `null` when none is. */
-  advance: ApiAdvance | null;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const mutations = useAdvanceMutations();
-  const toast = useToast();
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  return (
-    <Modal
-      open={advance !== null}
-      onClose={onClose}
-      title={advance ? `Decline, ${advance.employeeName}` : "Decline"}
-      footer={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            loading={busy}
-            disabled={reason.trim() === "" || !advance}
-            onClick={() => {
-              if (!advance) return;
-              void (async () => {
-                setBusy(true);
-                setFailure(null);
-                try {
-                  await mutations.decline(advance.id, reason);
-                  toast.push({
-                    tone: "success",
-                    ...advanceDeclinedToast(advance),
-                  });
-                  onDone();
-                } catch (error) {
-                  setFailure(
-                    error instanceof ApiError
-                      ? error.message
-                      : "Something went wrong.",
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              })();
-            }}
-          >
-            Decline it
-          </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <Field label="Why">
-          <Textarea
-            rows={3}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </Field>
-        {failure && (
-          <p role="alert" className="text-body-sm text-warning-text">
-            {failure}
-          </p>
-        )}
-      </div>
-    </Modal>
+      {withdrawing.about && (
+        <Withdraw
+          key={`withdraw-${String(withdrawing.key)}`}
+          open={withdrawing.open}
+          advance={withdrawing.about}
+          onDone={reloadAll}
+          onClose={withdrawing.close}
+        />
+      )}
+      {paying.about && (
+        <ConfirmAdvance
+          key={`pay-${String(paying.key)}`}
+          open={paying.open}
+          title={`Has ${paying.about.employeeName} been paid?`}
+          body={`Mark ${money(paying.about.amountKobo)} as paid once it has been sent. ${money(paying.about.outstandingKobo)} then comes off their next payslip.`}
+          confirmLabel="Mark as paid"
+          onConfirm={async () => {
+            if (paying.about) await mutations.markPaid(paying.about.id);
+            reloadAll();
+          }}
+          onClose={paying.close}
+        />
+      )}
+      {settings.about && (
+        <PayEarlySettings
+          key={`settings-${String(settings.key)}`}
+          open={settings.open}
+          switchOn={settings.about.switchOn}
+          onClose={settings.close}
+          onSaved={() => {
+            settings.close();
+            policy.reload();
+            reloadAll();
+          }}
+        />
+      )}
+    </LedgerPage>
   );
 }
 
 /**
- * How drawing early works here.
- *
- * The two notices the API sends are rendered in full: where the money comes
- * from, and what charging a fee means. Neither is a tooltip — one is a working
- * capital commitment and the other may change what licence the company needs.
+ * Keeps the last answer while the next one is on its way, so a decision does
+ * not blank the page it was made on. A failure still replaces it.
  */
-function PolicyDialog({
+function useKept<T>(read: Read<T>): Read<T> {
+  const [last, setLast] = useState<T | null>(read.data);
+  if (read.data !== null && read.data !== last) setLast(read.data);
+  return { ...read, data: read.error ? null : (read.data ?? last) };
+}
+
+/** Only your own, and only while nobody has decided it. */
+function Withdraw({
   open,
-  onClose,
+  advance,
   onDone,
+  onClose,
 }: {
   open: boolean;
-  onClose: () => void;
+  advance: ApiAdvance;
   onDone: () => void;
+  onClose: () => void;
 }) {
-  const read = useAdvancePolicy();
   const mutations = useAdvanceMutations();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{
-    enabled: boolean;
-    percent: string;
-    min: string;
-    fee: string;
-  } | null>(null);
-
-  const policy = read.data;
-  const state =
-    draft ??
-    (policy
-      ? {
-          enabled: policy.enabled,
-          percent: String(policy.maxPercentBp / 100),
-          min: String(policy.minAmountKobo / 100),
-          fee: String(policy.feeKobo / 100),
-        }
-      : null);
-
   return (
-    <Modal
+    <ConfirmAdvance
       open={open}
+      title="Withdraw your request?"
+      body="Nobody will decide it. You can ask again."
+      confirmLabel="Withdraw"
+      onConfirm={async () => {
+        await mutations.cancel(advance.id);
+        onDone();
+      }}
       onClose={onClose}
-      title="How drawing early works here"
-      footer={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={state === null}
-            onClick={() => {
-              if (!state) return;
-              void (async () => {
-                setBusy(true);
-                setFailure(null);
-                try {
-                  await mutations.setPolicy({
-                    enabled: state.enabled,
-                    maxPercentBp: Math.round(Number(state.percent) * 100),
-                    minAmountKobo: Math.round(Number(state.min) * 100),
-                    feeKobo: Math.round(Number(state.fee) * 100),
-                  });
-                  toast.push({
-                    tone: "success",
-                    ...policySavedToast({
-                      enabled: state.enabled,
-                      maxPercent: Number(state.percent),
-                      minNaira: Number(state.min),
-                      feeNaira: Number(state.fee),
-                    }),
-                  });
-                  onDone();
-                } catch (error) {
-                  setFailure(
-                    error instanceof ApiError
-                      ? error.message
-                      : "Something went wrong.",
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              })();
-            }}
-          >
-            Save it
-          </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
-      }
-    >
-      {!policy || !state ? (
-        <Spinner label="Loading" />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <Checkbox
-            label="Staff can draw pay they have already earned"
-            checked={state.enabled}
-            onChange={(event) =>
-              setDraft({ ...state, enabled: event.target.checked })
-            }
-          />
-          <Callout
-            tone="info"
-            title="Where the money comes from"
-            icon={<Wallet aria-hidden="true" />}
-          >
-            {policy.fundingNotice}
-          </Callout>
+    />
+  );
+}
 
-          <Field
-            label="Most they can draw"
-            help="As a share of what they have earned so far. It cannot be all of it, a payslip has tax and pension on it."
-          >
-            <Input
-              inputMode="decimal"
-              value={state.percent}
-              onChange={(event) =>
-                setDraft({ ...state, percent: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="Least they can draw" help="In naira.">
-            <Input
-              inputMode="decimal"
-              value={state.min}
-              onChange={(event) =>
-                setDraft({ ...state, min: event.target.value })
-              }
-            />
-          </Field>
-
-          <div className="flex flex-col gap-2 border-t border-line pt-4">
-            <Field label="Fee per advance" help="In naira.">
-              <Input
-                inputMode="decimal"
-                value={state.fee}
-                onChange={(event) =>
-                  setDraft({ ...state, fee: event.target.value })
-                }
-              />
-            </Field>
-            {/* In full whenever a fee is set, and as information when it is
-                not. Charging one is the decision, not a number. */}
-            <Callout
-              tone={Number(state.fee) > 0 ? "warning" : "info"}
-              title="A fee is a decision, not a setting"
-            >
-              {policy.feeNotice}
-            </Callout>
-          </div>
-
-          {failure && (
-            <p role="alert" className="text-body-sm text-warning-text">
-              {failure}
-            </p>
-          )}
-        </div>
-      )}
-    </Modal>
+function Register({
+  title,
+  rows,
+  showWho,
+  onOpen,
+}: {
+  title: string;
+  rows: readonly ApiAdvance[];
+  showWho: boolean;
+  onOpen: (advance: ApiAdvance) => void;
+}) {
+  const timeZone = useOrgTimezone();
+  return (
+    <LedgerSection title={title}>
+      <TableWrap caption={title} className={LEDGER_TABLE}>
+        <THead>
+          <TH>{showWho ? "Person" : "Asked"}</TH>
+          {showWho && <TH className="max-sm:hidden">Asked</TH>}
+          <TH align="right" className="max-sm:pr-0">
+            Amount
+          </TH>
+          <TH className="max-sm:hidden">Status</TH>
+        </THead>
+        <TBody>
+          {rows.map((advance) => {
+            const asked = formatDay(dayIn(advance.requestedAt, timeZone));
+            const [tone, label] = ADVANCE_STATUS[advance.status];
+            return (
+              <TR
+                key={advance.id}
+                interactive
+                onClick={rowClick(() => onOpen(advance))}
+              >
+                <TDPrimary
+                  {...(showWho
+                    ? {
+                        avatar: advance.employeeName,
+                        avatarTone: "accent" as const,
+                      }
+                    : {})}
+                  title={
+                    <button
+                      type="button"
+                      onClick={() => onOpen(advance)}
+                      className="text-left font-medium text-ink underline-offset-4 hover:underline"
+                    >
+                      {showWho ? advance.employeeName : asked}
+                    </button>
+                  }
+                />
+                {showWho && <TD className="max-sm:hidden">{asked}</TD>}
+                <TD align="right" className="max-sm:pr-0">
+                  <Money amount={advance.amountKobo / 100} decimals />
+                  <span className="block sm:hidden">
+                    <StatusLine tone={tone}>{label}</StatusLine>
+                  </span>
+                </TD>
+                <TD className="max-sm:hidden">
+                  <StatusLine tone={tone}>{label}</StatusLine>
+                </TD>
+              </TR>
+            );
+          })}
+        </TBody>
+      </TableWrap>
+    </LedgerSection>
   );
 }
