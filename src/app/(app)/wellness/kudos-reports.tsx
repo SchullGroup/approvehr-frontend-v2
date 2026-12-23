@@ -110,6 +110,7 @@ const LEAVE =
   "Leave it and the kudos stays as it is, hidden only from the person who reported it.";
 const REMOVE =
   "Remove it and it is deleted for everybody, the two people it was between included. It cannot be brought back.";
+const EITHER = "Either way this report is closed.";
 
 function ReviewDialog({
   list,
@@ -141,6 +142,12 @@ function ReviewDialog({
       await actions.resolveKudosReport(target.id, action);
       if (action === "REMOVE") onRemoved(target.recognition.id);
       list.remove(target.id);
+      /* Another report of the same kudos has no words left to show. */
+      const again = queue.some(
+        (row) =>
+          row.id !== target.id && row.recognition.id === target.recognition.id,
+      );
+      if (action === "REMOVE" && again) list.reload();
       setRemoving(false);
       if (queue.length === 1) {
         if (list.hasMore) list.reload();
@@ -261,7 +268,7 @@ function ReviewDialog({
               <p className="text-body-sm text-body">{REMOVE}</p>
             ) : (
               <p className="text-body-sm text-muted">
-                {LEAVE} {REMOVE}
+                {LEAVE} {REMOVE} {EITHER}
               </p>
             )}
           </div>
