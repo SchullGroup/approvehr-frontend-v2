@@ -265,6 +265,7 @@ export function LinkTabs({
   activeHref,
   className,
   label = "Sections",
+  look = "ruled",
 }: {
   items: { href: string; label: string; count?: number }[];
   activeHref: string;
@@ -275,6 +276,8 @@ export function LinkTabs({
    * announced as just "navigation": say which sections these are.
    */
   label?: string;
+  /** As on `Tabs`: `plain` has no rule under the strip. */
+  look?: "ruled" | "plain";
 }) {
   const navRef = useRef<HTMLElement>(null);
   useScrollCue(navRef, items.length);
@@ -327,7 +330,8 @@ export function LinkTabs({
         ref={navRef}
         aria-label={label}
         className={cn(
-          "scroll-x flex gap-1 border-b border-line",
+          "scroll-x flex",
+          look === "plain" ? "gap-6" : "gap-1 border-b border-line",
           long && "hidden sm:flex",
           className,
         )}
@@ -340,10 +344,13 @@ export function LinkTabs({
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-body-sm font-medium",
-                "transition-colors duration-150 -mb-px border-b-2",
+                "flex items-center gap-2 whitespace-nowrap py-2.5 text-body-sm font-medium",
+                "transition-colors duration-150 border-b-2",
+                look === "plain" ? "pointer-coarse:min-h-11" : "-mb-px px-3.5",
                 active
-                  ? "border-accent text-ink"
+                  ? look === "plain"
+                    ? "border-ink text-ink"
+                    : "border-accent text-ink"
                   : "border-transparent text-muted hover:text-ink hover:border-line-strong",
               )}
             >

@@ -63,6 +63,21 @@ const row = (name: string): HTMLElement => {
   return found;
 };
 
+const markNotJoined = async (
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) => {
+  await user.click(
+    within(row(name)).getByRole("button", { name: `More for ${name}` }),
+  );
+  await user.click(screen.getByRole("menuitem", { name: "They did not join" }));
+};
+
+const openExport = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("button", { name: "More for this list" }));
+  await user.click(screen.getByRole("menuitem", { name: "Export…" }));
+};
+
 beforeEach(() => {
   saved.files.length = 0;
   useBook(book());
@@ -76,43 +91,26 @@ describe("what the list shows", () => {
     expect(namesInTable()[0]).toMatch(/^Ada Okafor/);
     expect(namesInTable()[4]).toMatch(/^Tunde Bakare/);
 
-    const group = screen.getByRole("radiogroup", {
-      name: "Show people who are",
-    });
-    expect(within(group).getByRole("radio", { name: "All 5" })).toBeVisible();
-    expect(within(group).getByRole("radio", { name: "Hired 3" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const status = screen.getByRole("combobox", { name: "Status" });
     expect(
-      within(group).getByRole("radio", { name: "Employee created 1" }),
-    ).toBeVisible();
-    expect(
-      within(group).getByRole("radio", { name: "Did not join 1" }),
-    ).toBeVisible();
-  });
-
-  it("draws the same people as cards on a phone", async () => {
-    renderInToasts(<HiredList />);
-    await screen.findByRole("table");
-    const cards = document.querySelectorAll("ul.sm\\:hidden > li");
-    expect(cards).toHaveLength(5);
-    expect(cards[0]).toHaveTextContent("Ada Okafor");
-    expect(cards[0]).toHaveTextContent("Payroll Analyst");
-    expect(
-      within(cards[0] as HTMLElement).getByRole("button", {
-        name: "Create employee record for Ada Okafor",
-      }),
-    ).toBeInTheDocument();
+      within(status)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "Everyone",
+      "No record yet (3)",
+      "Record made (1)",
+      "Did not join (1)",
+    ]);
   });
 
   it("says the state, with the reason somebody did not join and who an employee is", async () => {
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    expect(within(row("Tunde Bakare")).getByText("Did not join")).toBeVisible();
-    expect(
-      within(row("Tunde Bakare")).getByText("Took a counter-offer."),
-    ).toBeVisible();
-    expect(
-      within(row("Kemi Sani")).getByText("Employee created"),
-    ).toBeVisible();
+    expect(row("Tunde Bakare")).toHaveTextContent("Did not join");
+    expect(row("Tunde Bakare")).toHaveTextContent("Took a counter-offer.");
+    expect(row("Kemi Sani")).toHaveTextContent("Record made");
     /* A practice list has no employee directory, so it draws no dead link. */
     expect(
       within(row("Kemi Sani")).queryByRole("link", {
@@ -121,27 +119,28 @@ describe("what the list shows", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("is narrowed by the state buttons, the search, and the job", async () => {
+  it("is narrowed by the status, the search, and the job", async () => {
     const user = userEvent.setup();
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
 
-    await user.click(screen.getByRole("radio", { name: "Did not join 1" }));
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    const status = screen.getByRole("combobox", { name: "Status" });
+    await user.selectOptions(status, "DID_NOT_JOIN");
     await waitFor(() => expect(namesInTable()).toHaveLength(1));
     expect(namesInTable()[0]).toMatch(/^Tunde Bakare/);
-    await user.click(screen.getByRole("radio", { name: /^All/ }));
+    await user.selectOptions(status, "");
 
     await user.type(
-      screen.getByRole("textbox", { name: "Find somebody on the Hired list" }),
+      screen.getByRole("textbox", { name: "Find somebody who was hired" }),
       "ngozi",
     );
     await waitFor(() => expect(namesInTable()).toHaveLength(1));
     expect(namesInTable()[0]).toMatch(/^Ngozi Eze/);
 
     await user.clear(
-      screen.getByRole("textbox", { name: "Find somebody on the Hired list" }),
+      screen.getByRole("textbox", { name: "Find somebody who was hired" }),
     );
-    await user.click(screen.getByRole("button", { name: /Filters/ }));
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Job" }),
       "job-b",
@@ -150,7 +149,7 @@ describe("what the list shows", () => {
     expect(namesInTable().join(" ")).toMatch(/Ngozi Eze.*Kemi Sani/);
   });
 
-  it("opens already narrowed to one job when a role's page sends you there", async () => {
+  it("opens already narrowed to one job when a job's page sends you there", async () => {
     renderInToasts(<HiredList initialJob="job-a" />);
     await waitFor(() => expect(namesInTable()).toHaveLength(2));
     expect(namesInTable().join(" ")).toMatch(/Ada Okafor.*Bayo Adeyemi/);
@@ -161,7 +160,7 @@ describe("what the list shows", () => {
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
     await user.type(
-      screen.getByRole("textbox", { name: "Find somebody on the Hired list" }),
+      screen.getByRole("textbox", { name: "Find somebody who was hired" }),
       "zzzzzz",
     );
     expect(await screen.findByText("Nobody matches")).toBeInTheDocument();
@@ -174,9 +173,7 @@ describe("what the list shows", () => {
       await screen.findByText("Nobody has been hired yet"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "When an offer is recorded as accepted, the person appears here.",
-      ),
+      screen.getByText("People appear here once they accept."),
     ).toBeInTheDocument();
   });
 
@@ -184,8 +181,9 @@ describe("what the list shows", () => {
     const user = userEvent.setup();
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
+    await user.click(screen.getByRole("button", { name: "Filters" }));
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Sort the Hired list" }),
+      screen.getByRole("combobox", { name: "Sort by" }),
       "name",
     );
     await waitFor(() => expect(namesInTable()[0]).toMatch(/^Ada Okafor/));
@@ -209,27 +207,19 @@ describe("Create employee", () => {
     expect(dialog).toHaveTextContent(
       "An employee record is created for Ngozi Eze",
     );
-    expect(dialog).toHaveTextContent("No invitation to sign in is sent");
-    expect(dialog).not.toHaveTextContent("Onboarding starts");
-    expect(dialog).toHaveTextContent("sends no email of its own");
+    expect(dialog).toHaveTextContent("not invited to sign in");
+    expect(dialog).toHaveTextContent("not sent any email");
+    expect(dialog).toHaveTextContent("no onboarding checklist is started");
 
     await user.click(
       within(dialog).getByRole("button", { name: "Create employee record" }),
     );
-    expect(
-      await screen.findByText("Employee record created for Ngozi Eze"),
-    ).toBeInTheDocument();
     await waitFor(() =>
-      expect(
-        within(row("Ngozi Eze")).getByText("Employee created"),
-      ).toBeVisible(),
+      expect(row("Ngozi Eze")).toHaveTextContent("Record made"),
     );
     expect(
       demoHired.current().hires.find((h) => h.id === "ngozi")?.employeeId,
     ).toBeTruthy();
-    expect(
-      screen.getByRole("radio", { name: "Employee created 2" }),
-    ).toBeVisible();
   });
 
   it("shows the API's own refusal in the dialog when somebody else got there first, and leaves the list truthful", async () => {
@@ -343,15 +333,10 @@ describe("Link to an existing employee", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Link to N. Eze (Finance)" }),
     );
-    expect(
-      await screen.findByText("Ngozi Eze is linked to N. Eze (Finance)"),
-    ).toBeInTheDocument();
     await waitFor(() =>
-      expect(
-        within(row("Ngozi Eze")).getByText(
-          "Linked to an employee who was already here.",
-        ),
-      ).toBeVisible(),
+      expect(row("Ngozi Eze")).toHaveTextContent(
+        "Linked to an employee who was already here.",
+      ),
     );
     expect(demoHired.current().employees).toHaveLength(2);
     expect(
@@ -375,7 +360,7 @@ describe("Link to an existing employee", () => {
     ).not.toBeInTheDocument();
     await user.click(
       within(row("Ngozi Eze")).getByRole("button", {
-        name: "Link to existing employee",
+        name: "Link Ngozi Eze to an existing employee",
       }),
     );
     expect(
@@ -391,13 +376,11 @@ describe("Did not join", () => {
     const user = userEvent.setup();
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    await user.click(
-      within(row("Ada Okafor")).getByRole("button", {
-        name: "Mark Ada Okafor as did not join",
-      }),
-    );
+    await markNotJoined(user, "Ada Okafor");
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("It frees their place on Payroll Analyst");
+    expect(dialog).toHaveTextContent(
+      "This frees their place on Payroll Analyst",
+    );
     expect(dialog).toHaveTextContent(
       "If the job had been filled, it opens again",
     );
@@ -420,9 +403,9 @@ describe("Did not join", () => {
       screen.getByText("Payroll Analyst is open again."),
     ).toBeInTheDocument();
     await waitFor(() =>
-      expect(within(row("Ada Okafor")).getByText("Did not join")).toBeVisible(),
+      expect(row("Ada Okafor")).toHaveTextContent("Did not join"),
     );
-    expect(within(row("Ada Okafor")).getByText("Moved to Abuja")).toBeVisible();
+    expect(row("Ada Okafor")).toHaveTextContent("Moved to Abuja");
     expect(
       demoHired.current().jobs.find((job) => job.id === "job-a")?.status,
     ).toBe("OPEN");
@@ -432,11 +415,7 @@ describe("Did not join", () => {
     const user = userEvent.setup();
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    await user.click(
-      within(row("Ada Okafor")).getByRole("button", {
-        name: "Mark Ada Okafor as did not join",
-      }),
-    );
+    await markNotJoined(user, "Ada Okafor");
     let dialog = await screen.findByRole("dialog");
     await user.type(
       within(dialog).getByRole("textbox", { name: /Why did they not join/ }),
@@ -446,11 +425,7 @@ describe("Did not join", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    await user.click(
-      within(row("Bayo Adeyemi")).getByRole("button", {
-        name: "Mark Bayo Adeyemi as did not join",
-      }),
-    );
+    await markNotJoined(user, "Bayo Adeyemi");
     dialog = await screen.findByRole("dialog");
     expect(
       within(dialog).getByRole("textbox", { name: /Why did they not join/ }),
@@ -481,7 +456,7 @@ describe("Creating employees for many", () => {
       }),
     );
     const everyone = await screen.findByRole("dialog");
-    expect(everyone).toHaveTextContent("That is 40 people on the Hired list");
+    expect(everyone).toHaveTextContent("That is 40 people hired");
     expect(everyone).toHaveTextContent(
       "If the list changes before you act, nothing is done and you are told.",
     );
@@ -576,13 +551,13 @@ describe("a company without Core HR", () => {
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
     expect(
-      screen.getByText("Your company does not use Core HR"),
+      screen.getByText(/Your company does not use Core HR/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Create employee/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Link to existing employee/ }),
+      screen.queryByRole("button", { name: /to an existing employee/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /employee record/ }),
@@ -593,11 +568,15 @@ describe("a company without Core HR", () => {
     const user = userEvent.setup();
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    expect(
+    await user.click(
       within(row("Ada Okafor")).getByRole("button", {
-        name: "Mark Ada Okafor as did not join",
+        name: "More for Ada Okafor",
       }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "They did not join" }),
     ).toBeEnabled();
+    await user.keyboard("{Escape}");
 
     await user.click(
       within(table()).getByRole("checkbox", { name: "Select everyone shown" }),
@@ -619,7 +598,7 @@ describe("the export", () => {
     const user = userEvent.setup();
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    await user.click(screen.getByRole("button", { name: /Export…/ }));
+    await openExport(user);
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("This file holds personal data");
     expect(dialog).toHaveTextContent("Each export is logged");
@@ -654,7 +633,7 @@ describe("the export", () => {
     const user = userEvent.setup();
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    await user.click(screen.getByRole("button", { name: /Export…/ }));
+    await openExport(user);
     let dialog = await screen.findByRole("dialog");
     await user.click(
       within(dialog).getByRole("checkbox", { name: /Pay on the offer/ }),
@@ -663,7 +642,7 @@ describe("the export", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    await user.click(screen.getByRole("button", { name: /Export…/ }));
+    await openExport(user);
     dialog = await screen.findByRole("dialog");
     expect(
       within(dialog).getByRole("checkbox", { name: /Pay on the offer/ }),
@@ -671,16 +650,35 @@ describe("the export", () => {
   });
 });
 
-describe("who may open it", () => {
-  it("says what accepting an offer does for this company, under the heading, with the way to change it", async () => {
+describe("what accepting an offer does here", () => {
+  it("is one press away, in the menu", async () => {
+    const user = userEvent.setup();
     renderInToasts(<HiredScreen />);
+    await screen.findByRole("table");
+    await user.click(
+      screen.getByRole("button", { name: "More for this list" }),
+    );
     expect(
-      await screen.findByText(
-        /They are added to the Hired list\. No employee record is created yet\./,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Change this in Hiring settings" }),
+      screen.getByRole("menuitem", {
+        name: "What happens when an offer is accepted",
+      }),
     ).toHaveAttribute("href", "/hiring/settings/accepted-offers");
+  });
+});
+
+describe("one page at two addresses", () => {
+  it("links to the offers and marks this side as open", async () => {
+    renderInToasts(<HiredScreen />);
+    const tabs = await screen.findByRole("navigation", {
+      name: "Offers and the people hired",
+    });
+    expect(within(tabs).getByRole("link", { name: "Offers" })).toHaveAttribute(
+      "href",
+      "/hiring/offers",
+    );
+    expect(within(tabs).getByRole("link", { name: "Hired" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });

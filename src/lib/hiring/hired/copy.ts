@@ -31,7 +31,7 @@ import type {
 /** What a person sees in the setting, the list and the toast. */
 export const STATE_LABEL: Record<HireState, string> = {
   HIRED: "Hired",
-  EMPLOYEE_CREATED: "Employee created",
+  EMPLOYEE_CREATED: "Record made",
   DID_NOT_JOIN: "Did not join",
 };
 
@@ -69,16 +69,14 @@ export function whatAcceptingDoes(context: AcceptContext): AcceptWords {
       return {
         headline:
           "They are added to the Hired list and their employee record is created now.",
-        detail:
-          "That is how accepting an offer worked before the Hired list. It is your company's setting, and you can change it in Hiring settings.",
+        detail: null,
         makesEmployee: true,
       };
     }
     return {
       headline:
         "They are added to the Hired list. No employee record is created, because your company does not use Core HR.",
-      detail:
-        "Your setting is to create one, but there is nowhere to create it. The Hired list is where they stay, and you can export it.",
+      detail: null,
       makesEmployee: false,
     };
   }
@@ -88,15 +86,14 @@ export function whatAcceptingDoes(context: AcceptContext): AcceptWords {
     return {
       headline:
         "They are added to the Hired list. No employee record is created, because your company does not use Core HR.",
-      detail: "The Hired list is where they stay, and you can export it.",
+      detail: null,
       makesEmployee: false,
     };
   }
   return {
     headline:
       "They are added to the Hired list. No employee record is created yet.",
-    detail:
-      "Create it from the Hired list when you are ready, for one person or for many.",
+    detail: null,
     makesEmployee: false,
   };
 }
@@ -138,13 +135,13 @@ export function acceptedNotice(name: string, result: AcceptResult): string {
     result.headcount !== undefined
   ) {
     parts.push(
-      `That is hire ${String(result.hiresSoFar)} of ${String(result.headcount)} for this role, so it is still open.`,
+      `That is hire ${String(result.hiresSoFar)} of ${String(result.headcount)} for this job, so it is still open.`,
     );
   } else if (result.rejectedOthers > 0) {
     const others = result.rejectedOthers === 1 ? "candidate" : "candidates";
     const were = result.rejectedOthers === 1 ? "was" : "were";
     parts.push(
-      `${String(result.rejectedOthers)} other ${others} still in this pipeline ${were} automatically rejected: the role is filled.`,
+      `${String(result.rejectedOthers)} other ${others} for this job ${were} rejected, because it is filled.`,
     );
   }
   return parts.join(" ");
@@ -179,8 +176,7 @@ export function createEmployeeLines(person: HiredPerson): string[] {
   const start = date(person.startDate);
   return [
     `An employee record is created for ${person.name} from their application and offer${start ? `, starting ${start}` : ""}.`,
-    "It is made active, with the pay from the offer, exactly as accepting an offer made it before the Hired list. No invitation to sign in is sent and no onboarding checklist is started.",
-    "This step sends no email of its own.",
+    "It is active, with the pay from the offer. They are not invited to sign in, not sent any email, and no onboarding checklist is started.",
   ];
 }
 
@@ -201,8 +197,7 @@ export function whyNoEmployee(
 
 export function didNotJoinLines(person: HiredPerson): string[] {
   return [
-    `${person.name} stays on the list, marked Did not join, with the reason you give.`,
-    `It frees their place on ${person.role}. If the job had been filled, it opens again so you can hire for it.`,
+    `This frees their place on ${person.role}. If the job had been filled, it opens again.`,
   ];
 }
 
@@ -216,13 +211,12 @@ export const people = (count: number): string =>
 
 export function bulkCreateLines(count: number): string[] {
   return [
-    `Each of the ${people(count)} gets an employee record made from their application and offer, active and on the pay from the offer. No invitations to sign in are sent and no onboarding checklists are started.`,
-    "Anybody who cannot be done is left as they are and listed afterwards with the reason: they already are an employee, an employee with their email exists, they did not join, or the job already has all its people.",
-    "This step sends no email of its own.",
+    `Each of the ${people(count)} gets an active employee record with the pay from their offer. They are not invited to sign in, not sent any email, and no onboarding checklists are started.`,
+    "Anybody it cannot be done for is left as they are, and listed afterwards with the reason.",
   ];
 }
 
 /* ------------------------------------------------------------------- export */
 
 export const EXPORT_PRIVACY =
-  "The file holds people's names and contact details, and anything else you tick. Export it only for someone who needs it, and keep it safe. Each export is logged: who made it, when, and how many people it held. The file itself is not kept.";
+  "This file holds personal data: names, contact details and anything you tick. Export it only for someone who needs it, and keep it safe. Each export is logged: who made it, when, and how many people it held.";
