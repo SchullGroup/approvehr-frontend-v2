@@ -37,8 +37,8 @@ import {
  * what it was asked, because one label over both would tell one side the other's words.
  */
 
-export const SELF_REVIEW_LABEL = "Self review";
-export const MANAGER_REVIEW_LABEL = "Manager review";
+export const SELF_REVIEW_LABEL = "Self-appraisal";
+export const MANAGER_REVIEW_LABEL = "Manager appraisal";
 
 /**
  * One word for the closing note, by who wrote it: a manager's is their

@@ -1,5 +1,4 @@
 import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 /**
@@ -103,7 +102,7 @@ const { PeriodScreen } =
   await import("@/app/(app)/performance/periods/[id]/period-screen");
 const { ToastProvider } = await import("@/components/ui");
 
-async function weightsStep(basis?: "period" | "company" | "frozen") {
+function weightsStep(basis?: "period" | "company" | "frozen") {
   weights =
     basis === undefined
       ? undefined
@@ -112,13 +111,11 @@ async function weightsStep(basis?: "period" | "company" | "frozen") {
           values: { OBJECTIVES: 4000, CORE_COMPETENCY: 6000 },
           parts: ["OBJECTIVES", "CORE_COMPETENCY"],
         };
-  const user = userEvent.setup();
   render(
     <ToastProvider>
       <PeriodScreen cycleId="cycle-1" />
     </ToastProvider>,
   );
-  await user.click(screen.getByRole("button", { name: /Get ready: .* ready/ }));
   const step = screen
     .getByText("How the score is made up")
     .closest("li") as HTMLElement;
@@ -126,27 +123,23 @@ async function weightsStep(basis?: "period" | "company" | "frozen") {
 }
 
 describe("the weights step of Get ready", () => {
-  it("says the period's own weights are its own, which is what the Settings tab says", async () => {
-    const step = await weightsStep("period");
-    expect(
-      step.getByText("Set for this period. Change them on the Settings tab."),
-    ).toBeInTheDocument();
+  it("says the period's own weights are its own, which is what the Settings tab says", () => {
+    const step = weightsStep("period");
+    expect(step.getByText("Set for this period.")).toBeInTheDocument();
     expect(step.queryByText(/The company's weights/)).toBeNull();
   });
 
-  it("says the company's weights are the company's when the period has none of its own", async () => {
-    const step = await weightsStep("company");
+  it("says the company's weights are the company's when the period has none of its own", () => {
+    const step = weightsStep("company");
     expect(
-      step.getByText(
-        "Same as your company's weights. Change them on the Settings tab.",
-      ),
+      step.getByText("Same as your company's weights."),
     ).toBeInTheDocument();
   });
 
-  it("makes no claim about whose weights they are where the server does not say", async () => {
-    const step = await weightsStep(undefined);
+  it("makes no claim about whose weights they are where the server does not say", () => {
+    const step = weightsStep(undefined);
     expect(
-      step.getByText("Change how the score is made up on the Settings tab."),
+      step.getByText("As set in this period's settings"),
     ).toBeInTheDocument();
     expect(step.queryByText(/company/i)).toBeNull();
     expect(step.queryByText(/Set for this period/)).toBeNull();

@@ -314,9 +314,9 @@ export function PeriodWeights({
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="weights-heading">
-      <h3
+      <h2
         id="weights-heading"
-        className="inline-flex items-center gap-2 text-body-sm font-medium text-ink"
+        className="flex items-center gap-2 border-b border-line pb-3 text-body-md font-semibold text-ink"
       >
         How the score is made up
         {hint}
@@ -327,7 +327,7 @@ export function PeriodWeights({
             text={basisNote}
           />
         )}
-      </h3>
+      </h2>
       {/* The donut shows what is left to give out while somebody is typing. On a
           period that has started the rows are the whole story. */}
       {!readOnly && (
@@ -373,7 +373,7 @@ export function PeriodWeights({
                   id={headingId}
                   label={section.label}
                   figure={figure}
-                  level={4}
+                  level={3}
                 />
                 {section.items.map((component) =>
                   row(component, parts.indexOf(component)),

@@ -95,10 +95,7 @@ describe("the wording", () => {
   });
 });
 
-import {
-  fallbackCountLine,
-  fallbackSentence,
-} from "@/lib/performance/appraiser-fill";
+import { fallbackSentence } from "@/lib/performance/appraiser-fill";
 
 describe("who HR stands in for", () => {
   it("says it as one quiet line, and nothing where nobody was or the server did not say", () => {
@@ -110,14 +107,5 @@ describe("who HR stands in for", () => {
     );
     expect(fallbackSentence([])).toBeNull();
     expect(fallbackSentence(undefined)).toBeNull();
-  });
-  it("can say it as a count, with no names", () => {
-    expect(fallbackCountLine(["A", "B", "C"])).toBe(
-      "3 people are appraised by HR (no manager recorded).",
-    );
-    expect(fallbackCountLine(["A"])).toBe(
-      "1 person is appraised by HR (no manager recorded).",
-    );
-    expect(fallbackCountLine(undefined)).toBeNull();
   });
 });

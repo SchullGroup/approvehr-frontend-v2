@@ -1,0 +1,351 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Button,
+  ButtonLink,
+  ConfirmDialog,
+  FinishPage,
+  useToast,
+} from "@/components/ui";
+import type {
+  ApiCycle,
+  ApiCycleActivated,
+  ApiCyclePublished,
+} from "@/lib/api/performance";
+import { dueLabel } from "@/lib/performance/due-time";
+import {
+  ARCHIVE_BODY,
+  ARCHIVE_CONFIRM,
+  END_EARLY_CONFIRM,
+  archiveTitle,
+  archivedToast,
+  endEarlyBody,
+  endEarlyTitle,
+} from "@/lib/performance/period-end";
+import { startQuestion } from "@/lib/performance/period-group";
+import { useCycleMutations } from "@/lib/store/performance";
+import { actionMessage } from "@/lib/use-action";
+import { TOLD_WHERE, nudgeTitle, peerLine, type NudgeAudience } from "./nudge";
+import { STAGE_MOVE, type StageMoveTarget } from "./stage-move";
+
+/** What can be done to the whole period. Every one of them asks first. */
+export type PeriodAct =
+  "start" | "remind" | "move" | "publish" | "end" | "archive" | "delete";
+
+/** The two that finish something, and end on a page of their own. */
+export type PeriodFinish =
+  | { kind: "started"; result: ApiCycleActivated }
+  | { kind: "published"; result: ApiCyclePublished };
+
+const people = (count: number) =>
+  count === 1 ? "1 person" : `${String(count)} people`;
+
+export function PeriodQuestions({
+  act,
+  period,
+  nextStage,
+  audience,
+  covered,
+  narrowed,
+  onClose,
+  onDone,
+  onFinish,
+}: {
+  act: PeriodAct | null;
+  period: ApiCycle;
+  nextStage: StageMoveTarget | undefined;
+  /** Who still owes something, where that is known. */
+  audience: NudgeAudience | null;
+  covered: number | null;
+  narrowed: boolean;
+  onClose: () => void;
+  onDone: () => void;
+  onFinish: (finish: PeriodFinish) => void;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const periods = useCycleMutations();
+  /* Kept while it closes, so the words do not change on the way out. */
+  const [asked, setAsked] = useState<PeriodAct>("start");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [wasAct, setWasAct] = useState(act);
+  if (act !== wasAct) {
+    setWasAct(act);
+    if (act !== null) {
+      setAsked(act);
+      setRefusal(null);
+    }
+  }
+
+  const run = async (what: PeriodAct): Promise<void> => {
+    switch (what) {
+      case "start":
+        onFinish({
+          kind: "started",
+          result: await periods.activate(period.id),
+        });
+        return;
+      case "publish":
+      case "end":
+        onFinish({
+          kind: "published",
+          result: await periods.publish(period.id),
+        });
+        return;
+      case "move":
+        /* The steps above the list have moved, which says it. */
+        if (nextStage) await periods.advance(period.id, nextStage);
+        return;
+      case "remind": {
+        const result = await periods.remind(period.id);
+        toast.push({
+          title:
+            result.outstanding === 0
+              ? "Nobody is late"
+              : `Reminded ${people(result.reminded)}`,
+          tone: "success",
+          /* Only what was not told, so a clean answer is the count alone. */
+          ...(result.noAccount > 0
+            ? {
+                detail: `${people(result.noAccount)} ${result.noAccount === 1 ? "has" : "have"} no sign-in, so the reminder did not reach them.`,
+              }
+            : {}),
+        });
+        return;
+      }
+      case "archive": {
+        await periods.archive(period.id);
+        const words = archivedToast(period.name);
+        toast.push({ ...words, tone: "success" });
+        return;
+      }
+      case "delete":
+        await periods.deleteCycle(period.id);
+        toast.push({ title: `${period.name} deleted`, tone: "success" });
+        router.push("/performance");
+    }
+  };
+
+  const confirm = async () => {
+    setBusy(true);
+    setRefusal(null);
+    try {
+      await run(asked);
+      onClose();
+      if (asked !== "delete") onDone();
+    } catch (error) {
+      setRefusal(actionMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const question = questionFor(asked, {
+    period,
+    nextStage,
+    audience,
+    covered,
+    narrowed,
+  });
+  if (!question) return null;
+  return (
+    <ConfirmDialog
+      open={act !== null}
+      onClose={onClose}
+      onConfirm={() => void confirm()}
+      loading={busy}
+      tone={asked === "delete" ? "danger" : "primary"}
+      title={question.title}
+      confirmLabel={question.confirm}
+      body={question.body}
+      {...(refusal !== null ? { notice: refusal } : {})}
+    />
+  );
+}
+
+function questionFor(
+  act: PeriodAct,
+  {
+    period,
+    nextStage,
+    audience,
+    covered,
+    narrowed,
+  }: {
+    period: ApiCycle;
+    nextStage: StageMoveTarget | undefined;
+    audience: NudgeAudience | null;
+    covered: number | null;
+    narrowed: boolean;
+  },
+): { title: string; confirm: string; body: ReactNode } | null {
+  switch (act) {
+    case "start":
+      return {
+        title: `Start ${period.name}?`,
+        confirm: "Start it",
+        body: startQuestion(covered, narrowed),
+      };
+    case "remind":
+      return {
+        title: nudgeTitle(audience),
+        confirm: "Remind",
+        body: audience && (
+          <div className="flex flex-col gap-3">
+            {audience.names.length > 0 && (
+              <ul
+                aria-label="Who gets a reminder"
+                className="flex max-h-56 flex-col gap-1 overflow-y-auto text-ink"
+              >
+                {audience.names.map((name) => (
+                  <li key={name}>{name}</li>
+                ))}
+              </ul>
+            )}
+            {peerLine(audience) && <p>{peerLine(audience)}</p>}
+          </div>
+        ),
+      };
+    case "move":
+      return nextStage ? STAGE_MOVE[nextStage] : null;
+    case "publish":
+      return {
+        title: `Publish ${period.name}?`,
+        confirm: "Publish",
+        body: "Everybody in it will be able to read what their manager wrote about them. This cannot be undone, and anybody with no score finishes with none.",
+      };
+    case "end":
+      return {
+        title: endEarlyTitle(period.name),
+        confirm: END_EARLY_CONFIRM,
+        body: (
+          <div className="flex flex-col gap-3">
+            {endEarlyBody(audience ? audience.names.length : null).map(
+              (line) => (
+                <p key={line}>{line}</p>
+              ),
+            )}
+          </div>
+        ),
+      };
+    case "archive":
+      return {
+        title: archiveTitle(period.name),
+        confirm: ARCHIVE_CONFIRM,
+        body: ARCHIVE_BODY,
+      };
+    case "delete":
+      return {
+        title: `Delete ${period.name}?`,
+        confirm: "Delete it",
+        body: "Nobody has been sent anything for it yet. Deleting it removes its questions too, and this cannot be undone.",
+      };
+  }
+}
+
+/** The page a started or published period ends on, with the one thing next. */
+export function PeriodFinishPage({
+  finish,
+  period,
+  resultsHref,
+  onClose,
+}: {
+  finish: PeriodFinish | null;
+  period: ApiCycle;
+  resultsHref: string | null;
+  onClose: () => void;
+}) {
+  const [kept, setKept] = useState(finish);
+  if (finish && finish !== kept) setKept(finish);
+  if (!kept) return null;
+
+  if (kept.kind === "started") {
+    const { result } = kept;
+    const without = result.withoutAgreedObjectives.length;
+    const due = dueLabel(period);
+    return (
+      <FinishPage
+        open={finish !== null}
+        onClose={onClose}
+        about={period.name}
+        title={`${period.name} has started`}
+        line={
+          <>
+            <p>
+              {`${people(result.participants)} ${result.participants === 1 ? "has" : "have"} a form. ${people(result.notified)} told ${TOLD_WHERE}.`}
+            </p>
+            {without > 0 && (
+              <p className="mt-1">
+                {`${people(without)} ${without === 1 ? "has" : "have"} no agreed objective yet`}
+              </p>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="accent" onClick={onClose}>
+              See who is in it
+            </Button>
+            {without > 0 && (
+              <ButtonLink variant="outline" href="/performance/kpis">
+                Open objectives
+              </ButtonLink>
+            )}
+          </>
+        }
+        after={[
+          {
+            label: "Everybody writes their self-appraisal",
+            ...(due ? { detail: `Due ${due}` } : {}),
+          },
+          { label: "Their managers appraise them" },
+          { label: "You review the scores and publish" },
+        ]}
+      />
+    );
+  }
+
+  const { result } = kept;
+  return (
+    <FinishPage
+      open={finish !== null}
+      onClose={onClose}
+      about={period.name}
+      title={`${period.name} is published`}
+      line={
+        <>
+          <p>People can now read what their manager wrote about them.</p>
+          {result.unscored.length > 0 && (
+            <p className="mt-2">
+              {`${people(result.unscored.length)} ${result.unscored.length === 1 ? "finishes" : "finish"} with no score: ${result.unscored.join(", ")}`}
+            </p>
+          )}
+          {result.notFinalised.length > 0 && (
+            <p className="mt-2">
+              {`Not told, because their score was never made final: ${result.notFinalised.join(", ")}`}
+            </p>
+          )}
+        </>
+      }
+      actions={
+        resultsHref !== null ? (
+          <>
+            <ButtonLink variant="accent" href={resultsHref}>
+              See the results
+            </ButtonLink>
+            <Button variant="outline" onClick={onClose}>
+              Not now
+            </Button>
+          </>
+        ) : (
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        )
+      }
+    />
+  );
+}

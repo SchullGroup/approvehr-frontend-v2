@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
+import type { ApiCycle } from "@/lib/api/performance";
 
 /**
- * Renaming a period sends the name once, however many times it is submitted.
+ * Changing a period sends the change once, however many times it is submitted.
  *
  * The Save button is off while a request is in flight, but Enter in the box
  * submits the form and does not look at the button. A second Enter while the
@@ -22,8 +23,8 @@ vi.mock("@/lib/store/performance", () => ({
   }),
 }));
 
-const { RenamePeriodDialog } =
-  await import("@/app/(app)/performance/periods/[id]/rename-period");
+const { EditPeriodDialog } =
+  await import("@/app/(app)/performance/periods/[id]/edit-period");
 
 beforeEach(() => {
   updateCycle = vi.fn();
@@ -31,23 +32,23 @@ beforeEach(() => {
 
 const show = () => {
   const onClose = vi.fn();
-  const onRenamed = vi.fn();
+  const onSaved = vi.fn();
   render(
     <ToastProvider>
-      <RenamePeriodDialog
-        period={{ id: "cycle-1", name: "Q1-Q3 Appraisal" }}
+      <EditPeriodDialog
+        period={{ id: "cycle-1", name: "Q1-Q3 Appraisal" } as ApiCycle}
         open
         onClose={onClose}
-        onRenamed={onRenamed}
+        onSaved={onSaved}
       />
     </ToastProvider>,
   );
-  return { onClose, onRenamed };
+  return { onClose, onSaved };
 };
 
 const retype = async (name: string) => {
   const user = userEvent.setup();
-  const box = screen.getByRole("textbox");
+  const box = screen.getByRole("textbox", { name: "Name" });
   await user.clear(box);
   await user.type(box, name);
   return user;
@@ -63,7 +64,7 @@ describe("a second submit while one is in flight", () => {
         finish = resolve;
       }),
     );
-    const { onRenamed } = show();
+    const { onSaved } = show();
     await retype("H1 2027 Appraisal");
 
     fireEvent.submit(form());
@@ -77,7 +78,7 @@ describe("a second submit while one is in flight", () => {
     await act(async () => {
       finish({});
     });
-    expect(onRenamed).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it("does not stop a second try once the first has been refused", async () => {
@@ -86,7 +87,7 @@ describe("a second submit while one is in flight", () => {
         new ApiError(409, "CONFLICT", "“H1 2027 Appraisal” already exists."),
       )
       .mockResolvedValueOnce({});
-    const { onRenamed } = show();
+    const { onSaved } = show();
     await retype("H1 2027 Appraisal");
 
     await act(async () => {
@@ -95,7 +96,7 @@ describe("a second submit while one is in flight", () => {
     expect(
       await screen.findByText("“H1 2027 Appraisal” already exists."),
     ).toBeTruthy();
-    expect(onRenamed).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
 
     await retype("H1 2027 Review");
     await act(async () => {
@@ -106,6 +107,6 @@ describe("a second submit while one is in flight", () => {
     expect(updateCycle).toHaveBeenLastCalledWith("cycle-1", {
       name: "H1 2027 Review",
     });
-    expect(onRenamed).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,6 +12,7 @@ import {
   TableWrap,
   TBody,
   TD,
+  TDPrimary,
   TextLink,
   THead,
   TR,
@@ -346,15 +347,15 @@ function Row({
   const status = <StatusLine tone={standing.tone}>{standing.words}</StatusLine>;
   return (
     <TR interactive onClick={rowClick(onOpen)}>
-      <TD>
-        <TextLink href={objectiveHref(goal)} className="font-medium">
-          {goal.title}
-        </TextLink>
-        <span className="mt-0.5 block text-meta text-muted md:hidden">
-          {ownerWords(goal)}
-        </span>
-        <span className="mt-1 block sm:hidden">{status}</span>
-      </TD>
+      <TDPrimary
+        title={<TextLink href={objectiveHref(goal)}>{goal.title}</TextLink>}
+        subtitle={
+          <>
+            <span className="block md:hidden">{ownerWords(goal)}</span>
+            <span className="mt-1 block sm:hidden">{status}</span>
+          </>
+        }
+      />
       <TD className="hidden md:table-cell">
         <PersonCell name={goal.ownerName} fallback={ownerWords(goal)} />
       </TD>

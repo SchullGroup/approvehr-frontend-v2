@@ -5,9 +5,10 @@ import { ApiError } from "@/lib/api/client";
 import type { ApiCycleParticipants } from "@/lib/api/performance";
 
 /**
- * The period page (owner, 27 Nov 2026): no Overview tab, the stage bar and one
- * next step on top, tabs only for what has something in them, a menu for the
- * places it links to, and a redirect for somebody it has nothing to show.
+ * The period page: how far each step has come and one next step on top, one list
+ * of people with where each stands and their score, tabs only for what has
+ * something in them, a menu for the rest, and a redirect for somebody it has
+ * nothing to show.
  */
 
 type Fixture = {
@@ -20,6 +21,7 @@ type Fixture = {
   questionCount: number;
   participants: ApiCycleParticipants | null;
   register: unknown;
+  report: unknown;
 };
 
 const fx = vi.hoisted(
@@ -34,6 +36,7 @@ const fx = vi.hoisted(
       questionCount: 4,
       participants: null,
       register: null,
+      report: null,
     }) as Fixture,
 );
 const replace = vi.hoisted(() => vi.fn());
@@ -52,11 +55,9 @@ vi.mock("@/lib/store/departments", () => ({
   useDepartments: () => ({ flat: [] }),
 }));
 vi.mock("@/lib/store/performance", () => ({
-  /* The bar follows the work, so the page reads the report. These tests are not about it, so there is
-     none and the bar is the stage alone. */
   useCycleReport: () => ({
     cycle: null,
-    report: null,
+    report: fx.report,
     loading: false,
     error: null,
     reload: () => {},
@@ -203,6 +204,15 @@ const row = (name: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const REPORT = {
+  progress: {
+    self: { done: 3, of: 4 },
+    manager: { done: 1, of: 4 },
+    finalised: { done: 0, of: 4 },
+    acknowledged: { done: 0, of: 0 },
+  },
+};
+
 beforeEach(() => {
   fx.stage = "SELF";
   fx.loading = false;
@@ -213,11 +223,13 @@ beforeEach(() => {
   fx.questionCount = 4;
   fx.participants = people(2);
   fx.register = null;
+  fx.report = REPORT;
   replace.mockClear();
   advance.mockReset().mockResolvedValue({});
   activate.mockReset().mockResolvedValue({
+    participants: 6,
     reviewsCreated: 6,
-    notified: 6,
+    notified: 5,
     withoutAgreedObjectives: [],
     withoutAppraiser: [],
     viaFallback: [],
@@ -227,31 +239,19 @@ beforeEach(() => {
 const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 
 describe("the tabs", () => {
-  it("has no Overview, and opens on People while the period runs", () => {
+  it("opens on the people while the period runs", () => {
     mount();
-    expect(tabNames()).toEqual(["People", "Questions", "Scores", "Settings"]);
+    expect(tabNames()).toEqual(["People", "Questions", "Settings"]);
     expect(screen.getByRole("tab", { name: "People" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    expect(screen.queryByText("Self-reviews")).toBeNull();
-    expect(screen.queryByText("Manager reviews")).toBeNull();
   });
 
-  it("opens on Scores once published, and has no Settings tab", () => {
+  it("has no Settings tab once published", () => {
     fx.stage = "PUBLISHED";
-    fx.register = {
-      rows: [row("Ada")],
-      counts: {},
-      weightsFrom: "frozen",
-      weightsTotalBp: 10000,
-    };
     mount();
-    expect(tabNames()).toEqual(["People", "Questions", "Scores"]);
-    expect(screen.getByRole("tab", { name: "Scores" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(tabNames()).toEqual(["People", "Questions"]);
   });
 
   it("leaves out the Questions tab of a started period that has none", () => {
@@ -260,34 +260,47 @@ describe("the tabs", () => {
     expect(tabNames()).not.toContain("Questions");
   });
 
-  it("opens a draft on its questions, with nothing to measure", () => {
+  it("draws one tab as the page, since it is not a choice", () => {
+    fx.stage = "PUBLISHED";
+    fx.questionCount = 0;
+    mount();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it("opens a draft on what is left to do before it can start", () => {
     fx.stage = "DRAFT";
     mount();
-    expect(tabNames()).toEqual(["Questions", "Settings"]);
+    expect(tabNames()).toEqual(["Get ready", "Questions", "Settings"]);
+    expect(screen.getByText("Who appraises whom")).toBeInTheDocument();
+    /* Nothing has been sent, so there is nothing to measure. */
     expect(
-      screen.queryByRole("progressbar", { name: "H2 2026 Appraisal progress" }),
+      screen.queryByRole("list", { name: "How far this period has got" }),
     ).toBeNull();
   });
 });
 
-describe("the bar and the one next step", () => {
-  it("shows the sectioned bar and a reminder while anybody owes a form", () => {
+describe("how far it has come, and the one next step", () => {
+  it("counts each step, and reminds while anybody owes a form", () => {
     mount();
+    const steps = within(
+      screen.getByRole("list", { name: "How far this period has got" }),
+    );
+    expect(steps.getByText("Self-appraisals").closest("li")).toHaveTextContent(
+      /3 of 4/,
+    );
     expect(
-      screen.getByRole("progressbar", { name: "H2 2026 Appraisal progress" }),
+      screen.getByRole("button", { name: "Remind 2 people" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("2 still to send")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remind" })).toBeInTheDocument();
-    expect(screen.queryByText("Everyone has finished this stage")).toBeNull();
   });
 
-  it("moves on once nobody owes anything, and says Move to score review at the end of manager reviews", async () => {
+  it("moves on once nobody owes anything, and asks first", async () => {
     fx.participants = people(0);
     mount();
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Open manager reviews" }));
-    /* It cannot be undone, so it asks first. */
+      .click(screen.getByRole("button", { name: "Open manager appraisals" }));
+    /* It cannot be undone. */
     expect(advance).not.toHaveBeenCalled();
     await userEvent.setup().click(
       within(screen.getByRole("dialog")).getByRole("button", {
@@ -304,20 +317,19 @@ describe("the bar and the one next step", () => {
     expect(
       screen.getByRole("button", { name: "Move to score review" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Check scores" })).toBeNull();
   });
 
   it("keeps the move reachable from the menu while somebody still owes a form", async () => {
     mount();
     expect(
-      screen.queryByRole("button", { name: "Open manager reviews" }),
+      screen.queryByRole("button", { name: "Open manager appraisals" }),
     ).toBeNull();
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "More for this period" }));
     await userEvent
       .setup()
-      .click(screen.getByRole("menuitem", { name: "Open manager reviews" }));
+      .click(screen.getByRole("menuitem", { name: "Open manager appraisals" }));
     await userEvent.setup().click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "Move it",
@@ -326,73 +338,85 @@ describe("the bar and the one next step", () => {
     expect(advance).toHaveBeenCalledWith("cycle-1", "MANAGER");
   });
 
-  it("says flagged scores need a decision, instead of a button that cannot publish", () => {
+  it("leads to the flagged scores, instead of a button that cannot publish", async () => {
     fx.stage = "CALIBRATION";
     fx.participants = people(0);
     fx.undecided = 2;
     fx.lock = "2 scores flagged by the fairness check still need a decision.";
     mount();
     expect(
-      screen.getByText("2 flagged scores need a decision"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+      screen.getByRole("link", { name: "Decide 2 flagged scores" }),
+    ).toHaveAttribute(
       "href",
       "/performance/periods/cycle-1/fairness?tab=people",
     );
-    expect(
-      screen.queryByRole("button", { name: /Publish|Share results/ }),
-    ).toBeNull();
-  });
-
-  it("offers Publish, never Share results, once nothing is waiting", () => {
-    fx.stage = "CALIBRATION";
-    fx.participants = people(0);
-    mount();
-    expect(screen.getByRole("button", { name: "Publish" })).toBeInTheDocument();
-    expect(screen.queryByText("Share results")).toBeNull();
-  });
-
-  it("offers nothing to somebody who cannot manage settings", () => {
-    fx.perms = { EDIT_RECORDS: true };
-    mount();
-    expect(
-      screen.getByRole("progressbar", { name: "H2 2026 Appraisal progress" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Remind" })).toBeNull();
-  });
-});
-
-describe("the header", () => {
-  it("keeps the fairness check as an icon only while something is flagged", () => {
-    fx.flagged = 3;
-    mount();
-    expect(
-      screen.getByRole("link", { name: "Fairness check, 3 flagged" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Who appraises whom" }),
-    ).toBeNull();
-    expect(screen.queryByRole("link", { name: "Talent map" })).toBeNull();
-  });
-
-  it("puts the places it links to in a menu as words", async () => {
-    mount();
-    expect(screen.queryByRole("link", { name: "Fairness check" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Publish/ })).toBeNull();
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "More for this period" }));
-    const menu = screen
-      .getAllByRole("menuitem")
-      .map((item) => item.textContent);
-    expect(menu).toEqual(
+    expect(screen.queryByRole("menuitem", { name: /Publish/ })).toBeNull();
+  });
+
+  it("offers Publish once nothing is waiting", () => {
+    fx.stage = "CALIBRATION";
+    fx.participants = people(0);
+    mount();
+    expect(
+      screen.getByRole("button", { name: "Publish results" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers nothing to do to somebody who cannot manage settings", async () => {
+    fx.perms = { EDIT_RECORDS: true };
+    mount();
+    expect(
+      screen.getByRole("list", { name: "How far this period has got" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Remind/ })).toBeNull();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "More for this period" }));
+    for (const act of [
+      "Open manager appraisals",
+      "End early",
+      "Edit details",
+      "Archive period",
+      "Delete period",
+    ]) {
+      expect(screen.queryByRole("menuitem", { name: act })).toBeNull();
+    }
+  });
+});
+
+describe("the menu", () => {
+  const menu = async () => {
+    mount();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "More for this period" }));
+    return screen.getAllByRole("menuitem").map((item) => item.textContent);
+  };
+
+  it("holds the places a period leads to", async () => {
+    expect(await menu()).toEqual(
       expect.arrayContaining([
-        "Who appraises whom",
-        "Talent map",
+        "Results",
         "Report",
+        "Talent map",
         "Fairness check",
+        "Who appraises whom",
       ]),
     );
-    expect(menu).not.toContain("Download report");
+  });
+
+  it("says how many scores the fairness check flagged", async () => {
+    fx.flagged = 3;
+    expect(await menu()).toContain("Fairness check, 3 flagged");
+  });
+
+  it("has no fairness check for somebody who may not see it", async () => {
+    fx.perms = { EDIT_RECORDS: true, MANAGE_SETTINGS: true };
+    expect((await menu()).join()).not.toMatch(/Fairness/);
   });
 });
 
@@ -413,116 +437,37 @@ describe("somebody the page has nothing to show", () => {
   });
 });
 
-describe("the Scores tab", () => {
-  const open = async () => {
+describe("the scores", () => {
+  const registerOf = (rows: unknown[]) => ({
+    weightsFrom: "frozen",
+    weightsTotalBp: 10000,
+    counts: {},
+    rows,
+  });
+
+  it("shows no moves while no score was moved", () => {
     fx.stage = "CALIBRATION";
     fx.participants = people(0);
-    fx.register = {
-      weightsFrom: "frozen",
-      weightsTotalBp: 10000,
-      counts: { unscored: 1, awaitingAcknowledgement: 1, disputed: 1 },
-      rows: [
-        row("Ada Obi", {
-          signOff: {
-            submitted: true,
-            finalised: false,
-            acknowledged: false,
-            disputed: false,
-            reviewId: "r1",
-          },
-        }),
-        row("Bayo Ade", {
-          signOff: {
-            submitted: true,
-            finalised: true,
-            acknowledged: false,
-            disputed: false,
-            reviewId: "r2",
-          },
-        }),
-        row("Chi Eze", {
-          signOff: {
-            submitted: true,
-            finalised: true,
-            acknowledged: true,
-            disputed: false,
-            reviewId: "r3",
-          },
-        }),
-        row("Dayo Ola", {
-          signOff: {
-            submitted: true,
-            finalised: true,
-            acknowledged: false,
-            disputed: true,
-            reviewId: "r4",
-          },
-        }),
-        row("Efe Ngo", { scoreBp: null, scoreOutOf5: null, computedBp: null }),
-      ],
-    };
+    fx.register = registerOf([row("Done 0")]);
     mount();
-    await userEvent.setup().click(screen.getByRole("tab", { name: "Scores" }));
-  };
-
-  it("has no heading and no badges over the table", async () => {
-    await open();
-    expect(screen.queryByText("Where the scores stand")).toBeNull();
-    for (const badge of ["1 unscored", "1 unanswered", "1 disputed"]) {
-      expect(screen.queryByText(badge)).toBeNull();
-    }
-    expect(screen.queryByText("Objectives agreed")).toBeNull();
-  });
-
-  it("says Not recorded for no score, and one word for each sign-off", async () => {
-    await open();
-    const table = screen.getByRole("table");
-    expect(within(table).getByText("Not recorded")).toBeInTheDocument();
-    expect(within(table).queryByText("No score")).toBeNull();
-    for (const word of ["Written", "Final", "Acknowledged", "Disputed"]) {
-      expect(within(table).getByText(word)).toBeInTheDocument();
-    }
-    for (const old of [
-      "Written, not final",
-      "Not answered yet",
-      "Not written yet",
-      "No manager review",
-    ]) {
-      expect(within(table).queryByText(old)).toBeNull();
-    }
-    expect(within(table).queryByText("Finalise")).toBeNull();
-  });
-
-  it("shows the calibration audit only when a score was moved", async () => {
-    await open();
     expect(screen.queryByText("the calibration audit")).toBeNull();
   });
 
-  it("shows the calibration audit once a score has been moved", async () => {
+  it("shows the moves under the people once a score has been moved", () => {
     fx.stage = "CALIBRATION";
     fx.participants = people(0);
-    fx.register = {
-      weightsFrom: "frozen",
-      weightsTotalBp: 10000,
-      counts: {},
-      rows: [
-        row("Ada Obi", {
-          calibration: {
-            originalBp: 7000,
-            calibratedBp: 6200,
-            reason: "Agreed",
-          },
-        }),
-      ],
-    };
+    fx.register = registerOf([
+      row("Done 0", {
+        calibration: { originalBp: 7000, calibratedBp: 6200, reason: "Agreed" },
+      }),
+    ]);
     mount();
-    await userEvent.setup().click(screen.getByRole("tab", { name: "Scores" }));
     expect(screen.getByText("the calibration audit")).toBeInTheDocument();
   });
 });
 
 describe("Settings", () => {
-  it("has no Name or Delete card, and a Who is appraised card on a draft", async () => {
+  it("says who is appraised on a draft", async () => {
     fx.stage = "DRAFT";
     mount();
     await userEvent
@@ -552,22 +497,30 @@ describe("starting the period", () => {
     return screen.getByRole("dialog");
   };
 
-  it("closes the question when the server starts it", async () => {
+  it("ends on a page that says who was told, and what comes next", async () => {
     const user = userEvent.setup();
     const dialog = await openStart(user);
     await user.click(within(dialog).getByRole("button", { name: "Start it" }));
     await waitFor(() => expect(activate).toHaveBeenCalledWith("cycle-1"));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      await screen.findByText("H2 2026 Appraisal has started"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^6 people have a form\. 5 people told in the app/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "See who is in it" }));
+    await waitFor(() =>
+      expect(screen.queryByText("H2 2026 Appraisal has started")).toBeNull(),
+    );
   });
 
-  it("keeps the question open with the server's refusal in its own words, in plain red, and nothing is started", async () => {
+  it("keeps the question open with the server's refusal in its own words, and nothing is started", async () => {
     const user = userEvent.setup();
     activate.mockRejectedValue(new ApiError(422, "unprocessable", SENTENCE));
     const dialog = await openStart(user);
     await user.click(within(dialog).getByRole("button", { name: "Start it" }));
     const refusal = await screen.findByText(SENTENCE);
     expect(refusal).toHaveAttribute("role", "alert");
-    expect(refusal.className).toMatch(/text-danger-text/);
     /* Still there to read, and to try again from. */
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(
@@ -593,12 +546,13 @@ describe("starting the period", () => {
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
-  it("says a failure that is not a refusal as the toast it always was, and closes the question", async () => {
+  it("says a failure that is not a refusal in the question too, with no status code", async () => {
     const user = userEvent.setup();
     activate.mockRejectedValue(new Error("network"));
     const dialog = await openStart(user);
     await user.click(within(dialog).getByRole("button", { name: "Start it" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByText("That did not work")).toBeInTheDocument();
+    const said = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(said.textContent).not.toMatch(/network|\d{3}/);
+    expect(said.textContent).not.toBe("");
   });
 });

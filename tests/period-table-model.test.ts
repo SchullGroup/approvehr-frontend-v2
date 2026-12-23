@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { ApiParticipant, ApiScoreRow } from "@/lib/api/performance";
 import {
   NO_FILTERS,
-  appliedCount,
   fileStem,
   filterPeople,
   managerWords,
   peopleCsv,
   personRows,
   selfWords,
-  sortPeople,
   signOffOf,
+  sortPeople,
+  standingCounts,
+  standingWords,
+  type PersonRow,
 } from "@/lib/performance/period-table";
 
 /**
@@ -243,6 +245,89 @@ describe("joining the two reads", () => {
   });
 });
 
+describe("where one person's appraisal stands", () => {
+  const signed = (over: Record<string, unknown>) =>
+    scored({
+      signOff: {
+        reviewId: "r",
+        submitted: false,
+        finalised: false,
+        finalisedAt: null,
+        acknowledged: false,
+        acknowledgedAt: null,
+        disputed: false,
+        disputedAt: null,
+        employeeComment: null,
+        ...over,
+      },
+    });
+  const managers = (...sent: boolean[]) =>
+    sent.map((submitted, index) => ({
+      reviewId: `m${String(index)}`,
+      submitted,
+      finalised: false,
+      managerName: `Appraiser ${String(index)}`,
+      rating: null,
+    }));
+  const words = (
+    over: Partial<ApiParticipant>,
+    signOff: Record<string, unknown> = {},
+    more?: Parameters<typeof personRows>[3],
+  ) =>
+    standingWords(
+      personRows([participant(over)], [signed(signOff)], dept, more)[0]!,
+    );
+
+  it("says who is being waited for, one step at a time", () => {
+    expect(
+      words({
+        self: { reviewId: "s", submitted: false },
+        managers: managers(false),
+      }),
+    ).toBe("Waiting for their self-appraisal");
+    expect(words({ managers: managers(false) })).toBe(
+      "Waiting for their appraiser",
+    );
+    expect(words({ managers: managers(true, false, false) })).toBe(
+      "Waiting for 2 of 3 appraisers",
+    );
+    expect(words({ managers: managers(true) }, { submitted: true })).toBe(
+      "Not final yet",
+    );
+    expect(words({}, { submitted: true, finalised: true })).toBe(
+      "Waiting for their answer",
+    );
+    expect(
+      words({}, { submitted: true, finalised: true, acknowledged: true }),
+    ).toBe("Acknowledged");
+  });
+
+  it("puts a disagreement and a request to do it again before the rest", () => {
+    expect(words({}, { finalised: true, disputed: true })).toBe("Disputed");
+    expect(
+      words({ managers: managers(false) }, {}, { sentBack: new Set(["e1"]) }),
+    ).toBe("Sent back");
+  });
+
+  it("asks nobody for anything once the period is published", () => {
+    expect(words({ managers: managers(false) }, {}, { published: true })).toBe(
+      "Not made final",
+    );
+  });
+
+  it("lists somebody scored with no form of their own, as an older period has", () => {
+    const rows = personRows(
+      [],
+      [signed({ finalised: true, acknowledged: true })],
+      dept,
+      { published: true },
+    );
+    expect(rows.map((row) => [row.name, standingWords(row)])).toEqual([
+      ["Ada Obi", "Acknowledged"],
+    ]);
+  });
+});
+
 describe("words for a form", () => {
   it("says none, not sent and sent apart", () => {
     expect(selfWords(null)).toBe("None");
@@ -281,30 +366,18 @@ describe("searching and narrowing", () => {
     ).toEqual(["Zainab Musa"]);
   });
 
-  it("filters by what is still to send", () => {
+  it("filters by where a person's appraisal stands", () => {
     const rows = everyone();
-    expect(
-      filterPeople(rows, { ...NO_FILTERS, progress: "waiting" }).map(
-        (r) => r.name,
-      ),
-    ).toEqual(["Bayo Ade"]);
-    expect(
-      filterPeople(rows, { ...NO_FILTERS, progress: "complete" }).map(
-        (r) => r.name,
-      ),
-    ).toEqual(["Ada Obi", "Zainab Musa"]);
-  });
-
-  it("filters by sign-off, with none its own choice", () => {
-    const rows = everyone();
-    expect(
-      filterPeople(rows, { ...NO_FILTERS, signOff: "final" }).map(
-        (r) => r.name,
-      ),
-    ).toEqual(["Ada Obi"]);
-    expect(
-      filterPeople(rows, { ...NO_FILTERS, signOff: "none" }).map((r) => r.name),
-    ).toEqual(["Bayo Ade", "Zainab Musa"]);
+    const at = (standing: PersonRow["standing"]) =>
+      filterPeople(rows, { ...NO_FILTERS, standing }).map((r) => r.name);
+    expect(at("self")).toEqual(["Bayo Ade"]);
+    expect(at("answer")).toEqual(["Ada Obi"]);
+    expect(at("nobody")).toEqual(["Zainab Musa"]);
+    expect(standingCounts(rows)).toEqual([
+      { standing: "nobody", count: 1 },
+      { standing: "self", count: 1 },
+      { standing: "answer", count: 1 },
+    ]);
   });
 
   it("filters by rating, and a person with no score is its own choice, never the lowest band", () => {
@@ -320,12 +393,10 @@ describe("searching and narrowing", () => {
     expect(filterPeople(rows, { ...NO_FILTERS, band: "BELOW" })).toEqual([]);
   });
 
-  it("combines filters, and counts the ones that narrow (not the search words)", () => {
+  it("combines filters", () => {
     const rows = everyone();
-    const f = { ...NO_FILTERS, query: "chidi", progress: "waiting" as const };
+    const f = { ...NO_FILTERS, query: "chidi", standing: "self" as const };
     expect(filterPeople(rows, f).map((r) => r.name)).toEqual(["Bayo Ade"]);
-    expect(appliedCount(f)).toBe(1);
-    expect(appliedCount(NO_FILTERS)).toBe(0);
   });
 });
 
@@ -373,94 +444,22 @@ describe("sorting", () => {
     ]);
   });
 
-  it("sorts the self review column by what is still to send, with no self review last in both directions", () => {
+  it("sorts by where each stands, in the order an appraisal goes", () => {
     const rows = everyone();
-    expect(sortPeople(rows, "self", "desc").map((r) => r.name)).toEqual([
+    expect(sortPeople(rows, "standing", "asc").map((r) => r.name)).toEqual([
+      "Zainab Musa",
       "Bayo Ade",
       "Ada Obi",
-      "Zainab Musa",
-    ]);
-    expect(sortPeople(rows, "self", "asc").map((r) => r.name)).toEqual([
-      "Ada Obi",
-      "Bayo Ade",
-      "Zainab Musa",
     ]);
   });
 
-  it("sorts the manager review column by how many reviews are still to send, with none last in both directions", () => {
-    const rows = personRows(
-      [
-        participant({
-          employeeId: "a",
-          employeeName: "One owed",
-          managers: [
-            {
-              reviewId: "1",
-              submitted: false,
-              finalised: false,
-              managerName: "M",
-              rating: null,
-            },
-            {
-              reviewId: "2",
-              submitted: true,
-              finalised: false,
-              managerName: "N",
-              rating: 3,
-            },
-          ],
-        }),
-        participant({
-          employeeId: "b",
-          employeeName: "Two owed",
-          managers: [
-            {
-              reviewId: "3",
-              submitted: false,
-              finalised: false,
-              managerName: "M",
-              rating: null,
-            },
-            {
-              reviewId: "4",
-              submitted: false,
-              finalised: false,
-              managerName: "N",
-              rating: null,
-            },
-          ],
-        }),
-        participant({ employeeId: "c", employeeName: "None owed" }),
-        participant({
-          employeeId: "d",
-          employeeName: "No manager review",
-          managers: [],
-        }),
-      ],
-      null,
-      dept,
-    );
-    expect(sortPeople(rows, "manager", "desc").map((r) => r.name)).toEqual([
-      "Two owed",
-      "One owed",
-      "None owed",
-      "No manager review",
-    ]);
-    expect(sortPeople(rows, "manager", "asc").map((r) => r.name)).toEqual([
-      "None owed",
-      "One owed",
-      "Two owed",
-      "No manager review",
-    ]);
-  });
-
-  it("sorts by department, with the people who have none first by name", () => {
+  it("sorts by appraiser, with the people who have none last in both directions", () => {
     const rows = everyone();
-    expect(sortPeople(rows, "department", "asc").map((r) => r.name)).toEqual([
-      "Zainab Musa",
-      "Ada Obi",
-      "Bayo Ade",
-    ]);
+    for (const order of ["asc", "desc"] as const) {
+      expect(sortPeople(rows, "appraiser", order).at(-1)?.name).toBe(
+        "Zainab Musa",
+      );
+    }
   });
 
   it("does not change the rows it was given", () => {
@@ -476,7 +475,7 @@ describe("the file is what is on the screen", () => {
     const csv = peopleCsv(sortPeople(everyone(), "name", "asc"), true);
     const lines = csv.replace("﻿", "").trim().split("\r\n");
     expect(lines[0]).toBe(
-      "Name,Job title,Department,Appraiser,Self review,Manager review,Score out of 5,Rating,Sign-off",
+      "Name,Job title,Department,Appraiser,Self-appraisal,Manager appraisal,Score out of 5,Rating,Sign-off",
     );
     expect(lines[1]).toBe(
       "Ada Obi,Analyst,Finance,Chidi Eze,Sent,Sent,4.0,Exceeds Expectations,Final",
@@ -492,7 +491,7 @@ describe("the file is what is on the screen", () => {
     const rows = personRows([participant()], null, dept);
     const header = peopleCsv(rows, false).replace("﻿", "").split("\r\n")[0];
     expect(header).toBe(
-      "Name,Job title,Department,Appraiser,Self review,Manager review",
+      "Name,Job title,Department,Appraiser,Self-appraisal,Manager appraisal",
     );
   });
 

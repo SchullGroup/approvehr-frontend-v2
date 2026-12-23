@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCycle } from "@/lib/api/performance";
 import {
   DEFAULT_DUE_TIME,
@@ -16,12 +16,10 @@ import { recordLine } from "@/app/(app)/performance/reviews/[id]/record-words";
  *
  * The time is on `dueDate` in the company's own timezone and the server owns the default (11:59 pm).
  * What is proved here: it is said wherever the date is, as "14 Jan 2027, 5:00 pm"; a server that sends no
- * time is read as having none (never as 11:59 pm); the Dates card shows it, is off without a date, and
- * sends it alone, or `null` for an emptied box, and never with a cleared date; and the dialog that makes a
- * period sends it only with a date and only when it is not the default.
+ * time is read as having none (never as 11:59 pm); and the dialog that makes a period sends it only with a
+ * date and only when it is not the default.
  */
 
-let updateCycle: Mock<(...args: unknown[]) => Promise<unknown>>;
 const createCycle = vi.fn<(...args: unknown[]) => Promise<unknown>>(
   async () => ({ id: "new", name: "Q1 2027" }),
 );
@@ -52,19 +50,15 @@ vi.mock("@/lib/store/performance", () => ({
   useAppraiserMap: () => ({ map: null, loading: false }),
   useAppraisalProgress: () => ({ progress: null }),
   useCycleMutations: () => ({
-    updateCycle: (...args: unknown[]) => updateCycle(...args),
     createCycle,
     copyQuestions: vi.fn(),
     addStandardQuestions: vi.fn(),
   }),
 }));
 
-const { PeriodDatesCard } =
-  await import("@/app/(app)/performance/periods/[id]/period-details");
 const { StartPeriodDialog } =
   await import("@/app/(app)/performance/start-period");
 const { PeriodStatus } = await import("@/app/(app)/performance/period-status");
-const { ToastProvider } = await import("@/components/ui");
 
 const period = (over: Partial<ApiCycle> = {}): ApiCycle =>
   ({
@@ -84,7 +78,6 @@ const period = (over: Partial<ApiCycle> = {}): ApiCycle =>
   }) as unknown as ApiCycle;
 
 beforeEach(() => {
-  updateCycle = vi.fn().mockResolvedValue({});
   createCycle.mockClear();
 });
 
@@ -154,81 +147,6 @@ describe("where it is shown", () => {
       disputedAt: null,
     } as never);
     expect(line).toContain("due 14 Jan 2027, 9:30 am");
-  });
-});
-
-describe("the Dates card", () => {
-  const show = (over: Partial<ApiCycle> = {}) => {
-    render(
-      <ToastProvider>
-        <PeriodDatesCard period={period(over)} onChanged={vi.fn()} />
-      </ToastProvider>,
-    );
-  };
-  const time = () => screen.getByLabelText("Answers due at (company time)");
-
-  it("shows the time the server holds, beside the date", () => {
-    show();
-    expect(screen.getByLabelText("Answers due")).toHaveValue("2027-01-14");
-    expect(time()).toHaveValue("17:00");
-  });
-
-  it("is off for a period with no due date", () => {
-    show({ dueDate: null, dueTime: null });
-    expect(time()).toBeDisabled();
-    expect(time()).toHaveValue("");
-  });
-
-  it("is not offered by a server that does not send one", () => {
-    show({ dueTime: undefined } as unknown as Partial<ApiCycle>);
-    expect(
-      screen.queryByLabelText("Answers due at (company time)"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("sends the time alone when only the time changed", async () => {
-    show();
-    fireEvent.change(time(), { target: { value: "09:30" } });
-    await userEvent.click(screen.getByRole("button", { name: "Save dates" }));
-    await waitFor(() => expect(updateCycle).toHaveBeenCalledTimes(1));
-    expect(updateCycle).toHaveBeenCalledWith("p-1", { dueTime: "09:30" });
-  });
-
-  it("sends null for an emptied box, which puts it back to the end of the day", async () => {
-    show();
-    fireEvent.change(time(), { target: { value: "" } });
-    await userEvent.click(screen.getByRole("button", { name: "Save dates" }));
-    await waitFor(() => expect(updateCycle).toHaveBeenCalledTimes(1));
-    expect(updateCycle).toHaveBeenCalledWith("p-1", { dueTime: null });
-  });
-
-  it("sends no time with a cleared date, because the server clears it with the date", async () => {
-    show();
-    fireEvent.change(time(), { target: { value: "09:30" } });
-    fireEvent.change(screen.getByLabelText("Answers due"), {
-      target: { value: "" },
-    });
-    expect(time()).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Save dates" }));
-    await waitFor(() => expect(updateCycle).toHaveBeenCalledTimes(1));
-    expect(updateCycle).toHaveBeenCalledWith("p-1", { dueDate: null });
-  });
-
-  it("shows the end of the day when a date is set on a period that had none", () => {
-    show({ dueDate: null, dueTime: null });
-    fireEvent.change(screen.getByLabelText("Answers due"), {
-      target: { value: "2027-02-01" },
-    });
-    expect(time()).toBeEnabled();
-    expect(time()).toHaveValue(DEFAULT_DUE_TIME);
-  });
-
-  it("says the day and the time once the period is published, and cannot be changed", () => {
-    show({ stage: "PUBLISHED" });
-    expect(screen.getByText("14 Jan 2027, 5:00 pm")).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Answers due at (company time)"),
-    ).not.toBeInTheDocument();
   });
 });
 

@@ -1,5 +1,4 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ApiCycleReport,
@@ -7,7 +6,6 @@ import type {
   ApiFormQuestion,
   ApiReviewDetail,
   ApiScoreRegister,
-  ApiScoreRow,
 } from "@/lib/api/performance";
 
 /**
@@ -85,10 +83,6 @@ vi.mock("@/components/performance/calibrate-dialog", () => ({
 }));
 
 import { ReviewScreen } from "@/app/(app)/performance/reviews/[id]/review-screen";
-import {
-  Register,
-  RegisterRow,
-} from "@/app/(app)/performance/periods/[id]/period-screen";
 import { ReportTabs } from "@/app/(app)/performance/periods/[id]/report/report-screen";
 
 const ROW =
@@ -230,134 +224,12 @@ describe("a score row on the record of a rating", () => {
 const registerOf = (over: Partial<ApiScoreRegister> = {}) =>
   ({
     cycleId: "c-1",
-    cycleName: "H2",
-    stage: "CALIBRATION",
-    started: true,
     weightsFrom: "snapshot",
-    weights: [],
     weightsTotalBp: 10000,
-    rows: [
-      {
-        employeeId: "e1",
-        employeeName: "Chidi Nwosu",
-        jobTitle: "Analyst",
-        departmentName: "Sales",
-        scoreBp: 7200,
-        computedBp: 7200,
-        components: [],
-        calibration: null,
-        objectives: { agreed: 0, awaitingApproval: 0 },
-        signOff: {
-          submitted: false,
-          finalised: false,
-          acknowledged: false,
-          disputed: false,
-          reviewId: null,
-        },
-      },
-    ],
+    rows: [],
     counts: {},
     ...over,
   }) as unknown as ApiScoreRegister;
-
-const mountRegister = (register: ApiScoreRegister) =>
-  render(
-    <Register
-      register={register}
-      cycleId="c-1"
-      canAskPeers={false}
-      canCalibrate={false}
-      canRequestRevision={false}
-      revisionRequests={[]}
-      revisionsUnavailable={false}
-      onAsked={() => {}}
-    />,
-  );
-
-describe("the register", () => {
-  it("draws the server's sentence above the table, as it came", () => {
-    mountRegister(
-      registerOf({
-        departmentWeights: {
-          keepStartingDepartment: true,
-          differing: [{ departmentId: "d1", name: "Sales" }],
-          sentence: LESS,
-          mover:
-            "A person who changes department is scored with the weights of the department they were in when the period started.",
-        },
-      }),
-    );
-    expect(screen.getByText(LESS)).toBeInTheDocument();
-  });
-
-  it("does not draw the rule for a person who changed department beside it: that is a sentence of the Departments tab", () => {
-    mountRegister(
-      registerOf({
-        departmentWeights: {
-          keepStartingDepartment: true,
-          differing: [{ departmentId: "d1", name: "Sales" }],
-          sentence: LESS,
-          mover: "The mover sentence.",
-        },
-      }),
-    );
-    expect(screen.queryByText("The mover sentence.")).toBeNull();
-  });
-
-  it("draws none where nothing differs, and ranks nothing", () => {
-    mountRegister(registerOf());
-    expect(screen.queryByText(/less comparable/)).toBeNull();
-  });
-
-  it("puts a row's own sentence behind a small mark beside its score", async () => {
-    const register = registerOf();
-    (register.rows[0] as ApiScoreRow).departmentWeights = {
-      departmentId: "d1",
-      name: "Sales",
-      sentence: ROW,
-    };
-    render(
-      <table>
-        <tbody>
-          <RegisterRow
-            row={register.rows[0] as ApiScoreRow}
-            cycleId="c-1"
-            canAskPeers={false}
-            canCalibrate={false}
-            canRequestRevision={false}
-            existingRevision={undefined}
-            onAsked={() => {}}
-          />
-        </tbody>
-      </table>,
-    );
-    const mark = screen.getByRole("button", { name: ROW });
-    await userEvent.click(mark);
-    expect(screen.getAllByText(ROW).length).toBeGreaterThan(0);
-  });
-
-  it("puts no mark beside a row the server sent no sentence for", () => {
-    const register = registerOf();
-    render(
-      <table>
-        <tbody>
-          <RegisterRow
-            row={register.rows[0] as ApiScoreRow}
-            cycleId="c-1"
-            canAskPeers={false}
-            canCalibrate={false}
-            canRequestRevision={false}
-            existingRevision={undefined}
-            onAsked={() => {}}
-          />
-        </tbody>
-      </table>,
-    );
-    expect(
-      screen.queryByRole("button", { name: /Scored on the weights/ }),
-    ).toBeNull();
-  });
-});
 
 const reportOf = (over: Partial<ApiCycleReport> = {}) =>
   ({
