@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Card, CardHeader, Drawer, StatusLine } from "@/components/ui";
+import { Badge, Button, Disclosure, Drawer, StatusLine } from "@/components/ui";
 import { NoticeImage } from "@/components/announcements/notice-image";
 import {
   announcementsApi,
@@ -14,9 +14,9 @@ import { formatDateShort } from "@/lib/time";
 /**
  * The company noticeboard, at the foot of Home.
  *
- * A list of titles. Opening one is reading it, and that is recorded: whoever
- * posted a must-read notice sees who has opened it. A must-read says so until
- * then and stops afterwards. An empty board draws nothing.
+ * One line with a count, open by itself only while a must-read is waiting. Inside,
+ * a list of titles. Opening one is reading it, and that is recorded: whoever posted
+ * a must-read notice sees who has opened it. An empty board draws nothing.
  */
 
 /** Shown before the reader asks for more. Three notices is a panel; ten is a page. */
@@ -53,8 +53,14 @@ export function AnnouncementsPanel({ board }: { board: ApiBoard }) {
   };
 
   return (
-    <Card as="section">
-      <CardHeader title="Noticeboard" level={3} />
+    <Disclosure
+      title="Noticeboard"
+      level={3}
+      meta={<Badge size="sm">{board.total}</Badge>}
+      defaultOpen={board.notices.some(
+        (notice) => notice.mandatory && notice.read !== true,
+      )}
+    >
       <ul className="divide-y divide-line">
         {visible.map((notice) => (
           <NoticeRow
@@ -83,7 +89,7 @@ export function AnnouncementsPanel({ board }: { board: ApiBoard }) {
       )}
 
       <NoticeDrawer notice={shown} open={open} onClose={() => setOpen(false)} />
-    </Card>
+    </Disclosure>
   );
 }
 

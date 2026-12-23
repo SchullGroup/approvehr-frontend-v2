@@ -83,7 +83,7 @@ export function setupAnswers(
         ? { text: "None yet", waiting: true }
         : { text: many(total, "location", "locations") },
     "/settings/leave": leave(facts.leave),
-    "/settings/payroll": facts.pay.settings
+    "/payroll/pay-setup": facts.pay.settings
       ? null
       : { text: "Not set up", waiting: true },
     "/settings/bank-accounts": bank(facts.pay),
