@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AttentionMark,
   Field,
@@ -9,7 +9,6 @@ import {
   Select,
   Spinner,
 } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
 import type {
   PayComponentApplyMode,
   PayFrequency,
@@ -30,27 +29,16 @@ import { useSchedulePreview } from "@/lib/store/schedule-preview";
 import { useToday } from "@/lib/use-today";
 
 /**
- * When an allowance falls due: the "Applies" section of the allowance form, and
- * the whole of the Change schedule dialog.
+ * When an allowance falls due, in the allowance form and in the dialog that
+ * changes only this.
  *
- * ## What this decides, and what it leaves to the API
- *
- * It collects six numbers and choices and turns them into months. Everything
+ * It collects a few numbers and choices and turns them into months. Everything
  * else (the sentence, what is refused, and the dates it would be paid) is the
  * API's, through `POST /pay-components/schedule-preview`, because the rules and
  * the wording live there once and the same function decides the payroll run. So
- * the example under the section is not arithmetic done here: "every 3 years
- * after 3 years" shows 3, 6 and 9 years because the API said so, and it cannot
- * disagree with what a run pays.
- *
- * Each refusal is shown at its own field, in the API's words, while somebody
- * types, which is what the same body would be refused with on save.
- *
- * ## No banners, no pills
- *
- * One section, plain controls, the explanation behind an info icon, and the one
- * thing worth a second look (changing the schedule of an allowance people are
- * already on) behind the ochre mark.
+ * the example at the end is not arithmetic done here, and it cannot disagree
+ * with what a run pays. Each refusal is shown at its own field, in the API's
+ * words, while somebody types.
  */
 
 /**
@@ -159,81 +147,28 @@ export function ScheduleFields({
   ]);
   const elsewhere = problems.filter((problem) => !shown.has(problem.field));
 
-  const explain = useId();
   const warning = editing
     ? editWarning(assignmentCount, applyMode === "PERMANENT")
     : null;
 
   const clock: PayServiceClock = permanent ? "START_DATE" : draft.clock;
+  /* "Every month, straight away" is the same whichever day it counts from. */
+  const counts =
+    schedule === null ||
+    schedule.qualifyingMonths > 0 ||
+    schedule.frequency !== "MONTHLY" ||
+    draft.stop !== "NONE" ||
+    clock !== "START_DATE" ||
+    at("schedule.serviceClock") !== undefined;
 
   return (
     <div className={className}>
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-body-sm font-semibold text-ink">Applies</h3>
-          <InfoTooltip
-            id={explain}
-            label="How an allowance's schedule works"
-            text="The amount is paid each time it falls due. Tax and pension follow the switches above."
-          />
-          {warning && <AttentionMark text={warning} />}
-        </div>
-
         <div className="flex flex-col gap-1.5">
-          <p className="text-body-sm font-medium text-ink">Counts from</p>
-          <SegmentedControl
-            label="What the waiting period is counted from"
-            value={clock}
-            onChange={(value) => set("clock", value)}
-            options={[
-              { value: "START_DATE", label: "Their start date" },
-              {
-                value: "ASSIGNMENT_DATE",
-                label: "The day it is given to them",
-                disabled: permanent,
-              },
-            ]}
-          />
-          {permanent && (
-            <p className="text-meta text-muted">
-              It applies to everybody, so it counts from each person&apos;s
-              start date.
-            </p>
-          )}
-          {at("schedule.serviceClock") && (
-            <p className="text-body-sm text-warning-text">
-              {at("schedule.serviceClock")}
-            </p>
-          )}
-        </div>
-
-        <Field
-          label="Waits for"
-          help="0 means straight away."
-          {...(at("schedule.qualifyingMonths")
-            ? { error: at("schedule.qualifyingMonths") as string }
-            : {})}
-        >
-          <div className="flex items-center gap-2">
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={1}
-              className="w-24"
-              value={draft.waitCount}
-              onChange={(event) => set("waitCount", event.target.value)}
-            />
-            <UnitSelect
-              label="Unit for how long it waits"
-              value={draft.waitUnit}
-              onChange={(value) => set("waitUnit", value)}
-            />
-          </div>
-        </Field>
-
-        <div className="flex flex-col gap-1.5">
-          <p className="text-body-sm font-medium text-ink">How often</p>
+          <p className="flex items-center gap-1.5 text-body-sm font-medium text-ink">
+            How often
+            {warning && <AttentionMark text={warning} />}
+          </p>
           <SegmentedControl
             label="How often it is paid"
             value={draft.frequency}
@@ -266,6 +201,60 @@ export function ScheduleFields({
             </Field>
           )}
         </div>
+
+        <Field
+          label="First paid after"
+          help="0 is straight away."
+          {...(at("schedule.qualifyingMonths")
+            ? { error: at("schedule.qualifyingMonths") as string }
+            : {})}
+        >
+          <div className="flex items-center gap-2">
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              className="w-24"
+              value={draft.waitCount}
+              onChange={(event) => set("waitCount", event.target.value)}
+            />
+            <UnitSelect
+              label="Unit for how long it waits"
+              value={draft.waitUnit}
+              onChange={(value) => set("waitUnit", value)}
+            />
+          </div>
+        </Field>
+
+        {counts && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-body-sm font-medium text-ink">Counts from</p>
+            <SegmentedControl
+              label="What the waiting period is counted from"
+              value={clock}
+              onChange={(value) => set("clock", value)}
+              options={[
+                { value: "START_DATE", label: "Their start date" },
+                {
+                  value: "ASSIGNMENT_DATE",
+                  label: "The day it is given to them",
+                  disabled: permanent,
+                },
+              ]}
+            />
+            {permanent && (
+              <p className="text-meta text-muted">
+                Everyone gets it, so it counts from the day each person started.
+              </p>
+            )}
+            {at("schedule.serviceClock") && (
+              <p className="text-body-sm text-warning-text">
+                {at("schedule.serviceClock")}
+              </p>
+            )}
+          </div>
+        )}
 
         {draft.frequency !== "ONCE" && (
           <div className="flex flex-col gap-1.5">
@@ -408,7 +397,7 @@ function Preview({
           </p>
         )}
       </div>
-      <Field label="Example for somebody who started on">
+      <Field label="Somebody who started on">
         <Input
           type="date"
           className="w-44"

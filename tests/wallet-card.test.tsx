@@ -68,7 +68,9 @@ describe("the account to pay into", () => {
     expect(screen.getByText("9912345678")).toBeInTheDocument();
     expect(screen.getByText("Providus Bank")).toBeInTheDocument();
     expect(screen.getByText("101")).toBeInTheDocument();
-    expect(screen.getByText("Harbour Foods Ltd / ApproveHR")).toBeInTheDocument();
+    expect(
+      screen.getByText("Harbour Foods Ltd / ApproveHR"),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Copy number" }),
     ).toBeInTheDocument();

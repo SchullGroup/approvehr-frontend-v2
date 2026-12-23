@@ -2,37 +2,40 @@
 
 import { useState } from "react";
 import {
-  Button,
   Callout,
-  Card,
-  CardBody,
-  CardHeader,
+  EmptyState,
   Input,
-  Spinner,
+  LoadState,
+  Pagination,
+  RowActions,
   Switch,
-  useToast,
 } from "@/components/ui";
+import { Search } from "lucide-react";
+import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import { employees as employeesApi } from "@/lib/api/endpoints";
+import { usePayrollSettings } from "@/lib/payroll/use-settings";
+import { useCan } from "@/lib/permissions";
 import {
   useEmployeeDirectory,
   useEmployeeMutations,
 } from "@/lib/store/employees-api";
-import { usePayrollSettings } from "@/lib/payroll/use-settings";
+import { VIEW_TITLE, type Back } from "./tabs";
+
+const PAGE_SIZE = 25;
 
 /**
- * Who is in the pension scheme — a switch per person, in one place.
+ * Who is in the pension scheme: a switch per person, in one place.
  *
- * Pension is a company-wide setting, and some people are not in the scheme.
- * Taking them out here is the whole job: nothing is deducted from them, the
- * company adds no employer contribution, and payroll stops asking for their
- * pension PIN, so there is no pile of warnings for people who will never have
- * one. The same switch sits on each person's record; this is the list view of
- * it for a company with many.
+ * Somebody taken out here has nothing deducted, the company adds nothing for
+ * them, and payroll stops asking for their pension PIN. The same switch sits on
+ * each person's record.
  */
-export function PensionSchemePanel({ canEdit }: { canEdit: boolean }) {
+export function PensionSchemePanel({ back }: { back?: Back }) {
+  const canEdit = useCan("MANAGE_PAY_STRUCTURE");
   const { settings, loading: settingsLoading } = usePayrollSettings();
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const directory = useEmployeeDirectory({
     pageSize: 200,
     /* The API's statuses are upper case and it refuses "active" (PAY-13). */
@@ -40,133 +43,142 @@ export function PensionSchemePanel({ canEdit }: { canEdit: boolean }) {
     ...(query.trim() ? { q: query.trim() } : {}),
   });
   const { update } = useEmployeeMutations();
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const people = directory.employees;
-  const outCount = people.filter((p) => p.pensionExempt === true).length;
+  const onPage = people.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const out = people.filter((p) => p.pensionExempt === true).length;
 
-  function message(error: unknown): string {
-    return error instanceof ApiError || error instanceof Error
-      ? error.message
-      : "Could not save that.";
-  }
-
-  async function setOne(id: string, exempt: boolean) {
-    setFailed(null);
-    try {
-      if (directory.connected) {
-        await employeesApi.bulkPensionScheme({ employeeIds: [id], exempt });
-      } else {
-        await update(id, { pensionExempt: exempt });
-      }
-      directory.reload();
-    } catch (error) {
-      setFailed(message(error));
-    }
-  }
-
-  async function setMany(exempt: boolean) {
-    if (people.length === 0) return;
+  async function set(ids: string[], exempt: boolean) {
+    if (ids.length === 0) return;
     setBusy(true);
-    setFailed(null);
+    setRefused(null);
     try {
       if (directory.connected) {
-        await employeesApi.bulkPensionScheme({
-          employeeIds: people.map((p) => p.id),
-          exempt,
-        });
+        await employeesApi.bulkPensionScheme({ employeeIds: ids, exempt });
       } else {
-        for (const p of people) await update(p.id, { pensionExempt: exempt });
+        for (const id of ids) await update(id, { pensionExempt: exempt });
       }
       directory.reload();
-      toast.push({
-        title: exempt
-          ? "Everyone listed is out of the pension scheme"
-          : "Everyone listed is in the pension scheme",
-        tone: "success",
-      });
-    } catch (error) {
-      setFailed(message(error));
+    } catch (caught) {
+      setRefused(
+        caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : "Something went wrong. Try again.",
+      );
     } finally {
       setBusy(false);
     }
   }
 
+  const everybody = query.trim() ? "Everybody shown is" : "Everybody is";
+  const all = (exempt: boolean) =>
+    void set(
+      people.map((person) => person.id),
+      exempt,
+    );
+
   return (
-    <Card>
-      <CardHeader title="Who is in the pension scheme" level={3} />
-      <CardBody>
-        {!settingsLoading && !settings.pension.enabled && (
-          <Callout tone="info" className="mb-3">
-            Pension is switched off for the whole company, so this list changes
-            nothing.
-          </Callout>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            aria-label="Find a person"
-            placeholder="Find a person"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="max-w-xs"
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!canEdit || busy || people.length === 0}
-            onClick={() => void setMany(false)}
-          >
-            Everyone in
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!canEdit || busy || people.length === 0}
-            onClick={() => void setMany(true)}
-          >
-            Everyone out
-          </Button>
-          {directory.loading && <Spinner size="sm" />}
-        </div>
-        <p className="mt-3 text-body-sm text-muted">
-          {directory.error
-            ? `The list did not load. ${directory.error.message}`
-            : directory.lookupOnly
-              ? "Seeing who is in the scheme needs the “Edit records” permission."
-              : people.length === 0
-                ? directory.loading
-                  ? "Loading…"
-                  : "Nobody to show."
-                : `${String(people.length - outCount)} in, ${String(outCount)} out, of ${String(people.length)} shown.`}
-        </p>
-        <ul className="mt-2 divide-y divide-line">
-          {people.map((person) => (
-            <li key={person.id} className="py-2">
-              <Switch
-                label={`${person.firstName} ${person.lastName}`}
-                description={person.jobTitle}
-                checked={person.pensionExempt !== true}
-                disabled={!canEdit || busy}
-                onChange={(event) =>
-                  void setOne(person.id, !event.target.checked)
-                }
+    <>
+      <PageHeader
+        title={VIEW_TITLE.pension}
+        {...(back ? { breadcrumb: back } : {})}
+        {...(people.length > 0
+          ? {
+              subline: `${String(people.length - out)} in, ${String(out)} out`,
+            }
+          : {})}
+        action={
+          canEdit &&
+          people.length > 0 && (
+            <RowActions
+              label="More for the pension scheme"
+              disabled={busy}
+              items={[
+                { label: `${everybody} in`, onSelect: () => all(false) },
+                { label: `${everybody} out`, onSelect: () => all(true) },
+              ]}
+            />
+          )
+        }
+      />
+      <PageBody>
+        <div className="flex max-w-3xl flex-col gap-5">
+          {!settingsLoading && !settings.pension.enabled && (
+            <p className="text-body-sm text-muted">
+              Pension is not deducted for anybody, so this list changes nothing
+              until it is.
+            </p>
+          )}
+          {directory.lookupOnly ? (
+            <EmptyState
+              plain
+              title="This list is not part of your access"
+              description="Seeing who is in the scheme needs the “Edit records” permission."
+            />
+          ) : (
+            <>
+              <Input
+                type="search"
+                aria-label="Find a person"
+                placeholder="Find a person"
+                icon={<Search aria-hidden="true" />}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
+                className="w-full sm:w-72"
               />
-            </li>
-          ))}
-        </ul>
-        {!canEdit && (
-          <p className="mt-3 text-body-sm text-muted">
-            Changing this needs the “Manage pay structure” permission.
-          </p>
-        )}
-        {failed && (
-          <Callout tone="danger" className="mt-3">
-            {failed}
-          </Callout>
-        )}
-      </CardBody>
-    </Card>
+              {refused && <Callout tone="danger">{refused}</Callout>}
+              <LoadState
+                loading={directory.loading}
+                error={directory.error}
+                subject="the list"
+                onRetry={directory.reload}
+                skeleton="list"
+                hasData={people.length > 0}
+              >
+                {people.length === 0 ? (
+                  <p className="text-body-sm text-muted">
+                    {query.trim() ? "Nobody by that name." : "Nobody to show."}
+                  </p>
+                ) : (
+                  <>
+                    <ul className="divide-y divide-line border-y border-line">
+                      {onPage.map((person) => (
+                        <li key={person.id} className="py-3">
+                          <Switch
+                            label={`${person.firstName} ${person.lastName}`}
+                            description={person.jobTitle}
+                            checked={person.pensionExempt !== true}
+                            disabled={!canEdit || busy}
+                            onChange={(event) =>
+                              void set([person.id], !event.target.checked)
+                            }
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                    {people.length > PAGE_SIZE && (
+                      <Pagination
+                        className="border-t-0 px-0"
+                        page={page}
+                        pageSize={PAGE_SIZE}
+                        total={people.length}
+                        onPageChange={setPage}
+                        noun={["person", "people"]}
+                        loading={directory.loading}
+                      />
+                    )}
+                  </>
+                )}
+              </LoadState>
+            </>
+          )}
+        </div>
+      </PageBody>
+    </>
   );
 }

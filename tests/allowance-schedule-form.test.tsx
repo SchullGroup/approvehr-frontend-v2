@@ -180,8 +180,22 @@ function mount(kind: "ALLOWANCE" | "DEDUCTION" = "ALLOWANCE") {
 
 const menuFor = (name: string) =>
   fireEvent.click(
-    screen.getAllByRole("button", { name: `More actions for ${name}` })[0]!,
+    screen.getAllByRole("button", { name: `More for ${name}` })[0]!,
   );
+
+/** The form says when it is paid on one line, which opens (by itself, when there
+ * is something wrong in it). */
+const showWhen = () => {
+  const line = within(screen.getByRole("dialog")).getByRole("button", {
+    name: /^When it is paid/,
+  });
+  if (line.getAttribute("aria-expanded") !== "true") fireEvent.click(line);
+};
+
+const openAdd = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Add an allowance" }));
+  showWhen();
+};
 
 const press = (name: string) =>
   fireEvent.click(
@@ -214,39 +228,40 @@ beforeEach(() => {
 
 /* -------------------------------------------------------------------------- */
 
-describe("the Paid column", () => {
-  it("prints the API's sentence, and Monthly for the default and for no schedule at all, never a blank", () => {
-    mount();
-    const table = screen.getByRole("table");
-    const paid = (name: string) =>
-      within(within(table).getByRole("row", { name: new RegExp(name) }))
-        .getAllByRole("cell")
-        .map((cell) => cell.textContent);
+describe("when it is paid, in the list", () => {
+  const cells = (name: string) =>
+    within(screen.getByRole("row", { name: new RegExp(name) }))
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent)
+      .join(" | ");
 
-    expect(paid("Long-service")).toContain(
+  it("prints the API's sentence for a scheduled one, and nothing extra for every month", () => {
+    mount();
+    expect(cells("Long-service")).toContain(
       "After 3 years of service, then every 3 years",
     );
-    expect(paid("Transport")).toContain("Monthly");
-    expect(paid("Meal")).toContain("Monthly");
-    expect(within(table).getByText("Paid")).toBeInTheDocument();
+    /* "a month" beside the amount has already said it. */
+    expect(cells("Transport")).toContain("₦50,000.00 a\u00a0month");
+    expect(cells("Transport")).not.toMatch(/Monthly|Every month/);
+    expect(cells("Meal")).toContain("₦25,000.00 a\u00a0month");
   });
 
   it("is plain muted text and not a pill", () => {
     mount();
-    const text = within(screen.getByRole("table")).getByText(
+    for (const text of screen.getAllByText(
       "After 3 years of service, then every 3 years",
-    );
-    expect(text.className).toContain("text-muted");
-    expect(text.className).not.toMatch(/rounded|border|bg-/);
+    )) {
+      expect(text.className).not.toMatch(/rounded|border|bg-/);
+    }
   });
 
-  it("is not there on the deductions tab, which have no schedule", () => {
+  it("is not there for a deduction, which has no schedule", () => {
     mocks.rows = [union];
     mount("DEDUCTION");
-    expect(within(screen.getByRole("table")).queryByText("Paid")).toBeNull();
+    expect(cells("Union dues")).toBe("Nobody yet | ₦1,000.00 a\u00a0month | ");
   });
 
-  it("says per payment under the library's amount for a scheduled allowance, and a month otherwise", () => {
+  it("says per payment for a scheduled allowance, and a month otherwise", () => {
     mount();
     const table = within(screen.getByRole("table"));
     expect(table.getByText("₦120,000.00 per payment")).toBeInTheDocument();
@@ -254,12 +269,12 @@ describe("the Paid column", () => {
   });
 });
 
-describe("Change schedule", () => {
+describe("Change when it is paid", () => {
   it("is in the row's menu for an allowance, beside Edit", () => {
     mount();
     menuFor("Long-service allowance");
     expect(
-      screen.getByRole("menuitem", { name: "Change schedule" }),
+      screen.getByRole("menuitem", { name: "Change when it is paid" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
   });
@@ -269,7 +284,7 @@ describe("Change schedule", () => {
     mount("DEDUCTION");
     menuFor("Union dues");
     expect(
-      screen.queryByRole("menuitem", { name: "Change schedule" }),
+      screen.queryByRole("menuitem", { name: "Change when it is paid" }),
     ).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
   });
@@ -277,9 +292,9 @@ describe("Change schedule", () => {
   it("is hidden, not disabled, for somebody who may not define one: the Paid text stays", () => {
     mocks.editable = false;
     mount();
-    expect(
-      screen.queryAllByRole("button", { name: /More actions for/ }),
-    ).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /^More for/ })).toHaveLength(
+      0,
+    );
     expect(screen.queryByRole("menuitem")).toBeNull();
     expect(
       screen.getAllByText("After 3 years of service, then every 3 years")
@@ -300,20 +315,22 @@ describe("Change schedule", () => {
     });
     mount();
     menuFor("Long-service allowance");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Change schedule" }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Change when it is paid" }),
+    );
 
     const dialog = screen.getByRole("dialog", {
-      name: "Change schedule: Long-service allowance",
+      name: "When Long-service allowance is paid",
     });
     /* Opens holding what is stored: 3 years, every 3 years. */
-    expect(within(dialog).getByLabelText("Waits for")).toHaveValue(3);
+    expect(within(dialog).getByLabelText("First paid after")).toHaveValue(3);
     expect(
       within(dialog).getByLabelText("Unit for how long it waits"),
     ).toHaveValue("years");
     /* Nothing changed yet, so there is nothing to save. */
     expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
 
-    fireEvent.change(within(dialog).getByLabelText("Waits for"), {
+    fireEvent.change(within(dialog).getByLabelText("First paid after"), {
       target: { value: "2" },
     });
     press("Save");
@@ -337,7 +354,9 @@ describe("Change schedule", () => {
   it("warns, behind the mark, that it moves when it falls due for everybody on it and that history does not change", () => {
     mount();
     menuFor("Long-service allowance");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Change schedule" }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Change when it is paid" }),
+    );
     const dialog = screen.getByRole("dialog");
     const mark = within(dialog).getByRole("button", {
       name: /4 people have been on it/,
@@ -349,43 +368,37 @@ describe("Change schedule", () => {
   });
 });
 
-describe("the Applies section of the form", () => {
-  it("is on an allowance and not on a deduction", () => {
+describe("when it is paid, in the form", () => {
+  it("is one closed line on an allowance", () => {
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add an allowance" }));
     expect(
-      within(screen.getByRole("dialog")).getByRole("heading", {
-        name: "Applies",
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /^When it is paid/,
       }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("aria-expanded", "false");
   });
 
   it("is not offered when adding a deduction", () => {
     mocks.rows = [union];
     mount("DEDUCTION");
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add a deduction" })[0]!,
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Add a deduction" }));
     expect(
-      within(screen.getByRole("dialog")).queryByRole("heading", {
-        name: "Applies",
+      within(screen.getByRole("dialog")).queryByRole("button", {
+        name: /^When it is paid/,
       }),
     ).toBeNull();
   });
 
   it("sends all six fields, in months, when the allowance is created", async () => {
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
 
     fireEvent.change(within(dialog).getByLabelText(/^name/i), {
       target: { value: "Long-service allowance" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Waits for"), {
+    fireEvent.change(within(dialog).getByLabelText("First paid after"), {
       target: { value: "3" },
     });
     fireEvent.change(
@@ -422,16 +435,14 @@ describe("the Applies section of the form", () => {
 
   it("calls the amount per payment once it is scheduled, and each month before", () => {
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByLabelText(/^amount each month/i),
     ).toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/^amount per payment/i)).toBeNull();
 
-    fireEvent.change(within(dialog).getByLabelText("Waits for"), {
+    fireEvent.change(within(dialog).getByLabelText("First paid after"), {
       target: { value: "12" },
     });
     expect(
@@ -452,9 +463,7 @@ describe("the Applies section of the form", () => {
       "After 3 years of service, then every 3 years",
     );
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByText("After 3 years of service, then every 3 years"),
@@ -468,9 +477,7 @@ describe("the Applies section of the form", () => {
   it("says nothing, rather than something stale, while the answer is on its way", () => {
     mocks.preview = { ...mocks.preview, loading: true, data: null };
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByText("Working out the dates"),
@@ -481,9 +488,7 @@ describe("the Applies section of the form", () => {
   it("shows no example offline, where there is no answer to show", () => {
     mocks.preview = { ...mocks.preview, available: false, data: null };
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByText(/falls due in/)).toBeNull();
     expect(
@@ -503,9 +508,7 @@ describe("the Applies section of the form", () => {
       ],
     };
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText(/^name/i), {
       target: { value: "Long-service allowance" },
@@ -525,14 +528,12 @@ describe("the Applies section of the form", () => {
 
   it("refuses a number that is not a number, without asking the API", () => {
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText(/^name/i), {
       target: { value: "Long-service allowance" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Waits for"), {
+    fireEvent.change(within(dialog).getByLabelText("First paid after"), {
       target: { value: "" },
     });
     expect(
@@ -545,10 +546,12 @@ describe("the Applies section of the form", () => {
 
   it("cannot count from the day it is given to them when it applies to everyone", async () => {
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
+    /* What it counts from is asked once there is something to count. */
+    fireEvent.change(within(dialog).getByLabelText("First paid after"), {
+      target: { value: "3" },
+    });
     const assigned = within(dialog).getByRole("radio", {
       name: "The day it is given to them",
     });
@@ -557,11 +560,7 @@ describe("the Applies section of the form", () => {
     fireEvent.click(assigned);
     expect(assigned).toBeChecked();
 
-    fireEvent.click(
-      within(dialog).getByRole("switch", {
-        name: /charge every employee automatically/i,
-      }),
-    );
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Everyone" }));
     expect(assigned).toBeDisabled();
     expect(
       within(dialog).getByRole("radio", { name: "Their start date" }),
@@ -570,7 +569,7 @@ describe("the Applies section of the form", () => {
     fireEvent.change(within(dialog).getByLabelText(/^name/i), {
       target: { value: "Welfare" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Waits for"), {
+    fireEvent.change(within(dialog).getByLabelText("First paid after"), {
       target: { value: "6" },
     });
     press("Add allowance");
@@ -583,9 +582,7 @@ describe("the Applies section of the form", () => {
 
   it("leaves 'once' with no way to stop it, which the API refuses", () => {
     mount();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Add an allowance" })[0]!,
-    );
+    openAdd();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("It stops")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("radio", { name: "Once" }));
@@ -609,6 +606,7 @@ describe("the Applies section of the form", () => {
     mount();
     menuFor("Long-service allowance");
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    showWhen();
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("radio", { name: "Every month" }));
     press("Save");

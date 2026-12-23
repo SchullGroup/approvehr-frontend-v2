@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 
 /**
  * A pop-up about one thing: a claim, a payment, an allowance.
@@ -16,6 +16,7 @@ import { useCallback, useState } from "react";
  *     )}
  */
 export function useOpened<T>() {
+  const id = useId();
   const [state, setState] = useState<{
     about: T | null;
     open: boolean;
@@ -29,5 +30,6 @@ export function useOpened<T>() {
     () => setState((was) => (was.open ? { ...was, open: false } : was)),
     [],
   );
-  return { ...state, show, close };
+  /* Its own prefix, so two pop-ups side by side never share a key. */
+  return { ...state, key: `${id}${String(state.key)}`, show, close };
 }
