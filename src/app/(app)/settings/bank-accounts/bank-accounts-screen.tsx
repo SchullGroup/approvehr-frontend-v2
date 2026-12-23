@@ -86,8 +86,8 @@ export function BankAccountsScreen() {
               title="Bank accounts are not part of your access"
               description="Ask whoever manages settings if you need it."
               action={
-                <ButtonLink href={from ?? "/settings"} variant="outline">
-                  {from ? "Back" : "Back to Settings"}
+                <ButtonLink href={from ?? "/dashboard"} variant="outline">
+                  {from ? "Back" : "Back to Home"}
                 </ButtonLink>
               }
             />

@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import {
   Button,
-  ButtonLink,
   ConfirmDialog,
   Drawer,
   EmptyState,
@@ -33,6 +32,7 @@ import {
 import type { TabItem } from "@/components/ui";
 import { useOpened } from "@/components/payroll/use-opened";
 import { InviteLinkButton } from "@/components/portal/invite-link";
+import { NoAccess } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { ApiError } from "@/lib/api/client";
@@ -227,15 +227,10 @@ export function RolesScreen({
               {null}
             </LoadState>
           ) : (
-            <EmptyState
-              plain
+            <NoAccess
               title="Roles are not part of your access"
-              description="Ask whoever manages access if you need something you cannot reach."
-              action={
-                <ButtonLink href="/settings" variant="outline">
-                  Back to Settings
-                </ButtonLink>
-              }
+              what="Seeing who can do what"
+              permission="MANAGE_ROLES"
             />
           )}
         </PageBody>

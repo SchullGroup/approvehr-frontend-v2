@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Checkbox,
-  EmptyState,
   LoadState,
   TBody,
   TD,
@@ -18,6 +17,7 @@ import {
   rowClick,
 } from "@/components/ui";
 import { LedgerSection } from "@/components/ui/ledger";
+import { NoAccess } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { employees, type ApiRequiredOverview } from "@/lib/api/endpoints";
 import { useCan } from "@/lib/permissions";
@@ -75,10 +75,10 @@ export function RequiredDetailsScreen() {
       <>
         {header}
         <PageBody>
-          <EmptyState
-            plain
+          <NoAccess
             title="Choosing required details is not part of your access"
-            description="It needs the settings permission."
+            what="Choosing what staff must fill in"
+            permission="MANAGE_SETTINGS"
           />
         </PageBody>
       </>

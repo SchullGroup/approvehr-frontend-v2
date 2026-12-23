@@ -113,20 +113,21 @@ function withoutActor(label: string, who: string): string {
   return label.endsWith(suffix) ? label.slice(0, -suffix.length) : label;
 }
 
-/**
- * Kinds of record the server names by cutting the last letter off a plural.
- *
- * It does that for a kind it has no name for, which is right for "shifts" and
- * wrong for "policies" and "batches".
- */
+/** Names the server gives a kind of record that a rule cannot put right. */
 const NOUNS: Record<string, string> = {
-  "attendance policie": "attendance policy",
   "device punche": "device clock-in",
-  "payment batche": "payment batch",
 };
 
-/** "attendance policie" → "attendance policy". Leaves everything else alone. */
-export const nounOf = (noun: string): string => NOUNS[noun] ?? noun;
+/**
+ * "attendance policie" → "attendance policy". Leaves everything else alone.
+ *
+ * The server names a kind it has no word for by cutting the last letter off its
+ * plural. That is right for "shifts" and wrong for "policies", "batches" and
+ * "processes", so the rule for those endings is here rather than a list that is
+ * always one record type behind.
+ */
+export const nounOf = (noun: string): string =>
+  NOUNS[noun] ?? noun.replace(/ie$/, "y").replace(/(ch|sh|ss|x)e$/, "$1");
 
 /** A record the server could not name is "a role", never "Role". */
 const article = (noun: string): string =>
@@ -241,7 +242,10 @@ const VERBS: Record<string, (c: Ctx) => string> = {
   awaiting_approval: (c) => `sent ${c.it} for approval`,
   waived: (c) => `waived ${c.it}`,
   submitted: (c) => `submitted ${c.it}`,
-  acknowledged: (c) => `signed for ${c.it}`,
+  acknowledged: (c) =>
+    c.unnamed && c.it.endsWith("policy")
+      ? `accepted ${c.it}`
+      : `signed for ${c.it}`,
   verified: (c) => `checked ${c.it}`,
   fulfilled: (c) => `supplied ${c.it}`,
   published: (c) => `published ${c.it}`,

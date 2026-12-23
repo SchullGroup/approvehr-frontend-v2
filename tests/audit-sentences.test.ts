@@ -39,7 +39,13 @@ group("a record the server could not name", () => {
 
   it("has its kind spelled properly", () => {
     expect(nounOf("payment batche")).toBe("payment batch");
-    expect(nounOf("shift")).toBe("shift");
+    expect(nounOf("policie")).toBe("policy");
+    expect(nounOf("webhook deliverie")).toBe("webhook delivery");
+    expect(nounOf("exit processe")).toBe("exit process");
+    expect(nounOf("device punche")).toBe("device clock-in");
+    for (const right of ["shift", "expense", "lease", "review cycle", "role"]) {
+      expect(nounOf(right)).toBe(right);
+    }
   });
 });
 
