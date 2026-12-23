@@ -1,15 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  Callout,
-  Field,
-  Input,
-  Modal,
-  Select,
-  useToast,
-} from "@/components/ui";
+import { Button, Field, FieldRow, Input, Modal, Select } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { ApiRosterRow } from "@/lib/api/attendance";
 import {
@@ -111,8 +103,8 @@ function refusalDetail(error: unknown): string {
  * approved or paid; the run is frozen and keeps its old figures. `pastDay`
  * says so rather than letting a change look as if it reached the payslip.
  *
- * Whatever the API refuses is shown as it said it — "The correction was
- * refused" with the server's own sentence beneath — and the form stays open.
+ * Whatever the API refuses is shown as it said it, above the buttons, and the
+ * form stays open.
  */
 export function CorrectionDialog({
   row,
@@ -129,7 +121,6 @@ export function CorrectionDialog({
 }) {
   const { correct } = useAttendanceMutations();
   const { locations } = useWorkLocations();
-  const toast = useToast();
 
   const blank = !row.clockIn && !row.clockOut;
 
@@ -139,6 +130,8 @@ export function CorrectionDialog({
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Why the last save was refused, in the API's words. */
+  const [refused, setRefused] = useState<string | null>(null);
 
   const problems = correctionProblems({
     clockIn,
@@ -151,6 +144,7 @@ export function CorrectionDialog({
     setTouched(true);
     if (problems.clockOut || problems.note) return;
     setSaving(true);
+    setRefused(null);
     try {
       await correct(
         row.employeeId,
@@ -162,22 +156,11 @@ export function CorrectionDialog({
         },
         note,
       );
-      toast.push({
-        title: blank
-          ? `${row.employeeName}'s day recorded`
-          : `${row.employeeName}'s record corrected`,
-        tone: "success",
-        detail: "The change and your reason are both on the record.",
-      });
-      /* `correct` announces, so every attendance read on screen refetches
-         itself. All this has left to do is shut the dialog. */
+      /* `correct` announces, so the day behind this dialog reads itself again
+         and shows the new time. All that is left is to shut the dialog. */
       onClose();
     } catch (error) {
-      toast.push({
-        title: "The correction was refused",
-        tone: "danger",
-        detail: refusalDetail(error),
-      });
+      setRefused(refusalDetail(error));
     } finally {
       setSaving(false);
     }
@@ -194,41 +177,27 @@ export function CorrectionDialog({
       }
       description={
         blank
-          ? `${shortDate(date)}. Nothing is on file for this day. The reason is kept with the entry.`
-          : `${shortDate(date)}. The reason is kept with the change.`
+          ? `${shortDate(date)}. Nothing is on file for this day.`
+          : shortDate(date)
       }
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+        <>
+          <Button variant="outline" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            variant="accent"
-            disabled={saving}
-            onClick={() => void save()}
-          >
+          <Button variant="accent" loading={saving} onClick={() => void save()}>
             {blank ? "Save record" : "Save correction"}
           </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
-        {pastDay && (
-          <Callout tone="warning">
-            If this day is in a payroll that is already approved or paid, that
-            payroll keeps the figures it had. This change will not reach it.
-          </Callout>
-        )}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Clocked in" help="Leave empty to record an absence.">
+        <FieldRow phone="pair">
+          <Field label="Clocked in" help="Empty records an absence.">
             <Input
               type="time"
               value={clockIn}
-              onChange={(e) => {
-                const v = e.target.value;
-                setClockIn(v);
-              }}
+              onChange={(event) => setClockIn(event.target.value)}
             />
           </Field>
           <Field
@@ -238,21 +207,15 @@ export function CorrectionDialog({
             <Input
               type="time"
               value={clockOut}
-              onChange={(e) => {
-                const v = e.target.value;
-                setClockOut(v);
-              }}
+              onChange={(event) => setClockOut(event.target.value)}
             />
           </Field>
-        </div>
+        </FieldRow>
 
         <Field label="Where">
           <Select
             value={locationId}
-            onChange={(e) => {
-              const v = e.target.value;
-              setLocationId(v);
-            }}
+            onChange={(event) => setLocationId(event.target.value)}
           >
             <option value="">
               {row.workLocation
@@ -272,17 +235,25 @@ export function CorrectionDialog({
           label="Reason for the change"
           required
           error={touched ? problems.note : undefined}
-          help="Payroll pays against this record."
+          help="Payroll pays against this record, and the reason is kept with it."
         >
           <Input
             value={note}
             placeholder="Forgot to clock out; confirmed with their manager"
-            onChange={(e) => {
-              const v = e.target.value;
-              setNote(v);
-            }}
+            onChange={(event) => setNote(event.target.value)}
           />
         </Field>
+
+        {pastDay && (
+          <p className="text-meta text-muted">
+            A payroll that is already approved or paid keeps the figures it had.
+          </p>
+        )}
+        {refused && (
+          <p role="alert" className="text-body-sm text-ink">
+            {refused}
+          </p>
+        )}
       </div>
     </Modal>
   );

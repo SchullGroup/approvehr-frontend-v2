@@ -1,16 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarPlus, PartyPopper } from "lucide-react";
 import {
-  Badge,
   Button,
   Checkbox,
   ConfirmDialog,
   Field,
   Input,
   Modal,
-  useToast,
+  type RowActionItem,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -19,17 +17,7 @@ import {
 } from "@/lib/api/leave";
 import { useCan } from "@/lib/permissions";
 import { useHolidayMutations, usePublicHolidays } from "@/lib/store/holidays";
-import { formatDate } from "@/lib/time";
-
-const WEEKDAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
+import { dayTitle } from "../day-people";
 
 /**
  * Making a date a public holiday, from the calendar you are looking at.
@@ -46,10 +34,9 @@ const WEEKDAYS = [
  *
  * ## What it does not do
  *
- * It does not change what the day already looks like on this screen. A holiday
- * is a fact about the calendar; the attendance for that date is a separate fact
- * and stays exactly as it was. `history-screen` reloads afterwards so the day's
- * `kind` comes back from the server rather than being guessed at here.
+ * It does not change the attendance for that date, which is a separate fact and
+ * stays exactly as it was. The screen asks again afterwards, so what kind of day
+ * it now is comes back from the server rather than being guessed at here.
  *
  * ## Confirmed, and the asymmetry that surprises people
  *
@@ -62,177 +49,125 @@ const WEEKDAYS = [
  * That is stated rather than smoothed over, because somebody adding a date
  * needs to know which half of the product will act on it tonight.
  */
-export function DayHoliday({
-  /** `YYYY-MM-DD`, the selected date. */
+export function useDayHoliday({
   date,
-  /** What the server says about this date, if anything. */
-  holiday: onDay,
   onChanged,
 }: {
+  /** `YYYY-MM-DD`, the selected date. */
   date: string;
-  holiday: { name: string; confirmed: boolean } | null;
   onChanged: () => void;
-}) {
+}): {
+  /** What the date is called, confirmed or not. Null for an ordinary day. */
+  name: string | null;
+  items: RowActionItem[];
+  dialogs: React.ReactNode;
+  /** Why the last change was turned down. */
+  refused: string | null;
+} {
   const canManage = useCan("MANAGE_SETTINGS");
-  const year = Number(date.slice(0, 4));
-  /* Only to find the row's **id**, which the attendance day does not carry —
-     `ApiAttendanceDay.holiday` is a name and a flag. Editing or removing one
-     needs the id, and this is where it comes from. */
-  const calendar = usePublicHolidays(year);
+  const calendar = usePublicHolidays(Number(date.slice(0, 4)));
   const mutations = useHolidayMutations();
-  const toast = useToast();
 
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const row = calendar.holidays.find((entry) => entry.date === date) ?? null;
 
-  /* Absent, not disabled. Somebody who cannot change the company's calendar has
-     no use for a button the API would refuse — and on a date that is already a
-     holiday the badge below still tells them, which is the part they need. */
-  if (!canManage && !onDay) return null;
-
-  const confirm = async () => {
-    if (!row) return;
+  /* The server decides what the day now is, so both changes ask for it again
+     rather than patching it here. */
+  const change = async (action: () => Promise<unknown>) => {
     setBusy(true);
+    setRefused(null);
     try {
-      await mutations.update(row.id, { confirmed: true });
-      toast.push({ title: `${row.name} is confirmed`, tone: "success" });
+      await action();
+      calendar.reload();
       onChanged();
     } catch (caught) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Try again in a moment.",
-      });
+      setRefused(
+        caught instanceof ApiError ? caught.message : "Try again in a moment.",
+      );
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async () => {
-    if (!row) return;
-    setBusy(true);
-    try {
-      await mutations.remove(row.id);
       setRemoving(false);
-      toast.push({ title: `${row.name} removed`, tone: "success" });
-      onChanged();
-    } catch (caught) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Try again in a moment.",
-      });
-    } finally {
       setBusy(false);
     }
   };
 
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-canvas px-3.5 py-3">
-      {onDay ? (
-        <span className="flex flex-wrap items-center gap-2">
-          <PartyPopper aria-hidden="true" className="size-4 text-accent-text" />
-          <span className="text-body-sm font-medium text-ink">
-            {onDay.name}
-          </span>
-          <Badge tone={onDay.confirmed ? "success" : "warning"} size="sm">
-            {onDay.confirmed ? "Confirmed" : "Not gazetted yet"}
-          </Badge>
-        </span>
-      ) : (
-        <span className="text-body-sm text-muted">Not a public holiday.</span>
-      )}
+  /* Absent, not disabled, for somebody who cannot change the company's
+     calendar. While it is still loading there is nothing to say either: the
+     date may already be a holiday. */
+  const items: RowActionItem[] =
+    !canManage || calendar.loading
+      ? []
+      : row
+        ? [
+            {
+              label: "Mark as gazetted",
+              available: !row.confirmed,
+              disabled: busy,
+              onSelect: () =>
+                void change(() =>
+                  mutations.update(row.id, { confirmed: true }),
+                ),
+            },
+            {
+              label: "Remove the holiday",
+              tone: "danger",
+              onSelect: () => setRemoving(true),
+            },
+          ]
+        : [
+            {
+              label: "Make it a public holiday",
+              onSelect: () => setAdding(true),
+            },
+          ];
 
-      {canManage && (
-        <span className="flex flex-wrap gap-2">
-          {onDay ? (
-            <>
-              {!onDay.confirmed && row && (
-                <Button size="sm" loading={busy} onClick={() => void confirm()}>
-                  Mark confirmed
-                </Button>
-              )}
-              {/* Only where the id was found. The calendar read is scoped to
-                  the year, and a holiday the server knows about but this read
-                  has not returned would otherwise offer a button that could
-                  not act. */}
-              {row && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setRemoving(true)}
-                >
-                  Remove it
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setAdding(true)}
-            >
-              <CalendarPlus aria-hidden="true" className="size-3.5" />
-              Make it a public holiday
-            </Button>
-          )}
-        </span>
-      )}
-
-      <AddHolidayDialog
-        open={adding}
-        date={date}
-        onClose={() => setAdding(false)}
-        onAdded={(name) => {
-          setAdding(false);
-          toast.push({ title: `${name} added`, tone: "success" });
-          onChanged();
-        }}
-      />
-
-      {removing && row && (
-        <ConfirmDialog
-          open
-          onClose={() => setRemoving(false)}
-          onConfirm={() => void remove()}
-          title={`Remove ${row.name}?`}
-          confirmLabel="Remove it"
-          tone="danger"
-          loading={busy}
-          /* The API's own paragraph, written once so this dialog and the
-             settings panel cannot describe the same act differently. It is
-             four specific consequences rather than "are you sure?" — deleting
-             a date a leave request was costed against is allowed, cascades
-             nothing, and leaves several things quietly treating the day as
-             ordinary. */
-          body={HOLIDAY_DELETE_EFFECTS}
-        />
-      )}
-    </div>
-  );
+  return {
+    name: row?.name ?? null,
+    items,
+    refused,
+    dialogs: (
+      <>
+        {adding && (
+          <AddHolidayDialog
+            date={date}
+            onClose={() => setAdding(false)}
+            onAdded={() => {
+              setAdding(false);
+              calendar.reload();
+              onChanged();
+            }}
+          />
+        )}
+        {removing && row && (
+          <ConfirmDialog
+            open
+            onClose={() => setRemoving(false)}
+            onConfirm={() => void change(() => mutations.remove(row.id))}
+            title={`Remove ${row.name}?`}
+            confirmLabel="Remove it"
+            tone="danger"
+            loading={busy}
+            /* The API's own consequences, written once so this and the settings
+               page cannot describe the same act differently. */
+            body={HOLIDAY_DELETE_EFFECTS}
+          />
+        )}
+      </>
+    ),
+  };
 }
 
 function AddHolidayDialog({
-  open,
   date,
   onClose,
   onAdded,
 }: {
-  /* Controlled by `DayHoliday`. Stays mounted at all times so its own exit
-     animation can run when `open` goes false. */
-  open: boolean;
   date: string;
   onClose: () => void;
-  onAdded: (name: string) => void;
+  onAdded: () => void;
 }) {
   const mutations = useHolidayMutations();
   const [name, setName] = useState("");
@@ -252,7 +187,7 @@ function AddHolidayDialog({
     setFailed(null);
     try {
       await mutations.create({ date, name: name.trim(), confirmed });
-      onAdded(name.trim());
+      onAdded();
     } catch (caught) {
       setFailed(
         caught instanceof ApiError
@@ -264,32 +199,20 @@ function AddHolidayDialog({
     }
   };
 
-  /*
-   * A public holiday is a calendar day, not a moment, so it is always UTC —
-   * the company's zone has nothing to relocate here, the same reasoning
-   * `src/lib/marketing/careers.ts` uses for its own date-only value.
-   * `getUTCDay()` (not a locale/Intl call) supplies the weekday that
-   * formatDate's fixed day/month/year shape does not.
-   */
-  const holidayDate = new Date(`${date}T00:00:00Z`);
-  const readable = Number.isNaN(holidayDate.getTime())
-    ? date
-    : `${WEEKDAYS[holidayDate.getUTCDay()]}, ${formatDate(holidayDate, "UTC")}`;
-
   return (
     <Modal
-      open={open}
+      open
       onClose={onClose}
       title="Add a public holiday"
-      description={readable}
+      description={dayTitle(date)}
       size="sm"
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="accent" loading={busy} onClick={() => void save()}>
-            Add it
+            Add holiday
           </Button>
         </>
       }

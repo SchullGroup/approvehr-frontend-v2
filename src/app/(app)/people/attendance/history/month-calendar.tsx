@@ -7,42 +7,26 @@ import { IconButton, Skeleton } from "@/components/ui";
 import type { ApiAttendanceDay } from "@/lib/api/attendance";
 
 /**
- * A month, deliberately plain.
+ * A month, deliberately plain: a grid, arrows for the month either side, one
+ * press to pick a day. The question it answers is "which day should I open".
  *
- * A grid, arrows for the month either side, one click to pick a day. No week
- * view, no drag, no popovers — the question this answers is "which day should I
- * open", and every one of those would be a second question in the way of it.
+ * Under each working day is a short bar: how much of the company came in. It is
+ * what lets somebody scan a month and find the day worth looking at, and it
+ * comes from one request for the whole month, resolved by the same code as the
+ * day beside it, so the two cannot disagree.
  *
- * ## The counts are what make it more than a date picker
+ * ## What a cell never says
  *
- * A cell reading "8 in · 2 out" lets somebody scan a month and find the day worth
- * looking at. They come from one request for the whole month
- * (`GET /attendance/summary`), and from the same resolver the day table under
- * this uses, so a cell and the table cannot disagree. Nothing here computes a
- * status.
- *
- * ## Four kinds of cell, and none of them is "0 out"
- *
- * | Cell | What it says | Why |
- * |---|---|---|
- * | working day, tracked | `8 in · 2 out`, or `8 in` when nobody was out | the ordinary case |
- * | working day, nothing recorded | a dash, and "no attendance recorded" in the label | `absent` is null: no record is not a record of absence |
- * | rest day / public holiday | tinted, no counts | nothing was owed |
- * | ahead of today | dimmed, not clickable | nothing can be said about a day that has not happened |
- *
- * The second row is the one this screen exists to get right. A day before the
- * company started clocking in, and a day nobody came in, look identical in the
- * data; only one of them is a claim anybody should make. Printing "0 in · 10 out"
- * on the first is the zero-pay bug wearing a calendar.
+ * That nobody came in when nothing was recorded. A day before the company
+ * started clocking in has `absent: null`, and it gets no bar at all rather than
+ * an empty one; its label says "no attendance recorded". Rest days and holidays
+ * get none either, because nobody was expected.
  *
  * ## Nothing is conveyed by colour alone
  *
- * A public holiday is a **filled** disc and a date awaiting proclamation a
- * **dashed** one — the same language `people/leave/holiday-calendar.tsx` uses, so
- * the two calendars in this product read alike. Fill against outline survives
- * greyscale, a monochrome print and every kind of colour blindness. Every cell
- * also carries its counts as an accessible label, because two small numbers under
- * a date are not a sentence a screen reader can make sense of.
+ * A public holiday has a solid ring and a date awaiting proclamation a dashed
+ * one, the same language `people/leave/holiday-calendar.tsx` uses. Every cell
+ * carries its counts as an accessible label.
  */
 
 const MONTHS = [
@@ -74,13 +58,13 @@ const WEEKDAYS = [
 const pad = (n: number): string => String(n).padStart(2, "0");
 
 /** `2026-08` → `August 2026`. */
-export function monthLabel(month: string): string {
+function monthLabel(month: string): string {
   const index = Number(month.slice(5, 7)) - 1;
   return `${MONTHS[index] ?? month} ${month.slice(0, 4)}`;
 }
 
 /** The month `offset` months from this one, as `YYYY-MM`. */
-export function shiftMonth(month: string, offset: number): string {
+function shiftMonth(month: string, offset: number): string {
   const year = Number(month.slice(0, 4));
   const index = Number(month.slice(5, 7)) - 1 + offset;
   const moved = new Date(Date.UTC(year, index, 1));
@@ -111,16 +95,10 @@ function weeksOf(month: string): (string | null)[][] {
   return weeks;
 }
 
-/**
- * What a cell says out loud, and what it says to a screen reader.
- *
- * One function so the two cannot drift, and so the "no attendance recorded"
- * wording exists in exactly one place. `absent === null` is the whole reason it
- * takes the day rather than three numbers.
- */
+/** What a cell draws and what it says to a screen reader, so the two cannot drift. */
 function cellClaim(day: ApiAttendanceDay): {
-  /** The one word a cell may carry under its date ("Rest", "Holiday"), or none. */
-  filler: string;
+  /** How much of the company came in, 0 to 1. Null where that is not a question. */
+  share: number | null;
   /** The full sentence, for the button's accessible name. */
   label: string;
 } {
@@ -135,28 +113,21 @@ function cellClaim(day: ApiAttendanceDay): {
       : "";
 
   if (day.future) {
-    return { filler: "", label: `${date}, still to come${expected}` };
+    return { share: null, label: `${date}, still to come${expected}` };
   }
   if (day.kind === "HOLIDAY") {
     return {
-      filler: "Holiday",
+      share: null,
       label: `${date}, public holiday${day.holiday ? `, ${day.holiday.name}` : ""}`,
     };
   }
   if (day.kind === "REST_DAY") {
-    return { filler: "Rest", label: `${date}, rest day${expected}` };
+    return { share: null, label: `${date}, rest day${expected}` };
   }
 
-  /* The honest gap. Not "0 in, 10 out": nothing here said anybody was out, so
-     the cell is left blank rather than carrying a nought, and the label says
-     "no attendance recorded", which is the sentence the whole screen turns on.
-     It had an em dash under the date; that was removed on request, and a blank
-     claims nothing either. */
+  /* No record is not a record of absence. */
   if (day.absent === null) {
-    return {
-      filler: "",
-      label: `${date}, no attendance recorded${expected}`,
-    };
+    return { share: null, label: `${date}, no attendance recorded${expected}` };
   }
 
   const inCount = day.present + day.late;
@@ -164,11 +135,8 @@ function cellClaim(day: ApiAttendanceDay): {
   if (day.absent > 0) spoken.push(`${day.absent} not accounted for`);
   if (day.onLeave > 0) spoken.push(`${day.onLeave} on approved leave`);
 
-  /* The counts ("9 in", "1 out") are not drawn: a month of them was noise, and the
-     day's own panel below the calendar gives the people. They are still said to a
-     screen reader, in the label. */
   return {
-    filler: "",
+    share: day.people > 0 ? inCount / day.people : null,
     label: `${date}, ${spoken.join(", ")}, of ${day.people} on the payroll${expected}`,
   };
 }
@@ -198,10 +166,15 @@ export function MonthCalendar({
     return map;
   }, [days]);
 
+  const marked = days.some((day) => day.holiday !== null);
+  const awaiting = days.some((day) => day.holiday && !day.holiday.confirmed);
+
   return (
-    <div>
-      <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-line">
-        <h3 className="font-semibold text-ink">{monthLabel(month)}</h3>
+    <section aria-label={monthLabel(month)}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-body-md font-semibold text-ink">
+          {monthLabel(month)}
+        </h2>
         <div className="flex items-center gap-1">
           <IconButton
             label={`Show ${monthLabel(shiftMonth(month, -1))}`}
@@ -220,149 +193,116 @@ export function MonthCalendar({
         </div>
       </div>
 
-      {/* Scrolls inside itself on a narrow screen rather than shrinking. Seven
-          columns of "12 out" at the 14px floor need about 560px, and the floor is
-          not negotiable — `scripts/verify-typescale.ts` is a gate, and the reader
-          this product is sold to is frequently over fifty. Wide content scrolling
-          in its own container is what `TableWrap` already does. */}
-      <div className="overflow-x-auto p-3 sm:p-4">
-        <div className="grid min-w-[560px] grid-cols-7 gap-1 sm:gap-1.5">
-          {WEEKDAYS.map((weekday) => (
-            <div
-              key={weekday.long}
-              className="pb-1 text-center text-meta font-medium text-muted"
+      <div className="grid grid-cols-7 gap-1">
+        {WEEKDAYS.map((weekday) => (
+          <div
+            key={weekday.long}
+            className="pb-1 text-center text-meta text-muted"
+          >
+            <abbr title={weekday.long} className="no-underline">
+              {weekday.short}
+            </abbr>
+          </div>
+        ))}
+
+        {weeks.flat().map((date, index) => {
+          if (date === null) {
+            return <div key={`blank-${String(index)}`} aria-hidden="true" />;
+          }
+          const day = byDate.get(date);
+          if (loading || !day) {
+            return <Skeleton key={date} className="h-11 rounded-md" />;
+          }
+
+          const { share, label } = cellClaim(day);
+          const isSelected = date === selected;
+          const holiday = day.holiday;
+
+          return (
+            <button
+              key={date}
+              type="button"
+              aria-label={label}
+              aria-current={isSelected ? "date" : undefined}
+              disabled={day.future}
+              onClick={() => onSelect(date)}
+              className={cn(
+                "flex h-11 flex-col items-center justify-center gap-0.5 rounded-md transition-colors",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                /* `future` decides first: `:hover` fires on a disabled button,
+                   and a cell that lights up is offering something. */
+                day.future
+                  ? "cursor-default"
+                  : isSelected
+                    ? "cursor-pointer bg-accent text-white"
+                    : "cursor-pointer hover:bg-canvas",
+              )}
             >
-              <abbr title={weekday.long} className="no-underline">
-                {weekday.short}
-              </abbr>
-            </div>
-          ))}
-
-          {weeks.flat().map((date, index) => {
-            if (date === null) {
-              return <div key={`blank-${index}`} aria-hidden="true" />;
-            }
-
-            const day = byDate.get(date);
-            if (loading || !day) {
-              return <Skeleton key={date} className="h-16 rounded-md" />;
-            }
-
-            const { filler, label } = cellClaim(day);
-            const isToday = date === today;
-            const isSelected = date === selected;
-            const holiday = day.holiday;
-
-            return (
-              <button
-                key={date}
-                type="button"
-                aria-label={label}
-                aria-current={isSelected ? "date" : undefined}
-                disabled={day.future}
-                onClick={() => onSelect(date)}
+              <span
                 className={cn(
-                  "flex h-16 flex-col items-center justify-center gap-0.5 rounded-md border px-1 text-center",
-                  "transition-colors duration-150",
-                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                  /* `future` decides first and alone. A dimmed cell that still
-                     lights up under the cursor is a control offering something
-                     it will refuse, and `:hover` fires on a disabled button. */
-                  day.future
-                    ? "cursor-not-allowed border-transparent bg-transparent"
-                    : isSelected
-                      ? "cursor-pointer border-accent bg-accent-soft"
-                      : day.kind === "HOLIDAY"
-                        ? "cursor-pointer border-line bg-warning-soft hover:border-line-strong"
-                        : day.kind === "REST_DAY"
-                          ? "cursor-pointer border-transparent bg-sunken hover:border-line"
-                          : "cursor-pointer border-line bg-surface hover:border-line-strong hover:bg-canvas",
+                  "tabular flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-body-sm",
+                  holiday && "border border-current",
+                  holiday && !holiday.confirmed && "border-dashed",
+                  isSelected
+                    ? "font-semibold"
+                    : holiday
+                      ? "text-warning-text"
+                      : date === today
+                        ? "font-semibold text-accent-text"
+                        : day.kind === "REST_DAY" || day.future
+                          ? "text-faint"
+                          : "text-ink",
                 )}
               >
-                <span
-                  className={cn(
-                    "tabular flex size-8 items-center justify-center rounded-full text-body-sm",
-                    /* Solid outline against dashed: a gazetted holiday has a solid
-                       ring, one awaiting proclamation a dashed one. Today is the
-                       blue disc, so a holiday is not blue here. The tint is the
-                       second cue, never the cue. */
-                    holiday?.confirmed
-                      ? "border border-warning-text font-semibold text-warning-text"
-                      : holiday
-                        ? "border border-dashed border-warning-text font-semibold text-warning-text"
-                        : isToday
-                          ? "bg-accent font-semibold text-white"
-                          : day.future
-                            ? "text-faint"
-                            : "font-medium text-ink",
-                  )}
-                >
-                  {Number(date.slice(8, 10))}
-                </span>
-
-                {/* The word a cell may carry ("Rest", "Holiday"), and nothing
-                    for a day with attendance: the counts were removed. `aria-hidden`
-                    because the button's own label already says all of this. */}
-                {filler !== "" && (
-                  <span
-                    aria-hidden="true"
-                    className="text-meta whitespace-nowrap text-faint"
-                  >
-                    {filler}
-                  </span>
+                {Number(date.slice(8, 10))}
+              </span>
+              {/* Kept for every cell, so a row of numbers stays on one line. */}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "h-[3px] w-5 overflow-hidden rounded-full",
+                  share === null
+                    ? "bg-transparent"
+                    : isSelected
+                      ? "bg-white/30"
+                      : "bg-line",
                 )}
-              </button>
-            );
-          })}
-        </div>
+              >
+                {share !== null && (
+                  <span
+                    className={cn(
+                      "block h-full rounded-full",
+                      isSelected ? "bg-white" : "bg-accent",
+                    )}
+                    style={{ width: `${String(Math.round(share * 100))}%` }}
+                  />
+                )}
+              </span>
+            </button>
+          );
+        })}
       </div>
-    </div>
-  );
-}
 
-/**
- * The legend.
- *
- * Exported separately so the card can put it below the grid without the grid
- * needing to know it exists. Every marker on it is one somebody will meet.
- */
-export function CalendarLegend({
-  awaitingProclamation,
-}: {
-  /** Whether any date in view is a holiday nobody has gazetted yet. */
-  awaitingProclamation: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-5 py-3.5">
-      <span className="flex items-center gap-2 text-meta text-body">
-        <span
-          aria-hidden="true"
-          className="inline-flex size-6 items-center justify-center rounded-full bg-accent text-meta font-semibold text-white"
-        >
-          1
-        </span>
-        Today
-      </span>
-      <span className="flex items-center gap-2 text-meta text-body">
-        <span
-          aria-hidden="true"
-          className="inline-flex size-6 items-center justify-center rounded-full border border-warning-text text-meta font-semibold text-warning-text"
-        >
-          1
-        </span>
-        Public holiday
-      </span>
-      {awaitingProclamation && (
-        <span className="flex items-center gap-2 text-meta text-body">
-          <span
-            aria-hidden="true"
-            className="inline-flex size-6 items-center justify-center rounded-full border border-dashed border-warning-text text-meta font-semibold text-warning-text"
-          >
-            1
-          </span>
-          Awaiting proclamation: still a working day here
-        </span>
+      {marked && (
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta text-muted">
+          <li className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="size-3.5 rounded-full border border-warning-text"
+            />
+            Public holiday
+          </li>
+          {awaiting && (
+            <li className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="size-3.5 rounded-full border border-dashed border-warning-text"
+              />
+              Not gazetted yet
+            </li>
+          )}
+        </ul>
       )}
-    </div>
+    </section>
   );
 }

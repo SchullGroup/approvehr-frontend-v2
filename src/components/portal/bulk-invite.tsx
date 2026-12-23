@@ -88,6 +88,30 @@ export function BulkInviteButton({
   /** Fired after a send, so a caller can refresh whatever it is showing. */
   onDone?: () => void;
 }) {
+  const invite = useBulkInvite(onDone);
+  if (!invite.offered) return null;
+  return (
+    <>
+      <Button variant={variant} size="sm" onClick={invite.start}>
+        <KeyRound aria-hidden="true" className="size-3.5" />
+        {label}
+        {invite.waiting ? ` (${invite.waiting})` : ""}
+      </Button>
+      {invite.dialog}
+    </>
+  );
+}
+
+/**
+ * The same thing without its button, for a page that lists it in a menu:
+ * whether to offer it, how many are waiting, and the dialog to render.
+ */
+export function useBulkInvite(onDone?: () => void): {
+  offered: boolean;
+  waiting: number | null;
+  start: () => void;
+  dialog: React.ReactNode;
+} {
   const session = useSession();
   const canInvite = useCan("INVITE_STAFF");
   const toast = useToast();
@@ -123,8 +147,7 @@ export function BulkInviteButton({
 
   /* Absent, not disabled. Somebody who cannot invite has no use for a button
      the API would refuse — the rule the nav and the dashboard tiles follow. */
-  if (!canInvite) return null;
-  if (waiting === 0 && !open) return null;
+  const offered = canInvite && (waiting !== 0 || open);
 
   async function openDialog() {
     /* An invitation creates a real account and sends a real email — the same
@@ -190,14 +213,11 @@ export function BulkInviteButton({
     }
   }
 
-  return (
-    <>
-      <Button variant={variant} size="sm" onClick={() => void openDialog()}>
-        <KeyRound aria-hidden="true" className="size-3.5" />
-        {label}
-        {waiting ? ` (${waiting})` : ""}
-      </Button>
-
+  return {
+    offered,
+    waiting,
+    start: () => void openDialog(),
+    dialog: offered && (
       <InviteStaffDialog
         open={open}
         candidates={candidates}
@@ -213,6 +233,6 @@ export function BulkInviteButton({
         onClose={() => setOpen(false)}
         onSend={(people, roleId) => void send(people, roleId)}
       />
-    </>
-  );
+    ),
+  };
 }
