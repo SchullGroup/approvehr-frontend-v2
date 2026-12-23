@@ -44,7 +44,7 @@ describe("the API's field messages on the company profile", () => {
     const form = readFileSync(
       path.resolve(
         import.meta.dirname,
-        "../src/app/(app)/settings/company/form.tsx",
+        "../src/app/(app)/settings/company/company-dialog.tsx",
       ),
       "utf8",
     );

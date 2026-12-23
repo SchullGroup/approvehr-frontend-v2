@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { Skeleton, StatusLine, Switch } from "@/components/ui";
+import { Button, Skeleton, StatusLine, Switch } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 
@@ -151,5 +151,51 @@ export function SwitchRow({
         </p>
       )}
     </li>
+  );
+}
+
+/**
+ * The end of every settings pop-up: why it was refused, if it was, beside the
+ * two buttons.
+ */
+export function DialogActions({
+  refused,
+  busy,
+  disabled = false,
+  label = "Save",
+  cancelLabel = "Cancel",
+  onCancel,
+  onSave,
+}: {
+  refused: string | null;
+  busy: boolean;
+  disabled?: boolean;
+  label?: string;
+  cancelLabel?: string;
+  onCancel: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <>
+      {refused && (
+        <p
+          role="alert"
+          className="mr-auto min-w-48 flex-1 text-body-sm text-ink"
+        >
+          {refused}
+        </p>
+      )}
+      <Button variant="ghost" disabled={busy} onClick={onCancel}>
+        {cancelLabel}
+      </Button>
+      <Button
+        variant="accent"
+        loading={busy}
+        disabled={disabled}
+        onClick={onSave}
+      >
+        {label}
+      </Button>
+    </>
   );
 }
