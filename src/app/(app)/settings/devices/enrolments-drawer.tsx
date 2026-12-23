@@ -1,94 +1,79 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Plus, UserRound, X } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
+  ConfirmDialog,
   Drawer,
-  DrawerSection,
-  EmptyState,
+  Fact,
+  Facts,
   Field,
   Input,
-  Select,
-  useToast,
+  LedgerSection,
   LoadState,
+  Select,
 } from "@/components/ui";
-import { ApiError } from "@/lib/api/client";
+import { useOpened } from "@/components/payroll/use-opened";
+import {
+  Refusal,
+  SettingSwitch,
+  reasonOf,
+} from "@/components/settings/setting-rows";
 import {
   deviceUserLabel,
   type ApiAttendanceDevice,
+  type ApiDeviceEnrolment,
 } from "@/lib/api/attendance";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import {
   useDeviceEnrolments,
   useDeviceMutations,
 } from "@/lib/store/attendance-devices";
+import { useOrgTimezone } from "@/lib/store/session";
+import { formatDateTimeShort } from "@/lib/time";
 
 /**
- * Who a terminal's own enrolment numbers mean.
+ * One terminal: where it stands, and who its own numbers mean.
  *
- * ## This is the part people underestimate
+ * A terminal knows a person as "user 47". Until somebody says who 47 is, every
+ * tap it sends is stored against nobody, and kept: it is still evidence that
+ * somebody was at the gate.
  *
- * A terminal knows a person as "user 47". Nothing about that number is ours —
- * whoever installed the machine typed it — and until somebody says who 47 is,
- * every tap it sends is stored attributed to nobody. Which is deliberate: a tap
- * nobody can attribute is still evidence that somebody was at the gate, so it is
- * kept rather than dropped.
+ * Matching a number goes back for everything it has already sent, which changes
+ * attendance nobody asked about in those words. So the API's own sentence, with
+ * how many taps and days it took in, is shown under the form.
  *
- * **Mapping a number goes back for everything it has already sent.** That is the
- * whole point — an installer can put a terminal in on Monday and the mapping can
- * be done on Friday without losing the week — and it is also a change to
- * somebody's attendance that nobody asked for in those words. So the toast says
- * how many taps and how many days it just absorbed, from the API's own count.
+ * Taking somebody off does not touch the taps already attributed. They are a
+ * record of who we believed was at the gate, and attendance rests on them.
  *
- * ## Removing a mapping does not un-attribute the punches
- *
- * `DevicePunch.employeeId` was resolved when the tap arrived and is a record of
- * who we believed was at the gate at the time. Clearing it would rewrite that to
- * match a decision made afterwards, and the attendance entries it produced would
- * have no evidence behind them. The panel says so where somebody would ask.
- *
- * ## Numbers are strings and are never parsed
- *
- * Some terminals write `0047`. Reading that as a number makes it the same person
- * as `47` on a device that thinks they are two, and the taps merge silently. The
- * input is text, it is trimmed, and nothing else happens to it.
+ * Numbers are strings and are never parsed. `0047` and `47` are two people to a
+ * terminal that uses both.
  */
 export function EnrolmentsDrawer({
-  device: deviceProp,
+  device,
+  office,
   canManage,
   open,
   onClose,
   onChanged,
 }: {
-  /** Absent while closed — the parent clears it in the same tick `open` goes
-   *  false. See the freeze below for why that cannot early-return this away. */
-  device: ApiAttendanceDevice | null;
+  device: ApiAttendanceDevice;
+  /** Where it stands, in words. */
+  office?: string;
   canManage: boolean;
   open: boolean;
   onClose: () => void;
-  /** So the list behind the drawer can re-read its enrolment count. */
+  /** So the list behind the drawer can re-read. */
   onChanged: () => void;
 }) {
-  /* The parent's `device` goes null the instant it closes this, but the
-     drawer has to stay mounted and keep `Drawer` below wired to the real
-     `open` so it can see that transition and animate. So this remembers the
-     last real device rather than rendering off a value that has already
-     gone away — everything below reads `device`, never `deviceProp`. */
-  const [device, setDevice] = useState(deviceProp);
-  if (deviceProp && deviceProp !== device) setDevice(deviceProp);
-
-  const toast = useToast();
+  const timeZone = useOrgTimezone();
   const mutations = useDeviceMutations();
   const { employees, loading: loadingPeople } = useEmployeeDirectory({
     pageSize: 200,
   });
 
-  /* Passed into the store so the demo rows can name a person. Connected the
-     API resolves the name itself and this is never called — which is why it is
-     a lookup rather than a copy of the directory kept in the store. */
+  /* So the demo rows can name a person. Connected, the API does, and this is
+     never called. */
   const nameOf = useCallback(
     (employeeId: string) => {
       const person = employees.find((row) => row.id === employeeId);
@@ -102,259 +87,228 @@ export function EnrolmentsDrawer({
     [employees],
   );
 
-  const list = useDeviceEnrolments(device ? device.id : null, nameOf);
+  const list = useDeviceEnrolments(device.id, nameOf);
 
   const [deviceUserId, setDeviceUserId] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  /** What the last match took in, in the API's words. */
+  const [matched, setMatched] = useState<string | null>(null);
+  const removing = useOpened<ApiDeviceEnrolment>();
+  const [removeRefused, setRemoveRefused] = useState<string | null>(null);
 
   const mapped = useMemo(
     () => new Set(list.enrolments.map((row) => row.employeeId)),
     [list.enrolments],
   );
 
-  /* Never true once a real device has ever arrived — see the freeze above.
-     Only guards the render, not `open`: it stops before `Drawer` decides
-     anything, so it never interferes with the exit animation on a real close. */
-  if (!device) return null;
-
-  const canAdd = deviceUserId.trim() !== "" && employeeId !== "" && !busy;
-
-  async function run(action: () => Promise<unknown>, success: string) {
-    setBusy(true);
-    try {
-      await action();
-      list.reload();
-      onChanged();
-      toast.push({ title: success, tone: "success" });
-      return true;
-    } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * Map the number, and say what it did.
-   *
-   * Its own try/catch rather than `run` above, because the success message is
-   * the API's `note` and `run` writes its own — but the failure half is
-   * identical and had to be here: the first version awaited `mutations.map`
-   * bare, so a 409 ("that number is already somebody's") became an unhandled
-   * rejection and the button did nothing at all, visibly. The one refusal this
-   * panel exists to show was the one it swallowed. Nothing in `tsc`, lint or
-   * the build can see that; only pressing it can.
-   */
-  async function add() {
-    if (!device) return;
+  async function match() {
     const person = employees.find((row) => row.id === employeeId);
     setBusy(true);
+    setRefused(null);
+    setMatched(null);
     try {
       const result = await mutations.map(
         device.id,
         { deviceUserId: deviceUserId.trim(), employeeId },
         person ? `${person.firstName} ${person.lastName}` : undefined,
       );
-      /* The API's own sentence, which is the only place the backlog count is
-         stated. Paraphrasing it here is how the two stop agreeing. */
-      toast.push({ title: "Mapped", tone: "success", detail: result.note });
+      setMatched(result.note);
       setDeviceUserId("");
       setEmployeeId("");
       list.reload();
       onChanged();
-    } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+    } catch (caught) {
+      setRefused(reasonOf(caught));
     } finally {
       setBusy(false);
     }
   }
 
+  async function remove() {
+    if (!removing.about) return;
+    setBusy(true);
+    setRemoveRefused(null);
+    try {
+      await mutations.unmap(device.id, removing.about.id);
+      list.reload();
+      onChanged();
+      removing.close();
+    } catch (caught) {
+      setRemoveRefused(reasonOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const waiting = device.unmappedPunches ?? 0;
+
   return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      size="md"
-      title={`Who ${device.label} knows`}
-    >
-      <div className="flex flex-col gap-6">
-        {device.unmappedPunches !== null && device.unmappedPunches > 0 && (
-          <Callout tone="warning" title="Taps nobody is mapped to">
-            {device.unmappedPunches === 1
-              ? "One tap has arrived from a number nothing here recognises."
-              : `${device.unmappedPunches} taps have arrived from numbers nothing here recognises.`}{" "}
-            They are stored, not lost. Map the number below and every one of
-            them is attributed and every day it touches is worked out again.
-          </Callout>
-        )}
+    <Drawer open={open} onClose={onClose} size="md" title={device.label}>
+      <div className="flex flex-col gap-10">
+        {/* The drawer's own title line is the first rule. */}
+        <div className="-mt-3 [&>dl]:border-t-0">
+          <Facts>
+            <Fact label="Last seen">
+              {device.lastSeenAt === null
+                ? "Nothing yet"
+                : formatDateTimeShort(device.lastSeenAt, timeZone)}
+            </Fact>
+            {office && <Fact label="Office">{office}</Fact>}
+            <Fact label="Serial number">{device.serialNumber}</Fact>
+          </Facts>
+          {device.syncStale && (
+            <p className="mt-4 text-body-sm text-ink">
+              Not synced for 5 days. Scans older than 7 days are lost.
+            </p>
+          )}
+          {device.provider === "TUYA" &&
+            device.archivedAt === null &&
+            canManage && (
+              <div className="mt-4">
+                <SettingSwitch
+                  label="Door entry only"
+                  description="Every scan is an arrival, never a clock-out."
+                  checked={device.entryOnly}
+                  save={async (next) => {
+                    await mutations.update(device.id, { entryOnly: next });
+                    onChanged();
+                  }}
+                />
+              </div>
+            )}
+        </div>
 
         {canManage && (
-          <DrawerSection title="Map a number">
-            <div className="flex flex-col gap-4">
+          <LedgerSection title="Say who a number is">
+            <div className="flex flex-col gap-5 border-t border-line pt-4">
+              {waiting > 0 && (
+                <p className="text-body-sm text-body">
+                  {waiting === 1
+                    ? "One tap has come from a number nobody is matched to. It is kept, and counts once you say whose it is."
+                    : `${String(waiting)} taps have come from numbers nobody is matched to. They are kept, and count once you say whose they are.`}
+                </p>
+              )}
+              {list.unmapped.length > 0 && (
+                <ul className="divide-y divide-line border-y border-line">
+                  {list.unmapped.map((row) => (
+                    <li
+                      key={row.deviceUserId}
+                      className="flex items-center justify-between gap-3 py-2.5 text-body-sm"
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-medium text-ink">
+                          {deviceUserLabel(row.deviceUserId)}
+                        </span>
+                        <span className="block text-muted">
+                          {[
+                            row.deviceUserName,
+                            row.punches === 1
+                              ? "1 scan"
+                              : `${String(row.punches)} scans`,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Use ${deviceUserLabel(row.deviceUserId)}`}
+                        onClick={() => setDeviceUserId(row.deviceUserId)}
+                      >
+                        Use this one
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <Field
-                label="Enrolment number"
-                required
-                help="Exactly as the terminal shows it. Keep any leading zeros, 0047 and 47 are two different people to a machine that uses both."
+                label="Number on the terminal"
+                help="Exactly as the terminal shows it, with any zeros in front."
               >
                 <Input
                   value={deviceUserId}
                   placeholder="0047"
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setDeviceUserId(value);
-                  }}
+                  onChange={(e) => setDeviceUserId(e.target.value)}
                 />
               </Field>
-
-              <Field label="Who that is" required>
+              <Field label="Who that is">
                 <Select
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
                 >
                   <option value="">
-                    {loadingPeople ? "Loading people…" : "Choose somebody"}
+                    {loadingPeople ? "Loading" : "Choose somebody"}
                   </option>
                   {employees.map((person) => (
                     <option key={person.id} value={person.id}>
-                      {person.firstName} {person.lastName} · {person.jobTitle}
-                      {mapped.has(person.id) ? " · already on this device" : ""}
+                      {person.firstName} {person.lastName}, {person.jobTitle}
+                      {mapped.has(person.id) ? " (already on it)" : ""}
                     </option>
                   ))}
                 </Select>
               </Field>
-
-              <div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <Button
                   variant="accent"
-                  size="sm"
-                  disabled={!canAdd}
-                  loading={busy}
-                  onClick={() => void add()}
+                  disabled={deviceUserId.trim() === "" || employeeId === ""}
+                  loading={busy && !removing.open}
+                  onClick={() => void match()}
                 >
-                  <Plus aria-hidden="true" className="size-4" />
-                  Map it
+                  Match them
                 </Button>
+                <Refusal>{refused}</Refusal>
               </div>
-
-              <p className="text-body-sm text-muted">
-                Mapping a number also claims everything it has already sent, so
-                a terminal can go in weeks before anybody sits down to do this.
-              </p>
+              {matched && (
+                <p role="status" className="text-body-sm text-body">
+                  {matched}
+                </p>
+              )}
             </div>
-          </DrawerSection>
+          </LedgerSection>
         )}
 
-        {list.unmapped.length > 0 && (
-          <DrawerSection
-            title={`Waiting to be mapped (${String(list.unmapped.length)})`}
-          >
-            <ul className="flex flex-col divide-y divide-line">
-              {list.unmapped.map((row) => (
-                <li
-                  key={row.deviceUserId}
-                  className="flex items-center justify-between gap-3 py-3"
-                >
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-body-sm font-medium text-ink">
-                      {deviceUserLabel(row.deviceUserId)}
-                    </span>
-                    <span className="text-meta text-muted">
-                      {row.deviceUserName
-                        ? `Smart Life calls them ${row.deviceUserName}`
-                        : "No name on the device"}
-                      {" · "}
-                      {row.punches === 1
-                        ? "1 scan"
-                        : `${String(row.punches)} scans`}
-                    </span>
-                  </span>
-                  {canManage && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setDeviceUserId(row.deviceUserId)}
-                    >
-                      Map this one
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </DrawerSection>
-        )}
-
-        <DrawerSection
-          title={
-            list.loading || list.error
-              ? "Mapped"
-              : `Mapped (${String(list.enrolments.length)})`
-          }
-        >
+        <LedgerSection title="Who uses it">
           <LoadState
             loading={list.loading}
             error={list.error}
-            subject="this terminal's enrolments"
+            subject="who uses this terminal"
             onRetry={list.reload}
             hasData={list.enrolments.length > 0}
             skeleton="list"
           >
             {list.enrolments.length === 0 ? (
-              <EmptyState
-                plain
-                icon={<UserRound aria-hidden="true" />}
-                title="Nobody is mapped yet"
-                description="Until a number is mapped, taps from it are recorded against nobody and reach no timesheet. Nothing is lost: they are claimed the moment you map the number."
-              />
+              <p className="border-t border-line py-4 text-body-sm text-muted">
+                Nobody yet. Taps are kept, and reach no timesheet until their
+                number is matched.
+              </p>
             ) : (
-              <ul className="flex flex-col divide-y divide-line">
+              <ul className="divide-y divide-line border-y border-line">
                 {list.enrolments.map((row) => (
                   <li
                     key={row.id}
-                    className="flex items-center justify-between gap-3 py-3"
+                    className="flex min-h-14 items-center justify-between gap-3 py-2 text-body-sm"
                   >
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-body-sm font-medium text-ink">
-                          {row.employeeName}
-                        </span>
-                        <Badge tone="neutral" size="sm">
-                          {row.deviceUserId.includes(":")
-                            ? deviceUserLabel(row.deviceUserId)
-                            : `User ${row.deviceUserId}`}
-                        </Badge>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium text-ink">
+                        {row.employeeName}
                       </span>
-                      <span className="text-meta text-muted">
-                        {row.employeeNo}
+                      <span className="block text-muted">
+                        {numberWords(row.deviceUserId)}
                       </span>
                     </span>
                     {canManage && (
                       <Button
                         variant="ghost"
                         size="sm"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(
-                            () => mutations.unmap(device.id, row.id),
-                            `User ${row.deviceUserId} is no longer mapped`,
-                          )
-                        }
+                        aria-label={`Take ${row.employeeName} off`}
+                        onClick={() => {
+                          setRemoveRefused(null);
+                          removing.show(row);
+                        }}
                       >
-                        <X aria-hidden="true" className="size-3.5" />
                         Take off
                       </Button>
                     )}
@@ -363,18 +317,23 @@ export function EnrolmentsDrawer({
               </ul>
             )}
           </LoadState>
-        </DrawerSection>
-
-        <DrawerSection title="What removing one does">
-          <p className="text-body-sm text-body">
-            Taps already collected keep the person they were attributed to. That
-            is deliberate: we recorded who we believed was at the gate at the
-            time, and rewriting it to match a decision made afterwards would
-            leave their attendance with no evidence behind it. New taps from
-            that number have nobody until it is mapped again.
-          </p>
-        </DrawerSection>
+        </LedgerSection>
       </div>
+
+      <ConfirmDialog
+        open={removing.open}
+        onClose={removing.close}
+        onConfirm={() => void remove()}
+        loading={busy}
+        notice={removeRefused}
+        tone="primary"
+        title={`Take ${removing.about?.employeeName ?? "this person"} off ${device.label}?`}
+        confirmLabel="Take off"
+        body="Taps already collected stay theirs. New taps from this number belong to nobody until it is matched again."
+      />
     </Drawer>
   );
 }
+
+const numberWords = (id: string): string =>
+  id.includes(":") ? deviceUserLabel(id) : `Number ${id}`;
