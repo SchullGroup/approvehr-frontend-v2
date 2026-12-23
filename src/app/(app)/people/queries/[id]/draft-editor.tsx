@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { QuerySection } from "@/components/queries/section";
+import { Plus } from "lucide-react";
 import {
   Button,
   Checkbox,
   ConfirmDialog,
-  Disclosure,
   Field,
   FieldRow,
   Input,
@@ -35,10 +34,9 @@ import {
 } from "@/lib/queries/draft";
 import { useQueryActions } from "@/lib/store/queries";
 import { useOrgTimezone } from "@/lib/store/session";
-import { instantFromWall, zoneLabel } from "@/lib/time";
+import { zoneLabel } from "@/lib/time";
 import { actionMessage } from "@/lib/use-action";
 import { QueryFiles } from "./query-files";
-import { useStepHandle } from "./step";
 
 /**
  * The one place a letter is written.
@@ -58,15 +56,11 @@ import { useStepHandle } from "./step";
  * half written, so the fields are read from the detail once, and again only from a save's own
  * answer.
  *
- * ## One primary, and the serving options behind a disclosure
+ * ## How it will be served
  *
- * The letter is the subject, what happened, the dates, the rules relied on, the question and the
- * reply-by time. How it will be served (the choice, the hand-over fields, the witness, the note and
- * the company's own attachments) is a closed disclosure with the current choice in its summary. It
- * **opens by itself** when the person has no sign-in, when the choice is not the usual one (In
- * ApproveHR) or when something in it is wrong, and the warning about a person with no sign-in is
- * drawn outside it, so a closed section never hides a warning. "Issue the query" is the page's one
- * primary button and sits in the next-step card at the top (`step.tsx`); "Save the draft" is quiet.
+ * One choice, and only a hand-over asks for more: when, by whom, and who saw it. A note is offered
+ * for the other two and not drawn until it is wanted. A person with no sign-in cannot be told in
+ * ApproveHR, and that is said under the choice as soon as it is true.
  *
  * ## Issuing freezes it
  *
@@ -81,6 +75,7 @@ export function DraftEditor({
   refresh,
   reread,
   onIssued,
+  children,
 }: {
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
@@ -89,6 +84,8 @@ export function DraftEditor({
   refresh: () => Promise<void>;
   /** Reads the query again and returns what the server holds, for after a refused issue. */
   reread: () => Promise<ApiQueryDetail>;
+  /** What the letter points to, drawn between its words and its buttons. */
+  children?: React.ReactNode;
 }) {
   const toast = useToast();
   const actions = useQueryActions();
@@ -103,9 +100,13 @@ export function DraftEditor({
   const [busy, setBusy] = useState<"save" | "issue" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [noting, setNoting] = useState(false);
 
-  const set = <K extends keyof LetterDraft>(key: K, value: LetterDraft[K]) =>
+  /* What the server last refused is about the words as they were, so it goes with the next one typed. */
+  const set = <K extends keyof LetterDraft>(key: K, value: LetterDraft[K]) => {
+    setProblem(null);
     setDraft((current) => ({ ...current, [key]: value }));
+  };
 
   const diff = diffBody(draft, saved, timeZone);
   const dirty = diff.ok && Object.keys(diff.body).length > 0;
@@ -216,46 +217,9 @@ export function DraftEditor({
     }
   }
 
-  /* The serving section opens by itself for what the issuer must look at, and is closed otherwise.
-     A choice that is not the usual one opens it on arrival; a person with no sign-in, or a mistake
-     inside it, opens it when that becomes true. Closing it by hand is respected until then. */
-  const handoverUnreal =
-    how === "IN_PERSON" &&
-    (draft.servedAtDay !== "" || draft.servedAtTime !== "") &&
-    instantFromWall(draft.servedAtDay, draft.servedAtTime, timeZone) === null;
-  const servedError =
-    handoverUnreal ||
-    draft.servedNote.trim().length > QUERY_LIMITS.servedNote.max ||
-    (problem !== null && /served|hand(ed)?[- ]?over|witness/i.test(problem));
-  const [servedOpen, setServedOpen] = useState(
-    how !== "IN_PRODUCT" || noSignIn || servedError,
-  );
-  const mustOpen = noSignIn || servedError;
-  const [sawMustOpen, setSawMustOpen] = useState(mustOpen);
-  if (mustOpen !== sawMustOpen) {
-    setSawMustOpen(mustOpen);
-    if (mustOpen) setServedOpen(true);
-  }
-
-  useStepHandle(
-    isIssuer
-      ? {
-          press: () => {
-            if (refusal === null && busy === null) setAsking(true);
-          },
-        }
-      : null,
-    isIssuer ? refusal : null,
-  );
-
   return (
-    <QuerySection title="The letter">
+    <section aria-label="The letter" className="flex flex-col gap-8">
       <div className="flex flex-col gap-5">
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
         <Field label="Subject line" required>
           <Input
             value={draft.subjectLine}
@@ -269,7 +233,7 @@ export function DraftEditor({
           help="What was done or not done, with the dates. The person reads this and answers it."
         >
           <Textarea
-            rows={7}
+            rows={6}
             value={draft.whatHappened}
             onChange={(event) => set("whatHappened", event.target.value)}
           />
@@ -376,107 +340,96 @@ export function DraftEditor({
 
         {/* How a letter is served is the issuer's to say. A manager drafting is never offered
             these boxes, because the server refuses them for a drafter. */}
-        {isIssuer ? (
-          <Disclosure
-            title="How it will be served"
-            level={4}
-            open={servedOpen}
-            onToggle={() => setServedOpen((was) => !was)}
-            keepMounted
-            region={false}
-            meta={
-              <span className="text-body-sm font-normal text-muted">
-                {how === "" ? "Not chosen yet" : SERVED_HOW_LABEL[how]}
-              </span>
-            }
-            /* A warning is never behind a click: this one is drawn outside the closed section. */
-            below={
-              how === "IN_PRODUCT" && noSignIn ? (
-                <p className="px-4 pb-3 text-body-sm text-warning-text">
+        {isIssuer && (
+          <>
+            <div className="flex flex-col gap-1">
+              <Field label="How it will be served" required>
+                <Select
+                  value={how}
+                  onChange={(event) =>
+                    set("servedHow", event.target.value as QueryServedHow | "")
+                  }
+                >
+                  <option value="">Choose how it will be served</option>
+                  {(Object.keys(SERVED_HOW_LABEL) as QueryServedHow[]).map(
+                    (key) => (
+                      <option key={key} value={key}>
+                        {SERVED_HOW_LABEL[key]}
+                      </option>
+                    ),
+                  )}
+                </Select>
+              </Field>
+              {how === "IN_PRODUCT" && noSignIn ? (
+                <p className="text-body-sm text-warning-text">
                   This person has no sign-in, so nobody can be told in
                   ApproveHR. You can still issue it, and the record will say so.
                   If you are going to hand them a printout, serve it in person
                   instead.
                 </p>
-              ) : undefined
-            }
-          >
-            <div className="flex flex-col gap-5">
-              <Select
-                aria-label="How it will be served"
-                value={how}
-                onChange={(event) =>
-                  set("servedHow", event.target.value as QueryServedHow | "")
-                }
-              >
-                <option value="">Choose how it will be served</option>
-                {(Object.keys(SERVED_HOW_LABEL) as QueryServedHow[]).map(
-                  (key) => (
-                    <option key={key} value={key}>
-                      {SERVED_HOW_LABEL[key]}
-                    </option>
-                  ),
-                )}
-              </Select>
-              {how !== "" && (
-                <p className="-mt-3 text-body-sm text-muted">
-                  {SERVED_HOW_HELP[how]}
-                </p>
+              ) : (
+                how !== "" && (
+                  <p className="text-body-sm text-muted">
+                    {SERVED_HOW_HELP[how]}
+                  </p>
+                )
               )}
+            </div>
 
-              {how === "IN_PERSON" && (
-                <>
-                  <FieldRow>
-                    <Field label="Handed over on" required>
-                      <Input
-                        type="date"
-                        min={QUERY_DATE_MIN}
-                        max={QUERY_DATE_MAX}
-                        value={draft.servedAtDay}
-                        onChange={(event) =>
-                          set("servedAtDay", event.target.value)
-                        }
-                      />
-                    </Field>
-                    <Field label="At" required>
-                      <Input
-                        type="time"
-                        value={draft.servedAtTime}
-                        onChange={(event) =>
-                          set("servedAtTime", event.target.value)
-                        }
-                      />
-                    </Field>
-                  </FieldRow>
-                  <FieldRow>
-                    <Field label="Handed over by" required>
-                      <Input
-                        value={draft.servedHandedByName}
-                        onChange={(event) =>
-                          set("servedHandedByName", event.target.value)
-                        }
-                      />
-                    </Field>
-                    <Field label="Witness" optional>
-                      <Input
-                        value={draft.servedWitnessName}
-                        onChange={(event) =>
-                          set("servedWitnessName", event.target.value)
-                        }
-                      />
-                    </Field>
-                  </FieldRow>
-                  <Checkbox
-                    label="They refused to receive it"
-                    description="A recorded fact about what happened when it was handed over. It is not a finding about them."
-                    checked={draft.servedRefusedToReceive}
-                    onChange={(event) =>
-                      set("servedRefusedToReceive", event.target.checked)
-                    }
-                  />
-                </>
-              )}
-              {how !== "" && (
+            {how === "IN_PERSON" && (
+              <>
+                <FieldRow>
+                  <Field label="Handed over on" required>
+                    <Input
+                      type="date"
+                      min={QUERY_DATE_MIN}
+                      max={QUERY_DATE_MAX}
+                      value={draft.servedAtDay}
+                      onChange={(event) =>
+                        set("servedAtDay", event.target.value)
+                      }
+                    />
+                  </Field>
+                  <Field label="At" required>
+                    <Input
+                      type="time"
+                      value={draft.servedAtTime}
+                      onChange={(event) =>
+                        set("servedAtTime", event.target.value)
+                      }
+                    />
+                  </Field>
+                </FieldRow>
+                <FieldRow>
+                  <Field label="Handed over by" required>
+                    <Input
+                      value={draft.servedHandedByName}
+                      onChange={(event) =>
+                        set("servedHandedByName", event.target.value)
+                      }
+                    />
+                  </Field>
+                  <Field label="Witness" optional>
+                    <Input
+                      value={draft.servedWitnessName}
+                      onChange={(event) =>
+                        set("servedWitnessName", event.target.value)
+                      }
+                    />
+                  </Field>
+                </FieldRow>
+                <Checkbox
+                  label="They refused to receive it"
+                  description="A recorded fact about what happened when it was handed over. It is not a finding about them."
+                  checked={draft.servedRefusedToReceive}
+                  onChange={(event) =>
+                    set("servedRefusedToReceive", event.target.checked)
+                  }
+                />
+              </>
+            )}
+            {how !== "" &&
+              (noting || draft.servedNote !== "" ? (
                 <Field label="Note about how it was served" optional>
                   <Textarea
                     rows={2}
@@ -488,56 +441,69 @@ export function DraftEditor({
                     max={QUERY_LIMITS.servedNote.max}
                   />
                 </Field>
-              )}
+              ) : (
+                <div className="-mt-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setNoting(true)}
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    Add a note about how it was served
+                  </Button>
+                </div>
+              ))}
 
-              <div className="flex flex-col gap-2 border-t border-line pt-4">
-                <p className="text-body-sm font-medium text-ink">
-                  Company letter or attachments
-                </p>
-                <p className="text-body-sm text-muted">
-                  Attach the company&apos;s own letter or any document the
-                  person needs to read. They are frozen when you issue the
-                  query.
-                </p>
-                <QueryFiles
-                  queryId={detail.id}
-                  role="LETTER"
-                  files={detail.files.filter((file) => file.role === "LETTER")}
-                  canAdd
-                  canRemove
-                  onChanged={refresh}
-                />
-              </div>
-            </div>
-          </Disclosure>
-        ) : (
-          <p className="border-t border-line pt-4 text-body-sm text-muted">
+            <QueryFiles
+              queryId={detail.id}
+              role="LETTER"
+              files={detail.files.filter((file) => file.role === "LETTER")}
+              canAdd
+              canRemove
+              onChanged={refresh}
+              addLabel="Company letter or attachments"
+              addHelp="The company's own letter, or any document the person needs to read. They are frozen when you issue the query."
+            />
+          </>
+        )}
+      </div>
+
+      {children}
+
+      <div className="flex flex-col gap-3 border-t border-line pt-6">
+        {!isIssuer && (
+          <p className="text-body-sm text-muted">
             You are writing the letter and nothing else. HR reviews it, adds any
-            records and files it refers to, and issues it. You cannot attach
-            files or cite records, and you will not see it again once it is
-            issued.
+            records and files, and issues it. You will not see it again once it
+            is issued.
           </p>
         )}
-
-        {refusal && dirty && (
-          <p className="text-body-sm text-muted">{refusal}</p>
-        )}
-
         <div className="flex flex-wrap items-center gap-3">
-          {/* Quiet beside an issuer, whose primary is "Issue the query" at the top; the only button,
-              and so the primary, for a manager who can only write the draft. */}
+          {isIssuer && (
+            <Button
+              variant="accent"
+              onClick={() => setAsking(true)}
+              disabled={refusal !== null || busy !== null}
+            >
+              Issue the query
+            </Button>
+          )}
+          {/* The only button, and so the primary, for a manager who can only write the draft. */}
           <Button
-            variant={isIssuer ? "secondary" : "accent"}
+            variant={isIssuer ? "outline" : "accent"}
             onClick={() => void saveDraft()}
             disabled={!dirty || refusal !== null || busy !== null}
             loading={busy === "save"}
           >
             Save the draft
           </Button>
-          {dirty && (
-            <span className="text-body-sm text-muted">
-              You have changes that are not saved yet.
-            </span>
+          {(problem || refusal) && (
+            <p
+              {...(problem ? { role: "alert" } : {})}
+              className="min-w-0 flex-1 basis-60 text-body-sm text-ink"
+            >
+              {problem ?? refusal}
+            </p>
           )}
         </div>
       </div>
@@ -552,9 +518,8 @@ export function DraftEditor({
         body={
           <div className="flex flex-col gap-3">
             <p>
-              Issuing takes a reference number and freezes the wording: the
-              letter cannot be edited afterwards, only extended, withdrawn or
-              answered.
+              This takes a reference number and freezes the wording: the letter
+              cannot be edited afterwards, only extended, withdrawn or answered.
             </p>
             {detail.warnings.length > 0 && (
               <div className="flex flex-col gap-1">
@@ -575,13 +540,12 @@ export function DraftEditor({
                 to reply by. The notification says nothing about what it is.
               </p>
             ) : (
-              <p>Nobody is told in ApproveHR.</p>
+              how !== "" && <p>Nobody is told in ApproveHR.</p>
             )}
             <p>
               A query changes no pay, no status and no exit. Anything that
               follows it is a separate decision.
             </p>
-            {dirty && <p>Your unsaved changes are saved first.</p>}
           </div>
         }
         confirmLabel="Issue it"
@@ -589,7 +553,7 @@ export function DraftEditor({
         tone="primary"
         loading={busy === "issue"}
       />
-    </QuerySection>
+    </section>
   );
 }
 

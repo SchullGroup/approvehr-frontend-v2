@@ -528,11 +528,7 @@ function NoPaymentYet({
             Ask somebody who manages settings to add it.
           </p>
         )}
-        {refused && (
-          <Callout tone="danger" title="That did not work">
-            {refused}
-          </Callout>
-        )}
+        {refused && <Callout tone="danger">{refused}</Callout>}
         {/* Offered only where it could work.
             -----------------------------------------------------------
             `createBatch` refuses outright with no API — it draws on a real

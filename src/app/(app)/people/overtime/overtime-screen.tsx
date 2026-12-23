@@ -25,6 +25,7 @@ import {
 } from "@/lib/api/overtime";
 import { sourceNote } from "@/lib/demo";
 import type { OvertimePolicy, OvertimeStatus } from "@/lib/overtime/derive";
+import { workedOutLine } from "@/lib/overtime/worked-out";
 import { usePermissions } from "@/lib/permissions";
 import {
   currentPeriod,
@@ -266,11 +267,7 @@ function AllOvertime({
     try {
       const result = await overtime.workOut(period);
       setSaid(
-        result.found === 0
-          ? `Nobody clocked out more than ${String(policy.graceMinutes)} minutes past their shift in ${month}.`
-          : result.skippedPaid > 0
-            ? `${String(result.skippedPaid)} already on a payslip, left as ${result.skippedPaid === 1 ? "it is" : "they are"}.`
-            : null,
+        workedOutLine(result, { month, graceMinutes: policy.graceMinutes }),
       );
     } catch (caught) {
       setSaid(reasonOf(caught));

@@ -1,15 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import type { ApiQueryDetail } from "@/lib/api/queries";
 import type { ApiCitation } from "@/lib/api/query-ties";
 import { can, detail } from "./queries-fixtures";
 
 /**
- * The shape of the query page: one next step with the one primary button, tabs that are offered
- * only when they have something in them, one "More for this query" menu, a draft whose serving
- * options are behind a disclosure that opens when it has to, and the sentences that are said once.
+ * The shape of the query page: one page and one primary button, sections that are drawn only when
+ * they have something in them, the steps down the side, one "More for this query" menu, a draft that
+ * says how it will be served, and the sentences that are said once.
  */
 
 let employeeId: string | null = "e-1";
@@ -26,7 +26,21 @@ vi.mock("@/lib/permissions", () => ({
   useCan: (key: string) => held.has(key),
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    subline,
+    action,
+  }: {
+    title: string;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {subline}
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -79,8 +93,10 @@ const primaries = () =>
       !element.closest("[hidden]"),
   );
 
-const tabs = () =>
-  screen.getAllByRole("tab").map((tab) => tab.textContent ?? "");
+const sections = () =>
+  screen
+    .getAllByRole("heading", { level: 2 })
+    .map((heading) => heading.textContent ?? "");
 
 const sent = {
   body: "I was ill.",
@@ -133,31 +149,25 @@ beforeEach(() => {
   current = null;
 });
 
-describe("one primary button, in the next step at the top", () => {
+describe("one primary button", () => {
   beforeEach(() => {
     held = new Set(["ISSUE_QUERIES", "DECIDE_QUERIES"]);
   });
 
-  it("staff, waiting on somebody who has no sign-in: Enter the reply, and nothing else is filled", () => {
+  it("staff, waiting on somebody who has no sign-in: Enter their reply, and nothing else is filled", () => {
     employeeId = "e-9";
     mount(
       detail({ issuedById: "u-other", can: can({ enterPaperReply: true }) }),
     );
     expect(primaries().map((button) => button.textContent)).toEqual([
-      "Enter the reply",
+      "Enter their reply",
     ]);
-    expect(
-      within(screen.getByLabelText("Next step")).getByRole("button", {
-        name: "Enter the reply",
-      }),
-    ).toBeInTheDocument();
   });
 
-  it("staff, waiting, with nothing needed of them: no next step and no primary", () => {
+  it("staff, waiting, with nothing needed of them: no primary", () => {
     employeeId = "e-9";
     mount(detail({ issuedById: "u-other", can: can({ extend: true }) }));
     expect(primaries()).toHaveLength(0);
-    expect(screen.queryByLabelText("Next step")).not.toBeInTheDocument();
   });
 
   it("staff, replied: Record the outcome is the one primary", () => {
@@ -173,6 +183,26 @@ describe("one primary button, in the next step at the top", () => {
     expect(primaries().map((button) => button.textContent)).toEqual([
       "Record the outcome",
     ]);
+  });
+
+  it("staff, with the time up and no sign-in: deciding is the primary, and the paper reply is in the menu", async () => {
+    employeeId = "e-9";
+    mount(
+      detail({
+        issuedById: "u-other",
+        replyState: "no_reply_by_deadline",
+        can: can({ decide: true, enterPaperReply: true }),
+      }),
+    );
+    expect(primaries().map((button) => button.textContent)).toEqual([
+      "Record the outcome",
+    ]);
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for this query" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Enter their reply from paper" }),
+    ).toBeInTheDocument();
   });
 
   it("the person, who has not replied: Send your reply, and receipt stays a quiet button", () => {
@@ -244,6 +274,7 @@ describe("More for this query", () => {
     expect(await open()).toEqual([
       "Print the letter",
       "Extend the reply-by time",
+      "Open their record",
       "Archive",
       "Withdraw",
     ]);
@@ -255,7 +286,11 @@ describe("More for this query", () => {
   it("leaves out what does not apply, rather than greying it", async () => {
     employeeId = "e-9";
     mount(detail({ issuedById: "u-other", can: can({ withdraw: true }) }));
-    expect(await open()).toEqual(["Print the letter", "Withdraw"]);
+    expect(await open()).toEqual([
+      "Print the letter",
+      "Open their record",
+      "Withdraw",
+    ]);
   });
 
   it("is not on the page for the person the letter is addressed to", () => {
@@ -265,105 +300,120 @@ describe("More for this query", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("is absent on a draft with nothing to offer, and has no print before it is issued", () => {
+  it("has no print before the letter is issued", async () => {
     employeeId = "e-9";
     mount(draft({ can: can({ edit: true, issue: true }) }));
-    expect(
-      screen.queryByRole("button", { name: "More for this query" }),
-    ).not.toBeInTheDocument();
+    expect(await open()).toEqual(["Open their record"]);
   });
 });
 
-describe("tabs", () => {
-  it("are offered only when they have something in them, and carry no counts", () => {
+describe("one page, with nothing empty on it", () => {
+  it("is the letter and where it is, while there is nothing else", () => {
     employeeId = "e-9";
-    mount(detail({ issuedById: "u-other", can: can() }));
-    expect(tabs()).toEqual(["Letter", "Reply and outcome"]);
+    mount(detail({ issuedById: "u-other", can: can(), events: [] }));
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(sections()).toEqual(["Where this is", detail().subjectLine]);
   });
 
-  it("add References and documents, and History, when there is something to show", () => {
+  it("adds the references and the history when there is something to show, the reply after the letter", () => {
     employeeId = "e-9";
-    mount(
-      detail({
-        issuedById: "u-other",
-        citations: [citation(), citation({ id: "c-2" })],
-        events: [{ kind: "ISSUED", at: "2026-11-18T09:00:00.000Z" }],
-      }),
-    );
-    expect(tabs()).toEqual([
-      "Letter",
-      "Reply and outcome",
-      "References and documents",
-      "History",
-    ]);
-  });
-
-  it("show the person the letter and their reply, and nothing empty", () => {
-    mount(detail({ can: can({ reply: true }) }));
-    expect(tabs()).toEqual(["Letter", "Reply"]);
-  });
-
-  it("show the person only the letter when there is no reply to write or read", () => {
-    mount(detail({ can: can() }));
-    expect(tabs()).toEqual(["Letter"]);
-  });
-
-  it("a draft has the letter, and References only for the one who may cite", () => {
-    employeeId = "e-9";
-    mount(draft());
-    expect(tabs()).toEqual(["Letter"]);
-  });
-
-  describe("an address ending #reply", () => {
-    const closed = () =>
-      detail({ status: "CLOSED", issuedById: "u-other", reply: sent });
-    beforeEach(() => {
-      employeeId = "e-9";
-      window.history.replaceState(null, "", "/people/queries/q-1#reply");
-    });
-    afterEach(() => window.history.replaceState(null, "", "/"));
-
-    it("opens the reply, for a reader with nothing left to do", () => {
-      mount(closed());
-      expect(
-        screen.getByRole("tab", { name: "Reply and outcome" }),
-      ).toHaveAttribute("aria-selected", "true");
-      /* A section of the tab itself, so the rule between its parts is still drawn. */
-      const reply = document.getElementById("reply");
-      expect(reply?.tagName).toBe("SECTION");
-      expect(reply).toBeVisible();
-    });
-
-    it("opens the letter when no reply was sent, or when the address asks for nothing", () => {
-      const { unmount } = mount(detail({ issuedById: "u-other" }));
-      expect(screen.getByRole("tab", { name: "Letter" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-      unmount();
-      window.history.replaceState(null, "", "/people/queries/q-1");
-      mount(closed());
-      expect(screen.getByRole("tab", { name: "Letter" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-    });
-  });
-
-  it("open on the tab the next step points at", () => {
-    employeeId = "e-9";
-    held = new Set(["DECIDE_QUERIES"]);
     mount(
       detail({
         status: "REPLIED",
         issuedById: "u-other",
         reply: sent,
-        can: can({ decide: true }),
+        citations: [citation(), citation({ id: "c-2" })],
+        events: [{ kind: "ISSUED", at: "2026-11-18T09:00:00.000Z" }],
       }),
     );
+    expect(sections()).toEqual([
+      "Where this is",
+      detail().subjectLine,
+      "References",
+      "Their reply",
+      "History",
+    ]);
+  });
+
+  it("shows the person the letter and the box for their reply, and no box when they cannot reply", () => {
+    const { unmount } = mount(
+      detail({ can: can({ reply: true }), events: [] }),
+    );
+    expect(sections()).toEqual([
+      "Where this is",
+      detail().subjectLine,
+      "Your reply",
+    ]);
+    unmount();
+    mount(detail({ can: can(), events: [] }));
+    expect(sections()).toEqual(["Where this is", detail().subjectLine]);
+  });
+
+  it("scrolls to a reply that was sent when the address ends #reply, and stays at the top otherwise", () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    employeeId = "e-9";
+    const closed = () =>
+      detail({ status: "CLOSED", issuedById: "u-other", reply: sent });
+    window.history.replaceState(null, "", "/people/queries/q-1#reply");
+    const waiting = mount(detail({ issuedById: "u-other" }));
+    expect(scroll).not.toHaveBeenCalled();
+    waiting.unmount();
+    const replied = mount(closed());
+    expect(document.getElementById("reply")?.tagName).toBe("SECTION");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    replied.unmount();
+    window.history.replaceState(null, "", "/people/queries/q-1");
+    mount(closed());
+    expect(scroll).toHaveBeenCalledTimes(1);
+    Element.prototype.scrollIntoView = original;
+    window.history.replaceState(null, "", "/");
+  });
+});
+
+describe("where this is", () => {
+  const steps = () =>
+    within(screen.getByRole("region", { name: "Where this is" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent ?? "");
+
+  it("says a reply-by time that passed as the server's sentence on a finished step, and the outcome is next", () => {
+    employeeId = "e-9";
+    mount(
+      detail({
+        issuedById: "u-other",
+        replyState: "no_reply_by_deadline",
+        replyStateLabel: "No reply by 14 Nov 2026, 5:00 pm.",
+      }),
+    );
+    expect(steps().join(" ")).toContain("No reply by 14 Nov 2026, 5:00 pm.");
     expect(
-      screen.getByRole("tab", { name: "Reply and outcome" }),
-    ).toHaveAttribute("aria-selected", "true");
+      document.querySelector('[aria-current="step"]')?.textContent,
+    ).toContain("Outcome");
+  });
+
+  it("says who opened it and confirmed it only once they have", () => {
+    employeeId = "e-9";
+    const { unmount } = mount(
+      detail({
+        issuedById: "u-other",
+        openedAt: null,
+        receiptConfirmedAt: null,
+      }),
+    );
+    expect(steps().join(" ")).not.toMatch(/Opened|Receipt/);
+    unmount();
+    mount(
+      detail({
+        issuedById: "u-other",
+        openedAt: "2026-11-18T10:00:00.000Z",
+        receiptConfirmedAt: "2026-11-18T10:05:00.000Z",
+      }),
+    );
+    expect(steps().join(" ")).toMatch(
+      /Opened by the person.*Receipt confirmed/,
+    );
   });
 });
 
@@ -371,36 +421,35 @@ describe("how it will be served", () => {
   beforeEach(() => {
     employeeId = "e-9";
   });
-  const toggle = () =>
-    screen.getByRole("button", { name: /How it will be served/ });
 
-  it("is closed by default, and says the current choice in its summary", () => {
-    mount(draft());
-    expect(toggle()).toHaveAttribute("aria-expanded", "false");
-    expect(toggle()).toHaveTextContent("In ApproveHR");
-    /* The letter itself is on the surface. */
-    expect(screen.getByLabelText(/Subject line/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/The question/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Reply by \(date\)/)).toBeInTheDocument();
+  it("is on the letter with the choice showing, and never chosen for the issuer", () => {
+    const { unmount } = mount(draft());
+    expect(screen.getByLabelText(/How it will be served/)).toHaveValue(
+      "IN_PRODUCT",
+    );
+    unmount();
+    mount(draft({ served: { ...detail().served, how: null } }));
+    expect(screen.getByLabelText(/How it will be served/)).toHaveValue("");
   });
 
-  it("opens by itself for a person with no sign-in, and keeps its warning outside when it is closed", async () => {
-    const user = userEvent.setup();
+  it("warns for a person with no sign-in, beside the choice", () => {
     mount(
       draft({ served: { ...detail().served, subjectHasSignInNow: false } }),
     );
-    expect(toggle()).toHaveAttribute("aria-expanded", "true");
-    await user.click(toggle());
-    expect(toggle()).toHaveAttribute("aria-expanded", "false");
     expect(
       screen.getByText(/This person has no sign-in, so nobody can be told/),
     ).toBeVisible();
   });
 
-  it("opens by itself when the choice is not the usual one", () => {
-    mount(draft({ served: { ...detail().served, how: "IN_PERSON" } }));
-    expect(toggle()).toHaveAttribute("aria-expanded", "true");
-    expect(toggle()).toHaveTextContent("In person");
+  it("asks who handed it over and when only for a letter handed over in person", async () => {
+    mount(draft());
+    expect(screen.queryByLabelText(/Handed over on/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(
+      screen.getByLabelText(/How it will be served/),
+      "IN_PERSON",
+    );
+    expect(screen.getByLabelText(/Handed over on/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Handed over by/)).toBeInTheDocument();
   });
 });
 
@@ -448,9 +497,6 @@ describe("the references", () => {
     const user = userEvent.setup();
     employeeId = "e-9";
     mount(detail({ issuedById: "u-other", citations: [citation()] }));
-    await user.click(
-      screen.getByRole("tab", { name: "References and documents" }),
-    );
     await user.click(
       screen.getByRole("button", { name: /What the record said/ }),
     );

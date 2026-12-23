@@ -1,18 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { QueryRow, QueryRows } from "@/components/queries/list-row";
 import { QuerySection } from "@/components/queries/section";
 import {
   Button,
   ConfirmDialog,
   Field,
-  FieldRow,
   FileField,
+  IconButton,
   Input,
+  Modal,
   Textarea,
   useToast,
 } from "@/components/ui";
-import { QUERY_LIMITS, type ApiQueryDetail } from "@/lib/api/queries";
+import {
+  ONCE_SENT,
+  QUERY_LIMITS,
+  type ApiQueryDetail,
+} from "@/lib/api/queries";
 import type { InlineFile } from "@/lib/api/uploads";
 import { counter } from "@/lib/queries/draft";
 import { dayLabel } from "@/lib/store/conduct";
@@ -21,7 +28,6 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
 import { actionMessage } from "@/lib/use-action";
 import { Typed } from "./letter-view";
-import { focusFirst, useStepHandle } from "./step";
 import { QUERY_FILE_ACCEPT, QueryFiles } from "./query-files";
 
 /**
@@ -30,144 +36,109 @@ import { QUERY_FILE_ACCEPT, QueryFiles } from "./query-files";
  * ## One reply, and nothing edits it afterwards
  *
  * There is no route that changes a sent reply, so the sentence that matters (*Once sent, a reply
- * cannot be changed.*) is **on the page beside the Send button**, in the next-step card, and is said
- * once: not in this section and not again in the confirmation. Until it is sent the box is a draft
- * only the person can read: staff are never shown an unsent reply, and nothing here guesses at one.
+ * cannot be changed.*) is **on the page beside the Send button**, and is said once: not again in
+ * the confirmation. Until it is sent the box is a draft only the person can read: staff are never
+ * shown an unsent reply, and nothing here guesses at one.
  *
  * ## A late reply is a reply
  *
  * It is accepted and labelled by the server (`replyStateLabel`). This section shows that sentence
  * and adds nothing: a late reply is never marked down, and a missing one is never described as a
  * refusal.
- *
- * ## A person with no sign-in replies on paper
- *
- * Staff type the words from the signed copy and attach the scan. The record says who entered it and
- * that it came from paper, and the server refuses it for anybody who has a sign-in: nobody replies
- * in ApproveHR in somebody else's name (`can.enterPaperReply` already says so).
- *
- * ## The button is not here
- *
- * The one primary button of the page is in the next-step card at the top (`step.tsx`): a form that
- * owns the step registers what pressing it does. A form that does not own it (a decider who could
- * also enter a paper reply) keeps a quiet button of its own.
  */
 export function ReplyCard({
   detail,
   isSubject,
   publish,
   refresh,
-  ownsStep,
 }: {
   detail: ApiQueryDetail;
   isSubject: boolean;
   publish: (detail: ApiQueryDetail) => void;
   refresh: () => Promise<void>;
-  /** Whether this form's action is the page's next step (the primary button). */
-  ownsStep: boolean;
 }) {
   const reply = detail.reply;
-  const timeZone = useOrgTimezone();
-
   if (detail.status === "DRAFT") return null;
-
-  const sent = reply?.sent === true;
-  const replyFiles = detail.files.filter((file) => file.role === "REPLY");
-
-  if (sent && reply) {
+  if (reply?.sent === true)
     return (
-      <SentReplySection
-        title={isSubject ? "Your reply" : "Their reply"}
-        info="A sent reply is kept as it was written. It cannot be changed."
-        description={
-          reply.source === "FROM_PAPER"
-            ? `Entered from paper${reply.enteredByName ? ` by ${reply.enteredByName}` : ""}${reply.receivedOn ? `, signed copy received on ${dayLabel(reply.receivedOn)}` : ""}.`
-            : reply.sentAt
-              ? `Sent in ApproveHR on ${formatDateTime(reply.sentAt, timeZone)}.`
-              : "Sent in ApproveHR."
-        }
-      >
-        <Typed>{reply.body}</Typed>
-        {replyFiles.length > 0 && (
-          <QueryFiles
-            queryId={detail.id}
-            role="REPLY"
-            files={replyFiles}
-            canAdd={false}
-            canRemove={false}
-            onChanged={refresh}
-          />
-        )}
-        {/* The API's own sentence for how it stands against the reply-by time. */}
-        {detail.replyStateLabel && (
-          <p className="text-meta text-muted">{detail.replyStateLabel}</p>
-        )}
-      </SentReplySection>
+      <SentReply detail={detail} isSubject={isSubject} refresh={refresh} />
     );
-  }
-
-  if (isSubject && detail.can.reply) {
+  if (isSubject && detail.can.reply)
     return (
       <ReplyForm
         key={detail.id}
         detail={detail}
         publish={publish}
         refresh={refresh}
-        ownsStep={ownsStep}
       />
     );
-  }
-
-  if (!isSubject && detail.can.enterPaperReply) {
-    return (
-      <PaperReplyForm
-        key={detail.id}
-        detail={detail}
-        publish={publish}
-        ownsStep={ownsStep}
-      />
-    );
-  }
-
-  /* Nothing to say about a reply that has not been sent, beyond the fact. The clock is in the
-     status strip, in the API's words. */
-  if (isSubject) return null;
-  return (
-    <QuerySection title="Their reply">
-      <p className="text-body-sm text-muted">No reply has been sent yet.</p>
-    </QuerySection>
-  );
+  /* Nothing to say about a reply that has not been sent: the rail has it, in the API's words. */
+  return null;
 }
 
 /**
- * Where the register's "Read the reply" lands.
+ * Where a replied query is opened: the list links to `#reply`.
  *
- * The page reads the query before it draws anything, so a plain `#reply` in the address has nothing
- * to scroll to when the browser looks for it. The scroll happens here, once, when the sent reply is
- * actually on the page, and only if the address asked for it.
+ * The page reads the query before it draws anything, so the browser has nothing to scroll to when
+ * it looks for the address. The scroll happens here, once, and only if the address asked for it.
  */
-function SentReplySection(
-  props: Omit<ComponentProps<typeof QuerySection>, "id" | "ref">,
-) {
+function SentReply({
+  detail,
+  isSubject,
+  refresh,
+}: {
+  detail: ApiQueryDetail;
+  isSubject: boolean;
+  refresh: () => Promise<void>;
+}) {
   const ref = useRef<HTMLElement>(null);
+  const timeZone = useOrgTimezone();
   useEffect(() => {
     if (window.location.hash === "#reply") {
       ref.current?.scrollIntoView({ block: "start" });
     }
   }, []);
-  return <QuerySection {...props} id="reply" ref={ref} />;
+
+  const reply = detail.reply;
+  if (!reply) return null;
+  const files = detail.files.filter((file) => file.role === "REPLY");
+  return (
+    <QuerySection
+      id="reply"
+      ref={ref}
+      title={isSubject ? "Your reply" : "Their reply"}
+      info="A sent reply is kept as it was written. It cannot be changed."
+      description={
+        reply.source === "FROM_PAPER"
+          ? `Entered from paper${reply.enteredByName ? ` by ${reply.enteredByName}` : ""}${reply.receivedOn ? `, signed copy received on ${dayLabel(reply.receivedOn)}` : ""}.`
+          : reply.sentAt
+            ? `Sent in ApproveHR on ${formatDateTime(reply.sentAt, timeZone)}.`
+            : "Sent in ApproveHR."
+      }
+    >
+      <Typed>{reply.body}</Typed>
+      {files.length > 0 && (
+        <QueryFiles
+          queryId={detail.id}
+          role="REPLY"
+          files={files}
+          canAdd={false}
+          canRemove={false}
+          onChanged={refresh}
+        />
+      )}
+    </QuerySection>
+  );
 }
 
 function ReplyForm({
   detail,
   publish,
   refresh,
-  ownsStep,
 }: {
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
   refresh: () => Promise<void>;
-  ownsStep: boolean;
 }) {
   const toast = useToast();
   const actions = useQueryActions();
@@ -181,20 +152,8 @@ function ReplyForm({
   const trimmed = body.trim();
   const dirty = trimmed !== saved.trim();
   const over = trimmed.length > QUERY_LIMITS.reply.max;
-  const replyFiles = detail.files.filter((file) => file.role === "REPLY");
+  const files = detail.files.filter((file) => file.role === "REPLY");
   const count = counter(body, QUERY_LIMITS.reply.max, 8000);
-  const ready = trimmed !== "" && !over;
-
-  useStepHandle(
-    ownsStep
-      ? {
-          press: () => {
-            if (ready && busy === null) setAsking(true);
-            else focusFirst(box.current);
-          },
-        }
-      : null,
-  );
 
   async function save(): Promise<boolean> {
     if (!dirty) return true;
@@ -238,17 +197,14 @@ function ReplyForm({
 
   return (
     <QuerySection
+      id="reply"
       title="Your reply"
       description="Write it in your own words. Until you send it, only you can read it."
     >
-      <div ref={box} className="flex flex-col gap-4">
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
-        <Field label="Your reply" required>
+      <div ref={box} className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1">
           <Textarea
+            aria-label="Your reply"
             rows={9}
             value={body}
             onChange={(event) => setBody(event.target.value)}
@@ -262,32 +218,45 @@ function ReplyForm({
               {count}
             </span>
           )}
-        </Field>
-
-        <div className="flex flex-col gap-2">
-          <p className="text-body-sm font-medium text-ink">
-            Files to go with it
-          </p>
-          <QueryFiles
-            queryId={detail.id}
-            role="REPLY"
-            files={replyFiles}
-            canAdd
-            canRemove
-            onChanged={refresh}
-            addLabel="Attach a file to your reply"
-          />
         </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="secondary"
-            onClick={() => void saveDraft()}
-            disabled={!dirty || trimmed === "" || over || busy !== null}
-            loading={busy === "save"}
-          >
-            Save as a draft
-          </Button>
+        <QueryFiles
+          queryId={detail.id}
+          role="REPLY"
+          files={files}
+          canAdd
+          canRemove
+          onChanged={refresh}
+          addLabel="Files to go with it"
+        />
+        <div className="flex flex-col gap-3">
+          <p className="text-body-sm text-body">{ONCE_SENT}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="accent"
+              disabled={over || busy !== null}
+              onClick={() => {
+                /* With nothing written yet, the way on is the box. */
+                if (trimmed === "")
+                  box.current?.querySelector("textarea")?.focus();
+                else setAsking(true);
+              }}
+            >
+              Send your reply
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => void saveDraft()}
+              disabled={!dirty || trimmed === "" || over || busy !== null}
+              loading={busy === "save"}
+            >
+              Save as a draft
+            </Button>
+          </div>
+          {problem && (
+            <p role="alert" className="text-body-sm text-ink">
+              {problem}
+            </p>
+          )}
         </div>
       </div>
 
@@ -308,46 +277,53 @@ function ReplyForm({
   );
 }
 
-function PaperReplyForm({
+const PAPER_FILES = 5;
+
+/**
+ * A person with no sign-in replies on paper.
+ *
+ * Staff type the words from the signed copy and attach the scan, then read it back against the
+ * copy before it is kept. The record says who entered it and that it came from paper, and the
+ * server refuses it for anybody who has a sign-in: nobody replies in ApproveHR in somebody else's
+ * name (`can.enterPaperReply` already says so).
+ *
+ * What was typed stays when the dialog is closed; the screen keys this by the query's id.
+ */
+export function PaperReplyDialog({
+  open,
+  onClose,
   detail,
   publish,
-  ownsStep,
 }: {
+  open: boolean;
+  onClose: () => void;
   detail: ApiQueryDetail;
   publish: (detail: ApiQueryDetail) => void;
-  ownsStep: boolean;
 }) {
-  const toast = useToast();
   const actions = useQueryActions();
-  const box = useRef<HTMLDivElement>(null);
   const [body, setBody] = useState("");
   const [receivedOn, setReceivedOn] = useState("");
   const [files, setFiles] = useState<InlineFile[]>([]);
-  const [picked, setPicked] = useState<InlineFile | null>(null);
   const [reading, setReading] = useState(false);
   const [fileBox, setFileBox] = useState(0);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const trimmed = body.trim();
   const ready =
     trimmed !== "" &&
     trimmed.length <= QUERY_LIMITS.reply.max &&
-    receivedOn !== "";
+    receivedOn !== "" &&
+    !reading;
 
-  useStepHandle(
-    ownsStep
-      ? {
-          press: () => {
-            if (ready && !busy) setAsking(true);
-            else focusFirst(box.current);
-          },
-        }
-      : null,
-  );
+  function close() {
+    if (busy) return;
+    setChecking(false);
+    onClose();
+  }
 
-  async function send() {
+  async function enter() {
     setBusy(true);
     setProblem(null);
     try {
@@ -360,35 +336,112 @@ function PaperReplyForm({
         })),
       });
       publish(next);
-      setAsking(false);
-      toast.push({ tone: "success", title: "Reply entered from paper" });
+      setChecking(false);
+      onClose();
     } catch (error) {
       setProblem(actionMessage(error, "the reply"));
-      setAsking(false);
     } finally {
       setBusy(false);
     }
   }
 
+  const names = files.length > 0 && (
+    <QueryRows label="Files">
+      {files.map((file, index) => (
+        <QueryRow
+          key={`${file.filename}-${String(index)}`}
+          lead={file.filename}
+          trailing={
+            checking ? undefined : (
+              <IconButton
+                label={`Remove ${file.filename}`}
+                onClick={() =>
+                  setFiles((current) => current.filter((each) => each !== file))
+                }
+              >
+                <X aria-hidden="true" className="size-4" />
+              </IconButton>
+            )
+          }
+        />
+      ))}
+    </QueryRows>
+  );
+
   return (
-    <QuerySection
-      title="Enter a reply from paper"
-      description="This person has no sign-in, so they cannot reply here. Type what the signed copy says and attach the scan."
+    <Modal
+      open={open}
+      onClose={close}
+      title={
+        checking
+          ? "Check it against the signed copy"
+          : "Enter a reply from paper"
+      }
+      footer={
+        checking ? (
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => setChecking(false)}
+              disabled={busy}
+            >
+              Keep editing
+            </Button>
+            <Button
+              variant="accent"
+              onClick={() => void enter()}
+              loading={busy}
+            >
+              Enter it
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              variant="accent"
+              onClick={() => setChecking(true)}
+              disabled={!ready}
+            >
+              Continue
+            </Button>
+          </>
+        )
+      }
     >
-      <div ref={box} className="flex flex-col gap-4">
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
+      {checking ? (
+        <div className="flex flex-col gap-4">
+          <Typed>{trimmed}</Typed>
+          <p className="text-body-sm text-muted">
+            Signed copy received on {dayLabel(receivedOn)}
           </p>
-        )}
-        <Field label="What the signed copy says" required>
-          <Textarea
-            rows={8}
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-          />
-        </Field>
-        <FieldRow>
+          {names}
+          <p className="text-body-sm text-body">
+            Once entered, the reply cannot be changed. The record says it came
+            from paper and who entered it.
+          </p>
+          {problem && (
+            <p role="alert" className="text-body-sm text-ink">
+              {problem}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <Field label="What the signed copy says" required>
+            <Textarea
+              rows={8}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+            />
+          </Field>
+          {counter(body, QUERY_LIMITS.reply.max, 8000) && (
+            <p className="-mt-2 text-meta text-muted">
+              {counter(body, QUERY_LIMITS.reply.max, 8000)}
+            </p>
+          )}
           <Field label="Signed copy received on" required>
             <Input
               type="date"
@@ -396,74 +449,24 @@ function PaperReplyForm({
               onChange={(event) => setReceivedOn(event.target.value)}
             />
           </Field>
-        </FieldRow>
-
-        <div className="flex flex-col gap-2">
-          {files.length > 0 && (
-            <ul className="flex flex-col gap-1 text-body-sm text-ink">
-              {files.map((file, index) => (
-                <li key={`${file.filename}-${String(index)}`}>
-                  {file.filename}
-                </li>
-              ))}
-            </ul>
-          )}
-          {files.length < 5 && (
-            <>
-              <FileField
-                key={fileBox}
-                label="Signed scan"
-                help="A PDF, a photo or a Word file, up to 10 MB. Up to five files."
-                accept={QUERY_FILE_ACCEPT}
-                maxBytes={QUERY_LIMITS.fileBytes}
-                onAttached={setPicked}
-                onBusyChange={setReading}
-              />
-              <div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!picked || reading}
-                  onClick={() => {
-                    if (!picked) return;
-                    setFiles((current) => [...current, picked]);
-                    setPicked(null);
-                    setFileBox((n) => n + 1);
-                  }}
-                >
-                  Add it to the reply
-                </Button>
-              </div>
-            </>
+          {names}
+          {files.length < PAPER_FILES && (
+            <FileField
+              key={fileBox}
+              label="Signed scan"
+              help="A PDF, a photo or a Word file, up to 10 MB. Up to five files."
+              accept={QUERY_FILE_ACCEPT}
+              maxBytes={QUERY_LIMITS.fileBytes}
+              onAttached={(file) => {
+                if (!file) return;
+                setFiles((current) => [...current, file]);
+                setFileBox((n) => n + 1);
+              }}
+              onBusyChange={setReading}
+            />
           )}
         </div>
-
-        {!ownsStep && (
-          <div>
-            <Button
-              variant="secondary"
-              onClick={() => setAsking(true)}
-              disabled={!ready || busy}
-            >
-              Enter the reply
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <ConfirmDialog
-        open={asking}
-        onClose={() => {
-          if (!busy) setAsking(false);
-        }}
-        onConfirm={() => void send()}
-        title="Enter this reply from paper?"
-        body="Check it against the signed copy."
-        confirmLabel="Enter it"
-        cancelLabel="Keep editing"
-        tone="primary"
-        loading={busy}
-      />
-    </QuerySection>
+      )}
+    </Modal>
   );
 }

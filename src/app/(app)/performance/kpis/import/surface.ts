@@ -32,35 +32,37 @@ export const OBJECTIVES_IMPORT_SURFACE: ImportSurface = {
   },
   prerequisites: {
     people: {
-      title: "Some work emails match nobody on your staff list",
-      consequence:
-        "will be skipped. The person an objective is assigned to has to be on your staff list, by work email.",
-      action: { href: "/people", label: "Check your staff list" },
+      one: "work email is not on your staff list",
+      many: "work emails are not on your staff list",
+      otherwise: "An objective goes to somebody on the staff list.",
+      action: { href: "/people", label: "Open Employees" },
     },
     departments: {
-      title: "Some departments do not exist yet",
-      consequence: "will be skipped until they exist.",
-      action: { href: "/people/departments", label: "Add the departments" },
+      one: "department is not set up yet",
+      many: "departments are not set up yet",
+      otherwise: "An objective for a department needs the department first.",
+      action: { href: "/people/departments", label: "Open Departments" },
     },
     /* No link: a department head, who is who this screen is for, cannot make a
        period, and the Periods tab is not theirs to open. Naming it is the help. */
     periods: {
-      title: "Some appraisal periods do not exist",
-      consequence:
-        "will be skipped. Name a period that is still open, or leave the cell blank to take the parent objective's period if it has one, whoever runs appraisals can tell you what they are called.",
+      one: "appraisal period does not exist",
+      many: "appraisal periods do not exist",
+      otherwise:
+        "Name one that is still open. Whoever runs appraisals can say what it is called.",
     },
     parents: {
-      title: "Some parent objectives do not exist yet",
-      consequence:
-        "will be skipped. Add the department or company objective first, then upload the rows beneath it.",
-      action: { href: "/performance/kpis", label: "Go to objectives" },
+      one: "parent objective does not exist yet",
+      many: "parent objectives do not exist yet",
+      otherwise: "Add the objective above it first, then the rows beneath it.",
+      action: { href: "/performance/kpis", label: "Open Objectives" },
     },
   },
+  sameForMany: ["quarter", "department", "period", "parent", "ownerEmail"],
   /* The one consequence of this upload that is easy to cause for fifty rows at
      once and that nothing downstream complains about: an objective filed in no
      appraisal period is agreed, tracked and scored for nobody. The rows carry the
-     warning and the report groups it, closed, under Appraisal period; this says it
-     once, open, with the count. It never blocks — a company may mean it — and it
+     warning; this says it once, open, with the count and a way to the rows. It never blocks — a company may mean it — and it
      names the three ways out, each of which exists: a period named in the file, a
      value typed beside the row in the report, and Edit on a draft (which offers the
      period until the target is agreed and frozen). */
@@ -70,9 +72,9 @@ export const OBJECTIVES_IMPORT_SURFACE: ImportSurface = {
     const one = unfiled === 1;
     return [
       {
-        tone: "warning",
+        field: "period",
         title: `${one ? "1 objective has" : `${unfiled.toLocaleString("en-NG")} objectives have`} no appraisal period`,
-        body: `${one ? "It still imports" : "They still import"}, but an objective that is not filed in an appraisal period counts towards nobody's appraisal score, even once it is agreed. To file ${one ? "it" : "them"} in one, name a period that is still open under Appraisal period (you can type it beside each row below), or choose one with Edit on ${one ? "the objective" : "each objective"} before it is agreed.`,
+        body: `${one ? "It still imports" : "They still import"}, but an objective that is not filed in an appraisal period counts towards nobody's appraisal score, even once it is agreed. Name one here, or choose one with Edit before ${one ? "it is" : "they are"} agreed.`,
       },
     ];
   },
@@ -80,10 +82,6 @@ export const OBJECTIVES_IMPORT_SURFACE: ImportSurface = {
     ? "This is demo mode. The file has been read and checked as far as a browser can, and that is where it stops: who may raise an objective for whom is decided on the server, so uploading here would show a team a quarter that nobody was allowed to give them."
     : "",
   linkedStats: [
-    {
-      key: "measuresAdded",
-      label: "Targets added",
-      hint: "numbers to hit, added with their objectives",
-    },
+    { key: "measuresAdded", one: "target added", many: "targets added" },
   ],
 };

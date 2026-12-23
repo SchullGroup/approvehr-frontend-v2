@@ -4,13 +4,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { QueryRow, QueryRows } from "@/components/queries/list-row";
 import { QuerySection } from "@/components/queries/section";
-import {
-  AttentionMark,
-  Badge,
-  Button,
-  Disclosure,
-  useToast,
-} from "@/components/ui";
+import { AttentionMark, Button, Disclosure, IconButton } from "@/components/ui";
 import type { ApiQueryDetail } from "@/lib/api/queries";
 import {
   CITATION_KIND_WORD,
@@ -63,7 +57,6 @@ export function CitedRecords({
   changedIds?: ReadonlySet<string>;
 }) {
   const timeZone = useOrgTimezone();
-  const toast = useToast();
   const actions = useQueryActions();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -88,8 +81,6 @@ export function CitedRecords({
     try {
       await actions.removeCitation(detail.id, citation.id);
       await refresh();
-      /* An act, never what was cited. */
-      toast.push({ tone: "info", title: "Reference removed" });
     } catch (error) {
       setProblem(actionMessage(error, "that reference"));
     } finally {
@@ -105,17 +96,12 @@ export function CitedRecords({
           ? `${changedCount} of ${citations.length} ${citations.length === 1 ? "reference" : "references"} changed since you looked at ${changedCount === 1 ? "it" : "them"}. The letter was issued with the copies below.`
           : null
       }
-      description={
-        editable
-          ? "Records about this person that the letter points to."
-          : "Records this letter points to, copied as they stood when it was issued."
-      }
       {...(editable
         ? {
-            info: "Each is copied as it stands now and read again when the letter is issued.",
+            info: "Records about this person that the letter points to. Each is copied as it stands now and read again when the letter is issued.",
             action: (
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="sm"
                 onClick={() => setAdding(true)}
                 disabled={citations.length >= MAX_CITATIONS}
@@ -125,13 +111,11 @@ export function CitedRecords({
               </Button>
             ),
           }
-        : {})}
+        : {
+            info: "Records this letter points to, copied as they stood when it was issued.",
+          })}
     >
-      {citations.length === 0 ? (
-        <p className="text-body-sm text-muted">
-          No records are cited yet. A reference is optional.
-        </p>
-      ) : (
+      {citations.length > 0 && (
         <QueryRows label="References">
           {citations.map((citation) => (
             <CitationItem
@@ -150,7 +134,7 @@ export function CitedRecords({
         </QueryRows>
       )}
       {problem && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {problem}
         </p>
       )}
@@ -169,7 +153,7 @@ export function CitedRecords({
   );
 }
 
-/** One reference: its kind and the server's one-line title, with the copy behind a disclosure. */
+/** One reference: the server's one-line title, its kind, and the copy behind a disclosure. */
 export function CitationItem({
   citation,
   format,
@@ -194,9 +178,6 @@ export function CitationItem({
     <QueryRow
       lead={
         <span className="flex flex-wrap items-center gap-2">
-          <Badge tone="neutral" size="sm">
-            {CITATION_KIND_WORD[citation.kind]}
-          </Badge>
           <span className="font-medium">{citation.title}</span>
           {/* A fact about this one copy, beside it: the issuer saw a preview, the record then
               changed, and what was frozen is not what they read. A mark and not a banner. */}
@@ -205,24 +186,33 @@ export function CitationItem({
           )}
         </span>
       }
-      meta={standing}
+      /* Whether this is a preview or the frozen copy is said with the copy, where it matters. */
+      meta={
+        hasCopy
+          ? CITATION_KIND_WORD[citation.kind]
+          : `${CITATION_KIND_WORD[citation.kind]} · ${standing}`
+      }
       trailing={
         onRemove ? (
-          <Button
-            variant="ghost"
-            size="sm"
+          <IconButton
+            label={`Remove this ${CITATION_KIND_WORD[citation.kind].toLowerCase()} reference`}
             onClick={onRemove}
-            loading={removing}
-            aria-label={`Remove this ${CITATION_KIND_WORD[citation.kind].toLowerCase()} reference`}
+            disabled={removing}
           >
-            <Trash2 aria-hidden="true" className="size-3.5" />
-            Remove
-          </Button>
+            <Trash2 aria-hidden="true" className="size-4" />
+          </IconButton>
         ) : undefined
       }
     >
       {hasCopy && (
-        <Disclosure title="What the record said" level={4} dense>
+        <Disclosure
+          title="What the record said"
+          level={3}
+          dense
+          /* The row has its own hairline. */
+          className="border-0!"
+          buttonClassName="px-0"
+        >
           <div className="flex flex-col gap-3">
             {rendering.rows.length > 0 && (
               <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
@@ -239,7 +229,7 @@ export function CitationItem({
               </dl>
             )}
             {rendering.notes.map((note) => (
-              <p key={note} className="text-body-sm text-warning-text">
+              <p key={note} className="text-body-sm text-ink">
                 {note}
               </p>
             ))}
@@ -255,6 +245,7 @@ export function CitationItem({
                 </blockquote>
               </div>
             )}
+            <p className="text-body-sm text-muted">{standing}</p>
           </div>
         </Disclosure>
       )}

@@ -1,4 +1,5 @@
 import { EMPLOYMENT_TYPE_LABEL, type EmploymentType } from "@/lib/api/careers";
+import { nairaTyped } from "@/lib/loans/amount-text";
 import { formatDay } from "@/lib/time";
 
 /** What the New job form holds, what is still missing from it, and the advert it writes. */
@@ -43,8 +44,7 @@ export const TYPES = Object.entries(EMPLOYMENT_TYPE_LABEL) as [
   string,
 ][];
 
-export const amountOf = (text: string): number =>
-  Number(text.replace(/\D/g, "")) || 0;
+export const amountOf = (text: string): number => nairaTyped(text);
 
 export const openingsOf = (text: string): number =>
   Math.max(1, Math.trunc(Number(text)) || 1);

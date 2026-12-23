@@ -13,10 +13,8 @@ export default function QueryCountsPage() {
     <>
       <PageHeader
         title="Counts"
-        breadcrumb={[
-          { href: "/people", label: "Employees" },
-          { href: "/people/queries", label: "Queries" },
-        ]}
+        subline={<span>Queries served in a year. Drafts are not counted.</span>}
+        breadcrumb={[{ href: "/people/queries", label: "Queries" }]}
       />
       <PageBody>
         <CountsScreen />
