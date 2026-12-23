@@ -10,8 +10,8 @@ import { reminders, settings } from "./wellness-fixtures";
  *
  * What is pinned is the shape of that promise: saving writes a whole policy
  * (never a patch), going back to the company default is its own act and only
- * offered to somebody who has their own, and the company default is something
- * only the person who runs the programme is shown a card for.
+ * offered to somebody who has their own. The company default is a setting, on the
+ * Settings tab, for the person who runs the programme.
  */
 
 const api = vi.hoisted(() => ({
@@ -39,6 +39,7 @@ vi.mock("@/lib/permissions", async (original) => ({
 }));
 
 import { RemindersScreen } from "@/app/(app)/wellness/reminders-screen";
+import { SettingsScreen } from "@/app/(app)/wellness/settings-screen";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -47,14 +48,12 @@ beforeEach(() => {
   api.settings.mockResolvedValue(settings());
 });
 
-/* "Edit" once something is saved, "Set up ..." while nothing is: the card's one
-   button, whichever it says. */
-const EDIT = /^(Edit|Set up reminders|Set up the default)$/;
+/* The screen's one button: "Edit" once something is saved, "Set up" before. */
+const EDIT = /^(Edit|Set up) reminders$/;
 
-const edit = async (which = 0) => {
+const edit = async () => {
   render(<RemindersScreen />);
-  const buttons = await screen.findAllByRole("button", { name: EDIT });
-  await userEvent.click(buttons[which]!);
+  await userEvent.click(await screen.findByRole("button", { name: EDIT }));
   return screen.findByRole("dialog");
 };
 
@@ -70,24 +69,37 @@ describe("what applies to you", () => {
     render(<RemindersScreen />);
 
     expect(await screen.findByText("Your own settings")).toBeInTheDocument();
-    expect(screen.getByText("20 and 45 minutes")).toBeInTheDocument();
+    expect(screen.getByText("Every 20 and 45 minutes")).toBeInTheDocument();
     expect(screen.getByText("Lunch, 13:00, 60 min")).toBeInTheDocument();
   });
 
   it("says it is the company's when you have not set your own", async () => {
+    api.myReminders.mockResolvedValue(reminders({ source: "ORGANISATION" }));
     render(<RemindersScreen />);
-    expect(await screen.findByText("The built-in default")).toBeInTheDocument();
-    expect(screen.getByText("15 and 30 minutes")).toBeInTheDocument();
-    expect(screen.getByText("None")).toBeInTheDocument();
+    expect(await screen.findByText("The company default")).toBeInTheDocument();
+    expect(screen.getByText("Every 15 and 30 minutes")).toBeInTheDocument();
+    expect(screen.queryByText("Named breaks")).not.toBeInTheDocument();
   });
 
-  it("shows the company default only to whoever may set it", async () => {
+  it("shows no company default here, whoever is looking", async () => {
+    held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
     render(<RemindersScreen />);
-    await screen.findByText("The built-in default");
-    expect(
-      screen.queryByRole("heading", { name: /Company default/ }),
-    ).not.toBeInTheDocument();
+    await screen.findByText("Not set up");
     expect(screen.getAllByRole("button", { name: EDIT })).toHaveLength(1);
+    expect(api.settings).not.toHaveBeenCalled();
+  });
+
+  it("does not list breaks that nothing is sent for", async () => {
+    api.myReminders.mockResolvedValue(
+      reminders({
+        source: "PERSONAL",
+        enabled: false,
+        breaks: [{ name: "Lunch", startsAt: "13:00", durationMinutes: 60 }],
+      }),
+    );
+    render(<RemindersScreen />);
+    expect(await screen.findByText("Off")).toBeInTheDocument();
+    expect(screen.queryByText(/Lunch/)).not.toBeInTheDocument();
   });
 
   it("says it did not load, and does not show a policy it does not have", async () => {
@@ -96,7 +108,7 @@ describe("what applies to you", () => {
     expect(
       await screen.findByText("Your reminders did not load"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("15 and 30 minutes")).not.toBeInTheDocument();
+    expect(screen.queryByText(/15 and 30 minutes/)).not.toBeInTheDocument();
   });
 });
 
@@ -151,9 +163,8 @@ describe("changing your own", () => {
     await userEvent.type(every, "often");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      /whole numbers/,
-    );
+    expect(every).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText(/whole numbers/)).toBeInTheDocument();
     expect(api.setMyReminders).not.toHaveBeenCalled();
   });
 
@@ -165,7 +176,13 @@ describe("changing your own", () => {
     );
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/name/);
+    expect(within(dialog).getByLabelText("Name")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      within(dialog).getByText("Give the break a name."),
+    ).toBeInTheDocument();
     expect(api.setMyReminders).not.toHaveBeenCalled();
   });
 
@@ -214,16 +231,26 @@ describe("the company default", () => {
     held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
   });
 
-  it("is a second card for an administrator, and saves to the company, not the person", async () => {
+  it("is a setting for an administrator, and saves to the company, not the person", async () => {
     api.setOrganisationReminders.mockResolvedValue(
       reminders({ source: "ORGANISATION" }),
     );
-    const dialog = await edit(1);
+    render(<SettingsScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: /Break reminders for the company/,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
 
     expect(
       within(dialog).getByText(
         /Applies to everybody who has not set their own\./,
       ),
+    ).toBeInTheDocument();
+    /* Nothing goes out for the built-in times, and it says so. */
+    expect(
+      within(dialog).getByText(/Nothing is sent until you press Save\./),
     ).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "Use company default" }),
@@ -236,5 +263,22 @@ describe("the company default", () => {
       breaks: [],
     });
     expect(api.setMyReminders).not.toHaveBeenCalled();
+  });
+
+  it("says it is not set up while nothing is saved, not that it is on", async () => {
+    render(<SettingsScreen />);
+    const setting = await screen.findByRole("button", {
+      name: /Break reminders for the company/,
+    });
+    expect(setting).toHaveTextContent("Not set up");
+    expect(setting).not.toHaveTextContent(/15 and 30/);
+  });
+
+  it("is not there for somebody who may not save one, and the API is not asked", async () => {
+    held = new Set();
+    render(<SettingsScreen />);
+    await screen.findByText("You cannot change these");
+    expect(screen.queryByText(/Break reminders/)).not.toBeInTheDocument();
+    expect(api.settings).not.toHaveBeenCalled();
   });
 });

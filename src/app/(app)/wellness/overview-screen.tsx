@@ -180,12 +180,15 @@ export function TrackingConsent({
   version,
   onAgreed,
   onStale,
+  onCancel,
 }: {
   consent: ApiConsent;
   version: string;
   onAgreed: () => void;
   /** The wording moved on: the caller asks for it again. */
   onStale: () => void;
+  /** In a dialog: the way out, beside the button. */
+  onCancel?: () => void;
 }) {
   /* The floor is part of what a person agrees to, so the agreement is not
      offered while it cannot say what the number is. Only this needs it: somebody
@@ -252,6 +255,11 @@ export function TrackingConsent({
             >
               Turn on tracking
             </Button>
+            {onCancel && (
+              <Button variant="ghost" disabled={busy} onClick={onCancel}>
+                Cancel
+              </Button>
+            )}
             {said && (
               <p role="alert" className="min-w-0 text-body-sm text-ink">
                 {said}
@@ -648,7 +656,7 @@ function Entries({
                 <p className="tabular min-w-0 flex-1 text-body-sm font-medium text-ink">
                   {amount}
                   <span className="block text-meta font-normal text-muted">
-                    {METRIC_LABEL[entry.metric]}, {day}
+                    {day}
                     {entry.source === "DEVICE" && ", from your phone"}
                   </span>
                 </p>

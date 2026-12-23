@@ -72,7 +72,9 @@ export function RemindersScreen() {
             </Button>
           </WellnessAction>
           <YourReminders policy={policy} saved={saved} />
-          <ReminderDelivery breaks={saved ? policy.breaks : []} />
+          <ReminderDelivery
+            breaks={saved && policy.enabled ? policy.breaks : []}
+          />
         </div>
       )}
 

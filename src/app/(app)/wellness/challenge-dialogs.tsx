@@ -137,7 +137,7 @@ export function JoinDialog({
           }
           details={[
             isTeam
-              ? "Only you see your own total. Your team's average is on the board."
+              ? "Only you see your own total. The board shows each team's average."
               : "People who joined can see your name and your total on the board.",
             "You can leave any time, and what you logged stays yours.",
           ]}
@@ -163,9 +163,9 @@ export function JoinDialog({
       onClose={onClose}
       title={`Join ${challenge.title}`}
       footer={
-        asksTracking || noTeam || !d ? (
+        asksTracking ? undefined : noTeam || !d ? (
           <Button variant="ghost" onClick={onClose}>
-            {noTeam && !asksTracking ? "Close" : "Cancel"}
+            {noTeam ? "Close" : "Cancel"}
           </Button>
         ) : (
           <DialogActions
@@ -202,6 +202,7 @@ export function JoinDialog({
                 version={consents.data.version}
                 onAgreed={consents.reload}
                 onStale={consents.reload}
+                onCancel={onClose}
               />
             ) : (
               <>

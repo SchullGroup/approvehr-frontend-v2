@@ -348,8 +348,8 @@ function Team({
           {finished
             ? "Nobody finished tasks this week."
             : "Nobody logged tasks this week."}
-          {silent
-            ? ` ${plural(silent, "person has", "people have")} not ${finished ? "finished" : "logged"} any yet.`
+          {silent && !finished
+            ? ` ${plural(silent, "person has", "people have")} not logged any yet.`
             : null}
         </p>
       ) : (
