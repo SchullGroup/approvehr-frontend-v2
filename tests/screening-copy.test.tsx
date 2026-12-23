@@ -17,8 +17,11 @@ import { demoScreening } from "@/lib/hiring/screening/demo-store";
  *    and nothing here may describe it as anything cleverer or send a CV anywhere.
  * 2. **No verdicts.** A person is "below the pass mark" or "needs a look", never
  *    "failed" or "eliminated", and nothing is said to have been done to them.
- * 3. **Turning somebody down is a person's act.** The buttons and the results say
- *    "turn down", and "reject" is written only to say nobody is.
+ * 3. **Turning somebody down is a person's act.** Every sentence that says it is either
+ *    the person's own action or says nobody is. A new one has to be added on purpose.
+ *
+ * And one for the whole of Recruitment: it has one word for it, "turn down". A screen
+ * with a "Reject" and a "Turn down" on it reads as two different things.
  */
 
 vi.mock("next/navigation", () => ({
@@ -102,11 +105,22 @@ const BANNED_ANYWHERE =
 const VERDICTS =
   /\bfailed\b(?! the virus check)|eliminat|disqualif|not good enough|unsuitable|auto-?reject|automatically reject|screened out/i;
 
+/** Every screening sentence allowed to say it: a person's own act, or that nobody is. */
+const MAY_SAY_TURN_DOWN: RegExp[] = [
+  /nobody (is|was) turned down/i,
+  /turns nobody down/i,
+  /^turn(ed)? down$/i,
+];
+
 /**
- * Every sentence allowed to say "reject": the ones saying nobody is. What a person does
- * is "Turn down" now, on every button and in every result. Add to this on purpose.
+ * Where Recruitment still says "reject": the end of the board, which is a stage with
+ * that name, and the two settings pages named after the people in it.
  */
-const MAY_SAY_REJECT: RegExp[] = [/nobody is rejected/i, /never rejects/i];
+const MAY_SAY_REJECT: RegExp[] = [
+  /\bRejected stage\b/,
+  /^Rejection reasons$/,
+  /rejected (and withdrawn )?candidates/i,
+];
 
 describe("what is written", () => {
   const files = FILES.flatMap((dir) => sourceFiles(path.join(SRC, dir)));
@@ -139,18 +153,40 @@ describe("what is written", () => {
     expect(found).toEqual([]);
   });
 
-  it("says 'reject' only to say nobody is", () => {
+  it("says 'turned down' only as a person's own act, or to say nobody is", () => {
     const found = files.flatMap((file) =>
       copyIn(file)
         .filter(
           (entry) =>
-            /reject/i.test(entry.text) &&
-            !MAY_SAY_REJECT.some((allowed) => allowed.test(entry.text)),
+            /turn(ed|s|ing)? (\w+ )?down/i.test(entry.text) &&
+            !MAY_SAY_TURN_DOWN.some((allowed) => allowed.test(entry.text)),
         )
         .map(
           (entry) =>
             `${path.relative(SRC, file)}:${String(entry.line)} ${entry.text}`,
         ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("has one word for it across Recruitment", () => {
+    const found = [
+      "app/(app)/hiring",
+      "components/hiring",
+      "lib/hiring",
+    ].flatMap((dir) =>
+      sourceFiles(path.join(SRC, dir)).flatMap((file) =>
+        copyIn(file)
+          .filter(
+            (entry) =>
+              /\breject/i.test(entry.text) &&
+              !MAY_SAY_REJECT.some((allowed) => allowed.test(entry.text)),
+          )
+          .map(
+            (entry) =>
+              `${path.relative(SRC, file)}:${String(entry.line)} ${entry.text}`,
+          ),
+      ),
     );
     expect(found).toEqual([]);
   });
@@ -199,8 +235,8 @@ describe("what is drawn", () => {
     await screen.findByTestId("pass-mark-count");
     expect(text()).not.toMatch(BANNED_ANYWHERE);
     expect(text()).not.toMatch(VERDICTS);
-    expect(text()).toMatch(/Nobody is rejected until a person confirms it/);
-    expect(text()).toMatch(/It flags\. It never rejects\./);
+    expect(text()).toMatch(/Nobody is turned down until a person does it/);
+    expect(text()).toMatch(/It flags\. It turns nobody down\./);
   });
 
   it("the list below the pass mark says nobody is turned down until you do it", async () => {

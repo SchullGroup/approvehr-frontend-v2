@@ -172,7 +172,7 @@ describe("recording that an offer was accepted", () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
-  it("says the job is filled, and who was rejected, when the last hire closes it", async () => {
+  it("says the job is filled, and who was turned down, when the last hire closes it", async () => {
     granted = new Set(["MANAGE_HIRING"]);
     accept.mockResolvedValue({
       employeeId: null,
@@ -188,7 +188,9 @@ describe("recording that an offer was accepted", () => {
       within(dialog).getByRole("button", { name: "Record accepted" }),
     );
     expect(
-      await screen.findByText(/4 other candidates for this job were rejected/),
+      await screen.findByText(
+        /4 other candidates for this job were turned down/,
+      ),
     ).toBeInTheDocument();
   });
 

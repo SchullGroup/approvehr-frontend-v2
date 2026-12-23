@@ -422,7 +422,9 @@ describe("rejecting one person", () => {
       "Over the band",
     );
     await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
-    expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
+    expect(
+      await screen.findByText(`${person} turned down`),
+    ).toBeInTheDocument();
     expect(api.reject).toHaveBeenCalledWith(expect.any(String), {
       reasonId: "x1",
       note: null,
@@ -456,7 +458,9 @@ describe("rejecting one person", () => {
       "Over the band",
     );
     await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
-    expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
+    expect(
+      await screen.findByText(`${person} turned down`),
+    ).toBeInTheDocument();
     expect(api.reject).toHaveBeenCalledWith(expect.any(String), {
       reasonId: "x1",
       note: null,
@@ -601,9 +605,9 @@ describe("moving and rejecting many", () => {
     const user = userEvent.setup();
     api.bulk.mockResolvedValue(bulkAnswer(2));
     await pick(user);
-    await user.click(screen.getByRole("button", { name: "Reject…" }));
+    await user.click(screen.getByRole("button", { name: "Turn down…" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Reject 2 people?",
+      name: "Turn down 2 people?",
     });
     await user.click(
       await within(dialog).findByRole("checkbox", {

@@ -295,7 +295,9 @@ describe("rejecting one person", () => {
       "Does not meet the must-haves",
     );
     await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
-    expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
+    expect(
+      await screen.findByText(`${person} turned down`),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText(
         "The reason is on their record. Nothing was sent to them.",
@@ -322,7 +324,9 @@ describe("rejecting one person", () => {
       "Does not meet the must-haves",
     );
     await user.click(within(dialog).getByRole("button", { name: "Turn down" }));
-    expect(await screen.findByText(`${person} rejected`)).toBeInTheDocument();
+    expect(
+      await screen.findByText(`${person} turned down`),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText(
         /The email to .* was not sent\. Nothing is sent from a practice board/,

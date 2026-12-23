@@ -373,7 +373,7 @@ function OfferTable({
               <StatusLine tone={tone}>{word}</StatusLine>
               {offer.turnedAway && (
                 <span className="mt-0.5 block text-body-sm text-muted">
-                  Since rejected for this job
+                  Since turned down for this job
                 </span>
               )}
             </>

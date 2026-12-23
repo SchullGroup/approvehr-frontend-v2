@@ -138,7 +138,7 @@ export function TagsScreen() {
         body={
           <>
             {removing?.uses
-              ? `It comes off ${people(removing.uses)}. Nobody is rejected, moved or changed in any other way.`
+              ? `It comes off ${people(removing.uses)}. Nobody is turned down, moved or changed in any other way.`
               : "Nobody has it, so nobody is affected."}
             {refused && <Callout tone="danger">{refused}</Callout>}
           </>

@@ -116,7 +116,7 @@ describe("emails to them", () => {
       <RecordEmails
         emails={[
           email({
-            because: "Rejected, with a decline email",
+            because: "Turned down, with a decline email",
             templateName: null,
           }),
         ]}
@@ -124,7 +124,9 @@ describe("emails to them", () => {
       />,
     );
     expect(
-      screen.getByText(/^Rejected, with a decline email · 12 Oct 2026, 10:30$/),
+      screen.getByText(
+        /^Turned down, with a decline email · 12 Oct 2026, 10:30$/,
+      ),
     ).toBeInTheDocument();
   });
 });

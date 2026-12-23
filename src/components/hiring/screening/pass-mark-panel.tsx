@@ -32,7 +32,7 @@ import {
 /**
  * The pass mark: who is shown to a person first.
  *
- * ## It flags. It never rejects.
+ * ## It flags. It turns nobody down.
  *
  * A pass mark here has two independent, optional parts, a fit score and an
  * assessment result, and anybody below either is **flagged** for a person to look
@@ -176,7 +176,7 @@ function PassMarkForm({
         title: "Pass mark saved",
         tone: "success",
         detail:
-          "People below it are being flagged for a person to look at. Nobody is rejected.",
+          "People below it are being flagged for a person to look at. Nobody is turned down.",
       });
     } catch (error) {
       setConfirming(false);
@@ -197,7 +197,7 @@ function PassMarkForm({
     <Card>
       <CardHeader
         title="Pass mark"
-        description="People below it are listed for somebody to look at. It flags. It never rejects."
+        description="People below it are listed for somebody to look at. It flags. It turns nobody down."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {dirty && (
@@ -326,8 +326,8 @@ function PassMarkForm({
         loading={saving}
         body={
           counted.count && counted.current
-            ? `${count(counted.count.below)} of ${count(counted.count.total)} would be flagged as below the pass mark. Nobody is rejected. They go to a list, and a person confirms there before anybody is turned down.`
-            : "People below the pass mark are flagged for a person to look at. Nobody is rejected. They go to a list, and a person confirms there before anybody is turned down."
+            ? `${count(counted.count.below)} of ${count(counted.count.total)} would be flagged as below the pass mark. They go to a list, and nobody is turned down until a person does it there.`
+            : "People below the pass mark are flagged for a person to look at. They go to a list, and nobody is turned down until a person does it there."
         }
         onConfirm={() => void confirm()}
       />

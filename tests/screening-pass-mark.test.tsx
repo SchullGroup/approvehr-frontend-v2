@@ -86,13 +86,13 @@ describe("the pass mark as it stands", () => {
     ).toBeInTheDocument();
   });
 
-  it("says it flags and never rejects", async () => {
+  it("says it flags and turns nobody down", async () => {
     open();
     await waitFor(() => expect(fitBox()).toBeInTheDocument());
     expect(
       screen.getByText(/People below it are listed for somebody to look at/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/It never rejects/)).toBeInTheDocument();
+    expect(screen.getByText(/It turns nobody down/)).toBeInTheDocument();
   });
 
   it("splits the count by reason, and says when they overlap", async () => {
@@ -354,7 +354,7 @@ describe("changing it", () => {
 });
 
 describe("saving it", () => {
-  it("asks first, with the number in the question, and says nobody is rejected", async () => {
+  it("asks first, with the number in the question, and says nobody is turned down", async () => {
     const user = userEvent.setup();
     open();
     await waitFor(() => expect(fitBox()).toHaveValue("50"));
@@ -376,9 +376,8 @@ describe("saving it", () => {
     expect(dialog).toHaveTextContent(
       "412 of 4,210 would be flagged as below the pass mark.",
     );
-    expect(dialog).toHaveTextContent("Nobody is rejected");
     expect(dialog).toHaveTextContent(
-      "a person confirms there before anybody is turned down",
+      "nobody is turned down until a person does it there",
     );
     expect(current.gateway.passMark.save).not.toHaveBeenCalled();
     await user.click(

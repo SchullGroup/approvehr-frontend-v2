@@ -53,7 +53,7 @@ export function ScreeningWorkbench({ postingId }: { postingId: string }) {
         people first
         {gateway.supports.passMark ? " and flag the rest to be looked at" : ""}.
         They are matched on what you write below, and every score shows its
-        reasons. Nobody is rejected until a person confirms it.
+        reasons. Nobody is turned down until a person does it.
       </Callout>
 
       <RescoreBar progress={rescore.progress} onRestart={rescore.restart} />

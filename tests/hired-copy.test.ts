@@ -159,7 +159,7 @@ describe("the line shown after an acceptance was recorded", () => {
     ).toMatch(/That is hire 1 of 3 for this job, so it is still open/);
   });
 
-  it("says the job is filled, and how many others were rejected, when the last hire closes it", () => {
+  it("says the job is filled, and how many others were turned down, when the last hire closes it", () => {
     expect(
       acceptedNotice("Chioma Aduba", {
         employeeId: null,
@@ -168,10 +168,10 @@ describe("the line shown after an acceptance was recorded", () => {
         headcount: 3,
         requisitionFilled: true,
       }),
-    ).toMatch(/4 other candidates for this job were rejected/);
+    ).toMatch(/4 other candidates for this job were turned down/);
     expect(
       acceptedNotice("Chioma Aduba", { employeeId: null, rejectedOthers: 1 }),
-    ).toMatch(/1 other candidate for this job was rejected/);
+    ).toMatch(/1 other candidate for this job was turned down/);
   });
 });
 
