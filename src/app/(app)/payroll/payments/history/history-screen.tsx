@@ -1,23 +1,22 @@
 "use client";
 
-import { sourceNote } from "@/lib/demo";
 import { useMemo, useState } from "react";
-import { Banknote, History, Receipt } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { History } from "lucide-react";
 import {
+  ApprovalMark,
   Badge,
   Button,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
-  Field,
+  LEDGER_TABLE,
+  LoadState,
   Money,
+  Pagination,
   Picker,
-  Select,
-  Spinner,
-  Stat,
-  StatGrid,
+  Skeleton,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -25,12 +24,19 @@ import {
   THead,
   TR,
   TableWrap,
-  TextLink,
+  rowClick,
   type PickerOption,
-  LoadState,
+  type StatusTone,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { naira, paymentOutcome } from "@/lib/api/payments";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import {
+  naira,
+  paymentOutcome,
+  type ApiPaymentBatch,
+  type ApiPaymentHistoryRow,
+} from "@/lib/api/payments";
+import { cn } from "@/lib/cn";
+import { sourceNote } from "@/lib/demo";
 import { usePermissions } from "@/lib/permissions";
 import {
   usePaidPeople,
@@ -38,500 +44,373 @@ import {
   usePaymentHistory,
 } from "@/lib/store/payments";
 import { useOrgTimezone } from "@/lib/store/session";
-import { formatDate } from "@/lib/time";
-import { longDate, monthLabel } from "../format";
+import { dayIn, formatDay } from "@/lib/time";
+import { monthLabel, people } from "../format";
+import { PAYMENT_STATUS, notReceived } from "../[id]/payment-copy";
+
+const PAGE_SIZE = 25;
+/** Two years of one person's pay. */
+const PERSON_PAGE = 50;
+
+const opener =
+  "underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
+
+/** On a phone the amount is the last column, so it meets the edge. */
+const TABLE = cn(LEDGER_TABLE, "max-sm:[&_:is(th,td):nth-child(3)]:pr-0");
 
 /**
- * Payment history.
+ * Every payment that went out, and one person's.
  *
- * ## What this screen is, and what it is not
+ * Two questions bring somebody here. "What have we paid?" is one line a payroll,
+ * and each opens the payment, where everybody in it is and whether they got it.
+ * "Was Adaeze paid for June?" is the same list for one person.
  *
- * One row per person per month: who was paid, for which month, what they
- * received, and **whether the money actually moved**. It is the answer to "was
- * Adaeze paid for June, and did it land", which is a question nobody could ask
- * before: an instruction lives inside a batch, so the only way to find one
- * person was to open every batch in turn.
+ * It is money, not paperwork: earnings and deductions are on the payslip.
  *
- * It is **not** the payslip register. A payslip is paperwork — earnings,
- * deductions, the arithmetic. This is money — what left the account and whether
- * it arrived. `/payroll/payslips` answers the other question, and conflating the
- * two is why somebody looking for a missing salary ends up reading a tax
- * breakdown.
- *
- * ## The status column is the whole point
- *
- * There is no payment provider (`approvehr-api/src/modules/payments/provider.ts`),
- * so the ordinary state of a salary this company has genuinely paid is: the
- * instruction still reads PENDING, and the batch it sits in reads APPROVED — the
- * file was downloaded and uploaded at the bank by hand. `paymentOutcome()` in
- * `lib/api/payments.ts` reads both fields and answers "Downloaded — paid at your
- * bank" for that pair.
- *
- * **Nothing here may render "Paid" over money this product did not move.** That
- * is the rule the payments module's own documentation calls the one thing a
- * payroll product must never do, and it is why the outcome comes from one shared
- * function rather than from a `status` switch written on this screen.
- *
- * ## Two rows for one person in one month is a correction, not a bug
- *
- * Nothing here collapses rows per person-month. A second payment in a month is a
- * correction batch, and folding it into the first would hide both the correction
- * and the fact that two transfers went out.
+ * **Nothing here says "Paid" over money that has not moved.** A salary's own
+ * state comes from `paymentOutcome()`, which reads the payment it sits in too.
  */
-
-/** 50 fits a month of payroll for most companies on one page. */
-const PAGE_SIZE = 50;
-
-/** Enough batches to cover every month a company has ever paid. */
-const MONTH_SCAN_SIZE = 200;
-
 export function PaymentHistoryScreen() {
   const { can, loading: permissionsLoading } = usePermissions();
-  const timeZone = useOrgTimezone();
+  const router = useRouter();
+  const pathname = usePathname();
+  /* In the address, so coming back from a payment is coming back to them. */
+  const person = useSearchParams().get("person") ?? "";
 
-  const [person, setPerson] = useState<{ id: string; name: string } | null>(
-    null,
+  if (permissionsLoading) {
+    return (
+      <LedgerPage>
+        <PageHeader title="Payment history" />
+        <PageBody>
+          <Skeleton className="h-72 w-full" />
+          <span className="sr-only">Loading</span>
+        </PageBody>
+      </LedgerPage>
+    );
+  }
+
+  /* RUN_PAYROLL **or** APPROVE_PAYROLL, matching the reads in
+     `modules/payments/router.ts`. An empty table to somebody the API would
+     refuse reads as "nobody has ever been paid". */
+  if (!can("RUN_PAYROLL") && !can("APPROVE_PAYROLL")) {
+    return (
+      <LedgerPage>
+        <PageHeader title="Payment history" />
+        <PageBody>
+          <EmptyState
+            plain
+            icon={<History aria-hidden="true" />}
+            title="Payment history is not part of your access"
+            description="It is for people who run or approve payroll."
+            action={
+              <ButtonLink href="/payroll/payslips">Go to payslips</ButtonLink>
+            }
+          />
+        </PageBody>
+      </LedgerPage>
+    );
+  }
+
+  return (
+    <Payments
+      person={person}
+      onPerson={(id) =>
+        router.replace(id ? `${pathname}?person=${id}` : pathname, {
+          scroll: false,
+        })
+      }
+    />
   );
-  const [period, setPeriod] = useState("");
+}
+
+function Payments({
+  person,
+  onPerson,
+}: {
+  person: string;
+  onPerson: (id: string) => void;
+}) {
   const [page, setPage] = useState(1);
+  const list = usePaymentBatches({ page, pageSize: PAGE_SIZE });
+  const payees = usePaidPeople();
 
-  const history = usePaymentHistory({
-    page,
-    pageSize: PAGE_SIZE,
-    ...(person ? { employeeId: person.id } : {}),
-    ...(period ? { period } : {}),
-  });
-  /* Whether the two figures may be printed: after an answer, and not after a
-     failure. A failed read leaves `total` at 0, which is not "nobody was paid". */
-  const answered = !history.loading && !history.error;
-  const payees = usePaidPeople(period || undefined);
-  /* Months come from the batches rather than from the payments, because there is
-     roughly one batch a month and there are as many payments as there are staff:
-     a 200-row scan of payments covers one month at a company of 200 people, and
-     the month dropdown would then offer only the current month. */
-  const batches = usePaymentBatches({ pageSize: MONTH_SCAN_SIZE });
-
-  const months = useMemo(() => {
-    const seen = new Set<string>();
-    for (const batch of batches.batches) {
-      if (batch.period) seen.add(batch.period.slice(0, 7));
-    }
-    return [...seen].sort((a, b) => b.localeCompare(a));
-  }, [batches.batches]);
-
-  /* The chosen person stays in the list even when they have no payment in the
-     selected month, so the control keeps showing who is being filtered on
-     instead of falling back to its placeholder. */
-  const personOptions = useMemo<PickerOption[]>(() => {
+  /* Somebody chosen from a link stays in the list, even when the scan the list
+     comes from did not reach back to them. */
+  const options = useMemo<PickerOption[]>(() => {
     const rows = payees.people.map((entry) => ({
       value: entry.id,
       label: entry.name,
     }));
-    if (person && !rows.some((row) => row.value === person.id)) {
-      rows.push({ value: person.id, label: person.name });
-      rows.sort((a, b) => a.label.localeCompare(b.label));
-    }
-    return [{ value: "", label: "Everyone" }, ...rows];
-  }, [payees.people, person]);
+    if (person && !payees.loading && !rows.some((row) => row.value === person))
+      rows.push({ value: person, label: "Somebody paid earlier" });
+    return [{ value: "", label: "Everybody" }, ...rows];
+  }, [payees.people, payees.loading, person]);
 
-  if (permissionsLoading) {
-    return (
-      <PageBody className="flex items-center justify-center py-24">
-        <Spinner />
-      </PageBody>
-    );
-  }
-
-  /* `GET /payments/history` needs RUN_PAYROLL. Rendering an empty table to
-     somebody the API would refuse reads as "nobody has ever been paid", which is
-     a wrong answer rather than a blank one. */
-  /* RUN_PAYROLL **or** APPROVE_PAYROLL, matching the reads in
-     `modules/payments/router.ts`. The Finance approver holds only the second
-     and must never hold the first — separation of duties is the whole point
-     of the split — so checking the first alone shut the one role whose job is
-     releasing money out of the screen where money is released. */
-  if (!can("RUN_PAYROLL") && !can("APPROVE_PAYROLL")) {
-    return (
-      <>
-        <PageHeader title="Payment history" />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<History aria-hidden="true" />}
-              title="Payment history is not part of your access"
-              description="Seeing what everybody was paid needs either the “Run payroll” or the “Approve payroll” permission."
-              action={
-                <ButtonLink href="/payroll/payslips">Go to payslips</ButtonLink>
-              }
-            />
-          </Card>
-        </PageBody>
-      </>
-    );
-  }
-
-  const filtered = person !== null || period !== "";
-  const from =
-    history.total === 0 ? 0 : (history.page - 1) * history.pageSize + 1;
-  const to = Math.min(history.page * history.pageSize, history.total);
-
-  function choosePerson(id: string) {
-    const found = payees.people.find((entry) => entry.id === id);
-    setPerson(
-      id === "" ? null : { id, name: found?.name ?? person?.name ?? "" },
-    );
-    setPage(1);
-  }
-
-  function chooseMonth(value: string) {
-    setPeriod(value);
-    setPage(1);
-  }
+  /* A stopped payment paid nobody, and the one that replaced it is in the list. */
+  const [all, setAll] = useState(false);
+  const stopped = list.batches.filter((batch) => batch.status === "CANCELLED");
+  const nothing =
+    !person && !list.loading && !list.error && list.batches.length === 0;
 
   return (
-    <>
+    <LedgerPage>
       <PageHeader
-        breadcrumb={[{ href: "/payroll/payments", label: "Payments" }]}
         title="Payment history"
         meta={
-          sourceNote(history.live) && (
+          sourceNote(list.live) && (
             <Badge tone="warning" size="sm" dot>
-              {sourceNote(history.live)}
+              {sourceNote(list.live)}
             </Badge>
           )
         }
+        {...(nothing
+          ? {}
+          : {
+              action: (
+                <div className="w-full sm:w-64">
+                  <Picker
+                    aria-label="Person"
+                    value={person}
+                    onChange={onPerson}
+                    options={options}
+                    loading={payees.loading}
+                    placeholder="Everybody"
+                  />
+                </div>
+              ),
+            })}
       />
-
-      <PageBody className="flex flex-col gap-6">
-        <StatGrid columns={2}>
-          <Stat
-            label="Payments"
-            value={
-              /* An em dash, never a 0. Nothing has arrived yet, and a zero here
-                 is a claim that nobody has ever been paid. Sized by `Stat`
-                 itself rather than a size class here, so this matches every
-                 other Stat value in the app instead of running 5px smaller. */
-              !answered ? (
-                <span className="text-muted">&mdash;</span>
-              ) : (
-                history.total
-              )
-            }
-            hint={filtered ? filterSentence(person?.name, period) : undefined}
-          />
-          {/* "Net paid" summed only the rows on this page, and counted
-              salaries nobody had paid (U34). The total per person and month
-              is in the table. */}
-        </StatGrid>
-
-        <Card>
-          <CardBody className="flex flex-wrap items-end gap-4">
-            <div className="min-w-56 flex-1">
-              <Field
-                label="Person"
-                help={
-                  payees.truncated
-                    ? "The most recently paid people. Older payments are still in the table below."
-                    : undefined
-                }
-              >
-                <Picker
-                  value={person?.id ?? ""}
-                  onChange={choosePerson}
-                  options={personOptions}
-                  loading={payees.loading}
-                  placeholder="Everyone"
-                />
-              </Field>
-            </div>
-            <div className="min-w-48 flex-1">
-              <Field
-                label="Pay month"
-                help={
-                  period
-                    ? "A payment not tied to a pay month is left out while a month is chosen."
-                    : undefined
-                }
-              >
-                <Select
-                  value={period}
-                  onChange={(event) => chooseMonth(event.target.value)}
-                >
-                  <option value="">All months</option>
-                  {months.map((month) => (
-                    <option key={month} value={month}>
-                      {monthLabel(`${month}-01`)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            {filtered && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setPerson(null);
-                  setPeriod("");
-                  setPage(1);
-                }}
-              >
-                Clear filters
-              </Button>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader title="Payments" />
-          {/* The one loading and failure rule. After a failed read the stats
-              read 0 and this said "No payments yet", which is a claim about
-              what the company has paid that the page does not know. */}
+      <PageBody>
+        {person ? (
+          <OnePerson key={person} employeeId={person} />
+        ) : (
           <LoadState
-            loading={history.loading}
-            error={history.error}
+            loading={list.loading}
+            error={list.error}
             subject="the payment history"
-            onRetry={history.reload}
+            onRetry={list.reload}
             skeleton="table"
-            hasData={history.rows.length > 0}
-            className="p-5"
+            hasData={list.batches.length > 0}
           >
-            {history.rows.length === 0 ? (
+            {list.batches.length === 0 ? (
               <EmptyState
-                mood={filtered ? "search" : "nothing"}
-                icon={<Banknote aria-hidden="true" />}
-                title={filtered ? "No payments match that" : "No payments yet"}
-                description={
-                  filtered
-                    ? "Widen the filter, or clear it."
-                    : "A payment appears here once a batch has been built from an approved payroll run."
-                }
-                action={
-                  filtered ? (
-                    <Button
-                      onClick={() => {
-                        setPerson(null);
-                        setPeriod("");
-                        setPage(1);
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  ) : (
-                    <ButtonLink href="/payroll/payments">
-                      Go to payments
-                    </ButtonLink>
-                  )
-                }
+                art={<ApprovalMark state="resting" size={104} />}
+                title="No payments yet"
+                description="Approve a payroll and its payment shows here."
+                action={<ButtonLink href="/payroll">Go to payroll</ButtonLink>}
               />
             ) : (
               <>
-                <div className="hidden sm:block">
-                  <TableWrap
-                    className="rounded-none border-0"
-                    caption="Payments, newest first"
-                  >
-                    <THead>
-                      <TH>Person</TH>
-                      <TH>Pay month</TH>
-                      <TH align="right">Net paid</TH>
-                      <TH>Payment</TH>
-                      <TH>Batch</TH>
-                    </THead>
-                    <TBody>
-                      {history.rows.map((row) => {
-                        const outcome = paymentOutcome(row);
-                        return (
-                          <TR key={row.id}>
-                            <TDPrimary
-                              title={
-                                /* A payee with no employee record is a real
-                                 state — `employeeId` is nullable — and a
-                                 link to `/people/null` is worse than plain
-                                 text. */
-                                row.employeeId ? (
-                                  <TextLink href={`/people/${row.employeeId}`}>
-                                    {row.payeeName}
-                                  </TextLink>
-                                ) : (
-                                  row.payeeName
-                                )
-                              }
-                              subtitle={
-                                row.employeeId
-                                  ? undefined
-                                  : "Not on the payroll"
-                              }
-                            />
-                            <TD>
-                              {row.period ? (
-                                monthLabel(`${row.period}-01`)
-                              ) : (
-                                <span className="text-muted">
-                                  No pay month
-                                  <span className="mt-0.5 block text-meta">
-                                    Raised {longDate(row.raisedAt.slice(0, 10))}
-                                  </span>
-                                </span>
-                              )}
-                            </TD>
-                            <TD
-                              align="right"
-                              className="tabular font-medium text-ink"
-                            >
-                              <Money amount={naira(row.amountKobo)} decimals />
-                            </TD>
-                            <TD>
-                              <Badge tone={outcome.tone} size="sm" dot>
-                                {outcome.label}
-                              </Badge>
-                              {/* Only where the reason is about this one
-                                payment. The general explanation is the
-                                callout above; a sentence under fifty badges
-                                is noise. */}
-                              {row.failureReason && (
-                                <span className="mt-1 block text-meta text-warning-text">
-                                  {row.failureReason}
-                                </span>
-                              )}
-                            </TD>
-                            <TD>
-                              <TextLink
-                                href={`/payroll/payments/${row.batchId}`}
-                                className="text-body-sm font-normal"
-                              >
-                                {row.batchReference}
-                              </TextLink>
-                              {row.payDate && (
-                                <span className="mt-0.5 block text-meta text-muted">
-                                  Due {longDate(row.payDate)}
-                                </span>
-                              )}
-                            </TD>
-                          </TR>
-                        );
-                      })}
-                    </TBody>
-                  </TableWrap>
-                </div>
-
-                <ul className="divide-y divide-line sm:hidden">
-                  {history.rows.map((row) => {
-                    const outcome = paymentOutcome(row);
-                    return (
-                      <li key={row.id} className="flex flex-col gap-2 p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            {row.employeeId ? (
-                              <TextLink
-                                href={`/people/${row.employeeId}`}
-                                className="text-body-sm"
-                              >
-                                {row.payeeName}
-                              </TextLink>
-                            ) : (
-                              <p className="text-body-sm font-medium text-ink">
-                                {row.payeeName}
-                              </p>
-                            )}
-                            {!row.employeeId && (
-                              <p className="mt-0.5 text-meta text-muted">
-                                Not on the payroll
-                              </p>
-                            )}
-                          </div>
-                          <Badge tone={outcome.tone} size="sm" dot>
-                            {outcome.label}
-                          </Badge>
-                        </div>
-                        {row.failureReason && (
-                          <p className="text-meta text-warning-text">
-                            {row.failureReason}
-                          </p>
-                        )}
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">
-                            {row.period ? (
-                              monthLabel(`${row.period}-01`)
-                            ) : (
-                              <span className="text-muted">
-                                No pay month
-                                <span className="mt-0.5 block text-meta">
-                                  Raised {formatDate(row.raisedAt, timeZone)}
-                                </span>
-                              </span>
-                            )}
-                          </span>
-                          <span className="tabular text-body-sm font-medium text-ink">
-                            <Money amount={naira(row.amountKobo)} decimals />
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-body-sm">
-                          <TextLink href={`/payroll/payments/${row.batchId}`}>
-                            {row.batchReference}
-                          </TextLink>
-                          {row.payDate && (
-                            <span className="tabular text-meta text-muted">
-                              Due {longDate(row.payDate)}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                {history.total > history.pageSize && (
-                  <CardBody className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-body-sm text-muted">
-                      Showing {from}&ndash;{to} of {history.total}
-                    </p>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        disabled={history.page <= 1}
-                        onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={history.page >= history.totalPages}
-                        onClick={() => setPage((p) => p + 1)}
-                      >
-                        Next
-                      </Button>
-                    </div>
-                  </CardBody>
+                <TableWrap caption="Payments, newest first" className={TABLE}>
+                  <THead>
+                    <TH>Payment</TH>
+                    <TH className="max-sm:hidden">Date</TH>
+                    <TH align="right">Amount</TH>
+                    <TH className="max-sm:hidden">Status</TH>
+                  </THead>
+                  <TBody>
+                    {list.batches
+                      .filter((batch) => all || batch.status !== "CANCELLED")
+                      .map((batch) => (
+                        <PaymentRow key={batch.id} batch={batch} />
+                      ))}
+                  </TBody>
+                </TableWrap>
+                {!all && (
+                  <ShowStopped
+                    count={stopped.length}
+                    onShow={() => setAll(true)}
+                  />
+                )}
+                {list.total > PAGE_SIZE && (
+                  <Pagination
+                    className="border-t-0 px-0"
+                    page={page}
+                    pageSize={PAGE_SIZE}
+                    total={list.total}
+                    onPageChange={setPage}
+                    noun={["payment", "payments"]}
+                    loading={list.loading}
+                  />
                 )}
               </>
             )}
           </LoadState>
-        </Card>
-
-        <p className="flex items-start gap-2 text-body-sm text-muted">
-          <Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span>
-            For earnings and deductions, open the{" "}
-            <TextLink href="/payroll/payslips" className="font-normal">
-              payslip
-            </TextLink>
-            .
-          </span>
-        </p>
+        )}
       </PageBody>
-    </>
+    </LedgerPage>
   );
 }
 
-/* -------------------------------------------------------------------------- */
+function ShowStopped({ count, onShow }: { count: number; onShow: () => void }) {
+  if (count === 0) return null;
+  return (
+    <Button variant="ghost" size="sm" className="mt-2" onClick={onShow}>
+      Show {count} stopped {count === 1 ? "payment" : "payments"}
+    </Button>
+  );
+}
 
-/** What the count is counting, in words. */
-function filterSentence(name: string | undefined, period: string): string {
-  const who = name ? name : "everybody";
-  const when = period ? monthLabel(`${period}-01`) : "all months";
-  return `${who}, ${when}`;
+function PaymentRow({ batch }: { batch: ApiPaymentBatch }) {
+  const router = useRouter();
+  const timeZone = useOrgTimezone();
+  const { tone, label } = PAYMENT_STATUS[batch.status];
+  const href = `/payroll/payments/${batch.id}`;
+  /* The day it was paid or sent, or the day it is due. */
+  const went = batch.completedAt ?? batch.submittedAt;
+  const on = went
+    ? formatDay(dayIn(went, timeZone))
+    : batch.payDate && batch.status !== "CANCELLED"
+      ? `Due ${formatDay(batch.payDate.slice(0, 10))}`
+      : formatDay(dayIn(batch.createdAt, timeZone));
+  return (
+    <TR interactive onClick={rowClick(() => router.push(href))}>
+      <TDPrimary
+        className="w-full max-w-0 sm:w-1/2"
+        title={
+          <Link href={href} className={opener}>
+            {batch.period
+              ? monthLabel(batch.period)
+              : (batch.narration ?? "No pay month")}
+          </Link>
+        }
+        subtitle={
+          <span className="tabular block truncate">
+            {people(batch.itemCount)}
+            <span className="max-sm:hidden">, {batch.reference}</span>
+          </span>
+        }
+      />
+      <TD className="tabular whitespace-nowrap max-sm:hidden">{on}</TD>
+      <TD align="right">
+        <Money amount={naira(batch.computedTotalKobo)} decimals />
+        <span className="block sm:hidden">
+          <StatusLine tone={tone}>{label}</StatusLine>
+        </span>
+      </TD>
+      <TD className="max-sm:hidden">
+        <StatusLine tone={tone}>{label}</StatusLine>
+      </TD>
+    </TR>
+  );
+}
+
+const OUTCOME_TONE: Record<
+  ReturnType<typeof paymentOutcome>["tone"],
+  StatusTone
+> = {
+  success: "good",
+  warning: "waiting",
+  danger: "waiting",
+  accent: "moving",
+  info: "moving",
+  neutral: "quiet",
+};
+
+/** What one person was paid, month by month, and whether it reached them. */
+function OnePerson({ employeeId }: { employeeId: string }) {
+  const router = useRouter();
+  const timeZone = useOrgTimezone();
+  const [page, setPage] = useState(1);
+  const [all, setAll] = useState(false);
+  const history = usePaymentHistory({
+    page,
+    pageSize: PERSON_PAGE,
+    employeeId,
+  });
+  const isStopped = (row: ApiPaymentHistoryRow) =>
+    row.status === "PENDING" && row.batchStatus === "CANCELLED";
+  const stopped = history.rows.filter(isStopped).length;
+  return (
+    <LoadState
+      loading={history.loading}
+      error={history.error}
+      subject="the payment history"
+      onRetry={history.reload}
+      skeleton="table"
+      hasData={history.rows.length > 0}
+    >
+      {history.rows.length === 0 ? (
+        <EmptyState
+          art={<ApprovalMark state="resting" size={104} />}
+          title="Nothing has been paid to them yet"
+        />
+      ) : (
+        <TableWrap caption="Their payments, newest first" className={TABLE}>
+          <THead>
+            <TH>Payment</TH>
+            <TH className="max-sm:hidden">Date</TH>
+            <TH align="right">Amount</TH>
+            <TH className="max-sm:hidden">Status</TH>
+          </THead>
+          <TBody>
+            {history.rows
+              .filter((row) => all || !isStopped(row))
+              .map((row) => {
+                const outcome = paymentOutcome(row);
+                const href = `/payroll/payments/${row.batchId}`;
+                const label =
+                  row.status === "FAILED"
+                    ? "Not paid"
+                    : isStopped(row)
+                      ? PAYMENT_STATUS.CANCELLED.label
+                      : outcome.label;
+                const state = (
+                  <StatusLine tone={OUTCOME_TONE[outcome.tone]}>
+                    {label}
+                  </StatusLine>
+                );
+                return (
+                  <TR
+                    key={row.id}
+                    interactive
+                    onClick={rowClick(() => router.push(href))}
+                  >
+                    <TDPrimary
+                      className="w-full max-w-0 sm:w-1/2"
+                      title={
+                        <Link href={href} className={opener}>
+                          {row.period
+                            ? monthLabel(`${row.period}-01`)
+                            : "No pay month"}
+                        </Link>
+                      }
+                      subtitle={
+                        <span className="block truncate">
+                          {row.failureReason && notReceived(row)
+                            ? row.failureReason
+                            : row.batchReference}
+                        </span>
+                      }
+                    />
+                    <TD className="tabular whitespace-nowrap max-sm:hidden">
+                      {row.payDate
+                        ? formatDay(row.payDate.slice(0, 10))
+                        : formatDay(dayIn(row.raisedAt, timeZone))}
+                    </TD>
+                    <TD align="right">
+                      <Money amount={naira(row.amountKobo)} decimals />
+                      <span className="block sm:hidden">{state}</span>
+                    </TD>
+                    <TD className="max-sm:hidden">{state}</TD>
+                  </TR>
+                );
+              })}
+          </TBody>
+        </TableWrap>
+      )}
+      {!all && <ShowStopped count={stopped} onShow={() => setAll(true)} />}
+      {history.total > history.pageSize && (
+        <Pagination
+          className="border-t-0 px-0"
+          page={history.page}
+          pageSize={history.pageSize}
+          total={history.total}
+          onPageChange={setPage}
+          noun={["payment", "payments"]}
+          loading={history.loading}
+        />
+      )}
+    </LoadState>
+  );
 }

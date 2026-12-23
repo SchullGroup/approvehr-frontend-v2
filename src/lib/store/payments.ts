@@ -2451,64 +2451,6 @@ export function usePayableRuns(): PayableRunsState {
 
 /* ------------------------------------------------------------------- labels */
 
-/**
- * Plain words for a status, and the shape that carries it.
- *
- * Never colour alone: every one of these is a label, and the badge that renders
- * it pairs the tone with the words. "Waiting at your bank" is what APPROVED
- * actually means today — the file has been produced and the money has not
- * moved — and calling it "Approved" invites somebody to read it as paid.
- */
-export const BATCH_STATUS: Record<
-  PaymentBatchStatus,
-  {
-    label: string;
-    tone: "neutral" | "accent" | "warning" | "success" | "danger";
-    hint: string;
-  }
-> = {
-  DRAFT: {
-    label: "Being built",
-    tone: "neutral",
-    hint: "Run the check to see whether it adds up.",
-  },
-  AWAITING_APPROVAL: {
-    label: "Ready to approve",
-    tone: "warning",
-    hint: "Everything adds up.",
-  },
-  APPROVED: {
-    label: "Approved (not yet paid)",
-    tone: "accent",
-    hint: "Download the payment file and upload it to your bank.",
-  },
-  SUBMITTED: {
-    label: "Sent, outcome unknown",
-    tone: "warning",
-    hint: "Do not send it again. Find out what happened at the bank first.",
-  },
-  COMPLETED: {
-    label: "Paid",
-    tone: "success",
-    hint: "Every payment in this batch settled.",
-  },
-  PARTIALLY_SETTLED: {
-    label: "Partly paid",
-    tone: "warning",
-    hint: "Some payments settled and some did not.",
-  },
-  FAILED: {
-    label: "Failed",
-    tone: "danger",
-    hint: "The payment was attempted and did not work.",
-  },
-  CANCELLED: {
-    label: "Cancelled",
-    tone: "neutral",
-    hint: "Stopped before anything went out.",
-  },
-};
-
 /** Plain words for a ledger row. `SALARY` out is the one people look for. */
 export const LEDGER_KIND_LABEL: Record<string, string> = {
   SALARY: "Salaries",
