@@ -138,6 +138,8 @@ export type ApiBoardNotice = {
   personal?: boolean;
   /** A picture comes with it: `announcementsApi.image(id)`. */
   hasImage?: boolean;
+  /** This account has opened it. Absent from an API that does not say. */
+  read?: boolean;
   postedByName: string | null;
 };
 
