@@ -42,6 +42,7 @@ const mount = (over: Partial<ApiBenefitPlan> = {}) => {
   render(
     <ToastProvider>
       <PlanProviderDialog
+        open
         plan={{ ...plan, ...over }}
         onClose={onClose}
         onDone={onDone}

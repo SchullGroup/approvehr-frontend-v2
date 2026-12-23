@@ -11,9 +11,10 @@ vi.mock("@/lib/permissions", async (original) => ({
 }));
 vi.mock("@/app/(app)/payroll/pay-setup/components-panel", () => ({
   ComponentsPanel: () => <p>components</p>,
+  keepUnit: (text: string) => text,
 }));
 vi.mock("@/app/(app)/payroll/pay-setup/grades-panel", () => ({
-  GradesPanel: () => <p>grades</p>,
+  GradesPanel: () => <p>the ladder</p>,
 }));
 
 const flags = vi.hoisted(() => ({ grades: false }));
@@ -28,6 +29,7 @@ vi.mock("@/lib/store/features", async (original) => {
 vi.mock("@/components/portal/shell", () => ({
   PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
   PageBody: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  LedgerPage: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 import { PaySetupScreen } from "@/app/(app)/payroll/pay-setup/pay-setup-screen";
@@ -36,10 +38,10 @@ import { useGrades } from "@/lib/store/grades";
 import { useOfferBands } from "@/lib/store/hiring";
 import { ToastProvider } from "@/components/ui";
 
-const paySetup = () =>
+const paySetup = (view: "home" | "grades") =>
   render(
     <ToastProvider>
-      <PaySetupScreen initialTab="grades" />
+      <PaySetupScreen view={view} />
     </ToastProvider>,
   );
 
@@ -48,12 +50,15 @@ describe("salary grades switched off", () => {
     flags.grades = false;
   });
 
-  it("has no Grades tab, even from a link to it", () => {
-    paySetup();
-    expect(screen.queryByRole("tab", { name: /Grades/ })).toBeNull();
-    expect(
-      screen.getByRole("tab", { name: /Allowances/, selected: true }),
-    ).toBeInTheDocument();
+  it("is not on Pay setup", () => {
+    paySetup("home");
+    expect(screen.queryByText("Salary grades")).toBeNull();
+  });
+
+  it("does not open from a link to it", () => {
+    paySetup("grades");
+    expect(screen.queryByText("the ladder")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Pay setup" })).toBeVisible();
   });
 
   it("gives every other screen an empty ladder, and hiring no note about one", () => {
@@ -80,9 +85,15 @@ describe("a change somebody is asked to approve", () => {
 });
 
 describe("salary grades switched on", () => {
-  it("has the tab", () => {
+  it("is on Pay setup, and opens", () => {
     flags.grades = true;
-    paySetup();
-    expect(screen.getByRole("tab", { name: /Grades/ })).toBeInTheDocument();
+    const view = paySetup("home");
+    expect(screen.getByRole("link", { name: "Salary grades" })).toHaveAttribute(
+      "href",
+      "/payroll/pay-setup?tab=grades",
+    );
+    view.unmount();
+    paySetup("grades");
+    expect(screen.getByText("the ladder")).toBeInTheDocument();
   });
 });

@@ -1,610 +1,624 @@
 "use client";
 
-import { sourceNote } from "@/lib/demo";
 import { useState } from "react";
-import { Banknote, Landmark, TriangleAlert } from "lucide-react";
+import { Banknote } from "lucide-react";
 import {
   Badge,
+  Button,
   ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
+  DescriptionList,
   EmptyState,
+  LedgerColumns,
+  LedgerSection,
   Money,
-  Spinner,
-  TBody,
-  TD,
-  TDPrimary,
-  TH,
-  THead,
-  TR,
-  TableWrap,
+  RowActions,
+  Skeleton,
+  StatusLine,
+  StepRail,
   TextLink,
   useToast,
+  type RowActionItem,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { ApiError } from "@/lib/api/client";
-import { naira } from "@/lib/api/payments";
-import { formatKobo } from "@/lib/api/payroll";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { PaymentRecordedMoment } from "@/components/payroll/payment-recorded";
-import type { RecordedPayment } from "@/components/payroll/record-paid-dialog";
+import {
+  RecordPaidDialog,
+  type RecordedPayment,
+} from "@/components/payroll/record-paid-dialog";
+import { useOpened } from "@/components/payroll/use-opened";
+import { ApiError } from "@/lib/api/client";
+import {
+  naira,
+  type ApiBatchDetail,
+  type PaymentDiscrepancy,
+} from "@/lib/api/payments";
+import { downloadCsv } from "@/lib/csv";
+import { sourceNote } from "@/lib/demo";
 import { usePermissions } from "@/lib/permissions";
 import {
-  BATCH_STATUS,
   usePaymentActions,
   usePaymentBatch,
   usePaymentsSummary,
 } from "@/lib/store/payments";
-import { downloadCsv } from "@/lib/csv";
 import { useOrgTimezone } from "@/lib/store/session";
-import { longDate, longDateTime, people } from "../format";
-import { CheckPanel } from "./check-panel";
-import { ReleasePanel } from "./release-panel";
+import { longDate, people } from "../format";
+import {
+  PAYMENT_STATUS,
+  notReceived,
+  paymentSteps,
+  paymentTitle,
+  peopleToFix,
+  whoLine,
+  wholeProblem,
+} from "./payment-copy";
+import { ApprovePayment, ReleasePayment, StopPayment } from "./payment-dialogs";
+import { PaymentPeople } from "./payment-people";
+import { SortOutPayment } from "./sort-out-payment";
+
+const BREADCRUMB = [
+  { href: "/payroll/payments/history", label: "Payment history" },
+];
 
 /**
- * One payment batch. The most consequential screen in the product.
+ * One payment: how much, who got it, who did not, and the one thing to do next.
  *
- * ## It is deliberately plain
+ * What can be done comes from the server (`batch.can`), never from the status:
+ * a second copy of those rules here is a second copy that can disagree.
  *
- * Four facts, in one block, before anything else: **who** is being paid, **how
- * much**, **which account** it leaves, and **when**. Then the check. Then the
- * one button that does something, named with the amount in it.
- *
- * No sparklines, no ring charts, nothing computed for effect. Somebody is about
- * to move a month of their company's salaries and every pixel that is not one of
- * those facts is in the way.
- *
- * ## Figures are never abbreviated here
- *
- * ₦4,233,291.88, never ₦4.2m. This is a figure somebody reconciles against a
- * bank statement, and an abbreviation loses the kobo that make it match.
- *
- * ## Bank transfers are not connected
- *
- * See `release-panel.tsx`. The short version: Release is disabled with one line
- * saying why, and the payment file is the primary action because it is the thing
- * that works.
+ * **Nothing here says "Paid" over money that has not moved.** With no payment
+ * provider the bank file is how people are paid, and a named person marks it as
+ * paid afterwards.
  */
 export function BatchDetailScreen({ id }: { id: string }) {
   const { can, loading: permissionsLoading } = usePermissions();
   const { batch, loading, error, live } = usePaymentBatch(id);
-  const summary = usePaymentsSummary();
-  const actions = usePaymentActions();
-  const toast = useToast();
-  const timeZone = useOrgTimezone();
-
-  const [busy, setBusy] = useState(false);
-  const [rechecking, setRechecking] = useState(false);
-  /* Held here and not in `ReleasePanel`: recording a payment re-reads the batch
-     and this screen shows a spinner while it does, which unmounts the panel
-     and everything it remembered. This component is the one that stays. */
   const [recorded, setRecorded] = useState<RecordedPayment | null>(null);
-
-  if (permissionsLoading || loading) {
-    return (
-      <PageBody className="flex items-center justify-center py-24">
-        <Spinner />
-      </PageBody>
-    );
-  }
+  /* Every action reads the payment again. What was on the page stays while it
+     does, so the page does not empty and a pop-up is not taken away with it. */
+  const [kept, setKept] = useState<ApiBatchDetail | null>(null);
+  if (batch && batch !== kept) setKept(batch);
+  const shown = batch ?? (loading && kept?.id === id ? kept : null);
 
   /* RUN_PAYROLL **or** APPROVE_PAYROLL, matching the reads in
-     `modules/payments/router.ts`. The Finance approver holds only the second
-     and must never hold the first — separation of duties is the whole point
-     of the split — so checking the first alone shut the one role whose job is
-     releasing money out of the screen where money is released. */
-  if (!can("RUN_PAYROLL") && !can("APPROVE_PAYROLL")) {
+     `modules/payments/router.ts`: a finance approver holds only the second. */
+  const allowed = can("RUN_PAYROLL") || can("APPROVE_PAYROLL");
+
+  if (permissionsLoading || (loading && !shown)) {
     return (
-      <>
-        <PageHeader title="Payment batch" />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Banknote aria-hidden="true" />}
-              title="Payments are not part of your access"
-              description="Only people who run payroll can see payment batches."
-              action={<ButtonLink href="/dashboard">Back to home</ButtonLink>}
-            />
-          </Card>
+      <LedgerPage>
+        <PageHeader title="Payment" breadcrumb={BREADCRUMB} />
+        <PageBody className="flex flex-col gap-6">
+          <Skeleton className="h-24 w-full max-w-md" />
+          <Skeleton className="h-72 w-full" />
+          <span className="sr-only">Loading the payment</span>
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
 
-  if (!batch) {
+  if (!allowed || !shown) {
     return (
-      <>
-        <PageHeader
-          title="Payment batch"
-          breadcrumb={[
-            { href: "/payroll", label: "Monthly payroll" },
-            { href: "/payroll/payments", label: "Payments" },
-          ]}
-        />
+      <LedgerPage>
+        <PageHeader title="Payment" breadcrumb={BREADCRUMB} />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Banknote aria-hidden="true" />}
-              title="That batch is not here"
-              description={
-                error
+          <EmptyState
+            plain
+            icon={<Banknote aria-hidden="true" />}
+            title={
+              allowed
+                ? "That payment is not here"
+                : "Payments are not part of your access"
+            }
+            description={
+              !allowed
+                ? "They are for people who run or approve payroll."
+                : error
                   ? error.message
                   : live || !DEMO_ENABLED
-                    ? "It may have been cancelled, or it belongs to another company."
+                    ? "It may belong to another company."
                     : "Demo data stays in the browser that made it."
-              }
-              action={
-                <ButtonLink href="/payroll/payments" variant="accent">
-                  All payment batches
+            }
+            action={
+              allowed ? (
+                <ButtonLink href="/payroll/payments/history">
+                  See all payments
                 </ButtonLink>
-              }
-            />
-          </Card>
+              ) : (
+                <ButtonLink href="/dashboard">Back to home</ButtonLink>
+              )
+            }
+          />
         </PageBody>
-      </>
+      </LedgerPage>
     );
-  }
-
-  const status = BATCH_STATUS[batch.status];
-  const providerConnected = summary.summary?.provider.connected ?? false;
-  /* Captured before the callbacks below close over it, so nothing has to assert
-     that a batch narrowed above is still non-null inside a handler. */
-  const current = batch;
-
-  /** Every action reports its own outcome — the API's messages are the useful part. */
-  async function run(
-    action: () => Promise<unknown>,
-    success?: { title: string; detail?: string },
-  ) {
-    setBusy(true);
-    try {
-      await action();
-      if (success) toast.push({ ...success, tone: "success" });
-    } catch (caught) {
-      toast.push({
-        title: "That did not happen",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function download() {
-    setBusy(true);
-    try {
-      const file = await actions.downloadFile(current.id);
-      downloadCsv(file.filename, file.csv);
-      toast.push({
-        title: `${file.filename} saved`,
-        tone: "success",
-        detail: "Upload it to your bank to pay these people.",
-      });
-    } catch (caught) {
-      toast.push({
-        title: "No file was produced",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
-    } finally {
-      setBusy(false);
-    }
   }
 
   return (
     <>
-      <PageHeader
-        title={batch.reference}
-        breadcrumb={[
-          { href: "/payroll", label: "Monthly payroll" },
-          { href: "/payroll/payments", label: "Payments" },
-        ]}
-        meta={
-          <span className="flex flex-wrap items-center gap-2">
-            <Badge tone={status.tone} size="sm" dot>
-              {status.label}
-            </Badge>
-            {sourceNote(live) && (
-              <Badge tone="warning" size="sm" dot>
-                {sourceNote(live)}
-              </Badge>
-            )}
-          </span>
+      <Payment batch={shown} live={live} onRecorded={setRecorded} />
+      {/* Kept here because marking it as paid reads the payment again. */}
+      <PaymentRecordedMoment
+        recorded={recorded}
+        about={paymentTitle(shown)}
+        payslipsHref={
+          can("RUN_PAYROLL") && shown.payrollRunId
+            ? `/payroll/payslips?run=${shown.payrollRunId}`
+            : null
         }
+        onClose={() => setRecorded(null)}
       />
-
-      <PageBody className="flex flex-col gap-6">
-        {/* The batch-level failure sat above a CheckPanel with its own "Check
-            again" and pointed at neither. Naming the next step where the
-            problem is stated beats leaving somebody to find it further down. */}
-        {batch.failureReason && (
-          <Callout tone="warning" title="What happened to this batch">
-            <p>{batch.failureReason}</p>
-            <p className="mt-2 text-meta text-muted">
-              Fix the records this names, then run the check again.
-            </p>
-          </Callout>
-        )}
-
-        {/* The four facts. Nothing above them, nothing between them. */}
-        <Card>
-          <CardBody className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-            <Fact term="Paying" value={people(batch.itemCount)} />
-            <Fact
-              term="Total leaving the account"
-              value={
-                <Money
-                  amount={naira(batch.computedTotalKobo)}
-                  decimals
-                  size="lg"
-                />
-              }
-            />
-            <Fact
-              term="From"
-              value={
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-body-sm font-medium text-ink">
-                    {batch.sourceBankName}
-                  </span>
-                  <span className="tabular text-body-sm text-muted">
-                    {batch.sourceAccountMasked}
-                  </span>
-                  <TextLink
-                    href="/settings/bank-accounts"
-                    className="mt-0.5 flex items-center gap-1.5 text-body-sm"
-                  >
-                    <Landmark aria-hidden="true" className="size-3.5" />
-                    Change account
-                  </TextLink>
-                </span>
-              }
-            />
-            <Fact
-              term="Pay date"
-              value={batch.payDate ? longDate(batch.payDate) : "Not set"}
-            />
-          </CardBody>
-        </Card>
-
-        <CheckPanel
-          batch={batch}
-          rechecking={rechecking}
-          onRecheck={() => {
-            setRechecking(true);
-            void run(async () => {
-              const result = await actions.check(batch.id);
-              toast.push({
-                title: result.ok
-                  ? "Everything adds up"
-                  : `${result.discrepancies.filter((d) => d.severity === "BLOCKER").length} problems to fix`,
-                tone: result.ok ? "success" : "warning",
-              });
-            }).finally(() => setRechecking(false));
-          }}
-        />
-
-        {/* Said once, where the panel was, to the person who just recorded it.
-            Opening this batch later shows the panel as it always did, with the
-            status the record left behind. */}
-        {recorded && recorded.batchId === batch.id ? (
-          <PaymentRecordedMoment
-            recorded={recorded}
-            actions={
-              <>
-                <ButtonLink variant="accent" href="/payroll/payments">
-                  Back to payments
-                </ButtonLink>
-                <ButtonLink variant="ghost" href="/payroll">
-                  Back to payroll
-                </ButtonLink>
-              </>
-            }
-          />
-        ) : (
-          <ReleasePanel
-            batch={batch}
-            providerConnected={providerConnected}
-            providerKnown={summary.summary !== null}
-            canApprove={can("APPROVE_PAYROLL")}
-            busy={busy}
-            onApprove={() =>
-              run(() => actions.approve(batch.id), {
-                title: `${batch.reference} approved`,
-                detail: `${formatKobo(batch.computedTotalKobo)} to ${people(batch.itemCount)}.`,
-              })
-            }
-            onRelease={() =>
-              run(() => actions.release(batch.id), {
-                title: `${formatKobo(batch.computedTotalKobo)} released to ${people(batch.itemCount)}`,
-                detail: `${batch.reference} is with the payment provider.`,
-              })
-            }
-            onCancel={(reason) =>
-              run(() => actions.cancel(batch.id, reason), {
-                title: `${batch.reference} stopped`,
-              })
-            }
-            onDownload={download}
-            onRecorded={setRecorded}
-          />
-        )}
-
-        <Card>
-          <CardHeader level={2} title="Who is being paid" />
-          <div className="hidden sm:block">
-            <TableWrap
-              className="rounded-none border-0"
-              caption={`The ${batch.itemCount} people in ${batch.reference}`}
-            >
-              <THead>
-                <TH>Name</TH>
-                <TH>Bank</TH>
-                <TH>Account</TH>
-                <TH align="right">Amount</TH>
-                <TH>Payment</TH>
-              </THead>
-              <TBody>
-                {batch.instructions.map((row) => (
-                  <TR key={row.id}>
-                    <TDPrimary
-                      title={
-                        <TextLink href={`/people/${row.employeeId}`}>
-                          {row.payeeName}
-                        </TextLink>
-                      }
-                    />
-                    <TD>
-                      {row.bankName.trim().length > 0 ? (
-                        row.bankName
-                      ) : (
-                        <span className="flex items-center gap-1.5 text-warning-text">
-                          <TriangleAlert
-                            aria-hidden="true"
-                            className="size-3.5"
-                          />
-                          No bank on file
-                        </span>
-                      )}
-                    </TD>
-                    <TD className="tabular">
-                      {row.accountNumberOk ? (
-                        row.accountNumberMasked
-                      ) : (
-                        <span className="flex items-center gap-1.5 text-warning-text">
-                          <TriangleAlert
-                            aria-hidden="true"
-                            className="size-3.5"
-                          />
-                          {row.accountNumberMasked === ""
-                            ? "None on file"
-                            : `${row.accountNumberMasked} (not ten digits)`}
-                        </span>
-                      )}
-                    </TD>
-                    <TD align="right" className="tabular font-medium text-ink">
-                      <Money amount={naira(row.amountKobo)} decimals />
-                    </TD>
-                    <TD>
-                      <InstructionState
-                        status={row.status}
-                        failureReason={row.failureReason}
-                        employeeId={row.employeeId}
-                      />
-                    </TD>
-                  </TR>
-                ))}
-                <TR className="bg-canvas">
-                  <TDPrimary title="Total" />
-                  <TD />
-                  <TD className="tabular text-body-sm text-muted">
-                    {people(batch.instructions.length)}
-                  </TD>
-                  <TD align="right" className="tabular font-semibold text-ink">
-                    <Money
-                      amount={naira(batch.check.instructionTotalKobo)}
-                      decimals
-                    />
-                  </TD>
-                  <TD />
-                </TR>
-              </TBody>
-            </TableWrap>
-          </div>
-
-          <ul className="divide-y divide-line sm:hidden">
-            {batch.instructions.map((row) => (
-              <li key={row.id} className="flex flex-col gap-2 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <TextLink
-                    href={`/people/${row.employeeId}`}
-                    className="min-w-0 text-body-sm"
-                  >
-                    {row.payeeName}
-                  </TextLink>
-                  <span className="tabular shrink-0 text-body-sm font-medium text-ink">
-                    <Money amount={naira(row.amountKobo)} decimals />
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1 text-body-sm text-muted">
-                  <span>
-                    {row.bankName.trim().length > 0 ? (
-                      row.bankName
-                    ) : (
-                      <span className="flex items-center gap-1.5 text-warning-text">
-                        <TriangleAlert
-                          aria-hidden="true"
-                          className="size-3.5"
-                        />
-                        No bank on file
-                      </span>
-                    )}
-                  </span>
-                  <span className="tabular">
-                    {row.accountNumberOk ? (
-                      row.accountNumberMasked
-                    ) : (
-                      <span className="flex items-center gap-1.5 text-warning-text">
-                        <TriangleAlert
-                          aria-hidden="true"
-                          className="size-3.5"
-                        />
-                        {row.accountNumberMasked === ""
-                          ? "None on file"
-                          : `${row.accountNumberMasked} (not ten digits)`}
-                      </span>
-                    )}
-                  </span>
-                </div>
-
-                <InstructionState
-                  status={row.status}
-                  failureReason={row.failureReason}
-                  employeeId={row.employeeId}
-                />
-              </li>
-            ))}
-            <li className="flex items-center justify-between gap-3 bg-canvas p-4">
-              <span className="text-body-sm font-medium text-ink">
-                Total{" "}
-                <span className="font-normal text-muted">
-                  · {people(batch.instructions.length)}
-                </span>
-              </span>
-              <span className="tabular text-body-sm font-semibold text-ink">
-                <Money
-                  amount={naira(batch.check.instructionTotalKobo)}
-                  decimals
-                />
-              </span>
-            </li>
-          </ul>
-        </Card>
-
-        <Card>
-          <CardHeader level={2} title="History" />
-          <CardBody>
-            <dl className="flex flex-col gap-3">
-              <HistoryLine
-                term="Built"
-                value={longDateTime(batch.createdAt, timeZone)}
-              />
-              {batch.approvedAt && (
-                <HistoryLine
-                  term="Approved"
-                  value={`${longDateTime(batch.approvedAt, timeZone)}${
-                    batch.approvedByName ? ` by ${batch.approvedByName}` : ""
-                  }`}
-                />
-              )}
-              {batch.submittedAt && (
-                <HistoryLine
-                  term="Sent"
-                  value={longDateTime(batch.submittedAt, timeZone)}
-                />
-              )}
-              {batch.completedAt && (
-                <HistoryLine
-                  term="Paid"
-                  value={longDateTime(batch.completedAt, timeZone)}
-                />
-              )}
-              {batch.providerRef && (
-                <HistoryLine
-                  term={batch.providerName ?? "Provider reference"}
-                  value={batch.providerRef}
-                />
-              )}
-            </dl>
-          </CardBody>
-        </Card>
-      </PageBody>
     </>
   );
 }
 
-/* -------------------------------------------------------------------------- */
+function Payment({
+  batch,
+  live,
+  onRecorded,
+}: {
+  batch: ApiBatchDetail;
+  live: boolean;
+  onRecorded: (recorded: RecordedPayment) => void;
+}) {
+  const { can } = usePermissions();
+  const summary = usePaymentsSummary().summary;
+  const actions = usePaymentActions();
+  const toast = useToast();
+  const timeZone = useOrgTimezone();
 
-/** One of the four facts. The term is small, the value is not. */
-function Fact({ term, value }: { term: string; value: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-meta font-medium text-muted">{term}</p>
-      <div className="mt-1.5 text-body-sm font-medium text-ink">{value}</div>
-    </div>
+  const approving = useOpened<true>();
+  const releasing = useOpened<true>();
+  const stopping = useOpened<true>();
+  const marking = useOpened<true>();
+  const sorting = useOpened<true>();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  /** The file was taken on this visit, so recording the payment comes next. */
+  const [taken, setTaken] = useState(false);
+
+  const canRun = can("RUN_PAYROLL");
+  const canApprove = can("APPROVE_PAYROLL");
+  const canEdit = can("EDIT_RECORDS") && live;
+  const connected = summary?.provider.connected ?? false;
+
+  const status = PAYMENT_STATUS[batch.status];
+  const toFix = peopleToFix(batch);
+  const problem = wholeProblem(batch);
+  const unpaid = batch.instructions.filter(notReceived).length;
+  const blocked = batch.can.approve && !batch.check.ok;
+  const canSort =
+    toFix.length > 0 ? canEdit : problem !== null && live && canApprove;
+  const period = batch.period?.slice(0, 7) ?? null;
+
+  /** Every action says its own outcome, and a refusal is said beside it. */
+  async function run(action: () => Promise<unknown>, done?: () => void) {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await action();
+      done?.();
+    } catch (caught) {
+      setRefused(
+        caught instanceof ApiError
+          ? caught.message
+          : "Something went wrong. Try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const download = () =>
+    void run(async () => {
+      const saved = await actions.downloadFile(batch.id);
+      downloadCsv(saved.filename, saved.csv);
+      setTaken(true);
+      toast.push({ title: `${saved.filename} saved`, tone: "success" });
+    });
+  const show = (to: { show: (about: true) => void }) => () => {
+    setRefused(null);
+    to.show(true);
+  };
+
+  const mark = (variant: "accent" | "outline") => (
+    <Button variant={variant} onClick={show(marking)}>
+      Mark as paid
+    </Button>
   );
-}
+  const file = (variant: "accent" | "outline") => (
+    <Button variant={variant} loading={busy} onClick={download}>
+      Download payment file
+    </Button>
+  );
+  const primary = canSort ? (
+    <Button variant="accent" onClick={show(sorting)}>
+      {toFix.length === 0
+        ? "Prepare it again"
+        : toFix.length === 1
+          ? "Sort out 1 payment"
+          : `Sort out ${String(toFix.length)} payments`}
+    </Button>
+  ) : batch.can.approve && !blocked ? (
+    canApprove ? (
+      <Button variant="accent" onClick={show(approving)}>
+        Approve payment
+      </Button>
+    ) : batch.status === "DRAFT" && canRun ? (
+      /* The check is what moves it to an approver and tells them. */
+      <Button
+        variant="accent"
+        loading={busy}
+        onClick={() => void run(() => actions.check(batch.id))}
+      >
+        Send for approval
+      </Button>
+    ) : null
+  ) : batch.can.submit ? (
+    connected && canApprove ? (
+      <Button variant="accent" onClick={show(releasing)}>
+        Pay {people(batch.itemCount)}
+      </Button>
+    ) : (
+      /* The one to press now is on the right, and it moves on once the file has
+         been taken. */
+      <>
+        {taken ? (
+          <>
+            {file("outline")}
+            {canApprove && mark("accent")}
+          </>
+        ) : (
+          <>
+            {canApprove && mark(canRun ? "outline" : "accent")}
+            {canRun && file("accent")}
+          </>
+        )}
+      </>
+    )
+  ) : null;
 
-function HistoryLine({ term, value }: { term: string; value: string }) {
+  const more: RowActionItem[] = [
+    {
+      label: "Mark as paid",
+      onSelect: show(marking),
+      available: batch.can.submit && canApprove && connected,
+    },
+    {
+      label: "Download payment file",
+      onSelect: download,
+      available:
+        batch.can.downloadFile && canRun && (!batch.can.submit || connected),
+    },
+    {
+      label: "Check again",
+      onSelect: () =>
+        void run(() =>
+          actions.check(batch.id).then((result) => {
+            if (result.ok)
+              toast.push({ title: "Everything adds up", tone: "success" });
+          }),
+        ),
+      available: batch.can.check && canRun,
+    },
+    {
+      label: "Open the payroll",
+      href: `/payroll/runs/new?period=${period ?? ""}`,
+      available: period !== null,
+    },
+    {
+      label: "Payslips",
+      href: `/payroll/payslips?run=${batch.payrollRunId ?? ""}`,
+      available: batch.payrollRunId !== null,
+    },
+    "separator",
+    {
+      label: "Stop this payment",
+      onSelect: show(stopping),
+      available: batch.can.cancel && canApprove,
+    },
+  ];
+
+  /* A pop-up says its own refusal. */
+  const asking = approving.open || releasing.open || stopping.open;
+  const next = nextLine({
+    batch,
+    canApprove,
+    canSort,
+    blocked,
+    unpaid,
+    problem,
+    taken: taken && batch.can.submit && !connected,
+  });
+  const agree =
+    batch.expectedTotalKobo === batch.computedTotalKobo &&
+    batch.computedTotalKobo === batch.check.instructionTotalKobo;
+
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <dt className="min-w-32 text-body-sm text-muted">{term}</dt>
-      <dd className="text-body-sm text-ink">{value}</dd>
-    </div>
+    <LedgerPage>
+      <PageHeader
+        breadcrumb={BREADCRUMB}
+        title={paymentTitle(batch)}
+        meta={
+          sourceNote(live) && (
+            <Badge tone="warning" size="sm" dot>
+              {sourceNote(live)}
+            </Badge>
+          )
+        }
+        figure={
+          <Money
+            amount={naira(batch.computedTotalKobo)}
+            decimals
+            quietKobo
+            size="figure"
+          />
+        }
+        subline={
+          <>
+            <StatusLine tone={blocked ? "waiting" : status.tone} strong>
+              {blocked ? "Cannot be paid yet" : status.label}
+            </StatusLine>
+            <span>{whoLine(batch)}</span>
+          </>
+        }
+        action={
+          <>
+            <RowActions label="More for this payment" items={more} />
+            {primary}
+          </>
+        }
+      />
+      <PageBody className="flex flex-col gap-8">
+        {((refused && !asking) || next) && (
+          <div className="-my-3 flex flex-col gap-1.5">
+            {refused && !asking && (
+              <p
+                role="alert"
+                className="text-body-sm font-medium text-ink sm:text-right"
+              >
+                {refused}
+              </p>
+            )}
+            {next && <p className="text-body-sm text-body">{next}</p>}
+          </div>
+        )}
+
+        <LedgerColumns
+          rail={
+            <StepRail
+              title="Where this is"
+              steps={paymentSteps(batch, timeZone)}
+            />
+          }
+        >
+          <div className="flex flex-col gap-10 [&>section:first-child]:-mt-1.5">
+            {(batch.can.approve || batch.can.submit) && (
+              <SharedAccounts batch={batch} />
+            )}
+            <PaymentPeople batch={batch} />
+            <LedgerSection title="Details">
+              <DescriptionList
+                layout="rows"
+                className="border-t border-line pt-2"
+                items={[
+                  {
+                    term: "Paid from",
+                    value: (
+                      <>
+                        {batch.sourceBankName}{" "}
+                        <span className="tabular">
+                          {batch.sourceAccountMasked}
+                        </span>
+                        {(batch.can.approve || batch.can.submit) && (
+                          <TextLink
+                            href="/settings/bank-accounts"
+                            className="ml-2"
+                          >
+                            Change
+                          </TextLink>
+                        )}
+                      </>
+                    ),
+                  },
+                  ...(batch.payDate
+                    ? [{ term: "Pay date", value: longDate(batch.payDate) }]
+                    : []),
+                  /* The three totals that have to be the same: this one, the
+                     payroll's and the people's. Always shown, because "it adds
+                     up" on its own is a claim. */
+                  {
+                    term: "The payroll comes to",
+                    value: (
+                      <Money amount={naira(batch.expectedTotalKobo)} decimals />
+                    ),
+                  },
+                  {
+                    term: `${people(batch.instructions.length)} add up to`,
+                    value: (
+                      <Money
+                        amount={naira(batch.check.instructionTotalKobo)}
+                        decimals
+                      />
+                    ),
+                  },
+                  ...(agree
+                    ? []
+                    : [
+                        {
+                          term: "This payment says",
+                          value: (
+                            <Money
+                              amount={naira(batch.computedTotalKobo)}
+                              decimals
+                            />
+                          ),
+                        },
+                      ]),
+                  { term: "Reference", value: batch.reference },
+                  ...(batch.providerRef
+                    ? [
+                        {
+                          term: `${batch.providerName ?? "Bank"} reference`,
+                          value: batch.providerRef,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </LedgerSection>
+          </div>
+        </LedgerColumns>
+      </PageBody>
+
+      {approving.about && (
+        <ApprovePayment
+          key={`approve-${String(approving.key)}`}
+          open={approving.open}
+          batch={batch}
+          busy={busy}
+          error={refused}
+          onClose={approving.close}
+          onConfirm={() =>
+            void run(() => actions.approve(batch.id), approving.close)
+          }
+        />
+      )}
+      {releasing.about && (
+        <ReleasePayment
+          key={`release-${String(releasing.key)}`}
+          open={releasing.open}
+          batch={batch}
+          busy={busy}
+          error={refused}
+          onClose={releasing.close}
+          onConfirm={() =>
+            void run(() => actions.release(batch.id), releasing.close)
+          }
+        />
+      )}
+      {stopping.about && (
+        <StopPayment
+          key={`stop-${String(stopping.key)}`}
+          open={stopping.open}
+          busy={busy}
+          error={refused}
+          onClose={stopping.close}
+          onStop={(reason) =>
+            void run(() => actions.cancel(batch.id, reason), stopping.close)
+          }
+        />
+      )}
+      {marking.about && (
+        <RecordPaidDialog
+          key={`mark-${String(marking.key)}`}
+          open={marking.open}
+          batchId={batch.id}
+          amountKobo={batch.computedTotalKobo}
+          people={people(batch.itemCount)}
+          onClose={marking.close}
+          onRecorded={(result) => {
+            marking.close();
+            onRecorded(result);
+          }}
+        />
+      )}
+      {sorting.about && (
+        <SortOutPayment
+          key={`sort-${String(sorting.key)}`}
+          open={sorting.open}
+          batch={batch}
+          people={toFix}
+          problem={problem}
+          canStop={canApprove}
+          canPrepare={canRun}
+          onClose={sorting.close}
+        />
+      )}
+    </LedgerPage>
   );
 }
 
 /**
- * What happened to one payment.
+ * The one thing worth saying about where this payment is, or nothing.
  *
- * `PENDING` is the only state reachable today and it reads "Not sent" rather
- * than "Pending" — pending suggests something is under way, and nothing is.
+ * Never an explanation of the page: only what somebody has to do elsewhere, or
+ * must not do.
  */
-function InstructionState({
-  status,
-  failureReason,
-  /** So a failure can point at the record that would fix it. */
-  employeeId,
+function nextLine({
+  batch,
+  canApprove,
+  canSort,
+  blocked,
+  unpaid,
+  problem,
+  taken,
 }: {
-  status: string;
-  failureReason: string | null;
-  employeeId: string | null;
-}) {
-  const map: Record<
-    string,
-    { label: string; tone: "neutral" | "warning" | "success" | "danger" }
-  > = {
-    PENDING: { label: "Not sent", tone: "neutral" },
-    SUBMITTED: { label: "Sent", tone: "warning" },
-    SETTLED: { label: "Paid", tone: "success" },
-    FAILED: { label: "Failed", tone: "danger" },
-    REVERSED: { label: "Came back", tone: "danger" },
-  };
-  const state = map[status] ?? { label: status, tone: "neutral" as const };
+  batch: ApiBatchDetail;
+  canApprove: boolean;
+  canSort: boolean;
+  blocked: boolean;
+  unpaid: number;
+  problem: string | null;
+  taken: boolean;
+}): string | null {
+  if (batch.status === "CANCELLED") return batch.failureReason;
+  if (taken) return "Upload the file at your bank, then mark it as paid.";
+  if (batch.status === "SUBMITTED" && unpaid < batch.instructions.length)
+    return "Do not pay these people again until the bank has answered.";
+  if (problem) return problem;
+  if ((blocked || unpaid > 0) && !canSort)
+    return "Somebody who can change staff records has to correct their bank details.";
+  if (batch.status === "FAILED") return batch.failureReason;
+  if (batch.can.approve && !canApprove && batch.status !== "DRAFT")
+    return "Somebody who approves payroll has to sign this off.";
+  return null;
+}
+
+/**
+ * Two people paid into one account. Named rather than refused, because it is
+ * occasionally right, and said before the money goes rather than after.
+ */
+function SharedAccounts({ batch }: { batch: ApiBatchDetail }) {
+  const [all, setAll] = useState(false);
+  const found: PaymentDiscrepancy[] = batch.check.discrepancies.filter(
+    (item) => item.severity === "WARNING",
+  );
+  if (found.length === 0) return null;
+  const rows = all ? found : found.slice(0, 1);
   return (
-    <span className="flex flex-col gap-1">
-      <Badge tone={state.tone} size="sm" dot>
-        {state.label}
-      </Badge>
-      {failureReason && (
-        <span className="flex flex-col gap-1">
-          <span className="text-meta text-warning-text">{failureReason}</span>
-          {/* Somebody's pay did not arrive and the row knew who they were and
-              said nothing about what to do. `fixFor` in `lib/api/payroll.ts`
-              has sent a missing bank account to exactly this href since the
-              exclusions work; this is the same fix, on the screen where the
-              money actually failed rather than where it was predicted to. */}
-          {employeeId && (
-            <TextLink
-              href={`/people/${employeeId}?tab=pay&field=bankAccount`}
-              className="text-meta"
+    <LedgerSection title="Worth a look first">
+      <ul className="border-t border-line">
+        {rows.map((item, i) => {
+          const row = batch.instructions.find(
+            (person) => person.id === item.instructionId,
+          );
+          return (
+            <li
+              key={`${item.code}-${item.instructionId ?? String(i)}`}
+              className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line py-3"
             >
-              Check their bank details
-            </TextLink>
-          )}
-        </span>
+              <span className="text-body-sm text-body">{item.message}</span>
+              {row?.employeeId && (
+                <TextLink
+                  href={`/people/${row.employeeId}?tab=pay&field=bankAccount`}
+                >
+                  Open record
+                </TextLink>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {!all && found.length > 1 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-2"
+          onClick={() => setAll(true)}
+        >
+          Show all {found.length}
+        </Button>
       )}
-    </span>
+    </LedgerSection>
   );
 }

@@ -1,25 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
-  Wallet,
-} from "lucide-react";
-import {
-  Badge,
-  Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
+  ApprovalMark,
   EmptyState,
+  LEDGER_TABLE,
+  LedgerSection,
+  LoadState,
   Money,
   Pagination,
-  Spinner,
   TBody,
   TD,
   TDPrimary,
@@ -27,189 +17,20 @@ import {
   THead,
   TR,
   TableWrap,
-  LoadState,
+  rowClick,
 } from "@/components/ui";
 import { naira, type ApiWalletMovement } from "@/lib/api/payments";
-import {
-  usePaymentBatch,
-  type WalletStatementState,
-} from "@/lib/store/payments";
-import { longDate } from "./format";
-
-/**
- * The wallet's own statement — every movement, and the balance either side.
- *
- * ## Why this, and not the ledger
- *
- * `LedgerEntry` records what the *bank* did, and a panel used to show it
- * beneath this one. Its balance column was null unless somebody typed a
- * figure off a statement, and it was forbidden from computing the missing
- * ones — a running total derived from the rows we happen to hold looks
- * reconciled without being reconciled. The two tables also disagreed: the
- * ledger held deposits the wallet never received, and the payroll debit that
- * left the wallet wrote no ledger row. That panel is gone; this is the record
- * that stayed.
- *
- * This table is the opposite case and that is the whole reason it exists. A
- * wallet movement's `balanceBefore` and `balanceAfter` are *written by the
- * wallet service*, inside the transaction, under a `SELECT … FOR UPDATE` on
- * the wallet row. They are not derived here and they are not derived by the
- * API either — they are what the balance actually was, recorded at the moment
- * it changed. So this is the one place on the screen where both sides of every
- * movement can be shown without guessing, which is what makes it worth a
- * table of its own rather than more columns on the ledger.
- *
- * ## Both sides, not just the after
- *
- * Showing only `balanceAfter` would leave the reader subtracting to check the
- * arithmetic, and the point of recording both is that nobody has to. Read down
- * the two columns and each row's "before" should equal the row above's
- * "after"; where it does not, something moved the balance outside the service.
- *
- * ## The drift banner, and why it is gone
- *
- * This screen used to carry a red callout when the API reported the stored
- * balance disagreeing with the sum of its movements. It was removed on
- * request. The two columns above still show the disagreement to anybody
- * reading them, and `GET /payments/wallet` still returns `reconciled` and
- * `reconciliation` — nothing about the check itself changed, only whether
- * this screen shouts about it.
- *
- * Worth knowing if the banner is ever wanted back: the state it warned about
- * is now much harder to reach. A balance could be typed straight into
- * `Wallet` through the platform admin dashboard, with no movement written;
- * `Wallet`, `WalletTransaction` and `LedgerEntry` are read-only there now, so
- * the wallet service is the only thing that can move a balance.
- *
- * ## The screen owns the page, and the fetch
- *
- * Both are passed in. The balance in the header above is read from this same
- * response, so fetching separately here would let the headline and the rows
- * contradict each other — which is the bug that put two wrong and identical
- * figures at the top of this screen to begin with.
- *
- * The page stays state in a component rather than inside the hook, because a
- * hook that held it would reset on revalidation — and revalidation is exactly
- * what approving a payroll triggers. Being thrown back to page one while
- * reading page three is the bug that arrangement causes.
- */
-export function WalletStatement({
-  statement,
-  page,
-  pageSize,
-  onPageChange,
-  onPageSizeChange,
-}: {
-  /* Handed in rather than fetched here. The screen shows the balance from
-     this same response, and a second request would let the headline figure
-     and these rows disagree with each other -- which is exactly the bug that
-     put two contradictory numbers on this screen in the first place. */
-  statement: WalletStatementState;
-  page: number;
-  pageSize: number;
-  onPageChange: (page: number) => void;
-  onPageSizeChange: (size: number) => void;
-}) {
-  /* One at a time. Two open payrolls is two tables of names on a screen whose
-     job is the balance, and the second is never the one being read. */
-  const [openId, setOpenId] = useState<string | null>(null);
-
-  const held = statement.statement;
-
-  return (
-    <Card>
-      <CardHeader title="Wallet statement" />
-
-      {/* The one loading and failure rule. After a failed read `held` is null
-          too, so this used to follow the failure card with "Not available
-          here ... nothing to show offline", which blamed the connection for a
-          server fault. */}
-      <LoadState
-        loading={statement.loading}
-        error={statement.error}
-        subject="the wallet statement"
-        onRetry={statement.reload}
-        skeleton="table"
-        hasData={held !== null && held !== undefined}
-        className="p-5"
-      >
-        {!held ? (
-          /* Not an empty state: absent and empty are different claims about a
-           company's money, and `useWalletStatement` returns null for loading,
-           failure and offline alike. */
-          <CardBody>
-            <Callout tone="info" title="Not available here">
-              There is nothing to show offline.
-            </Callout>
-          </CardBody>
-        ) : held.transactions.length === 0 ? (
-          <EmptyState
-            plain
-            icon={<Wallet aria-hidden="true" />}
-            title="Nothing has moved yet"
-            description="Transfer into one of the accounts above and the credit shows up here."
-          />
-        ) : (
-          <>
-            <TableWrap
-              className="rounded-none border-0"
-              caption="Wallet movements, newest first"
-            >
-              <THead>
-                <TH>Date</TH>
-                <TH>What moved it</TH>
-                <TH align="right">In</TH>
-                <TH align="right">Out</TH>
-                <TH align="right">Balance before</TH>
-                <TH align="right">Balance after</TH>
-                <TH align="right">
-                  <span className="sr-only">Details</span>
-                </TH>
-              </THead>
-              <TBody>
-                {held.transactions.map((movement) => (
-                  <MovementRow
-                    key={movement.id}
-                    movement={movement}
-                    open={openId === movement.id}
-                    onToggle={() =>
-                      setOpenId((current) =>
-                        current === movement.id ? null : movement.id,
-                      )
-                    }
-                  />
-                ))}
-              </TBody>
-            </TableWrap>
-
-            <CardBody className="border-t border-line">
-              <Pagination
-                page={page}
-                pageSize={pageSize}
-                /* The server's count, so the pager knows about movements this
-                 page does not hold. */
-                total={held.total}
-                onPageChange={onPageChange}
-                onPageSizeChange={onPageSizeChange}
-                noun={["movement", "movements"]}
-                loading={statement.loading}
-              />
-            </CardBody>
-          </>
-        )}
-      </LoadState>
-    </Card>
-  );
-}
+import { useOrgTimezone } from "@/lib/store/session";
+import type { WalletStatementState } from "@/lib/store/payments";
+import { dayIn, formatDay } from "@/lib/time";
 
 /**
  * What each `source` means in the reader's words.
  *
- * A provider confirmed one of these and a person typed another; the API's own
- * comment is that a wallet which cannot tell them apart cannot be audited. So
- * the source is shown on every row rather than inferred from the direction —
- * money out because payroll ran and money out because somebody recorded a fee
- * are not the same event.
+ * A provider confirmed one of these and a person typed another, and a wallet
+ * that cannot tell them apart cannot be audited. So the source is on every row
+ * rather than read off the direction: money out because payroll ran and money
+ * out because of a fee are not the same event.
  */
 const SOURCE_LABEL: Record<ApiWalletMovement["source"], string> = {
   PROVIDER_INFLOW: "Transfer received",
@@ -221,272 +42,146 @@ const SOURCE_LABEL: Record<ApiWalletMovement["source"], string> = {
 };
 
 /**
- * One movement, and — for a payroll — the people it paid.
+ * Everything that moved the balance, newest first.
  *
- * ## Why the row opens rather than links away
+ * The balance after each row is written by the wallet service in the same
+ * transaction as the movement. It is never worked out here: a running total
+ * made from the rows we hold looks reconciled without being it.
  *
- * "Payroll paid, ₦9,382,772.00" is a figure nobody can take apart. The
- * question it raises is who got paid and whether it reached them, and those
- * are two different questions: a batch stays open until every instruction in
- * it resolves, so "the payroll went out" and "everybody was paid" can easily
- * disagree. The per-person status is the only thing that settles it.
+ * A payroll row opens that payment, where each person is and whether it reached
+ * them. "The payroll went out" and "everybody was paid" are different claims.
  *
- * The batch page at `/payroll/payments/<id>` shows the same instructions with
- * bank details and the file download beside them. This is deliberately the
- * shorter read: name, amount, status, in place, without losing the balance
- * you were looking at.
- *
- * ## Fetched on open, not with the page
- *
- * `usePaymentBatch(null)` fetches nothing, so a statement of twenty-five
- * movements makes no batch requests until somebody asks for one. The button
- * says "View details" rather than relying on the row being quietly clickable
- * — an expandable row that looks like every other row is one nobody expands.
+ * The page and the fetch belong to the screen, which reads the balance from this
+ * same answer, so the headline and the rows cannot disagree.
  */
-function MovementRow({
-  movement,
-  open,
-  onToggle,
+export function WalletStatement({
+  statement,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
 }: {
-  movement: ApiWalletMovement;
-  open: boolean;
-  onToggle: () => void;
+  statement: WalletStatementState;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
 }) {
-  const incoming = movement.direction === "CREDIT";
-  const expandable = movement.paymentBatchId !== null;
-  /* Null until opened: that is what keeps this from firing a request per row. */
-  const batch = usePaymentBatch(
-    open && movement.paymentBatchId ? movement.paymentBatchId : null,
-  );
-
+  const held = statement.statement;
   return (
-    <>
-      <TR>
-        <TD>{longDate(movement.createdAt)}</TD>
-        <TDPrimary
-          title={
-            /* Badge with an icon rather than a bare arrow: direction is a
-               fact about the row, and a badge reads as one where a loose
-               glyph reads as decoration. */
-            <Badge
-              tone={incoming ? "accent" : "neutral"}
-              size="sm"
-              icon={
-                incoming ? (
-                  <ArrowDownLeft aria-hidden="true" />
-                ) : (
-                  <ArrowUpRight aria-hidden="true" />
-                )
-              }
+    <LedgerSection title="Money in and out">
+      <LoadState
+        loading={statement.loading}
+        error={statement.error}
+        subject="the wallet statement"
+        onRetry={statement.reload}
+        skeleton="table"
+        hasData={held !== null && held !== undefined}
+      >
+        {!held ? (
+          /* Absent and empty are different claims about a company's money. */
+          <p className="text-body-sm text-muted">Not available here</p>
+        ) : held.transactions.length === 0 ? (
+          <EmptyState
+            art={<ApprovalMark state="resting" size={104} />}
+            title="Nothing has moved yet"
+            description="Money you transfer in shows here."
+          />
+        ) : (
+          <>
+            <TableWrap
+              caption="Wallet movements, newest first"
+              className={LEDGER_TABLE}
             >
-              {SOURCE_LABEL[movement.source]}
-            </Badge>
-          }
-          subtitle={movement.note ?? movement.reference}
-        />
-        <TD align="right" className="tabular">
-          {incoming ? (
-            <Money amount={naira(movement.amountKobo)} decimals />
-          ) : (
-            <span className="text-muted">—</span>
-          )}
-        </TD>
-        <TD align="right" className="tabular">
-          {incoming ? (
-            <span className="text-muted">—</span>
-          ) : (
-            <Money amount={naira(movement.amountKobo)} decimals />
-          )}
-        </TD>
-        {/* Both from the row, never computed here. See this file's header. */}
-        <TD align="right" className="tabular text-muted">
-          <Money amount={naira(movement.balanceBeforeKobo)} decimals />
-        </TD>
-        <TD align="right" className="tabular font-medium text-ink">
-          <Money amount={naira(movement.balanceAfterKobo)} decimals />
-        </TD>
-        <TD align="right">
-          {expandable && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onToggle}
-              aria-expanded={open}
-            >
-              {open ? (
-                <ChevronDown aria-hidden="true" className="size-4" />
-              ) : (
-                <ChevronRight aria-hidden="true" className="size-4" />
-              )}
-              {open ? "Hide details" : "View details"}
-            </Button>
-          )}
-        </TD>
-      </TR>
-
-      {open && expandable && (
-        <TR>
-          {/* Seven, matching the header. A short colSpan leaves a ragged
-              table the moment a column is added. */}
-          <TD colSpan={7} className="bg-raised p-0">
-            {/* Pinned to the left edge of the scrolling table on a phone.
-                ---------------------------------------------------------
-                This sits in a cell of a table that is ~1080px wide and
-                scrolls sideways inside a 390px screen. Without the pin, the
-                breakdown inherits that width and rides the same scroll — so
-                the Name and Bank columns, which are the whole point of
-                opening the row, end up off-screen to the left while Amount
-                and Status are what you see.
-
-                `sticky left-0` holds it against the viewport while the
-                statement's own columns scroll past behind it, and the width
-                is the screen rather than the table. Released at `sm`, where
-                the table fits and the cell is the right width already. */}
-            <div className="sticky left-0 w-[calc(100vw-3rem)] max-w-full sm:w-auto">
-              <PayrollBreakdown
-                reference={movement.paymentBatchReference}
-                batch={batch}
+              <THead>
+                <TH>What it was</TH>
+                <TH className="max-sm:hidden">Date</TH>
+                <TH align="right" className="max-sm:pr-0">
+                  Amount
+                </TH>
+                <TH align="right" className="max-sm:hidden">
+                  Balance after
+                </TH>
+              </THead>
+              <TBody>
+                {held.transactions.map((movement) => (
+                  <MovementRow key={movement.id} movement={movement} />
+                ))}
+              </TBody>
+            </TableWrap>
+            {held.total > pageSize && (
+              <Pagination
+                className="border-t-0 px-0"
+                page={page}
+                pageSize={pageSize}
+                /* The server's count, so the pager knows about movements this
+                   page does not hold. */
+                total={held.total}
+                onPageChange={onPageChange}
+                onPageSizeChange={onPageSizeChange}
+                noun={["movement", "movements"]}
+                loading={statement.loading}
               />
-            </div>
-          </TD>
-        </TR>
-      )}
-    </>
+            )}
+          </>
+        )}
+      </LoadState>
+    </LedgerSection>
   );
 }
 
-/**
- * What each instruction's status means to somebody asking "did they get it?".
- *
- * `PENDING` reads "Pending": nothing has been asked of the provider yet, so
- * any wording that implies an outcome — sent, not sent — claims more than is
- * known about somebody's pay. The batch detail page still says "Not sent" for
- * the same status and the two should be brought together.
- */
-const INSTRUCTION_STATUS: Record<
-  string,
-  { label: string; tone: "neutral" | "warning" | "success" | "danger" }
-> = {
-  /* "Pending", not "Not sent". Nothing has been checked with the provider
-     yet, and "not sent" asserts more than we know — it reads as a decision
-     already taken about this person's money. Pending is the honest default
-     until an outcome comes back. */
-  PENDING: { label: "Pending", tone: "neutral" },
-  SUBMITTED: { label: "Sent", tone: "warning" },
-  SETTLED: { label: "Paid", tone: "success" },
-  FAILED: { label: "Failed", tone: "danger" },
-  REVERSED: { label: "Came back", tone: "danger" },
-};
-
-function PayrollBreakdown({
-  reference,
-  batch,
-}: {
-  reference: string | null;
-  batch: ReturnType<typeof usePaymentBatch>;
-}) {
-  if (batch.loading) {
-    return (
-      <div className="flex items-center gap-2 px-4 py-5 text-body-sm text-muted">
-        <Spinner size="sm" />
-        Reading who this paid
-      </div>
-    );
-  }
-
-  if (batch.error || !batch.batch) {
-    return (
-      <div className="px-4 py-5">
-        <Callout tone="info" title="The breakdown could not be read">
-          The movement above is what left the wallet. Who it paid is on the
-          batch, and that could not be loaded just now.
-        </Callout>
-      </div>
-    );
-  }
-
-  const rows = batch.batch.instructions;
-
+function MovementRow({ movement }: { movement: ApiWalletMovement }) {
+  const router = useRouter();
+  const timeZone = useOrgTimezone();
+  const incoming = movement.direction === "CREDIT";
+  const href = movement.paymentBatchId
+    ? `/payroll/payments/${movement.paymentBatchId}`
+    : null;
+  const what = SOURCE_LABEL[movement.source];
+  const on = formatDay(dayIn(movement.createdAt, timeZone));
   return (
-    <div className="px-4 py-4">
-      <p className="mb-3 text-body-sm text-muted">
-        {rows.length} {rows.length === 1 ? "person" : "people"} in{" "}
-        <span className="font-medium text-ink">
-          {reference ?? batch.batch.reference}
+    <TR
+      {...(href
+        ? { interactive: true, onClick: rowClick(() => router.push(href)) }
+        : {})}
+    >
+      <TDPrimary
+        className="w-full max-w-0 sm:w-1/2"
+        title={
+          href ? (
+            <Link
+              href={href}
+              className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            >
+              {what}
+            </Link>
+          ) : (
+            what
+          )
+        }
+        subtitle={
+          <span className="block truncate">
+            {movement.note ?? movement.reference}
+          </span>
+        }
+      />
+      <TD className="tabular whitespace-nowrap max-sm:hidden">{on}</TD>
+      <TD align="right" className="max-sm:pr-0">
+        {/* A plus or a minus rather than two columns, one of them always empty. */}
+        <Money
+          amount={naira(incoming ? movement.amountKobo : -movement.amountKobo)}
+          decimals
+          signed
+          className="whitespace-nowrap"
+        />
+        <span className="tabular block text-meta text-muted sm:hidden">
+          {on}
         </span>
-        .
-      </p>
-      <TableWrap
-        className="rounded-lg"
-        caption={`People paid by ${reference ?? ""}`}
-      >
-        <THead>
-          <TH>Name</TH>
-          <TH>Bank</TH>
-          <TH>Account</TH>
-          <TH align="right">Amount</TH>
-          <TH>Status</TH>
-        </THead>
-        <TBody>
-          {rows.map((row) => {
-            const state = INSTRUCTION_STATUS[row.status] ?? {
-              label: row.status,
-              tone: "neutral" as const,
-            };
-            return (
-              <TR key={row.id}>
-                <TDPrimary
-                  title={
-                    <Link
-                      href={`/people/${row.employeeId}`}
-                      className="hover:text-accent-text hover:underline underline-offset-4"
-                    >
-                      {row.payeeName}
-                    </Link>
-                  }
-                />
-                <TD className="text-body-sm">
-                  {row.bankName.trim().length > 0 ? row.bankName : "—"}
-                </TD>
-                {/* The whole number, not the masked one. This table is read
-                    when somebody's pay has not arrived, and `******0001`
-                    cannot answer whether it went to the right account.
-                    `accountNumberOk` is the same test the payment gate uses,
-                    so a number that cannot be paid says so here rather than
-                    looking fine until it fails. */}
-                <TD className="tabular text-body-sm">
-                  {row.accountNumberOk ? (
-                    row.accountNumber
-                  ) : (
-                    <span className="text-warning-text">
-                      {row.accountNumber === ""
-                        ? "None on file"
-                        : `${row.accountNumber} (not ten digits)`}
-                    </span>
-                  )}
-                </TD>
-                <TD align="right" className="tabular font-medium text-ink">
-                  <Money amount={naira(row.amountKobo)} decimals />
-                </TD>
-                <TD>
-                  <span className="flex flex-col gap-1">
-                    <Badge tone={state.tone} size="sm" dot>
-                      {state.label}
-                    </Badge>
-                    {/* The reason, where the provider gave one. A "Failed"
-                        with nothing beside it sends somebody hunting. */}
-                    {row.failureReason && (
-                      <span className="text-meta text-warning-text">
-                        {row.failureReason}
-                      </span>
-                    )}
-                  </span>
-                </TD>
-              </TR>
-            );
-          })}
-        </TBody>
-      </TableWrap>
-    </div>
+      </TD>
+      {/* From the row, never computed here. */}
+      <TD align="right" className="max-sm:hidden">
+        <Money amount={naira(movement.balanceAfterKobo)} decimals />
+      </TD>
+    </TR>
   );
 }

@@ -33,6 +33,16 @@ const mocks = vi.hoisted(() => ({
   componentRows: [] as unknown[],
 }));
 
+vi.mock("@/components/portal/shell", () => ({
+  PageHeader: ({ title, action }: Record<string, React.ReactNode>) => (
+    <div>
+      <h1>{title}</h1>
+      {action}
+    </div>
+  ),
+  PageBody: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
 vi.mock("@/lib/store/grades", async (original) => ({
   ...(await original<typeof import("@/lib/store/grades")>()),
   useGrades: () => ({
@@ -144,7 +154,7 @@ function editGrade(code: string) {
   fireEvent.click(
     within(screen.getByRole("row", { name: new RegExp(code) })).getByRole(
       "button",
-      { name: /More actions for/ },
+      { name: /^More for/ },
     ),
   );
   fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
@@ -156,8 +166,8 @@ function gradeForm() {
     dialog,
     code: within(dialog).getByLabelText(/^code/i),
     name: within(dialog).getByLabelText(/^name/i),
-    bottom: within(dialog).getByLabelText(/^bottom of band/i),
-    top: within(dialog).getByLabelText(/^top of band/i),
+    bottom: within(dialog).getByLabelText(/^bottom/i),
+    top: within(dialog).getByLabelText(/^top/i),
   };
 }
 
@@ -183,11 +193,13 @@ describe("editing a salary grade", () => {
     expect(screen.getByRole("dialog", { name: "Edit G2" })).toBe(fields.dialog);
     expect(fields.code).toHaveValue("G2");
     expect(fields.name).toHaveValue("Lead");
-    expect(fields.bottom).toHaveValue(500000);
-    expect(fields.top).toHaveValue(800000);
-    expect(within(fields.dialog).getByLabelText(/^level/i)).toHaveValue(2);
+    expect(fields.bottom).toHaveValue("500,000");
+    expect(fields.top).toHaveValue("800,000");
+    expect(within(fields.dialog).getByLabelText(/^level(?! and)/i)).toHaveValue(
+      "2",
+    );
     expect(within(fields.dialog).getByLabelText(/^mid-point/i)).toHaveValue(
-      600000,
+      "600,000",
     );
 
     press("Save");
@@ -213,8 +225,8 @@ describe("editing a salary grade", () => {
     expect(screen.getByRole("dialog", { name: "Edit G1" })).toBe(fields.dialog);
     expect(fields.code).toHaveValue("G1");
     expect(fields.name).toHaveValue("Associate");
-    expect(fields.bottom).toHaveValue(300000);
-    expect(fields.top).toHaveValue(420000);
+    expect(fields.bottom).toHaveValue("300,000");
+    expect(fields.top).toHaveValue("420,000");
   });
 
   it("keeps its title while it leaves, rather than losing the grade's name", () => {
@@ -233,27 +245,23 @@ describe("editing a salary grade", () => {
     press("Cancel");
     await gone();
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /^add grade$/i })[0]!,
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a grade" })[0]!);
     const fields = gradeForm();
     expect(screen.getByRole("dialog", { name: "Add a grade" })).toBe(
       fields.dialog,
     );
     expect(fields.code).toHaveValue("");
     expect(fields.name).toHaveValue("");
-    expect(fields.bottom).toHaveValue(null);
-    expect(fields.top).toHaveValue(null);
+    expect(fields.bottom).toHaveValue("");
+    expect(fields.top).toHaveValue("");
   });
 
   it("offers the next free level each time Add opens, not the one it first saw", async () => {
     const levelOnOffer = () =>
-      within(screen.getByRole("dialog")).getByText("Level").nextElementSibling;
+      within(screen.getByRole("dialog")).getByLabelText(/^level(?! and)/i);
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /^add grade$/i })[0]!,
-    );
-    expect(levelOnOffer()).toHaveTextContent("3");
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a grade" })[0]!);
+    expect(levelOnOffer()).toHaveValue("3");
     press("Cancel");
     await gone();
 
@@ -264,23 +272,17 @@ describe("editing a salary grade", () => {
     ];
     view.rerender(gradesPanel);
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /^add grade$/i })[0]!,
-    );
-    expect(levelOnOffer()).toHaveTextContent("4");
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a grade" })[0]!);
+    expect(levelOnOffer()).toHaveValue("4");
   });
 
   it("opens Add blank again after something was typed and cancelled", async () => {
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /^add grade$/i })[0]!,
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a grade" })[0]!);
     fireEvent.change(gradeForm().name, { target: { value: "Principal" } });
     press("Cancel");
     await gone();
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /^add grade$/i })[0]!,
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a grade" })[0]!);
     expect(gradeForm().name).toHaveValue("");
   });
 });
@@ -328,13 +330,16 @@ function editComponent(name: string) {
   /* The row's actions are behind one menu, as they are for a grade. The table
      and the phone cards are both in the document, so the first is the table's. */
   fireEvent.click(
-    screen.getAllByRole("button", { name: `More actions for ${name}` })[0]!,
+    screen.getAllByRole("button", { name: `More for ${name}` })[0]!,
   );
   fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
 }
 
 function componentForm() {
   const dialog = screen.getByRole("dialog");
+  /* How it is taxed is one line until it is opened. */
+  const tax = within(dialog).getByRole("button", { name: /^Tax and pension/ });
+  if (tax.getAttribute("aria-expanded") !== "true") fireEvent.click(tax);
   return {
     dialog,
     name: within(dialog).getByLabelText(/^name/i),
@@ -364,7 +369,7 @@ describe("editing a pay component", () => {
     expect(fields.name).toHaveValue("Car allowance");
     expect(
       within(fields.dialog).getByLabelText(/^amount each month/i),
-    ).toHaveValue(50000);
+    ).toHaveValue("50,000");
     expect(fields.taxable).not.toBeChecked();
     expect(fields.pensionable).toBeChecked();
 
@@ -394,7 +399,7 @@ describe("editing a pay component", () => {
     );
     expect(fields.name).toHaveValue("Bonus pool");
     expect(within(fields.dialog).getByLabelText(/^percentage of/i)).toHaveValue(
-      10,
+      "10",
     );
     expect(fields.taxable).toBeChecked();
     expect(fields.pensionable).not.toBeChecked();

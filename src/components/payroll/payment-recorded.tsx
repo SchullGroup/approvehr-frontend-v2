@@ -1,9 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { SuccessMoment } from "@/components/ui";
+import { useState } from "react";
+import { Button, ButtonLink, FinishPage } from "@/components/ui";
 import { formatKobo, longDate } from "@/lib/api/payroll";
-import { MomentCard } from "./moment-card";
 import type { RecordedPayment } from "./record-paid-dialog";
 
 /**
@@ -53,34 +52,60 @@ export function recordedPaymentCopy(recorded: RecordedPayment): {
 }
 
 /**
- * The moment after "Mark as paid", on a payment's own page.
+ * The end of marking a payment as paid, on the payment's own page: what was
+ * recorded, and sending the payslips next.
  *
- * Until this existed the dialog closed on nothing and the page quietly turned
- * into a sentence, so somebody who had just told the product that a month of
- * salaries left the account had to read the page again to learn whether it
- * had taken.
- *
- * Rendered by the caller in place of the release panel. The payroll page does not
- * use it: its own card turns to Paid, so this would say the same thing twice.
+ * The payroll page has its own (`run-moment.tsx`), and both draw `FinishPage`.
  */
 export function PaymentRecordedMoment({
   recorded,
-  actions,
+  about,
+  payslipsHref,
+  onClose,
 }: {
-  recorded: RecordedPayment;
-  actions: ReactNode;
+  recorded: RecordedPayment | null;
+  /** "December 2026 payment", across the top. */
+  about: string;
+  /** Where the payslips are sent from. Null when this reader cannot send them. */
+  payslipsHref: string | null;
+  onClose: () => void;
 }) {
-  const copy = recordedPaymentCopy(recorded);
-
+  /* Kept while it leaves, so it does not empty on the way out. */
+  const [kept, setKept] = useState(recorded);
+  if (recorded && recorded !== kept) setKept(recorded);
+  if (!kept) return null;
+  const copy = recordedPaymentCopy(kept);
+  const sendNext = kept.settled > 0 && payslipsHref !== null;
   return (
-    <MomentCard>
-      <SuccessMoment
-        title={copy.title}
-        lead={copy.lead}
-        details={copy.details}
-        actions={actions}
-        focusHeading
-      />
-    </MomentCard>
+    <FinishPage
+      open={recorded !== null}
+      onClose={onClose}
+      about={about}
+      title={copy.title}
+      line={
+        <>
+          {copy.lead && <p>{copy.lead}</p>}
+          {copy.details.map((detail) => (
+            <p key={detail}>{detail}</p>
+          ))}
+        </>
+      }
+      actions={
+        sendNext ? (
+          <>
+            <ButtonLink variant="accent" href={payslipsHref}>
+              Send the payslips
+            </ButtonLink>
+            <Button variant="outline" onClick={onClose}>
+              Not now
+            </Button>
+          </>
+        ) : (
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        )
+      }
+    />
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, Modal, useToast } from "@/components/ui";
+import { Button, Callout, Field, Input, Modal } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { ApiBenefitPlan } from "@/lib/api/benefits";
 import { useBenefitMutations } from "@/lib/store/benefits";
@@ -9,54 +9,41 @@ import { useBenefitMutations } from "@/lib/store/benefits";
 /**
  * Change who a plan is with.
  *
- * A plan could be created with a provider and never edited afterwards, so a
- * misspelt HMO stayed misspelt for good. This is deliberately **only** the
- * provider: the prices and the pre-tax switch decide what comes off a payslip,
- * and a form that quietly lets somebody reprice a plan beside a spelling fix is
- * a different, heavier act that does not belong behind a small "Change provider".
- *
- * An emptied box takes the provider off (`null`); both are optional.
+ * Deliberately **only** the provider: the prices and the before-tax switch
+ * decide what comes off a payslip, and repricing a plan is a heavier act that
+ * does not belong beside a spelling fix. An emptied box takes the provider off.
  */
 export function PlanProviderDialog({
-  plan: planProp,
+  open,
+  plan,
   onClose,
   onDone,
 }: {
-  plan: ApiBenefitPlan | null;
+  open: boolean;
+  plan: ApiBenefitPlan;
   onClose: () => void;
   onDone: () => void;
 }) {
   const mutations = useBenefitMutations();
-  const toast = useToast();
-
-  /* Holds the last plan while the modal fades, so the title does not blank. */
-  const [plan, setPlan] = useState(planProp);
-  const [draft, setDraft] = useState(planProp?.provider ?? "");
+  const [draft, setDraft] = useState(plan.provider ?? "");
   const [saving, setSaving] = useState(false);
-  if (planProp !== null && planProp !== plan) {
-    setPlan(planProp);
-    setDraft(planProp.provider ?? "");
-  }
+  const [refused, setRefused] = useState<string | null>(null);
 
   const submit = async () => {
-    if (!plan || saving) return;
     setSaving(true);
+    setRefused(null);
     try {
       const next = draft.trim();
       await mutations.updatePlan(plan.id, {
         provider: next === "" ? null : next,
       });
-      toast.push({ tone: "success", title: "Provider saved" });
       onDone();
-    } catch (error) {
-      toast.push({
-        tone: "danger",
-        title: "That did not save",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+    } catch (caught) {
+      setRefused(
+        caught instanceof ApiError
+          ? caught.message
+          : "Something went wrong. Try again.",
+      );
     } finally {
       setSaving(false);
     }
@@ -64,13 +51,13 @@ export function PlanProviderDialog({
 
   return (
     <Modal
-      open={planProp !== null}
+      open={open}
       onClose={onClose}
       size="sm"
-      title={`Provider for ${plan?.name ?? "this plan"}`}
+      title={`Who is ${plan.name} with?`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -83,18 +70,17 @@ export function PlanProviderDialog({
         </>
       }
     >
-      <Field optional label="Provider">
-        <Input
-          value={draft}
-          maxLength={160}
-          autoFocus
-          placeholder="Name of the HMO"
-          onChange={(e) => {
-            const value = e.target.value;
-            setDraft(value);
-          }}
-        />
-      </Field>
+      <div className="flex flex-col gap-5">
+        {refused && <Callout tone="danger">{refused}</Callout>}
+        <Field optional label="Provider">
+          <Input
+            value={draft}
+            maxLength={160}
+            placeholder="Name of the HMO"
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </Field>
+      </div>
     </Modal>
   );
 }

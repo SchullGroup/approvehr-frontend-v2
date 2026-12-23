@@ -59,7 +59,16 @@ vi.mock("@/lib/store/payments", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/store/payments")>()),
   usePaymentHistory: () => state.history,
   usePaidPeople: () => ({ people: [], truncated: false, loading: false }),
-  usePaymentBatches: () => ({ batches: [] }),
+  /* The page's own list is one line a payment, so it is what the same three
+     answers are given to here. */
+  usePaymentBatches: () => ({
+    batches: state.history.rows,
+    total: state.history.total,
+    loading: state.history.loading,
+    error: state.history.error,
+    reload: state.history.reload,
+    live: true,
+  }),
 }));
 vi.mock("@/lib/store/statutory", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/store/statutory")>()),
@@ -95,14 +104,12 @@ describe("the payment history", () => {
     await draw();
     expect(screen.getByText("The payment history did not load")).toBeVisible();
     expect(screen.queryByText("No payments yet")).not.toBeInTheDocument();
-    /* The Payments figure is a dash, not 0. */
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
 
   it("says there are none once it has asked and there are none", async () => {
     await draw();
     expect(screen.getByText("No payments yet")).toBeInTheDocument();
-    expect(screen.getByText("0")).toBeInTheDocument();
   });
 });
 

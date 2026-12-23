@@ -1,512 +1,408 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, RotateCcw, Tags, Trash2, Pencil } from "lucide-react";
+import { Archive, Pencil, Plus, RotateCcw } from "lucide-react";
 import {
-  Badge,
+  ApprovalMark,
   Button,
-  Card,
-  CardHeader,
+  Callout,
   ConfirmDialog,
   EmptyState,
   Field,
   Input,
+  LEDGER_TABLE,
+  LoadState,
   Modal,
   Money,
+  RowActions,
+  StatusLine,
   Switch,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
   TableWrap,
-  ToggleFilter,
-  RowActions,
+  rowClick,
+  useToast,
 } from "@/components/ui";
-import type {
-  CreateTypeInput,
-  ExpenseType,
-  UpdateTypeInput,
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { useOpened } from "@/components/payroll/use-opened";
+import { ApiError } from "@/lib/api/client";
+import { groupAmount } from "@/lib/loans/amount-text";
+import { useCan } from "@/lib/permissions";
+import {
+  useExpenseTypes,
+  type CreateTypeInput,
+  type ExpenseType,
 } from "@/lib/store/reimbursements";
 import { parseAmount } from "./claim-form";
 
 /**
- * What people are allowed to claim for.
+ * What people may claim for: a name, a limit, and whether a receipt is
+ * needed. Everybody can read it; `MANAGE_SETTINGS` can change it.
  *
- * Small on purpose. A type is a name, a cap and whether a receipt is needed —
- * three decisions, and every one of them is enforced on the claim form the
- * moment somebody picks the type. There is nothing else worth configuring here,
- * and PARITY.md's Rule 3 says the list ships populated: a business should not
- * have to invent "Transport" before their driver can claim a bus fare.
- *
- * ## Archive, never delete
- *
- * A past claim references the type it was made under, so deleting one would
- * leave old money with nothing to explain it. Archiving hides it from the claim
- * form and keeps the history readable. The API refuses to archive a type while
- * claims of that kind are still undecided, and names how many — and switching an
- * archived type back on un-archives it, which is how a freed name gets reused.
+ * One nobody should claim any more is archived, never deleted, because past
+ * claims are filed under it.
  */
-export function ExpenseTypes({
-  types,
-  loading,
-  canManage,
-  includeArchived,
-  onIncludeArchivedChange,
-  onCreate,
-  onUpdate,
-  onArchive,
-}: {
-  types: ExpenseType[];
-  loading: boolean;
-  canManage: boolean;
-  includeArchived: boolean;
-  onIncludeArchivedChange: (value: boolean) => void;
-  onCreate: (input: CreateTypeInput) => Promise<boolean>;
-  onUpdate: (id: string, input: UpdateTypeInput) => Promise<boolean>;
-  onArchive: (type: ExpenseType) => Promise<boolean>;
-}) {
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<ExpenseType | null>(null);
-  const [archiving, setArchiving] = useState<ExpenseType | null>(null);
+export function ExpenseTypes() {
+  const canManage = useCan("MANAGE_SETTINGS");
+  const [showArchived, setShowArchived] = useState(false);
+  const { types, loading, error, createType, updateType, archiveType } =
+    useExpenseTypes(showArchived);
+  const toast = useToast();
+
+  const editing = useOpened<ExpenseType | "new">();
+  const archiving = useOpened<ExpenseType>();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  const title = canManage ? "Kinds of expense" : "What you can claim";
+  const fail = (caught: unknown) =>
+    toast.push({
+      title:
+        caught instanceof ApiError
+          ? caught.message
+          : "Something went wrong. Try again.",
+      tone: "danger",
+    });
+
+  async function archive() {
+    const type = archiving.about;
+    if (!type) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      /* The answer may name approved claims of this kind still to be paid. */
+      const note = await archiveType(type.id);
+      toast.push({
+        title: `${type.name} archived`,
+        tone: "success",
+        detail: note,
+      });
+      archiving.close();
+    } catch (caught) {
+      setRefused(
+        caught instanceof ApiError
+          ? caught.message
+          : "Something went wrong. Try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <>
-      <Card>
-        <CardHeader
-          title="Expense types"
-          action={
-            <div className="flex flex-wrap items-center gap-4">
-              <ToggleFilter
-                label="Show archived"
-                checked={includeArchived}
-                onChange={onIncludeArchivedChange}
-              />
-              {canManage && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setCreating(true)}
-                >
-                  <Plus aria-hidden="true" className="size-3.5" />
-                  Add a type
-                </Button>
-              )}
-            </div>
-          }
-        />
-
-        {types.length === 0 ? (
-          <EmptyState
-            plain={loading}
-            icon={<Tags aria-hidden="true" />}
-            title={loading ? "Loading…" : "No expense types yet"}
-            {...(loading
-              ? {}
-              : { description: "Add one, such as transport or fuel." })}
-            {...(canManage && !loading
-              ? {
-                  action: (
-                    <Button
-                      variant="accent"
-                      size="sm"
-                      onClick={() => setCreating(true)}
-                    >
-                      Add a type
-                    </Button>
-                  ),
-                }
-              : {})}
-          />
-        ) : (
-          <>
-            <div className="hidden sm:block">
-              <TableWrap
-                className="rounded-none border-0"
-                caption="Expense types"
+    <LedgerPage>
+      <PageHeader
+        title={title}
+        breadcrumb={[{ href: "/payroll/expenses", label: "Expenses" }]}
+        action={
+          canManage && (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                onClick={() => editing.show("new")}
+                variant="outline"
               >
-                <THead>
-                  <TH>Type</TH>
-                  <TH>Receipt</TH>
-                  <TH align="right">Cap a claim</TH>
-                  <TH align="right">Claims</TH>
-                  {canManage && <TH align="right">Change</TH>}
-                </THead>
-                <TBody>
-                  {types.map((type) => (
-                    <TR key={type.id}>
-                      <TD className="max-w-[24rem]">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-ink">
-                            {type.name}
+                <Plus aria-hidden="true" className="size-4" />
+                Add a kind
+              </Button>
+              <RowActions
+                label="More for kinds of expense"
+                items={[
+                  {
+                    label: showArchived ? "Hide archived" : "Show archived",
+                    icon: <Archive aria-hidden="true" />,
+                    onSelect: () => setShowArchived((was) => !was),
+                  },
+                ]}
+              />
+            </div>
+          )
+        }
+      />
+      <PageBody>
+        <LoadState
+          loading={loading}
+          error={error}
+          subject="the kinds of expense"
+          skeleton="table"
+          hasData={types.length > 0}
+        >
+          {types.length === 0 ? (
+            <EmptyState
+              art={<ApprovalMark state="resting" size={104} />}
+              title="Nothing can be claimed yet"
+              {...(canManage
+                ? {
+                    action: (
+                      <Button
+                        variant="accent"
+                        onClick={() => editing.show("new")}
+                      >
+                        Add a kind
+                      </Button>
+                    ),
+                  }
+                : {})}
+            />
+          ) : (
+            <TableWrap caption={title} className={LEDGER_TABLE}>
+              <THead>
+                <TH>Kind</TH>
+                <TH align="right">Limit</TH>
+                <TH className="max-sm:hidden">Receipt</TH>
+                {canManage && (
+                  <>
+                    <TH align="right" className="max-md:hidden">
+                      Claims
+                    </TH>
+                    <TH>
+                      <span className="sr-only">More</span>
+                    </TH>
+                  </>
+                )}
+              </THead>
+              <TBody>
+                {types.map((type) => {
+                  const off = type.archived
+                    ? "Archived"
+                    : type.active
+                      ? null
+                      : "Switched off";
+                  const edit = canManage && !type.archived;
+                  return (
+                    <TR
+                      key={type.id}
+                      {...(edit
+                        ? {
+                            interactive: true,
+                            onClick: rowClick(() => editing.show(type)),
+                          }
+                        : {})}
+                    >
+                      <TDPrimary
+                        title={
+                          <span className="flex flex-wrap items-center gap-x-3">
+                            {edit ? (
+                              <button
+                                type="button"
+                                onClick={() => editing.show(type)}
+                                className="text-left font-medium text-ink underline-offset-4 hover:underline"
+                              >
+                                {type.name}
+                              </button>
+                            ) : (
+                              type.name
+                            )}
+                            {off && <StatusLine tone="quiet">{off}</StatusLine>}
                           </span>
-                          {type.archived && (
-                            <Badge tone="neutral" size="sm">
-                              Archived
-                            </Badge>
-                          )}
-                          {!type.archived && !type.active && (
-                            <Badge tone="warning" size="sm">
-                              Switched off
-                            </Badge>
-                          )}
-                        </span>
-                        {type.description && (
-                          <span className="mt-0.5 block text-body-sm text-muted">
+                        }
+                        subtitle={
+                          <>
                             {type.description}
-                          </span>
-                        )}
-                      </TD>
-
-                      <TD>
-                        {type.requiresReceipt ? (
-                          <Badge tone="warning" size="sm">
-                            Needed
-                          </Badge>
-                        ) : (
-                          <span className="text-body-sm text-muted">
-                            Not needed
-                          </span>
-                        )}
-                      </TD>
-
-                      <TD align="right" className="tabular text-ink">
+                            {type.requiresReceipt && (
+                              <span className="block sm:hidden">
+                                Receipt needed
+                              </span>
+                            )}
+                          </>
+                        }
+                      />
+                      <TD align="right">
                         {type.cap === null ? (
-                          <span className="text-muted">No cap</span>
+                          <span className="text-muted">No limit</span>
                         ) : (
                           <Money amount={type.cap} decimals />
                         )}
                       </TD>
-
-                      <TD align="right" className="tabular text-body">
-                        {type.claimCount}
+                      <TD className="max-sm:hidden">
+                        {type.requiresReceipt ? "Needed" : "Not needed"}
                       </TD>
-
                       {canManage && (
-                        <TD align="right">
-                          <RowActions
-                            label={`More actions for ${type.name}`}
-                            items={
-                              type.archived
-                                ? [
-                                    {
-                                      label: "Switch back on",
-                                      icon: (
-                                        <RotateCcw
-                                          aria-hidden="true"
-                                          className="size-4"
-                                        />
-                                      ),
-                                      onSelect: () =>
-                                        void onUpdate(type.id, {
-                                          active: true,
-                                        }),
-                                    },
-                                  ]
-                                : [
-                                    {
-                                      label: "Edit",
-                                      icon: (
-                                        <Pencil
-                                          aria-hidden="true"
-                                          className="size-4"
-                                        />
-                                      ),
-                                      onSelect: () => setEditing(type),
-                                    },
-                                    {
-                                      label: "Archive",
-                                      icon: (
-                                        <Trash2
-                                          aria-hidden="true"
-                                          className="size-4"
-                                        />
-                                      ),
-                                      tone: "danger",
-                                      onSelect: () => setArchiving(type),
-                                    },
-                                  ]
-                            }
-                          />
-                        </TD>
-                      )}
-                    </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </div>
-
-            <ul className="divide-y divide-line sm:hidden">
-              {types.map((type) => (
-                <li key={type.id} className="flex flex-col gap-2 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-ink">
-                          {type.name}
-                        </span>
-                        {type.archived && (
-                          <Badge tone="neutral" size="sm">
-                            Archived
-                          </Badge>
-                        )}
-                        {!type.archived && !type.active && (
-                          <Badge tone="warning" size="sm">
-                            Switched off
-                          </Badge>
-                        )}
-                      </span>
-                      {type.description && (
-                        <p className="mt-0.5 text-body-sm text-muted">
-                          {type.description}
-                        </p>
-                      )}
-                    </div>
-                    {type.requiresReceipt ? (
-                      <Badge tone="warning" size="sm">
-                        Needed
-                      </Badge>
-                    ) : (
-                      <span className="shrink-0 text-body-sm text-muted">
-                        No receipt
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-body-sm text-muted">Cap a claim</span>
-                    <span className="tabular text-body-sm text-ink">
-                      {type.cap === null ? (
-                        <span className="text-muted">No cap</span>
-                      ) : (
-                        <Money amount={type.cap} decimals />
-                      )}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-body-sm text-muted">Claims</span>
-                    <span className="tabular text-body-sm text-body">
-                      {type.claimCount}
-                    </span>
-                  </div>
-
-                  {canManage && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {type.archived ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            void onUpdate(type.id, { active: true })
-                          }
-                        >
-                          <RotateCcw aria-hidden="true" className="size-3.5" />
-                          Switch back on
-                        </Button>
-                      ) : (
                         <>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setEditing(type)}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Archive ${type.name}`}
-                            onClick={() => setArchiving(type)}
-                          >
-                            <Trash2 aria-hidden="true" className="size-3.5" />
-                          </Button>
+                          <TD align="right" className="tabular max-md:hidden">
+                            {type.claimCount}
+                          </TD>
+                          <TD align="right">
+                            <RowActions
+                              label={`More for ${type.name}`}
+                              items={
+                                type.archived || !type.active
+                                  ? [
+                                      {
+                                        label: "Switch back on",
+                                        icon: <RotateCcw aria-hidden="true" />,
+                                        onSelect: () =>
+                                          void updateType(type.id, {
+                                            active: true,
+                                          }).catch(fail),
+                                      },
+                                    ]
+                                  : [
+                                      {
+                                        label: "Edit",
+                                        icon: <Pencil aria-hidden="true" />,
+                                        onSelect: () => editing.show(type),
+                                      },
+                                      {
+                                        label: "Archive",
+                                        icon: <Archive aria-hidden="true" />,
+                                        onSelect: () => {
+                                          setRefused(null);
+                                          archiving.show(type);
+                                        },
+                                      },
+                                    ]
+                              }
+                            />
+                          </TD>
                         </>
                       )}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Card>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </TableWrap>
+          )}
+        </LoadState>
+      </PageBody>
 
-      <TypeDialog
-        open={creating}
-        onClose={() => setCreating(false)}
-        onSave={async (input) => {
-          const ok = await onCreate(input);
-          if (ok) setCreating(false);
-        }}
-      />
-
-      <TypeDialog
-        open={editing !== null}
-        type={editing ?? undefined}
-        onClose={() => setEditing(null)}
-        onSave={async (input) => {
-          if (!editing) return;
-          const ok = await onUpdate(editing.id, input);
-          if (ok) setEditing(null);
-        }}
-      />
-
+      {editing.about && (
+        <TypeModal
+          key={editing.key}
+          open={editing.open}
+          type={editing.about === "new" ? undefined : editing.about}
+          onClose={editing.close}
+          onSave={async (input) => {
+            if (editing.about === "new") await createType(input);
+            else if (editing.about) await updateType(editing.about.id, input);
+          }}
+        />
+      )}
       <ConfirmDialog
-        open={archiving !== null}
-        onClose={() => setArchiving(null)}
-        title={`Archive ${archiving?.name ?? ""}?`}
+        open={archiving.open}
+        onClose={archiving.close}
+        onConfirm={() => void archive()}
+        loading={busy}
+        tone="primary"
+        title={`Archive ${archiving.about?.name ?? ""}?`}
         confirmLabel="Archive"
-        tone="danger"
-        body={
-          archiving
-            ? `Nobody will be able to claim ${archiving.name} again. Its ${archiving.claimCount} past ${archiving.claimCount === 1 ? "claim stays" : "claims stay"} on the record, and anything already approved still gets paid.`
-            : ""
-        }
-        onConfirm={() => {
-          if (!archiving) return;
-          void onArchive(archiving).then((ok) => {
-            if (ok) setArchiving(null);
-          });
-        }}
+        notice={refused}
+        body="Nobody can claim it again. Past claims stay, and approved ones still get paid."
       />
-    </>
+    </LedgerPage>
   );
 }
 
-/* -------------------------------------------------------------------------- */
-
-type TypeDraft = {
-  name: string;
-  description: string;
-  requiresReceipt: boolean;
-  /** Naira, as typed. Empty means no cap. */
-  capText: string;
-};
-
-/** What the form holds when it opens: the type's own values, or a blank form. */
-function draftFor(type: ExpenseType | undefined): TypeDraft {
-  return {
-    name: type?.name ?? "",
-    description: type?.description ?? "",
-    requiresReceipt: type?.requiresReceipt ?? true,
-    capText:
-      type?.cap === null || type?.cap === undefined ? "" : type.cap.toFixed(2),
-  };
-}
-
-function TypeDialog({
+export function TypeModal({
   open,
-  type: typeProp,
+  type,
   onClose,
   onSave,
 }: {
   open: boolean;
-  type?: ExpenseType;
+  type?: ExpenseType | undefined;
   onClose: () => void;
   onSave: (input: CreateTypeInput) => Promise<void>;
 }) {
-  /* Remembers the last real type: the parent clears its prop the instant it
-     closes this, but the modal stays mounted for its exit animation and the
-     title and button must not flip to "Add" while it fades. */
-  const [type, setType] = useState(typeProp);
-  if (typeProp && typeProp !== type) setType(typeProp);
-
-  const [draft, setDraft] = useState(() => draftFor(typeProp));
+  const [name, setName] = useState(type?.name ?? "");
+  const [description, setDescription] = useState(type?.description ?? "");
+  const [requiresReceipt, setRequiresReceipt] = useState(
+    type?.requiresReceipt ?? true,
+  );
+  const [capText, setCapText] = useState(
+    type?.cap === null || type?.cap === undefined
+      ? ""
+      : groupAmount(type.cap.toFixed(2)),
+  );
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  /* Re-seeds the draft on every genuine open, not just the first mount. This
-     dialog stays mounted between uses, so the initial state above would
-     otherwise be whatever it was the first time — empty for an edit, since
-     nothing was being edited yet — and an add dialog would reopen holding the
-     last thing typed into it. */
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setDraft(draftFor(typeProp));
-  }
-
-  const set = <K extends keyof TypeDraft>(field: K, value: TypeDraft[K]) =>
-    setDraft((current) => ({ ...current, [field]: value }));
-
-  const { name, description, requiresReceipt, capText } = draft;
   const cap = capText.trim() === "" ? null : parseAmount(capText);
   const capBroken = capText.trim() !== "" && cap === null;
-  const blocked = name.trim().length < 2 || capBroken;
+
+  async function save() {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await onSave({
+        name: name.trim(),
+        ...(description.trim() ? { description: description.trim() } : {}),
+        requiresReceipt,
+        cap,
+      });
+      onClose();
+    } catch (caught) {
+      setRefused(
+        caught instanceof ApiError
+          ? caught.message
+          : "Something went wrong. Try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="sm"
-      title={type ? `Edit ${type.name}` : "Add an expense type"}
+      title={type ? `Edit ${type.name}` : "Add a kind of expense"}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="accent"
             loading={busy}
-            disabled={busy || blocked}
-            onClick={() => {
-              setBusy(true);
-              void onSave({
-                name: name.trim(),
-                ...(description.trim()
-                  ? { description: description.trim() }
-                  : {}),
-                requiresReceipt,
-                cap,
-              }).finally(() => setBusy(false));
-            }}
+            disabled={name.trim().length < 2 || capBroken}
+            onClick={() => void save()}
           >
-            {type ? "Save" : "Add type"}
+            {type ? "Save" : "Add"}
           </Button>
-        </div>
+        </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
+        {refused && <Callout tone="danger">{refused}</Callout>}
         <Field label="Name" required>
           <Input
-            autoFocus
             value={name}
             maxLength={60}
             placeholder="Transport"
-            onChange={(e) => set("name", e.target.value)}
+            onChange={(event) => setName(event.target.value)}
           />
         </Field>
-
-        <Field label="What it covers">
+        <Field label="What it covers" optional>
           <Input
             value={description}
             maxLength={300}
-            placeholder="Buses, keke and ride-hailing for work trips around town"
-            onChange={(e) => set("description", e.target.value)}
+            placeholder="Buses and rides for work trips"
+            onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
-
         <Field
-          label="Cap a claim, in naira"
-          help="Leave it empty for no cap. Anything over this is refused on the claim form."
-          {...(capBroken
-            ? { error: "Enter an amount like 25000 or 25000.00." }
-            : {})}
+          label="Limit for one claim"
+          {...(capBroken ? { error: "Enter an amount, such as 25,000" } : {})}
         >
           <Input
-            className="w-40"
             inputMode="decimal"
             autoComplete="off"
-            placeholder="No cap"
+            placeholder="No limit"
             value={capText}
-            onChange={(e) => set("capText", e.target.value)}
+            onChange={(event) => setCapText(event.target.value)}
+            onBlur={() => setCapText(groupAmount)}
           />
         </Field>
-
         <Switch
-          label="A receipt is needed"
-          description="Turn this off for things with no paper, like a keke fare."
+          label="Receipt needed"
           checked={requiresReceipt}
-          onChange={(e) => set("requiresReceipt", e.target.checked)}
+          onChange={(event) => setRequiresReceipt(event.target.checked)}
         />
       </div>
     </Modal>

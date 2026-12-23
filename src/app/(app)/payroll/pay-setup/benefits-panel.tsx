@@ -1,44 +1,36 @@
 "use client";
 
 import { useState } from "react";
+import { Building2, Plus, Power, PowerOff, UserPlus } from "lucide-react";
 import {
-  HeartPulse,
-  Info,
-  Plus,
-  TriangleAlert,
-  UserRoundCheck,
-} from "lucide-react";
-import {
-  Badge,
+  ApprovalMark,
   Button,
-  Callout,
-  Checkbox,
+  ConfirmDialog,
+  DescriptionList,
+  Drawer,
   EmptyState,
-  Field,
-  Input,
-  Modal,
+  LEDGER_TABLE,
+  LedgerSection,
+  LoadState,
   Money,
-  SegmentedControl,
-  Select,
-  Stat,
-  StatGrid,
+  RowActions,
+  StatusLine,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
   TableWrap,
-  Textarea,
+  rowClick,
   useToast,
-  RowActions,
-  LoadState,
+  type RowActionItem,
 } from "@/components/ui";
+import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
-import type {
-  ApiBenefitEnrolment,
-  ApiBenefitKind,
-  ApiBenefitPlan,
-} from "@/lib/api/benefits";
+import type { ApiBenefitEnrolment, ApiBenefitPlan } from "@/lib/api/benefits";
+import { useCan } from "@/lib/permissions";
 import {
   useBenefitCost,
   useBenefitEnrolments,
@@ -46,929 +38,555 @@ import {
   useBenefitNotices,
   useBenefitPlans,
 } from "@/lib/store/benefits";
-import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useOrgTimezone } from "@/lib/store/session";
-import { useCan } from "@/lib/permissions";
-import { fullName } from "@/lib/types";
-import { todayIn } from "@/lib/time";
+import { formatDay, todayIn } from "@/lib/time";
+import { EnrolDialog, PlanDialog } from "./benefit-dialogs";
 import { PlanProviderDialog } from "./plan-provider-dialog";
+import { VIEW_TITLE, type Back } from "./tabs";
+
+const failure = (caught: unknown) =>
+  caught instanceof ApiError
+    ? caught.message
+    : "Something went wrong. Try again.";
+
+const people = (count: number) =>
+  `${String(count)} ${count === 1 ? "person" : "people"}`;
+
+const amount = (kobo: number) => <Money amount={kobo / 100} decimals />;
 
 /**
- * Benefits: the plans, who is on them, and what they cost.
+ * Benefits: what the company pays for, and who is on it.
  *
- * ## The employer's share is never shown as a deduction
+ * ## The company's share is never shown as a deduction
  *
- * Two columns, labelled apart, everywhere. `employeeMonthlyKobo` comes off
- * somebody's pay; `employerMonthlyKobo` is a company cost, the same shape as
- * employer pension — which this codebase already renders as "a company cost on
- * top of gross. It does not reduce anyone's pay." Merging them into one "cost"
- * would claim the premium came out of somebody's salary.
+ * Two figures, labelled apart, everywhere. `employeeMonthlyKobo` comes off
+ * somebody's pay; `employerMonthlyKobo` is a cost to the company on top of it.
+ * One merged "cost" would claim the premium came out of somebody's salary.
  *
- * ## `PRE_TAX_NOTICE` is rendered in full beside the switch
+ * ## Coming off before tax
  *
- * Not a tooltip and not shortened. Only a narrow set of schemes comes off
- * before PAYE, and marking a plan pre-tax when it does not qualify understates
- * PAYE — with the shortfall landing on the **employer**, not the employee. The
- * person ticking that box is the person who needs the sentence.
+ * Only a narrow set of schemes may, and marking a plan so when it does not
+ * qualify understates PAYE, with the shortfall landing on the employer. The
+ * API's sentence is read in full beside the switch, and again on the plan.
  */
-
-const KINDS: ApiBenefitKind[] = [
-  "HEALTH",
-  "LIFE_ASSURANCE",
-  "PENSION_TOP_UP",
-  "TRANSPORT",
-  "HOUSING",
-  "WELLNESS",
-  "OTHER",
-];
-
-/**
- * Benefits, as a panel inside Pay setup rather than a route of its own.
- *
- * ## Why it lives here
- *
- * A benefit plan is a definition of what the company gives and what each side
- * pays for it — which is the same kind of thing as an allowance, a deduction
- * and a grade, and Pay setup is the screen that already answers *what pay is
- * made of, other than salary*. It had its own sidebar item and its own route,
- * which put one quarter of that answer somewhere else.
- *
- * This follows the division `pay-setup-screen.tsx` sets out and asks a fourth
- * tab to keep: **the shell owns the heading and the route, every panel owns
- * its own body.** So the page header, the breadcrumb and the standalone route
- * are gone, and what was in the header moved into the panel — the "Add a
- * benefit" button sits above the content it adds to, and Plans / Who is on
- * what stays a `SegmentedControl` because it is a different axis from the tab
- * strip above it: the tabs choose *which kind of pay thing*, this chooses
- * *definitions or assignments*.
- *
- * ## The permission is why Pay setup now gates per tab
- *
- * Pay setup's floor was `VIEW_SALARIES` for the whole page. Benefits was
- * reachable with `EDIT_RECORDS`, and deliberately so: it gates only its
- * **cost figures** on `VIEW_SALARIES`, so somebody who enrols people without
- * seeing what anyone earns can still work here. Folding it behind the old
- * whole-page floor would have taken the feature away from exactly the person
- * it was shaped for, so the shell asks per tab instead. See the note there.
- */
-export function BenefitsPanel() {
+export function BenefitsPanel({ back }: { back?: Back }) {
   const canPrice = useCan("MANAGE_PAY_STRUCTURE");
   const canEnrol = useCan("EDIT_RECORDS");
   const canSeeMoney = useCan("VIEW_SALARIES");
   const timeZone = useOrgTimezone();
-
-  const [tab, setTab] = useState<"plans" | "people">("plans");
-  const [creating, setCreating] = useState(false);
-  const [enrolTo, setEnrolTo] = useState<ApiBenefitPlan | null>(null);
-  const [editingProvider, setEditingProvider] = useState<ApiBenefitPlan | null>(
-    null,
-  );
+  const today = todayIn(timeZone);
 
   const plans = useBenefitPlans(true);
   const enrolments = useBenefitEnrolments({ includeEnded: true });
   const notices = useBenefitNotices();
-  const cost = useBenefitCost(todayIn(timeZone).slice(0, 7), canSeeMoney);
+  const cost = useBenefitCost(today.slice(0, 7), canSeeMoney);
+  const mutations = useBenefitMutations();
+  const toast = useToast();
+
+  const adding = useOpened<true>();
+  const enrolling = useOpened<ApiBenefitPlan>();
+  const provider = useOpened<ApiBenefitPlan>();
+  const viewing = useOpened<ApiBenefitPlan>();
+  const ending = useOpened<ApiBenefitEnrolment>();
+  const [showEnded, setShowEnded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  const reload = () => {
+    plans.reload();
+    enrolments.reload();
+    cost.reload();
+  };
+
+  async function toggle(plan: ApiBenefitPlan) {
+    try {
+      await mutations.updatePlan(plan.id, { archived: !plan.archived });
+      reload();
+    } catch (caught) {
+      toast.push({ tone: "danger", title: failure(caught) });
+    }
+  }
+
+  async function end() {
+    if (!ending.about) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      await mutations.endEnrolment(ending.about.id, today);
+      reload();
+      ending.close();
+    } catch (caught) {
+      setRefused(failure(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const actionsFor = (plan: ApiBenefitPlan): RowActionItem[] => [
+    {
+      label: "Put somebody on",
+      icon: <UserPlus aria-hidden="true" />,
+      available: canEnrol && !plan.archived,
+      onSelect: () => enrolling.show(plan),
+    },
+    {
+      label: "Change provider",
+      icon: <Building2 aria-hidden="true" />,
+      available: canPrice,
+      onSelect: () => provider.show(plan),
+    },
+    {
+      label: plan.archived ? "Switch on" : "Switch off",
+      icon: plan.archived ? (
+        <Power aria-hidden="true" />
+      ) : (
+        <PowerOff aria-hidden="true" />
+      ),
+      available: canPrice,
+      onSelect: () => void toggle(plan),
+    },
+  ];
+  const endCover = (row: ApiBenefitEnrolment) => {
+    setRefused(null);
+    ending.show(row);
+  };
+
+  const list = plans.data ?? [];
+  const covered = enrolments.data ?? [];
+  const ended = covered.filter((row) => !row.active);
+  const viewed = viewing.about
+    ? (list.find((plan) => plan.id === viewing.about?.id) ?? viewing.about)
+    : null;
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          label="What to show"
-          value={tab}
-          onChange={(value) => setTab(value as "plans" | "people")}
-          options={[
-            { value: "plans", label: "Plans" },
-            { value: "people", label: "Who is on what" },
-          ]}
-        />
-        {canPrice && plans.available && (
-          <Button size="sm" variant="accent" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" className="size-4" />
-            Add a benefit
-          </Button>
-        )}
-      </div>
-
-      <div>
+      <PageHeader
+        title={VIEW_TITLE.benefits}
+        {...(back ? { breadcrumb: back } : {})}
+        {...(canSeeMoney && cost.data && cost.data.people > 0
+          ? {
+              figure: (
+                <Money
+                  amount={cost.data.employerKobo / 100}
+                  decimals
+                  quietKobo
+                  size="figure"
+                />
+              ),
+              subline: (
+                <>
+                  <span>
+                    The company pays a month for {people(cost.data.people)}
+                  </span>
+                  <span>Staff pay {amount(cost.data.employeeKobo)}</span>
+                </>
+              ),
+            }
+          : {})}
+        action={
+          canPrice &&
+          plans.available &&
+          list.length > 0 && (
+            <Button variant="accent" onClick={() => adding.show(true)}>
+              <Plus aria-hidden="true" className="size-4" />
+              Add a benefit
+            </Button>
+          )
+        }
+      />
+      <PageBody className="flex flex-col gap-10">
         {!plans.available ? (
-          <Callout tone="info" title="This needs the API">
-            {plans.refusal}
-          </Callout>
-        ) : plans.error || plans.loading || !plans.data ? (
-          /* The one loading and failure rule, as a gate. */
+          <p className="text-body-sm text-muted">{plans.refusal}</p>
+        ) : (
           <LoadState
-            loading={plans.loading}
+            loading={plans.loading || (!plans.data && !plans.error)}
             error={plans.error}
             subject="the benefits"
             onRetry={plans.reload}
-            skeleton="list"
+            skeleton="table"
+            hasData={list.length > 0}
           >
-            {null}
-          </LoadState>
-        ) : (
-          <div className="flex flex-col gap-6">
-            {canSeeMoney && cost.data && (
-              <StatGrid columns={3}>
-                {/* Two figures, two cards, labelled apart. Never one "cost". */}
-                <Stat
-                  label="Company pays a month"
-                  value={
-                    <Money amount={cost.data.employerKobo / 100} decimals />
-                  }
-                />
-                <Stat
-                  label="Staff pay a month"
-                  value={
-                    <Money amount={cost.data.employeeKobo / 100} decimals />
-                  }
-                />
-                <Stat
-                  label="People covered"
-                  value={String(cost.data.people)}
-                  {...(cost.data.people > 0
-                    ? {
-                        hint: `across ${String(cost.data.plans)} ${cost.data.plans === 1 ? "plan" : "plans"}`,
-                      }
-                    : {})}
-                />
-              </StatGrid>
-            )}
-
-            {tab === "plans" ? (
-              <Plans
-                plans={plans.data}
-                canPrice={canPrice}
-                canEnrol={canEnrol}
-                preTaxNotice={notices.data?.preTax ?? null}
-                onEnrol={setEnrolTo}
-                onEditProvider={setEditingProvider}
-                onChanged={() => {
-                  plans.reload();
-                  enrolments.reload();
-                }}
+            {list.length === 0 ? (
+              <EmptyState
+                art={<ApprovalMark state="resting" size={104} />}
+                title="No benefits yet"
+                {...(canPrice
+                  ? {
+                      action: (
+                        <Button
+                          variant="accent"
+                          onClick={() => adding.show(true)}
+                        >
+                          Add a benefit
+                        </Button>
+                      ),
+                    }
+                  : {})}
               />
             ) : (
-              <People
-                read={enrolments}
-                canEnrol={canEnrol}
-                wholeMonthNotice={notices.data?.wholeMonth ?? null}
-              />
+              <>
+                <TableWrap
+                  caption="Benefits, with what the company and staff pay for each"
+                  className={LEDGER_TABLE}
+                >
+                  <THead>
+                    <TH>Benefit</TH>
+                    <TH align="right" className="max-sm:hidden">
+                      People
+                    </TH>
+                    <TH align="right" className="max-sm:hidden">
+                      Staff pay
+                    </TH>
+                    <TH align="right">Company pays</TH>
+                    <TH>
+                      <span className="sr-only">More</span>
+                    </TH>
+                  </THead>
+                  <TBody>
+                    {list.map((plan) => (
+                      <PlanRow
+                        key={plan.id}
+                        plan={plan}
+                        actions={actionsFor(plan)}
+                        onView={() => viewing.show(plan)}
+                      />
+                    ))}
+                  </TBody>
+                </TableWrap>
+
+                <LedgerSection title="Who is covered">
+                  <LoadState
+                    loading={
+                      enrolments.loading ||
+                      (!enrolments.data && !enrolments.error)
+                    }
+                    error={enrolments.error}
+                    subject="who is covered"
+                    onRetry={enrolments.reload}
+                    skeleton="table"
+                    hasData={covered.length > 0}
+                  >
+                    <Covered
+                      rows={covered.filter((row) => showEnded || row.active)}
+                      withPlan
+                      canEnd={canEnrol}
+                      onEnd={endCover}
+                    />
+                    {ended.length > 0 && !showEnded && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => setShowEnded(true)}
+                      >
+                        Show {ended.length} ended
+                      </Button>
+                    )}
+                  </LoadState>
+                </LedgerSection>
+              </>
             )}
-          </div>
+          </LoadState>
         )}
-      </div>
-      <PlanDialog
-        open={creating}
-        preTaxNotice={notices.data?.preTax ?? null}
-        onClose={() => setCreating(false)}
-        onDone={() => {
-          setCreating(false);
-          plans.reload();
-        }}
-      />
-      <PlanProviderDialog
-        plan={editingProvider}
-        onClose={() => setEditingProvider(null)}
-        onDone={() => {
-          setEditingProvider(null);
-          plans.reload();
-        }}
-      />
-      <EnrolDialog
-        plan={enrolTo}
-        wholeMonthNotice={notices.data?.wholeMonth ?? null}
-        onClose={() => setEnrolTo(null)}
-        onDone={() => {
-          setEnrolTo(null);
-          plans.reload();
-          enrolments.reload();
-        }}
+      </PageBody>
+
+      {adding.about && (
+        <PlanDialog
+          key={adding.key}
+          open={adding.open}
+          notices={notices.data}
+          onClose={adding.close}
+          onDone={() => {
+            adding.close();
+            reload();
+          }}
+        />
+      )}
+      {provider.about && (
+        <PlanProviderDialog
+          key={provider.key}
+          open={provider.open}
+          plan={provider.about}
+          onClose={provider.close}
+          onDone={() => {
+            provider.close();
+            reload();
+          }}
+        />
+      )}
+      {viewed && (
+        <PlanDrawer
+          key={viewing.key}
+          open={viewing.open}
+          plan={viewed}
+          rows={covered.filter((row) => row.planId === viewed.id && row.active)}
+          preTaxNotice={notices.data?.preTax ?? null}
+          actions={actionsFor(viewed)}
+          canEnd={canEnrol}
+          onEnd={endCover}
+          onClose={viewing.close}
+        />
+      )}
+      {enrolling.about && (
+        <EnrolDialog
+          key={enrolling.key}
+          open={enrolling.open}
+          plan={enrolling.about}
+          wholeMonthNotice={notices.data?.wholeMonth ?? null}
+          onClose={enrolling.close}
+          onDone={() => {
+            enrolling.close();
+            reload();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={ending.open}
+        tone="primary"
+        title={`End ${ending.about?.planName ?? "cover"} for ${ending.about?.employeeName ?? "them"} today?`}
+        confirmLabel="End cover"
+        loading={busy}
+        notice={refused}
+        onClose={ending.close}
+        onConfirm={() => void end()}
+        body={
+          notices.data?.wholeMonth ?? "Payslips already approved do not change."
+        }
       />
     </>
   );
 }
 
-function Plans({
-  plans,
-  canPrice,
-  canEnrol,
-  preTaxNotice,
-  onEnrol,
-  onEditProvider,
-  onChanged,
+function PlanRow({
+  plan,
+  actions,
+  onView,
 }: {
-  plans: ApiBenefitPlan[];
-  canPrice: boolean;
-  canEnrol: boolean;
-  preTaxNotice: string | null;
-  onEnrol: (plan: ApiBenefitPlan) => void;
-  onEditProvider: (plan: ApiBenefitPlan) => void;
-  onChanged: () => void;
+  plan: ApiBenefitPlan;
+  actions: RowActionItem[];
+  onView: () => void;
 }) {
-  const mutations = useBenefitMutations();
-  const toast = useToast();
-
-  if (plans.length === 0) {
-    return (
-      <EmptyState
-        icon={<HeartPulse aria-hidden="true" />}
-        title="No benefits set up yet"
-      />
-    );
-  }
-
-  const anyPreTax = plans.some((plan) => plan.preTax);
-
-  /* One copy, so the desktop row's button and the mobile card's button
-     cannot end up toggling a plan two different ways. */
-  async function togglePlan(plan: ApiBenefitPlan) {
-    try {
-      await mutations.updatePlan(plan.id, { archived: !plan.archived });
-      toast.push({
-        tone: "success",
-        title: plan.archived ? "Switched back on" : "Switched off",
-      });
-      onChanged();
-    } catch (error) {
-      toast.push({
-        tone: "danger",
-        title:
-          error instanceof ApiError ? error.message : "Could not change it.",
-      });
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-4">
-      {anyPreTax && preTaxNotice && (
-        <Callout
-          tone="warning"
-          title="Some of these come off before PAYE"
-          icon={<TriangleAlert aria-hidden="true" />}
-        >
-          {preTaxNotice}
-        </Callout>
-      )}
-      {/* Seven columns, one of them two stacked buttons, is a table nobody
-          reads a row of at 375px without scrolling sideways. Below `sm` this
-          becomes a card per plan; the switch-plan mutation is the one copy
-          both `onClick`s below and the card's own button call, so a plan
-          cannot go stale on one surface and current on the other. */}
-      <div className="hidden sm:block">
-        <TableWrap caption="Benefit plans, with what each costs the company and the employee">
-          <THead>
-            <TR>
-              <TH>Benefit</TH>
-              <TH>Provider</TH>
-              <TH align="right">Company pays</TH>
-              <TH align="right">Employee pays</TH>
-              <TH align="right">On it</TH>
-              <TH>Tax</TH>
-              <TH align="right">
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {plans.map((plan) => (
-              <TR key={plan.id}>
-                <TD>
-                  <span className="font-medium text-body">{plan.name}</span>
-                  <span className="block text-meta text-faint">
-                    {plan.kindLabel}
-                    {plan.archived ? " · switched off" : ""}
-                  </span>
-                </TD>
-                <TD>
-                  {plan.provider ?? <span className="text-faint">—</span>}
-                </TD>
-                <TD align="right">
-                  <Money amount={plan.employerMonthlyKobo / 100} decimals />
-                </TD>
-                <TD align="right">
-                  <Money amount={plan.employeeMonthlyKobo / 100} decimals />
-                </TD>
-                <TD align="right">{plan.enrolled}</TD>
-                <TD>
-                  {/* The distinction that decides whether PAYE is right. */}
-                  <Badge tone={plan.preTax ? "warning" : "neutral"} size="sm">
-                    {plan.preTax ? "Before PAYE" : "After PAYE"}
-                  </Badge>
-                </TD>
-                <TD align="right">
-                  {((canEnrol && !plan.archived) || canPrice) && (
-                    <RowActions
-                      label={`More actions for ${plan.name}`}
-                      items={[
-                        ...(canEnrol && !plan.archived
-                          ? [
-                              {
-                                label: "Put somebody on",
-                                onSelect: () => onEnrol(plan),
-                              },
-                            ]
-                          : []),
-                        ...(canPrice
-                          ? [
-                              {
-                                label: "Change provider",
-                                onSelect: () => onEditProvider(plan),
-                              },
-                              {
-                                label: plan.archived
-                                  ? "Switch on"
-                                  : "Switch off",
-                                onSelect: () => void togglePlan(plan),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  )}
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </TableWrap>
-      </div>
-
-      <ul className="divide-y divide-line sm:hidden">
-        {plans.map((plan) => (
-          <li key={plan.id} className="flex flex-col gap-2 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-medium text-body">{plan.name}</p>
-                <p className="text-meta text-faint">
-                  {plan.kindLabel}
-                  {plan.archived ? " · switched off" : ""}
-                  {plan.provider ? ` · ${plan.provider}` : ""}
-                </p>
-              </div>
-              <Badge tone={plan.preTax ? "warning" : "neutral"} size="sm">
-                {plan.preTax ? "Before PAYE" : "After PAYE"}
-              </Badge>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
-              <span>
-                Company{" "}
-                <Money
-                  amount={plan.employerMonthlyKobo / 100}
-                  decimals
-                  className="tabular text-ink"
-                />
-              </span>
-              <span>
-                Employee{" "}
-                <Money
-                  amount={plan.employeeMonthlyKobo / 100}
-                  decimals
-                  className="tabular text-ink"
-                />
-              </span>
-              <span>{plan.enrolled} on it</span>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {canEnrol && !plan.archived && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => onEnrol(plan)}
-                >
-                  Put somebody on
-                </Button>
-              )}
-              {canPrice && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => onEditProvider(plan)}
-                >
-                  Change provider
-                </Button>
-              )}
-              {canPrice && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void togglePlan(plan)}
-                >
-                  {plan.archived ? "Switch on" : "Switch off"}
-                </Button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <TR interactive onClick={rowClick(onView)}>
+      <TDPrimary
+        className="w-full max-w-0 sm:w-1/2"
+        title={
+          <span className="flex flex-wrap items-center gap-x-3">
+            <button
+              type="button"
+              onClick={onView}
+              className="text-left font-medium text-ink underline-offset-4 hover:underline"
+            >
+              {plan.name}
+            </button>
+            {plan.archived && <StatusLine tone="quiet">Off</StatusLine>}
+          </span>
+        }
+        subtitle={
+          <>
+            {[
+              plan.provider ?? plan.kindLabel,
+              plan.preTax ? "comes off before tax" : null,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            <span className="block sm:hidden">
+              {plan.enrolled === 0 ? "Nobody" : people(plan.enrolled)}
+            </span>
+          </>
+        }
+      />
+      <TD align="right" className="tabular max-sm:hidden">
+        {plan.enrolled || <span className="text-muted">Nobody</span>}
+      </TD>
+      <TD align="right" className="tabular max-sm:hidden">
+        {amount(plan.employeeMonthlyKobo)}
+      </TD>
+      <TD align="right" className="tabular">
+        {amount(plan.employerMonthlyKobo)}
+        <span className="block text-meta text-muted sm:hidden">
+          Staff {amount(plan.employeeMonthlyKobo)}
+        </span>
+      </TD>
+      <TD align="right" className="w-px">
+        <RowActions label={`More for ${plan.name}`} items={actions} />
+      </TD>
+    </TR>
   );
 }
 
-function People({
-  read,
-  canEnrol,
-  wholeMonthNotice,
-}: {
-  read: ReturnType<typeof useBenefitEnrolments>;
-  canEnrol: boolean;
-  wholeMonthNotice: string | null;
-}) {
-  const mutations = useBenefitMutations();
-  const toast = useToast();
-  const timeZone = useOrgTimezone();
-
-  if (read.error || read.loading || !read.data) {
-    return (
-      <LoadState
-        loading={read.loading}
-        error={read.error}
-        subject="who is on what"
-        onRetry={read.reload}
-        skeleton="list"
-      >
-        {null}
-      </LoadState>
-    );
-  }
-  if (read.data.length === 0) {
-    return (
-      <EmptyState
-        icon={<UserRoundCheck aria-hidden="true" />}
-        title="Nobody is on a benefit yet"
-        description="Put somebody on a plan and it appears here."
-      />
-    );
-  }
-
-  async function endEnrolment(row: ApiBenefitEnrolment) {
-    try {
-      await mutations.endEnrolment(row.id, todayIn(timeZone));
-      toast.push({ tone: "success", title: "Cover ended" });
-      read.reload();
-    } catch (error) {
-      toast.push({
-        tone: "danger",
-        title: error instanceof ApiError ? error.message : "Could not end it.",
-      });
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      {wholeMonthNotice && (
-        <Callout
-          tone="info"
-          title="Whole months"
-          icon={<Info aria-hidden="true" />}
-        >
-          {wholeMonthNotice}
-        </Callout>
-      )}
-      <div className="hidden sm:block">
-        <TableWrap caption="Who is on which benefit, and what each of them costs">
-          <THead>
-            <TR>
-              <TH>Person</TH>
-              <TH>Benefit</TH>
-              <TH align="right">Dependants</TH>
-              <TH align="right">Company pays</TH>
-              <TH align="right">They pay</TH>
-              <TH>Cover</TH>
-              <TH align="right">
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {read.data.map((row) => (
-              <TR key={row.id}>
-                <TD>{row.employeeName}</TD>
-                <TD>
-                  {row.planName}
-                  {/* Says the figure came from this enrolment rather than the
-                      plan, so somebody comparing two rows knows why they differ. */}
-                  {row.priced && (
-                    <Badge tone="neutral" size="sm" className="ml-2">
-                      Priced for them
-                    </Badge>
-                  )}
-                </TD>
-                <TD align="right">{row.dependants}</TD>
-                <TD align="right">
-                  <Money amount={row.employerMonthlyKobo / 100} decimals />
-                </TD>
-                <TD align="right">
-                  <Money amount={row.employeeMonthlyKobo / 100} decimals />
-                </TD>
-                <TD>
-                  {row.active ? (
-                    <Badge tone="success" size="sm" dot>
-                      From {row.startedOn}
-                    </Badge>
-                  ) : (
-                    <Badge tone="neutral" size="sm">
-                      Ended {row.endedOn}
-                    </Badge>
-                  )}
-                </TD>
-                <TD align="right">
-                  {canEnrol && row.active && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void endEnrolment(row)}
-                    >
-                      End cover
-                    </Button>
-                  )}
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </TableWrap>
-      </div>
-
-      <ul className="divide-y divide-line sm:hidden">
-        {read.data.map((row) => (
-          <li key={row.id} className="flex flex-col gap-2 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-medium text-body">{row.employeeName}</p>
-                <p className="text-body-sm text-muted">
-                  {row.planName}
-                  {row.priced && (
-                    <Badge tone="neutral" size="sm" className="ml-2">
-                      Priced for them
-                    </Badge>
-                  )}
-                </p>
-              </div>
-              {row.active ? (
-                <Badge tone="success" size="sm" dot>
-                  From {row.startedOn}
-                </Badge>
-              ) : (
-                <Badge tone="neutral" size="sm">
-                  Ended {row.endedOn}
-                </Badge>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
-              <span>
-                Company{" "}
-                <Money
-                  amount={row.employerMonthlyKobo / 100}
-                  decimals
-                  className="tabular text-ink"
-                />
-              </span>
-              <span>
-                They{" "}
-                <Money
-                  amount={row.employeeMonthlyKobo / 100}
-                  decimals
-                  className="tabular text-ink"
-                />
-              </span>
-              <span>
-                {row.dependants} dependant{row.dependants === 1 ? "" : "s"}
-              </span>
-            </div>
-
-            {canEnrol && row.active && (
-              <div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void endEnrolment(row)}
-                >
-                  End cover
-                </Button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** Money in naira from a text field, as integer kobo. Empty is zero. */
-const koboFrom = (value: string): number =>
-  Math.round((Number(value.replace(/,/g, "")) || 0) * 100);
-
-function PlanDialog({
+/** One plan: what each side pays, how it is taxed, and who is on it. */
+function PlanDrawer({
   open,
+  plan,
+  rows,
   preTaxNotice,
+  actions,
+  canEnd,
+  onEnd,
   onClose,
-  onDone,
 }: {
   open: boolean;
+  plan: ApiBenefitPlan;
+  rows: ApiBenefitEnrolment[];
   preTaxNotice: string | null;
+  actions: RowActionItem[];
+  canEnd: boolean;
+  onEnd: (row: ApiBenefitEnrolment) => void;
   onClose: () => void;
-  onDone: () => void;
 }) {
-  const mutations = useBenefitMutations();
-  const toast = useToast();
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<ApiBenefitKind>("HEALTH");
-  const [provider, setProvider] = useState("");
-  const [description, setDescription] = useState("");
-  const [employer, setEmployer] = useState("");
-  const [employee, setEmployee] = useState("");
-  const [preTax, setPreTax] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
+  const [first, ...rest] = actions.filter(
+    (item) => item !== "separator" && item.available !== false,
+  );
   return (
-    <Modal
+    <Drawer
       open={open}
       onClose={onClose}
-      title="Add a benefit"
+      title={plan.name}
       footer={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={name.trim() === ""}
-            onClick={() => {
-              void (async () => {
-                setBusy(true);
-                setFailure(null);
-                try {
-                  await mutations.createPlan({
-                    name,
-                    kind,
-                    ...(provider ? { provider } : {}),
-                    ...(description ? { description } : {}),
-                    employerMonthlyKobo: koboFrom(employer),
-                    employeeMonthlyKobo: koboFrom(employee),
-                    preTax,
-                  });
-                  toast.push({ tone: "success", title: "Added" });
-                  onDone();
-                } catch (error) {
-                  setFailure(
-                    error instanceof ApiError
-                      ? error.message
-                      : "Something went wrong. Try again.",
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              })();
-            }}
-          >
-            Add it
-          </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
+        first && first !== "separator" ? (
+          <div className="flex w-full items-center gap-2">
+            <Button variant="accent" onClick={() => first.onSelect?.()}>
+              {first.label}
+            </Button>
+            {rest.length > 0 && (
+              <RowActions
+                className="ml-auto"
+                label={`More for ${plan.name} here`}
+                items={rest}
+              />
+            )}
+          </div>
+        ) : undefined
       }
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Name">
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Company HMO"
+      <div className="flex flex-col gap-8">
+        <div>
+          {plan.archived && (
+            <StatusLine tone="quiet" className="mb-4">
+              Switched off
+            </StatusLine>
+          )}
+          {plan.description && (
+            <p className="mb-5 text-body-sm text-body">{plan.description}</p>
+          )}
+          <DescriptionList
+            layout="rows"
+            items={[
+              {
+                term: "Company pays a month",
+                value: amount(plan.employerMonthlyKobo),
+              },
+              {
+                term: "Staff pay a month",
+                value: amount(plan.employeeMonthlyKobo),
+              },
+              { term: "Kind", value: plan.kindLabel },
+              ...(plan.provider
+                ? [{ term: "Provider", value: plan.provider }]
+                : []),
+              {
+                term: "Tax",
+                value: plan.preTax ? "Comes off before tax" : "After tax",
+              },
+            ]}
           />
-        </Field>
-        <Field label="Kind">
-          <Select
-            value={kind}
-            onChange={(event) => setKind(event.target.value as ApiBenefitKind)}
-          >
-            {KINDS.map((each) => (
-              <option key={each} value={each}>
-                {each.replace(/_/g, " ").toLowerCase()}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Provider" optional>
-          <Input
-            value={provider}
-            onChange={(event) => setProvider(event.target.value)}
-          />
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Company pays a month">
-            <Input
-              inputMode="decimal"
-              value={employer}
-              onChange={(event) => setEmployer(event.target.value)}
-              placeholder="20,000"
-            />
-          </Field>
-          <Field label="Employee pays a month">
-            <Input
-              inputMode="decimal"
-              value={employee}
-              onChange={(event) => setEmployee(event.target.value)}
-              placeholder="5,000"
-            />
-          </Field>
-        </div>
-        <Field label="What it covers" optional>
-          <Textarea
-            rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </Field>
-
-        <div className="flex flex-col gap-2 border-t border-line pt-4">
-          <Checkbox
-            label="This comes off before PAYE"
-            checked={preTax}
-            onChange={(event) => setPreTax(event.target.checked)}
-          />
-          {/* In full, beside the switch. The person ticking this is the person
-              who needs the sentence — see the screen's header. */}
-          {preTaxNotice && (
-            <Callout
-              tone={preTax ? "warning" : "info"}
-              title="Only a narrow set qualifies"
-            >
+          {plan.preTax && preTaxNotice && (
+            <p className="mt-4 border-t border-line pt-4 text-body-sm text-muted">
               {preTaxNotice}
-            </Callout>
+            </p>
           )}
         </div>
-
-        {failure && (
-          <Callout tone="danger" title="That was refused">
-            {failure}
-          </Callout>
-        )}
+        <LedgerSection title="Who is covered">
+          <Covered rows={rows} canEnd={canEnd} onEnd={onEnd} />
+        </LedgerSection>
       </div>
-    </Modal>
+    </Drawer>
   );
 }
 
-function EnrolDialog({
-  plan,
-  wholeMonthNotice,
-  onClose,
-  onDone,
+function Covered({
+  rows,
+  withPlan = false,
+  canEnd,
+  onEnd,
 }: {
-  /* Nullable: `BenefitsPanel` renders this unconditionally now and passes
-     whichever plan is being enrolled into, or `null` when none is. */
-  plan: ApiBenefitPlan | null;
-  wholeMonthNotice: string | null;
-  onClose: () => void;
-  onDone: () => void;
+  rows: ApiBenefitEnrolment[];
+  /** Name the benefit too, for a list of more than one. */
+  withPlan?: boolean;
+  canEnd: boolean;
+  onEnd: (row: ApiBenefitEnrolment) => void;
 }) {
-  const mutations = useBenefitMutations();
-  const directory = useEmployeeDirectory({ pageSize: 200 });
-  const toast = useToast();
-  const timeZone = useOrgTimezone();
-  const [employeeId, setEmployeeId] = useState("");
-  /**
-   * `null` until somebody picks a date, not `todayIn(timeZone)` snapshotted
-   * at mount: `useOrgTimezone()` answers the `"Africa/Lagos"` fallback until
-   * the session hydrates, so a company in another zone opening this modal
-   * before that finishes would freeze the default on the wrong day for the
-   * rest of the modal's life, the same shape `reports-screen.tsx`'s `period`
-   * had. Falling back to `todayIn(timeZone)` at the point of use instead
-   * keeps the default current for as long as nobody has picked a date.
-   */
-  const [startedOn, setStartedOn] = useState<string | null>(null);
-  const effectiveStartedOn = startedOn ?? todayIn(timeZone);
-  const [dependants, setDependants] = useState("0");
-  const [priceThem, setPriceThem] = useState(false);
-  const [employer, setEmployer] = useState("");
-  const [employee, setEmployee] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
+  if (rows.length === 0)
+    return (
+      <p className="border-t border-line py-4 text-body-sm text-muted">
+        Nobody yet.
+      </p>
+    );
   return (
-    <Modal
-      open={plan !== null}
-      onClose={onClose}
-      title={plan ? `Put somebody on ${plan.name}` : "Put somebody on a plan"}
-      footer={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={!plan || employeeId === "" || effectiveStartedOn === ""}
-            onClick={() => {
-              if (!plan) return;
-              void (async () => {
-                setBusy(true);
-                setFailure(null);
-                try {
-                  await mutations.enrol(plan.id, {
-                    employeeId,
-                    startedOn: effectiveStartedOn,
-                    dependants: Number(dependants) || 0,
-                    /* Omitted entirely unless somebody priced them. Sending 0
-                       would mean "this person's cover is free", which is a
-                       different claim from "the plan's price applies". */
-                    ...(priceThem
-                      ? {
-                          employerMonthlyKobo: koboFrom(employer),
-                          employeeMonthlyKobo: koboFrom(employee),
-                        }
-                      : {}),
-                  });
-                  toast.push({ tone: "success", title: "On the plan" });
-                  onDone();
-                } catch (error) {
-                  setFailure(
-                    error instanceof ApiError
-                      ? error.message
-                      : "Something went wrong. Try again.",
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              })();
-            }}
-          >
-            Put them on
-          </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
-      }
+    <TableWrap
+      caption="Who is covered, and what is paid for each of them"
+      className={LEDGER_TABLE}
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Who">
-          <Select
-            value={employeeId}
-            onChange={(event) => setEmployeeId(event.target.value)}
-          >
-            <option value="">Choose somebody</option>
-            {directory.employees.map((person) => (
-              <option key={person.id} value={person.id}>
-                {fullName(person)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Cover starts" help={wholeMonthNotice ?? undefined}>
-          <Input
-            type="date"
-            value={effectiveStartedOn}
-            onChange={(event) => setStartedOn(event.target.value)}
-          />
-        </Field>
-        <Field label="Dependants">
-          <Input
-            type="number"
-            min={0}
-            value={dependants}
-            onChange={(event) => setDependants(event.target.value)}
-          />
-        </Field>
-
-        <div className="flex flex-col gap-2 border-t border-line pt-4">
-          <Checkbox
-            label="Price this person differently"
-            checked={priceThem}
-            onChange={(event) => setPriceThem(event.target.checked)}
-          />
-          {plan && (
-            <p className="text-meta text-faint">
-              Leave it off and the plan&rsquo;s own price applies:{" "}
-              <Money amount={plan.employerMonthlyKobo / 100} decimals /> from
-              the company and{" "}
-              <Money amount={plan.employeeMonthlyKobo / 100} decimals /> from
-              them.
-            </p>
-          )}
-          {priceThem && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Company pays a month">
-                <Input
-                  inputMode="decimal"
-                  value={employer}
-                  onChange={(event) => setEmployer(event.target.value)}
-                />
-              </Field>
-              <Field label="They pay a month">
-                <Input
-                  inputMode="decimal"
-                  value={employee}
-                  onChange={(event) => setEmployee(event.target.value)}
-                />
-              </Field>
-            </div>
-          )}
-        </div>
-
-        {failure && (
-          <Callout tone="danger" title="That was refused">
-            {failure}
-          </Callout>
+      <THead>
+        <TH>Person</TH>
+        <TH align="right" className="max-sm:hidden">
+          They pay
+        </TH>
+        <TH align="right">Company pays</TH>
+        {canEnd && (
+          <TH>
+            <span className="sr-only">End cover</span>
+          </TH>
         )}
-      </div>
-    </Modal>
+      </THead>
+      <TBody>
+        {rows.map((row) => (
+          <TR key={row.id}>
+            <TDPrimary
+              title={row.employeeName}
+              subtitle={[
+                withPlan ? row.planName : null,
+                row.active
+                  ? `from ${formatDay(row.startedOn)}`
+                  : `ended ${row.endedOn ? formatDay(row.endedOn) : ""}`.trim(),
+                row.dependants > 0
+                  ? `${String(row.dependants)} dependant${row.dependants === 1 ? "" : "s"}`
+                  : null,
+                /* The figure is this person's own and not the plan's, so
+                   somebody comparing two rows knows why they differ. */
+                row.priced ? "own price" : null,
+              ]
+                .filter(Boolean)
+                .join(", ")
+                .replace(/^./, (first) => first.toUpperCase())}
+            />
+            <TD align="right" className="tabular max-sm:hidden">
+              {amount(row.employeeMonthlyKobo)}
+            </TD>
+            <TD align="right" className="tabular">
+              {amount(row.employerMonthlyKobo)}
+              <span className="block text-meta text-muted sm:hidden">
+                They pay {amount(row.employeeMonthlyKobo)}
+              </span>
+            </TD>
+            {canEnd && (
+              <TD align="right" className="w-px">
+                {row.active && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`End cover for ${row.employeeName}`}
+                    onClick={() => onEnd(row)}
+                  >
+                    End
+                  </Button>
+                )}
+              </TD>
+            )}
+          </TR>
+        ))}
+      </TBody>
+    </TableWrap>
   );
 }

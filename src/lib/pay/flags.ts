@@ -278,12 +278,3 @@ export function preTaxSwitch(on: boolean): SwitchCopy {
       : "After tax: PAYE is worked out first, then this comes off take-home pay.",
   };
 }
-
-export function applyModeSwitch(on: boolean): SwitchCopy {
-  return {
-    label: "Charge every employee automatically",
-    why: on
-      ? "Permanent: every active employee carries it on every run, at the amount or rate above. Nobody needs assigning."
-      : "Optional: applies to nobody until you assign it, to one person or several at once.",
-  };
-}
