@@ -76,9 +76,9 @@ export function SignatureDoc({ catalogue }: { catalogue: CatalogueView }) {
               <li key={step} className="flex gap-3">
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-sunken text-meta font-semibold text-ink"
+                  className="tabular shrink-0 text-body-sm text-muted"
                 >
-                  {index + 1}
+                  {index + 1}.
                 </span>
                 <span className="text-body-sm text-body">{step}</span>
               </li>

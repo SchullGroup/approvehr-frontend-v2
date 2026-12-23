@@ -93,7 +93,9 @@ export function PermissionMatrix({
     <div className="flex flex-col gap-8">
       {sections.map((section) => (
         <section key={section.title} className="flex flex-col gap-2">
-          <h3 className="text-body font-semibold text-ink">{section.title}</h3>
+          <h3 className="text-body-md font-semibold text-ink">
+            {section.title}
+          </h3>
           <div className="flex flex-col divide-y divide-line border-y border-line">
             {section.rows.map((row) => (
               <ModuleBlock
