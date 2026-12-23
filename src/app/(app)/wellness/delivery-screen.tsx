@@ -469,15 +469,18 @@ function People({
           <TR key={row.employeeId}>
             <TDPrimary
               title={row.name}
-              {...(row.ungraded > 0
-                ? {
-                    subtitle: (
-                      <span className="sm:hidden">
-                        {row.ungraded} waiting for review
-                      </span>
-                    ),
-                  }
-                : {})}
+              subtitle={
+                <span className="sm:hidden">
+                  {[
+                    gradesText(row),
+                    row.ungraded > 0
+                      ? `${String(row.ungraded)} waiting for review`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              }
             />
             <TD align="right" className="tabular">
               {row.logged}
