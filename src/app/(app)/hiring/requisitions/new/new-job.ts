@@ -61,6 +61,12 @@ export type Missing = Partial<
   >
 >;
 
+/* The shortest title, summary and description the API takes for an advert. Under
+   them the job would be saved and its advert refused. */
+const TITLE_MIN = 3;
+const SUMMARY_MIN = 20;
+const DESCRIPTION_MIN = 50;
+
 /**
  * What stops the job being created. Neither a department nor a hiring manager is
  * asked of a company that has none to choose from.
@@ -71,8 +77,16 @@ export function missingFrom(
 ): Missing {
   const from = amountOf(draft.payFrom);
   const to = amountOf(draft.payTo);
+  const title = draft.title.trim();
+  const short = advertText(draft, "").description.length < DESCRIPTION_MIN;
   return {
-    ...(draft.title.trim() ? {} : { title: "Give the job a title." }),
+    ...(title.length >= TITLE_MIN
+      ? {}
+      : {
+          title: title
+            ? "Give the job a longer title."
+            : "Give the job a title.",
+        }),
     ...(has.departments && !draft.departmentId
       ? { departmentId: "Choose a department." }
       : {}),
@@ -80,7 +94,13 @@ export function missingFrom(
     ...(from > 0 && to > 0 && from > to
       ? { payTo: "This has to be at least the first amount." }
       : {}),
-    ...(draft.about.trim() ? {} : { about: "Say what the job is." }),
+    ...(draft.about.trim() === ""
+      ? { about: "Say what the job is." }
+      : short
+        ? {
+            about: `Say a little more, at least ${String(DESCRIPTION_MIN)} characters.`,
+          }
+        : {}),
     ...(has.staff && !draft.hiringManagerId
       ? { hiringManagerId: "Choose who makes the final decision." }
       : {}),
@@ -109,7 +129,10 @@ export function advertText(
     .filter(Boolean)
     .join(" ");
   return {
-    summary,
+    summary:
+      summary.length < SUMMARY_MIN
+        ? `${summary} · ${EMPLOYMENT_TYPE_LABEL[draft.employmentType]} role`
+        : summary,
     description: [
       draft.about.trim(),
       ...bullets("What you need:", draft.mustHave),
