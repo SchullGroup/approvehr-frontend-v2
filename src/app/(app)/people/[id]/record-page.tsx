@@ -49,7 +49,7 @@ import { formatDay } from "@/lib/time";
 import { shortDate } from "@/lib/today";
 import { fullName, type Employee } from "@/lib/types";
 import type { ApiCreateInviteOutcome } from "@/lib/api/endpoints";
-import { inviteWarningFrom } from "../new/form";
+import { inviteWarningFrom } from "../new/invite-outcome";
 import { InviteToSignIn } from "./invite-to-sign-in";
 import { LinkExistingAccount } from "./link-existing-account";
 import { EmployeeRecord, enumKey, statusOf } from "./record";

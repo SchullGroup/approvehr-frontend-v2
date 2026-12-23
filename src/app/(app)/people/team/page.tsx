@@ -11,13 +11,7 @@ export const metadata: Metadata = {
 export default function MyTeamPage() {
   return (
     <>
-      <PageHeader
-        title="My team"
-        breadcrumb={[
-          { href: "/people", label: "Employees" },
-          { href: "/people/team", label: "My team" },
-        ]}
-      />
+      <PageHeader title="My team" />
       <PageBody>
         <MyTeamScreen />
       </PageBody>

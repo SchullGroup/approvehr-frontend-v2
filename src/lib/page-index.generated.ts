@@ -164,7 +164,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/payroll/pay-setup",
     "title": "Pay setup",
-    "description": "Allowances, bonuses, deductions and payroll settings in one place, with what each one does to tax, pension and take-home pay."
+    "description": "What people are paid and what comes off it: salary, allowances, tax, pension, deductions and benefits."
   },
   {
     "href": "/payroll/payments",
@@ -244,7 +244,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/incomplete",
     "title": "Incomplete records",
-    "description": "Every employee missing a bank account, pension PIN or TIN, one click from the exact field."
+    "description": "Everybody missing a bank account, pension PIN or TIN."
   },
   {
     "href": "/people/leave",
@@ -254,7 +254,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/new",
     "title": "Add employee",
-    "description": "Create a record for a new starter, in two required steps."
+    "description": "Create a record for a new starter."
   },
   {
     "href": "/people/offboarding",

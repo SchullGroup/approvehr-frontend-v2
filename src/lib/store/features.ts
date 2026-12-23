@@ -488,27 +488,6 @@ export const FEATURE_COPY: Record<
   },
 };
 
-/**
- * The one sentence a person needs before they skip a group on the form.
- *
- * Deliberately harsher than `FEATURE_COPY.line`: that one describes a setting,
- * this one is read at the moment somebody is deciding not to fill something in,
- * and the consequence lands on a payslip somebody else receives. Kept here
- * rather than in the form so the Settings page and the form cannot describe the
- * same choice differently.
- */
-export const SKIP_CONSEQUENCE: Record<
-  (typeof RECORD_FIELD_KEYS)[number],
-  string
-> = {
-  taxSetup:
-    "PAYE is still deducted, using the company's state. Their tax filing is incomplete until you add a TIN.",
-  pensionSetup:
-    "Pension is still deducted. Their pension schedule is incomplete until you add an RSA PIN, but it does not hold back their pay.",
-  bankDetails:
-    "Skip this and payroll has nowhere to send the money: you can add the account before the run.",
-};
-
 /** Every band, with the wording the wizard uses, for the settings page select. */
 export const HEADCOUNT_LABELS: Record<HeadcountBand, string> = {
   UNDER_10: "Fewer than 10",

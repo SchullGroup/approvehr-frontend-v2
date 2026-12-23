@@ -2,14 +2,14 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `5f26fe7f` (2026-12-23) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `948a451e` (2026-12-23) · regenerate with `npm run docs`, never by hand
 
-**178 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
+**179 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
 
 | Group         | Pages | What it is                                                                                                                                                                                                           |
 | ------------- | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `(app)`       |   157 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
+| `(app)`       |   158 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
 | `(marketing)` |    10 | **The public site.** Served from the same Next app, own chrome and footer. No authentication. Most of it is retired: `src/proxy.ts` sends those routes to the standalone landing site, and the rows below say which. |
 | `(careers)`   |     2 | **A company's careers pages.** Public, no sign-in. The employer's own frame: its brand header and a one-line footer, none of the product's sales chrome.                                                             |
 | `(auth)`      |     5 | **Sign-in and account recovery.** Reachable signed-out. The gate renders in place rather than redirecting, so a deep link survives sign-in.                                                                          |
@@ -108,26 +108,27 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 
 ### Recruitment
 
-`/hiring` — 25 pages
+`/hiring` — 26 pages
 
 | Route                                     | Title                        | What it is                                                                                                  | File                                                            |
 | ----------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `/hiring`                                 | Hiring                       | Every advertised role and everybody waiting on a decision.                                                  | `src/app/(app)/hiring/page.tsx`                                 |
+| `/hiring`                                 | Jobs                         | Every job you are hiring for.                                                                               | `src/app/(app)/hiring/page.tsx`                                 |
+| `/hiring/candidates`                      | Candidates                   | Everybody who has applied, and the ones nobody has looked at.                                               | `src/app/(app)/hiring/candidates/page.tsx`                      |
 | `/hiring/candidates/[id]`                 | —                            | One applicant, their application and their pipeline record.                                                 | `src/app/(app)/hiring/candidates/[id]/page.tsx`                 |
 | `/hiring/hired`                           | Hired                        | People whose offer was accepted, and whether they have become employees.                                    | `src/app/(app)/hiring/hired/page.tsx`                           |
 | `/hiring/interviews`                      | Interviews                   | What is booked, what needs finishing and what is over.                                                      | `src/app/(app)/hiring/interviews/page.tsx`                      |
 | `/hiring/my-interviews`                   | My interviews                | The interviews you were asked to run.                                                                       | `src/app/(app)/hiring/my-interviews/page.tsx`                   |
 | `/hiring/my-interviews/[id]`              | Candidate                    | One candidate you can see, and the interviews you were invited to.                                          | `src/app/(app)/hiring/my-interviews/[id]/page.tsx`              |
 | `/hiring/offers`                          | Offers                       | Offers to candidates, and where each one stands.                                                            | `src/app/(app)/hiring/offers/page.tsx`                          |
-| `/hiring/postings`                        | Job adverts                  | Every job advert on your careers page: what is live, what is still a draft, and the link to share.          | `src/app/(app)/hiring/postings/page.tsx`                        |
-| `/hiring/postings/[id]`                   | Advert                       | One job advert: the links to share, the form an applicant fills in, and how applicants are screened.        | `src/app/(app)/hiring/postings/[id]/page.tsx`                   |
+| `/hiring/postings`                        | —                            | —                                                                                                           | `src/app/(app)/hiring/postings/page.tsx`                        |
+| `/hiring/postings/[id]`                   | Advert                       | One job advert.                                                                                             | `src/app/(app)/hiring/postings/[id]/page.tsx`                   |
 | `/hiring/postings/[id]/assessment-scores` | Import assessment scores     | Bring a test's results in from a spreadsheet. Each score is matched to an applicant by email.               | `src/app/(app)/hiring/postings/[id]/assessment-scores/page.tsx` |
 | `/hiring/postings/[id]/below-pass-mark`   | Below the pass mark          | Applicants a person should look at, because of a score or an answer. Nobody is rejected until you confirm.  | `src/app/(app)/hiring/postings/[id]/below-pass-mark/page.tsx`   |
 | `/hiring/postings/[id]/preview`           | Preview an advert            | An advert as an applicant sees it. Nothing here is sent.                                                    | `src/app/(app)/hiring/postings/[id]/preview/page.tsx`           |
-| `/hiring/postings/applications`           | Applications                 | Everyone who applied through your careers page, with screening in and turning down on the row.              | `src/app/(app)/hiring/postings/applications/page.tsx`           |
+| `/hiring/postings/applications`           | —                            | —                                                                                                           | `src/app/(app)/hiring/postings/applications/page.tsx`           |
 | `/hiring/postings/settings`               | Careers page settings        | How your company appears to applicants, what they are asked to accept, and the confirmation email they get. | `src/app/(app)/hiring/postings/settings/page.tsx`               |
 | `/hiring/requisitions/[id]`               | —                            | —                                                                                                           | `src/app/(app)/hiring/requisitions/[id]/page.tsx`               |
-| `/hiring/requisitions/new`                | New requisition              | Open a new role in five steps.                                                                              | `src/app/(app)/hiring/requisitions/new/page.tsx`                |
+| `/hiring/requisitions/new`                | New job                      | Open a job and write its advert.                                                                            | `src/app/(app)/hiring/requisitions/new/page.tsx`                |
 | `/hiring/settings`                        | Hiring settings              | Your careers page, the stages of a job, and what candidates are sent.                                       | `src/app/(app)/hiring/settings/page.tsx`                        |
 | `/hiring/settings/accepted-offers`        | When an offer is accepted    | What happens when somebody accepts an offer.                                                                | `src/app/(app)/hiring/settings/accepted-offers/page.tsx`        |
 | `/hiring/settings/emails`                 | Emails to candidates         | The wording of emails sent to candidates, and who they come from.                                           | `src/app/(app)/hiring/settings/emails/page.tsx`                 |
@@ -150,21 +151,21 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 
 `/payroll` — 13 pages
 
-| Route                       | Title             | What it is                                                                                                                    | File                                              |
-| --------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `/payroll`                  | Payroll           | Runs, approvals and what each one owes in statutory filings.                                                                  | `src/app/(app)/payroll/page.tsx`                  |
-| `/payroll/advances`         | Pay early         | Draw pay you have already earned before payday, and decide the ones other people have asked for.                              | `src/app/(app)/payroll/advances/page.tsx`         |
-| `/payroll/expenses`         | Expenses          | Claims, approvals, and what you still owe staff.                                                                              | `src/app/(app)/payroll/expenses/page.tsx`         |
-| `/payroll/loans`            | Staff loans       | Who has borrowed what, how much is left, and what comes out of this month's payroll. Approve or decline from the row.         | `src/app/(app)/payroll/loans/page.tsx`            |
-| `/payroll/loans/[id]`       | Staff loan        | One loan, its repayment schedule, and what is left to recover from payroll.                                                   | `src/app/(app)/payroll/loans/[id]/page.tsx`       |
-| `/payroll/pay-setup`        | Pay setup         | Allowances, bonuses, deductions and payroll settings in one place, with what each one does to tax, pension and take-home pay. | `src/app/(app)/payroll/pay-setup/page.tsx`        |
-| `/payroll/payments`         | Wallet            | What the company holds, where money goes in, and every payment that has been prepared.                                        | `src/app/(app)/payroll/payments/page.tsx`         |
-| `/payroll/payments/[id]`    | Payment batch     | Who is being paid, how much, from which account, and the payment file to take to your bank.                                   | `src/app/(app)/payroll/payments/[id]/page.tsx`    |
-| `/payroll/payments/history` | Payment history   | Every payment to every person, by month, and whether the money actually moved.                                                | `src/app/(app)/payroll/payments/history/page.tsx` |
-| `/payroll/payslips`         | Payslips          | Every payslip for the period, and whether it reached the person.                                                              | `src/app/(app)/payroll/payslips/page.tsx`         |
-| `/payroll/payslips/[id]`    | Payslip           | One month, itemised, with what was taken and what it was for.                                                                 | `src/app/(app)/payroll/payslips/[id]/page.tsx`    |
-| `/payroll/runs/new`         | Run payroll       | Calculate a month's pay, fix what it flags, then approve it. Nothing is paid until you approve.                               | `src/app/(app)/payroll/runs/new/page.tsx`         |
-| `/payroll/statutory`        | Statutory filings | What August owes, to whom, and by when.                                                                                       | `src/app/(app)/payroll/statutory/page.tsx`        |
+| Route                       | Title             | What it is                                                                                                            | File                                              |
+| --------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `/payroll`                  | Payroll           | Runs, approvals and what each one owes in statutory filings.                                                          | `src/app/(app)/payroll/page.tsx`                  |
+| `/payroll/advances`         | Pay early         | Draw pay you have already earned before payday, and decide the ones other people have asked for.                      | `src/app/(app)/payroll/advances/page.tsx`         |
+| `/payroll/expenses`         | Expenses          | Claims, approvals, and what you still owe staff.                                                                      | `src/app/(app)/payroll/expenses/page.tsx`         |
+| `/payroll/loans`            | Staff loans       | Who has borrowed what, how much is left, and what comes out of this month's payroll. Approve or decline from the row. | `src/app/(app)/payroll/loans/page.tsx`            |
+| `/payroll/loans/[id]`       | Staff loan        | One loan, its repayment schedule, and what is left to recover from payroll.                                           | `src/app/(app)/payroll/loans/[id]/page.tsx`       |
+| `/payroll/pay-setup`        | Pay setup         | What people are paid and what comes off it: salary, allowances, tax, pension, deductions and benefits.                | `src/app/(app)/payroll/pay-setup/page.tsx`        |
+| `/payroll/payments`         | Wallet            | What the company holds, where money goes in, and every payment that has been prepared.                                | `src/app/(app)/payroll/payments/page.tsx`         |
+| `/payroll/payments/[id]`    | Payment batch     | Who is being paid, how much, from which account, and the payment file to take to your bank.                           | `src/app/(app)/payroll/payments/[id]/page.tsx`    |
+| `/payroll/payments/history` | Payment history   | Every payment to every person, by month, and whether the money actually moved.                                        | `src/app/(app)/payroll/payments/history/page.tsx` |
+| `/payroll/payslips`         | Payslips          | Every payslip for the period, and whether it reached the person.                                                      | `src/app/(app)/payroll/payslips/page.tsx`         |
+| `/payroll/payslips/[id]`    | Payslip           | One month, itemised, with what was taken and what it was for.                                                         | `src/app/(app)/payroll/payslips/[id]/page.tsx`    |
+| `/payroll/runs/new`         | Run payroll       | Calculate a month's pay, fix what it flags, then approve it. Nothing is paid until you approve.                       | `src/app/(app)/payroll/runs/new/page.tsx`         |
+| `/payroll/statutory`        | Statutory filings | What August owes, to whom, and by when.                                                                               | `src/app/(app)/payroll/statutory/page.tsx`        |
 
 ### People
 
@@ -184,9 +185,9 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/people/departments/[id]`      | Department                     | Everyone in one department or sub-department, what it costs a month, and the units inside it.                                                                                                                       | `src/app/(app)/people/departments/[id]/page.tsx`      |
 | `/people/documents`             | Documents                      | What you hold on each person's file, what is still outstanding, and what is about to run out of date.                                                                                                               | `src/app/(app)/people/documents/page.tsx`             |
 | `/people/import`                | Import your staff list         | Bring your people in from a spreadsheet: match your own column names, see every problem row before anything is saved, and confirm exactly how many will be added and updated.                                       | `src/app/(app)/people/import/page.tsx`                |
-| `/people/incomplete`            | Incomplete records             | Every employee missing a bank account, pension PIN or TIN, one click from the exact field.                                                                                                                          | `src/app/(app)/people/incomplete/page.tsx`            |
+| `/people/incomplete`            | Incomplete records             | Everybody missing a bank account, pension PIN or TIN.                                                                                                                                                               | `src/app/(app)/people/incomplete/page.tsx`            |
 | `/people/leave`                 | Leave                          | Requests, balances and who is away when.                                                                                                                                                                            | `src/app/(app)/people/leave/page.tsx`                 |
-| `/people/new`                   | Add employee                   | Create a record for a new starter, in two required steps.                                                                                                                                                           | `src/app/(app)/people/new/page.tsx`                   |
+| `/people/new`                   | Add employee                   | Create a record for a new starter.                                                                                                                                                                                  | `src/app/(app)/people/new/page.tsx`                   |
 | `/people/offboarding`           | Exit management                | Everyone on their way out, how far through their leaving checklist they are, and what is still outstanding before their record can be closed.                                                                       | `src/app/(app)/people/offboarding/page.tsx`           |
 | `/people/offboarding/[id]`      | Exit                           | One exit: the checklist, who owns each item, who confirmed it, and whether the record can be closed.                                                                                                                | `src/app/(app)/people/offboarding/[id]/page.tsx`      |
 | `/people/offboarding/checklist` | Exit checklist                 | The list everyone leaving works through. Seven lines to start with, and you only come here if yours are different.                                                                                                  | `src/app/(app)/people/offboarding/checklist/page.tsx` |
