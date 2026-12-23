@@ -430,12 +430,12 @@ export function payRange(role: {
   salaryMinKobo: number | null;
   salaryMaxKobo: number | null;
 }): string | null {
-  const min =
-    role.salaryMinKobo === null ? null : formatNaira(role.salaryMinKobo);
-  const max =
-    role.salaryMaxKobo === null ? null : formatNaira(role.salaryMaxKobo);
+  /* Whole naira: a range nobody set to the kobo reads better without them. */
+  const naira = (kobo: number) => formatNaira(kobo).replace(/\.00$/, "");
+  const min = role.salaryMinKobo === null ? null : naira(role.salaryMinKobo);
+  const max = role.salaryMaxKobo === null ? null : naira(role.salaryMaxKobo);
   if (min && max)
-    return min === max ? `${min} a month` : `${min} – ${max} a month`;
+    return min === max ? `${min} a month` : `${min} to ${max} a month`;
   if (min) return `${min} a month and up`;
   if (max) return `Up to ${max} a month`;
   return null;

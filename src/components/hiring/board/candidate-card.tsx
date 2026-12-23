@@ -65,7 +65,7 @@ export function cardMenu(
     ...(active
       ? [
           {
-            label: "Reject",
+            label: "Turn down",
             tone: "danger" as const,
             onSelect: () => onRejectRequest(card),
           },

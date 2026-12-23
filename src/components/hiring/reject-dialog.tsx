@@ -60,7 +60,7 @@ export function RejectDialog({
   extra,
   emailOffer = null,
   title,
-  confirmLabel = "Reject",
+  confirmLabel = "Turn down",
 }: {
   open: boolean;
   onClose: () => void;
@@ -104,7 +104,6 @@ export function RejectDialog({
       onClose={onClose}
       size="md"
       title={title ?? `Reject ${subject}?`}
-      description="The decision is yours and is recorded under your name, with the reason you choose."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>

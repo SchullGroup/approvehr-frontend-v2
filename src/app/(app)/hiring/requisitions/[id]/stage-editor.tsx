@@ -362,9 +362,7 @@ function StageDialog({
               <Field label="What happens here">
                 <Select
                   value={type}
-                  onChange={(event) =>
-                    setType(event.target.value as StageType)
-                  }
+                  onChange={(event) => setType(event.target.value as StageType)}
                 >
                   {types.map((t) => (
                     <option key={t} value={t}>
@@ -385,10 +383,7 @@ function StageDialog({
         )}
 
         {setting && !isTerminalType(setting.type) && live.length > 0 && (
-          <Field
-            label="Email to offer"
-            help="You are asked before it is sent."
-          >
+          <Field label="Email to offer" help="You are asked before it is sent.">
             <Select
               value={email}
               onChange={(event) => setEmail(event.target.value)}

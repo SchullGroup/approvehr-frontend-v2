@@ -24,12 +24,7 @@ import {
   type AdvertPart,
 } from "@/components/hiring/advert/advert-panel";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
-import {
-  careersPath,
-  liveOf,
-  naira,
-  type ApiPosting,
-} from "@/lib/api/careers";
+import { careersPath, liveOf, naira, type ApiPosting } from "@/lib/api/careers";
 import type {
   ApiRequisitionDetail,
   RequisitionStatus,
@@ -260,7 +255,6 @@ function Connected({ id }: { id: string }) {
     waitingForYes && canApprove
       ? {
           label: "Approve job",
-          tone: "approve",
           onClick: () => void run(() => mutations.approve(id)),
         }
       : job.status === "DRAFT" && canManage
@@ -422,7 +416,6 @@ function Seeded({ id }: { id: string }) {
 type Step = {
   label: string;
   onClick: () => void;
-  tone?: "approve";
 };
 
 /**
@@ -436,8 +429,7 @@ function advertStep(
   canManage: boolean,
 ): Step | null {
   if (!canManage || job.status !== "OPEN") return null;
-  if (!advert)
-    return { label: "Advertise this job", onClick: controls.write };
+  if (!advert) return { label: "Advertise this job", onClick: controls.write };
   const { state } = liveOf(advert);
   if (state === "LIVE") return { label: "Share job", onClick: controls.share };
   if (state === "DRAFT")
@@ -538,7 +530,7 @@ function JobPage({
           <>
             {next && (
               <Button
-                variant={next.tone === "approve" ? "approve" : "accent"}
+                variant="accent"
                 loading={busy}
                 onClick={next.onClick}
                 className="max-sm:h-11"
@@ -581,7 +573,6 @@ function JobPage({
             requisitionId={job.id}
             jobTitle={job.title}
             queue={queue}
-            onInvite={advertStep(job, advert, controls, canManage) ?? undefined}
           />
         )}
 
@@ -656,7 +647,11 @@ function AdvertChoice({
   onChange: (id: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label="Which advert" className="flex flex-wrap gap-2">
+    <div
+      role="radiogroup"
+      aria-label="Which advert"
+      className="flex flex-wrap gap-2"
+    >
       {adverts.map((advert) => (
         <button
           key={advert.id}

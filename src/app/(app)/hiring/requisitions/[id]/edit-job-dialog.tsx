@@ -192,9 +192,7 @@ export function EditJobDialog({
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Pay from (₦ a month)"
-            >
+          <Field label="Pay from (₦ a month)">
             <Input
               inputMode="numeric"
               value={bandMin}

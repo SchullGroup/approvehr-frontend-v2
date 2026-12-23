@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Plus } from "lucide-react";
-import {
-  Button,
-  Input,
-  Skeleton,
-  TextLink,
-} from "@/components/ui";
+import { Button, Input, Skeleton, TextLink } from "@/components/ui";
 import type { ApiShareLinks } from "@/lib/api/careers";
 import type { ApiError } from "@/lib/api/client";
 
@@ -63,128 +58,132 @@ export function ShareLinks({
 
   return (
     <div className="flex flex-col gap-5">
-        {loading && (
-          <>
-            <Skeleton className="h-24 w-full" />
-            <span className="sr-only-focusable">Loading the links</span>
-          </>
-        )}
+      {loading && (
+        <>
+          <Skeleton className="h-24 w-full" />
+          <span className="sr-only-focusable">Loading the links</span>
+        </>
+      )}
 
-        {error && (
-          <p role="alert" className="text-body-sm text-muted">
-            The links did not load. {error.message}
-          </p>
-        )}
+      {error && (
+        <p role="alert" className="text-body-sm text-muted">
+          The links did not load. {error.message}
+        </p>
+      )}
 
-        {links && !links.live && (
-          <p className="text-body-sm text-muted">
-            These open once {title} is published.
-          </p>
-        )}
+      {links && !links.live && (
+        <p className="text-body-sm text-muted">
+          These open once {title} is published.
+        </p>
+      )}
 
-        {links && (
-          <>
-            <ul className="flex list-none flex-col divide-y divide-line border-y border-line p-0">
-              {links.links.map((link) => (
-                <li
-                  key={link.channel}
-                  data-testid="share-link"
-                  className="flex items-center justify-between gap-4 py-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-body-sm font-medium text-ink">
-                      {link.label}
-                    </p>
+      {links && (
+        <>
+          <ul className="flex list-none flex-col divide-y divide-line border-y border-line p-0">
+            {links.links.map((link) => (
+              <li
+                key={link.channel}
+                data-testid="share-link"
+                className="flex items-center justify-between gap-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-body-sm font-medium text-ink">
+                    {link.label}
+                  </p>
+                  {/* The address once is enough: the rest only add where the
+                        reader came from. */}
+                  {!link.shareUrl && (
                     <p className="tabular truncate text-meta text-muted">
                       {link.url}
                     </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {link.shareUrl && (
-                      <TextLink
-                        href={link.shareUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-body-sm"
-                      >
-                        Open
-                        <ExternalLink aria-hidden="true" className="size-3.5" />
-                      </TextLink>
-                    )}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      aria-label={`Copy the ${link.label} link`}
-                      onClick={() => void copy(link.channel, link.url)}
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {link.shareUrl && (
+                    <TextLink
+                      href={link.shareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-body-sm"
                     >
-                      {copied === link.channel ? (
-                        <Check aria-hidden="true" className="size-3.5" />
-                      ) : (
-                        <Copy aria-hidden="true" className="size-3.5" />
-                      )}
-                      {copied === link.channel ? "Copied" : "Copy"}
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                      Open
+                      <ExternalLink aria-hidden="true" className="size-3.5" />
+                    </TextLink>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`Copy the ${link.label} link`}
+                    onClick={() => void copy(link.channel, link.url)}
+                  >
+                    {copied === link.channel ? (
+                      <Check aria-hidden="true" className="size-3.5" />
+                    ) : (
+                      <Copy aria-hidden="true" className="size-3.5" />
+                    )}
+                    {copied === link.channel ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
 
-            {failed && (
-              <p role="status" className="text-body-sm text-muted">
-                Your browser would not copy it. Select it here:{" "}
-                <span className="tabular break-all text-ink">{failed}</span>
+          {failed && (
+            <p role="status" className="text-body-sm text-muted">
+              Your browser would not copy it. Select it here:{" "}
+              <span className="tabular break-all text-ink">{failed}</span>
+            </p>
+          )}
+
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (onAdd(custom)) {
+                setCustom("");
+                setCustomError(null);
+              } else {
+                setCustomError("Name the place, like jobberman or campus.");
+              }
+            }}
+          >
+            <div className="min-w-48 flex-1">
+              <label
+                htmlFor="share-custom"
+                className="mb-1.5 block text-body-sm font-medium text-ink"
+              >
+                Another place
+              </label>
+              <Input
+                id="share-custom"
+                value={custom}
+                placeholder="jobberman"
+                maxLength={40}
+                aria-invalid={customError !== null}
+                aria-describedby={
+                  customError ? "share-custom-error" : undefined
+                }
+                onChange={(event) => {
+                  setCustom(event.target.value);
+                  setCustomError(null);
+                }}
+              />
+            </div>
+            <Button type="submit" variant="secondary" size="md">
+              <Plus aria-hidden="true" className="size-4" />
+              Add a link
+            </Button>
+            {customError && (
+              <p
+                id="share-custom-error"
+                className="w-full text-body-sm text-danger-text"
+              >
+                {customError}
               </p>
             )}
-
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (onAdd(custom)) {
-                  setCustom("");
-                  setCustomError(null);
-                } else {
-                  setCustomError("Name the place, like jobberman or campus.");
-                }
-              }}
-            >
-              <div className="min-w-48 flex-1">
-                <label
-                  htmlFor="share-custom"
-                  className="mb-1.5 block text-body-sm font-medium text-ink"
-                >
-                  Another place
-                </label>
-                <Input
-                  id="share-custom"
-                  value={custom}
-                  placeholder="jobberman"
-                  maxLength={40}
-                  aria-invalid={customError !== null}
-                  aria-describedby={
-                    customError ? "share-custom-error" : undefined
-                  }
-                  onChange={(event) => {
-                    setCustom(event.target.value);
-                    setCustomError(null);
-                  }}
-                />
-              </div>
-              <Button type="submit" variant="secondary" size="md">
-                <Plus aria-hidden="true" className="size-4" />
-                Add a link
-              </Button>
-              {customError && (
-                <p
-                  id="share-custom-error"
-                  className="w-full text-body-sm text-danger-text"
-                >
-                  {customError}
-                </p>
-              )}
-            </form>
-          </>
-        )}
+          </form>
+        </>
+      )}
     </div>
   );
 }

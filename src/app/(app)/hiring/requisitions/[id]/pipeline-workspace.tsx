@@ -2,12 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import {
-  Button,
-  EmptyState,
-  Skeleton,
-  useToast,
-} from "@/components/ui";
+import { Button, EmptyState, Skeleton, useToast } from "@/components/ui";
 import {
   BulkBar,
   BulkResults,
@@ -143,14 +138,11 @@ export function PipelineWorkspace({
   requisitionId,
   jobTitle = null,
   queue,
-  onInvite,
 }: {
   requisitionId: string;
   jobTitle?: string | null;
   /** The advert's applicants nobody has looked at. Left out where there are none to ask for. */
   queue?: RoleQueue;
-  /** What to offer when nobody is here yet: share the advert, or write one. */
-  onInvite?: { label: string; onClick: () => void } | undefined;
 }) {
   const gateway = usePipelineGateway();
   const canManage = useCan("MANAGE_HIRING");
@@ -257,14 +249,17 @@ export function PipelineWorkspace({
           stageName: to.label,
         });
       }
-      toast.push({
-        title: `${card.name} moved to ${to?.label ?? "the new stage"}`,
-        tone:
-          said && said.tone !== "success" && said.tone !== "info"
-            ? "warning"
-            : "success",
-        ...(said ? { detail: said.text } : {}),
-      });
+      /* The card is where they put it. Only what cannot be seen is said: whether an
+         email went with the move. */
+      if (said)
+        toast.push({
+          title: `${card.name} moved to ${to?.label ?? "the new stage"}`,
+          tone:
+            said.tone !== "success" && said.tone !== "info"
+              ? "warning"
+              : "success",
+          detail: said.text,
+        });
     } catch (error) {
       /* The board has already put the card back. Say why, in the API's words. */
       toast.push({
@@ -290,10 +285,6 @@ export function PipelineWorkspace({
     try {
       await queue.screenIn(row.id, { stageId });
       board.reload();
-      toast.push({
-        title: `${row.name} moved to ${to?.label ?? "the job"}`,
-        tone: "success",
-      });
     } catch (error) {
       toast.push({
         title: `${row.name} was not moved`,
@@ -632,17 +623,7 @@ export function PipelineWorkspace({
           }
         />
       ) : nobody ? (
-        <EmptyState
-          mood="waiting"
-          title="Nobody has applied yet"
-          action={
-            onInvite ? (
-              <Button variant="accent" onClick={onInvite.onClick}>
-                {onInvite.label}
-              </Button>
-            ) : undefined
-          }
-        />
+        <EmptyState mood="waiting" title="Nobody has applied yet" />
       ) : (
         <div className={stale ? "opacity-60 transition-opacity" : undefined}>
           {phone ? (
@@ -739,7 +720,7 @@ export function PipelineWorkspace({
                 note: choice.note,
                 sendEmail: choice.sendEmail,
               },
-              "Rejected",
+              "Turned down",
             );
         }}
       />

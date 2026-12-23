@@ -1,19 +1,12 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
 import { useMemo } from "react";
-import { ArrowLeft, Lock } from "lucide-react";
-import {
-  ButtonLink,
-  Callout,
-  Card,
-  EmptyState,
-  Skeleton,
-} from "@/components/ui";
+import { Lock } from "lucide-react";
+import { ButtonLink, EmptyState, Skeleton } from "@/components/ui";
 import { ApplyForm } from "@/components/marketing/apply/apply-form";
 import { RoleView } from "@/components/marketing/role-view";
 import { LoadFailure } from "@/components/portal/load-failure";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import type { ApiPosting } from "@/lib/api/careers";
 import { previewClient } from "@/lib/marketing/apply-client";
 import { type PublicRoleDetail } from "@/lib/marketing/careers";
@@ -102,45 +95,46 @@ export function PostingPreview({ id }: { id: string }) {
   );
 
   const crumbs = [
-    { href: "/hiring", label: "Hiring" },
-    { href: "/hiring/postings", label: "Job adverts" },
+    { href: "/hiring", label: "Jobs" },
     { href: `/hiring/postings/${id}`, label: posting?.title ?? "Advert" },
   ];
 
   if (loading || advert.loading || form.loading) {
     return (
-      <>
+      <LedgerPage>
         <PageHeader title="Preview" breadcrumb={crumbs} />
         <PageBody>
           <Skeleton className="h-64 w-full" />
           <span className="sr-only-focusable">Loading the preview</span>
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
 
   if (!can("MANAGE_HIRING")) {
     return (
-      <>
+      <LedgerPage>
         <PageHeader title="Preview" breadcrumb={crumbs} />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Lock aria-hidden="true" />}
-              title="You cannot preview this advert"
-              description="Ask whoever manages access to add hiring to your role."
-              action={<BackHome />}
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<Lock aria-hidden="true" />}
+            title="You cannot preview this advert"
+            description="Ask whoever runs hiring to add you."
+            action={
+              <ButtonLink href="/hiring" variant="secondary" size="sm">
+                Back to jobs
+              </ButtonLink>
+            }
+          />
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
 
   if (!posting || !role || !form.definition) {
     return (
-      <>
+      <LedgerPage>
         <PageHeader title="Preview" breadcrumb={crumbs} />
         <PageBody>
           {advert.error && advert.error.status !== 404 ? (
@@ -150,56 +144,30 @@ export function PostingPreview({ id }: { id: string }) {
               onRetry={advert.reload}
             />
           ) : (
-            <Card>
-              <EmptyState
-                plain
-                icon={<Lock aria-hidden="true" />}
-                title="That advert is not here"
-                action={
-                  <ButtonLink
-                    href="/hiring/postings"
-                    variant="secondary"
-                    size="sm"
-                  >
-                    Back to job adverts
-                  </ButtonLink>
-                }
-              />
-            </Card>
+            <EmptyState
+              plain
+              icon={<Lock aria-hidden="true" />}
+              title="That advert is not here"
+              action={
+                <ButtonLink href="/hiring" variant="secondary" size="sm">
+                  Back to jobs
+                </ButtonLink>
+              }
+            />
           )}
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
 
   return (
-    <>
+    <LedgerPage>
       <PageHeader
         title="Preview"
         breadcrumb={crumbs}
-        action={
-          <ButtonLink
-            href={`/hiring/postings/${id}`}
-            variant="secondary"
-            size="sm"
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" />
-            Back to the advert
-          </ButtonLink>
-        }
+        subline="What an applicant sees. Nothing you send here is kept."
       />
       <PageBody className="flex flex-col gap-4">
-        <Callout
-          tone="info"
-          title={
-            advert.live
-              ? "A preview. Nothing here is sent."
-              : "Demo. Try it as an applicant would."
-          }
-        >
-          This is the saved advert and the saved form, the way an applicant sees
-          them. Changes still sitting in the editor are not here.
-        </Callout>
         <div
           data-testid="posting-preview"
           className="overflow-hidden rounded-xl bg-sand text-slate-soft"
@@ -220,6 +188,6 @@ export function PostingPreview({ id }: { id: string }) {
           />
         </div>
       </PageBody>
-    </>
+    </LedgerPage>
   );
 }

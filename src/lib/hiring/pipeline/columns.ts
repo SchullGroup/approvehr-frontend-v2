@@ -46,7 +46,7 @@ export function columnsFor(stages: readonly BoardStage[]): BoardColumn[] {
   if (!columns.some((column) => column.ends === "REJECTED")) {
     columns.push({
       key: "outcome:REJECTED",
-      label: "Rejected",
+      label: "Turned down",
       stageId: null,
       type: null,
       ends: "REJECTED",
