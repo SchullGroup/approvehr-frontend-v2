@@ -172,6 +172,13 @@ const DEMO_COPY: Record<
       "Approve a requisition before it opens, and an offer before it goes out.",
     section: "people",
   },
+  SEE_RESTRICTED_JOBS: {
+    label: "See restricted jobs",
+    description:
+      "Open a job marked restricted, without being on its access list.",
+    section: "people",
+    sensitive: true,
+  },
   APPROVE_EMPLOYMENT_CHANGE: {
     label: "Approve promotions and transfers",
     description:
@@ -243,6 +250,11 @@ const DEMO_COPY: Record<
     description: "Items held by anybody in a department they head.",
     section: "people",
   },
+  VIEW_EQUIPMENT_BRANCH: {
+    label: "See their branch's equipment",
+    description: "Items held by anybody working out of an office they run.",
+    section: "people",
+  },
   VIEW_EQUIPMENT_OWN: {
     label: "See their own equipment",
     description: "The items on their own desk. Everybody should have this.",
@@ -287,6 +299,11 @@ const DEMO_COPY: Record<
     description: "Repairs raised by anybody in a department they head.",
     section: "people",
   },
+  VIEW_REPAIRS_BRANCH: {
+    label: "See their branch's repairs",
+    description: "Repairs raised by anybody working out of an office they run.",
+    section: "people",
+  },
   VIEW_REPAIRS_OWN: {
     label: "See their own repair requests",
     description: "The repairs they raised, and where each one has got to.",
@@ -308,6 +325,12 @@ const DEMO_COPY: Record<
     label: "Approve leave for their department",
     description:
       "Decide requests from anybody in a department they head, including people who do not report to them directly.",
+    section: "timeOff",
+  },
+  APPROVE_LEAVE_BRANCH: {
+    label: "Approve leave for their branch",
+    description:
+      "Decide requests from anybody working out of an office they run, whatever team they are on.",
     section: "timeOff",
   },
   START_EXIT_DEPARTMENT: {
@@ -437,6 +460,7 @@ const DEMO_SCOPE_ORDER: PermissionScope[] = [
   "own",
   "team",
   "department",
+  "branch",
   "all",
 ];
 
@@ -444,6 +468,7 @@ const DEMO_SCOPE_TITLES: Record<PermissionScope, string> = {
   own: "Their own",
   team: "Their reports",
   department: "Their department",
+  branch: "Their branch",
   all: "Everyone",
 };
 

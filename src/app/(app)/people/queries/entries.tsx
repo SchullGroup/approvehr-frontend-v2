@@ -4,12 +4,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { LedgerSection, TextLink } from "@/components/ui";
 import type { ApiQuerySummary } from "@/lib/api/queries";
-import { useCan } from "@/lib/permissions";
-import {
-  useMyQueries,
-  useQueriesSwitch,
-  useQueryRegister,
-} from "@/lib/store/queries";
+import { useMyQueries, useQueriesSwitch } from "@/lib/store/queries";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateTime } from "@/lib/time";
 import { STATUS_WORD, queryRowHref } from "./words";
@@ -139,40 +134,5 @@ export function LettersFromHr() {
         </p>
       )}
     </LedgerSection>
-  );
-}
-
-/**
- * On a person's record, for the people who work queries: how many there are about them, and the
- * way to the register filtered to them.
- *
- * Nothing unless the holder works queries, the company has them on and there is at least one. The
- * register never lists the caller's own queries, so this shows nothing on a record that is your
- * own. No subject line, no outcome and **no number**: only that there are some, which is as much
- * as a record page should carry about a letter. A count is a figure somebody can compare, rank or
- * work back to a person, and a record page has no use for one.
- */
-export function QueriesAboutPerson({ employeeId }: { employeeId: string }) {
-  const canIssue = useCan("ISSUE_QUERIES");
-  const canDecide = useCan("DECIDE_QUERIES");
-  const queries = useQueriesSwitch();
-  const register = useQueryRegister(
-    { subjectId: employeeId, includeArchived: true, pageSize: 1 },
-    (canIssue || canDecide) && queries.on,
-  );
-
-  const total = register.data?.meta.total ?? 0;
-  if (!(canIssue || canDecide) || !queries.on || total === 0) return null;
-
-  return (
-    <div className="border-t border-line px-5 py-3">
-      <p className="text-meta font-medium text-muted">Queries</p>
-      <Link
-        href={`/people/queries?subject=${employeeId}`}
-        className="text-body-sm text-accent-text underline underline-offset-2 hover:no-underline"
-      >
-        See the queries about them
-      </Link>
-    </div>
   );
 }

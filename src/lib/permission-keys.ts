@@ -47,6 +47,8 @@ export const PERMISSION_KEYS = [
   "EDIT_RECORDS_DEPARTMENT",
   "MANAGE_HIRING",
   "APPROVE_HIRING",
+  /* Open a job marked restricted without being on its access list. */
+  "SEE_RESTRICTED_JOBS",
   /* Signing off a promotion, transfer, regrade or pay change. Separate from
      EDIT_RECORDS, which proposes one — the proposer is very often the person
      who gains by it. */
@@ -83,6 +85,11 @@ export const PERMISSION_KEYS = [
   /* Leave's middle tier: a department, which is not the same set as a
      manager's direct reports. */
   "APPROVE_LEAVE_DEPARTMENT",
+  /* The branch tier of the same three: everybody working out of an office
+     they run, whatever team they are on. */
+  "APPROVE_LEAVE_BRANCH",
+  "VIEW_EQUIPMENT_BRANCH",
+  "VIEW_REPAIRS_BRANCH",
   /* Shifts and the rota. Three grants where there used to be one: this module
      was gated entirely on EDIT_RECORDS, so the only way to let a supervisor
      build next week's rota was to let them edit everybody's personnel record.
@@ -151,9 +158,10 @@ export type PermissionAction =
  * `own` is records that are theirs. `team` is their direct reports, which is
  * what `APPROVE_LEAVE` has always meant. `department` is everybody filed under
  * a department they head — a different set, because a department contains
- * people who do not report directly to its head. `all` is the company.
+ * people who do not report directly to its head. `branch` is everybody working
+ * out of an office they run. `all` is the company.
  */
-export type PermissionScope = "own" | "team" | "department" | "all";
+export type PermissionScope = "own" | "team" | "department" | "branch" | "all";
 
 /**
  * Where each permission sits in the module × action grid.
@@ -193,12 +201,18 @@ export const PERMISSION_SHAPE: Record<
   },
   MANAGE_HIRING: { module: "hiring", action: "manage" },
   APPROVE_HIRING: { module: "hiring", action: "approve" },
+  SEE_RESTRICTED_JOBS: { module: "hiring", action: "view" },
   APPROVE_EMPLOYMENT_CHANGE: { module: "people", action: "approve" },
   APPROVE_LEAVE: { module: "leave", action: "approve", scope: "team" },
   APPROVE_LEAVE_DEPARTMENT: {
     module: "leave",
     action: "approve",
     scope: "department",
+  },
+  APPROVE_LEAVE_BRANCH: {
+    module: "leave",
+    action: "approve",
+    scope: "branch",
   },
   APPROVE_LEAVE_ALL: { module: "leave", action: "approve", scope: "all" },
   MANAGE_SHIFTS: { module: "shifts", action: "manage" },
@@ -222,6 +236,11 @@ export const PERMISSION_SHAPE: Record<
     action: "view",
     scope: "department",
   },
+  VIEW_EQUIPMENT_BRANCH: {
+    module: "equipment",
+    action: "view",
+    scope: "branch",
+  },
   VIEW_EQUIPMENT_OWN: { module: "equipment", action: "view", scope: "own" },
   CREATE_EQUIPMENT: { module: "equipment", action: "create" },
   EDIT_EQUIPMENT: { module: "equipment", action: "edit" },
@@ -233,6 +252,11 @@ export const PERMISSION_SHAPE: Record<
     module: "repairs",
     action: "view",
     scope: "department",
+  },
+  VIEW_REPAIRS_BRANCH: {
+    module: "repairs",
+    action: "view",
+    scope: "branch",
   },
   VIEW_REPAIRS_OWN: { module: "repairs", action: "view", scope: "own" },
   UPDATE_REPAIR_STATUS: { module: "repairs", action: "update" },
