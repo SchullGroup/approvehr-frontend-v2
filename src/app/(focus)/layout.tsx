@@ -31,7 +31,7 @@ export default function FocusLayout({
       <ErrorReporting />
       <ToastProvider>
         <AuthGate>
-          <main id="main" className="min-h-dvh bg-canvas">
+          <main id="main" className="min-h-dvh bg-surface">
             {children}
           </main>
         </AuthGate>

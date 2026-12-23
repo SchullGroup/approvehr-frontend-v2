@@ -46,14 +46,14 @@ export function closingNoteWords(kind: ApiReviewDetail["kind"]): {
   if (kind === "MANAGER") {
     return {
       title: "Your recommendations",
-      lead: "Optional. What you recommend for them, and anything else you want to say, in your own words.",
+      lead: "What you recommend for them, and anything else you want to say.",
       placeholder: "Type here if you have a recommendation or more to say",
       row: "Recommendations",
     };
   }
   return {
     title: "Anything to add?",
-    lead: "Optional. A line or two in your own words.",
+    lead: "A line or two in your own words.",
     placeholder: "Type here if there is more to say",
     row: "Anything to add",
   };
@@ -207,17 +207,42 @@ export function startingMark(args: {
 }
 
 /**
- * What is left to answer before this can go, as the text of one neutral link:
- * the questions that need an answer, the overall mark where the period needs one,
- * and the reason a bigger role needs. Null when nothing is.
+ * How many answers are missing before this can go: the questions that need one,
+ * the overall mark where the period needs it, and the reason a bigger role needs.
  */
-export function toAnswerLine(
+export function answersLeft(
   questions: number,
   markMissing: boolean,
   potentialMissing = false,
-): string | null {
-  const count = questions + (markMissing ? 1 : 0) + (potentialMissing ? 1 : 0);
-  return count === 0 ? null : `${String(count)} to answer`;
+): number {
+  return questions + (markMissing ? 1 : 0) + (potentialMissing ? 1 : 0);
+}
+
+/** The line over the last page while answers are missing. */
+export const answersLeftLine = (left: number): string =>
+  left === 1
+    ? "1 answer is still needed."
+    : `${String(left)} answers are still needed.`;
+
+/** What a page can be waiting for before it can be left. */
+export type Need = "pick" | "words" | "rating" | "file" | "comment" | "reason";
+
+/** The same, as the line said beside Next when it is pressed too soon. */
+export function neededWords(need: Need): string {
+  switch (need) {
+    case "pick":
+      return "Pick an answer to go on.";
+    case "words":
+      return "Write an answer to go on.";
+    case "rating":
+      return "Give it a rating as well as your words.";
+    case "file":
+      return "Attach a file to go on.";
+    case "comment":
+      return "Shorten your comment to go on.";
+    case "reason":
+      return "Say why, in a sentence.";
+  }
 }
 
 /** A signature of what is in a box, to tell "changed" from "typed and undone". */
@@ -356,43 +381,61 @@ export function keyboardHint(
   return `${keys} goes on. ${close}`;
 }
 
-/** What the footer's one action is on this page. */
+/** What the footer's one button does on this page. */
 export type FooterAction =
-  /** Nothing can be pressed: the page cannot be left yet, or sending is closed. */
-  | { kind: "none" }
-  | { kind: "go"; label: "Start" | "Continue" | "Next" | "Skip" }
+  | {
+      kind: "go";
+      label: "Start" | "Continue" | "Next" | "Skip" | "Done";
+      /** Pressing it says this instead of moving, until the page has what it needs. */
+      needs: string | null;
+    }
   | { kind: "send" }
-  /** The preview, with answers still to give: a link to the first, in Send's place. */
-  | { kind: "answer"; label: string };
+  /** The last page, with answers missing: walks through them, one at a time. */
+  | { kind: "answer"; label: string }
+  /** The last page, while sending is closed: everything is written, so leave it. */
+  | { kind: "later" };
 
 /**
- * The footer's right-hand side, decided once and with no refusals in it.
+ * The footer's button, decided in one place.
  *
- * **A button that can only refuse is not drawn.** Next is absent while the page
- * cannot be left (a required answer, or the reason a bigger role needs), Send is
- * absent while sending is closed, and with answers still to give the preview's
- * action is the way to the first of them. Where a page can be passed with nothing
- * in it, the button says Skip, not Next.
+ * **There is always one, and it can always be pressed.** Next on a page that is
+ * not finished says what is missing, beside itself, and puts the cursor there. On
+ * the last page the button is whatever is truly next: the answers still missing,
+ * then Send, and while sending is closed the way out, because a Send the server
+ * would refuse is not offered. Where a page can be passed with nothing in it the
+ * button says Skip. A page opened from the last page to change one answer goes
+ * back there, and says Done.
  */
 export function footerAction(args: {
   page: "intro" | "question" | "mark" | "potential" | "summary" | "check";
   /** The form was opened again after some of it was answered. */
   resumed: boolean;
-  /** The page cannot be left yet. */
-  blocked: boolean;
+  /** What the page still needs, or null when it can be left. See `neededWords`. */
+  needs: string | null;
   /** The page is optional and nothing is in it. */
   skippable: boolean;
-  /** On the preview: `toAnswerLine`, or null when nothing is left. */
-  toAnswer: string | null;
+  /** On the last page: how many answers are missing. */
+  left: number;
+  /** This page was opened from the last one, to change its answer. */
+  editing: boolean;
   sendClosed: boolean;
 }): FooterAction {
   if (args.page === "intro") {
-    return { kind: "go", label: args.resumed ? "Continue" : "Start" };
+    return {
+      kind: "go",
+      label: args.resumed ? "Continue" : "Start",
+      needs: null,
+    };
   }
   if (args.page === "check") {
-    if (args.toAnswer) return { kind: "answer", label: args.toAnswer };
-    return args.sendClosed ? { kind: "none" } : { kind: "send" };
+    if (args.left > 0) {
+      return { kind: "answer", label: `Answer ${String(args.left)} more` };
+    }
+    return args.sendClosed ? { kind: "later" } : { kind: "send" };
   }
-  if (args.blocked) return { kind: "none" };
-  return { kind: "go", label: args.skippable ? "Skip" : "Next" };
+  return {
+    kind: "go",
+    label: args.editing ? "Done" : args.skippable ? "Skip" : "Next",
+    needs: args.needs,
+  };
 }

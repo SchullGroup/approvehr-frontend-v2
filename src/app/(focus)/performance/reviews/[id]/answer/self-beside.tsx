@@ -1,7 +1,11 @@
 "use client";
 
+import { FormHeadings } from "@/components/performance/form-headings";
 import { pinsOf } from "@/lib/api/work-pins";
 import type { ApiFormQuestion, ApiReviewDetail } from "@/lib/api/performance";
+import { inGroupOrder, withHeadings } from "@/lib/performance/form-groups";
+import { closingNoteLabel } from "@/lib/performance/review-comparison";
+import { questionLabel } from "@/lib/performance/section-answer";
 import {
   ReadAnswerBody,
   draftFrom,
@@ -60,12 +64,14 @@ export function selfBesideFor(
  * the start of what they were told has not read it.
  */
 export function SelfAnswerPanel({ beside }: { beside: SelfBeside }) {
-  /* The label is above the box, as "Your answer" is above the manager's control, so the two read
-     level side by side and the boxes start together. */
+  /* The label is above the answer, as "Your answer" is above the manager's control, so the two read
+     level side by side. */
   return (
     <section aria-label="Their own answer" className="min-w-0">
-      <p className="text-meta font-medium text-muted">Their own answer</p>
-      <div className="mt-2 rounded-xl border border-line bg-sunken p-4">
+      <p className="text-body-sm font-semibold text-ink">
+        {`${beside.name.split(" ")[0] ?? beside.name}'s own answer`}
+      </p>
+      <div className="mt-3">
         <ReadAnswerBody
           question={beside.question}
           held={draftFrom(beside.question)}
@@ -75,5 +81,42 @@ export function SelfAnswerPanel({ beside }: { beside: SelfBeside }) {
         />
       </div>
     </section>
+  );
+}
+
+/** The whole of what the person sent about themselves, to read in a drawer while answering. */
+export function SelfReviewRead({ review }: { review: ApiReviewDetail }) {
+  return (
+    <ul className="divide-y divide-line">
+      {withHeadings(inGroupOrder(review.questions, { subsections: true }), {
+        subsections: true,
+      }).map(({ item: question, section, subsection }) => (
+        <li key={question.id} className="flex flex-col gap-1 py-4 first:pt-0">
+          {(section !== null || subsection !== null) && (
+            <div className="pb-2">
+              <FormHeadings section={section} subsection={subsection} />
+            </div>
+          )}
+          <p className="text-body-sm text-muted">{questionLabel(question)}</p>
+          <ReadAnswerBody
+            question={question}
+            held={draftFrom(question)}
+            reviewId={review.id}
+            pins={pinsOf(question.pins)}
+            pinnedBy={review.subjectName}
+          />
+        </li>
+      ))}
+      {review.summary && (
+        <li className="flex flex-col gap-1 py-4">
+          <p className="text-body-sm text-muted">
+            {closingNoteLabel(review.kind)}
+          </p>
+          <p className="text-body-sm leading-relaxed break-words whitespace-pre-line text-ink">
+            {review.summary}
+          </p>
+        </li>
+      )}
+    </ul>
   );
 }

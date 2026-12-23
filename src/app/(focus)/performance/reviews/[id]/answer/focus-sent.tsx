@@ -1,6 +1,11 @@
 "use client";
 
-import { ButtonLink, SuccessMoment, TextLink } from "@/components/ui";
+import {
+  ApprovalMark,
+  ButtonLink,
+  SuccessMoment,
+  TextLink,
+} from "@/components/ui";
 import { ratingWordsFrom, type ApiReviewDetail } from "@/lib/api/performance";
 import { useAppraisals, useRatingScale } from "@/lib/store/performance";
 
@@ -9,8 +14,8 @@ import { useAppraisals, useRatingScale } from "@/lib/store/performance";
  *
  * This used to be a popup that simply closed, with a "Sent" badge appearing on a
  * list behind it — the one moment in the whole appraisal flow that is final, and
- * nothing said so. It states what was sent and for whom, says what can no longer
- * happen, and puts the next thing in front of the person if there is one: a
+ * nothing said so. It states what was sent and for whom, says who reads it next
+ * and when anybody hears, and puts the next thing in front of the person: a
  * manager with six reports has six forms, and finishing one should lead to the
  * next rather than back to a list to find it.
  *
@@ -50,10 +55,22 @@ export function SentScreen({
         ? `Your feedback for ${review.subjectName} is sent`
         : `Your review of ${review.subjectName} is sent`;
 
+  const firstName = review.subjectName.split(" ")[0] ?? review.subjectName;
   const details: string[] = [
     review.anonymous
       ? "It is anonymous. Nobody is told who wrote it."
       : "You can read it again, but it cannot be changed now.",
+    /* What the server does next, and no more: a sent self-review can be read by
+       whoever appraises them, a manager's review tells nobody, and the person
+       hears when the result is final. */
+    ...(review.kind === "SELF"
+      ? [
+          "Whoever appraises you can read it now.",
+          "You are told when your result is ready.",
+        ]
+      : review.kind === "MANAGER"
+        ? [`${firstName} is not told until the result is final.`]
+        : []),
   ];
   if (remaining.length > 0) {
     details.push(
@@ -68,7 +85,7 @@ export function SentScreen({
       <SuccessMoment
         headingLevel={1}
         focusHeading
-        markSize="lg"
+        art={<ApprovalMark state="done" size={112} />}
         title={title}
         lead={`${answers}${markWords ? ` and an overall rating of ${markWords}` : ""}, for ${review.cycleName}.`}
         details={details}

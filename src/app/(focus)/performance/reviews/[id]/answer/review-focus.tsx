@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { ButtonLink, Spinner } from "@/components/ui";
+import { ButtonLink, Skeleton } from "@/components/ui";
 import { useReview, useSubjectSelfReview } from "@/lib/store/performance";
 import { asOwnForm } from "@/lib/performance/own-words";
 import { arrangeForm } from "@/lib/performance/form-groups";
@@ -93,11 +93,18 @@ export function ReviewFocus({ reviewId }: { reviewId: string }) {
 
   if (!ready || loading || gone) {
     return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <span className="flex items-center gap-2 text-body-sm text-muted">
-          <Spinner size="sm" />
-          Loading the form
-        </span>
+      <div
+        role="status"
+        aria-label="Loading the form"
+        className="flex h-dvh flex-col"
+      >
+        <div className="flex h-16 shrink-0 items-center border-b border-line px-5 sm:h-18 sm:px-7">
+          <Skeleton className="h-4 w-48" />
+        </div>
+        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-5 py-8 sm:justify-center sm:py-12">
+          <Skeleton className="h-9 w-3/4" />
+          <Skeleton className="h-5 w-48" />
+        </div>
       </div>
     );
   }
