@@ -55,7 +55,7 @@ const USES = [
 ];
 
 export function AiScreen() {
-  const { available, loading, assistant, reason } = useAssistantAvailable();
+  const { available, loading, assistant } = useAssistantAvailable();
   const canManage = useCan("MANAGE_SETTINGS");
   const usage = useAi2Usage();
   const how = useOpened<true>();
@@ -105,8 +105,8 @@ export function AiScreen() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-prose min-w-0 text-body-sm text-body">
-              {reason ??
-                "No assistant is connected. Everything below still works; you write it yourself."}
+              No assistant is connected. Everything below still works; you write
+              it yourself.
               {!canManage && " Whoever manages your settings can turn it on."}
             </p>
             {canManage && (

@@ -24,6 +24,7 @@ import { useOpened } from "@/components/payroll/use-opened";
 import { reasonOf } from "@/components/settings/setting-rows";
 import { HOLIDAY_DELETE_EFFECTS, type PublicHolidayRow } from "@/lib/api/leave";
 import { spokenDay } from "@/lib/api/shifts";
+import { shortDate } from "@/lib/today";
 import {
   refreshHolidayYear,
   useHolidayMutations,
@@ -186,7 +187,16 @@ export function HolidaysPanel({
                         )
                       }
                     />
-                    <TD className="tabular">{spokenDay(holiday.date)}</TD>
+                    <TD className="tabular whitespace-nowrap">
+                      <span className="max-sm:hidden">
+                        {spokenDay(holiday.date)}
+                      </span>
+                      {/* A phone has room for "Thu 1 Jan". */}
+                      <span className="sm:hidden">
+                        {spokenDay(holiday.date).slice(0, 3)}{" "}
+                        {shortDate(holiday.date)}
+                      </span>
+                    </TD>
                     <TD align="right" className="w-12">
                       <RowMenu
                         label={`More for ${holiday.name}`}

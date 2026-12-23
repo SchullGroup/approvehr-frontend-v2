@@ -57,6 +57,10 @@ export function HistoryPanel({ runs }: { runs: ListRead<ApiSyncRun> }) {
                       <span className="block">
                         {run.trigger === "MANUAL" ? "By hand" : "Daily"}
                       </span>
+                      <span className="block md:hidden">
+                        {run.stored} stored, {run.linked} added as evidence,{" "}
+                        {run.skippedUnmatched} not matched
+                      </span>
                       {run.error ? (
                         <>
                           <StatusLine tone="waiting">Stopped early</StatusLine>

@@ -19,7 +19,7 @@ export function carryOverLine(
   const { year, ranThisYear: ran } = status;
 
   if (!ran)
-    return `Carry-over for ${year} has not been applied yet. It is applied automatically, so there is nothing to do here.`;
+    return `Carry-over for ${year} has not been applied yet. It is applied automatically.`;
 
   if (ran.baseline)
     return `Carry-over for ${year}: nothing was carried, because this is the first year recorded. Days carry from the next year turn.`;

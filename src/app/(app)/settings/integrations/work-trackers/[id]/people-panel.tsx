@@ -1,18 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  LEDGER_TABLE,
-  LoadState,
-  Picker,
-  TBody,
-  TD,
-  TDPrimary,
-  TH,
-  THead,
-  TR,
-  TableWrap,
-} from "@/components/ui";
+import { LoadState, Picker } from "@/components/ui";
 import { Refusal, reasonOf } from "@/components/settings/setting-rows";
 import {
   workTrackersApi,
@@ -89,62 +78,53 @@ export function PeoplePanel({
             <p className="text-muted">People appear after the first sync.</p>
           </div>
         ) : (
-          <TableWrap caption="People in the tool" className={LEDGER_TABLE}>
-            <THead>
-              <TH>In the tool</TH>
-              <TH>Here</TH>
-              <TH align="right">
-                <span className="sr-only">Actions</span>
-              </TH>
-            </THead>
-            <TBody>
-              {sorted.map((identity) => (
-                <TR key={identity.id}>
-                  <TDPrimary
-                    title={identity.displayName}
-                    subtitle={
-                      <>
-                        {identity.externalEmail ?? "Email hidden by the tool"}
-                        {identity.matchedBy === "EMAIL" && ", matched by email"}
-                      </>
-                    }
-                  />
-                  <TD>
-                    {identity.ignored ? (
-                      <span className="text-muted">Left out</span>
-                    ) : (
-                      <Picker
-                        aria-label={`Employee for ${identity.displayName}`}
-                        value={identity.employeeId ?? ""}
-                        options={options}
-                        loading={directory.loading}
-                        placeholder="Choose somebody"
-                        onChange={(employeeId) =>
-                          void update(identity, { employeeId })
-                        }
-                      />
-                    )}
-                  </TD>
-                  <TD align="right">
-                    <RowMenu
-                      label={`More for ${identity.displayName}`}
-                      items={[
-                        {
-                          label: identity.ignored
-                            ? "Stop leaving out"
-                            : "Not one of ours, leave out",
-                          onSelect: () =>
-                            void update(identity, {
-                              ignored: !identity.ignored,
-                            }),
-                        },
-                      ]}
+          <ul className="divide-y divide-line border-y border-line">
+            {sorted.map((identity) => (
+              <li
+                key={identity.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-body-sm"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium break-words text-ink">
+                    {identity.displayName}
+                  </span>
+                  <span className="block break-words text-muted">
+                    {identity.externalEmail ?? "Email hidden by the tool"}
+                    {identity.matchedBy === "EMAIL" && ", matched by email"}
+                  </span>
+                </span>
+                {/* Under the name on a phone, beside it everywhere else. */}
+                <div className="max-sm:order-last max-sm:w-full sm:w-80">
+                  {identity.ignored ? (
+                    <span className="text-muted">Left out</span>
+                  ) : (
+                    <Picker
+                      aria-label={`Employee for ${identity.displayName}`}
+                      value={identity.employeeId ?? ""}
+                      options={options}
+                      loading={directory.loading}
+                      placeholder="Choose somebody"
+                      onChange={(employeeId) =>
+                        void update(identity, { employeeId })
+                      }
                     />
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </TableWrap>
+                  )}
+                </div>
+                <RowMenu
+                  label={`More for ${identity.displayName}`}
+                  items={[
+                    {
+                      label: identity.ignored
+                        ? "Stop leaving out"
+                        : "Not one of ours, leave out",
+                      onSelect: () =>
+                        void update(identity, { ignored: !identity.ignored }),
+                    },
+                  ]}
+                />
+              </li>
+            ))}
+          </ul>
         )}
       </LoadState>
       <Refusal>{refused}</Refusal>

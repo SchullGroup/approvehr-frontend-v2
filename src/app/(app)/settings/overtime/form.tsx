@@ -175,7 +175,9 @@ function Rates({
         <THead>
           <TH>What an hour pays</TH>
           <TH align="right">Rate</TH>
-          <TH align="right">On ₦1,000,000 a month</TH>
+          <TH align="right" className="max-sm:whitespace-normal">
+            On ₦1,000,000 a month
+          </TH>
         </THead>
         <TBody>
           {rows.map((row) => (
