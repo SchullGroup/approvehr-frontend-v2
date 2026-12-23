@@ -11,7 +11,10 @@ import {
   type RowActionItem,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import { UNCONFIRMED_HOLIDAY_EFFECT } from "@/lib/api/leave";
+import {
+  HOLIDAY_DELETE_EFFECTS,
+  UNCONFIRMED_HOLIDAY_EFFECT,
+} from "@/lib/api/leave";
 import { useCan } from "@/lib/permissions";
 import { useHolidayMutations, usePublicHolidays } from "@/lib/store/holidays";
 import { dayTitle } from "../day-people";
@@ -154,8 +157,7 @@ export function useDayHoliday({
             confirmLabel="Remove it"
             tone="danger"
             loading={busy}
-            /* `HOLIDAY_DELETE_EFFECTS`, in two sentences. */
-            body="It becomes an ordinary day for attendance, overtime and any payroll not yet run. Leave already approved keeps its days."
+            body={HOLIDAY_DELETE_EFFECTS}
           />
         )}
       </>

@@ -2,25 +2,21 @@
 
 import { useState } from "react";
 import { Button, Checkbox, Field, Input, Modal } from "@/components/ui";
+import { Refusal, reasonOf } from "@/components/settings/setting-rows";
 import type { PublicHolidayRow } from "@/lib/api/leave";
 
 /**
  * Adding or editing a public holiday.
  *
- * ## The `confirmed` box is the whole point of the form
+ * A date somebody has seen gazetted goes in confirmed, which is the default and
+ * the API's. One that is only expected (both Eids, Mawlid) goes in unconfirmed,
+ * and the box says what that costs, because pay acts on it straight away.
  *
- * A date somebody has seen gazetted goes in confirmed — which is the default,
- * matching the API and the column, because making somebody say so twice is how
- * you end up with a calendar of unconfirmed real holidays. A date that is
- * *expected* — both Eids, Mawlid, an Independence Day observance that may shift —
- * goes in unconfirmed, and the help text says what that costs, because it is not
- * nothing: payroll and overtime act on an unconfirmed date immediately.
+ * Dates are strings the whole way: `type="date"` gives the `YYYY-MM-DD` the API
+ * wants, and a round trip through local time is how a holiday lands on the day
+ * before for anybody west of Lagos.
  *
- * ## Dates are strings the whole way
- *
- * `type="date"` gives `YYYY-MM-DD`, which is exactly what the API's `isoDate`
- * wants, so nothing is parsed into a `Date` and back — a round trip through local
- * time is how a holiday lands on the 30th for anybody west of Lagos.
+ * The screen gives this a new `key` each time it opens.
  */
 export function HolidayForm({
   holiday,
@@ -28,37 +24,33 @@ export function HolidayForm({
   onClose,
   onSave,
 }: {
-  /** Absent when adding. */
-  holiday?: PublicHolidayRow;
+  /** Null when adding. */
+  holiday: PublicHolidayRow | null;
   open: boolean;
   onClose: () => void;
+  /** Rejects with the reason it was refused. */
   onSave: (body: {
     date: string;
     name: string;
     confirmed: boolean;
   }) => Promise<void>;
 }) {
-  const editing = holiday !== undefined;
-
   const [date, setDate] = useState(holiday?.date ?? "");
   const [name, setName] = useState(holiday?.name ?? "");
   const [confirmed, setConfirmed] = useState(holiday?.confirmed ?? true);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date);
-  const dateError =
-    date.length > 0 && !dateValid
-      ? "Use a full date: day, month and year."
-      : undefined;
-
   const trimmed = name.trim();
-  const canSave = dateValid && trimmed.length >= 2 && !busy;
 
   async function save() {
     setBusy(true);
+    setRefused(null);
     try {
       await onSave({ date, name: trimmed, confirmed });
-    } finally {
+    } catch (caught) {
+      setRefused(reasonOf(caught));
       setBusy(false);
     }
   }
@@ -68,70 +60,58 @@ export function HolidayForm({
       open={open}
       onClose={onClose}
       size="sm"
-      title={editing ? `Edit ${holiday.name}` : "Add a public holiday"}
-      description={
-        editing
-          ? undefined
-          : "Attendance, overtime rates and payroll proration all read this date."
-      }
+      title={holiday ? holiday.name : "Add a public holiday"}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+        <>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            disabled={!canSave}
+            disabled={!dateValid || trimmed.length < 2}
             loading={busy}
             onClick={() => void save()}
           >
-            {editing ? "Save" : "Add holiday"}
+            {holiday ? "Save" : "Add holiday"}
           </Button>
-        </div>
+        </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Date" required error={dateError}>
+      <div className="flex flex-col gap-5">
+        <Field label="Holiday">
+          <Input
+            value={name}
+            autoFocus={!holiday}
+            placeholder="Eid al-Fitr"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Date"
+          error={
+            date !== "" && !dateValid
+              ? "Use a full date: day, month and year."
+              : undefined
+          }
+        >
           <Input
             type="date"
             value={date}
-            autoFocus={!editing}
-            onChange={(e) => {
-              const value = e.target.value;
-              setDate(value);
-            }}
+            onChange={(e) => setDate(e.target.value)}
           />
         </Field>
-
-        <Field
-          label="Holiday"
-          required
-          help="As it is proclaimed: people search for it by name."
-        >
-          <Input
-            value={name}
-            placeholder="Eid al-Fitr"
-            onChange={(e) => {
-              const value = e.target.value;
-              setName(value);
-            }}
-          />
-        </Field>
-
         <Checkbox
-          label="This date has been gazetted"
+          label="The government has confirmed this date"
           {...(confirmed
             ? {}
             : {
                 description:
-                  "Not confirmed yet. Pay already counts it as a holiday; attendance treats it as a working day until it is confirmed.",
+                  "Pay already counts it as a holiday. Attendance treats it as a working day until it is confirmed.",
               })}
           checked={confirmed}
-          onChange={(e) => {
-            const next = e.target.checked;
-            setConfirmed(next);
-          }}
+          onChange={(e) => setConfirmed(e.target.checked)}
         />
+        <Refusal>{refused}</Refusal>
       </div>
     </Modal>
   );
