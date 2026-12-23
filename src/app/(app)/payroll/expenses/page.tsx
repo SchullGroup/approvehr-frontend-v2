@@ -6,9 +6,12 @@ export const metadata: Metadata = {
   description: "Claims, approvals, and what you still owe staff.",
 };
 
-/* A client screen: approving a claim moves the outstanding total, the queue and
-   the register in one breath, so all three are live state. Only the metadata
-   stays on the server. */
-export default function ExpensesPage() {
-  return <ExpensesScreen />;
+/** `?view=types` is the list of what can be claimed, so Back returns from it. */
+export default async function ExpensesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
+  const { view } = await searchParams;
+  return <ExpensesScreen view={view === "types" ? "types" : "claims"} />;
 }

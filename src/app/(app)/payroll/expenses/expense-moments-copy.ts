@@ -1,117 +1,83 @@
-import { formatMoney } from "@/components/ui/money-format";
-import { shortDate } from "@/lib/today";
+import type { StatusTone } from "@/components/ui";
+import { formatDay } from "@/lib/time";
+import type { Claim } from "@/lib/store/reimbursements";
 
 /**
- * What is said when an expense claim is sent, approved or declined.
+ * What is said about a claim: where it stands, and what has just happened to it.
  *
- * Kept apart from the components because the point of it is that every sentence
- * is true of what just happened, and that is worth being able to test without
- * rendering anything. Three things it is careful about:
- *
- * - **Nobody is said to have been told.** Filing a claim writes a row the
- *   approvers' queue reads. Nothing in the answer says anybody was messaged, so
- *   nothing here says "your approver has been notified". "Somebody who can
- *   approve it will see it" is as far as the data goes, and the lines below do
- *   not go that far either.
- * - **Approved is not paid.** An approved claim is *owed* until it is paid,
- *   through payroll or by transfer, and the approver's moment says that rather
- *   than closing on a green tick that reads as though the money had moved.
- * - **No number without its noun.** "₦4,500.00 under Fuel, spent 12 Oct", never
- *   "approved".
+ * Kept apart from the components so every sentence can be tested as true. Two
+ * things it is careful about: nobody is said to have been told, because nothing
+ * in the answer says so, and approved is not paid.
  */
 
-const money = (amount: number): string =>
-  formatMoney(amount, "NGN", { decimals: true });
+export const claimCount = (n: number): string =>
+  `${String(n)} ${n === 1 ? "claim" : "claims"}`;
 
-const firstName = (name: string): string => name.split(" ")[0] ?? name;
-
-export type MomentCopy = {
-  title: string;
-  lead: string;
-  details: string[];
-};
-
-/** The figure, the kind and the day the money went out. */
-function claimLine(claim: {
-  amount: number;
+/** "Fuel, spent 12 Oct 2026". */
+export const claimLine = (claim: {
   type: string;
   incurredOn: string;
-}): string {
-  return `${money(claim.amount)} under ${claim.type}, spent ${shortDate(claim.incurredOn)}.`;
-}
+}): string => `${claim.type}, spent ${formatDay(claim.incurredOn)}`;
 
 /**
- * A claim that has just been sent for approval, as the person sending it sees it.
- *
- * `forName` is set only when somebody with the right to file on another
- * person's behalf chose someone other than themselves, because "your claim" is
- * then not true and "nothing is owed to you" would be a claim about the wrong
- * person.
+ * A claim that has just been sent. `forName` is set only when it was filed for
+ * somebody else, whose claim it then is.
  */
 export function claimSentCopy(claim: {
-  amount: number;
   type: string;
   incurredOn: string;
   forName?: string | null;
-}): MomentCopy {
-  const forName = claim.forName?.trim() || null;
-
-  if (forName) {
-    return {
-      title: `${forName}'s claim is sent for approval`,
-      lead: claimLine(claim),
-      details: [
-        `Nothing is owed to ${firstName(forName)} until somebody approves it.`,
-        "It can be changed while it is waiting for a decision.",
-      ],
-    };
-  }
-
+}): { title: string; line: string } {
+  const forName = claim.forName?.trim();
   return {
-    title: "Your claim is sent for approval",
-    lead: claimLine(claim),
-    details: [
-      "Nothing is owed to you until somebody approves it.",
-      "You can change it while it is waiting for a decision.",
-    ],
+    title: forName
+      ? `${forName}'s claim is sent for approval`
+      : "Your claim is sent for approval",
+    line: claimLine(claim),
   };
 }
 
-/** A claim an approver has just approved. */
-export function claimApprovedCopy(claim: {
-  employeeName: string;
-  amount: number;
-  type: string;
-  incurredOn: string;
-}): MomentCopy {
-  return {
-    title: `${claim.employeeName}'s expense claim is approved`,
-    lead: claimLine(claim),
-    details: [
-      `${money(claim.amount)} is now owed to ${firstName(claim.employeeName)} until it is paid.`,
-      "It can be paid through payroll, or marked paid once you have sent it.",
-    ],
-  };
+/** It has left the queue it was approved from, so the small message says so. */
+export const claimApprovedTitle = (claim: { employeeName: string }): string =>
+  `${claim.employeeName}'s claim is approved, not paid yet`;
+
+/**
+ * A dot and a word for each state. An approved claim nobody has paid is owed to
+ * a named person, so it says that. A paid one says how, because whoever is
+ * matching a bank statement has to tell the two apart.
+ */
+export function claimStatus(
+  claim: Pick<Claim, "status" | "settledThrough">,
+): [StatusTone, string] {
+  switch (claim.status) {
+    case "SUBMITTED":
+      return ["waiting", "Waiting"];
+    case "APPROVED":
+      return ["moving", "Owed"];
+    case "DECLINED":
+      return ["quiet", "Declined"];
+    case "PAID":
+      return [
+        "good",
+        claim.settledThrough === "payroll"
+          ? "Paid with payroll"
+          : claim.settledThrough === "direct"
+            ? "Paid separately"
+            : "Paid",
+      ];
+  }
 }
 
 /**
- * The toast for a decline.
- *
- * A toast and not a moment: a decline commits nothing and there is nothing the
- * decider has to do next. The detail is the one thing worth saying, and it is
- * true — a declined claim shows its reason on the claimant's own list.
+ * What stands behind a claim. A receipt is a reference somebody typed; one filed
+ * as a storage path is only said to be there, since the path means nothing to
+ * whoever is deciding. `null` when none was given and none was needed.
  */
-export function claimDeclinedToast(claim: { employeeName: string }): {
-  title: string;
-  detail: string;
-} {
-  return {
-    title: `Declined ${claim.employeeName}'s claim`,
-    detail: "They can read your reason on the claim.",
-  };
-}
-
-/** The toast for saving an expense type, which has a name to say. */
-export function expenseTypeSavedTitle(name: string | undefined): string {
-  return `${name?.trim() || "Expense type"} saved`;
+export function receiptText(
+  claim: Pick<Claim, "receiptKey">,
+  required: boolean,
+): string | null {
+  const reference = claim.receiptKey?.trim();
+  if (!reference) return required ? "No receipt" : null;
+  return reference.includes("/") ? "Receipt attached" : reference;
 }

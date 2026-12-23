@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/client";
  * What an audit found on these: the payslip list printed "Nothing here yet"
  * under its own failure card; the notifications inbox did the same; the
  * documents card printed "Nothing on file yet" under a failure; and the expense
- * card printed ₦0.00 owed, and "Nothing outstanding", while the claims were
+ * screen printed ₦0.00 owed, and "Nothing outstanding", while the claims were
  * still being read and after they could not be. Each handled `loading`, `error`
  * and "no rows" correctly alone. What is pinned is the combination: while a read
  * is in flight there is no count and no empty state, and after it fails there is
@@ -67,6 +67,11 @@ const state = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {} }),
   usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/lib/permissions", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/permissions")>()),
+  usePermissions: () => ({ loading: false, can: () => false }),
 }));
 vi.mock("@/lib/store/session", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/store/session")>()),
@@ -153,16 +158,16 @@ const SCREENS = [
     failed: "Your notifications did not load",
   },
   {
-    name: "my expenses",
+    name: "somebody's own expenses",
     draw: async () => {
-      const { MyExpenses } =
-        await import("@/app/(app)/payroll/expenses/my-expenses");
-      return <MyExpenses />;
+      const { ExpensesScreen } =
+        await import("@/app/(app)/payroll/expenses/expenses-screen");
+      return <ExpensesScreen view="claims" />;
     },
     set: (patch: { loading?: boolean; error?: unknown }) =>
       Object.assign(state.claims, patch),
     empty: "No claims yet",
-    failed: "Your expense claims did not load",
+    failed: "The claims did not load",
   },
 ] as const;
 
@@ -196,14 +201,21 @@ describe("the claims register", () => {
       await import("@/app/(app)/payroll/expenses/claims-register");
     return render(
       <ClaimsRegister
-        title="All claims"
         claims={[]}
-        types={[]}
         loading={props.loading ?? false}
         error={props.error ?? null}
         showWho
-        canSettle={false}
-        myEmployeeId={null}
+        paging={{
+          sort: undefined,
+          order: "asc",
+          onSort: () => {},
+          page: 1,
+          pageSize: 25,
+          total: 0,
+          onPageChange: () => {},
+        }}
+        onOpen={() => {}}
+        empty="No claims here"
       />,
     );
   };

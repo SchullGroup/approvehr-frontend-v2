@@ -1,83 +1,64 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import {
+  ApprovalMark,
+  Avatar,
   Badge,
   Button,
-  Card,
-  CardBody,
+  EmptyState,
   Field,
   FilterBar,
   Input,
+  LedgerHead,
+  LedgerSection,
   LoadState,
-  SegmentedControl,
+  Money,
+  RowActions,
   Select,
-  Tabs,
-  formatMoney,
-  useHasAnswered,
-  useToast,
+  Skeleton,
+  loadPhase,
+  StatusLine,
   type AppliedFilter,
-  type TabItem,
 } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useOpened } from "@/components/payroll/use-opened";
 import { FeatureOffLine } from "@/components/portal/feature-off-line";
-import { ApiError } from "@/lib/api/client";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { sourceNote } from "@/lib/demo";
 import { usePermissions } from "@/lib/permissions";
-import { useEmployeeDirectory } from "@/lib/store/employees-api";
-import { useOrgTimezone, useSession } from "@/lib/store/session";
 import {
-  daysSince,
   useExpenseClaims,
   useExpenseSummary,
   useExpenseTypes,
   type Claim,
   type ClaimStatus,
-  type CreateTypeInput,
-  type EditClaimInput,
-  type ExpenseType,
-  type SubmitClaimInput,
-  type UpdateTypeInput,
 } from "@/lib/store/reimbursements";
-import { DecidedCard } from "@/components/payroll/decided-card";
-import { ApprovalQueue } from "./approval-queue";
-import { ClaimForm } from "./claim-form";
+import { useSession } from "@/lib/store/session";
+import { formatDay } from "@/lib/time";
 import { useListQuery } from "@/lib/use-list-query";
+import { ClaimDrawer } from "./claim-drawer";
+import { ClaimForm } from "./claim-form";
 import { ClaimsRegister } from "./claims-register";
+import { DeclineClaimModal, MarkPaidModal } from "./decisions";
 import { ExpenseTypes } from "./expense-types";
-import {
-  claimApprovedCopy,
-  claimDeclinedToast,
-  expenseTypeSavedTitle,
-} from "./expense-moments-copy";
+import { claimCount, claimLine } from "./expense-moments-copy";
+import { OwnFigure } from "./own-figure";
+import { Requests } from "./requests";
 
 /**
- * Expenses — one route, rendered by role.
+ * Expenses: one address, and what is on it depends on who is looking.
  *
- * PARITY.md's Rule 1. A member of staff opening `/payroll/expenses` sees their
- * own claims and a button to add another. Somebody who approves them also gets
- * the queue and the outstanding total. Whoever owns settings also gets the
- * types. Same URL, so a link shared with a colleague works for them too, and
- * there is no `/payroll/expenses/my-claims` to learn.
+ * - **An approver** gets the claim that has waited longest, then what the
+ *   company owes staff, then every claim.
+ * - **Everybody else** gets what they are owed and their own claims. HR, who can
+ *   see everybody's without deciding them, gets the whole list.
  *
- * ## The outstanding total is the first thing on the page
- *
- * Approved and unpaid is money the company owes named people. It is a real
- * liability and an owner should not have to go looking for it, so it is a figure
- * at the top with the oldest claim's date beside it and a button that shows the
- * claims making it up. Claims still awaiting a decision are a separate figure —
- * adding the two together would produce a number that means nothing, because
- * half of it may never be owed at all.
- *
- * Both are shown in full naira and kobo with separators. Nobody can reconcile
- * "₦1.2m" against a bank statement.
+ * What is owed is approved and unpaid. It is never added to what is waiting:
+ * half of that may never be owed at all.
  */
 
-type Tab = "claims" | "queue" | "types";
 type StatusFilter = "ALL" | ClaimStatus;
 
-/** The chip's wording, in the same four words the badges use. */
 const STATE_LABEL: Record<ClaimStatus, string> = {
   SUBMITTED: "Waiting",
   APPROVED: "Owed",
@@ -85,45 +66,41 @@ const STATE_LABEL: Record<ClaimStatus, string> = {
   DECLINED: "Declined",
 };
 
-const money = (amount: number) =>
-  formatMoney(amount, "NGN", { decimals: true });
+/** Below this a list is read, not searched. */
+const SEARCH_FROM = 9;
 
-export function ExpensesScreen() {
-  const { mode } = useSession();
-  const timeZone = useOrgTimezone();
+/** Owed claims shown before the rest are only counted. */
+const OWED_SHOWN = 5;
+
+export function ExpensesScreen({ view }: { view: "claims" | "types" }) {
+  const { loading } = usePermissions();
+  if (loading) {
+    return (
+      <LedgerPage>
+        <PageBody>
+          <Skeleton className="h-72 w-full" />
+          <span className="sr-only">Loading</span>
+        </PageBody>
+      </LedgerPage>
+    );
+  }
+  return view === "types" ? <ExpenseTypes /> : <Claims />;
+}
+
+function Claims() {
+  const { isConnected } = useSession();
   const { can } = usePermissions();
-  const toast = useToast();
-
   const canApprove = can("APPROVE_EXPENSES");
-  const canManageTypes = can("MANAGE_SETTINGS");
   const canFileForOthers = can("EDIT_RECORDS");
   const seesEverybody = canApprove || canFileForOthers || can("VIEW_SALARIES");
 
-  /* Always the register first, for everybody. Permissions arrive a moment after
-     the first render, so a default that depended on them would land on the
-     register and then jump — and the queue is one labelled button away, which is
-     the better answer anyway. */
-  const [tab, setTab] = useState<Tab>("claims");
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const [claiming, setClaiming] = useState(false);
-  const [editingClaim, setEditingClaim] = useState<Claim | null>(null);
-  /* The claim just approved, kept above the queue until the next decision
-     replaces it or it is closed. `n` makes a second approval of the same claim
-     id (after a reload, say) a new moment rather than a no-op. */
-  const [approved, setApproved] = useState<{ claim: Claim; n: number } | null>(
-    null,
-  );
+  const form = useOpened<Claim | "new">();
+  const reading = useOpened<Claim>();
+  const paying = useOpened<Claim>();
+  const withdrawing = useOpened<Claim>();
 
-  /**
-   * The register's query.
-   *
-   * Four parameters chosen for what a claims register is *for*, not the same
-   * three every table gets: **state**, **what kind of expense**, and a **date
-   * range on when the money went out**. That last pair is the one a claims
-   * register cannot do without — the question is always "what did we spend in
-   * March", and `incurredOn` is the date that answers it. Not `submittedAt`: a
-   * receipt filed in April for a March taxi belongs to March.
-   */
+  /* The dates are when the money went out, not when it was claimed: a receipt
+     sent in April for a March taxi belongs to March. */
   const list = useListQuery<{
     status: StatusFilter;
     typeId: string;
@@ -137,16 +114,8 @@ export function ExpensesScreen() {
   });
   const { status, typeId, from, to } = list.filters;
 
-  const types = useExpenseTypes(includeArchived);
-  /**
-   * A claim in the approval queue can reference an archived type — the type
-   * was retired after somebody claimed against it, not before. Resolving
-   * "does this claim need a receipt" must not depend on `includeArchived`,
-   * which only controls what the Types *management* tab chooses to show —
-   * or an archived type's claims silently stop being checked for a receipt
-   * the moment somebody archives it.
-   */
-  const allTypes = useExpenseTypes(true);
+  /* Archived kinds too: a claim can be on one that was retired since. */
+  const { types } = useExpenseTypes(true);
   const register = useExpenseClaims("all", {
     page: list.page,
     pageSize: list.pageSize,
@@ -161,54 +130,24 @@ export function ExpensesScreen() {
     order: list.order,
   });
   const queue = useExpenseClaims("pending", {}, canApprove);
+  const owedList = useExpenseClaims(
+    "all",
+    { status: "APPROVED", pageSize: 50, sort: "incurredOn", order: "asc" },
+    canApprove,
+  );
   const summary = useExpenseSummary(canApprove);
-
-  /**
-   * An approver reads the company's liability, from `GET /summary`. Everybody
-   * else reads their own, from an unfiltered read of their own claims.
-   *
-   * Unfiltered is the point: the register above is filtered and searched, and
-   * deriving "owed to you" from it would make the figure change when somebody
-   * typed in the search box. A liability that moves when you filter a table is
-   * worse than no liability figure at all.
-   */
+  /* Unfiltered, so what somebody is owed does not move when they search. */
   const own = useExpenseClaims("mine", {}, !canApprove);
 
-  const owed = canApprove
-    ? summary.outstanding
-    : {
-        claimCount: own.outstanding.claimCount,
-        amount: own.outstanding.amount,
-        oldestIncurredOn:
-          own.claims
-            .filter((claim) => claim.outstanding)
-            .map((claim) => claim.incurredOn)
-            .sort((a, b) => a.localeCompare(b))[0] ?? null,
-      };
+  const mine = (claim: Claim) => claim.employeeId === register.myEmployeeId;
+  const needsReceipt = (claim: Claim) =>
+    types.find((type) => type.id === claim.typeId)?.requiresReceipt === true;
 
-  const awaiting = canApprove ? summary.awaitingDecision : own.awaitingDecision;
-
-  /* Which read the two figures stand on. They are a claim about money owed, so
-     they are drawn only once that read has answered: while it is in flight they
-     were ₦0.00 and "Nothing outstanding. Every approved claim has been paid",
-     and after it failed they stayed that way beneath the failure card. A
-     refetch after somebody decides a claim keeps the figures on screen. */
-  const figuresLoading = canApprove ? summary.loading : own.loading;
-  const figuresError = canApprove ? summary.error : own.error;
-  const figuresAnswered = useHasAnswered(figuresLoading);
-
-  /**
-   * What is narrowing the register, as removable chips.
-   *
-   * Rendered outside the reveal by `FilterBar`. A claims register showing
-   * ₦40,000 because a date range from last quarter is still applied — with the
-   * count above it agreeing — is precisely the failure Rule 5 names.
-   */
-  const appliedFilters: AppliedFilter[] = [
+  const applied: AppliedFilter[] = [
     ...(status !== "ALL"
       ? [
           {
-            label: "State",
+            label: "Status",
             value: STATE_LABEL[status],
             onClear: () => list.setFilter("status", "ALL" as StatusFilter),
           },
@@ -218,7 +157,7 @@ export function ExpensesScreen() {
       ? [
           {
             label: "Kind",
-            value: types.types.find((t) => t.id === typeId)?.name ?? "Selected",
+            value: types.find((type) => type.id === typeId)?.name ?? "Selected",
             onClear: () => list.setFilter("typeId", ""),
           },
         ]
@@ -226,13 +165,13 @@ export function ExpensesScreen() {
     ...(from || to
       ? [
           {
-            label: "Money went out",
+            label: "Spent",
             value:
               from && to
-                ? `${from} to ${to}`
+                ? `${formatDay(from)} to ${formatDay(to)}`
                 : from
-                  ? `from ${from}`
-                  : `to ${to}`,
+                  ? `from ${formatDay(from)}`
+                  : `to ${formatDay(to)}`,
             onClear: () => {
               list.setFilter("from", "");
               list.setFilter("to", "");
@@ -240,262 +179,144 @@ export function ExpensesScreen() {
           },
         ]
       : []),
-    ...(list.params.q
-      ? [
-          {
-            label: "Search",
-            value: list.params.q,
-            onClear: () => list.setSearch(""),
-          },
-        ]
-      : []),
   ];
+  const narrowed = applied.length > 0 || list.params.q !== undefined;
+  const nothingAtAll =
+    !narrowed &&
+    register.claims.length === 0 &&
+    loadPhase({ loading: register.loading, error: register.error }) === "ready";
+  const searchable =
+    narrowed || list.search !== "" || (register.total ?? 0) >= SEARCH_FROM;
 
-  /**
-   * Every mutation reports its own outcome. The API's messages are the useful part.
-   *
-   * `success` is a toast, or a `{ title, detail }` toast, or `null` when the
-   * caller says the outcome itself — an approval does, in a card above the queue.
-   */
-  async function run(
-    action: () => Promise<unknown>,
-    success: string | { title: string; detail: string } | null,
-  ) {
-    try {
-      await action();
-      if (typeof success === "string") {
-        toast.push({ title: success, tone: "success" });
-      } else if (success) {
-        toast.push({ ...success, tone: "success" });
-      }
-      return true;
-    } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
-      return false;
-    }
-  }
+  const claimButton = (variant: "accent" | "outline") => (
+    <Button
+      variant={variant}
+      {...(variant === "outline" ? { size: "sm" as const } : {})}
+      onClick={() => form.show("new")}
+    >
+      {variant === "outline" && (
+        <Plus aria-hidden="true" className="size-4 max-sm:hidden" />
+      )}
+      Claim an expense
+    </Button>
+  );
 
-  function showWhatIsOwed() {
-    /* Both go through `setFilter`/`setSearch`, which return to page one — this
-       can be pressed from page 4 of the register, and "show what is owed"
-       landing on an empty page 4 would read as nothing being owed. */
-    list.clearFilters();
-    list.setFilter("status", "APPROVED");
-    setTab("claims");
-  }
-
-  const tabs = useMemo<TabItem[]>(() => {
-    const items: TabItem[] = [
-      { id: "claims", label: seesEverybody ? "All claims" : "My claims" },
-    ];
-    if (canApprove) {
-      items.push({
-        id: "queue",
-        label: "Waiting",
-        ...(queue.claims.length > 0 ? { count: queue.claims.length } : {}),
-      });
-    }
-    items.push({ id: "types", label: "Expense types" });
-    return items;
-  }, [seesEverybody, canApprove, queue.claims.length]);
-
-  /* The figures' own read answers for itself, in `LoadState` below. */
-  const loadError = types.error ?? queue.error;
+  /* From reading a claim to doing something with it. */
+  const read = reading.about;
+  const swap = (to: { show: (claim: Claim) => void }) => () => {
+    if (!read) return;
+    reading.close();
+    to.show(read);
+  };
 
   return (
-    <>
+    <LedgerPage>
       <PageHeader
         title="Expenses"
+        meta={
+          sourceNote(isConnected) && (
+            <Badge tone="warning" size="sm" dot>
+              {sourceNote(isConnected)}
+            </Badge>
+          )
+        }
         action={
-          <Button variant="accent" size="sm" onClick={() => setClaiming(true)}>
-            <Plus aria-hidden="true" className="size-4" />
-            Claim an expense
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* An empty list says it in the middle instead. */}
+            {!nothingAtAll && claimButton(canApprove ? "outline" : "accent")}
+            <RowActions
+              label="More for expenses"
+              items={[
+                {
+                  label: can("MANAGE_SETTINGS")
+                    ? "Kinds of expense"
+                    : "What you can claim",
+                  href: "/payroll/expenses?view=types",
+                },
+              ]}
+            />
+          </div>
         }
       />
-
-      <PageBody className="flex flex-col gap-6">
+      <PageBody className="flex flex-col gap-10">
         <FeatureOffLine feature="expenses" />
-        {DEMO_ENABLED && mode === "offline" && (
-          <p className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
-            <Badge tone="warning" size="sm">
-              Demo
-            </Badge>
-            Claims live in this browser only.
-          </p>
+
+        {canApprove ? (
+          <>
+            <LoadState
+              loading={queue.loading}
+              error={queue.error}
+              subject="the claims waiting for you"
+              onRetry={queue.reload}
+              hasData={queue.claims.length > 0}
+            >
+              <Requests
+                claims={queue.claims}
+                myEmployeeId={queue.myEmployeeId}
+                needsReceipt={needsReceipt}
+                onApprove={(claim) => queue.approve(claim.id)}
+                onDecline={(claim, reason) => queue.decline(claim.id, reason)}
+                onOpen={reading.show}
+              />
+            </LoadState>
+            <Owed
+              claims={owedList.claims}
+              total={summary.outstanding}
+              leads={
+                !queue.loading &&
+                !queue.claims.some((claim) => !mine(claim)) &&
+                !queue.error
+              }
+              onPay={paying.show}
+              onOpen={reading.show}
+              onSeeAll={() => {
+                list.clearFilters();
+                list.setFilter("status", "APPROVED");
+              }}
+            />
+          </>
+        ) : (
+          <OwnFigure own={own} />
         )}
 
-        {loadError && <LoadFailure subject="expenses" error={loadError} />}
-
-        {/* The liability, first. */}
-        <LoadState
-          loading={figuresLoading}
-          error={figuresError}
-          subject="the expense totals"
-          skeleton="list"
-          hasData={figuresAnswered}
-          {...(canApprove ? {} : { onRetry: own.reload })}
-        >
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Card>
-              <CardBody className="flex flex-wrap items-start justify-between gap-5">
-                <div className="min-w-0">
-                  <p className="text-body-sm font-medium text-muted">
-                    {canApprove ? "Owed to staff" : "Owed to you"}
-                  </p>
-                  <p className="tabular mt-1 text-h2 text-ink">
-                    {money(owed.amount)}
-                  </p>
-                  {owed.claimCount > 0 && (
-                    <p className="mt-1.5 text-body-sm text-body">
-                      {`${owed.claimCount} approved ${
-                        owed.claimCount === 1 ? "claim" : "claims"
-                      }, not paid yet.${
-                        owed.oldestIncurredOn
-                          ? ` The oldest money went out ${daysSince(owed.oldestIncurredOn, timeZone)} days ago.`
-                          : ""
-                      }`}
-                    </p>
-                  )}
-
-                  {canApprove && summary.byType.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
-                      {summary.byType.map((row) => (
-                        <span
-                          key={row.typeId}
-                          className="text-body-sm text-muted"
-                        >
-                          {row.type}{" "}
-                          <span className="tabular font-medium text-ink">
-                            {money(row.amount)}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {owed.claimCount > 0 && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={showWhatIsOwed}
-                  >
-                    Show what is owed
-                  </Button>
-                )}
-              </CardBody>
-            </Card>
-
-            <Card>
-              <CardBody className="flex h-full flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-body-sm font-medium text-muted">
-                    Waiting for a decision
-                  </p>
-                  <p className="tabular mt-1 text-h3 text-ink">
-                    {money(awaiting.amount)}
-                  </p>
-                  {awaiting.claimCount > 0 && (
-                    <p className="mt-1.5 text-body-sm text-body">
-                      {`${awaiting.claimCount} ${
-                        awaiting.claimCount === 1 ? "claim" : "claims"
-                      }`}
-                    </p>
-                  )}
-                </div>
-                {canApprove && awaiting.claimCount > 0 && (
-                  <Button
-                    variant="accent"
-                    size="sm"
-                    onClick={() => setTab("queue")}
-                  >
-                    Decide them
-                  </Button>
-                )}
-              </CardBody>
-            </Card>
-          </div>
-        </LoadState>
-
-        <Tabs
-          items={tabs}
-          value={tab}
-          onChange={(next) => {
-            /* An approval belongs to the queue it was made in. */
-            setApproved(null);
-            setTab(next as Tab);
-          }}
-        >
-          {tab === "claims" && (
-            <ClaimsRegister
-              title={seesEverybody ? "All claims" : "My claims"}
-              claims={register.claims}
-              types={types.types}
-              loading={register.loading}
-              error={register.error}
-              onRetry={register.reload}
-              showWho={seesEverybody}
-              canSettle={canApprove}
-              myEmployeeId={register.myEmployeeId}
-              onEdit={setEditingClaim}
-              onMarkPaid={(claim, paidOn) =>
-                run(
-                  () => register.markPaid(claim.id, paidOn),
-                  `Marked ${money(claim.amount)} to ${claim.employeeName} as paid`,
-                )
-              }
-              emptyAction={
-                <Button
-                  variant="accent"
-                  size="sm"
-                  onClick={() => setClaiming(true)}
-                >
-                  Claim an expense
-                </Button>
-              }
-              paging={{
-                sort: list.sort,
-                order: list.order,
-                onSort: list.toggleSort,
-                page: list.page,
-                pageSize: list.pageSize,
-                total: register.total,
-                onPageChange: list.setPage,
-                onPageSizeChange: list.setPageSize,
-              }}
-              filters={
+        {nothingAtAll ? (
+          <EmptyState
+            art={<ApprovalMark state="resting" size={104} />}
+            title={
+              seesEverybody ? "Nobody has claimed anything" : "No claims yet"
+            }
+            action={claimButton("accent")}
+          />
+        ) : (
+          <LedgerSection title={seesEverybody ? "All claims" : "Your claims"}>
+            <div className="flex flex-col gap-4">
+              {searchable && (
                 <FilterBar
                   search={list.search}
                   onSearchChange={list.setSearch}
                   searchPlaceholder="Search what it was for"
-                  searchLabel="Search claims by what the money went on"
-                  applied={appliedFilters}
+                  searchLabel="Search claims by what they were for"
+                  applied={applied}
                   onClearAll={list.clearFilters}
-                  count={register.total}
-                  noun={["claim", "claims"]}
-                  actions={
-                    <SegmentedControl<StatusFilter>
-                      label="Filter claims by state"
-                      value={status}
-                      onChange={(value) => list.setFilter("status", value)}
-                      options={[
-                        { value: "ALL", label: "All" },
-                        { value: "SUBMITTED", label: "Waiting" },
-                        { value: "APPROVED", label: "Owed" },
-                        { value: "PAID", label: "Paid" },
-                        { value: "DECLINED", label: "Declined" },
-                      ]}
-                    />
-                  }
                 >
+                  <Field label="Status">
+                    <Select
+                      value={status}
+                      onChange={(event) =>
+                        list.setFilter(
+                          "status",
+                          event.target.value as StatusFilter,
+                        )
+                      }
+                    >
+                      <option value="ALL">Any</option>
+                      {Object.entries(STATE_LABEL).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
                   <Field label="Kind of expense">
                     <Select
                       value={typeId}
@@ -504,27 +325,24 @@ export function ExpensesScreen() {
                       }
                     >
                       <option value="">Every kind</option>
-                      {types.types.map((type) => (
+                      {types.map((type) => (
                         <option key={type.id} value={type.id}>
                           {type.name}
                         </option>
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Money went out from">
+                  <Field label="Spent from">
                     <Input
                       type="date"
                       value={from}
-                      /* Bounded by each other and not by today: reading the
-                         clock in render is the hydration trap HANDOVER
-                         documents, and a future date simply matches nothing. */
                       max={to || undefined}
                       onChange={(event) =>
                         list.setFilter("from", event.target.value)
                       }
                     />
                   </Field>
-                  <Field label="…to">
+                  <Field label="Spent to">
                     <Input
                       type="date"
                       value={to}
@@ -535,232 +353,203 @@ export function ExpensesScreen() {
                     />
                   </Field>
                 </FilterBar>
-              }
-            />
-          )}
-
-          {tab === "queue" && canApprove && (
-            <div className="flex flex-col gap-4">
-              {approved && (
-                <ApprovedClaimCard
-                  key={approved.n}
-                  claim={approved.claim}
-                  onShowOwed={showWhatIsOwed}
-                  onDismiss={() => setApproved(null)}
-                />
               )}
-              <ApprovalQueue
-                claims={queue.claims}
-                types={allTypes.types}
-                myEmployeeId={queue.myEmployeeId}
-                loading={queue.loading}
-                onApprove={async (claim) => {
-                  const ok = await run(() => queue.approve(claim.id), null);
-                  if (ok) {
-                    setApproved((current) => ({
-                      claim,
-                      n: (current?.n ?? 0) + 1,
-                    }));
-                  }
+              <ClaimsRegister
+                claims={register.claims}
+                loading={register.loading}
+                error={register.error}
+                onRetry={register.reload}
+                showWho={seesEverybody}
+                onOpen={reading.show}
+                paging={{
+                  sort: list.sort,
+                  order: list.order,
+                  onSort: list.toggleSort,
+                  page: list.page,
+                  pageSize: list.pageSize,
+                  total: register.total,
+                  onPageChange: list.setPage,
                 }}
-                onDecline={async (claim, reason) => {
-                  const ok = await run(
-                    () => queue.decline(claim.id, reason),
-                    claimDeclinedToast(claim),
-                  );
-                  if (ok) setApproved(null);
-                }}
+                empty={
+                  <EmptyState
+                    compact
+                    title="Nothing matches that"
+                    action={
+                      <Button
+                        onClick={() => {
+                          list.clearFilters();
+                          list.setSearch("");
+                        }}
+                      >
+                        Clear search
+                      </Button>
+                    }
+                  />
+                }
               />
             </div>
-          )}
-
-          {tab === "types" && (
-            <ExpenseTypes
-              types={types.types}
-              loading={types.loading}
-              canManage={canManageTypes}
-              includeArchived={includeArchived}
-              onIncludeArchivedChange={setIncludeArchived}
-              onCreate={(input: CreateTypeInput) =>
-                run(() => types.createType(input), `${input.name} added`)
-              }
-              onUpdate={(id: string, input: UpdateTypeInput) =>
-                run(
-                  () => types.updateType(id, input),
-                  expenseTypeSavedTitle(
-                    input.name ?? types.types.find((t) => t.id === id)?.name,
-                  ),
-                )
-              }
-              /* Archiving answers with a note that may name approved claims
-                 still owed, so it is reported instead of a generic success. */
-              onArchive={async (type: ExpenseType) => {
-                try {
-                  const note = await types.archiveType(type.id);
-                  toast.push({
-                    title: `${type.name} archived`,
-                    tone: "success",
-                    detail: note,
-                  });
-                  return true;
-                } catch (error) {
-                  toast.push({
-                    title: "Could not archive it",
-                    tone: "danger",
-                    detail:
-                      error instanceof ApiError
-                        ? error.message
-                        : "Something went wrong. Try again.",
-                  });
-                  return false;
-                }
-              }}
-            />
-          )}
-        </Tabs>
+          </LedgerSection>
+        )}
       </PageBody>
 
-      {(claiming || editingClaim) && (
-        <ClaimHost
-          canFileForOthers={canFileForOthers && editingClaim === null}
-          types={types.types}
-          claim={editingClaim ?? undefined}
-          myEmployeeId={register.myEmployeeId}
-          onClose={() => {
-            setClaiming(false);
-            setEditingClaim(null);
-          }}
-          /* No toast: the form says what was sent, in the dialog, itself. */
+      {form.about && (
+        <ClaimForm
+          key={`form-${String(form.key)}`}
+          open={form.open}
+          types={types}
+          claim={form.about === "new" ? undefined : form.about}
+          canFileForOthers={canFileForOthers}
+          onClose={form.close}
           onSubmit={async (input) => {
             await register.submit(input);
           }}
           onEdit={async (id, input) => {
             await register.edit(id, input);
-            toast.push({ title: "Claim updated", tone: "success" });
           }}
         />
       )}
+      {read && (
+        <ClaimDrawer
+          key={`claim-${String(reading.key)}`}
+          open={reading.open}
+          claim={read}
+          own={mine(read)}
+          needsReceipt={needsReceipt(read)}
+          onClose={reading.close}
+          onChange={read.editable && mine(read) ? swap(form) : undefined}
+          onWithdraw={
+            read.editable && mine(read) && canApprove
+              ? swap(withdrawing)
+              : undefined
+          }
+          onMarkPaid={read.outstanding && canApprove ? swap(paying) : undefined}
+        />
+      )}
+      {paying.about && (
+        <MarkPaidModal
+          key={`pay-${String(paying.key)}`}
+          open={paying.open}
+          claim={paying.about}
+          onMarkPaid={async (paidOn) => {
+            if (paying.about) await register.markPaid(paying.about.id, paidOn);
+          }}
+          onClose={paying.close}
+        />
+      )}
+      {withdrawing.about && (
+        <DeclineClaimModal
+          key={`withdraw-${String(withdrawing.key)}`}
+          open={withdrawing.open}
+          claim={withdrawing.about}
+          own
+          onDecline={async (reason) => {
+            if (withdrawing.about) {
+              await register.decline(withdrawing.about.id, reason);
+            }
+          }}
+          onClose={withdrawing.close}
+        />
+      )}
+    </LedgerPage>
+  );
+}
+
+/* ------------------------------------------------------------ owed to staff */
+
+/** Approved and not paid: money the company owes, and to whom. */
+function Owed({
+  claims,
+  total,
+  leads,
+  onPay,
+  onOpen,
+  onSeeAll,
+}: {
+  claims: readonly Claim[];
+  /** The API's own total, which is not added up from the rows here. */
+  total: { claimCount: number; amount: number };
+  /** Nothing is waiting for a decision, so this is what the page is about. */
+  leads: boolean;
+  onPay: (claim: Claim) => void;
+  onOpen: (claim: Claim) => void;
+  onSeeAll: () => void;
+}) {
+  if (total.claimCount === 0 || claims.length === 0) return null;
+  const shown = claims.slice(0, OWED_SHOWN);
+  const rows = (
+    <>
+      <ul className="divide-y divide-line border-y border-line">
+        {shown.map((claim) => (
+          <li
+            key={claim.id}
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3"
+          >
+            <Avatar name={claim.employeeName} size="sm" tone="accent" />
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => onOpen(claim)}
+                className="text-left text-body-sm font-medium text-ink underline-offset-4 hover:underline"
+              >
+                {claim.employeeName}
+              </button>
+              <p className="truncate text-meta text-muted">
+                {claimLine(claim)}
+              </p>
+              <Money
+                amount={claim.amount}
+                decimals
+                className="text-body-sm sm:hidden"
+              />
+            </div>
+            <Money amount={claim.amount} decimals className="max-sm:hidden" />
+            <Button variant="outline" size="sm" onClick={() => onPay(claim)}>
+              Mark as paid
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {total.claimCount > shown.length && (
+        <Button variant="ghost" size="sm" className="mt-3" onClick={onSeeAll}>
+          See all {total.claimCount}
+        </Button>
+      )}
     </>
   );
-}
+  const when = <span>Goes out with the next payroll</span>;
 
-/* -------------------------------------------------------------------------- */
-
-/**
- * An approval, said back above the queue it was made in.
- *
- * Approving commits company money, and the answer used to be a toast with a name
- * and an amount. The one thing the approver then has to do — pay it, through
- * payroll or by hand — is the thing a toast cannot hold, and the button here
- * goes to the claims that are owed. There is no Undo: the API has no way to
- * take an approval back, so none is offered.
- */
-function ApprovedClaimCard({
-  claim,
-  onShowOwed,
-  onDismiss,
-}: {
-  claim: Claim;
-  onShowOwed: () => void;
-  onDismiss: () => void;
-}) {
-  const copy = claimApprovedCopy(claim);
+  if (leads) {
+    return (
+      <div className="flex flex-col gap-6">
+        <LedgerHead
+          title="Owed to staff"
+          figure={
+            <Money amount={total.amount} decimals quietKobo size="figure" />
+          }
+          subline={
+            <>
+              <StatusLine tone="moving" strong>
+                {claimCount(total.claimCount)} approved
+              </StatusLine>
+              {when}
+            </>
+          }
+        />
+        {rows}
+      </div>
+    );
+  }
   return (
-    <DecidedCard
-      title={copy.title}
-      lead={copy.lead}
-      details={copy.details}
-      onDismiss={onDismiss}
-      actions={
-        <Button variant="ghost" size="sm" onClick={onShowOwed}>
-          See what is owed
-        </Button>
+    <LedgerSection
+      title="Owed to staff"
+      action={
+        <p className="flex flex-wrap items-baseline gap-x-3 text-body-sm text-muted">
+          {when}
+          <Money amount={total.amount} decimals size="inherit" />
+        </p>
       }
-    />
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/**
- * Wraps the form so the employee directory is only read when it is needed.
- *
- * Filing a claim for somebody else needs `EDIT_RECORDS`, and only then is a list
- * of colleagues any use. Mounting this component behind the same condition means
- * a member of staff opening the form never sends a directory request they have
- * no reason to make.
- */
-function ClaimHost({
-  canFileForOthers,
-  types,
-  claim,
-  myEmployeeId,
-  onClose,
-  onSubmit,
-  onEdit,
-}: {
-  canFileForOthers: boolean;
-  types: ExpenseType[];
-  claim?: Claim | undefined;
-  myEmployeeId: string | null;
-  onClose: () => void;
-  onSubmit: (input: SubmitClaimInput) => Promise<void>;
-  onEdit: (id: string, input: EditClaimInput) => Promise<void>;
-}) {
-  return canFileForOthers ? (
-    <ClaimFormForAnyone
-      types={types}
-      myEmployeeId={myEmployeeId}
-      onClose={onClose}
-      onSubmit={onSubmit}
-    />
-  ) : (
-    <ClaimForm
-      open
-      onClose={onClose}
-      types={types}
-      claim={claim}
-      myEmployeeId={myEmployeeId}
-      onSubmit={onSubmit}
-      onEdit={onEdit}
-    />
-  );
-}
-
-function ClaimFormForAnyone({
-  types,
-  myEmployeeId,
-  onClose,
-  onSubmit,
-}: {
-  types: ExpenseType[];
-  myEmployeeId: string | null;
-  onClose: () => void;
-  onSubmit: (input: SubmitClaimInput) => Promise<void>;
-}) {
-  const { employees } = useEmployeeDirectory({ pageSize: 200 });
-
-  const colleagues = useMemo(() => {
-    const rows = employees.map((employee) => ({
-      id: employee.id,
-      name: `${employee.firstName} ${employee.lastName}`,
-    }));
-    /* The signed-in person first: filing for yourself is the common case. */
-    return rows.sort((a, b) => {
-      if (a.id === myEmployeeId) return -1;
-      if (b.id === myEmployeeId) return 1;
-      return a.name.localeCompare(b.name);
-    });
-  }, [employees, myEmployeeId]);
-
-  return (
-    <ClaimForm
-      open
-      onClose={onClose}
-      types={types}
-      myEmployeeId={myEmployeeId}
-      colleagues={colleagues}
-      onSubmit={onSubmit}
-    />
+    >
+      {rows}
+    </LedgerSection>
   );
 }

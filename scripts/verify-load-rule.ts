@@ -65,7 +65,6 @@ const ADOPTED = [
   "src/app/(app)/payroll/advances/advances-screen.tsx",
   "src/app/(app)/payroll/expenses/claims-register.tsx",
   "src/app/(app)/payroll/expenses/expenses-screen.tsx",
-  "src/app/(app)/payroll/expenses/my-expenses.tsx",
   "src/app/(app)/payroll/loans/loans-screen.tsx",
   "src/app/(app)/payroll/pay-setup/benefits-panel.tsx",
   "src/app/(app)/payroll/pay-setup/components-panel.tsx",
