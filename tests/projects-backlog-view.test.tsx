@@ -80,18 +80,16 @@ describe("the lists", () => {
   it("draws a list per sprint, then the backlog, each with its real figures", () => {
     renderView();
     const active = list("Cycle 3");
-    expect(within(active).getByText("Active")).toBeInTheDocument();
-    expect(within(active).getByText("7 tasks")).toBeInTheDocument();
-    expect(within(active).getByText("27 effort")).toBeInTheDocument();
-    expect(within(active).getByText("3 done")).toBeInTheDocument();
+    expect(within(active).getByText(/days? left$/)).toBeInTheDocument();
+    expect(within(active).getByText("9 of 27 effort done")).toBeInTheDocument();
     expect(
       within(active).getByText(
-        "Goal: Ship 3-D Secure and cut payment errors in half",
+        "Ship 3-D Secure and cut payment errors in half",
       ),
     ).toBeInTheDocument();
 
     const planned = list("Cycle 4");
-    expect(within(planned).getByText("Planned")).toBeInTheDocument();
+    expect(within(planned).getByText("Not started")).toBeInTheDocument();
     expect(within(planned).getByText("2 tasks")).toBeInTheDocument();
     expect(within(planned).getByText("11 effort")).toBeInTheDocument();
 
@@ -115,12 +113,12 @@ describe("the lists", () => {
     expect(
       screen.queryByText("Handle challenge timeout and abandon"),
     ).not.toBeInTheDocument();
-    /* A row carries its epic and its status. */
+    /* A row carries its initiative, where there are several, and its stage. */
     const row = within(active)
       .getByRole("button", { name: /Instrument payment error rates/ })
       .closest("li")!;
     expect(within(row).getByText("Payments API v2")).toBeInTheDocument();
-    expect(within(row).getByText("To Do")).toBeInTheDocument();
+    expect(within(row).getAllByText("To Do").length).toBeGreaterThan(0);
   });
 
   it("opens the drawer from a row's title", async () => {
@@ -138,11 +136,12 @@ describe("the lists", () => {
       filter: { ...EMPTY_FILTER, type: "BUG" },
     });
     const active = list("Cycle 3");
-    expect(within(active).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(active).getByText("7 tasks")).toBeInTheDocument();
+    /* Two problems, and the line that adds a task. */
+    expect(within(active).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(active).getByText("9 of 27 effort done")).toBeInTheDocument();
     expect(within(active).getByText("2 shown")).toBeInTheDocument();
     expect(
-      within(list("Cycle 4")).getByText("No tasks here match these filters."),
+      within(list("Cycle 4")).getByText("No tasks here match."),
     ).toBeInTheDocument();
   });
 
@@ -153,9 +152,6 @@ describe("the lists", () => {
       sprints: [],
       issues: d.issues.map((i) => ({ ...i, sprintId: null })),
     });
-    expect(
-      screen.getByText(/The top of the list is picked up first/),
-    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New cycle" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Start cycle/ })).toBeNull();
     expect(screen.getAllByRole("region")).toHaveLength(1);
@@ -177,9 +173,7 @@ describe("empty states", () => {
       issues: d.issues.map((i) => ({ ...i, sprintId: null })),
     });
     expect(screen.getByText("No cycles yet")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Create your first cycle" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "New cycle" }));
     expect(actions.createSprint).toHaveBeenCalledTimes(1);
     const draft = actions.createSprint.mock.calls[0]![0] as {
       name: string;
@@ -189,30 +183,70 @@ describe("empty states", () => {
     expect(draft.name).toBe("Cycle 1");
     expect(draft.startDate).toBe("2026-10-15");
     expect(draft.endDate).toBe("2026-10-28");
-    expect(await screen.findByText("Cycle 5 created")).toBeInTheDocument();
   });
 
-  it("says the backlog is empty and points at the row below", () => {
+  it("says when Later is empty", () => {
     const d = sampleData();
     renderView({ ...d, issues: d.issues.filter((i) => i.sprintId) });
-    expect(
-      screen.getByText("Later is empty. Add a task below."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Nothing in Later.")).toBeInTheDocument();
   });
 
-  it("tells a planned sprint with nothing in it how to fill it", () => {
+  it("fills an empty cycle from Later, several tasks at once and in order", async () => {
     const d = sampleData();
-    renderView({
+    const { actions } = renderView({
       ...d,
       issues: d.issues.map((i) =>
         i.sprintId === "sp-chk-4" ? { ...i, sprintId: null } : i,
       ),
     });
-    expect(
-      within(list("Cycle 4")).getByText(
-        "Drag tasks here from Later to plan this cycle.",
-      ),
-    ).toBeInTheDocument();
+    await userEvent.click(
+      within(list("Cycle 4")).getByRole("button", {
+        name: "Add tasks from Later",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add to Cycle 4",
+    });
+    /* Pressed with nothing ticked: it says so, and sends nothing. */
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Add tasks" }),
+    );
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Tick at least one task.",
+    );
+    expect(actions.patchIssue).not.toHaveBeenCalled();
+
+    const boxes = within(dialog).getAllByRole("checkbox");
+    await userEvent.click(boxes[0]!);
+    await userEvent.click(boxes[1]!);
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Add 2 tasks" }),
+    );
+    await waitFor(() => expect(actions.patchIssue).toHaveBeenCalledTimes(2));
+    const patches = actions.patchIssue.mock.calls.map(
+      (call) => call[1] as { sprintId: string; rank?: number },
+    );
+    expect(patches.map((p) => p.sprintId)).toEqual(["sp-chk-4", "sp-chk-4"]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("stops at the first task that is refused and says why", async () => {
+    const d = sampleData();
+    const { actions } = renderView(d);
+    await chooseFromCycleMenu("Cycle 4", "Add tasks from Later");
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add to Cycle 4",
+    });
+    actions.patchIssue.mockImplementationOnce(() =>
+      Promise.resolve({ ok: false, message: "No.", error: new Error("No.") }),
+    );
+    for (const box of within(dialog).getAllByRole("checkbox"))
+      await userEvent.click(box);
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: /^Add \d+ tasks$/ }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("No.");
+    expect(actions.patchIssue).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -231,9 +265,7 @@ describe("planning with the menu", () => {
       sprintId: sprintOf(d, "Cycle 4").id,
       rank: 19,
     });
-    expect(
-      await screen.findByText("CHK-19 moved to Cycle 4"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Moved to Cycle 4")).toBeInTheDocument();
   });
 
   it("returns an issue to the backlog, and moves one to the top of its list", async () => {
@@ -267,7 +299,7 @@ describe("planning with the menu", () => {
 
 describe("dragging a row", () => {
   function drag(key: string, target: HTMLElement, y = 300) {
-    const grip = screen.getByLabelText(new RegExp(`^Move ${key}\\.`));
+    const grip = screen.getByLabelText(`Drag ${key}`);
     (
       grip as HTMLElement & { setPointerCapture: () => void }
     ).setPointerCapture = () => undefined;
@@ -343,7 +375,7 @@ describe("dragging a row", () => {
 });
 
 describe("the quick row", () => {
-  it("adds a story to the backlog on Enter, and says so", async () => {
+  it("adds a task to Later on Enter, and is ready for the next one", async () => {
     const { actions } = renderView();
     const box = screen.getByLabelText("Add a task to Later");
     await userEvent.type(box, "Offer Apple Pay on mobile{Enter}");
@@ -354,21 +386,21 @@ describe("the quick row", () => {
     });
     expect(box).toHaveValue("");
     expect(box).toHaveFocus();
-    expect(await screen.findByText("CHK-99 created")).toBeInTheDocument();
+    /* The task is there to see, so nothing is said about it. */
+    expect(screen.queryByText(/created|added/)).toBeNull();
   });
 
   it("adds the chosen type into the sprint whose row it is", async () => {
     const d = sampleData();
     const { actions } = renderView(d);
     const planned = list("Cycle 4");
+    const box = within(planned).getByLabelText("Add a task to Cycle 4");
+    await userEvent.type(box, "Refund button does nothing");
     await userEvent.selectOptions(
       within(planned).getByLabelText(/^Type of the task to add/),
       "Problem",
     );
-    await userEvent.type(
-      within(planned).getByLabelText("Add a task to Cycle 4"),
-      "Refund button does nothing{Enter}",
-    );
+    await userEvent.click(within(planned).getByRole("button", { name: "Add" }));
     expect(actions.createIssue).toHaveBeenCalledWith({
       type: "BUG",
       title: "Refund button does nothing",
@@ -440,7 +472,9 @@ describe("starting a sprint", () => {
     expect(
       within(sprint).queryByRole("button", { name: "Start cycle" }),
     ).toBeNull();
-    expect(within(sprint).getByText("Add tasks first.")).toBeInTheDocument();
+    expect(
+      within(sprint).getByText("Nothing in this cycle yet."),
+    ).toBeInTheDocument();
   });
 
   it("shows what will be committed, then starts it with the edits and goes to the board", async () => {
@@ -452,11 +486,7 @@ describe("starting a sprint", () => {
       }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Start cycle" });
-    expect(
-      within(dialog).getByText(
-        "2 tasks and 11 effort will be committed to this cycle.",
-      ),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("2 tasks, 11 effort")).toBeInTheDocument();
     const name = within(dialog).getByLabelText(/Cycle name/);
     await userEvent.clear(name);
     await userEvent.type(name, "Launch sprint");
@@ -480,9 +510,6 @@ describe("starting a sprint", () => {
       endDate: sprintOf(d, "Cycle 4").endDate,
     });
     await waitFor(() => expect(push).toHaveBeenCalledWith("/projects/pj-chk"));
-    expect(
-      await screen.findByText("Launch sprint started"),
-    ).toBeInTheDocument();
   });
 
   it("will not send an end date before the start date, or a missing name", async () => {
@@ -539,20 +566,21 @@ describe("starting a sprint", () => {
 
 describe("completing a sprint", () => {
   async function openComplete() {
-    await chooseFromCycleMenu("Cycle 3", "Complete cycle");
+    await userEvent.click(
+      within(list("Cycle 3")).getByRole("button", { name: "Complete cycle" }),
+    );
     return screen.findByRole("dialog", { name: "Complete Cycle 3" });
   }
 
   it("shows what was done and what is open, with the backlog as the default", async () => {
     const { actions } = renderView();
     const dialog = await openComplete();
-    const done = within(dialog).getByText("Completed").closest("div")!;
-    expect(done).toHaveTextContent("3");
-    expect(done).toHaveTextContent("9 effort");
-    const open = within(dialog).getByText("Open").closest("div")!;
-    expect(open).toHaveTextContent("4");
-    expect(open).toHaveTextContent("18 effort");
-    expect(within(dialog).getByLabelText("Move open tasks to")).toHaveValue("");
+    expect(
+      within(dialog).getByText("3 of 7 tasks done, 4 left."),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByLabelText("Move the 4 unfinished tasks to"),
+    ).toHaveValue("");
 
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Complete cycle" }),
@@ -566,11 +594,12 @@ describe("completing a sprint", () => {
     ];
     expect(id).toBe("sp-chk-3");
     expect(move).toBeNull();
+    expect(await screen.findByText("Cycle 3 is complete")).toBeInTheDocument();
+    expect(screen.getByText("9 of 27 effort done.")).toBeInTheDocument();
+    expect(screen.getByText("4 tasks moved to Later")).toBeInTheDocument();
     expect(
-      await screen.findByText(
-        "Cycle 3 completed, 9 of 27 effort done; 4 tasks moved to Later",
-      ),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "Plan the next cycle" }),
+    ).toHaveAttribute("href", "/projects/pj-chk?view=backlog");
   });
 
   it("moves open issues to a planned sprint, or a new one with the drafted dates", async () => {
@@ -578,7 +607,7 @@ describe("completing a sprint", () => {
     const { actions } = renderView(d);
     let dialog = await openComplete();
     await userEvent.selectOptions(
-      within(dialog).getByLabelText("Move open tasks to"),
+      within(dialog).getByLabelText("Move the 4 unfinished tasks to"),
       "Cycle 4",
     );
     await userEvent.click(
@@ -594,14 +623,13 @@ describe("completing a sprint", () => {
       await screen.findByText(/4 tasks moved to Cycle 4/),
     ).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole("button", { name: "Close dialog" }));
     await waitFor(() =>
-      expect(
-        screen.queryByRole("dialog", { name: "Complete Cycle 3" }),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     dialog = await openComplete();
     await userEvent.selectOptions(
-      within(dialog).getByLabelText("Move open tasks to"),
+      within(dialog).getByLabelText("Move the 4 unfinished tasks to"),
       "A new cycle",
     );
     await userEvent.click(
@@ -636,7 +664,7 @@ describe("completing a sprint", () => {
     });
     const dialog = await openComplete();
     expect(within(dialog).getByText("Every task is done.")).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText("Move open tasks to")).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Move the/)).toBeNull();
   });
 
   it("shows a refusal in the dialog, and says nothing was completed", async () => {
@@ -657,7 +685,7 @@ describe("completing a sprint", () => {
         "That sprint has already been completed.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/completed,/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/is complete/)).not.toBeInTheDocument();
   });
 
   it("keeps the figures it was asked with while it leaves, though the store has already moved the issues", async () => {
@@ -693,15 +721,11 @@ describe("completing a sprint", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Complete cycle" }),
     );
-    expect(await screen.findByText(/completed,/)).toBeInTheDocument();
-    /* Gone from the lists, still on screen in the closing dialog, with its figures. */
+    /* Gone from the lists, still in the dialog, with the figures it was asked with. */
+    expect(await screen.findByText("Cycle 3 is complete")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Cycle 3" })).toBeNull();
-    const leaving = screen.getByRole("dialog", {
-      name: "Complete Cycle 3",
-    });
-    expect(within(leaving).getByText("Open").closest("div")).toHaveTextContent(
-      "4",
-    );
+    expect(screen.getByText("9 of 27 effort done.")).toBeInTheDocument();
+    expect(screen.getByText("4 tasks moved to Later")).toBeInTheDocument();
   });
 
   it("is also on the board's sprint header, for the lead", async () => {
@@ -744,7 +768,7 @@ describe("editing and deleting a sprint", () => {
     const [id, patch] = actions.updateSprint.mock.calls[0] as [string, object];
     expect(id).toBe(sprintOf(d, "Cycle 4").id);
     expect(patch).toMatchObject({ name: "Hardening" });
-    expect(await screen.findByText("Hardening saved")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("deletes a planned sprint after saying where its issues go", async () => {
@@ -779,16 +803,23 @@ describe("editing and deleting a sprint", () => {
 });
 
 describe("who sees what", () => {
-  it("lets a member plan but gives them no sprint controls", () => {
+  it("lets a member plan but gives them no sprint controls", async () => {
     renderView(sampleData(), { canManage: false });
     expect(screen.queryByRole("button", { name: /Start cycle/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Complete cycle/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^More for / })).toBeNull();
+    /* Every cycle's menu holds filling it from Later and nothing else. */
+    for (const more of screen.getAllByRole("button", { name: /^More for / })) {
+      await userEvent.click(more);
+      expect(
+        (await screen.findAllByRole("menuitem")).map((i) => i.textContent),
+      ).toEqual(["Add tasks from Later"]);
+      await userEvent.keyboard("{Escape}");
+    }
     /* Planning is theirs: the menu, the grip, the quick row, a new sprint. */
     expect(screen.getByLabelText("Move CHK-19 to…")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Move CHK-19\./)).toBeInTheDocument();
+    expect(screen.getByLabelText("Drag CHK-19")).toBeInTheDocument();
     expect(screen.getByLabelText("Add a task to Later")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "New cycle" }),
@@ -797,7 +828,9 @@ describe("who sees what", () => {
 
   it("leaves a viewer with rows to read and nothing to press", () => {
     renderView(sampleData(), { canWork: false, canManage: false });
-    expect(screen.queryByLabelText(/^Move CHK-19/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/CHK-19/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^More for / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Complete cycle/ })).toBeNull();
     expect(
       screen.queryByLabelText("Add a task to Later"),
     ).not.toBeInTheDocument();

@@ -267,6 +267,8 @@ export const START_CYCLE = `Start ${CYCLE.one}`;
 export const COMPLETE_CYCLE = `Complete ${CYCLE.one}`;
 export const EDIT_CYCLE = `Edit ${CYCLE.one}`;
 export const DELETE_CYCLE = `Delete ${CYCLE.one}`;
+/** Filling a cycle several tasks at a time. */
+export const ADD_FROM_LATER = `Add ${TASK.many} from ${LATER}`;
 export const CYCLE_NAME = `${CYCLE.One} name`;
 export const CYCLE_GOAL = `${CYCLE.One} goal`;
 

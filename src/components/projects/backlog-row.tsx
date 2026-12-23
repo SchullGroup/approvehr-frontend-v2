@@ -116,7 +116,10 @@ export function BacklogRow({
             </span>
           )}
           {!done && (
-            <UrgentMark priority={issue.priority} className="shrink-0" />
+            <UrgentMark
+              priority={issue.priority}
+              className="hidden shrink-0 sm:inline"
+            />
           )}
           {initiative && (
             <span className="hidden min-w-0 max-w-44 shrink-[99] truncate text-meta text-muted lg:inline">
@@ -128,12 +131,17 @@ export function BacklogRow({
           <StatusPill status={status} />
           <FinishTag wontDo={issue.wontDo} accepted={issue.accepted} />
           {due}
+          {!done && <UrgentMark priority={issue.priority} />}
           {effort && <span className="text-meta text-muted">{effort}</span>}
-          {issue.assigneeId && (
-            <PersonAvatar people={people} id={issue.assigneeId} />
-          )}
         </div>
       </div>
+      {issue.assigneeId && (
+        <PersonAvatar
+          people={people}
+          id={issue.assigneeId}
+          className="sm:hidden"
+        />
+      )}
 
       <div className="hidden shrink-0 items-center gap-4 sm:flex">
         {due}

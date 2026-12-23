@@ -11,7 +11,6 @@ import {
   Field,
   Select,
 } from "@/components/ui";
-import { StatusLine } from "@/components/ui/ledger";
 import { useDragInto } from "@/components/ui/drag-into";
 import {
   BoardGhost,
@@ -25,6 +24,7 @@ import {
   LANE_OVER,
   LANE_REST,
 } from "@/components/projects/board-card";
+import { CycleHead } from "@/components/projects/cycle-head";
 import { IssueCard } from "@/components/projects/issue-card";
 import { IssueFilterBar } from "@/components/projects/issue-filter-bar";
 import { PersonAvatar } from "@/components/projects/person";
@@ -40,7 +40,6 @@ import {
   encodeDropTarget,
   laneGroups,
   resolveDrop,
-  sprintStrip,
   type Swimlanes,
 } from "@/lib/projects/board";
 import {
@@ -48,11 +47,9 @@ import {
   filterContext,
   isFiltering,
 } from "@/lib/projects/filters";
-import { sprintPoints } from "@/lib/projects/progress";
 import {
   COMPLETE_CYCLE,
   CYCLE,
-  EFFORT,
   EMPTY,
   GROUP_BY,
   LATER,
@@ -63,7 +60,6 @@ import {
 } from "@/lib/projects/terms";
 import type { Issue } from "@/lib/projects/types";
 import { isDone, sortStatuses, wipState } from "@/lib/projects/workflow";
-import { shortDate } from "@/lib/today";
 
 /**
  * The board: a Scrum project's active sprint, or a Kanban project's flow.
@@ -380,8 +376,21 @@ export function BoardView() {
   return (
     <div className="space-y-5">
       {sprint && (
-        <SprintHeader
-          {...(canManage ? { onComplete: () => setCompleting(true) } : {})}
+        <CycleHead
+          sprint={sprint}
+          {...(canManage
+            ? {
+                action: (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCompleting(true)}
+                  >
+                    {COMPLETE_CYCLE}
+                  </Button>
+                ),
+              }
+            : {})}
         />
       )}
 
@@ -637,54 +646,6 @@ function cardBefore(
   }
   return null;
 }
-
-/** The running cycle: its name, when it ends and how far along it is, on one line. */
-function SprintHeader({ onComplete }: { onComplete?: () => void }) {
-  const { project, issues, sprints, today } = useProject();
-  const sprint = sprints.find((s) => s.state === "ACTIVE");
-  if (!sprint) return null;
-  const { left, late } = sprintStrip(sprint, today);
-  const points = sprintPoints(project.statuses, issues, sprint);
-  return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-body-sm text-muted">
-          <h2 className="text-body-md font-semibold text-ink">{sprint.name}</h2>
-          {left !== null &&
-            (late ? (
-              <StatusLine tone="waiting">
-                {countDays(Math.abs(left))} over
-              </StatusLine>
-            ) : (
-              <span>
-                {left === 0 ? "Ends today" : `${countDays(left)} left`}
-              </span>
-            ))}
-          {sprint.startDate && sprint.endDate && (
-            <span className="tabular">
-              {shortDate(sprint.startDate)} – {shortDate(sprint.endDate)}
-            </span>
-          )}
-          {points.total > 0 && (
-            <span className="tabular">
-              {points.done} of {points.total} {EFFORT.one} done
-            </span>
-          )}
-        </div>
-        {sprint.goal && (
-          <p className="mt-0.5 text-body-sm text-body">{sprint.goal}</p>
-        )}
-      </div>
-      {onComplete && (
-        <Button size="sm" variant="outline" onClick={onComplete}>
-          {COMPLETE_CYCLE}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-const countDays = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 function gapAt(
   dragId: string | null,

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button, useToast } from "@/components/ui";
-import { EMPTY_FILTER, isFiltering } from "@/lib/projects/filters";
+import { isFiltering } from "@/lib/projects/filters";
 import {
   CREATED_NOTE,
   DEFAULT_TYPE,
@@ -37,7 +37,7 @@ export function QuickAdd({
   label: string;
   sprintId: string | null;
 }) {
-  const { project, actions, filter, setFilter } = useProject();
+  const { project, actions, filter } = useProject();
   const toast = useToast();
   const [type, setType] = useState<IssueType>(DEFAULT_TYPE);
   const [title, setTitle] = useState("");
@@ -66,10 +66,6 @@ export function QuickAdd({
         tone: "success",
         title: `${result.value.key} added`,
         detail: CREATED_NOTE.filtered,
-        action: {
-          label: "Clear filters",
-          onClick: () => setFilter(EMPTY_FILTER),
-        },
       });
     }
   }

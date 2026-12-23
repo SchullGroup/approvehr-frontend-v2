@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BACKLOG,
   buildBacklog,
-  completionLine,
+  completionFacts,
   decodeChoice,
   encodeChoice,
   listFor,
@@ -413,24 +413,21 @@ describe("sprint figures and the closing line", () => {
       openIssues: 3,
       openPoints: 4,
     };
-    expect(completionLine("Cycle 3", figures, { kind: "backlog" })).toBe(
-      "Cycle 3 completed, 22 of 26 effort done; 3 tasks moved to Later",
-    );
+    expect(completionFacts(figures, { kind: "backlog" })).toEqual({
+      done: "22 of 26 effort done.",
+      moved: "3 tasks moved to Later",
+    });
     expect(
-      completionLine("Cycle 3", figures, {
-        kind: "sprint",
-        name: "Cycle 4",
-      }),
-    ).toBe("Cycle 3 completed, 22 of 26 effort done; 3 tasks moved to Cycle 4");
-    expect(completionLine("Cycle 3", figures, { kind: "new" })).toMatch(
-      /3 tasks moved to a new cycle$/,
+      completionFacts(figures, { kind: "sprint", name: "Cycle 4" }).moved,
+    ).toBe("3 tasks moved to Cycle 4");
+    expect(completionFacts(figures, { kind: "new" }).moved).toBe(
+      "3 tasks moved to a new cycle",
     );
   });
 
   it("says nothing about moving when everything was done, and counts issues when nothing was estimated", () => {
     expect(
-      completionLine(
-        "Cycle 3",
+      completionFacts(
         {
           issues: 5,
           points: 20,
@@ -441,10 +438,9 @@ describe("sprint figures and the closing line", () => {
         },
         { kind: "backlog" },
       ),
-    ).toBe("Cycle 3 completed, 20 of 20 effort done");
+    ).toEqual({ done: "20 of 20 effort done.", moved: null });
     expect(
-      completionLine(
-        "Cycle 3",
+      completionFacts(
         {
           issues: 4,
           points: 0,
@@ -455,10 +451,9 @@ describe("sprint figures and the closing line", () => {
         },
         { kind: "backlog" },
       ),
-    ).toBe("Cycle 3 completed, 3 of 4 tasks done; 1 task moved to Later");
+    ).toEqual({ done: "3 of 4 tasks done.", moved: "1 task moved to Later" });
     expect(
-      completionLine(
-        "Cycle 3",
+      completionFacts(
         {
           issues: 0,
           points: 0,
@@ -469,7 +464,7 @@ describe("sprint figures and the closing line", () => {
         },
         { kind: "backlog" },
       ),
-    ).toBe("Cycle 3 completed");
+    ).toEqual({ done: null, moved: null });
   });
 });
 
