@@ -1,25 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { BellOff, Check, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   Badge,
   Button,
-  ButtonLink,
   EmptyState,
   RowActions,
   SegmentedControl,
   LoadState,
   Skeleton,
-  useToast,
-  type BadgeTone,
+  StatusLine,
   type EmptyMood,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import { dayHeading, dayKey, fullStamp, timeLabel } from "@/lib/audit/language";
 import { useOrgTimezone } from "@/lib/store/session";
+import { formatDay, formatMonth } from "@/lib/time";
 import {
   useNotifications,
   type InboxItem,
@@ -77,37 +77,13 @@ const TABS: { value: InboxTab; label: string }[] = [
   { value: "unread", label: "Unread" },
 ];
 
-/** INFO carries no badge — most of the inbox is INFO, and a badge on everything is a badge on nothing. */
-const SEVERITY: Record<
-  NotificationSeverity,
-  { tone: BadgeTone; label: string } | null
-> = {
-  CRITICAL: { tone: "danger", label: "Urgent" },
-  ACTION: { tone: "accent", label: "Needs you" },
-  WARNING: { tone: "warning", label: "Check this" },
+/** Most of these are news and say nothing. Only what asks something is marked. */
+const ASKS: Record<NotificationSeverity, string | null> = {
+  CRITICAL: "Urgent",
+  ACTION: "Needs you",
+  WARNING: "Check this",
   INFO: null,
 };
-
-/**
- * The button label, named after where it goes.
- *
- * Two columns because severity changes the verb, not the destination. The same
- * leave request is **Review request** when it is waiting on your decision and
- * **Open request** when it is telling you the decision was made — and a row
- * that says "Review" when there is nothing to review teaches you to ignore the
- * word. `entityType` alone cannot carry that; severity has to.
- */
-const VERBS: Record<string, { decisive: string; neutral: string }> = {
-  payroll_run: { decisive: "Review payroll", neutral: "Open payroll" },
-  payslip: { decisive: "Open payslips", neutral: "Open payslips" },
-  employee: { decisive: "Open record", neutral: "Open record" },
-  leave_request: { decisive: "Review request", neutral: "Open request" },
-  offer: { decisive: "Review offer", neutral: "Open offer" },
-  statutory_filing: { decisive: "Open filing", neutral: "Open filing" },
-  attendance: { decisive: "Fix the record", neutral: "Open timesheet" },
-};
-
-const FALLBACK_VERB = { decisive: "Open", neutral: "Open" };
 
 /**
  * Notifications that are the message and nothing more, so the row has no button.
@@ -144,8 +120,8 @@ const EMPTY_COPY: Record<
 export function NotificationsInbox() {
   const [tab, setTab] = useState<InboxTab>("all");
   const notifications = useNotifications(tab);
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const timeZone = useOrgTimezone();
 
   const groups = useMemo(
@@ -156,17 +132,15 @@ export function NotificationsInbox() {
   /* Mutations report their own failure — the API's message is the useful part. */
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
+    setFailed(null);
     try {
       await action();
     } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+      setFailed(
+        error instanceof ApiError
+          ? error.message
+          : "That did not go through. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -177,38 +151,44 @@ export function NotificationsInbox() {
       <PageHeader
         title="Notifications"
         meta={
-          <>
-            {notifications.unread > 0 && (
-              <Badge tone="accent" size="sm">
-                {notifications.unread} unread
-              </Badge>
-            )}
-            {DEMO_ENABLED && !notifications.live && (
-              <Badge tone="neutral" size="sm">
-                Demo data, this browser only
-              </Badge>
-            )}
-          </>
+          DEMO_ENABLED &&
+          !notifications.live && (
+            <Badge tone="neutral" size="sm">
+              Demo data, this browser only
+            </Badge>
+          )
         }
+        {...(notifications.unread > 0
+          ? {
+              subline: `${String(notifications.unread)} unread`,
+              action: (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void run(() => notifications.markAllRead())}
+                >
+                  Mark all read
+                </Button>
+              ),
+            }
+          : {})}
       />
 
       <PageBody className="flex flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
           <SegmentedControl
             options={TABS}
             value={tab}
             onChange={setTab}
             label="Filter notifications"
           />
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={notifications.unread === 0 || busy}
-            onClick={() => void run(() => notifications.markAllRead())}
-          >
-            Mark all read
-          </Button>
         </div>
+        {failed && (
+          <p role="alert" className="text-body-sm text-ink">
+            {failed}
+          </p>
+        )}
 
         {/* The one loading and failure rule. After a failed read this used to
             print the failure and then "Nothing here yet" under it, which is a
@@ -229,25 +209,24 @@ export function NotificationsInbox() {
           }
         >
           {notifications.items.length === 0 ? (
-            <div className="rounded-xl border border-line bg-surface">
-              <EmptyState
-                icon={<BellOff aria-hidden="true" />}
-                mood={EMPTY_COPY[tab].mood}
-                title={EMPTY_COPY[tab].title}
-                description={EMPTY_COPY[tab].description}
-              />
-            </div>
+            <EmptyState
+              plain
+              icon={<BellOff aria-hidden="true" />}
+              mood={EMPTY_COPY[tab].mood}
+              title={EMPTY_COPY[tab].title}
+              description={EMPTY_COPY[tab].description}
+            />
           ) : (
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-8">
               {groups.map((group) => (
                 <section key={group.key} aria-labelledby={`day-${group.key}`}>
                   <h2
                     id={`day-${group.key}`}
-                    className="mb-2 text-meta font-semibold text-faint"
+                    className="border-b border-line pb-2 text-body-sm font-semibold text-ink"
                   >
                     {group.heading}
                   </h2>
-                  <ul role="list" className="flex flex-col gap-2">
+                  <ul role="list" className="divide-y divide-line">
                     {group.items.map((item) => (
                       <Row
                         key={item.id}
@@ -276,7 +255,7 @@ export function NotificationsInbox() {
               {notifications.hasMore && (
                 <div className="flex justify-center">
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
                     disabled={notifications.loading}
                     onClick={notifications.showMore}
@@ -312,27 +291,19 @@ function Row({
   onMarkRead: () => void;
   onDismiss: () => void;
 }) {
-  const severity = SEVERITY[item.severity];
-  const decisive = item.severity === "ACTION" || item.severity === "CRITICAL";
-  const verbs =
-    (item.entityType ? VERBS[item.entityType] : undefined) ?? FALLBACK_VERB;
-  const verb = decisive ? verbs.decisive : verbs.neutral;
+  const asks = ASKS[item.severity];
   const destination =
     item.entityType !== null && MESSAGE_ONLY.has(item.entityType)
       ? null
       : item.actionHref;
+  const title = readableDates(item.title);
 
   return (
-    <li
-      className={cn(
-        "flex flex-wrap items-start gap-3 rounded-md border border-line p-3.5 sm:flex-nowrap",
-        item.read ? "bg-canvas" : "bg-surface",
-      )}
-    >
+    <li className="group relative flex items-start gap-3 py-3.5">
       {/* Presence, not hue: the dot is there when unread and gone when read. */}
       <span
         aria-hidden="true"
-        className="mt-1.5 flex size-2.5 shrink-0 items-center justify-center"
+        className="mt-2 flex size-2 shrink-0 items-center justify-center"
       >
         {!item.read && <span className="size-2 rounded-full bg-accent" />}
       </span>
@@ -340,50 +311,50 @@ function Row({
       <div className="min-w-0 flex-1">
         <p
           className={cn(
-            "flex flex-wrap items-center gap-2 text-ink",
+            "text-ink",
             item.read ? "font-normal" : "font-semibold",
           )}
         >
           {/* The one channel a screen reader can actually use. */}
           {!item.read && <span className="sr-only">Unread.</span>}
-          <span>{item.title}</span>
-          {severity && (
-            <Badge tone={severity.tone} size="sm">
-              {severity.label}
-            </Badge>
+          {destination ? (
+            /* The whole row opens it; the menu sits above. */
+            <Link
+              href={destination}
+              onClick={onOpen}
+              className="underline-offset-4 group-hover:underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent-text"
+            >
+              {title}
+            </Link>
+          ) : (
+            title
           )}
         </p>
 
         {item.body && (
-          <p className="mt-1 text-body-sm leading-relaxed text-body">
-            {item.body}
+          <p className="mt-0.5 text-body-sm leading-relaxed text-body">
+            {readableDates(item.body)}
           </p>
         )}
 
-        <time
-          dateTime={item.createdAt}
-          title={fullStamp(item.createdAt, timeZone)}
-          className="mt-1.5 block text-meta text-faint"
-        >
-          {timeLabel(item.createdAt, now, timeZone)}
-        </time>
+        <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
+          <time
+            dateTime={item.createdAt}
+            title={fullStamp(item.createdAt, timeZone)}
+          >
+            {timeLabel(item.createdAt, now, timeZone)}
+          </time>
+          {asks && (
+            <StatusLine tone={item.read ? "quiet" : "waiting"}>
+              {asks}
+            </StatusLine>
+          )}
+        </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
-        {destination && (
-          <ButtonLink
-            href={destination}
-            variant={decisive ? "accent" : "secondary"}
-            size="sm"
-            onClick={onOpen}
-          >
-            {verb}
-          </ButtonLink>
-        )}
-        {/* One button and one menu, not three small buttons on a phone
-            (UAT 23 Nov, L29: SELF-22). */}
+      <div className="relative z-1 shrink-0">
         <RowActions
-          label={`More for “${item.title}”`}
+          label={`More for “${title}”`}
           disabled={busy}
           items={[
             ...(!item.read
@@ -405,6 +376,18 @@ function Row({
       </div>
     </li>
   );
+}
+
+/**
+ * "Due 2026-12-08" as "Due 8 Dec 2026", and "2026-11 payroll" as "Nov 2026
+ * payroll". The sentence comes written from the API, dates and all.
+ */
+export function readableDates(text: string): string {
+  return text
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => formatDay(day))
+    .replace(/(?<![-\w])\d{4}-(?:0[1-9]|1[0-2])\b(?!-)/g, (month) =>
+      formatMonth(month),
+    );
 }
 
 /* ------------------------------------------------------------ day grouping */

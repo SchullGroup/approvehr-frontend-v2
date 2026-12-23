@@ -142,10 +142,10 @@ describe("the birthday row", () => {
     expect(state.notifications.remove).toHaveBeenCalledWith("n-birthday");
   });
 
-  it("does not take the button away from the rows that have somewhere to go", () => {
+  it("does not take the link away from the rows that have somewhere to go", () => {
     render(<NotificationsInbox />);
     const link = within(rowOf("Your payslip is ready")).getByRole("link", {
-      name: "Open payslips",
+      name: "Your payslip is ready",
     });
     expect(link).toHaveAttribute("href", "/payroll/payslips");
   });
