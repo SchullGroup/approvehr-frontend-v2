@@ -101,6 +101,27 @@ describe("the form", () => {
   });
 });
 
+describe("Escape", () => {
+  it("closes the open list of people first, and keeps what was typed", async () => {
+    const data = sampleData();
+    const onClose = vi.fn();
+    render(
+      <ProjectProvider value={contextFor(data)}>
+        <CreateIssueDialog open onClose={onClose} defaults={{}} />
+      </ProjectProvider>,
+    );
+    await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
+    const who = screen.getByRole("button", { name: /^Assignees: / });
+    await userEvent.click(who);
+    await userEvent.keyboard("{Escape}");
+    expect(who).toHaveAttribute("aria-expanded", "false");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Title/)).toHaveValue("Book the movers");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the cycle it starts in", () => {
   it("sends the running cycle it was opened with", async () => {
     const { createIssue } = renderDialog({}, { sprintId: ACTIVE });
