@@ -66,11 +66,3 @@ describe("how long a help desk ticket has waited", () => {
     expect(formatWorkingMinutes(60, 480)).toBe("1 working hour");
   });
 });
-
-describe("the import's count of other columns", () => {
-  it("says one column in the singular", () => {
-    expect(read("components/imports/import-flow.tsx")).toContain(
-      '"The other column is optional."',
-    );
-  });
-});

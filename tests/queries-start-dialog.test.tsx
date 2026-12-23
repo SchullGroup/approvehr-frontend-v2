@@ -119,7 +119,7 @@ describe("starting the draft", () => {
     ).toBeDisabled();
   });
 
-  it("makes the draft from the two fields and takes the person to it, with a toast that is not about the letter", async () => {
+  it("makes the draft from the two fields and takes the person to it, saying nothing about it on the way", async () => {
     const user = userEvent.setup();
     create.mockResolvedValue(detail({ id: "q-new", status: "DRAFT" }));
     mount();
@@ -132,9 +132,8 @@ describe("starting the draft", () => {
       }),
     );
     expect(push).toHaveBeenCalledWith("/people/queries/q-new");
-    const toast = await screen.findByText("Draft started");
-    expect(toast).toBeInTheDocument();
-    /* The act, never the subject: nothing shown outside the letter says what it is about. */
+    /* Nothing shown outside the letter says what it is about. */
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(document.body.textContent ?? "").not.toContain("absence");
   });
 

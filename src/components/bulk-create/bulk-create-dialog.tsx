@@ -700,7 +700,11 @@ function Problems({
           <Callout
             key={kind}
             tone="warning"
-            title={rule?.title ?? `Some ${kind} were not found`}
+            title={
+              rule
+                ? `${String(names.length)} ${names.length === 1 ? rule.one : rule.many}`
+                : `Some ${kind} were not found`
+            }
           >
             {`${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${String(names.length - 8)} more` : ""}. `}
             {rule?.action && (
@@ -834,15 +838,12 @@ function ResultView({
 }) {
   const noun = surface.dictionary.noun;
   const made = outcome.created + outcome.updated;
-  const extras = (surface.linkedStats ?? [])
-    .map((stat) => ({
-      label: stat.label,
-      value: outcome.extras[stat.key as keyof typeof outcome.extras],
-    }))
-    .filter(
-      (entry): entry is { label: string; value: number } =>
-        typeof entry.value === "number",
-    );
+  const extras = (surface.linkedStats ?? []).flatMap((stat) => {
+    const value = outcome.extras[stat.key as keyof typeof outcome.extras];
+    return typeof value === "number"
+      ? [`${String(value)} ${value === 1 ? stat.one : stat.many}`]
+      : [];
+  });
   const left = drafts
     .map((draft, index) => ({ draft, index }))
     .filter(({ draft }) => outcome.notLanded.includes(draft.key));
@@ -855,13 +856,7 @@ function ResultView({
           icon={<CheckCircle2 />}
           title={`${cap(countOf(made, noun))} created`}
         >
-          {extras.length > 0 && (
-            <p>
-              {extras
-                .map((entry) => `${entry.label}: ${String(entry.value)}`)
-                .join(" · ")}
-            </p>
-          )}
+          {extras.length > 0 && <p>{extras.join(" · ")}</p>}
           {outcome.notes.map((note) => (
             <p key={note}>{note}</p>
           ))}

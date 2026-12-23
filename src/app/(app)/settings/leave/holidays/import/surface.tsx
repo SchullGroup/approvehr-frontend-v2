@@ -41,7 +41,7 @@ function useHolidayYear(requestedYear: number | undefined) {
     control: (
       <Field
         label="Year these holidays are for"
-        help="Dates in the file are a day and a month, such as 25/12. Each one is added in this year."
+        help="The file has a day and a month, such as 25/12. Each one is added in this year."
       >
         <div className="max-w-40">
           <Select

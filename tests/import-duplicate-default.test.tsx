@@ -1,11 +1,11 @@
 /**
  * U12 (NC-9): a row matched on an existing person's work email used to be set
- * to "Update them" whatever its name said, so one click could rename Ibrahim
+ * to be updated whatever its name said, so one click could rename Ibrahim
  * Musa to Amaka Okeke, change his job and cut his pay. A match whose name
- * differs now starts unticked, and the card says the names differ.
+ * differs now starts unticked, and the row says the names differ.
  */
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import {
   defaultDuplicateAction,
   namesAgree,
@@ -86,7 +86,6 @@ const check = (problems: RowLine[]): CheckOutcome => ({
   duplicates: { undecided: problems.length, skipping: 0, updating: 0 },
   flagged: 0,
   missingOrgTaxState: false,
-  fixCount: 0,
   authoritative: true,
 });
 
@@ -104,7 +103,6 @@ function renderReport(
       onBack={vi.fn()}
       onDownload={vi.fn()}
       fixes={{}}
-      fixCount={0}
       onFix={vi.fn()}
       onRecheck={vi.fn()}
       rechecking={false}
@@ -120,7 +118,7 @@ function renderReport(
   return { onSeedDecisions };
 }
 
-describe("the duplicates card", () => {
+describe("the question about duplicates", () => {
   it("seeds a matching name as an update and a different name as left alone", () => {
     const { onSeedDecisions } = renderReport([
       line(2, "Ibrahim Musa", "Ibrahim Musa"),
@@ -132,8 +130,21 @@ describe("the duplicates card", () => {
   it("says the names differ beside the person it would overwrite", () => {
     renderReport([line(3, "Amaka Okeke", "Ibrahim Musa")], { 3: "skip" });
     expect(screen.getByText("Different name")).toBeInTheDocument();
-    const box = screen.getByRole("checkbox", { name: "Update them" });
+    const box = screen.getByRole("checkbox", { name: "Update Ibrahim Musa" });
     expect(box).not.toBeChecked();
+  });
+
+  it("puts a different name first, however far down the file it was", () => {
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      line(i + 1, `Person ${String(i + 1)}`, `Person ${String(i + 1)}`),
+    );
+    renderReport([...rows, line(41, "Amaka Okeke", "Ibrahim Musa")]);
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes[0]).toHaveAccessibleName("Update Ibrahim Musa");
+    /* The rest are a press away, and not a page of three hundred. */
+    expect(boxes).toHaveLength(25);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 41" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(41);
   });
 
   it("does not mark a name that agrees", () => {

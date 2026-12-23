@@ -2,13 +2,12 @@
 
 import { Wrench } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardHeader,
+  Disclosure,
   EmptyState,
+  LedgerSection,
+  LoadState,
   Money,
-  SegmentedControl,
   TBody,
   TD,
   TDPrimary,
@@ -17,218 +16,179 @@ import {
   TR,
   TableWrap,
 } from "@/components/ui";
-import { dayLabel, daysSince, type Repair } from "@/lib/store/assets";
-import { useOrgTimezone } from "@/lib/store/session";
-
-export type RepairFilter = "open" | "completed" | "all";
+import type { ApiRepairRequest, RepairRequestStatus } from "@/lib/api/assets";
+import {
+  dayLabel,
+  useRepairs,
+  type Repair,
+  type useRepairRequests,
+} from "@/lib/store/assets";
+import { FaultQueuePanel, isOpenFault } from "./fault-queue";
 
 /**
- * The workshop.
- *
- * ## Why this is a tab and not a filter on the register
- *
- * "In for repair" is on the register's filter row and answers "which laptops are
- * out of action". This answers a different question — what is outstanding with
- * which vendor, and what has it cost — and it has its own rows, because two
- * repairs on one laptop are two jobs.
- *
- * ## Finishing one is a button, not a form
- *
- * Marking a job done is the common case and it takes one click. Finishing the
- * last open job on something nobody is holding puts it back in the store on its
- * own; if somebody is holding it, or it has been written off, it stays where it
- * is. Both of those are the API's rules, not this screen's, so there is nothing
- * here to keep in step.
+ * What is broken, and what is being done about it: reported faults first,
+ * because they wait on a decision, then what is in the workshop. What is
+ * finished is one line that opens.
  */
-export function RepairsPanel({
-  repairs,
-  loading,
-  canEdit,
-  filter,
-  onFilterChange,
+export function RepairsTab({
+  faults,
   onFinish,
+  onMoveFault,
 }: {
-  repairs: Repair[];
-  loading: boolean;
-  canEdit: boolean;
-  filter: RepairFilter;
-  onFilterChange: (value: RepairFilter) => void;
-  onFinish: (repair: Repair) => void;
+  faults: ReturnType<typeof useRepairRequests>;
+  /** Both left out for a reader who may only look. */
+  onFinish?: (repair: Repair) => void;
+  onMoveFault?: (request: ApiRepairRequest, to: RepairRequestStatus) => void;
 }) {
-  const timeZone = useOrgTimezone();
+  const jobs = useRepairs({ state: "open" });
+  const open = faults.requests.filter(isOpenFault);
+  const nothing =
+    !faults.loading &&
+    !faults.error &&
+    open.length === 0 &&
+    !jobs.loading &&
+    !jobs.error &&
+    jobs.repairs.length === 0;
 
   return (
-    <Card>
-      <CardHeader
-        title="Repairs"
-        action={
-          <SegmentedControl<RepairFilter>
-            label="Filter repairs"
-            value={filter}
-            onChange={onFilterChange}
-            options={[
-              { value: "open", label: "Still in" },
-              { value: "completed", label: "Done" },
-              { value: "all", label: "All" },
-            ]}
-          />
-        }
-      />
-
-      {repairs.length === 0 ? (
+    <div className="flex flex-col gap-10">
+      {nothing && (
         <EmptyState
-          plain={loading}
           mood="all-clear"
           icon={<Wrench aria-hidden="true" />}
-          title={loading ? "Loading…" : "Nothing in the workshop"}
-          description={
-            loading
-              ? "Reading the repair records."
-              : "Log a repair from a piece of equipment and it appears here."
-          }
+          title="Nothing is being fixed"
         />
-      ) : (
-        <>
-          <div className="hidden sm:block">
-            <TableWrap className="rounded-none border-0" caption="Repairs">
-              <THead>
-                <TH>What is being fixed</TH>
-                <TH>Which one</TH>
-                <TH>Went in</TH>
-                <TH>Who is fixing it</TH>
-                <TH align="right">Cost</TH>
-                <TH align="right">
-                  <span className="sr-only">Actions</span>
-                </TH>
-              </THead>
-              <TBody>
-                {repairs.map((repair) => (
-                  <TR key={repair.id}>
-                    <TDPrimary
-                      title={
-                        <span className="flex flex-wrap items-center gap-2">
-                          {repair.description}
-                          {repair.open && (
-                            <Badge tone="info" size="sm" dot>
-                              Still in
-                            </Badge>
-                          )}
-                        </span>
-                      }
-                    />
-                    <TD className="text-body-sm">
-                      <span className="block text-ink">
-                        {repair.itemName ?? "—"}
-                      </span>
-                      <span className="tabular block text-meta text-muted">
-                        {repair.tag ?? ""}
-                      </span>
-                    </TD>
-                    <TD className="whitespace-nowrap text-body-sm">
-                      <span className="block text-body">
-                        {dayLabel(repair.startedOn)}
-                      </span>
-                      <span className="block text-meta text-muted">
-                        {repair.completedOn
-                          ? `out ${dayLabel(repair.completedOn)}`
-                          : `${daysSince(repair.startedOn, timeZone)} days`}
-                      </span>
-                    </TD>
-                    <TD className="text-body-sm text-body">
-                      {repair.vendor ?? "—"}
-                    </TD>
-                    <TD align="right">
-                      {repair.cost === null ? (
-                        <span className="text-body-sm text-faint">—</span>
-                      ) : (
-                        <Money amount={repair.cost} size="sm" />
-                      )}
-                    </TD>
-                    <TD align="right">
-                      {repair.open && canEdit && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => onFinish(repair)}
-                        >
-                          It is fixed
-                        </Button>
-                      )}
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </TableWrap>
-          </div>
-
-          <ul className="divide-y divide-line sm:hidden">
-            {repairs.map((repair) => (
-              <li key={repair.id} className="flex flex-col gap-2 p-4">
-                <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-                  {repair.description}
-                  {repair.open && (
-                    <Badge tone="info" size="sm" dot>
-                      Still in
-                    </Badge>
-                  )}
-                </p>
-
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-body-sm text-muted">Which one</span>
-                  <span className="text-right text-body-sm text-ink">
-                    {repair.itemName ?? "—"}
-                    {repair.tag && (
-                      <span className="tabular block text-meta text-muted">
-                        {repair.tag}
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-body-sm text-muted">Went in</span>
-                  <span className="text-right text-body-sm text-body">
-                    {dayLabel(repair.startedOn)}
-                    <span className="block text-meta text-muted">
-                      {repair.completedOn
-                        ? `out ${dayLabel(repair.completedOn)}`
-                        : `${daysSince(repair.startedOn, timeZone)} days`}
-                    </span>
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-body-sm text-muted">
-                    Who is fixing it
-                  </span>
-                  <span className="text-body-sm text-body">
-                    {repair.vendor ?? "—"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-body-sm text-muted">Cost</span>
-                  <span className="tabular text-body-sm text-ink">
-                    {repair.cost === null ? (
-                      <span className="text-faint">—</span>
-                    ) : (
-                      <Money amount={repair.cost} size="sm" />
-                    )}
-                  </span>
-                </div>
-
-                {repair.open && canEdit && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="self-start"
-                    onClick={() => onFinish(repair)}
-                  >
-                    It is fixed
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
       )}
-    </Card>
+      <FaultQueuePanel
+        faults={{ ...faults, requests: open }}
+        {...(onMoveFault ? { onMove: onMoveFault } : {})}
+      />
+      <RepairsPanel
+        title="Being fixed"
+        read={jobs}
+        {...(onFinish ? { onFinish } : {})}
+      />
+      <Disclosure title="Finished repairs">
+        <Finished
+          faults={faults.requests.filter((request) => !isOpenFault(request))}
+        />
+      </Disclosure>
+    </div>
+  );
+}
+
+/** Asked for only once it is opened. */
+function Finished({ faults }: { faults: readonly ApiRepairRequest[] }) {
+  const done = useRepairs({ state: "completed" });
+  if (
+    !done.loading &&
+    !done.error &&
+    done.repairs.length === 0 &&
+    faults.length === 0
+  ) {
+    return <p className="text-body-sm text-muted">None yet.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-8">
+      <RepairsPanel title="Repairs" read={done} />
+      <FaultQueuePanel
+        faults={{
+          requests: faults,
+          loading: false,
+          error: null,
+          reload: () => {},
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * The workshop: what is out, with whom, and what it cost.
+ *
+ * Finishing a job is one press. Whether the item then goes back in the store or
+ * stays with the person holding it is the API's rule, so nothing here decides it.
+ */
+export function RepairsPanel({
+  title,
+  read,
+  onFinish,
+}: {
+  title: string;
+  read: Pick<
+    ReturnType<typeof useRepairs>,
+    "repairs" | "loading" | "error" | "reload"
+  >;
+  onFinish?: (repair: Repair) => void;
+}) {
+  const { repairs, loading, error, reload } = read;
+  if (!loading && !error && repairs.length === 0) return null;
+
+  return (
+    <LedgerSection title={title}>
+      <LoadState
+        loading={loading}
+        error={error}
+        subject="the repairs"
+        onRetry={reload}
+        hasData={repairs.length > 0}
+        skeleton="table"
+      >
+        <TableWrap caption={title}>
+          <THead>
+            <TH>What is wrong</TH>
+            <TH className="hidden md:table-cell">Who is fixing it</TH>
+            <TH className="hidden sm:table-cell">Went in</TH>
+            <TH align="right">Cost</TH>
+            {onFinish && (
+              <TH>
+                <span className="sr-only">Actions</span>
+              </TH>
+            )}
+          </THead>
+          <TBody>
+            {repairs.map((repair) => (
+              <TR key={repair.id}>
+                <TDPrimary
+                  title={repair.description}
+                  subtitle={
+                    <span className="tabular">
+                      {[repair.itemName, repair.tag]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  }
+                />
+                <TD className="hidden md:table-cell">{repair.vendor}</TD>
+                <TD className="tabular hidden whitespace-nowrap sm:table-cell">
+                  {dayLabel(repair.startedOn)}
+                  {repair.completedOn && (
+                    <span className="block text-meta text-muted">
+                      Back {dayLabel(repair.completedOn)}
+                    </span>
+                  )}
+                </TD>
+                <TD align="right" className="tabular whitespace-nowrap">
+                  {repair.cost !== null && (
+                    <Money amount={repair.cost} size="sm" />
+                  )}
+                </TD>
+                {onFinish && (
+                  <TD align="right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onFinish(repair)}
+                    >
+                      It is fixed
+                    </Button>
+                  </TD>
+                )}
+              </TR>
+            ))}
+          </TBody>
+        </TableWrap>
+      </LoadState>
+    </LedgerSection>
   );
 }

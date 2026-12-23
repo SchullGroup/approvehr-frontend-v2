@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CheckNotices } from "@/components/imports/check-notices";
 import { checkMappedRows } from "@/lib/imports/check";
@@ -6,9 +6,9 @@ import { OBJECTIVES, countUnfiled } from "@/lib/imports/objectives";
 import type { CheckedRowFacts } from "@/lib/imports/spec";
 
 /**
- * The sentence above the check report: an objective filed in no appraisal period
- * counts towards nobody's mark, and a collapsed "Appraisal period" group is not
- * where somebody should have to go to find that out.
+ * The line on the import's summary: an objective filed in no appraisal period
+ * counts towards nobody's mark, and "Appraisal period is empty in 3 rows" does
+ * not tell anybody that.
  *
  * What `tsc` cannot see, and these pin: that the count is the rows carrying the
  * warning and not a second reading of the file (so the number and the report
@@ -112,18 +112,17 @@ describe("counting the objectives that will be filed in no period", () => {
   });
 });
 
-describe("the notice the objectives screen puts above the report", () => {
+describe("the notice the objectives screen puts on the summary", () => {
   it("says nothing when nothing is filed in no period", () => {
     expect(noticesFor([])).toEqual([]);
     expect(noticesFor([{ action: "create", problems: [] }])).toEqual([]);
   });
 
-  it("says how many, once, as a warning and never a blocker", () => {
+  it("says how many, once, and that it stops nothing", () => {
     const rows = Array.from({ length: 12 }, () => unfiledRow());
     const [notice, ...rest] = noticesFor(rows);
 
     expect(rest).toEqual([]);
-    expect(notice?.tone).toBe("warning");
     expect(notice?.title).toBe("12 objectives have no appraisal period");
     /* The consequence, and that it does not stop anything. */
     expect(notice?.body).toContain("They still import");
@@ -132,13 +131,11 @@ describe("the notice the objectives screen puts above the report", () => {
     );
   });
 
-  it("names the three ways out, each of which exists", () => {
+  it("names the two ways out, each of which exists", () => {
     const [notice] = noticesFor([unfiledRow()]);
-    /* In the file, beside the row in the report, or on the draft afterwards. */
-    expect(notice?.body).toContain(
-      "name a period that is still open under Appraisal period",
-    );
-    expect(notice?.body).toContain("type it beside each row below");
+    /* Here, on the rows its button opens, or on the draft afterwards. */
+    expect(notice?.body).toContain("Name one here");
+    expect(notice?.field).toBe("period");
     expect(notice?.body).toContain("choose one with Edit");
     /* Edit offers the period only until the target is agreed and frozen. */
     expect(notice?.body).toContain("before it is agreed");
@@ -148,8 +145,6 @@ describe("the notice the objectives screen puts above the report", () => {
     const [notice] = noticesFor([unfiledRow()]);
     expect(notice?.title).toBe("1 objective has no appraisal period");
     expect(notice?.body).toContain("It still imports");
-    expect(notice?.body).toContain("To file it in one");
-    expect(notice?.body).toContain("Edit on the objective");
   });
 
   it("counts the rows the browser's own check produced", () => {
@@ -214,21 +209,24 @@ describe("rendering the notices", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("renders each as a titled callout", () => {
+  it("renders each with what it means, and a way to the rows it is about", () => {
+    const open = vi.fn();
     render(
       <CheckNotices
         notices={[
           {
-            tone: "warning",
             title: "3 objectives have no appraisal period",
             body: "They still import.",
           },
         ]}
+        onOpen={() => open}
       />,
     );
     expect(
       screen.getByText("3 objectives have no appraisal period"),
     ).toBeInTheDocument();
     expect(screen.getByText("They still import.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fix" }));
+    expect(open).toHaveBeenCalledOnce();
   });
 });
