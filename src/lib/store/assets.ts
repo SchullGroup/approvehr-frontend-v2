@@ -262,7 +262,7 @@ export type EquipmentSummary = {
 export const STATUS_LABEL: Record<AssetStatus, string> = {
   AVAILABLE: "In the store",
   ASSIGNED: "With somebody",
-  IN_REPAIR: "Repairing",
+  IN_REPAIR: "Being fixed",
   RETIRED: "Written off",
   LOST: "Lost",
 };
@@ -1093,6 +1093,7 @@ export function useEquipmentKinds(includeInactive = false) {
     loading: isConnected && !answered,
     error: isConnected ? (answered ? remote.error : null) : null,
     connected: isConnected,
+    reload: bumpRevision,
     addKind,
     editKind,
   };
@@ -1938,6 +1939,7 @@ export function useEquipmentItem(id: string | null) {
             : null
           : demoDetail,
     loading: Boolean(id) && isConnected && !answered,
+    reload: bumpRevision,
     error: isConnected && answered ? fetched.error : null,
   };
 }
@@ -2149,6 +2151,7 @@ export function useRepairs(params: RepairListParams = {}, enabled = true) {
     loading: enabled && isConnected && !answered,
     error: enabled && isConnected && answered ? remote.error : null,
     connected: isConnected,
+    reload: bumpRevision,
     saveRepair,
   };
 }
@@ -2531,6 +2534,7 @@ export function useMyEquipment(employeeId: string | null) {
             : null
           : demoKit,
     loading: Boolean(employeeId) && isConnected && !answered,
+    reload: bumpRevision,
     error: isConnected && answered ? remote.error : null,
     connected: isConnected,
     acknowledge,
