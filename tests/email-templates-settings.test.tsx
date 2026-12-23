@@ -42,9 +42,19 @@ beforeEach(() => {
 
 const SLOW = { timeout: 4000 };
 
+/** Something from the ... menu beside one email. */
+const choose = async (
+  user: ReturnType<typeof userEvent.setup>,
+  row: string,
+  action: string,
+) => {
+  await user.click(screen.getByRole("button", { name: `More for ${row}` }));
+  await user.click(await screen.findByRole("menuitem", { name: action }));
+};
+
 const open = async () => {
   renderInToasts(<EmailsScreen />);
-  await screen.findByText("Emails to candidates", { selector: "h2" });
+  await screen.findByText("Emails to candidates", { selector: "h1" });
   await screen.findByText("Kind decline");
 };
 
@@ -56,17 +66,16 @@ describe("the page", () => {
 
   it("shows whose name emails go in and where replies go, as words and not as a box", async () => {
     await open();
-    expect(screen.getByText(/Emails are sent as/).textContent).toContain(
+    expect(screen.getByText(/Sent as/).textContent).toContain(
       "Schull Technologies",
     );
-    expect(
-      screen.getByText(/Replies go to people@schull.io/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", {
-        name: "Change the reply-to address in Careers settings",
-      }),
-    ).toHaveAttribute("href", "/hiring/postings/settings");
+    expect(screen.getByText("people@schull.io").closest("p")).toHaveTextContent(
+      "Replies go to people@schull.io.",
+    );
+    expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute(
+      "href",
+      "/hiring/postings/settings",
+    );
     /* The only boxes on the page are the switch: nobody types the sender. */
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
@@ -77,34 +86,28 @@ describe("the page", () => {
     const decline = screen
       .getByText("Kind decline")
       .closest("li") as HTMLElement;
-    expect(within(decline).getByText("Used by default")).toBeInTheDocument();
-    expect(screen.getAllByText("Built-in wording").length).toBeGreaterThan(0);
+    expect(within(decline).getByText("In use")).toBeInTheDocument();
+    expect(screen.getAllByText("Uses our wording.").length).toBeGreaterThan(0);
   });
 
-  it("says an email asked for now would not be sent, and why, in a practice board", async () => {
+  it("says in one line that nothing is emailed for now, and why, in a practice board", async () => {
     await open();
     expect(
-      await screen.findByText("An email asked for now would not be sent"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/practice workspace with no email/),
+      await screen.findByText(
+        /For now nothing is emailed\..*practice workspace with no email/,
+      ),
     ).toBeInTheDocument();
   });
 
-  it("has a switch for the company, and turning it off says why emails would not go", async () => {
+  it("has a switch for the company, and while it is off says what becomes of an email somebody asks for", async () => {
     const user = userEvent.setup();
     await open();
     await user.click(
       screen.getByRole("switch", { name: "Send emails to candidates" }),
     );
     expect(
-      await screen.findByText("Emails to candidates are off"),
-    ).toBeInTheDocument();
-    /* The reason sits behind the mark beside the title; its words are in the
-       page for anybody who cannot hover. */
-    expect(
       await screen.findByText(
-        /Emails to candidates are switched off for your company\./,
+        "An email somebody asks for is recorded as not sent.",
       ),
     ).toBeInTheDocument();
     expect(demoPipeline.current().mail.enabled).toBe(false);
@@ -114,8 +117,16 @@ describe("the page", () => {
 describe("writing an email", () => {
   const openEditor = async (user: ReturnType<typeof userEvent.setup>) => {
     await open();
-    await user.click(screen.getByRole("button", { name: "New email" }));
-    return screen.findByRole("dialog", { name: "New email" });
+    await user.click(
+      screen.getByRole("button", {
+        name: "Write your own: Update on their application",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "New email" });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Insert a detail" }),
+    );
+    return dialog;
   };
 
   const message = (dialog: HTMLElement) =>
@@ -188,7 +199,7 @@ describe("writing an email", () => {
     const user = userEvent.setup();
     const dialog = await openEditor(user);
     await user.type(
-      within(dialog).getByRole("textbox", { name: /Name/ }),
+      within(dialog).getByRole("textbox", { name: "Name" }),
       "Warm decline",
     );
     await user.selectOptions(
@@ -215,7 +226,7 @@ describe("writing an email", () => {
       target: { value: "Hello {candidate_first_name}, thank you." },
     });
     await within(dialog).findByText(
-      "Made with made-up details, so you can see the shape.",
+      "How it looks, with made-up details.",
       {},
       SLOW,
     );
@@ -235,7 +246,7 @@ describe("writing an email", () => {
     const dialog = await openEditor(user);
     expect(
       await within(dialog).findByText(
-        "Made with made-up details, so you can see the shape.",
+        "How it looks, with made-up details.",
         {},
         SLOW,
       ),
@@ -247,7 +258,6 @@ describe("writing an email", () => {
   it("shows who it is from, read-only, and nowhere to type it", async () => {
     const user = userEvent.setup();
     const dialog = await openEditor(user);
-    expect(within(dialog).getByText("Who it is from")).toBeInTheDocument();
     expect(within(dialog).getByText(/Sent as/).textContent).toContain(
       "Schull Technologies",
     );
@@ -261,7 +271,7 @@ describe("writing an email", () => {
     const user = userEvent.setup();
     const dialog = await openEditor(user);
     await user.type(
-      within(dialog).getByRole("textbox", { name: /Name/ }),
+      within(dialog).getByRole("textbox", { name: "Name" }),
       "Kind decline",
     );
     await user.selectOptions(
@@ -269,7 +279,7 @@ describe("writing an email", () => {
       "Not taking them forward",
     );
     await within(dialog).findByText(
-      "Made with made-up details, so you can see the shape.",
+      "How it looks, with made-up details.",
       {},
       SLOW,
     );
@@ -291,10 +301,10 @@ describe("making one the default, archiving, restoring", () => {
     const row = screen
       .getByText("Moved to the next stage")
       .closest("li") as HTMLElement;
-    await user.click(within(row).getByRole("button", { name: "Archive" }));
-    expect(await screen.findByText("That did not work")).toBeInTheDocument();
+    await choose(user, "Moved to the next stage", "Archive");
+    /* Said on the row it is about. */
     expect(
-      await screen.findByText(
+      await within(row).findByText(
         /stages send this email\. Point them at another template, or at none, before archiving it\./,
       ),
     ).toBeInTheDocument();
@@ -325,10 +335,7 @@ describe("making one the default, archiving, restoring", () => {
       ],
     });
     await open();
-    const row = screen
-      .getByText("Offer on its way")
-      .closest("li") as HTMLElement;
-    await user.click(within(row).getByRole("button", { name: "Archive" }));
+    await choose(user, "Offer on its way", "Archive");
     expect(
       await screen.findByText("Offer on its way archived"),
     ).toBeInTheDocument();
@@ -366,13 +373,11 @@ describe("making one the default, archiving, restoring", () => {
     });
     await open();
     const row = screen.getByText("Brisk decline").closest("li") as HTMLElement;
-    await user.click(
-      within(row).getByRole("button", { name: "Use by default" }),
-    );
+    await choose(user, "Brisk decline", "Use this one");
     await waitFor(() =>
-      expect(within(row).getByText("Used by default")).toBeInTheDocument(),
+      expect(within(row).getByText("In use")).toBeInTheDocument(),
     );
     const kind = screen.getByText("Kind decline").closest("li") as HTMLElement;
-    expect(within(kind).queryByText("Used by default")).not.toBeInTheDocument();
+    expect(within(kind).queryByText("In use")).not.toBeInTheDocument();
   });
 });

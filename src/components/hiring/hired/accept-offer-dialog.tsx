@@ -60,7 +60,7 @@ export function AcceptOfferDialog({
         {!known && (
           <p>
             <TextLink href="/hiring/settings/accepted-offers">
-              Check Accepted offers in Hiring settings
+              See what your settings say
             </TextLink>
           </p>
         )}

@@ -59,7 +59,7 @@ export function whatAcceptingDoes(context: AcceptContext): AcceptWords {
     return {
       headline: "They are added to the Hired list.",
       detail:
-        "Whether an employee record is made as well depends on Hiring settings, under Accepted offers.",
+        "Whether an employee record is made as well depends on your hiring settings.",
       makesEmployee: false,
     };
   }
@@ -176,7 +176,7 @@ export function createEmployeeLines(person: HiredPerson): string[] {
   const start = date(person.startDate);
   return [
     `An employee record is created for ${person.name} from their application and offer${start ? `, starting ${start}` : ""}.`,
-    "It is active, with the pay from the offer. They are not invited to sign in, not sent any email, and no onboarding checklist is started.",
+    "It has the pay from the offer. They are not invited to sign in, not sent any email, and no onboarding checklist is started.",
   ];
 }
 
@@ -211,7 +211,7 @@ export const people = (count: number): string =>
 
 export function bulkCreateLines(count: number): string[] {
   return [
-    `Each of the ${people(count)} gets an active employee record with the pay from their offer. They are not invited to sign in, not sent any email, and no onboarding checklists are started.`,
+    `Each of the ${people(count)} gets an employee record with the pay from their offer. They are not invited to sign in, not sent any email, and no onboarding checklists are started.`,
     "Anybody it cannot be done for is left as they are, and listed afterwards with the reason.",
   ];
 }

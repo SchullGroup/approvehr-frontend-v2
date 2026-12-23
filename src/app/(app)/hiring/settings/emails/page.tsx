@@ -4,7 +4,7 @@ import { EmailsScreen } from "./emails-screen";
 import { EMAIL_TABS } from "./tabs";
 
 export const metadata: Metadata = {
-  title: "Candidate emails",
+  title: "Emails to candidates",
   description:
     "The wording of emails sent to candidates, and who they come from.",
 };

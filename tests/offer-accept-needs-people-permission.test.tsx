@@ -266,7 +266,7 @@ describe("the sentence, by the company's setting and Core HR", () => {
     {
       name: "not read yet",
       setting: null,
-      says: /Whether an employee record is made as well depends on Hiring settings/,
+      says: /Whether an employee record is made as well depends on your hiring settings/,
       saysNot: /created now|No employee record is created yet/,
     },
   ];
@@ -292,7 +292,7 @@ describe("the sentence, by the company's setting and Core HR", () => {
     const dialog = await press(user);
     expect(
       within(dialog).getByRole("link", {
-        name: "Check Accepted offers in Hiring settings",
+        name: "See what your settings say",
       }),
     ).toHaveAttribute("href", "/hiring/settings/accepted-offers");
   });

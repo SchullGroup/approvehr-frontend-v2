@@ -1,38 +1,27 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
 import { useState } from "react";
-import { Lock, Save } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
   Field,
   Input,
-  Skeleton,
+  LedgerSection,
+  LoadState,
   Switch,
+  TextLink,
   Textarea,
   useToast,
-  LoadState,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import {
-  HIRING_SETTINGS_CRUMBS,
-  HiringSettingsTabs,
-} from "../../settings/settings-shell";
-import { SourceBadge } from "@/components/hiring/source-badge";
+import { HiringSettingsShell, SaveBar } from "../../settings/settings-shell";
 import type {
   ApiCareersSettings,
   UpdateCareersSettingsBody,
 } from "@/lib/api/careers";
 import { ApiError } from "@/lib/api/client";
+import { whyNotSent } from "@/lib/hiring/comms/why-not-sent";
 import { accentFor } from "@/lib/marketing/accent";
 import { logoSrc } from "@/lib/marketing/careers";
-import { usePermissions } from "@/lib/permissions";
+import { useCan } from "@/lib/permissions";
 import { useCareersSettings } from "@/lib/store/careers-form";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 
@@ -55,10 +44,9 @@ import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
  *
  * ## Said, not assumed
  *
- * Whether a confirmation email would go out right now is the API's answer, with
- * its reasons ("add a reply-to address", "email is not set up on this
- * deployment"). The screen lists them rather than showing a switch that looks on
- * and does nothing.
+ * Whether a confirmation email would go out right now is the API's answer. While the
+ * switch is on and it would not, one line under it says why, rather than a switch that
+ * looks on and does nothing.
  */
 
 type Draft = {
@@ -151,63 +139,23 @@ export function problemsWith(
   return found;
 }
 
-/* A tab of Hiring settings (UAT 23 Nov, U99 / PERF-19): same heading, same
-   tabs, same breadcrumb as the other hiring settings pages. */
-const CRUMBS = HIRING_SETTINGS_CRUMBS;
-const ACTIVE = "/hiring/postings/settings";
-const TITLE = "Hiring settings";
-
 export function CareersSettingsScreen() {
-  const { can, loading } = usePermissions();
-
-  if (loading) {
-    return (
-      <>
-        <PageHeader
-          title={TITLE}
-          breadcrumb={CRUMBS}
-          tabs={<HiringSettingsTabs active={ACTIVE} />}
-        />
-        <PageBody>
-          <Skeleton className="h-40 w-full" />
-          <span className="sr-only-focusable">Loading the settings</span>
-        </PageBody>
-      </>
-    );
-  }
-
-  if (!can("MANAGE_HIRING")) {
-    return (
-      <>
-        <PageHeader
-          title={TITLE}
-          breadcrumb={CRUMBS}
-          tabs={<HiringSettingsTabs active={ACTIVE} />}
-        />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Lock aria-hidden="true" />}
-              title="You cannot change these"
-              description="They decide what strangers are told and asked to accept in your company's name, so they are kept to whoever hires. Ask whoever manages access to add hiring to your role."
-              action={<BackHome />}
-            />
-          </Card>
-        </PageBody>
-      </>
-    );
-  }
-
-  return <Settings />;
+  return (
+    <HiringSettingsShell title="Careers page">
+      <Settings />
+    </HiringSettingsShell>
+  );
 }
 
 function Settings() {
   const store = useCareersSettings();
   const toast = useToast();
+  const canEditCompany = useCan("MANAGE_SETTINGS");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showProblems, setShowProblems] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [writingNotice, setWritingNotice] = useState(false);
+  const [notSaved, setNotSaved] = useState<string | null>(null);
   const [refused, setRefused] = useState<Partial<Record<keyof Draft, string>>>(
     {},
   );
@@ -221,28 +169,18 @@ function Settings() {
 
   /* The one loading and failure rule, as a gate: nothing is said about the
      settings until they have been read, and a failure is the whole page. */
-  if (!settings) {
+  if (!settings)
     return (
-      <>
-        <PageHeader
-          title={TITLE}
-          breadcrumb={CRUMBS}
-          tabs={<HiringSettingsTabs active={ACTIVE} />}
-        />
-        <PageBody>
-          <LoadState
-            loading={!store.error}
-            error={store.error}
-            subject="these settings"
-            onRetry={store.reload}
-            skeleton="detail"
-          >
-            {null}
-          </LoadState>
-        </PageBody>
-      </>
+      <LoadState
+        loading={!store.error}
+        error={store.error}
+        subject="these settings"
+        onRetry={store.reload}
+        skeleton="detail"
+      >
+        {null}
+      </LoadState>
     );
-  }
 
   const base = fromSettings(settings);
   const current = draft ?? base;
@@ -253,6 +191,7 @@ function Settings() {
     showProblems ? found[key] : refused[key];
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    setNotSaved(null);
     setDraft({ ...current, [key]: value });
     setRefused((existing) => {
       const { [key]: _gone, ...rest } = existing;
@@ -262,8 +201,10 @@ function Settings() {
   };
 
   async function save() {
+    setNotSaved(null);
     if (Object.keys(problemsWith(current)).length > 0) {
       setShowProblems(true);
+      setNotSaved("Fix what is marked above first.");
       return;
     }
     setSaving(true);
@@ -272,7 +213,8 @@ function Settings() {
       setDraft(null);
       setShowProblems(false);
       setRefused({});
-      toast.push({ title: "Settings saved", tone: "success" });
+      setWritingNotice(false);
+      toast.push({ title: "Saved", tone: "success" });
     } catch (error) {
       if (error instanceof ApiError) {
         const fields: Partial<Record<keyof Draft, string>> = {};
@@ -282,17 +224,9 @@ function Settings() {
         }
         setRefused(fields);
         setShowProblems(true);
-        toast.push({
-          title: "Not saved",
-          tone: "danger",
-          detail: error.message,
-        });
+        setNotSaved(error.message);
       } else {
-        toast.push({
-          title: "Not saved",
-          tone: "danger",
-          detail: "Something went wrong. Try again.",
-        });
+        setNotSaved("Something went wrong. Try again.");
       }
     } finally {
       setSaving(false);
@@ -301,309 +235,239 @@ function Settings() {
 
   const accent = accentFor(current.accentColor);
   const logo = logoSrc(settings.branding);
-  const blockers = settings.acknowledgement.blockedBy;
+  const why = current.ackEmailEnabled
+    ? whyNotSent({ blockedBy: settings.acknowledgement.blockedBy })
+    : null;
+  /** The company's own words as typed, before they are saved. */
+  const drafted =
+    current.privacyNotice.trim() !== base.privacyNotice.trim()
+      ? current.privacyNotice.trim()
+      : "";
+  const noticeOpen = writingNotice || current.privacyNotice !== "";
 
   return (
     <>
-      <PageHeader
-        title={TITLE}
-        breadcrumb={CRUMBS}
-        tabs={<HiringSettingsTabs active={ACTIVE} />}
-        meta={<SourceBadge live={store.editable} />}
-        action={
-          <>
-            {dirty && (
-              <Badge tone="warning" size="sm" dot>
-                Unsaved changes
-              </Badge>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={!dirty || saving}
-              onClick={() => {
-                setDraft(null);
-                setShowProblems(false);
-                setRefused({});
-              }}
-            >
-              Discard
-            </Button>
-            <Button
-              variant="accent"
-              size="sm"
-              loading={saving}
-              disabled={!dirty || !store.editable}
-              onClick={() => void save()}
-            >
-              {!saving && <Save aria-hidden="true" className="size-3.5" />}
-              Save settings
-            </Button>
-          </>
-        }
-      />
+      {DEMO_ENABLED && !store.editable && (
+        <p className="text-body-sm text-body">
+          These are read-only in demo mode, because a demo has no company to
+          have told applicants anything.
+        </p>
+      )}
 
-      <PageBody>
-        {/* A form this narrow reads best as a column, and it sits at the left
-            of the page column rather than in its middle so it lines up with the
-            title above it on a wide screen. */}
-        <div className="flex max-w-3xl flex-col gap-6">
-          <div>
-            <h2 className="text-h4 text-ink">Careers page</h2>
-            <p className="mt-1 max-w-2xl text-body-sm text-muted">
-              How your company appears to applicants, what they are asked to
-              accept, and the confirmation email they get.
-            </p>
+      <LedgerSection title="How you appear">
+        <div className="flex flex-col gap-5">
+          <Field
+            label="Name on the page"
+            help={`Leave blank to use ${settings.branding.companyName}.`}
+            error={problem("displayName")}
+          >
+            <Input
+              value={current.displayName}
+              disabled={!store.editable}
+              maxLength={90}
+              placeholder={settings.branding.companyName}
+              onChange={(event) => set("displayName", event.target.value)}
+            />
+          </Field>
+
+          <Field
+            label="About the company"
+            help="A line or two, shown under the name."
+            error={problem("description")}
+          >
+            <Textarea
+              rows={3}
+              value={current.description}
+              disabled={!store.editable}
+              onChange={(event) => set("description", event.target.value)}
+            />
+          </Field>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Website" error={problem("websiteUrl")}>
+              <Input
+                value={current.websiteUrl}
+                disabled={!store.editable}
+                placeholder="https://example.com"
+                onChange={(event) => set("websiteUrl", event.target.value)}
+              />
+            </Field>
+            <Field
+              label="Colour"
+              help="A six-digit colour like #2b3990."
+              error={problem("accentColor")}
+            >
+              <div className="flex items-center gap-2">
+                <Input
+                  value={current.accentColor}
+                  disabled={!store.editable}
+                  placeholder="#2b3990"
+                  onChange={(event) => set("accentColor", event.target.value)}
+                />
+                {accent && (
+                  <span
+                    data-testid="accent-swatch"
+                    aria-hidden="true"
+                    className="size-9 shrink-0 rounded-md border border-line"
+                    style={{ backgroundColor: accent.decorative }}
+                  />
+                )}
+              </div>
+            </Field>
           </div>
-          {DEMO_ENABLED && !store.editable && (
-            <Callout tone="warning" title="Read-only in demo mode">
-              These stand for what your company has already told applicants. A
-              demo has no company to have told them.
-            </Callout>
+          {accent && accent.button !== accent.decorative && (
+            <p data-testid="accent-note" className="text-body-sm text-muted">
+              White text on that colour would be hard to read, so the Send
+              button uses a slightly deeper shade of it.
+            </p>
           )}
 
-          <Card>
-            <CardHeader
-              title="How you appear"
-              description="Shown at the top of every advert."
-            />
-            <CardBody className="flex flex-col gap-5">
-              <Field
-                label="Name on the page"
-                optional
-                help={`Leave blank to use ${settings.branding.companyName}.`}
-                error={problem("displayName")}
-              >
-                <Input
-                  value={current.displayName}
-                  disabled={!store.editable}
-                  maxLength={90}
-                  placeholder={settings.branding.companyName}
-                  onChange={(event) => set("displayName", event.target.value)}
-                />
-              </Field>
-
-              <Field
-                label="About the company"
-                optional
-                help="A line or two. Shown under the name."
-                error={problem("description")}
-              >
-                <Textarea
-                  rows={3}
-                  value={current.description}
-                  disabled={!store.editable}
-                  onChange={(event) => set("description", event.target.value)}
-                />
-              </Field>
-
-              <div className="grid gap-5 sm:grid-cols-2">
-                <Field label="Website" optional error={problem("websiteUrl")}>
-                  <Input
-                    value={current.websiteUrl}
-                    disabled={!store.editable}
-                    placeholder="https://example.com"
-                    onChange={(event) => set("websiteUrl", event.target.value)}
-                  />
-                </Field>
-                <Field
-                  label="Accent colour"
-                  optional
-                  help="A six-digit colour like #2b3990."
-                  error={problem("accentColor")}
-                >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={current.accentColor}
-                      disabled={!store.editable}
-                      placeholder="#2b3990"
-                      onChange={(event) =>
-                        set("accentColor", event.target.value)
-                      }
-                    />
-                    {accent && (
-                      <span
-                        data-testid="accent-swatch"
-                        aria-hidden="true"
-                        className="size-9 shrink-0 rounded-md border border-line"
-                        style={{ backgroundColor: accent.decorative }}
-                      />
-                    )}
-                  </div>
-                </Field>
-              </div>
-              {accent && accent.button !== accent.decorative && (
-                <p
-                  data-testid="accent-note"
-                  className="text-body-sm text-muted"
-                >
-                  White text on that colour would be hard to read, so the Send
-                  button uses a slightly deeper shade of it ({accent.button}).
-                  The colour itself is used as chosen.
-                </p>
-              )}
-
-              <div className="flex items-center gap-4 rounded-md bg-canvas p-3.5">
-                {logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- the company's own logo, served by the API
-                  <img
-                    src={logo}
-                    alt=""
-                    className="size-12 rounded-md border border-line bg-white object-contain p-1"
-                  />
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className="flex size-12 items-center justify-center rounded-md border border-dashed border-line text-meta text-faint"
-                  >
-                    None
-                  </span>
-                )}
-                <p className="text-body-sm text-body">
-                  {logo
-                    ? "The logo is the one on your company profile."
-                    : "No logo yet. Add one to your company profile and it appears here and on your adverts."}
-                </p>
-              </div>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader
-              title="Privacy notice"
-              description="What applicants are asked to accept before they send."
-            />
-            <CardBody className="flex flex-col gap-5">
-              <Switch
-                label="Ask applicants to accept the notice"
-                description="A box they have to tick. What they accepted is kept with the application, word for word."
-                checked={current.consentRequired}
-                disabled={!store.editable}
-                onChange={(event) =>
-                  set("consentRequired", event.target.checked)
-                }
+          <div className="flex items-center gap-4 text-body-sm">
+            {logo && (
+              // eslint-disable-next-line @next/next/no-img-element -- the company's own logo, served by the API
+              <img
+                src={logo}
+                alt=""
+                className="size-12 shrink-0 rounded-md border border-line bg-white object-contain p-1"
               />
-
-              {settings.consent.needsReview && settings.consent.reviewNote && (
-                <Callout tone="warning" title="Not reviewed for your company">
-                  {settings.consent.reviewNote}
-                </Callout>
+            )}
+            <p className="text-body">
+              {logo
+                ? "Your logo comes from your company profile."
+                : "No logo yet. It comes from your company profile."}{" "}
+              {canEditCompany && (
+                <TextLink href="/settings/company">
+                  {logo ? "Change" : "Add one"}
+                </TextLink>
               )}
-
-              <Field
-                label="Your own notice"
-                optional
-                help="Plain text. Leave blank to use the standard wording below."
-                error={problem("privacyNotice")}
-              >
-                <Textarea
-                  rows={7}
-                  value={current.privacyNotice}
-                  disabled={!store.editable}
-                  onChange={(event) => set("privacyNotice", event.target.value)}
-                />
-              </Field>
-
-              <Field
-                label="Link to your full policy"
-                optional
-                error={problem("privacyNoticeUrl")}
-              >
-                <Input
-                  value={current.privacyNoticeUrl}
-                  disabled={!store.editable}
-                  placeholder="https://example.com/privacy"
-                  onChange={(event) =>
-                    set("privacyNoticeUrl", event.target.value)
-                  }
-                />
-              </Field>
-
-              <div className="rounded-md border border-line p-3.5">
-                <p className="text-meta font-semibold text-muted">
-                  {settings.consent.isDefault
-                    ? "What applicants are shown now: the standard wording"
-                    : "What applicants are shown now: your notice"}
-                </p>
-                <p
-                  data-testid="notice-in-use"
-                  className="mt-1.5 whitespace-pre-line text-body-sm leading-relaxed text-body"
-                >
-                  {current.privacyNotice.trim() !== "" &&
-                  current.privacyNotice.trim() !==
-                    (settings.consent.customText ?? "")
-                    ? current.privacyNotice.trim()
-                    : settings.consent.text}
-                </p>
-              </div>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader
-              title="Confirmation email"
-              description="Sent to the applicant with their reference, from your company's name."
-            />
-            <CardBody className="flex flex-col gap-5">
-              <Field
-                label="Reply-to address"
-                optional
-                help="Where an applicant's reply goes. No confirmation is sent without one."
-                error={problem("replyToEmail")}
-              >
-                <Input
-                  type="email"
-                  value={current.replyToEmail}
-                  disabled={!store.editable}
-                  placeholder="careers@example.com"
-                  onChange={(event) => set("replyToEmail", event.target.value)}
-                />
-              </Field>
-
-              <Switch
-                label="Send a confirmation email"
-                checked={current.ackEmailEnabled}
-                disabled={!store.editable}
-                onChange={(event) =>
-                  set("ackEmailEnabled", event.target.checked)
-                }
-              />
-
-              {blockers.length > 0 ? (
-                <Callout
-                  tone="warning"
-                  title="No confirmation will be sent right now"
-                >
-                  <ul className="list-disc pl-5">
-                    {blockers.map((reason) => (
-                      <li key={reason}>{reason}</li>
-                    ))}
-                  </ul>
-                </Callout>
-              ) : (
-                <p className="text-body-sm text-muted">
-                  A confirmation email is queued for each new application.
-                </p>
-              )}
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="Search engines" />
-            <CardBody>
-              <Switch
-                label="List your open adverts in search results"
-                description="Off keeps them readable by anyone with the link and out of search results."
-                checked={current.searchIndexing}
-                disabled={!store.editable}
-                onChange={(event) =>
-                  set("searchIndexing", event.target.checked)
-                }
-              />
-            </CardBody>
-          </Card>
+            </p>
+          </div>
         </div>
-      </PageBody>
+      </LedgerSection>
+
+      <LedgerSection title="Privacy notice">
+        <div className="flex flex-col gap-5">
+          <Switch
+            label="Ask applicants to accept the notice"
+            description="A box they have to tick. What they accepted is kept with the application, word for word."
+            checked={current.consentRequired}
+            disabled={!store.editable}
+            onChange={(event) => set("consentRequired", event.target.checked)}
+          />
+
+          <div className="text-body-sm">
+            <h3 className="font-medium text-ink">
+              {drafted !== ""
+                ? "What applicants will see once you save"
+                : settings.consent.isDefault
+                  ? "What applicants see now: our standard wording"
+                  : "What applicants see now: your notice"}
+            </h3>
+            <p
+              data-testid="notice-in-use"
+              className="mt-1 leading-relaxed whitespace-pre-line text-body"
+            >
+              {drafted !== "" ? drafted : settings.consent.text}
+            </p>
+            {drafted === "" &&
+              settings.consent.needsReview &&
+              settings.consent.reviewNote && (
+                <p className="mt-2 text-ink">{settings.consent.reviewNote}</p>
+              )}
+          </div>
+
+          {noticeOpen ? (
+            <Field
+              label="Your own notice"
+              help="Clear it to go back to our standard wording."
+              error={problem("privacyNotice")}
+            >
+              <Textarea
+                rows={7}
+                value={current.privacyNotice}
+                disabled={!store.editable}
+                onChange={(event) => set("privacyNotice", event.target.value)}
+              />
+            </Field>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={!store.editable}
+              onClick={() => setWritingNotice(true)}
+            >
+              Write your own notice
+            </Button>
+          )}
+
+          <Field
+            label="Link to your full policy"
+            error={problem("privacyNoticeUrl")}
+          >
+            <Input
+              value={current.privacyNoticeUrl}
+              disabled={!store.editable}
+              placeholder="https://example.com/privacy"
+              onChange={(event) => set("privacyNoticeUrl", event.target.value)}
+            />
+          </Field>
+        </div>
+      </LedgerSection>
+
+      <LedgerSection title="After somebody applies">
+        <div className="flex flex-col gap-5">
+          <Switch
+            label="Email them to say it arrived"
+            description="With their reference, from your company's name."
+            checked={current.ackEmailEnabled}
+            disabled={!store.editable}
+            onChange={(event) => set("ackEmailEnabled", event.target.checked)}
+          />
+          {why && (
+            <p className="text-body-sm text-body">
+              For now it is not sent. {why.text} Applications still arrive.
+            </p>
+          )}
+          <Field
+            label="Email address for replies"
+            help="Where a candidate's reply goes. Nothing is emailed to candidates without one."
+            error={problem("replyToEmail")}
+          >
+            <Input
+              type="email"
+              value={current.replyToEmail}
+              disabled={!store.editable}
+              placeholder="careers@example.com"
+              onChange={(event) => set("replyToEmail", event.target.value)}
+            />
+          </Field>
+        </div>
+      </LedgerSection>
+
+      <LedgerSection title="Search engines">
+        <Switch
+          label="Show your adverts in search results"
+          description="When off, anyone with the link can still read them."
+          checked={current.searchIndexing}
+          disabled={!store.editable}
+          onChange={(event) => set("searchIndexing", event.target.checked)}
+        />
+      </LedgerSection>
+
+      <SaveBar
+        dirty={dirty}
+        saving={saving}
+        refused={notSaved}
+        onSave={() => void save()}
+        onDiscard={() => {
+          setDraft(null);
+          setShowProblems(false);
+          setRefused({});
+          setNotSaved(null);
+          setWritingNotice(false);
+        }}
+      />
     </>
   );
 }

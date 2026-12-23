@@ -55,7 +55,7 @@ describe("a template that is right", () => {
 describe("the name", () => {
   it("is needed", () => {
     expect(validateTemplate("  ", standard()).name).toBe(
-      "Give the template a name.",
+      "Give these stages a name.",
     );
   });
 

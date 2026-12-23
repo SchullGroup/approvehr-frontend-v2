@@ -42,7 +42,7 @@ beforeEach(() => {
 
 const open = async () => {
   renderInToasts(<RetentionScreen />);
-  await screen.findByText("Keep rejected candidates for");
+  await screen.findByText("Rejected and withdrawn candidates");
 };
 
 const months = () => screen.getByRole("textbox", { name: /Months/ });
@@ -52,19 +52,14 @@ describe("the default", () => {
     await open();
     expect(
       screen.getByText(
-        /By default they are kept\. How long is right is a decision for your company and its legal advice, so none is suggested\./,
+        /By default they are kept, and nobody is deleted\. How long is right is a decision for your company and its legal advice, so none is suggested\./,
       ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Nobody is deleted. Set a number of months to start."),
     ).toBeInTheDocument();
     expect(months()).toHaveValue("");
     expect(
       screen.queryByRole("button", { name: "Keep everybody" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("What this period would do"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/due to be deleted now/)).toBeNull();
   });
 
   it("says what is deleted and what never is", async () => {
@@ -123,10 +118,9 @@ describe("choosing a period", () => {
       }),
     );
     expect(
-      await screen.findByText("Rejected candidates are kept for 6 months"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Nothing is deleted until a week from now."),
+      await screen.findByText(
+        "Rejected and withdrawn candidates are deleted 6 months after the last change to their application.",
+      ),
     ).toBeInTheDocument();
     expect(demoPipeline.current().retention.months).toBe(6);
 
@@ -135,11 +129,10 @@ describe("choosing a period", () => {
         /Nothing is deleted before 26 Aug 2026, a week after the period was set \(7 days\)/,
       ),
     ).toBeInTheDocument();
+    /* How many it would reach, and who is held back, before the week is over. */
     expect(
-      await screen.findByText("What this period would do"),
+      screen.getByText(/due to be deleted now, and .* within 30 days\./),
     ).toBeInTheDocument();
-    expect(screen.getByText("Due now")).toBeInTheDocument();
-    expect(screen.getByText("Kept in the talent pool")).toBeInTheDocument();
   });
 
   it("says plainly when the deployment only reports what it would delete", async () => {
@@ -173,7 +166,7 @@ describe("choosing a period", () => {
       await screen.findByRole("button", { name: "Keep everybody" }),
     );
     expect(
-      await screen.findByText("Rejected candidates are kept again"),
+      await screen.findByText(/By default they are kept/),
     ).toBeInTheDocument();
     expect(demoPipeline.current().retention).toEqual({
       months: null,
@@ -181,7 +174,7 @@ describe("choosing a period", () => {
     });
     await waitFor(() =>
       expect(
-        screen.queryByText("What this period would do"),
+        screen.queryByText(/due to be deleted now/),
       ).not.toBeInTheDocument(),
     );
   });

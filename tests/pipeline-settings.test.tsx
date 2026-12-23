@@ -40,6 +40,16 @@ const { ReasonsScreen } =
 const { TagsScreen } =
   await import("@/app/(app)/hiring/settings/tags/tags-screen");
 
+/** Something from the ... menu beside one row. */
+const choose = async (
+  user: ReturnType<typeof userEvent.setup>,
+  row: string,
+  action: string | RegExp,
+) => {
+  await user.click(screen.getByRole("button", { name: `More for ${row}` }));
+  await user.click(await screen.findByRole("menuitem", { name: action }));
+};
+
 beforeEach(() => {
   window.localStorage?.clear?.();
   demoPipeline.reset();
@@ -47,16 +57,16 @@ beforeEach(() => {
 
 /* ------------------------------------------------------------- templates */
 
-describe("pipeline templates", () => {
+describe("sets of stages", () => {
   it("are listed with their stages in order, and the default is marked", async () => {
     renderInToasts(<TemplatesScreen />);
     expect(await screen.findByText("Standard hiring")).toBeInTheDocument();
-    expect(screen.getByText("Default for new roles")).toBeInTheDocument();
+    expect(screen.getByText("Used for new jobs")).toBeInTheDocument();
     const chain = screen.getByRole("list", { name: "Stages in Quick hire" });
     expect(
       within(chain)
         .getAllByRole("listitem")
-        .map((li) => li.textContent?.replace("→", "").trim()),
+        .map((li) => li.textContent?.replace("›", "").trim()),
     ).toEqual(["Applied", "Interview", "Offer", "Hired", "Rejected"]);
   });
 
@@ -73,61 +83,46 @@ describe("pipeline templates", () => {
     renderInToasts(<TemplatesScreen />);
     await screen.findByText("Quick hire");
     const quick = screen.getByText("Quick hire").closest("li") as HTMLElement;
-    await user.click(
-      within(quick).getByRole("button", { name: "Make default" }),
-    );
+    await choose(user, "Quick hire", "Use for new jobs");
     await waitFor(() =>
-      expect(
-        within(quick).getByText("Default for new roles"),
-      ).toBeInTheDocument(),
+      expect(within(quick).getByText("Used for new jobs")).toBeInTheDocument(),
     );
-    expect(screen.getAllByText("Default for new roles")).toHaveLength(1);
+    expect(screen.getAllByText("Used for new jobs")).toHaveLength(1);
   });
 
   it("can be duplicated", async () => {
     const user = userEvent.setup();
     renderInToasts(<TemplatesScreen />);
-    const quick = (await screen.findByText("Quick hire")).closest(
-      "li",
-    ) as HTMLElement;
-    await user.click(within(quick).getByRole("button", { name: "Duplicate" }));
+    await screen.findByText("Quick hire");
+    await choose(user, "Quick hire", "Make a copy");
     expect(await screen.findByText("Quick hire copy")).toBeInTheDocument();
   });
 
-  it("will not delete the default, and says why in the API's words", async () => {
+  it("does not offer to delete the one new jobs start from", async () => {
     const user = userEvent.setup();
     renderInToasts(<TemplatesScreen />);
-    const standard = (await screen.findByText("Standard hiring")).closest(
-      "li",
-    ) as HTMLElement;
-    await user.click(within(standard).getByRole("button", { name: "Delete" }));
+    await screen.findByText("Standard hiring");
     await user.click(
-      await screen.findByRole("button", { name: "Delete template" }),
+      screen.getByRole("button", { name: "More for Standard hiring" }),
     );
     expect(
-      await screen.findByText(
-        "This is the default for new roles. Make another template the default first.",
-      ),
+      await screen.findByRole("menuitem", { name: "Make a copy" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Standard hiring")).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 
-  it("delete a template that is not the default, and say roles are not changed", async () => {
+  it("delete a template that is not the default, and say jobs are not changed", async () => {
     const user = userEvent.setup();
     renderInToasts(<TemplatesScreen />);
-    const quick = (await screen.findByText("Quick hire")).closest(
-      "li",
-    ) as HTMLElement;
-    await user.click(within(quick).getByRole("button", { name: "Delete" }));
+    await screen.findByText("Quick hire");
+    await choose(user, "Quick hire", "Delete");
     const confirm = await screen.findByRole("dialog", {
       name: "Delete Quick hire?",
     });
     expect(confirm).toHaveTextContent(
-      "Roles already made from it are not changed",
+      "Jobs already made from it are not changed",
     );
-    await user.click(
-      within(confirm).getByRole("button", { name: "Delete template" }),
-    );
+    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(screen.queryByText("Quick hire")).not.toBeInTheDocument(),
     );
@@ -138,16 +133,16 @@ describe("the template editor", () => {
   async function openNew(user: ReturnType<typeof userEvent.setup>) {
     renderInToasts(<TemplatesScreen />);
     await user.click(
-      await screen.findByRole("button", { name: "New template" }),
+      await screen.findByRole("button", { name: "New set of stages" }),
     );
-    return screen.findByRole("dialog", { name: "New pipeline template" });
+    return screen.findByRole("dialog", { name: "New set of stages" });
   }
 
   it("starts from a sensible pipeline and tells the person what saving does", async () => {
     const user = userEvent.setup();
     const dialog = await openNew(user);
     expect(dialog).toHaveTextContent(
-      "Roles copy a template when they are created. Changing it later does not change roles that are already open.",
+      "A job copies these when it is made. Jobs already open do not change.",
     );
     const names = within(dialog)
       .getAllByRole("textbox")
@@ -155,20 +150,14 @@ describe("the template editor", () => {
     expect(names).toEqual(["", "Applied", "Interview", "Hired", "Rejected"]);
   });
 
-  it("saves a template, and says which roles will start from it", async () => {
+  it("saves a set, and it is on the list", async () => {
     const user = userEvent.setup();
     const dialog = await openNew(user);
     await user.type(
-      within(dialog).getByLabelText(/^Template name/),
+      within(dialog).getByLabelText(/^Name( required)?$/),
       "Campus drive",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save template" }),
-    );
-    expect(await screen.findByText("Campus drive saved")).toBeInTheDocument();
-    expect(
-      screen.getByText("Roles made from now on start from it."),
-    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Campus drive")).toBeInTheDocument();
   });
 
@@ -178,9 +167,7 @@ describe("the template editor", () => {
     expect(
       within(dialog).getByRole("button", { name: "Remove Applied" }),
     ).toBeDisabled();
-    expect(dialog).toHaveTextContent(
-      "Cannot be removed: this is the Applied stage, where new applicants land. A pipeline always has one.",
-    );
+    expect(dialog).toHaveTextContent("New candidates land here, so it stays.");
   });
 
   it("will not remove the only ending, but removes an ordinary stage", async () => {
@@ -245,16 +232,17 @@ describe("the template editor", () => {
   it("flags a repeated name on the stage that repeats it, before Save goes anywhere", async () => {
     const user = userEvent.setup();
     const dialog = await openNew(user);
-    await user.type(within(dialog).getByLabelText(/^Template name/), "Repeats");
+    await user.type(
+      within(dialog).getByLabelText(/^Name( required)?$/),
+      "Repeats",
+    );
     await user.click(
       within(dialog).getByRole("button", { name: "Add a stage" }),
     );
     const name = within(dialog).getByDisplayValue("New stage");
     await user.clear(name);
     await user.type(name, "interview");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save template" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(
       (
         await within(dialog).findAllByText(
@@ -289,7 +277,7 @@ describe("the template editor", () => {
     const user = userEvent.setup();
     const dialog = await openNew(user);
     const box = within(dialog).getByRole("checkbox", {
-      name: /Needs scorecards before anybody leaves/,
+      name: /hands in a scorecard before a candidate moves on/,
     });
     expect(box).toBeChecked();
     await user.selectOptions(
@@ -298,7 +286,7 @@ describe("the template editor", () => {
     );
     expect(
       within(dialog).queryByRole("checkbox", {
-        name: /Needs scorecards before anybody leaves/,
+        name: /hands in a scorecard before a candidate moves on/,
       }),
     ).not.toBeInTheDocument();
     await user.selectOptions(
@@ -307,7 +295,7 @@ describe("the template editor", () => {
     );
     expect(
       within(dialog).getByRole("checkbox", {
-        name: /Needs scorecards before anybody leaves/,
+        name: /hands in a scorecard before a candidate moves on/,
       }),
     ).not.toBeChecked();
   });
@@ -316,55 +304,66 @@ describe("the template editor", () => {
     const user = userEvent.setup();
     const dialog = await openNew(user);
     await user.type(
-      within(dialog).getByLabelText(/^Template name/),
+      within(dialog).getByLabelText(/^Name( required)?$/),
       "Half done",
     );
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await user.click(
-      await screen.findByRole("button", { name: "New template" }),
+      await screen.findByRole("button", { name: "New set of stages" }),
     );
     const again = await screen.findByRole("dialog", {
-      name: "New pipeline template",
+      name: "New set of stages",
     });
-    expect(within(again).getByLabelText(/^Template name/)).toHaveValue("");
+    expect(within(again).getByLabelText(/^Name( required)?$/)).toHaveValue("");
   });
 
   it("edits an existing template from what it has", async () => {
     const user = userEvent.setup();
     renderInToasts(<TemplatesScreen />);
-    const quick = (await screen.findByText("Quick hire")).closest(
-      "li",
-    ) as HTMLElement;
-    await user.click(within(quick).getByRole("button", { name: "Edit" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Edit Quick hire" }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "Edit Quick hire",
     });
-    expect(within(dialog).getByLabelText(/^Template name/)).toHaveValue(
+    expect(within(dialog).getByLabelText(/^Name( required)?$/)).toHaveValue(
       "Quick hire",
     );
-    await user.clear(within(dialog).getByLabelText(/^Template name/));
+    await user.clear(within(dialog).getByLabelText(/^Name( required)?$/));
     await user.type(
-      within(dialog).getByLabelText(/^Template name/),
+      within(dialog).getByLabelText(/^Name( required)?$/),
       "Faster hire",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save template" }),
-    );
-    expect(await screen.findByText("Faster hire saved")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Faster hire")).toBeInTheDocument();
   });
 });
 
 /* ---------------------------------------------------- rejection reasons */
 
 describe("rejection reasons", () => {
-  it("are listed with how many people each was given to", async () => {
+  it("are listed with how many people each was given to, and no nought beside one nobody was", async () => {
+    const made = demoPipeline.current();
+    demoPipeline.commit({
+      ...made,
+      apps: made.apps.map((app, i) => ({
+        ...app,
+        rejection:
+          i < 2
+            ? {
+                label: "Does not meet the must-haves",
+                note: null,
+                at: "2026-08-01T09:00:00.000Z",
+              }
+            : null,
+      })),
+    });
     renderInToasts(<ReasonsScreen />);
-    expect(
-      await screen.findByText("Does not meet the must-haves"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/Given to \d+ (person|people)/).length,
-    ).toBeGreaterThan(0);
+    const row = (
+      await screen.findByText("Does not meet the must-haves")
+    ).closest("li") as HTMLElement;
+    expect(row).toHaveTextContent("Given to 2 people");
+    expect(screen.getAllByText(/^Given to/)).toHaveLength(1);
   });
 
   it("a new one is added to the list the picker reads", async () => {
@@ -387,9 +386,7 @@ describe("rejection reasons", () => {
     const user = userEvent.setup();
     renderInToasts(<ReasonsScreen />);
     await screen.findByText("Cannot start in time");
-    await user.click(
-      screen.getByRole("button", { name: "Rename Cannot start in time" }),
-    );
+    await choose(user, "Cannot start in time", "Rename");
     const box = screen.getByRole("textbox", {
       name: "Rename Cannot start in time",
     });
@@ -407,9 +404,13 @@ describe("rejection reasons", () => {
     const row = (
       await screen.findByText("Did not attend the interview")
     ).closest("li") as HTMLElement;
-    await user.click(within(row).getByRole("switch", { name: "Offered" }));
+    await choose(user, "Did not attend the interview", /^Stop offering it/);
     await waitFor(() =>
-      expect(within(row).getByText("Switched off")).toBeInTheDocument(),
+      expect(within(row).getByText("Not offered")).toBeInTheDocument(),
+    );
+    await choose(user, "Did not attend the interview", "Offer it again");
+    await waitFor(() =>
+      expect(within(row).queryByText("Not offered")).toBeNull(),
     );
   });
 
@@ -419,11 +420,20 @@ describe("rejection reasons", () => {
       ...book,
       reasons: book.reasons.map((r, i) => ({ ...r, active: i === 0 })),
     });
+    const user = userEvent.setup();
     renderInToasts(<ReasonsScreen />);
-    const row = (
-      await screen.findByText("Does not meet the must-haves")
-    ).closest("li") as HTMLElement;
-    expect(within(row).getByRole("switch", { name: "Offered" })).toBeDisabled();
+    await screen.findByText("Does not meet the must-haves");
+    await user.click(
+      screen.getByRole("button", {
+        name: "More for Does not meet the must-haves",
+      }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Rename" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /Stop offering it/ }),
+    ).toBeNull();
     expect(
       screen.getByText(
         "One reason has to stay on, or nobody could be rejected.",
@@ -474,7 +484,7 @@ describe("tags", () => {
     const user = userEvent.setup();
     renderInToasts(<TagsScreen />);
     await screen.findByText("Strong CV");
-    await user.click(screen.getByRole("button", { name: "Delete Strong CV" }));
+    await choose(user, "Strong CV", "Delete");
     const dialog = await screen.findByRole("dialog", {
       name: 'Delete "Strong CV"?',
     });

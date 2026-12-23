@@ -89,7 +89,7 @@ describe("what recording an acceptance does, before it is pressed", () => {
       const words = whatAcceptingDoes(unknown);
       expect(words.headline).toBe("They are added to the Hired list.");
       expect(words.headline).not.toMatch(/employee record is created/);
-      expect(words.detail).toMatch(/Hiring settings/);
+      expect(words.detail).toMatch(/depends on your hiring settings/);
     }
   });
 

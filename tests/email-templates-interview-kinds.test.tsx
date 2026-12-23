@@ -46,7 +46,7 @@ const SLOW = { timeout: 4000 };
 
 const open = async () => {
   renderInToasts(<EmailsScreen />);
-  await screen.findByText("Emails to candidates", { selector: "h2" });
+  await screen.findByText("Emails to candidates", { selector: "h1" });
   await screen.findByText("Kind decline");
 };
 
@@ -100,8 +100,16 @@ describe("the page lists the interview emails", () => {
 describe("writing an email about an interview", () => {
   const openEditor = async (user: ReturnType<typeof userEvent.setup>) => {
     await open();
-    await user.click(screen.getByRole("button", { name: "New email" }));
-    return screen.findByRole("dialog", { name: "New email" });
+    await user.click(
+      screen.getByRole("button", {
+        name: "Write your own: Update on their application",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "New email" });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Insert a detail" }),
+    );
+    return dialog;
   };
   const kind = (dialog: HTMLElement) =>
     within(dialog).getByRole("combobox", { name: /Kind of email/ });
@@ -269,8 +277,16 @@ describe("writing an email about an interview", () => {
 describe("the reminders and the nudge", () => {
   const openEditor = async (user: ReturnType<typeof userEvent.setup>) => {
     await open();
-    await user.click(screen.getByRole("button", { name: "New email" }));
-    return screen.findByRole("dialog", { name: "New email" });
+    await user.click(
+      screen.getByRole("button", {
+        name: "Write your own: Update on their application",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "New email" });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Insert a detail" }),
+    );
+    return dialog;
   };
   const kind = (dialog: HTMLElement) =>
     within(dialog).getByRole("combobox", { name: /Kind of email/ });

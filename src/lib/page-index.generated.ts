@@ -64,17 +64,17 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/hiring/interviews",
     "title": "Interviews",
-    "description": "Everything scheduled, and every scorecard still owed."
+    "description": "What is booked, what needs finishing and what is over."
   },
   {
     "href": "/hiring/my-interviews",
     "title": "My interviews",
-    "description": "The interviews you were invited to score."
+    "description": "The interviews you were asked to run."
   },
   {
     "href": "/hiring/offers",
-    "title": "Offer approvals",
-    "description": "Offers waiting on a decision before they reach a candidate."
+    "title": "Offers",
+    "description": "Offers to candidates, and where each one stands."
   },
   {
     "href": "/hiring/postings",
@@ -97,13 +97,18 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "description": "Open a new role in five steps."
   },
   {
+    "href": "/hiring/settings",
+    "title": "Hiring settings",
+    "description": "Your careers page, the stages of a job, and what candidates are sent."
+  },
+  {
     "href": "/hiring/settings/accepted-offers",
-    "title": "Accepted offers",
+    "title": "When an offer is accepted",
     "description": "What happens when somebody accepts an offer."
   },
   {
     "href": "/hiring/settings/emails",
-    "title": "Candidate emails",
+    "title": "Emails to candidates",
     "description": "The wording of emails sent to candidates, and who they come from."
   },
   {
@@ -113,8 +118,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/hiring/settings/pipelines",
-    "title": "Pipeline templates",
-    "description": "The stages a new role starts with, and what each stage is for."
+    "title": "Hiring stages",
+    "description": "The stages a new job starts with, and what each stage is for."
   },
   {
     "href": "/hiring/settings/rejection-reasons",
@@ -123,8 +128,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/hiring/settings/retention",
-    "title": "Data retention",
-    "description": "How long rejected and withdrawn candidates are kept."
+    "title": "How long candidates are kept",
+    "description": "When rejected and withdrawn candidates are deleted, and what is never deleted."
   },
   {
     "href": "/hiring/settings/tags",
@@ -134,7 +139,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/hiring/talent-pool",
     "title": "Talent pool",
-    "description": "People kept on file for another role."
+    "description": "Candidates kept in mind for another job."
   },
   {
     "href": "/notifications",
