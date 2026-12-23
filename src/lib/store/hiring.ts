@@ -8,17 +8,14 @@ import {
   type ApiApplication,
   type ApiApplicationDetail,
   type ApiPosting,
-  type ApiPostingTally,
 } from "@/lib/api/careers";
 import { recruitmentApi } from "@/lib/api/recruitment";
 import {
   offerBand,
-  queueBars,
   toAdvanceBody,
   toAdvertBody,
   toApplicantRecord,
   toNumbers,
-  toRoleRow,
   toScreeningRow,
   type AdvertDraft,
   type ApplicantRecord,
@@ -132,59 +129,6 @@ const NO_NUMBERS: HiringNumbers = {
  */
 export function countOrDash(error: unknown, value: number): string {
   return error ? "—" : String(value);
-}
-
-/**
- * Every advertised role, with its screening tally.
- *
- * Two endpoints, and the list is rendered as soon as the list arrives rather
- * than waiting for the tally — a recruiter opening this page wants to see their
- * roles, and a breakdown that appears a beat later is better than a blank card.
- */
-export function useHiringOverview(): HiringOverview {
-  const postings = usePostings();
-  const analytics = useCareersAnalytics();
-
-  const tallies = useMemo(() => {
-    const byPosting = new Map<string, ApiPostingTally>();
-    for (const row of analytics.analytics?.perPosting ?? []) {
-      byPosting.set(row.postingId, row);
-    }
-    return byPosting;
-  }, [analytics.analytics]);
-
-  const roles = useMemo(
-    () =>
-      postings.postings.map((posting) =>
-        toRoleRow(posting, tallies.get(posting.id)),
-      ),
-    [postings.postings, tallies],
-  );
-
-  const numbers = analytics.analytics
-    ? toNumbers(analytics.analytics)
-    : NO_NUMBERS;
-
-  const reload = useCallback(() => {
-    void postings.reload();
-    analytics.reload();
-  }, [postings, analytics]);
-
-  const loading = postings.loading || analytics.loading;
-
-  return {
-    /* `editable` is the careers store's own answer to "did this come from the
-       API", and it is the honest flag to badge with — the session could say
-       connected while a request is still in flight. Held false while loading so
-       a screen never claims live data it does not have yet. */
-    live: postings.editable && !loading,
-    loading,
-    error: postings.error ?? analytics.error,
-    roles,
-    numbers,
-    bars: queueBars(numbers),
-    reload,
-  };
 }
 
 /* ----------------------------------------------------------- the screening */
