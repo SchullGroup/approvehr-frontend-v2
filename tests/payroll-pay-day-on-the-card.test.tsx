@@ -1,65 +1,63 @@
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { RunHero } from "@/components/payroll/run-hero";
-import { trackFor, trackNotStarted } from "@/lib/payroll/run-track";
+import { railFor, statusFor } from "@/lib/payroll/run-rail";
+import type { RunStage } from "@/lib/payroll/run-stage";
 
 const run = {
+  id: "r1",
   status: "APPROVED",
   payDate: "2027-01-29",
   preparedAt: null,
   paidAt: null,
+  employeeCount: 11,
+  payeKobo: 0,
+  payslips: [],
 } as const;
 
 /* Twenty past midnight on 2 February in Lagos, still the 1st in UTC. */
 const LAGOS = "Africa/Lagos";
+const paid = {
+  ...run,
+  status: "PAID",
+  paidAt: "2027-02-01T23:20:00.000Z",
+} as const;
 
-describe("the payroll card", () => {
-  it("says the pay day in words, with nothing to press", () => {
-    render(
-      <RunHero
-        title="Net pay"
-        amountKobo={100}
-        facts={["11 people"]}
-        payDay="29 Jan 2027"
-        track={trackFor(run, "fix", LAGOS)}
-      />,
-    );
-    expect(screen.getByText("Pay day 29 Jan 2027")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
-    /* What needs fixing is listed under the card, not counted on it. */
-    expect(screen.queryByText(/to fix/)).toBeNull();
+const payStep = (of: typeof run | typeof paid, stage: RunStage) =>
+  railFor(of, stage, {
+    toFix: 0,
+    timeZone: LAGOS,
+    canPrepare: true,
+    paye: null,
+  })[2];
+
+describe("the pay day beside a payroll", () => {
+  it("is the plan until somebody is paid, then the real day", () => {
+    expect(payStep(run, "pay")).toMatchObject({
+      label: "Pay 11 people",
+      detail: "29 Jan 2027",
+      state: "now",
+    });
+    expect(payStep(paid, "paid")).toMatchObject({
+      label: "Paid 11 people",
+      detail: "2 Feb 2027",
+      state: "done",
+    });
+    expect(statusFor(paid, "paid", LAGOS).label).toBe("Paid 2 Feb 2027");
   });
 
   it("names whoever it is waiting for", () => {
     const approval = {
       approvers: [{ id: "t", name: "Tunde Bakare" }],
     } as never;
-    render(
-      <RunHero
-        title="Net pay"
-        amountKobo={100}
-        facts={[]}
-        track={trackFor(
-          { ...run, status: "IN_REVIEW", approval },
-          "waiting",
-          LAGOS,
-        )}
-      />,
-    );
-    expect(screen.getByText("Waiting for Tunde Bakare")).toBeInTheDocument();
-  });
-});
-
-describe("the date it was paid", () => {
-  it("is the real day, and nothing before that", () => {
-    expect(trackNotStarted()[2]?.detail).toBeUndefined();
-    expect(trackFor(run, "pay", LAGOS)[2]?.detail).toBeUndefined();
     expect(
-      trackFor(
-        { ...run, status: "PAID", paidAt: "2027-02-01T23:20:00.000Z" },
-        "paid",
-        LAGOS,
-      )[2]?.detail,
-    ).toBe("Paid 2 Feb 2027");
+      statusFor({ ...run, status: "IN_REVIEW", approval }, "waiting", LAGOS)
+        .label,
+    ).toBe("Waiting for Tunde Bakare");
+  });
+
+  it("does not call a payroll with something missing a problem", () => {
+    expect(statusFor(run, "fix", LAGOS)).toEqual({
+      tone: "waiting",
+      label: "Almost ready",
+    });
   });
 });

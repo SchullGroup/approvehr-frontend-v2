@@ -1,14 +1,9 @@
 "use client";
 
-import {
-  ApprovedScene,
-  Button,
-  ButtonLink,
-  Money,
-  PaidScene,
-  SuccessDialog,
-} from "@/components/ui";
+import { Button, ButtonLink, FinishPage, Money } from "@/components/ui";
+import type { LedgerStep } from "@/components/ui/ledger";
 import type { RecordedPayment } from "@/components/payroll/record-paid-dialog";
+import { monthName } from "@/components/payroll/run-changes";
 import {
   naira,
   paidPeopleLabel,
@@ -22,62 +17,103 @@ export type RunMoment =
   | { kind: "approved"; settled: string | null }
   | { kind: "paid"; recorded: RecordedPayment };
 
-export function RunMomentDialog({
+/**
+ * A payroll approved, or its people paid, with the next thing to do.
+ *
+ * What is left after that is the same list the page behind it carries, so the
+ * two cannot name different steps.
+ */
+export function RunMomentPage({
   open,
+  working,
   moment,
   run,
+  steps,
   canPrepare,
   onClose,
+  onPay,
 }: {
   open: boolean;
+  /** The approval has been asked for and has not come back. */
+  working: boolean;
   moment: RunMoment | null;
   run: PayrollRunDetail;
+  /** Where the payroll is now, from `railFor`. */
+  steps: readonly LedgerStep[];
   /** May take the bank file and send payslips. */
   canPrepare: boolean;
   onClose: () => void;
+  /** Closes it and goes to how these people are paid. */
+  onPay: () => void;
 }) {
   if (!moment) return null;
   const month = periodLabel(run.period);
+  const people = paidPeopleLabel(run);
+  const left = (from: number) =>
+    steps
+      .slice(from)
+      .filter((step) => step.state !== "done")
+      .map(({ label, detail }) => ({ label, detail }));
 
   if (moment.kind === "approved") {
     return (
-      <SuccessDialog
+      <FinishPage
         open={open}
         onClose={onClose}
-        scene={<ApprovedScene />}
-        title={`${month} payroll approved`}
-        figure={<Money amount={naira(run.netKobo)} decimals size="hero" />}
-        line={`${paidPeopleLabel(run)}, pay day ${formatDay(run.payDate)}`}
-        actions={
-          <Button variant="accent" onClick={onClose}>
-            {canPrepare ? `Pay ${paidPeopleLabel(run)}` : "Done"}
-          </Button>
+        about={`${month} payroll`}
+        working={working ? `Approving ${monthName(month)} payroll` : null}
+        title={`${monthName(month)} payroll is approved`}
+        figure={
+          <Money amount={naira(run.netKobo)} decimals quietKobo size="xl" />
         }
-      >
-        {moment.settled && (
-          <p className="mt-1 text-body-sm text-muted">{moment.settled}</p>
-        )}
-      </SuccessDialog>
+        line={
+          <>
+            <p>Ready to go to {people}</p>
+            {moment.settled && <p>{moment.settled}</p>}
+          </>
+        }
+        actions={
+          canPrepare ? (
+            <>
+              <Button variant="accent" onClick={onPay}>
+                Pay {people}
+              </Button>
+              <Button variant="outline" onClick={onClose}>
+                Not now
+              </Button>
+            </>
+          ) : (
+            <Button variant="accent" onClick={onClose}>
+              Done
+            </Button>
+          )
+        }
+        after={left(canPrepare ? 3 : 2)}
+      />
     );
   }
 
   const { recorded } = moment;
+  const sendNow = canPrepare && steps[3]?.state !== "done";
   return (
-    <SuccessDialog
+    <FinishPage
       open={open}
       onClose={onClose}
-      tone="green"
-      scene={
-        <PaidScene
-          names={run.payslips.map((slip) => slip.name)}
-          total={run.employeeCount}
+      about={`${month} payroll`}
+      title={`${people} paid`}
+      figure={
+        <Money
+          amount={naira(recorded.totalKobo)}
+          decimals
+          quietKobo
+          size="xl"
         />
       }
-      title={`${paidPeopleLabel(run)} paid`}
-      figure={<Money amount={naira(recorded.totalKobo)} decimals size="hero" />}
-      line={`${month}${recorded.paidOn ? `, on ${formatDay(recorded.paidOn)}` : ""}`}
+      line={
+        recorded.paidOn ? `${month}, on ${formatDay(recorded.paidOn)}` : month
+      }
       actions={
-        canPrepare ? (
+        sendNow ? (
           <>
             <ButtonLink
               variant="accent"
@@ -85,8 +121,8 @@ export function RunMomentDialog({
             >
               Send the payslips
             </ButtonLink>
-            <Button variant="ghost" onClick={onClose}>
-              Done
+            <Button variant="outline" onClick={onClose}>
+              Not now
             </Button>
           </>
         ) : (
@@ -95,6 +131,7 @@ export function RunMomentDialog({
           </Button>
         )
       }
+      after={left(sendNow ? 4 : 3)}
     />
   );
 }

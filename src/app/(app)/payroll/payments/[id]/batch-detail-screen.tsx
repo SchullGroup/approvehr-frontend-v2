@@ -589,7 +589,7 @@ function InstructionState({
       </Badge>
       {failureReason && (
         <span className="flex flex-col gap-1">
-          <span className="text-meta text-danger-text">{failureReason}</span>
+          <span className="text-meta text-warning-text">{failureReason}</span>
           {/* Somebody's pay did not arrive and the row knew who they were and
               said nothing about what to do. `fixFor` in `lib/api/payroll.ts`
               has sent a missing bank account to exactly this href since the

@@ -391,7 +391,7 @@ export function PaymentHistoryScreen() {
                                 callout above; a sentence under fifty badges
                                 is noise. */}
                               {row.failureReason && (
-                                <span className="mt-1 block text-meta text-danger-text">
+                                <span className="mt-1 block text-meta text-warning-text">
                                   {row.failureReason}
                                 </span>
                               )}
@@ -446,7 +446,7 @@ export function PaymentHistoryScreen() {
                           </Badge>
                         </div>
                         {row.failureReason && (
-                          <p className="text-meta text-danger-text">
+                          <p className="text-meta text-warning-text">
                             {row.failureReason}
                           </p>
                         )}

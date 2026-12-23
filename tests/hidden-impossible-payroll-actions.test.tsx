@@ -10,8 +10,7 @@ describe("payroll buttons that could only fail are not drawn", () => {
       const { unmount } = render(
         <NextAction
           stage={stage}
-          netKobo={100}
-          blockers={1}
+          people={1}
           canPrepare={false}
           canSend
           busy={null}

@@ -276,7 +276,7 @@ export function ManyLinesDialog({
         )}
 
         {failed && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-warning-text">
             {failed}
           </p>
         )}

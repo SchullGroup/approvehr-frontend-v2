@@ -1,16 +1,19 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Landmark } from "lucide-react";
+import { Download, Landmark, Users } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Callout,
   EmptyState,
+  Field,
   Input,
+  LEDGER_TABLE,
+  LedgerHead,
+  LoadState,
+  Modal,
+  Money,
+  RowActions,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -18,12 +21,11 @@ import {
   THead,
   TR,
   TableWrap,
-  useToast,
-  LoadState,
 } from "@/components/ui";
-import { ExportButton } from "@/components/portal/export-button";
+import { InfoTooltip } from "@/components/ui/field";
+import { useDownload } from "@/components/portal/export-button";
 import { ApiError } from "@/lib/api/client";
-import { formatKobo, periodLabel } from "@/lib/api/payroll";
+import { formatKobo, naira, periodLabel } from "@/lib/api/payroll";
 import { formatDay } from "@/lib/time";
 import {
   KIND_LABEL,
@@ -34,38 +36,21 @@ import {
 import { useApprovedRuns, useStatutorySchedules } from "@/lib/store/statutory";
 import { useOrgTimezone } from "@/lib/store/session";
 import { useCan } from "@/lib/permissions";
+import { useOpenSession } from "@/lib/use-open-session";
 import { PeoplePanel } from "./people-panel";
 import { RunPicker } from "./run-picker";
 
 /**
- * What an approved payroll owes, to whom, and by when, for the payroll the
- * picker is on.
+ * What an approved payroll owes, to whom, and by when.
  *
- * ## The screen this replaces said the truth and had nothing to show
+ * The amount still to file is the page's one figure, and each row has one
+ * button: record it as filed. The people behind it and its file are in the menu.
  *
- * `StatutorySchedule` was a complete model that nothing wrote, so this page
- * listed *which bodies* a company files for and said the figures would appear
- * once a run was approved. Approval writes them now.
+ * "Filed" is only ever set by somebody recording a real filing with a real
+ * reference. A deadline the API's rule only reads into the law, NSITF today, has
+ * an info mark beside the date with what it is based on.
  *
- * Before that it carried a hardcoded `Lagos State IRS, ₦14,203,880, 198 staff,
- * **Filed**`. Everything here is generated from the run's own payslips, and the
- * **Filed** badge is set by somebody recording a real filing with a real
- * reference — because a green badge against a return nobody made is a
- * regulatory penalty.
- *
- * ## An unconfirmed deadline says so
- *
- * `dueDateConfirmed` is false where the API's rule is a reading rather than a
- * section number — NSITF today. A date presented as settled when it is not is
- * how somebody misses one, so the row is marked and the statute behind every
- * date is one hover away.
- *
- * ## Choosing the payroll
- *
- * The picker narrows approved runs by year, then month, then run. The newest
- * run in the chosen scope is shown first, so the default is still the last
- * payroll that went out. Only approved or paid runs appear: a draft has no
- * schedules, by design.
+ * Opens on the newest approved payroll. A draft has no schedules, by design.
  */
 export function SchedulesTable() {
   const timeZone = useOrgTimezone();
@@ -78,6 +63,8 @@ export function SchedulesTable() {
     runId?: string | undefined;
   }>({});
   const [viewing, setViewing] = useState<ApiStatutorySchedule | null>(null);
+  const [filing, setFiling] = useState<ApiStatutorySchedule | null>(null);
+  const file = useDownload();
 
   const years = uniqueSorted(
     allRuns.runs.map((run) => Number(run.period.slice(0, 4))),
@@ -123,43 +110,50 @@ export function SchedulesTable() {
       />
     ) : null;
 
-  const frame = (body: ReactNode) => (
-    <Card>
-      <CardHeader
-        title="Remittance schedules"
-        description={
-          state.period
-            ? `From the ${periodLabel(state.period)} payroll${anyEarlier ? ", and earlier payrolls' schedules not filed yet" : ""}.`
-            : undefined
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
-        {picker}
-        {body}
-      </CardBody>
-    </Card>
-  );
-
   if (!state.available) {
-    return (
-      <Card>
-        <CardHeader title="Remittance schedules" />
-        <CardBody>
-          <p className="text-body-sm leading-relaxed text-body">
-            Schedules come from the server, so there is nothing to show here.
-          </p>
-        </CardBody>
-      </Card>
-    );
+    return <EmptyState plain title="Nothing to file in the demo" />;
   }
+
+  const toFile = state.schedules.filter((row) => row.filedAt === null);
+  const owed = toFile.reduce((sum, row) => sum + row.amountKobo, 0);
+  const nextDue = toFile.map((row) => row.dueDate).sort()[0];
+
+  const page = (body: ReactNode) => (
+    <div className="flex flex-col gap-8">
+      <LedgerHead
+        title={
+          state.period ? `${periodLabel(state.period)} payroll` : "To file"
+        }
+        figure={
+          state.schedules.length === 0 ? null : toFile.length === 0 ? (
+            <p className="text-h1 text-ink">All filed</p>
+          ) : (
+            <Money amount={naira(owed)} decimals quietKobo size="figure" />
+          )
+        }
+        subline={
+          toFile.length > 0 && (
+            <>
+              <StatusLine tone="waiting" strong>
+                {toFile.length} to file
+              </StatusLine>
+              {nextDue && <span>First due {formatDay(nextDue)}</span>}
+            </>
+          )
+        }
+        action={picker}
+      />
+      {body}
+    </div>
+  );
 
   /* The one loading and failure rule, as a gate. */
   if (state.loading || state.error) {
-    return frame(
+    return page(
       <LoadState
         loading={state.loading}
         error={state.error}
-        subject="the remittance schedules"
+        subject="what there is to file"
         onRetry={state.reload}
         skeleton="table"
       >
@@ -169,41 +163,72 @@ export function SchedulesTable() {
   }
 
   if (state.schedules.length === 0) {
-    return frame(
+    return page(
       <EmptyState
         plain
         icon={<Landmark aria-hidden="true" />}
-        title="Nothing to file yet"
-        description={
-          state.runId
-            ? "This payroll produced no schedules: nothing statutory is deducted and there is no employer contribution."
-            : "Schedules appear once a payroll is approved."
-        }
+        title="Nothing to file"
+        {...(state.runId
+          ? {}
+          : { description: "It shows here once a payroll is approved." })}
       />,
     );
   }
 
-  const unconfirmed = state.schedules.filter((row) => !row.dueDateConfirmed);
   /* An earlier month's schedule still not filed is listed too, and says which
      month it is for (U33). */
   const earlier = (row: { period: string }) =>
     state.period !== null && row.period !== state.period;
-  const anyEarlier = state.schedules.some(earlier);
 
-  return frame(
+  const due = (row: ApiStatutorySchedule) => (
     <>
-      {unconfirmed.length > 0 && (
-        /* Named rather than quietly shown as settled. A wrong band is a wrong
-           figure; a wrong deadline is a penalty. */
-        <Callout tone="warning" title="One deadline here is not confirmed">
-          {`${unconfirmed.map((row) => KIND_LABEL[row.kind]).join(", ")}: ${unconfirmed[0]?.dueDateBasis ?? ""}`}
-        </Callout>
+      <span className="inline-flex items-center gap-1.5 text-ink">
+        {formatDay(row.dueDate)}
+        {!row.dueDateConfirmed && (
+          <InfoTooltip label="Why this date" text={row.dueDateBasis} />
+        )}
+      </span>
+      <span className="block text-meta text-muted">
+        {dueIn(row.dueDate, timeZone)}
+      </span>
+    </>
+  );
+  const filed = (row: ApiStatutorySchedule) => (
+    <span title={row.reference ?? undefined}>
+      <StatusLine tone="good">Filed</StatusLine>
+    </span>
+  );
+  const actions = (row: ApiStatutorySchedule) => (
+    <div className="flex items-center justify-end gap-2">
+      {row.filedAt === null && mayFile && (
+        <Button variant="outline" size="sm" onClick={() => setFiling(row)}>
+          Mark as filed
+        </Button>
       )}
+      <RowActions
+        label={`More for ${KIND_LABEL[row.kind]}, ${row.recipient}`}
+        items={[
+          {
+            label: `See ${String(row.employeeCount)} ${row.employeeCount === 1 ? "person" : "people"}`,
+            icon: <Users />,
+            onSelect: () => setViewing(row),
+          },
+          {
+            label: "Download schedule",
+            icon: <Download />,
+            disabled: file.busy,
+            onSelect: () => void file.run(() => statutory.file(row.id)),
+          },
+        ]}
+      />
+    </div>
+  );
 
+  return page(
+    <>
       <div className="hidden sm:block">
-        <TableWrap>
+        <TableWrap className={LEDGER_TABLE}>
           <THead>
-            <TH>Body</TH>
             <TH>Goes to</TH>
             <TH align="right">People</TH>
             <TH align="right">Amount</TH>
@@ -216,123 +241,57 @@ export function SchedulesTable() {
             {state.schedules.map((row) => (
               <TR key={row.id}>
                 <TDPrimary
-                  title={KIND_LABEL[row.kind]}
-                  {...(earlier(row)
-                    ? { subtitle: periodLabel(row.period) }
-                    : {})}
+                  title={row.recipient}
+                  subtitle={
+                    earlier(row)
+                      ? `${KIND_LABEL[row.kind]}, ${periodLabel(row.period)}`
+                      : KIND_LABEL[row.kind]
+                  }
                 />
-                <TD>{row.recipient}</TD>
                 <TD align="right" className="tabular">
                   {row.employeeCount}
                 </TD>
-                <TD align="right" className="tabular">
+                <TD align="right" className="tabular font-medium text-ink">
                   {formatKobo(row.amountKobo)}
                 </TD>
-                <TD>
-                  <span className="flex flex-col gap-0.5">
-                    {/* The statute is a title rather than a paragraph per
-                        row: it is what somebody checks the date against,
-                        and eight citations down a table is a wall nobody
-                        reads. */}
-                    <span title={row.dueDateBasis}>
-                      {formatDay(row.dueDate)}
-                    </span>
-                    {row.filedAt === null && (
-                      <span className="text-meta text-faint">
-                        {dueIn(row.dueDate, timeZone)}
-                      </span>
-                    )}
-                  </span>
-                </TD>
-                <TD>
-                  <span className="flex flex-wrap items-center gap-2">
-                    {row.filedAt ? (
-                      <Badge tone="success" size="sm">
-                        Filed · {row.reference}
-                      </Badge>
-                    ) : (
-                      mayFile && (
-                        <FileButton id={row.id} onFiled={state.reload} />
-                      )
-                    )}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setViewing(row)}
-                    >
-                      View people
-                    </Button>
-                    <ExportButton
-                      label="Schedule"
-                      download={() => statutory.file(row.id)}
-                    />
-                  </span>
-                </TD>
+                <TD>{row.filedAt ? filed(row) : due(row)}</TD>
+                <TD>{actions(row)}</TD>
               </TR>
             ))}
           </TBody>
         </TableWrap>
       </div>
 
-      <ul className="divide-y divide-line rounded-lg border border-line sm:hidden">
+      <ul className="divide-y divide-line border-y border-line sm:hidden">
         {state.schedules.map((row) => (
-          <li key={row.id} className="flex flex-col gap-2 p-4">
-            <div>
-              <p className="text-body-sm font-medium text-ink">
-                {KIND_LABEL[row.kind]}
-                {earlier(row) ? `, ${periodLabel(row.period)}` : ""}
-              </p>
-              <p className="mt-0.5 text-meta text-muted">{row.recipient}</p>
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-body-sm text-muted">People</span>
-              <span className="tabular text-body-sm text-ink">
-                {row.employeeCount}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-body-sm text-muted">Amount</span>
-              <span className="tabular text-body-sm font-medium text-ink">
+          <li key={row.id} className="flex flex-col gap-3 py-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-body-sm font-medium text-ink">
+                  {row.recipient}
+                </p>
+                <p className="text-meta text-muted">
+                  {KIND_LABEL[row.kind]}
+                  {earlier(row) ? `, ${periodLabel(row.period)}` : ""}
+                </p>
+              </div>
+              <span className="tabular shrink-0 text-body-sm font-medium text-ink">
                 {formatKobo(row.amountKobo)}
               </span>
             </div>
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-body-sm text-muted">Due</span>
-              <span className="text-right text-body-sm text-ink">
-                <span title={row.dueDateBasis}>{formatDay(row.dueDate)}</span>
-                {row.filedAt === null && (
-                  <span className="block text-meta text-faint">
-                    {dueIn(row.dueDate, timeZone)}
-                  </span>
-                )}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {row.filedAt ? (
-                <Badge tone="success" size="sm">
-                  Filed · {row.reference}
-                </Badge>
-              ) : (
-                mayFile && <FileButton id={row.id} onFiled={state.reload} />
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setViewing(row)}
-              >
-                View people
-              </Button>
-              <ExportButton
-                label="Schedule"
-                download={() => statutory.file(row.id)}
-              />
+            <div className="flex items-center justify-between gap-3 text-body-sm">
+              <div>{row.filedAt ? filed(row) : due(row)}</div>
+              {actions(row)}
             </div>
           </li>
         ))}
       </ul>
 
+      <FileDialog
+        schedule={filing}
+        onClose={() => setFiling(null)}
+        onFiled={state.reload}
+      />
       {viewing && (
         <PeoplePanel schedule={viewing} open onClose={() => setViewing(null)} />
       )}
@@ -346,62 +305,119 @@ function uniqueSorted(values: number[]): number[] {
 }
 
 /**
- * Record that a remittance was actually filed.
+ * Record that a remittance was filed, with its receipt number.
  *
- * The reference is required, by the API and here. "Filed" with nothing to quote
- * is exactly the badge this screen used to carry hardcoded, and a receipt number
- * is what somebody needs when a regulator asks.
+ * The number is required, here and by the API: it is what somebody asks for.
  */
-function FileButton({ id, onFiled }: { id: string; onFiled: () => void }) {
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
+function FileDialog({
+  schedule,
+  onClose,
+  onFiled,
+}: {
+  schedule: ApiStatutorySchedule | null;
+  onClose: () => void;
+  onFiled: () => void;
+}) {
+  /* The last one stays drawn while the dialog fades out. */
+  const [kept, setKept] = useState(schedule);
+  if (schedule && schedule !== kept) setKept(schedule);
+  const session = useOpenSession(schedule !== null);
+  return kept ? (
+    <FileForm
+      key={session}
+      open={schedule !== null}
+      schedule={kept}
+      onClose={onClose}
+      onFiled={onFiled}
+    />
+  ) : null;
+}
+
+function FileForm({
+  open,
+  schedule,
+  onClose,
+  onFiled,
+}: {
+  open: boolean;
+  schedule: ApiStatutorySchedule;
+  onClose: () => void;
+  onFiled: () => void;
+}) {
   const [reference, setReference] = useState("");
   const [saving, setSaving] = useState(false);
-
-  if (!open) {
-    return (
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        Record as filed
-      </Button>
-    );
-  }
+  const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
+    if (reference.trim() === "" || saving) return;
     setSaving(true);
+    setError(null);
     try {
-      await statutory.markFiled(id, reference.trim());
-      toast.push({ title: "Recorded as filed", tone: "success" });
+      await statutory.markFiled(schedule.id, reference.trim());
       onFiled();
+      onClose();
     } catch (caught) {
-      toast.push({
-        title: "Not recorded",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-        tone: "danger",
-      });
-    } finally {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "That did not save. Try again.",
+      );
       setSaving(false);
     }
   };
 
   return (
-    <span className="flex items-center gap-1.5">
-      <Input
-        value={reference}
-        placeholder="Receipt or reference"
-        aria-label="Filing reference"
-        onChange={(event) => setReference(event.target.value)}
-      />
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={reference.trim() === "" || saving}
-        onClick={() => void save()}
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`${KIND_LABEL[schedule.kind]} to ${schedule.recipient}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="accent"
+            loading={saving}
+            disabled={reference.trim() === ""}
+            onClick={() => void save()}
+          >
+            Mark as filed
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
       >
-        {saving ? "Saving…" : "Save"}
-      </Button>
-    </span>
+        <Money
+          amount={naira(schedule.amountKobo)}
+          decimals
+          quietKobo
+          className="text-h3 text-ink"
+        />
+        <Field label="Receipt or reference number">
+          <Input
+            autoFocus
+            autoComplete="off"
+            value={reference}
+            onChange={(event) => {
+              setReference(event.target.value);
+              setError(null);
+            }}
+          />
+        </Field>
+        {error && (
+          <p role="alert" className="text-body-sm text-warning-text">
+            {error}
+          </p>
+        )}
+      </form>
+    </Modal>
   );
 }

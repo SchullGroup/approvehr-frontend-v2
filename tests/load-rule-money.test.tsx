@@ -171,9 +171,9 @@ describe("the remittance schedules", () => {
   it("says nothing to file while it is still asking", async () => {
     state.schedules.loading = true;
     await draw();
-    expect(screen.queryByText("Nothing to file yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing to file")).not.toBeInTheDocument();
     expect(
-      screen.getByText("Loading the remittance schedules"),
+      screen.getByText("Loading what there is to file"),
     ).toBeInTheDocument();
   });
 
@@ -181,13 +181,13 @@ describe("the remittance schedules", () => {
     state.schedules.error = serverError;
     await draw();
     expect(
-      screen.getByText("The remittance schedules did not load"),
+      screen.getByText("What there is to file did not load"),
     ).toBeVisible();
-    expect(screen.queryByText("Nothing to file yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing to file")).not.toBeInTheDocument();
   });
 
   it("says there is nothing to file once it has answered with nothing", async () => {
     await draw();
-    expect(screen.getByText("Nothing to file yet")).toBeInTheDocument();
+    expect(screen.getByText("Nothing to file")).toBeInTheDocument();
   });
 });

@@ -1,145 +1,26 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
 import { ShieldAlert } from "lucide-react";
-import {
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  Skeleton,
-  Stat,
-  StatGrid,
-} from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { SourceBadge } from "@/components/payroll/run-panels";
+import { EmptyState } from "@/components/ui";
+import { BackHome } from "@/components/portal/require-permission";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { useCan } from "@/lib/permissions";
-import { useDeductionSwitches } from "@/lib/store/payroll-deductions";
 import { SchedulesTable } from "./schedules-table";
 
 /**
- * Statutory filings.
+ * Statutory filings: what an approved payroll owes each body, and by when.
  *
- * ## A schedule is never offered for a deduction that was never taken
+ * The page is the list. It lists only what a payroll really took: the API writes
+ * the schedules from the approved payslips, so a company that does not deduct
+ * PAYE has no PAYE row to file against.
  *
- * This screen used to list a PAYE row, three pension rows and an NHF row
- * unconditionally, because the filings were a constant. For a company that does
- * not deduct PAYE — plenty of small Nigerian employers do not; their staff file
- * their own returns — that is an offer to file a return against money nobody
- * withheld, and the shape a customer would fill in is a **nil return they had no
- * obligation to make**.
- *
- * So each group is gated on what the company actually deducts, from
- * `GET /payroll/settings`, and a group that is off is replaced by a sentence
- * saying why there is nothing to file rather than by an empty schedule. An empty
- * table with a Download button is the worst version of this: it looks like a
- * product that lost the data.
- *
- * NSITF is deliberately **not** gated. The Employees' Compensation Act is an
- * employer contribution and has nothing to do with the three payslip deductions,
- * so switching PAYE off does not touch it.
- *
- * ## There are no invented figures on this screen, and there used to be
- *
- * This screen carried a hardcoded `FILINGS` array — "Lagos State IRS,
- * ₦14,203,880, 198 staff, **Filed**" — with a callout underneath explaining
- * that all of it was illustrative. Both are gone. A remittance amount, a due
- * date and a **Filed** badge are exactly the figures somebody acts on, and
- * "Filed" against a return nobody filed is a regulatory penalty wearing a
- * green badge. The callout was doing real work while it was there, but a
- * label warning that the data below is fake is not a substitute for not
- * shipping fake data — and on a live product it is the wrong half to keep.
- *
- * **The generator has landed.** `modules/payroll/statutory.ts` writes a
- * `StatutorySchedule` per body per run at *approval* — not at prepare, because
- * a schedule is a statement about money owed to a regulator and must not move
- * under somebody who has already looked at it. So `SchedulesTable` below shows
- * the real amounts, the real recipients and the real due dates, every one of
- * them summed from that run's own payslips.
- *
- * The **Filed** badge is now set by somebody recording a real filing with a
- * real reference, which is the only version of that badge worth having.
- *
- * ## Who may look
- *
- * Every figure on this page is money the company owes somebody else, so it is
- * gated the same way `GET /payroll/settings` is on the API: `VIEW_SALARIES`.
- * Connected, that is a second lock on a door already locked — the API would
- * refuse the read and `useDeductionSwitches` would surface the error instead.
- * It earns its place in demo mode, where every store answers regardless of
- * role unless a screen asks — previewing "Employee" under `/settings/roles`
- * must not still show the company's statutory schedule.
+ * Every figure here is money the company owes, so it asks for `VIEW_SALARIES`,
+ * as the API does. The demo has no API to refuse anybody.
  */
-
-type Group = "paye" | "pension" | "nhf" | "other";
-
-const GROUP_LABEL: Record<Exclude<Group, "other">, string> = {
-  paye: "PAYE",
-  pension: "Pension",
-  nhf: "National Housing Fund",
-};
-
 export function StatutoryScreen() {
   const canView = useCan("VIEW_SALARIES");
-  /* Same gate the settings screen itself uses. Absent, not disabled. */
-  const deductions = useDeductionSwitches();
-  const stored = deductions.settings?.settings ?? null;
-
-  if (!canView) {
-    return (
-      <>
-        <PageHeader
-          breadcrumb={[
-            { href: "/payroll", label: "Monthly payroll" },
-            { href: "/payroll/statutory", label: "Statutory filings" },
-          ]}
-          title="Statutory filings"
-        />
-        <PageBody>
-          <EmptyState
-            plain
-            icon={<ShieldAlert aria-hidden="true" />}
-            title="You cannot view statutory filings"
-            description={
-              "Seeing what this company owes each tax authority, pension " +
-              "fund and the Federal Mortgage Bank needs the “View " +
-              "salaries” permission. Ask somebody who holds it."
-            }
-            action={<BackHome />}
-          />
-        </PageBody>
-      </>
-    );
-  }
-
-  /**
-   * Which groups this company operates.
-   *
-   * Absent while the read is in flight, so nothing on this screen claims a
-   * schedule exists — or that one does not — before the answer lands. The
-   * loading branch below renders skeletons rather than an optimistic table.
-   */
-  const operates: Record<Exclude<Group, "other">, boolean> | null = stored
-    ? {
-        paye: stored.payeEnabled,
-        pension: stored.pensionEnabled,
-        nhf: stored.nhfEnabled,
-      }
-    : null;
-
-  /* What this company does deduct, and therefore has to file for. NSITF is
-     always in the list: it is an employer contribution under the Employees'
-     Compensation Act and has nothing to do with the three payslip
-     deductions. */
-  const filesFor = (["paye", "pension", "nhf"] as const).filter(
-    (group) => operates === null || operates[group],
-  );
-  const absent = (["paye", "pension", "nhf"] as const).filter(
-    (group) => operates !== null && !operates[group],
-  );
-
   return (
-    <>
+    <LedgerPage>
       <PageHeader
         breadcrumb={[
           { href: "/payroll", label: "Monthly payroll" },
@@ -147,68 +28,19 @@ export function StatutoryScreen() {
         ]}
         title="Statutory filings"
       />
-
-      <PageBody className="flex flex-col gap-6">
-        {/* What "which bodies appear" is read from — the API's own settings
-            row when connected, this browser's demo answers when not. The
-            filing amounts below are a different question and are answered by
-            the callout right after this, in both modes. */}
-        <SourceBadge
-          connected={deductions.available}
-          loading={deductions.loading}
-          error={deductions.error ? { message: deductions.error } : null}
-        />
-
-        {deductions.loading ? (
-          <div className="flex flex-col gap-4">
-            <Skeleton className="h-20 w-full" />
-            <Skeleton className="h-56 w-full" />
-            <span className="sr-only">Reading what this company deducts</span>
-          </div>
+      <PageBody>
+        {canView ? (
+          <SchedulesTable />
         ) : (
-          <>
-            <StatGrid columns={2}>
-              <Stat
-                label="You file for"
-                value={String(filesFor.length + 1)}
-                hint="Including NSITF"
-              />
-              <Stat
-                label="Not deducted"
-                value={String(absent.length)}
-                {...(absent.length > 0
-                  ? {
-                      hint: absent
-                        .map((group) => GROUP_LABEL[group])
-                        .join(", "),
-                    }
-                  : {})}
-              />
-            </StatGrid>
-
-            {/* The schedules themselves. This card used to say only *which*
-                bodies a company files for, because `StatutorySchedule` was a
-                model nothing wrote — approval writes it now. */}
-            <SchedulesTable />
-
-            <Card>
-              <CardHeader title="What you file for" />
-              <CardBody className="flex flex-col gap-3">
-                {[...filesFor.map((group) => GROUP_LABEL[group]), "NSITF"].map(
-                  (label) => (
-                    <p
-                      key={label}
-                      className="text-body-sm leading-relaxed text-body"
-                    >
-                      <strong className="font-medium text-ink">{label}</strong>
-                    </p>
-                  ),
-                )}
-              </CardBody>
-            </Card>
-          </>
+          <EmptyState
+            plain
+            icon={<ShieldAlert aria-hidden="true" />}
+            title="You cannot view statutory filings"
+            description="Ask for the “View salaries” permission."
+            action={<BackHome />}
+          />
         )}
       </PageBody>
-    </>
+    </LedgerPage>
   );
 }

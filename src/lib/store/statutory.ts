@@ -238,3 +238,42 @@ export function useApprovedRuns(
     error: matched ? state.error : null,
   };
 }
+
+/**
+ * The PAYE one payroll owes, a row for each state it goes to. Null until the
+ * payroll is approved, which is when the API works it out, and null when it
+ * could not be read: a filing date nobody can stand behind is not shown.
+ */
+export function useRunPaye(
+  runId: string | null,
+): ApiStatutorySchedule[] | null {
+  const { isConnected } = useSession();
+  const [answer, setAnswer] = useState<{
+    runId: string;
+    rows: ApiStatutorySchedule[] | null;
+  } | null>(null);
+  const revalidation = useRevalidation();
+  const wanted = isConnected ? runId : null;
+
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    statutory
+      .forRun(wanted)
+      .then((rows) => {
+        if (!cancelled)
+          setAnswer({
+            runId: wanted,
+            rows: rows.filter((row) => row.kind === "PAYE"),
+          });
+      })
+      .catch(() => {
+        if (!cancelled) setAnswer({ runId: wanted, rows: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, revalidation]);
+
+  return wanted && answer?.runId === wanted ? answer.rows : null;
+}

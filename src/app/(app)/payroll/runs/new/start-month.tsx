@@ -2,14 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Button,
-  ButtonLink,
-  Card,
-  CardBody,
-  Field,
-  Input,
-} from "@/components/ui";
+import { Button, ButtonLink, Field, Input } from "@/components/ui";
 import {
   periodLabel,
   pickRun,
@@ -18,6 +11,7 @@ import {
 } from "@/lib/api/payroll";
 import { openElsewhere } from "@/lib/payroll/run-stage";
 import { defaultPayDate, payDateForMonth } from "./pay-date";
+import { StartingPage } from "./starting-page";
 import { useStartPayroll } from "./use-start-payroll";
 
 /**
@@ -46,64 +40,59 @@ export function StartMonth({
   const blocking = there ? null : openElsewhere(runs, period);
 
   return (
-    <Card className="max-w-xl">
-      <CardBody className="flex flex-col gap-5 p-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Month" required>
+    <div className="flex max-w-xl flex-col gap-6">
+      <StartingPage period={starting} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Month">
+          <Input
+            type="month"
+            value={period}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (!next) return;
+              setPayDate(payDateForMonth(payDate, period, next));
+              setPeriod(next);
+            }}
+          />
+        </Field>
+        {!there && (
+          <Field label="Pay day">
             <Input
-              type="month"
-              value={period}
-              onChange={(event) => {
-                const next = event.target.value;
-                if (!next) return;
-                setPayDate(payDateForMonth(payDate, period, next));
-                setPeriod(next);
-              }}
+              type="date"
+              value={payDate}
+              onChange={(event) =>
+                event.target.value && setPayDate(event.target.value)
+              }
             />
           </Field>
-          {!there && (
-            <Field label="Pay day" required>
-              <Input
-                type="date"
-                value={payDate}
-                onChange={(event) =>
-                  event.target.value && setPayDate(event.target.value)
-                }
-              />
-            </Field>
-          )}
-        </div>
-
-        {blocking && (
-          <p className="text-body-sm text-body">
-            {periodLabel(blocking.period)} is not finished. Approve or cancel it
-            first.
-          </p>
         )}
+      </div>
 
-        <div>
-          {there ? (
-            <Button
-              variant="accent"
-              onClick={() => router.push(runHref(there))}
-            >
-              Open {periodLabel(period)} payroll
-            </Button>
-          ) : blocking ? (
-            <ButtonLink variant="accent" href={runHref(blocking)}>
-              Open {periodLabel(blocking.period)} payroll
-            </ButtonLink>
-          ) : (
-            <Button
-              variant="accent"
-              loading={starting}
-              onClick={() => void start({ period, payDate })}
-            >
-              Run {periodLabel(period)} payroll
-            </Button>
-          )}
-        </div>
-      </CardBody>
-    </Card>
+      {blocking && (
+        <p className="text-body-sm text-body">
+          Finish {periodLabel(blocking.period)} first.
+        </p>
+      )}
+
+      <div>
+        {there ? (
+          <Button variant="accent" onClick={() => router.push(runHref(there))}>
+            Open {periodLabel(period)} payroll
+          </Button>
+        ) : blocking ? (
+          <ButtonLink variant="accent" href={runHref(blocking)}>
+            Open {periodLabel(blocking.period)} payroll
+          </ButtonLink>
+        ) : (
+          <Button
+            variant="accent"
+            disabled={starting !== null}
+            onClick={() => void start({ period, payDate })}
+          >
+            Run {periodLabel(period)} payroll
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

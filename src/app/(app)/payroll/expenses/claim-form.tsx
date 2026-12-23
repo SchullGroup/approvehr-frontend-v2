@@ -324,7 +324,7 @@ export function ClaimForm({
       ) : (
         <div className="flex flex-col gap-4">
           {failure && (
-            <p className="text-body-sm text-danger-text">{failure}</p>
+            <p className="text-body-sm text-warning-text">{failure}</p>
           )}
 
           {!editing && colleagues.length > 0 && (

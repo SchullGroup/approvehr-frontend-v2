@@ -61,8 +61,8 @@ describe("the screens that showed ISO dates", () => {
     const raw = [
       ["app/(app)/people/leave/leave-screen.tsx", "{r.from} → {r.to}"],
       ["app/(app)/people/leave/leave-screen.tsx", "{clash.from} → {clash.to}"],
-      ["app/(app)/approvals/inbox.tsx", "{row.decidedAt.slice(0, 10)}"],
-      ["app/(app)/approvals/inbox.tsx", "{lead} {row.requestedAt}"],
+      ["app/(app)/approvals/history-list.tsx", "{row.decidedAt.slice(0, 10)}"],
+      ["app/(app)/approvals/history-list.tsx", "{lead} {row.requestedAt}"],
       [
         "app/(app)/people/one-on-ones/one-on-ones-screen.tsx",
         "Due {series.nextDueOn}",

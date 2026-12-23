@@ -476,7 +476,7 @@ function PayrollBreakdown({
                     {/* The reason, where the provider gave one. A "Failed"
                         with nothing beside it sends somebody hunting. */}
                     {row.failureReason && (
-                      <span className="text-meta text-danger-text">
+                      <span className="text-meta text-warning-text">
                         {row.failureReason}
                       </span>
                     )}

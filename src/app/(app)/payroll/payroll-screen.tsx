@@ -6,14 +6,15 @@ import { Ban, CalendarClock, ShieldAlert } from "lucide-react";
 import {
   Button,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   ColumnChart,
   ConfirmDialog,
   EmptyState,
+  LEDGER_TABLE,
+  LedgerHead,
+  LedgerSection,
   Money,
   Skeleton,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
@@ -29,9 +30,8 @@ import {
 import { formatMoney } from "@/components/ui/money-format";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { BackHome } from "@/components/portal/require-permission";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { RunCostRing } from "@/components/payroll/run-changes";
-import { RunHero } from "@/components/payroll/run-hero";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { RunCostRing, monthName } from "@/components/payroll/run-changes";
 import { RunStatusBadge, SourceBadge } from "@/components/payroll/run-panels";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -49,7 +49,7 @@ import {
   nextPeriod,
   runStage,
 } from "@/lib/payroll/run-stage";
-import { STAGE_TONE, trackFor, trackNotStarted } from "@/lib/payroll/run-track";
+import { statusFor } from "@/lib/payroll/run-rail";
 import { useCan } from "@/lib/permissions";
 import {
   countBySeverity,
@@ -62,6 +62,7 @@ import { formatDay, formatMonth } from "@/lib/time";
 import { workingToday } from "@/lib/today";
 import { OverflowMenu, type OverflowItem } from "./runs/new/overflow-menu";
 import { defaultPayDate } from "./runs/new/pay-date";
+import { StartingPage } from "./runs/new/starting-page";
 import { useStartPayroll } from "./runs/new/use-start-payroll";
 
 /**
@@ -128,21 +129,18 @@ export function PayrollScreen() {
 
   if (!canView) {
     return (
-      <>
+      <LedgerPage>
         <PageHeader title="Payroll" />
         <PageBody>
           <EmptyState
             plain
             icon={<ShieldAlert aria-hidden="true" />}
             title="You cannot view payroll"
-            description={
-              "Seeing what the company pays needs the “View salaries” " +
-              "permission. Ask somebody who holds it."
-            }
+            description="Ask for the “View salaries” permission."
             action={<BackHome />}
           />
         </PageBody>
-      </>
+      </LedgerPage>
     );
   }
 
@@ -158,7 +156,7 @@ export function PayrollScreen() {
     : [];
 
   return (
-    <>
+    <LedgerPage>
       <PageHeader
         title="Payroll"
         {...(menu.length > 0
@@ -166,13 +164,13 @@ export function PayrollScreen() {
           : {})}
       />
 
-      <PageBody className="flex flex-col gap-5">
+      <PageBody className="flex flex-col gap-10">
         <SourceBadge connected={connected} loading={false} error={null} />
         {error && <LoadFailure subject="payroll" error={error} />}
 
         {loading && runs.length === 0 ? (
           <>
-            <Skeleton className="h-52 w-full" />
+            <Skeleton className="h-24 w-full max-w-md" />
             <span className="sr-only">Loading payroll</span>
           </>
         ) : error && runs.length === 0 ? null : focus.run ? (
@@ -190,22 +188,25 @@ export function PayrollScreen() {
         )}
 
         {(months.length > 1 || latest) && (
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-x-16 gap-y-10 border-t border-line pt-7 lg:grid-cols-2">
             {months.length > 1 && (
-              <Card>
-                <CardHeader title="Net pay" />
-                <CardBody>
-                  <ColumnChart
-                    height={150}
-                    points={months}
-                    shape="pill"
-                    format={(n) => formatMoney(n, "NGN", { compact: true })}
-                    caption="Net pay by month, for payrolls that were approved or paid"
-                  />
-                </CardBody>
-              </Card>
+              <LedgerSection title="Net pay">
+                <ColumnChart
+                  height={150}
+                  points={months}
+                  shape="pill"
+                  format={(n) => formatMoney(n, "NGN", { compact: true })}
+                  caption="Net pay by month, for payrolls that were approved or paid"
+                />
+              </LedgerSection>
             )}
-            {latest && <RunCostRing run={latest} />}
+            {latest && (
+              <LedgerSection
+                title={`Where ${monthName(periodLabel(latest.period))} went`}
+              >
+                <RunCostRing run={latest} />
+              </LedgerSection>
+            )}
           </div>
         )}
 
@@ -225,7 +226,7 @@ export function PayrollScreen() {
           body={<p>You can run this month again from scratch.</p>}
         />
       </PageBody>
-    </>
+    </LedgerPage>
   );
 }
 
@@ -245,15 +246,14 @@ function OtherRuns({
   const shown = rows.slice(0, OTHERS_SHOWN);
   const hidden = rows.length - shown.length;
   return (
-    <Card>
-      <CardHeader title="Not finished" />
-      <ul className="divide-y divide-line">
+    <LedgerSection title="Not finished">
+      <ul className="divide-y divide-line border-y border-line">
         {shown.map((run) => {
           const extra = extraRunLabel(run);
           return (
             <li
               key={run.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
+              className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-body-sm font-medium text-ink">
@@ -287,13 +287,9 @@ function OtherRuns({
         })}
       </ul>
       {hidden > 0 && (
-        <p className="border-t border-line px-5 py-3 text-meta text-muted">
-          {hidden === 1
-            ? "1 more below is not marked as paid."
-            : `${String(hidden)} more below are not marked as paid.`}
-        </p>
+        <p className="pt-3 text-meta text-muted">{hidden} more below</p>
       )}
-    </Card>
+    </LedgerSection>
   );
 }
 
@@ -330,41 +326,60 @@ function FocusCard({ run }: { run: PayrollRun }) {
     paid: { label: "Open", main: false },
   }[stage];
 
+  /* Whether it is ready or waiting comes with the detail, so the status waits
+     for it rather than changing under the reader. */
+  const settling = loading && !detail && isOpenRun(run);
+  const status = statusFor(detail ?? run, stage, timeZone);
+
   return (
-    <RunHero
-      tone={STAGE_TONE[stage]}
-      title={`${month} payroll${extra ? ` (${extra})` : ""}`}
-      amountKobo={run.netKobo}
-      facts={[paidPeopleLabel(run)]}
-      payDay={stage === "paid" ? undefined : formatDay(run.payDate)}
-      track={trackFor(detail ?? run, stage, timeZone)}
-      action={
-        loading && !detail && isOpenRun(run) ? (
-          <Skeleton className="h-10 w-32" />
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {/* Paid is not the end of the road: the next month is one press away. */}
-            {stage === "paid" && canPrepare && (
-              <Button
-                variant="accent"
-                loading={starting}
-                onClick={() =>
-                  void start({ period: next, payDate: defaultPayDate(next) })
-                }
-              >
-                Run {periodLabel(next)}
-              </Button>
+    <>
+      <LedgerHead
+        title={`${month} payroll${extra ? ` (${extra})` : ""}`}
+        figure={
+          <Money amount={naira(run.netKobo)} decimals quietKobo size="figure" />
+        }
+        subline={
+          <>
+            {settling ? (
+              <Skeleton className="h-5 w-32" />
+            ) : (
+              <StatusLine tone={status.tone} strong>
+                {status.label}
+              </StatusLine>
             )}
-            <ButtonLink
-              href={runHref(run)}
-              variant={button.main ? "accent" : "secondary"}
-            >
-              {button.label}
-            </ButtonLink>
-          </div>
-        )
-      }
-    />
+            <span>{paidPeopleLabel(run)}</span>
+            {stage !== "paid" && <span>Pay day {formatDay(run.payDate)}</span>}
+          </>
+        }
+        action={
+          settling ? (
+            <Skeleton className="h-10 w-32" />
+          ) : (
+            <>
+              <ButtonLink
+                href={runHref(run)}
+                variant={button.main ? "accent" : "outline"}
+              >
+                {button.label}
+              </ButtonLink>
+              {/* Paid is not the end of the road: the next month is one press away. */}
+              {stage === "paid" && canPrepare && (
+                <Button
+                  variant="accent"
+                  disabled={starting !== null}
+                  onClick={() =>
+                    void start({ period: next, payDate: defaultPayDate(next) })
+                  }
+                >
+                  Run {periodLabel(next)}
+                </Button>
+              )}
+            </>
+          )
+        }
+      />
+      <StartingPage period={starting} />
+    </>
   );
 }
 
@@ -378,25 +393,26 @@ function NextMonthCard({
 }) {
   const { start, starting } = useStartPayroll();
   return (
-    <RunHero
-      title={`${periodLabel(period)} payroll`}
-      amountKobo={null}
-      facts={["Not started"]}
-      track={trackNotStarted()}
-      action={
-        canPrepare ? (
-          <Button
-            variant="accent"
-            loading={starting}
-            onClick={() =>
-              void start({ period, payDate: defaultPayDate(period) })
-            }
-          >
-            Run payroll
-          </Button>
-        ) : null
-      }
-    />
+    <>
+      <LedgerHead
+        title={`${periodLabel(period)} payroll`}
+        figure={<p className="text-h2 text-ink">Not started</p>}
+        action={
+          canPrepare ? (
+            <Button
+              variant="accent"
+              disabled={starting !== null}
+              onClick={() =>
+                void start({ period, payDate: defaultPayDate(period) })
+              }
+            >
+              Run payroll
+            </Button>
+          ) : null
+        }
+      />
+      <StartingPage period={starting} />
+    </>
   );
 }
 
@@ -412,10 +428,9 @@ function PastRuns({
       ? `${String(run.employeeCount)} of ${String(run.employeeCount + run.excludedCount)}`
       : String(run.employeeCount);
   return (
-    <Card>
-      <CardHeader title="Past payrolls" />
+    <LedgerSection title="Past payrolls">
       <div className="hidden sm:block">
-        <TableWrap className="rounded-none border-0">
+        <TableWrap className={LEDGER_TABLE}>
           <THead>
             <TH>Month</TH>
             <TH align="right">People</TH>
@@ -432,7 +447,7 @@ function PastRuns({
               >
                 <TDPrimary
                   title={
-                    <TextLink href={runHref(run)}>
+                    <TextLink href={runHref(run)} className="text-ink">
                       {periodLabel(run.period)}
                     </TextLink>
                   }
@@ -453,15 +468,17 @@ function PastRuns({
           </TBody>
         </TableWrap>
       </div>
-      <ul className="divide-y divide-line sm:hidden">
+      <ul className="divide-y divide-line border-y border-line sm:hidden">
         {runs.map((run) => (
           <li
             key={run.id}
             onClick={rowClick(() => onOpen(run))}
-            className="flex items-center justify-between gap-3 px-4 py-3.5"
+            className="flex items-center justify-between gap-3 py-3.5"
           >
             <div className="min-w-0">
-              <TextLink href={runHref(run)}>{periodLabel(run.period)}</TextLink>
+              <TextLink href={runHref(run)} className="text-ink">
+                {periodLabel(run.period)}
+              </TextLink>
               <p className="text-meta text-muted">
                 {extraRunLabel(run) ?? `${people(run)} people`}
               </p>
@@ -473,7 +490,7 @@ function PastRuns({
           </li>
         ))}
       </ul>
-    </Card>
+    </LedgerSection>
   );
 }
 

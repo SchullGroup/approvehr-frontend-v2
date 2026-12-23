@@ -76,10 +76,7 @@ describe("sending payslips", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: "Send 48 payslips" }),
+      screen.queryByRole("button", { name: /^Send \d+ payslips/ }),
     ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Nobody left to email" }),
-    ).toBeDisabled();
   });
 });

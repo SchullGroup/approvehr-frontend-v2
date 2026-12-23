@@ -9,7 +9,7 @@ import {
   previousRun,
   runStage,
 } from "@/lib/payroll/run-stage";
-import { trackFor } from "@/lib/payroll/run-track";
+import { railFor } from "@/lib/payroll/run-rail";
 import { costParts } from "@/components/payroll/run-changes";
 
 const approval = (over: Partial<RunApproval> = {}): RunApproval => ({
@@ -91,8 +91,12 @@ describe("whose turn it is", () => {
       "paid",
     );
   });
-  it("names the approver on the track", () => {
-    const point = trackFor(open, "waiting", "Africa/Lagos")[1];
+  it("names the approver beside the step", () => {
+    const point = railFor(
+      { ...open, id: "r1", employeeCount: 3, payeKobo: 0, payslips: [] },
+      "waiting",
+      { toFix: 0, timeZone: "Africa/Lagos", canPrepare: true, paye: null },
+    )[1];
     expect(point).toMatchObject({
       state: "now",
       detail: "Waiting for Tunde Bakare",

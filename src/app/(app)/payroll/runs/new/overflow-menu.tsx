@@ -116,7 +116,7 @@ export function OverflowMenu({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="absolute right-0 top-full z-30 mt-1.5 min-w-56 rounded-lg border border-line bg-surface p-1 shadow-lg"
+          className="motion-menu-in absolute top-full right-0 z-30 origin-top-right mt-1.5 min-w-56 rounded-lg border border-line bg-surface p-1 shadow-lg"
         >
           {items.map((item) => (
             <button

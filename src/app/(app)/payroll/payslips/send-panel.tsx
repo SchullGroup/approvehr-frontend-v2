@@ -9,6 +9,7 @@ import {
   Input,
   Modal,
   RowActions,
+  type RowAction,
   SentScene,
   SuccessDialog,
 } from "@/components/ui";
@@ -19,26 +20,9 @@ import { usePayrollActions } from "@/lib/store/payroll";
 /**
  * Sending this month's payslips to the people on it.
  *
- * ## What this closes
- *
- * The three delivery states on this screen — Not sent, Sent, Opened — have
- * been counted correctly and truthfully since they were built, off
- * `emailedAt` and `viewedAt`, and **nothing in the product ever wrote the
- * first column**. Every payslip has sat at "Not sent" for ever. The screen was
- * reporting the exact truth about a thing nobody could change, which is a
- * particular kind of dead end: it looks like a feature, so nobody reports it.
- *
- * ## Two things it must never say
- *
- * **It cannot claim to have sent what it did not.** The API stamps `emailedAt`
- * only after a provider accepts the message, and this renders the counts it
- * returns rather than the count it hoped for. Anything else is the green
- * "Paid" against money nobody moved.
- *
- * **It cannot skip anybody quietly.** Somebody with no address on their record
- * is named here, with their staff number, because the fix is a person going and
- * adding one. A bare "3 not sent" is a number to investigate; three names are
- * three things to do.
+ * The counts are the API's, which stamps a payslip only once the mail provider
+ * has taken it. Somebody with no address is named, because the fix is adding
+ * one to their record.
  */
 export function SendPayslips({
   runId,
@@ -46,6 +30,7 @@ export function SendPayslips({
   approved,
   notSent,
   total,
+  more = [],
   onSent,
 }: {
   runId: string;
@@ -69,6 +54,8 @@ export function SendPayslips({
    * does not have.
    */
   total?: number | undefined;
+  /** Other things to do with these payslips, for the same menu. */
+  more?: readonly RowAction[];
   /** Re-read the list, so the delivery counts on screen are the new ones. */
   onSent: () => void;
 }) {
@@ -132,13 +119,25 @@ export function SendPayslips({
     }
   }
 
-  /* Not shown at all until the payroll is approved. The API refuses a draft
-     and an email cannot be taken back, so there is nothing to offer, and a
-     card explaining why there is nothing to offer is content nobody asked for. */
-  if (!approved) return null;
+  const items: RowAction[] = [
+    ...more,
+    {
+      label: "Resend all payslips",
+      icon: <RotateCw aria-hidden="true" className="size-4" />,
+      available: approved && anySent,
+      onSelect: () => setResendStep(1),
+    },
+  ];
+  const menu = items.some((item) => item.available !== false) && (
+    <RowActions label="More payslip actions" disabled={busy} items={items} />
+  );
+
+  /* The API refuses a draft and an email cannot be taken back, so sending is
+     not offered until the payroll is approved. */
+  if (!approved) return menu || null;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 max-sm:basis-full!">
       <SendResult
         open={resultOpen}
         outcome={outcome}
@@ -147,30 +146,19 @@ export function SendPayslips({
         onClose={() => setResultOpen(false)}
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="accent"
-          loading={busy}
-          disabled={busy || reachable === 0}
-          onClick={() => setConfirming(true)}
-        >
-          {!busy && <Send aria-hidden="true" className="size-4" />}
-          {sendLabel(notSent, reachable)}
-        </Button>
-        {/* Resending everybody is the rare act, so it lives in a menu beside the
-            send and only exists once something has been sent. */}
-        {anySent && (
-          <RowActions
-            label="More payslip actions"
+      <div className="flex items-center gap-2 max-sm:[&>button]:flex-1">
+        {menu}
+        {/* Nobody left to send to is nothing to press. */}
+        {reachable !== 0 && (
+          <Button
+            variant="accent"
+            loading={busy}
             disabled={busy}
-            items={[
-              {
-                label: "Resend all payslips",
-                icon: <RotateCw aria-hidden="true" className="size-4" />,
-                onSelect: () => setResendStep(1),
-              },
-            ]}
-          />
+            onClick={() => setConfirming(true)}
+          >
+            {!busy && <Send aria-hidden="true" className="size-4" />}
+            {sendLabel(reachable)}
+          </Button>
         )}
       </div>
 
@@ -185,12 +173,7 @@ export function SendPayslips({
             ? "Send the payslips that have not gone?"
             : `Send ${String(reachable)} ${reachable === 1 ? "payslip" : "payslips"}?`
         }
-        body={
-          <p>
-            Each person is emailed their payslip as a PDF. This cannot be
-            undone.
-          </p>
-        }
+        body={<p>Each person gets theirs by email, as a PDF.</p>}
       />
 
       {/* Resend all, step one: what it does, and that it reaches people who
@@ -207,14 +190,10 @@ export function SendPayslips({
             : `Resend all ${String(total)} ${total === 1 ? "payslip" : "payslips"}?`
         }
         body={
-          <div className="flex flex-col gap-2">
-            <p>
-              Everybody on this payroll is emailed their payslip again, attached
-              as a PDF, including the people who already have one. Each of them
-              receives a second email.
-            </p>
-            <p>An email cannot be taken back.</p>
-          </div>
+          <p>
+            Everybody gets a second email, including the people who already have
+            one.
+          </p>
         }
       />
 
@@ -253,7 +232,6 @@ export function SendPayslips({
         }
       >
         <div className="flex flex-col gap-3 text-body-sm leading-relaxed text-body">
-          <p>This sends every payslip on the payroll again.</p>
           <Field label="Type RESEND to confirm" required>
             <Input
               autoFocus
@@ -268,14 +246,8 @@ export function SendPayslips({
   );
 }
 
-function sendLabel(
-  notSent: number | undefined,
-  reachable: number | undefined,
-): string {
-  if (notSent === undefined || reachable === undefined)
-    return "Send the ones that have not gone";
-  if (notSent === 0) return "Everybody has theirs";
-  if (reachable === 0) return "Nobody left to email";
+function sendLabel(reachable: number | undefined): string {
+  if (reachable === undefined) return "Send payslips";
   return `Send ${String(reachable)} ${reachable === 1 ? "payslip" : "payslips"}`;
 }
 
@@ -372,7 +344,6 @@ function SendResult({
             heading={`${String(group.people.length)} did not go`}
             note={group.reason}
             names={group.people.map((person) => person.name)}
-            danger
           />
         ))}
 
@@ -420,18 +391,14 @@ function Group({
   heading,
   note,
   names,
-  danger = false,
 }: {
   heading: string;
   note: string;
   names: string[];
-  danger?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <p className={`font-medium ${danger ? "text-danger" : "text-ink"}`}>
-        {heading}
-      </p>
+      <p className="font-medium text-ink">{heading}</p>
       <p className="text-muted">{note}</p>
       <p className="max-h-24 overflow-y-auto text-meta text-muted">
         {names.join(", ")}

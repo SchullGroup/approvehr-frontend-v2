@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Eye, Pencil, Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Eye, Pencil, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   AttentionMark,
   Button,
-  Card,
   EmptyState,
   IconButton,
   Input,
+  LEDGER_TABLE,
   Select,
   SortableTH,
   TBody,
@@ -18,8 +18,12 @@ import {
   TH,
   TR,
   TableWrap,
+  Tabs,
   TextLink,
+  rowClick,
 } from "@/components/ui";
+import { changeRows, PayChangesTable } from "@/components/payroll/run-changes";
+import type { RunChanges } from "@/lib/payroll/run-stage";
 import {
   formatKobo,
   overtimeOn,
@@ -60,14 +64,13 @@ import {
  *
  * ## What it is now
  *
- * - **A toolbar**: search, and three filters that answer the three questions a
- *   reviewer actually has: everybody, who has had something typed in, who has
- *   something to look at.
- * - **A sortable table**, with net pay as the emphasised column and the columns
- *   you can change grouped under a header that says so. Read-only figures carry
- *   no cue because there is nothing to do with them.
- * - **One button per person**, which opens the adjust drawer. Everything that can
- *   be changed is changed there, in one way.
+ * - **Two tabs**: everybody, and who is paid differently from last month, which
+ *   is the question an approver opens this page to answer.
+ * - **A sortable table**, five figures wide, with net pay the heaviest. Overtime
+ *   and a bonus are inside gross, so they are a second line under it, and only
+ *   for the people who have one.
+ * - **One place to change a person**, the adjust drawer, from the row or its
+ *   button. Everything that can be changed is changed there, in one way.
  * - **On a phone, a card per person** with the same toolbar above it, and a
  *   button that is 44px tall.
  *
@@ -96,8 +99,11 @@ export function ReviewStep({
   scheduled,
   onChoosePaid,
   onAddMany,
+  since,
 }: {
   run: PayrollRunDetail;
+  /** What is different from the month before, when there was one. */
+  since?: { period: string; changes: RunChanges } | null;
   /** Opens the list of who is paid. Given only on an extra payroll that can still change. */
   onChoosePaid?: () => void;
   /** Opens the bonus or deduction form for many people at once. */
@@ -189,10 +195,10 @@ export function ReviewStep({
   const showBonus =
     paySettings.bonus.enabled ||
     payslips.some((slip) => (bonusOn(slip)?.amountKobo ?? 0) > 0);
-  /* The table shows a column only once somebody has money in it. Adding a bonus
-     or overtime is done in the drawer, which goes by the settings above. */
-  const overtimeColumn = payslips.some((slip) => overtimeOn(slip) > 0);
-  const bonusColumn = payslips.some(
+  /* Offered to sort by only once somebody has money in it. Adding a bonus or
+     overtime is done in the drawer, which goes by the settings above. */
+  const anyOvertime = payslips.some((slip) => overtimeOn(slip) > 0);
+  const anyBonus = payslips.some(
     (slip) => (bonusOn(slip)?.amountKobo ?? 0) > 0,
   );
   const anyUnpaid = payslips.some((slip) => slip.unpaidDays > 0);
@@ -245,7 +251,26 @@ export function ReviewStep({
     payslips.find((slip) => slip.employeeId === adjustingId) ?? null;
   const open = (slip: Payslip) => setAdjustingId(slip.employeeId);
 
+  /* A staff number is how two people with one name are told apart. */
+  const shared = useMemo(() => {
+    const seen = new Set<string>();
+    const twice = new Set<string>();
+    for (const slip of payslips) {
+      if (seen.has(slip.name)) twice.add(slip.name);
+      seen.add(slip.name);
+    }
+    return twice;
+  }, [payslips]);
+
+  const changed = useMemo(
+    () => (since ? changeRows(since.changes) : []),
+    [since],
+  );
+  const [tab, setTab] = useState<"all" | "changed">("all");
+  const onChanged = tab === "changed" && changed.length > 0;
+
   const rowProps = {
+    sharedNames: shared,
     editable,
     refreshing,
     warnings,
@@ -255,206 +280,215 @@ export function ReviewStep({
 
   return (
     <>
-      <Card>
-        {/* The heading, the search and the count share one row: they were three stacked bands with a rule
-            under each, and the search sat in a band of its own with a gap above the table. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line px-5 py-3">
-          <h3 className="text-body-md font-semibold text-ink">Payslips</h3>
-          <div className="relative min-w-44 max-w-full flex-1 sm:max-w-xs">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint"
-            />
-            <Input
-              value={view.query}
-              onChange={(event) =>
-                change({ ...view, query: event.target.value })
-              }
-              placeholder="Search"
-              aria-label="Search payslips by name or staff number"
-              className="pl-9 max-sm:h-11"
-            />
-          </div>
-          <div className="flex items-center gap-3 sm:ml-auto">
-            {onChoosePaid && editable && (
-              <Button variant="secondary" size="sm" onClick={onChoosePaid}>
-                Choose who is paid
-              </Button>
-            )}
-            {onAddMany && editable && (
-              <Button variant="secondary" size="sm" onClick={onAddMany}>
-                <Plus aria-hidden="true" className="size-4" />
-                Bonus or deduction
-              </Button>
-            )}
-          </div>
-        </div>
-        {scheduled && (
-          <ScheduledNote
-            scheduled={scheduled}
-            names={names}
-            mode="held"
-            ruled
-          />
-        )}
-
-        {/* Only where there is something to say: the sort is for a phone, which has no column headings to
-            click, and the note is for a search that narrowed the list or a recalculation under way. */}
-        <div className="flex flex-col gap-3 border-b border-line px-5 py-3 md:hidden">
-          <label className="flex w-full items-center gap-3 text-meta text-muted">
-            <span className="shrink-0">Sort by</span>
-            <Select
-              aria-label="Sort payslips"
-              className="max-sm:h-11"
-              value={view.sort ? `${view.sort.column}:${view.sort.order}` : ""}
-              onChange={(event) => {
-                const [column, order] = event.target.value.split(":") as [
-                  SortColumn,
-                  "asc" | "desc",
-                ];
-                change({
-                  ...view,
-                  sort: event.target.value ? { column, order } : null,
-                });
-              }}
-            >
-              <option value="">Run order</option>
-              <option value="name:asc">Employee, A to Z</option>
-              <option value="net:desc">Net pay, highest first</option>
-              <option value="net:asc">Net pay, lowest first</option>
-              <option value="gross:desc">Gross, highest first</option>
-              <option value="paye:desc">PAYE, highest first</option>
-              <option value="deductions:desc">Deductions, highest first</option>
-              {overtimeColumn && (
-                <option value="overtime:desc">Overtime, highest first</option>
+      <Tabs
+        look="plain"
+        items={[
+          { id: "all", label: "Payslips", count: payslips.length },
+          ...(changed.length > 0
+            ? [{ id: "changed", label: "Pay changed", count: changed.length }]
+            : []),
+        ]}
+        value={onChanged ? "changed" : "all"}
+        onChange={(next) => setTab(next === "changed" ? "changed" : "all")}
+        aside={
+          onChanged ? undefined : (
+            <>
+              <SearchBox
+                value={view.query}
+                onChange={(query) => change({ ...view, query })}
+              />
+              {onChoosePaid && editable && (
+                <Button variant="secondary" size="sm" onClick={onChoosePaid}>
+                  Choose who is paid
+                </Button>
               )}
-              {bonusColumn && (
-                <option value="bonus:desc">Bonus, highest first</option>
+              {onAddMany && editable && (
+                <Button variant="secondary" size="sm" onClick={onAddMany}>
+                  <Plus aria-hidden="true" className="size-4" />
+                  Bonus or deduction
+                </Button>
               )}
-              {anyUnpaid && (
-                <option value="unpaid:desc">Unpaid days, most first</option>
-              )}
-            </Select>
-          </label>
-        </div>
-
-        {(narrowed || refreshing || typedUnknown) && (
-          <p
-            role="status"
-            className="border-b border-line px-5 py-3 text-meta text-muted"
-          >
-            {refreshing
-              ? "Recalculating the payroll. The figures below are the previous ones."
-              : narrowed
-                ? `Showing ${String(visible.length)} of ${String(payslips.length)} payslips.`
-                : null}
-            {typedUnknown && !refreshing && (
-              <>
-                {narrowed ? " " : ""}
-                Deductions typed by hand could not be checked, so &ldquo;With
-                adjustments&rdquo; may miss some.
-              </>
-            )}
-          </p>
-        )}
-
-        {payslips.length === 0 ? (
-          <EmptyState
-            compact
-            title="No payslips on this payroll"
-            description="Everybody in the period has been left off it."
-          />
-        ) : visible.length === 0 ? (
-          <EmptyState
-            compact
-            title={
-              view.query.trim()
-                ? "Nobody matches that search"
-                : view.filter === "adjusted"
-                  ? "Nobody has an adjustment yet"
-                  : "Nobody has a warning"
-            }
-            {...(view.query.trim()
-              ? {
-                  description:
-                    "Try a different name or staff number, or clear the filter.",
-                }
-              : {})}
-            action={
-              <Button
-                variant="secondary"
-                className={TOUCH}
-                onClick={() => change({ ...view, filter: "all", query: "" })}
-              >
-                Show everybody
-              </Button>
-            }
+            </>
+          )
+        }
+      >
+        {onChanged && since ? (
+          <PayChangesTable
+            rows={changed}
+            before={since.period}
+            now={periodLabel}
           />
         ) : (
-          <div
-            aria-busy={refreshing}
-            className={cn(refreshing && "opacity-60 transition-opacity")}
-          >
-            <div className="hidden md:block">
-              <TableWrap
-                caption={`Payslips for ${periodLabel}`}
-                className="rounded-none border-0 [&_td]:px-3 [&_th]:px-3"
+          <>
+            {scheduled && (
+              <ScheduledNote
+                scheduled={scheduled}
+                names={names}
+                mode="held"
+                ruled
+              />
+            )}
+
+            {/* Only where there is something to say: the sort is for a phone, which has no column headings to
+            click, and the note is for a search that narrowed the list or a recalculation under way. */}
+            <div className="flex flex-col gap-3 border-b border-line py-3 md:hidden">
+              <label className="flex w-full items-center gap-3 text-meta text-muted">
+                <span className="shrink-0">Sort by</span>
+                <Select
+                  aria-label="Sort payslips"
+                  className="max-sm:h-11"
+                  value={
+                    view.sort ? `${view.sort.column}:${view.sort.order}` : ""
+                  }
+                  onChange={(event) => {
+                    const [column, order] = event.target.value.split(":") as [
+                      SortColumn,
+                      "asc" | "desc",
+                    ];
+                    change({
+                      ...view,
+                      sort: event.target.value ? { column, order } : null,
+                    });
+                  }}
+                >
+                  <option value="">Run order</option>
+                  <option value="name:asc">Employee, A to Z</option>
+                  <option value="net:desc">Net pay, highest first</option>
+                  <option value="net:asc">Net pay, lowest first</option>
+                  <option value="gross:desc">Gross, highest first</option>
+                  <option value="paye:desc">PAYE, highest first</option>
+                  <option value="deductions:desc">
+                    Deductions, highest first
+                  </option>
+                  {anyOvertime && (
+                    <option value="overtime:desc">
+                      Overtime, highest first
+                    </option>
+                  )}
+                  {anyBonus && (
+                    <option value="bonus:desc">Bonus, highest first</option>
+                  )}
+                  {anyUnpaid && (
+                    <option value="unpaid:desc">Unpaid days, most first</option>
+                  )}
+                </Select>
+              </label>
+            </div>
+
+            {(narrowed || refreshing || typedUnknown) && (
+              <p
+                role="status"
+                className="border-b border-line py-3 text-meta text-muted"
               >
-                <ReviewHead
-                  view={view}
-                  onSort={onSort}
-                  showOvertime={overtimeColumn}
-                  showBonus={bonusColumn}
-                  showLoans={showLoans}
-                />
-                <TBody>
+                {refreshing
+                  ? "Updating the figures."
+                  : narrowed
+                    ? `Showing ${String(visible.length)} of ${String(payslips.length)} payslips.`
+                    : null}
+                {typedUnknown && !refreshing && (
+                  <>
+                    {narrowed ? " " : ""}
+                    Some adjustments could not be checked.
+                  </>
+                )}
+              </p>
+            )}
+
+            {payslips.length === 0 ? (
+              <EmptyState
+                compact
+                title="No payslips on this payroll"
+                description="Everybody in the period has been left off it."
+              />
+            ) : visible.length === 0 ? (
+              <EmptyState
+                compact
+                title={
+                  view.query.trim()
+                    ? "Nobody matches that search"
+                    : view.filter === "adjusted"
+                      ? "Nobody has an adjustment yet"
+                      : "Nobody has a warning"
+                }
+                {...(view.query.trim()
+                  ? {
+                      description:
+                        "Try a different name or staff number, or clear the filter.",
+                    }
+                  : {})}
+                action={
+                  <Button
+                    variant="secondary"
+                    className={TOUCH}
+                    onClick={() =>
+                      change({ ...view, filter: "all", query: "" })
+                    }
+                  >
+                    Show everybody
+                  </Button>
+                }
+              />
+            ) : (
+              <div
+                aria-busy={refreshing}
+                className={cn(refreshing && "opacity-60 transition-opacity")}
+              >
+                <div className="hidden md:block">
+                  <TableWrap
+                    caption={`Payslips for ${periodLabel}`}
+                    className={cn(LEDGER_TABLE, "[&_td]:px-2.5 [&_th]:px-2.5")}
+                  >
+                    <ReviewHead
+                      view={view}
+                      onSort={onSort}
+                      showLoans={showLoans}
+                    />
+                    <TBody>
+                      {shown.map((slip) => (
+                        <PayslipRow
+                          key={slip.id}
+                          slip={slip}
+                          showLoans={showLoans}
+                          anyUnpaid={anyUnpaid}
+                          {...rowProps}
+                        />
+                      ))}
+                    </TBody>
+                  </TableWrap>
+                </div>
+
+                <ul className="divide-y divide-line md:hidden">
                   {shown.map((slip) => (
-                    <PayslipRow
+                    <PayslipCard
                       key={slip.id}
                       slip={slip}
-                      showOvertime={overtimeColumn}
-                      showBonus={bonusColumn}
                       showLoans={showLoans}
                       anyUnpaid={anyUnpaid}
                       {...rowProps}
                     />
                   ))}
-                </TBody>
-              </TableWrap>
-            </div>
+                </ul>
 
-            <ul className="divide-y divide-line md:hidden">
-              {shown.map((slip) => (
-                <PayslipCard
-                  key={slip.id}
-                  slip={slip}
-                  showOvertime={overtimeColumn}
-                  showBonus={bonusColumn}
-                  showLoans={showLoans}
-                  anyUnpaid={anyUnpaid}
-                  {...rowProps}
-                />
-              ))}
-            </ul>
-
-            {rest > 0 && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-4">
-                <Button
-                  variant="secondary"
-                  className={TOUCH}
-                  onClick={() => setLimit((was) => was + PAGE)}
-                >
-                  Show {Math.min(PAGE, rest)} more
-                </Button>
-                <span className="text-meta text-muted">
-                  {rest} {rest === 1 ? "payslip is" : "payslips are"} not shown
-                  yet.
-                </span>
+                {rest > 0 && (
+                  <div className="flex flex-wrap items-center gap-3 py-4">
+                    <Button
+                      variant="secondary"
+                      className={TOUCH}
+                      onClick={() => setLimit((was) => was + PAGE)}
+                    >
+                      Show {Math.min(PAGE, rest)} more
+                    </Button>
+                    <span className="text-meta text-muted">
+                      {rest} {rest === 1 ? "payslip is" : "payslips are"} not
+                      shown yet.
+                    </span>
+                  </div>
+                )}
               </div>
             )}
-          </div>
+          </>
         )}
-      </Card>
+      </Tabs>
 
       {/* Outside the table, deliberately. A drawer rendered inside a `<tbody>`
           is invalid HTML that browsers silently reparent, which moves it away
@@ -495,21 +529,17 @@ export function ReviewStep({
 function ReviewHead({
   view,
   onSort,
-  showOvertime,
-  showBonus,
   showLoans,
 }: {
   view: ReviewView;
   onSort: (column: string, startDescending?: boolean) => void;
-  showOvertime: boolean;
-  showBonus: boolean;
   showLoans: boolean;
 }) {
   const active = view.sort?.column;
   const order = view.sort?.order ?? "asc";
 
   return (
-    <thead className="border-b border-line bg-canvas">
+    <thead className="border-b border-line">
       <tr>
         <SortableTH column="name" active={active} order={order} onSort={onSort}>
           Employee
@@ -524,30 +554,6 @@ function ReviewHead({
         >
           Gross
         </SortableTH>
-        {showOvertime && (
-          <SortableTH
-            column="overtime"
-            active={active}
-            order={order}
-            onSort={onSort}
-            align="right"
-            startDescending
-          >
-            Overtime
-          </SortableTH>
-        )}
-        {showBonus && (
-          <SortableTH
-            column="bonus"
-            active={active}
-            order={order}
-            onSort={onSort}
-            align="right"
-            startDescending
-          >
-            Bonus
-          </SortableTH>
-        )}
         <SortableTH
           column="paye"
           active={active}
@@ -587,11 +593,11 @@ function ReviewHead({
           onSort={onSort}
           align="right"
           startDescending
-          className="bg-canvas text-ink"
+          className="text-ink"
         >
           Net pay
         </SortableTH>
-        <TH align="right" className="sticky right-0 bg-canvas">
+        <TH align="right" className="sticky right-0 bg-surface">
           <span className="sr-only">Actions</span>
         </TH>
       </tr>
@@ -600,6 +606,8 @@ function ReviewHead({
 }
 
 type RowShared = {
+  /** Names more than one person on this payroll has. */
+  sharedNames: ReadonlySet<string>;
   editable: boolean;
   refreshing: boolean;
   warnings: ReadonlyMap<string, readonly RunException[]>;
@@ -609,19 +617,16 @@ type RowShared = {
 
 function PayslipRow({
   slip,
+  sharedNames,
   editable,
   refreshing,
   warnings,
   typedDeductions,
   onOpen,
-  showOvertime,
-  showBonus,
   showLoans,
   anyUnpaid,
 }: RowShared & {
   slip: Payslip;
-  showOvertime: boolean;
-  showBonus: boolean;
   showLoans: boolean;
   anyUnpaid: boolean;
 }) {
@@ -629,38 +634,39 @@ function PayslipRow({
   const mine = warnings.get(slip.employeeId) ?? [];
 
   return (
-    <TR>
+    <TR
+      interactive={!refreshing}
+      {...(refreshing ? {} : { onClick: rowClick(() => onOpen(slip)) })}
+    >
       <TDPrimary
         className="whitespace-nowrap"
         avatar={slip.name}
+        avatarTone="accent"
         title={
-          <TextLink href={`/payroll/payslips/${slip.id}`}>{slip.name}</TextLink>
+          <span className="inline-flex items-center gap-2">
+            <TextLink
+              href={`/payroll/payslips/${slip.id}`}
+              className="text-ink"
+            >
+              {slip.name}
+            </TextLink>
+            <Flags warnings={mine} bare />
+          </span>
         }
-        subtitle={
-          <>
-            {slip.employeeNo}
-            <Flags warnings={mine} />
-          </>
-        }
+        {...(sharedNames.has(slip.name) ? { subtitle: slip.employeeNo } : {})}
       />
       <TD align="right" className="tabular text-body-sm">
         {formatKobo(slip.grossKobo)}
+        {facts.overtime > 0 && (
+          <InGross label="overtime" kobo={facts.overtime} />
+        )}
+        {facts.bonus > 0 && <InGross label="bonus" kobo={facts.bonus} />}
         {anyUnpaid && slip.unpaidDays > 0 && (
           <span className="mt-0.5 block text-meta whitespace-nowrap text-warning-text">
             {slip.unpaidDays} unpaid {slip.unpaidDays === 1 ? "day" : "days"}
           </span>
         )}
       </TD>
-      {showOvertime && (
-        <TD align="right" className="tabular text-body-sm">
-          <Figure kobo={facts.overtime} />
-        </TD>
-      )}
-      {showBonus && (
-        <TD align="right" className="tabular text-body-sm">
-          <Figure kobo={facts.bonus} />
-        </TD>
-      )}
       <TD align="right" className="tabular text-body-sm">
         {facts.payeOperated ? (
           <Figure kobo={slip.payeKobo} marked={slip.payeOverridden} always />
@@ -668,7 +674,11 @@ function PayslipRow({
           <span className="text-faint">Not operated</span>
         )}
       </TD>
-      <TD align="right" className="tabular text-body-sm">
+      <TD
+        align="right"
+        className="tabular text-body-sm"
+        title={facts.deductionLabels.join(", ")}
+      >
         <Figure
           kobo={facts.deductions}
           marked={
@@ -676,29 +686,14 @@ function PayslipRow({
             facts.adjusted.includes("deductions")
           }
         />
-        {/* Pension is on nearly every row, so it is named only beside another. */}
-        {facts.deductionLabels.some((label) => label !== "Pension") && (
-          <span
-            title={facts.deductionLabels.join(", ")}
-            className="mt-0.5 ml-auto block max-w-32 truncate text-meta font-normal text-muted"
-          >
-            {facts.deductionLabels
-              .filter((label) => label !== "Pension")
-              .join(", ")}
-          </span>
-        )}
       </TD>
       {showLoans && (
         <TD align="right" className="tabular text-body-sm">
           <Figure kobo={facts.loans} />
         </TD>
       )}
-      {/* The figure a reader came here to check. Heavier and larger than anything
-          beside it, on its own tint, so the eye lands on it before the rest. */}
-      <TD
-        align="right"
-        className="tabular bg-canvas text-body-lg font-semibold text-ink"
-      >
+      {/* The figure a reader came here to check, so the only heavy one. */}
+      <TD align="right" className="tabular text-body-sm font-semibold text-ink">
         {formatKobo(slip.netKobo)}
       </TD>
       {/* Stays in reach when the columns are wider than the screen. */}
@@ -725,19 +720,16 @@ function PayslipRow({
  */
 function PayslipCard({
   slip,
+  sharedNames,
   editable,
   refreshing,
   warnings,
   typedDeductions,
   onOpen,
-  showOvertime,
-  showBonus,
   showLoans,
   anyUnpaid,
 }: RowShared & {
   slip: Payslip;
-  showOvertime: boolean;
-  showBonus: boolean;
   showLoans: boolean;
   anyUnpaid: boolean;
 }) {
@@ -745,16 +737,18 @@ function PayslipCard({
   const mine = warnings.get(slip.employeeId) ?? [];
 
   return (
-    <li className="flex flex-col gap-3 p-4">
+    <li className="flex flex-col gap-3 py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <TextLink
             href={`/payroll/payslips/${slip.id}`}
-            className="-my-2.5 inline-block py-2.5"
+            className="-my-2.5 inline-block py-2.5 text-ink"
           >
             {slip.name}
           </TextLink>
-          <p className="text-meta text-muted">{slip.employeeNo}</p>
+          {sharedNames.has(slip.name) && (
+            <p className="text-meta text-muted">{slip.employeeNo}</p>
+          )}
         </div>
         <div className="shrink-0 text-right">
           <p className="text-meta text-muted">Net pay</p>
@@ -792,12 +786,12 @@ function PayslipCard({
             <Figure kobo={facts.loans} />
           </CardFact>
         )}
-        {showOvertime && facts.overtime > 0 && (
+        {facts.overtime > 0 && (
           <CardFact label="Overtime">
             <Figure kobo={facts.overtime} />
           </CardFact>
         )}
-        {showBonus && facts.bonus > 0 && (
+        {facts.bonus > 0 && (
           <CardFact label="Bonus">
             <Figure kobo={facts.bonus} />
           </CardFact>
@@ -841,6 +835,78 @@ function CardFact({
 }
 
 /* ------------------------------------------------------------------ pieces */
+
+/** Money that is already inside the gross above it. */
+function InGross({ label, kobo }: { label: string; kobo: number }) {
+  return (
+    <span className="mt-0.5 block text-meta whitespace-nowrap text-muted">
+      {formatKobo(kobo)} {label}
+    </span>
+  );
+}
+
+/** An icon until it is wanted, and open for as long as it is narrowing the list. */
+function SearchBox({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const label = "Search payslips by name or staff number";
+
+  if (!open && !value) {
+    return (
+      <IconButton
+        label={label}
+        size="sm"
+        variant="ghost"
+        className="bg-transparent"
+        onClick={() => setOpen(true)}
+      >
+        <Search aria-hidden="true" className="size-4" />
+      </IconButton>
+    );
+  }
+  return (
+    <div className="relative w-56">
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint"
+      />
+      <Input
+        ref={input}
+        autoFocus={open}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          onChange("");
+          setOpen(false);
+        }}
+        placeholder="Name or staff number"
+        aria-label={label}
+        className="h-9 pr-9 pl-9 max-sm:h-11"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear the search"
+          className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-sm text-faint hover:text-ink"
+          onClick={() => {
+            onChange("");
+            input.current?.focus();
+          }}
+        >
+          <X aria-hidden="true" className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** What a row needs, worked out once so the table and the card cannot differ. */
 function factsOf(slip: Payslip, typedDeductions: LineSummaryByEmployee | null) {
@@ -957,6 +1023,7 @@ function OpenButton({
         label={label}
         size="sm"
         variant="ghost"
+        className="bg-transparent text-faint"
         disabled={refreshing}
         onClick={() => onOpen(slip)}
       >

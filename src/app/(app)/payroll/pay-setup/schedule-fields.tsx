@@ -201,7 +201,7 @@ export function ScheduleFields({
             </p>
           )}
           {at("schedule.serviceClock") && (
-            <p className="text-body-sm text-danger-text">
+            <p className="text-body-sm text-warning-text">
               {at("schedule.serviceClock")}
             </p>
           )}
@@ -325,7 +325,7 @@ export function ScheduleFields({
         {elsewhere.map((problem) => (
           <p
             key={`${problem.field}-${problem.message}`}
-            className="text-body-sm text-danger-text"
+            className="text-body-sm text-warning-text"
           >
             {problem.message}
           </p>

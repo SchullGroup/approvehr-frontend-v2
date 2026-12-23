@@ -1,147 +1,118 @@
 "use client";
 
-import { useState } from "react";
 import {
   Avatar,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
   DonutChart,
-  Modal,
-  StackedBar,
+  LEDGER_TABLE,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
 } from "@/components/ui";
 import { formatMoney } from "@/components/ui/money-format";
-import {
-  formatKobo,
-  naira,
-  periodLabel,
-  type PayrollRun,
-  type Payslip,
-} from "@/lib/api/payroll";
-import {
-  changesSince,
-  type PayChange,
-  type RunChanges,
-} from "@/lib/payroll/run-stage";
-
-const plural = (n: number, one: string, many: string) =>
-  `${String(n)} ${n === 1 ? one : many}`;
+import { formatKobo, naira, type PayrollRun } from "@/lib/api/payroll";
+import type { PayChange, RunChanges } from "@/lib/payroll/run-stage";
 
 const signed = (kobo: number) =>
   kobo > 0 ? `+${formatKobo(kobo)}` : formatKobo(kobo);
 
-/** "1 joined, 2 left, 3 paid differently", or null when nothing moved. */
-export function changesLine(changes: RunChanges): string | null {
-  const parts = [
-    changes.joined.length > 0 && `${String(changes.joined.length)} joined`,
-    changes.left.length > 0 && `${String(changes.left.length)} left`,
-    changes.changed.length > 0 &&
-      plural(changes.changed.length, "pay change", "pay changes"),
-  ].filter((part): part is string => Boolean(part));
-  return parts.length > 0 ? parts.join(", ") : null;
+type Row = PayChange & { delta: number };
+
+/** Everybody whose pay is not what it was, biggest difference first. */
+export function changeRows(changes: RunChanges): Row[] {
+  return [...changes.joined, ...changes.left, ...changes.changed]
+    .map((row) => ({
+      ...row,
+      delta: (row.afterKobo ?? 0) - (row.beforeKobo ?? 0),
+    }))
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
 }
 
-/** What is different from the month before. */
-export function RunChangesCard({
-  payslips,
-  before,
-  beforePeriod,
-}: {
-  payslips: readonly Payslip[];
-  before: readonly Payslip[];
-  beforePeriod: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const changes = changesSince(payslips, before);
-  const line = changesLine(changes);
-  const since = periodLabel(beforePeriod);
-
-  return (
-    <Card>
-      <CardBody className="flex h-full flex-col justify-between gap-4">
-        <div>
-          <h3 className="text-body-sm text-muted">Since {since}</h3>
-          <p className="tabular mt-1 text-h4 text-ink">
-            {line ? signed(changes.netDeltaKobo) : "No change"}
-          </p>
-        </div>
-        {line && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <span aria-hidden="true" className="flex -space-x-1">
-                {[...changes.joined, ...changes.left, ...changes.changed]
-                  .slice(0, 3)
-                  .map((row) => (
-                    <span
-                      key={row.employeeId}
-                      className="rounded-full ring-2 ring-surface"
-                    >
-                      <Avatar name={row.name} size="sm" />
-                    </span>
-                  ))}
-              </span>
-              <p className="text-body-sm text-body">{line}</p>
-            </div>
-            <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-              See who
-            </Button>
-          </div>
-        )}
-      </CardBody>
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title={`Since ${since}`}
-        size="lg"
-        footer={<Button onClick={() => setOpen(false)}>Done</Button>}
-      >
-        <div className="flex flex-col gap-6">
-          <ChangeList title="Joined" rows={changes.joined} />
-          <ChangeList title="Left" rows={changes.left} />
-          <ChangeList title="Pay changed" rows={changes.changed} />
-        </div>
-      </Modal>
-    </Card>
-  );
-}
-
-function ChangeList({
-  title,
+/** Who is paid differently from the month before, and by how much. */
+export function PayChangesTable({
   rows,
+  before,
+  now,
 }: {
-  title: string;
-  rows: readonly PayChange[];
+  rows: readonly Row[];
+  /** "November 2026". */
+  before: string;
+  now: string;
 }) {
-  if (rows.length === 0) return null;
   return (
-    <section>
-      <h4 className="mb-1 text-body-sm font-semibold text-ink">{title}</h4>
-      <ul className="divide-y divide-line">
+    <>
+      <div className="hidden sm:block">
+        <TableWrap
+          caption={`Pay changes from ${before} to ${now}`}
+          className={LEDGER_TABLE}
+        >
+          <THead>
+            <TH>Employee</TH>
+            <TH align="right">{monthName(before)}</TH>
+            <TH align="right">{monthName(now)}</TH>
+            <TH align="right">Difference</TH>
+          </THead>
+          <TBody>
+            {rows.map((row) => (
+              <TR key={row.employeeId}>
+                <TDPrimary
+                  avatar={row.name}
+                  avatarTone="accent"
+                  title={row.name}
+                  className="whitespace-nowrap"
+                />
+                <TD align="right" className="tabular text-body-sm">
+                  {row.beforeKobo === null
+                    ? "Not on it"
+                    : formatKobo(row.beforeKobo)}
+                </TD>
+                <TD align="right" className="tabular text-body-sm">
+                  {row.afterKobo === null
+                    ? "Not on it"
+                    : formatKobo(row.afterKobo)}
+                </TD>
+                <TD
+                  align="right"
+                  className="tabular text-body-sm font-semibold text-ink"
+                >
+                  {signed(row.delta)}
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </TableWrap>
+      </div>
+      <ul className="divide-y divide-line border-y border-line sm:hidden">
         {rows.map((row) => (
-          <li key={row.employeeId} className="flex items-center gap-3 py-2.5">
-            <Avatar name={row.name} size="sm" />
-            <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-ink">
-              {row.name}
-            </span>
-            <span className="tabular shrink-0 text-right text-body-sm text-ink">
-              {row.beforeKobo !== null && row.afterKobo !== null ? (
-                <>
-                  {signed(row.afterKobo - row.beforeKobo)}
-                  <span className="block text-meta text-muted">
-                    {formatKobo(row.beforeKobo)} → {formatKobo(row.afterKobo)}
-                  </span>
-                </>
-              ) : (
-                formatKobo(row.afterKobo ?? row.beforeKobo ?? 0)
-              )}
-            </span>
+          <li key={row.employeeId} className="flex items-center gap-3 py-3.5">
+            <Avatar name={row.name} size="sm" tone="accent" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-body-sm font-medium text-ink">
+                {row.name}
+              </p>
+              <p className="tabular text-meta text-muted">
+                {row.beforeKobo === null
+                  ? `Not on ${monthName(before)}`
+                  : row.afterKobo === null
+                    ? `Not on ${monthName(now)}`
+                    : `Was ${formatKobo(row.beforeKobo)}`}
+              </p>
+            </div>
+            <p className="tabular shrink-0 text-body-sm font-semibold text-ink">
+              {signed(row.delta)}
+            </p>
           </li>
         ))}
       </ul>
-    </section>
+    </>
   );
 }
+
+/** "November" from "November 2026". */
+export const monthName = (label: string) => label.split(" ")[0] ?? label;
 
 /** Where a payroll's whole cost goes. Only the parts it has. */
 export function costParts(
@@ -173,45 +144,17 @@ export function costParts(
   ].filter((part) => part.value > 0);
 }
 
-export function RunCostCard({ run }: { run: PayrollRun }) {
-  return (
-    <Card>
-      <CardBody className="flex flex-col gap-4">
-        <div>
-          <h3 className="text-body-sm text-muted">Total cost</h3>
-          <p className="tabular mt-1 text-h4 text-ink">
-            {formatKobo(run.totalCostKobo)}
-          </p>
-        </div>
-        <StackedBar
-          segments={costParts(run)}
-          total={run.totalCostKobo}
-          format={formatKobo}
-          caption="Where the cost of this payroll goes"
-        />
-      </CardBody>
-    </Card>
-  );
-}
-
 /** The same split as a ring, for the payroll home. */
 export function RunCostRing({ run }: { run: PayrollRun }) {
   return (
-    <Card>
-      <CardHeader title={`${periodLabel(run.period)} cost`} />
-      <CardBody>
-        <DonutChart
-          points={costParts(run)}
-          format={formatKobo}
-          caption="Where the cost of this payroll goes"
-          centre={{
-            value: formatMoney(naira(run.totalCostKobo), "NGN", {
-              compact: true,
-            }),
-            label: "total",
-          }}
-        />
-      </CardBody>
-    </Card>
+    <DonutChart
+      points={costParts(run)}
+      format={formatKobo}
+      caption="Where the cost of this payroll goes"
+      centre={{
+        value: formatMoney(naira(run.totalCostKobo), "NGN", { compact: true }),
+        label: "total",
+      }}
+    />
   );
 }

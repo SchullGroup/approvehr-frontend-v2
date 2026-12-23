@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { PayslipRoute } from "./index-table";
 
 export const metadata: Metadata = {
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PayslipsPage() {
   return (
-    <>
+    <LedgerPage>
       <PageHeader
         breadcrumb={[
           { href: "/payroll", label: "Monthly payroll" },
@@ -24,6 +24,6 @@ export default function PayslipsPage() {
           <PayslipRoute />
         </Suspense>
       </PageBody>
-    </>
+    </LedgerPage>
   );
 }

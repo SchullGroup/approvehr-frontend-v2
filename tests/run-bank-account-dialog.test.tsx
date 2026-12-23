@@ -1,106 +1,168 @@
 /**
- * U84 (NC-26): "Add account number" on a payroll blocker was a link out of the
- * run to the person's Pay tab (ten fields), and back by hand, and "Run again",
- * once per person. It is now a two-field dialog over the run: the bank and the
- * ten digits, saved to the record, and the run calculated again.
+ * What is missing on a payroll is asked for one person at a time, over the
+ * payroll. It was a card of warnings, with a link out to the person's record
+ * and back for each of them (U84, and owner direction, 23 Dec 2026).
  */
-import { describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/components/payments/account-verification", () => ({
   AccountVerificationHint: () => null,
 }));
+vi.mock("@/lib/store/grades", () => ({
+  useGrades: () => ({ on: false, rows: [] }),
+}));
 
-import { BankAccountDialog } from "@/components/payroll/bank-account-dialog";
+import {
+  SortOutDialog,
+  type Need,
+  type PersonToSort,
+} from "@/app/(app)/payroll/runs/new/sort-out";
 
-const wizard = readFileSync(
-  "src/app/(app)/payroll/runs/new/wizard.tsx",
-  "utf8",
-);
+const person = (name: string, ...needs: Need[]): PersonToSort => ({
+  employeeId: name,
+  name,
+  department: "Finance",
+  needs,
+});
 
+const acts = {
+  onSave: vi.fn(),
+  onLeaveOff: vi.fn(),
+  onChanged: vi.fn(),
+  onClose: vi.fn(),
+};
+const approve = vi.fn();
+
+const draw = (
+  people: PersonToSort[],
+  over: Partial<Parameters<typeof SortOutDialog>[0]> = {},
+) =>
+  render(
+    <SortOutDialog
+      open
+      people={people}
+      canEdit
+      updating={false}
+      next={{ label: "Approve payroll", onSelect: approve }}
+      {...acts}
+      {...over}
+    />,
+  );
+
+const press = (name: string) =>
+  userEvent.click(screen.getByRole("button", { name }));
+const type = (label: RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
 async function chooseBank(name: string) {
   await userEvent.click(screen.getByRole("combobox", { name: /^Bank/ }));
   await userEvent.click(screen.getByRole("option", { name }));
 }
 
-describe("adding an account number inside the run", () => {
-  it("asks for the bank and ten digits, and saves both", async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
-      <BankAccountDialog
-        open
-        name="Adaeze Okonkwo"
-        onClose={vi.fn()}
-        onSave={onSave}
-      />,
-    );
-    expect(screen.getByText(/Adaeze Okonkwo/)).toBeInTheDocument();
-    const save = screen.getByRole("button", { name: "Save and recalculate" });
-    expect(save).toBeDisabled();
+beforeEach(() => {
+  vi.clearAllMocks();
+  acts.onSave.mockResolvedValue(undefined);
+  acts.onLeaveOff.mockResolvedValue(undefined);
+});
 
-    await chooseBank("Access Bank");
-    fireEvent.change(screen.getByLabelText(/^Account number/), {
-      target: { value: "012345678" },
-    });
+describe("sorting people out on a payroll", () => {
+  it("asks about one person, saves them, and goes to the next", async () => {
+    draw([person("Ada Eze", "bank"), person("Bola Obi", "bank")]);
+    expect(screen.getByText("Ada Eze")).toBeInTheDocument();
+    expect(screen.queryByText("Bola Obi")).toBeNull();
+
+    const save = screen.getByRole("button", { name: "Save and next" });
     expect(save).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/^Account number/), {
-      target: { value: "0123456789" },
-    });
-    expect(save).toBeEnabled();
+    await chooseBank("Access Bank");
+    type(/^Account number/, "012345678");
+    expect(save).toBeDisabled();
+    type(/^Account number/, "0123456789");
     await userEvent.click(save);
-    expect(onSave).toHaveBeenCalledWith({
+
+    expect(acts.onSave).toHaveBeenCalledWith("Ada Eze", {
       bankName: "Access Bank",
       bankAccount: "0123456789",
     });
+    expect(await screen.findByText("Bola Obi")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Account number/)).toHaveValue("");
+    /* Working it out again waits for the last person. */
+    expect(acts.onChanged).not.toHaveBeenCalled();
+  });
+
+  it("leaves somebody off with one press, then offers what is next", async () => {
+    draw([person("Ada Eze", "bank")]);
+    await press("Leave off this payroll");
+    expect(acts.onLeaveOff).toHaveBeenCalledWith(
+      "Ada Eze",
+      expect.stringContaining("No account number"),
+    );
+    expect(await screen.findByText("That is everybody")).toBeInTheDocument();
+    expect(acts.onChanged).toHaveBeenCalledTimes(1);
+    await press("Approve payroll");
+    expect(approve).toHaveBeenCalledTimes(1);
   });
 
   it("keeps what was typed and says why when the save is refused", async () => {
-    const onSave = vi
-      .fn()
-      .mockRejectedValue(new Error("That account number is not valid."));
-    const onClose = vi.fn();
-    render(
-      <BankAccountDialog
-        open
-        name="Adaeze Okonkwo"
-        onClose={onClose}
-        onSave={onSave}
-      />,
-    );
+    acts.onSave.mockRejectedValue(new Error("That account is not valid."));
+    draw([person("Ada Eze", "bank")]);
     await chooseBank("Access Bank");
-    fireEvent.change(screen.getByLabelText(/^Account number/), {
-      target: { value: "0123456789" },
-    });
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save and recalculate" }),
-    );
+    type(/^Account number/, "0123456789");
+    await press("Save");
     expect(
-      await screen.findByText("That account number is not valid."),
+      await screen.findByText("That account is not valid."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/^Account number/)).toHaveValue("0123456789");
-    expect(onClose).not.toHaveBeenCalled();
+    expect(acts.onChanged).not.toHaveBeenCalled();
+  });
+
+  it("uses one state for everybody else who needs only that", async () => {
+    draw([
+      person("Ada Eze", "state"),
+      person("Bola Obi", "state"),
+      person("Chidi Nwosu", "state"),
+    ]);
+    await userEvent.selectOptions(
+      screen.getByLabelText(/^State they pay tax in/),
+      "Lagos",
+    );
+    await press("Use Lagos for the other 2 too");
+    expect(await screen.findByText("3 updated")).toBeInTheDocument();
+    expect(acts.onSave).toHaveBeenCalledTimes(3);
+  });
+
+  it("can only leave people off for somebody who cannot edit records", () => {
+    draw([person("Ada Eze", "bank")], { canEdit: false });
+    expect(screen.queryByLabelText(/^Account number/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Leave off this payroll" }),
+    ).toBeEnabled();
   });
 
   it("starts blank each time it opens", async () => {
-    const props = {
-      name: "Adaeze Okonkwo",
-      onClose: vi.fn(),
-      onSave: vi.fn(),
-    };
-    const { rerender } = render(<BankAccountDialog open {...props} />);
-    fireEvent.change(screen.getByLabelText(/^Account number/), {
-      target: { value: "0123456789" },
-    });
-    rerender(<BankAccountDialog open={false} {...props} />);
-    rerender(<BankAccountDialog open {...props} />);
-    expect(screen.getByLabelText(/^Account number/)).toHaveValue("");
-  });
-
-  it("is offered by the run in place of the link", () => {
-    expect(wizard).toContain("<BankAccountDialog");
-    expect(wizard).toMatch(/replaceFixFor=\{/);
-    expect(wizard).toContain('"missing_bank_account"');
+    function Page() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen((was) => !was)}>toggle</button>
+          <SortOutDialog
+            {...acts}
+            open={open}
+            people={[person("Ada Eze", "bank")]}
+            canEdit
+            updating={false}
+            next={null}
+          />
+        </>
+      );
+    }
+    render(<Page />);
+    type(/^Account number/, "0123456789");
+    const toggle = screen.getByText("toggle");
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(await screen.findByLabelText(/^Account number/)).toHaveValue("");
   });
 });

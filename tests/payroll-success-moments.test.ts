@@ -15,16 +15,16 @@ import type { RecordedPayment } from "@/components/payroll/record-paid-dialog";
 describe("settledLine", () => {
   it("names what was settled, and only that", () => {
     expect(settledLine({ loans: 2, claims: 1, overtime: 0 })).toBe(
-      "2 loan instalments and 1 expense claim were settled.",
+      "2 loan instalments and 1 expense claim were settled",
     );
     expect(settledLine({ loans: 1, claims: 0, overtime: 0 })).toBe(
-      "1 loan instalment was settled.",
+      "1 loan instalment was settled",
     );
     expect(settledLine({ loans: 0, claims: 0, overtime: 3 })).toBe(
-      "3 overtime entries were settled.",
+      "3 overtime entries were settled",
     );
     expect(settledLine({ loans: 1, claims: 2, overtime: 1 })).toBe(
-      "1 loan instalment, 2 expense claims and 1 overtime entry were settled.",
+      "1 loan instalment, 2 expense claims and 1 overtime entry were settled",
     );
   });
 

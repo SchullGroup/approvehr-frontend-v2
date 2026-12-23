@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Banknote, TriangleAlert, Wallet } from "lucide-react";
+import { Banknote, Wallet } from "lucide-react";
 import {
   Badge,
   Button,
@@ -334,11 +334,7 @@ function Waiting({
     );
   }
   if (read.data.length === 0) {
-    return (
-      <Callout tone="success" title="Nothing waiting on you">
-        {null}
-      </Callout>
-    );
+    return <EmptyState plain title="Nothing waiting on you" />;
   }
 
   /* No toast on success: the card above this one says what was approved. */
@@ -688,27 +684,21 @@ function AskDialog({
 
           {kobo > 0 && (
             <p className="text-body-sm text-body">
-              Your next payslip will be{" "}
-              <Money amount={(kobo + feeKobo) / 100} decimals /> lighter.
+              <Money amount={(kobo + feeKobo) / 100} decimals /> comes off your
+              next payslip
+              {feeKobo > 0 && (
+                <>
+                  , with a <Money amount={feeKobo / 100} decimals /> fee
+                </>
+              )}
+              .
             </p>
           )}
 
-          {/* Only when there is one. A fee of zero needs no sentence. */}
-          {feeKobo > 0 && (
-            <Callout
-              tone="warning"
-              title="There is a fee on this"
-              icon={<TriangleAlert aria-hidden="true" />}
-            >
-              <Money amount={feeKobo / 100} decimals /> is added to what comes
-              off your payslip.
-            </Callout>
-          )}
-
           {failure && (
-            <Callout tone="danger" title="That was refused">
+            <p role="alert" className="text-body-sm text-warning-text">
               {failure}
-            </Callout>
+            </p>
           )}
         </div>
       )}
@@ -778,7 +768,7 @@ function DeclineDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Why" help="Required, it is the only thing they get.">
+        <Field label="Why">
           <Textarea
             rows={3}
             value={reason}
@@ -786,9 +776,9 @@ function DeclineDialog({
           />
         </Field>
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-warning-text">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>
@@ -950,9 +940,9 @@ function PolicyDialog({
           </div>
 
           {failure && (
-            <Callout tone="danger" title="That was refused">
+            <p role="alert" className="text-body-sm text-warning-text">
               {failure}
-            </Callout>
+            </p>
           )}
         </div>
       )}

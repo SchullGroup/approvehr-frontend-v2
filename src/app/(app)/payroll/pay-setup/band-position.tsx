@@ -133,7 +133,7 @@ function FetchedBandPosition(props: Common & { employeeId: string }) {
     return (
       <p
         className={cn(
-          "flex items-center gap-2 text-body-sm text-danger-text",
+          "flex items-center gap-2 text-body-sm text-warning-text",
           props.className,
         )}
       >

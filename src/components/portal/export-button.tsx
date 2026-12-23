@@ -11,6 +11,41 @@ import {
   type FileDownload,
 } from "@/lib/api/download";
 
+type File = FileDownload | BinaryDownload;
+
+/** Fetches a file and saves it, for a menu item that does what the button does. */
+export function useDownload() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  const run = async (
+    download: () => Promise<File>,
+    onDone?: (file: File) => void,
+  ) => {
+    setBusy(true);
+    try {
+      const file = await download();
+      if ("blob" in file) downloadBlob(file.filename, file.blob);
+      else downloadCsv(file.filename, file.body);
+      toast.push({ title: `Downloaded ${file.filename}`, tone: "success" });
+      onDone?.(file);
+    } catch (caught) {
+      toast.push({
+        title: "Nothing was downloaded",
+        detail:
+          caught instanceof ApiError || caught instanceof Error
+            ? caught.message
+            : "Something went wrong. Try again.",
+        tone: "danger",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return { busy, run };
+}
+
 /**
  * One button that turns a file into a saved download.
  *
@@ -50,34 +85,11 @@ export function ExportButton({
    * corrupted PDF and a boolean would put that decision at the call site with
    * nothing to check it.
    */
-  download: () => Promise<FileDownload | BinaryDownload>;
+  download: () => Promise<File>;
   disabled?: boolean;
-  onDone?: (file: FileDownload | BinaryDownload) => void;
+  onDone?: (file: File) => void;
 }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-
-  const run = async () => {
-    setBusy(true);
-    try {
-      const file = await download();
-      if ("blob" in file) downloadBlob(file.filename, file.blob);
-      else downloadCsv(file.filename, file.body);
-      toast.push({ title: `Downloaded ${file.filename}`, tone: "success" });
-      onDone?.(file);
-    } catch (caught) {
-      toast.push({
-        title: "Nothing was downloaded",
-        detail:
-          caught instanceof ApiError || caught instanceof Error
-            ? caught.message
-            : "Something went wrong. Try again.",
-        tone: "danger",
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, run } = useDownload();
 
   return (
     <Button
@@ -85,7 +97,7 @@ export function ExportButton({
       variant="secondary"
       size="sm"
       disabled={disabled === true || busy}
-      onClick={() => void run()}
+      onClick={() => void run(download, onDone)}
     >
       <Download aria-hidden="true" className="size-3.5" />
       {busy ? busyLabel : label}

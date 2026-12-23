@@ -4,26 +4,25 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { payslipsZip } from "@/lib/api/exports";
 import { useCan } from "@/lib/permissions";
-import { ExportButton } from "@/components/portal/export-button";
-import { CalendarClock, Mail } from "lucide-react";
+import { useDownload } from "@/components/portal/export-button";
+import { CalendarClock, Download, Mail } from "lucide-react";
 import {
-  Badge,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
   Field,
   FilterBar,
+  LEDGER_TABLE,
+  LedgerHead,
   LoadState,
   Money,
   Pagination,
   Select,
+  Skeleton,
   SortableTH,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
-  TH,
   THead,
   TR,
   TableWrap,
@@ -31,14 +30,15 @@ import {
   loadPhase,
   rowClick,
   type AppliedFilter,
-  type BadgeTone,
+  type StatusTone,
 } from "@/components/ui";
 import { LoadFailure } from "@/components/portal/load-failure";
-import { RunStatusBadge, SourceBadge } from "@/components/payroll/run-panels";
+import { SourceBadge } from "@/components/payroll/run-panels";
 import {
-  STATUS_LABEL,
+  extraRunLabel,
   naira,
   periodLabel,
+  type Payslip,
   type PayslipDelivery,
 } from "@/lib/api/payroll";
 import {
@@ -46,42 +46,31 @@ import {
   usePayrollRuns,
   useRunPayslips,
 } from "@/lib/store/payroll";
+import { formatDay } from "@/lib/time";
 import { useListQuery } from "@/lib/use-list-query";
 import { SendPayslips } from "./send-panel";
 import { usePermissions } from "@/lib/permissions";
 import { MyPayslipIndex } from "./my-payslip-index";
 
 /**
- * Payslips for one run, and whether each one reached the person.
+ * Payslips for one payroll, and whether each one reached the person.
  *
- * ## Delivery has three states, not six
- *
- * This screen used to show `bounced` and `no email address` alongside sent and
- * opened, driven by a hand-written fixture. The product does not track either:
- * `Payslip` carries `publishedAt`, `emailedAt` and `viewedAt` and nothing else.
- * Showing a bounce reason the database has no column for taught the demo
- * audience something untrue about what they were buying, so the states are now
- * the three the schema actually supports.
- *
- * ## And there is no send button
- *
- * Emailing a payslip needs a mail transport, and nothing has one — the backend
- * is explicit that a capability with no credential **refuses** rather than
- * returning something that looks like success. A green "Sent" that emailed
- * nobody is the worst thing this screen could do, so the action is absent and
- * the reason is one line rather than a paragraph.
- *
- * Opening a payslip and printing it does work, in both modes, and that is the
- * route out today.
+ * "Sent" is a mail provider taking it, "opened" is somebody opening it here. The
+ * API keeps nothing finer, so nothing finer is shown. The counts come with the
+ * page of rows, over the whole payroll and not only the rows on screen.
  */
+function delivery(slip: Payslip): { tone: StatusTone; label: string } {
+  switch (deliveryOf(slip)) {
+    case "opened":
+      return { tone: "good", label: `Opened ${dayOf(slip.viewedAt)}` };
+    case "sent":
+      return { tone: "moving", label: `Sent ${dayOf(slip.emailedAt)}` };
+    case "not_sent":
+      return { tone: "quiet", label: "Not sent" };
+  }
+}
 
-const DELIVERY: Record<PayslipDelivery, { tone: BadgeTone; label: string }> = {
-  not_sent: { tone: "warning", label: "Not sent" },
-  sent: { tone: "info", label: "Sent" },
-  opened: { tone: "success", label: "Opened" },
-};
-
-const stamp = (value: string | null) => (value ? value.slice(0, 10) : "—");
+const dayOf = (at: string | null) => (at ? formatDay(at.slice(0, 10)) : "");
 
 /** What the delivery filter offers. `""` is "do not filter on it". */
 const DELIVERY_FILTERS = [
@@ -93,24 +82,6 @@ const DELIVERY_FILTERS = [
 
 type Filters = { delivery: string };
 
-/**
- * ## What this screen stopped doing
- *
- * It read the whole run — `usePayrollRun`, which nests every payslip with every
- * itemised line — then sorted that array, filtered it, and put three counts
- * above it. Two consequences, both invisible on a company of ten:
- *
- * - **The response.** Two thousand payslips with their lines is megabytes, on a
- *   screen that shows twenty-five rows.
- * - **The counts.** `payslips.filter(…).length` is the array in hand. On one page
- *   of a large run, "Not sent: 0" meant "none of these twenty-five", and the
- *   figure sat in a `Stat` card labelled *Not sent* with nothing to say otherwise.
- *
- * `useRunPayslips` pages it, and the API returns the three delivery counts in the
- * envelope so each one is a `count` query over the whole run. The run's own
- * totals come from the **list** response, which already carries every headline
- * figure this screen renders — so the nested read is not made at all.
- */
 /**
  * Routes to the company register or to "your payslips", by permission.
  *
@@ -152,6 +123,7 @@ function PayslipIndex() {
   const mayExport = useCan("EXPORT_DATA");
   const maySeePay = useCan("VIEW_SALARIES");
   const mayExportPay = mayExport && maySeePay;
+  const file = useDownload();
   const [chosen, setChosen] = useState<string | null>(null);
 
   const list = useListQuery<Filters>({
@@ -250,17 +222,6 @@ function PayslipIndex() {
         <EmptyState
           icon={<CalendarClock aria-hidden="true" />}
           title="No payslips yet"
-          /*
-           * "Payslips are written when a period is prepared. Prepare one" was
-           * three pieces of internal vocabulary in one sentence: `prepare` and
-           * `period` are the engine's own words, and "a run" is a noun that no
-           * first-time user has met. It also read as an instruction to do
-           * something whose consequences were unstated — the reason somebody
-           * hesitates over a payroll button is the fear that money moves.
-           *
-           * So: say what a payslip is, in whose words, and say what this does
-           * not do.
-           */
           action={
             <ButtonLink href="/payroll/runs/new" variant="accent">
               Run payroll
@@ -271,13 +232,13 @@ function PayslipIndex() {
     );
   }
 
+  const sent = counts === undefined ? undefined : counts.sent + counts.opened;
+  const hrefOf = (slip: Payslip) =>
+    `/payroll/payslips/${slip.id}${run ? `?run=${run.id}` : ""}`;
+
   return (
-    <div className="flex flex-col gap-6">
-      <SourceBadge
-        connected={connected}
-        loading={loading || page.loading}
-        error={error ?? page.error}
-      />
+    <div className="flex flex-col gap-8">
+      <SourceBadge connected={connected} loading={false} error={null} />
 
       {(error ?? page.error) && (
         <LoadFailure
@@ -287,123 +248,122 @@ function PayslipIndex() {
         />
       )}
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Which month" className="w-72 max-w-full">
+      {run && (
+        <LedgerHead
+          title={`${periodLabel(run.period)} payslips`}
+          figure={
+            sent === undefined || inRun === undefined ? (
+              <Skeleton className="h-10 w-48" />
+            ) : (
+              <p className="tabular text-h1 text-ink">
+                {inRun > 0 && sent === inRun
+                  ? "All sent"
+                  : `${String(sent)} of ${String(inRun)} sent`}
+              </p>
+            )
+          }
+          subline={
+            counts && counts.opened > 0 ? (
+              <span>{counts.opened} opened</span>
+            ) : run.status === "APPROVED" || run.status === "PAID" ? null : (
+              <StatusLine tone="waiting">
+                Goes out once the payroll is approved
+              </StatusLine>
+            )
+          }
+          action={
+            <>
+              <div className="w-56 max-sm:basis-full!">
+                <Select
+                  aria-label="Which month"
+                  value={runId ?? ""}
+                  onChange={(event) => {
+                    setChosen(event.target.value);
+                    /* A different month is a different list. Page 4 of August is
+                     not page 4 of September. */
+                    list.setPage(1);
+                  }}
+                >
+                  {runs.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {periodLabel(option.period)}
+                      {extraRunLabel(option)
+                        ? ` (${extraRunLabel(option)!})`
+                        : ""}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <SendPayslips
+                runId={run.id}
+                month={periodLabel(run.period)}
+                approved={run.status === "APPROVED" || run.status === "PAID"}
+                notSent={counts?.notSent}
+                total={inRun}
+                more={[
+                  {
+                    label: "Download all as PDF",
+                    icon: <Download aria-hidden="true" />,
+                    /* The API refuses a payslip file without both
+                       permissions, so it is absent rather than refused. */
+                    available: connected && mayExportPay,
+                    disabled: file.busy,
+                    onSelect: () =>
+                      void file.run(() =>
+                        payslipsZip(run.id, run.period.slice(0, 7)),
+                      ),
+                  },
+                ]}
+                onSent={page.reload}
+              />
+            </>
+          }
+        />
+      )}
+
+      <div>
+        <FilterBar
+          search={list.search}
+          onSearchChange={list.setSearch}
+          searchPlaceholder="Search a name or staff number"
+          searchLabel="Search this month's payslips"
+          applied={applied}
+          onClearAll={list.clearFilters}
+          count={page.total}
+          noun={["payslip", "payslips"]}
+        >
+          <Field label="Delivery">
             <Select
-              value={runId ?? ""}
-              onChange={(event) => {
-                setChosen(event.target.value);
-                /* A different month is a different list. Page 4 of August is
-                   not page 4 of September. */
-                list.setPage(1);
-              }}
+              value={list.filters.delivery}
+              onChange={(event) =>
+                list.setFilter(
+                  "delivery",
+                  event.target.value as typeof list.filters.delivery,
+                )
+              }
             >
-              {runs.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {periodLabel(option.period)}, {STATUS_LABEL[option.status]}
+              {DELIVERY_FILTERS.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {counts === undefined || value === ""
+                    ? text
+                    : `${text} (${counts[deliveryKey(value)]})`}
                 </option>
               ))}
             </Select>
           </Field>
-          {run && (
-            <span className="pb-2">
-              <RunStatusBadge status={run.status} />
-            </span>
-          )}
-        </div>
-
-        {/* Every payslip as a PDF in one zip. Both permissions, and only connected: the API refuses a
-            payslip file without both, so the button is absent rather than present and refused. */}
-        {run && connected && mayExportPay && (
-          <ExportButton
-            label="Download all payslips"
-            busyLabel="Preparing the PDFs…"
-            download={() => payslipsZip(run.id, run.period.slice(0, 7))}
-          />
-        )}
-      </div>
-
-      {run && (
-        <SendPayslips
-          runId={run.id}
-          month={periodLabel(run.period)}
-          approved={run.status === "APPROVED" || run.status === "PAID"}
-          notSent={counts?.notSent}
-          total={inRun}
-          onSent={() => {
-            /* The three delivery counts are the server's, over the whole run.
-               Nothing here patches them — a send moves rows between the three
-               states and the page they sit on, and a local adjustment would be
-               a second answer to a question the API already answers. */
-            page.reload();
-          }}
-        />
-      )}
-
-      <Card>
-        <CardHeader
-          title="Distribution"
-          action={
-            run ? (
-              <span className="text-body-sm text-muted">
-                Net to employees{" "}
-                <Money
-                  amount={naira(run.netKobo)}
-                  decimals
-                  className="font-semibold text-ink"
-                />
-              </span>
-            ) : null
-          }
-        />
-
-        <CardBody>
-          <FilterBar
-            search={list.search}
-            onSearchChange={list.setSearch}
-            searchPlaceholder="Search a name or staff number"
-            searchLabel="Search this month's payslips"
-            applied={applied}
-            onClearAll={list.clearFilters}
-            count={page.total}
-            noun={["payslip", "payslips"]}
-          >
-            <Field label="Delivery">
-              <Select
-                value={list.filters.delivery}
-                onChange={(event) =>
-                  list.setFilter(
-                    "delivery",
-                    event.target.value as typeof list.filters.delivery,
-                  )
-                }
-              >
-                {DELIVERY_FILTERS.map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {counts === undefined || value === ""
-                      ? text
-                      : `${text} (${counts[deliveryKey(value)]})`}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </FilterBar>
-        </CardBody>
+        </FilterBar>
 
         {page.error ? null : page.payslips.length === 0 && !page.loading ? (
           <EmptyState
             compact
+            plain
             icon={<Mail aria-hidden="true" />}
             title={applied.length > 0 ? "Nothing matches" : "Nothing here"}
-            {...(applied.length > 0
-              ? { description: "Clear a filter to see the other payslips." }
-              : {})}
           />
         ) : (
           <>
-            <div className="hidden sm:block">
-              <TableWrap className="rounded-none border-x-0 border-b-0">
+            <div className="mt-3 hidden sm:block">
+              <TableWrap className={LEDGER_TABLE}>
                 <THead>
                   <SortableTH
                     column="name"
@@ -433,56 +393,42 @@ function PayslipIndex() {
                   >
                     Net pay
                   </SortableTH>
-                  <TH>Delivery</TH>
                   <SortableTH
                     column="emailedAt"
                     active={list.sort}
                     order={list.order}
                     onSort={list.toggleSort}
                   >
-                    Sent
-                  </SortableTH>
-                  <SortableTH
-                    column="viewedAt"
-                    active={list.sort}
-                    order={list.order}
-                    onSort={list.toggleSort}
-                  >
-                    Opened
+                    Payslip
                   </SortableTH>
                 </THead>
                 <TBody>
                   {page.payslips.map((slip) => {
-                    const state = DELIVERY[deliveryOf(slip)];
-                    const href = `/payroll/payslips/${slip.id}${
-                      run ? `?run=${run.id}` : ""
-                    }`;
+                    const state = delivery(slip);
                     return (
                       <TR
                         key={slip.id}
                         interactive
-                        onClick={rowClick(() => router.push(href))}
+                        onClick={rowClick(() => router.push(hrefOf(slip)))}
                       >
                         <TDPrimary
-                          title={<TextLink href={href}>{slip.name}</TextLink>}
+                          title={
+                            <TextLink href={hrefOf(slip)} className="text-ink">
+                              {slip.name}
+                            </TextLink>
+                          }
                           subtitle={slip.employeeNo}
                         />
                         <TD align="right">
                           <Money amount={naira(slip.grossKobo)} decimals />
                         </TD>
-                        <TD align="right">
+                        <TD align="right" className="font-semibold text-ink">
                           <Money amount={naira(slip.netKobo)} decimals />
                         </TD>
                         <TD>
-                          <Badge tone={state.tone} size="sm" dot>
+                          <StatusLine tone={state.tone}>
                             {state.label}
-                          </Badge>
-                        </TD>
-                        <TD className="tabular text-muted">
-                          {stamp(slip.emailedAt)}
-                        </TD>
-                        <TD className="tabular text-muted">
-                          {stamp(slip.viewedAt)}
+                          </StatusLine>
                         </TD>
                       </TR>
                     );
@@ -491,48 +437,26 @@ function PayslipIndex() {
               </TableWrap>
             </div>
 
-            <ul className="divide-y divide-line sm:hidden">
+            <ul className="mt-3 divide-y divide-line border-y border-line sm:hidden">
               {page.payslips.map((slip) => {
-                const state = DELIVERY[deliveryOf(slip)];
-                const href = `/payroll/payslips/${slip.id}${
-                  run ? `?run=${run.id}` : ""
-                }`;
+                const state = delivery(slip);
                 return (
                   <li
                     key={slip.id}
-                    onClick={rowClick(() => router.push(href))}
-                    className="flex flex-col gap-2 p-4"
+                    onClick={rowClick(() => router.push(hrefOf(slip)))}
+                    className="flex items-center justify-between gap-3 py-3.5"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <TextLink href={href} className="text-body-sm">
-                          {slip.name}
-                        </TextLink>
-                        <p className="mt-0.5 text-meta text-muted">
-                          {slip.employeeNo}
-                        </p>
-                      </div>
-                      <Badge tone={state.tone} size="sm" dot>
-                        {state.label}
-                      </Badge>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-body-sm text-muted">Gross</span>
-                      <span className="tabular text-body-sm text-body">
-                        <Money amount={naira(slip.grossKobo)} decimals />
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-body-sm text-muted">Net pay</span>
+                    <TextLink
+                      href={hrefOf(slip)}
+                      className="min-w-0 truncate text-body-sm text-ink"
+                    >
+                      {slip.name}
+                    </TextLink>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
                       <span className="tabular text-body-sm font-medium text-ink">
                         <Money amount={naira(slip.netKobo)} decimals />
                       </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
-                      <span>Sent {stamp(slip.emailedAt)}</span>
-                      <span>Opened {stamp(slip.viewedAt)}</span>
+                      <StatusLine tone={state.tone}>{state.label}</StatusLine>
                     </div>
                   </li>
                 );
@@ -550,19 +474,7 @@ function PayslipIndex() {
             />
           </>
         )}
-      </Card>
-
-      {/* This used to say payslips could not be emailed from here at all —
-          "a Sent that emailed nobody would be worse than no button", which was
-          exactly right while nothing wrote `emailedAt`. They can now, and a
-          note saying otherwise directly under a Send button is the screen
-          contradicting itself. What is left is the half that is still true and
-          still asked. */}
-      <p className="text-meta leading-relaxed text-muted">
-        &ldquo;Sent&rdquo; means a mail provider accepted it.
-        &ldquo;Opened&rdquo; means somebody opened the payslip in ApproveHR, not
-        that they read the email.
-      </p>
+      </div>
     </div>
   );
 }
