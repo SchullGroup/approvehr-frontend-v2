@@ -373,8 +373,12 @@ function Rows({
     .map((row) => row.id);
   const scored = rows.some((row) => row.fit?.fit.score != null);
   const total = people.total ?? rows.length;
-  const more =
-    !selection.everyone && people.hasMore && selection.allOf(fresh) ? total : 0;
+  const beyond =
+    !selection.everyone && people.hasMore && selection.allOf(fresh);
+  /* The list's own count is how many would be moved or turned down only when it
+     holds new people and nobody else. */
+  const onlyNew = filters.status === "RECEIVED";
+  const more = beyond && onlyNew ? total : 0;
   const offer =
     more > rows.length && more <= QUEUE_BULK_MAX ? { count: more } : null;
 
@@ -494,6 +498,11 @@ function Rows({
       {more > QUEUE_BULK_MAX && (
         <p className="text-body-sm text-muted">
           You can do {QUEUE_BULK_MAX} people at a time. Filter the list first.
+        </p>
+      )}
+      {beyond && !onlyNew && (
+        <p className="text-body-sm text-muted">
+          To choose everybody new, filter the list to New first.
         </p>
       )}
       {problem && !one && (
