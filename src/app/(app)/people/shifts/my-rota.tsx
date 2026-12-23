@@ -2,15 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
-import {
-  Button,
-  ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
-  Spinner,
-  useToast,
-} from "@/components/ui";
+import { Button, LedgerSection, Skeleton, TextLink } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
   shortDay,
@@ -21,68 +13,67 @@ import {
 } from "@/lib/api/shifts";
 import { useSession } from "@/lib/store/session";
 import { swapAsk, useMyRota, useShiftMutations } from "@/lib/store/shifts";
+import { RowMenu } from "../attendance/page-menu";
+import { useOpened } from "../attendance/use-opened";
 import { colourFor, shiftColours } from "./palette";
 import { RequestSwapModal } from "./request-swap";
 import { DeclineSwapModal } from "./swaps";
+
+/** A profile is a summary: thirteen night rows say no more than a few and a link. */
+const SHOWN = 6;
 
 /**
  * Your own shifts, for `/profile`.
  *
  * Exported from the shifts directory rather than written again inside the
  * profile screen, so there is one component that knows what a rota looks like to
- * the person working it. The same argument as `MyLoans`.
- *
- * ## Three things, in this order
+ * the person working it.
  *
  * 1. **Anything waiting on you.** A colleague asking you to take Thursday night
- *    is the only thing here that is a task, and a rota that buries it is a rota
- *    where cover requests go unanswered for a week. It is above the shifts for
- *    that reason.
- * 2. **Your next shift**, in full — the answer to why somebody opened this.
- * 3. **The rest of the month**, as a list. Not a grid: a grid of one person is a
- *    list with extra columns.
+ *    is the only thing here that is a task.
+ * 2. **Your next shift**, in full: the answer to why somebody opened this.
+ * 3. **The few after it**, as a list. A grid of one person is a list with extra
+ *    columns.
  *
- * ## What it does not render
- *
- * Nothing, when this sign-in has no staff record. An accountant with a login and
- * no employment has no rota, and a card saying so is a card explaining itself.
- * The profile page composes this; it does not need to know.
+ * Nothing at all when this sign-in has no staff record.
  */
 export function MyRota({ className }: { className?: string }) {
-  const toast = useToast();
   const { employeeId, displayName } = useSession();
   const { myRota, loading, noRecord, reload } = useMyRota();
   const { acceptSwap, declineSwap } = useShiftMutations();
 
-  const [asking, setAsking] = useState<ApiRotaCell | null>(null);
-  const [declining, setDeclining] = useState<ApiSwap | null>(null);
+  const asking = useOpened<ApiRotaCell>();
+  const declining = useOpened<ApiSwap>();
   const [busy, setBusy] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(
+    null,
+  );
 
-  const colours = useMemo(() => {
-    const seen = new Map<string, { id: string; startTime: string }>();
-    for (const day of myRota?.days ?? []) {
-      seen.set(day.shiftId, { id: day.shiftId, startTime: day.startTime });
-    }
-    return shiftColours([...seen.values()]);
-  }, [myRota]);
+  const colours = useMemo(
+    () =>
+      shiftColours([
+        ...new Map(
+          (myRota?.days ?? []).map((day) => [
+            day.shiftId,
+            { ...day, id: day.shiftId },
+          ]),
+        ).values(),
+      ]),
+    [myRota],
+  );
 
   if (noRecord) return null;
 
-  const run = async (
-    id: string,
-    action: () => Promise<unknown>,
-    done: string,
-  ) => {
+  const run = async (id: string, action: () => Promise<unknown>) => {
     setBusy(id);
+    setRefused(null);
     try {
       await action();
-      toast.push({ title: done, tone: "success" });
       reload();
     } catch (caught) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
+      setRefused({
+        id,
+        why:
           caught instanceof ApiError
             ? caught.message
             : "Something went wrong. Try again.",
@@ -94,199 +85,146 @@ export function MyRota({ className }: { className?: string }) {
 
   const next = myRota?.next ?? null;
   const rest = (myRota?.days ?? []).filter(
-    (day) => day.assignmentId !== next?.assignmentId,
+    (day) =>
+      day.assignmentId !== next?.assignmentId &&
+      (next === null || day.date > next.date),
   );
-  /* Eight, not the whole four weeks. A profile page is a summary, and thirteen
-     identical night rows is the same information as three plus a link. */
-  const upcoming = rest.slice(0, 8);
-  const hidden = rest.length - upcoming.length;
 
   return (
-    <>
-      <Card className={className}>
-        <CardHeader
-          title="My shifts"
-          description={
-            myRota && myRota.rosteredDays > 0
-              ? `${myRota.rosteredDays} ${myRota.rosteredDays === 1 ? "day" : "days"} between ${shortDay(myRota.from)} and ${shortDay(myRota.to)}`
-              : undefined
-          }
-          level={3}
-        />
-        <CardBody className="flex flex-col gap-4">
-          {loading ? (
-            <span className="flex items-center gap-2 text-body-sm text-muted">
-              <Spinner size="sm" />
-              Loading
-            </span>
-          ) : (
-            <>
-              {/* Anything waiting on an answer comes first. */}
-              {(myRota?.awaitingMe ?? []).map((swap) => (
-                <div
-                  key={swap.id}
-                  className="flex flex-wrap items-center gap-3 rounded-md border border-line px-3.5 py-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-body-sm font-semibold text-ink">
-                      {swap.requester?.name ?? "A colleague"} asked you to cover
+    <div className={className}>
+      <LedgerSection
+        title="Your shifts"
+        action={
+          <TextLink href="/people/shifts" className="text-body-sm">
+            See the whole rota
+          </TextLink>
+        }
+      >
+        {loading && !myRota ? (
+          <Skeleton className="h-24 w-full" />
+        ) : (
+          <>
+            {(myRota?.awaitingMe ?? []).map((swap) => (
+              <div
+                key={swap.id}
+                className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line py-3"
+              >
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="text-body-sm font-medium text-ink">
+                    {swap.requester?.name ?? "A colleague"} asked you to cover
+                  </p>
+                  <p className="mt-0.5 text-body-sm text-body">
+                    {swapAsk(swap)}
+                  </p>
+                  {swap.reason && (
+                    <p className="mt-0.5 text-meta text-muted">{`“${swap.reason}”`}</p>
+                  )}
+                  {refused?.id === swap.id && (
+                    <p role="alert" className="mt-1 text-body-sm text-ink">
+                      {refused.why}
                     </p>
-                    <p className="mt-0.5 text-body-sm text-body">
-                      {swapAsk(swap)}
-                    </p>
-                    {swap.reason && (
-                      <p className="mt-1 text-body-sm italic text-muted">
-                        “{swap.reason}”
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Button
-                      variant="approve"
-                      size="sm"
-                      loading={busy === swap.id}
-                      onClick={() =>
-                        void run(
-                          swap.id,
-                          () => acceptSwap(swap.id),
-                          "Agreed. Your manager approves it from here.",
-                        )
-                      }
-                    >
-                      Agree
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={busy === swap.id}
-                      onClick={() => setDeclining(swap)}
-                    >
-                      Turn down
-                    </Button>
-                  </div>
+                  )}
                 </div>
-              ))}
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === swap.id}
+                    onClick={() => declining.show(swap)}
+                  >
+                    Turn down
+                  </Button>
+                  <Button
+                    variant="approve"
+                    size="sm"
+                    loading={busy === swap.id}
+                    onClick={() => void run(swap.id, () => acceptSwap(swap.id))}
+                  >
+                    Agree
+                  </Button>
+                </div>
+              </div>
+            ))}
 
-              {!myRota || myRota.rosteredDays === 0 ? (
-                <p className="text-body-sm leading-relaxed text-body">
-                  You are not on a rota for the next four weeks.
-                </p>
-              ) : (
-                <>
-                  {next && (
-                    <div
-                      className={cn(
-                        "flex flex-wrap items-center gap-3 rounded-md border px-3.5 py-3",
-                        colourFor(colours, next.shiftId).block,
-                      )}
+            {!next && rest.length === 0 ? (
+              <p className="border-t border-line py-4 text-body-sm text-muted">
+                You are not on a rota for the next four weeks.
+              </p>
+            ) : (
+              <ul className="divide-y divide-line border-y border-line">
+                {[...(next ? [next] : []), ...rest.slice(0, SHOWN)].map(
+                  (day) => (
+                    <li
+                      key={day.assignmentId}
+                      className="flex items-center gap-3 py-1.5"
                     >
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "h-9 w-[3px] shrink-0 rounded-full",
-                          colourFor(colours, next.shiftId).bar,
+                          "size-3 shrink-0 rounded-sm",
+                          colourFor(colours, day.shiftId).swatch,
                         )}
                       />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-meta font-semibold text-muted">
-                          Next
-                        </p>
-                        <p className="font-semibold text-ink">
-                          {next.shiftName} · {spokenDay(next.date)}
-                        </p>
-                        <p className="tabular text-body-sm text-body">
-                          {timesLabel(next)}
-                        </p>
-                      </div>
-                      <Button size="sm" onClick={() => setAsking(next)}>
-                        Ask somebody to cover
-                      </Button>
-                    </div>
-                  )}
-
-                  {upcoming.length > 0 && (
-                    <ul className="flex flex-col divide-y divide-line">
-                      {upcoming.map((day) => {
-                        const colour = colourFor(colours, day.shiftId);
-                        return (
-                          <li
-                            key={day.assignmentId}
-                            className="flex flex-wrap items-center gap-3 py-2"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                "size-2.5 shrink-0 rounded-sm",
-                                colour.swatch,
-                              )}
-                            />
-                            <span className="tabular w-24 shrink-0 text-body-sm text-body">
-                              {shortDay(day.date)}
-                            </span>
-                            <span className="min-w-0 flex-1 text-body-sm text-ink">
-                              <span className="font-semibold">
-                                {day.shortName}
-                              </span>{" "}
-                              {day.shiftName}{" "}
-                              <span className="tabular text-muted">
-                                {timesLabel(day)}
-                              </span>
-                            </span>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setAsking(day)}
-                            >
-                              Ask cover
-                            </Button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <ButtonLink size="sm" href="/people/shifts">
-                      See the whole rota
-                    </ButtonLink>
-                    {hidden > 0 && (
-                      <span className="text-body-sm text-muted">
-                        {hidden} more {hidden === 1 ? "day" : "days"} to{" "}
-                        {shortDay(myRota.to)}
+                      <span className="min-w-0 flex-1 text-body-sm text-body sm:flex sm:gap-6">
+                        <span className="block font-medium text-ink sm:w-64">
+                          {day === next
+                            ? `Next: ${spokenDay(day.date)}`
+                            : spokenDay(day.date)}
+                        </span>
+                        <span className="tabular block text-muted">
+                          {`${day.shiftName}, ${timesLabel(day)}`}
+                        </span>
                       </span>
-                    )}
-                  </div>
-                </>
-              )}
-            </>
-          )}
-        </CardBody>
-      </Card>
+                      <RowMenu
+                        label={`Actions for ${shortDay(day.date)}`}
+                        items={[
+                          {
+                            label: "Ask somebody to cover",
+                            onSelect: () => asking.show(day),
+                          },
+                        ]}
+                      />
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
+            {rest.length > SHOWN && myRota && (
+              <p className="mt-2 text-body-sm text-muted">
+                {`${String(rest.length - SHOWN)} more to ${shortDay(myRota.to)}`}
+              </p>
+            )}
+          </>
+        )}
+      </LedgerSection>
 
-      {asking && employeeId && (
+      {asking.value && employeeId && (
         <RequestSwapModal
-          open
-          onClose={() => setAsking(null)}
-          shift={asking}
+          key={`ask-${String(asking.key)}`}
+          open={asking.open}
+          onClose={asking.hide}
+          shift={asking.value}
           employeeId={employeeId}
           employeeName={displayName ?? "You"}
           onDone={reload}
         />
       )}
 
-      <DeclineSwapModal
-        swap={declining}
-        onClose={() => setDeclining(null)}
-        onDecline={async (reason) => {
-          if (!declining) return;
-          const target = declining;
-          setDeclining(null);
-          await run(
-            target.id,
-            () => declineSwap(target.id, reason),
-            "Turned down. They have been told why.",
-          );
-        }}
-      />
-    </>
+      {declining.value && (
+        <DeclineSwapModal
+          key={`decline-${String(declining.key)}`}
+          open={declining.open}
+          swap={declining.value}
+          onClose={declining.hide}
+          onDecline={(reason) => {
+            const target = declining.value;
+            declining.hide();
+            if (target) {
+              void run(target.id, () => declineSwap(target.id, reason));
+            }
+          }}
+        />
+      )}
+    </div>
   );
 }

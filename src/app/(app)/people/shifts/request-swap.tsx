@@ -2,14 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { cn } from "@/lib/cn";
 import {
-  Badge,
   Button,
   Field,
   Input,
   Modal,
-  Spinner,
+  Skeleton,
   Textarea,
   useToast,
 } from "@/components/ui";
@@ -118,9 +116,8 @@ export function RequestSwapModal({
         ...(reason.trim() ? { reason: reason.trim() } : {}),
       });
       toast.push({
-        title: `Asked ${chosen.name}`,
+        title: `${chosen.name} has been asked`,
         tone: "success",
-        detail: "They and your manager can both see it.",
       });
       setPicked(null);
       setReason("");
@@ -143,16 +140,16 @@ export function RequestSwapModal({
       open={open}
       onClose={onClose}
       title="Ask somebody to cover"
-      description={`${employeeName} · ${shift.shiftName}, ${spokenDay(shift.date)}, ${timesLabel(shift)}`}
+      description={`${employeeName}, ${shift.shiftName}, ${spokenDay(shift.date)}, ${timesLabel(shift)}`}
       size="lg"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            onClick={submit}
+            onClick={() => void submit()}
             loading={busy}
             disabled={!chosen}
           >
@@ -166,82 +163,64 @@ export function RequestSwapModal({
       }
     >
       <div className="flex flex-col gap-5">
-        {error && <p className="text-body-sm text-danger-text">{error}</p>}
-
-        <Field label="Find a colleague" hideLabel>
-          {/* `Input` has no prefix prop — the icon is positioned, the input padded. */}
-          <span className="relative block">
+        <div>
+          <div className="relative">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
             />
             <Input
+              type="search"
+              aria-label="Find a colleague by name"
+              placeholder="Find a colleague"
+              className="pl-9"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by name"
-              className="pl-9"
             />
-          </span>
-        </Field>
-
-        {loading ? (
-          <div className="flex items-center gap-2 text-body-sm text-muted">
-            <Spinner size="sm" />
-            Loading who is on that day
           </div>
-        ) : colleagues.length === 0 ? (
-          <p className="text-body-sm text-body">
-            Nobody else to ask{query.trim() ? " by that name" : ""}.
-          </p>
-        ) : (
-          <fieldset className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
+
+          <fieldset className="mt-3 max-h-72 divide-y divide-line overflow-y-auto border-y border-line">
             <legend className="sr-only">
               Who should take {shift.shiftName} on {spokenDay(shift.date)}
             </legend>
-            {colleagues.map((row) => {
-              const selected = picked === row.employeeId;
-              return (
-                <label
-                  key={row.employeeId}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5",
-                    selected
-                      ? "border-accent bg-accent-soft"
-                      : "border-line bg-surface hover:bg-canvas",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="counterparty"
-                    value={row.employeeId}
-                    checked={selected}
-                    onChange={() => setPicked(row.employeeId)}
-                    className="size-4 shrink-0 accent-(--color-accent)"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body-sm font-medium text-ink">
-                      {row.name}
-                    </span>
-                    <span className="tabular block text-meta text-muted">
-                      {row.employeeNo}
-                    </span>
-                  </span>
-                  {row.theirs ? (
-                    <Badge tone="info" size="sm">
-                      You take {row.theirs.shiftName}
-                    </Badge>
-                  ) : (
-                    <Badge tone="neutral" size="sm">
-                      Off that day
-                    </Badge>
-                  )}
-                </label>
-              );
-            })}
+            {loading &&
+              [0, 1, 2, 3].map((line) => (
+                <div key={line} className="py-3">
+                  <Skeleton className="h-6 w-full" />
+                </div>
+              ))}
+            {!loading && colleagues.length === 0 && (
+              <p className="py-4 text-body-sm text-muted">
+                Nobody else to ask{query.trim() ? " by that name" : ""}.
+              </p>
+            )}
+            {colleagues.map((row) => (
+              <label
+                key={row.employeeId}
+                className="flex min-h-11 cursor-pointer items-center gap-3 py-2 hover:bg-canvas"
+              >
+                <input
+                  type="radio"
+                  name="counterparty"
+                  value={row.employeeId}
+                  checked={picked === row.employeeId}
+                  onChange={() => setPicked(row.employeeId)}
+                  className="size-4 shrink-0 accent-(--color-accent)"
+                />
+                <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-ink">
+                  {row.name}
+                </span>
+                <span className="shrink-0 text-body-sm text-muted">
+                  {row.theirs
+                    ? `You take their ${row.theirs.shiftName}`
+                    : "Off that day"}
+                </span>
+              </label>
+            ))}
           </fieldset>
-        )}
+        </div>
 
-        <Field label="Reason" help="They will see this. One line is plenty.">
+        <Field label="Reason" help="They will see this.">
           <Textarea
             rows={2}
             maxLength={300}
@@ -250,6 +229,11 @@ export function RequestSwapModal({
             placeholder="Family function that evening."
           />
         </Field>
+        {error && (
+          <p role="alert" className="text-body-sm text-ink">
+            {error}
+          </p>
+        )}
       </div>
     </Modal>
   );
