@@ -27,7 +27,8 @@ import { rowsWord } from "./questions";
  * One line for a file somebody checked and did not finish, however many times it was checked.
  *
  * Every check leaves a batch behind it, and putting a file right is several checks. Only the latest is
- * worth carrying on with, and none of them is once a later one went in.
+ * worth carrying on with, and none of them is once a later one went in. One that cannot be picked up
+ * again wrote nothing and leads nowhere, so it is not listed.
  */
 export const worthListing = (
   rows: readonly ApiImportBatch[],
@@ -36,7 +37,7 @@ export const worthListing = (
   return rows.filter((batch) => {
     const again = seen.has(batch.filename);
     seen.add(batch.filename);
-    return !(again && batch.status === "VALIDATED");
+    return batch.status !== "VALIDATED" || (batch.resumable && !again);
   });
 };
 

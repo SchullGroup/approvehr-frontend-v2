@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { worthListing } from "@/components/imports/earlier-imports";
 import {
   isAsked,
   isSettled,
@@ -10,6 +11,7 @@ import { ATTENDANCE } from "@/lib/imports/attendance";
 import { EMPLOYEES } from "@/lib/imports/employees";
 import { EQUIPMENT } from "@/lib/imports/equipment";
 import { columnsNeedAnEye } from "@/lib/imports/mapping";
+import type { ApiImportBatch } from "@/lib/api/imports";
 import type { Dictionary } from "@/lib/imports/spec";
 import type { CheckOutcome, RowLine, RowProblem } from "@/lib/store/imports";
 
@@ -197,5 +199,28 @@ describe("whether the columns need anybody", () => {
     expect(columnsNeedAnEye(EMPLOYEES, extra, rowOf({ "Shoe size": "" }))).toBe(
       false,
     );
+  });
+});
+
+describe("which earlier imports are listed", () => {
+  const batch = (
+    id: string,
+    filename: string,
+    status: ApiImportBatch["status"],
+    resumable: boolean,
+  ) => ({ id, filename, status, resumable }) as ApiImportBatch;
+
+  it("is each one that wrote something, and the latest unfinished try at a file", () => {
+    const listed = worthListing([
+      batch("1", "staff.csv", "VALIDATED", true),
+      batch("2", "staff.csv", "VALIDATED", true),
+      batch("3", "october.csv", "COMPLETED", false),
+      /* Finished since, so the try before it is of no use. */
+      batch("4", "october.csv", "VALIDATED", true),
+      /* Checked, never imported, and cannot be picked up: nothing to press. */
+      batch("5", "clean.csv", "VALIDATED", false),
+      batch("6", "october.csv", "COMPLETED", true),
+    ]);
+    expect(listed.map((one) => one.id)).toEqual(["1", "3", "6"]);
   });
 });
