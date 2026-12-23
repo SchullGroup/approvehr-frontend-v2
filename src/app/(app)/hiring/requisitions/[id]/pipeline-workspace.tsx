@@ -280,7 +280,6 @@ export function PipelineWorkspace({
    */
   async function moveNew(row: ScreeningRow, stageId: string) {
     if (!queue) return;
-    const to = moveTargets.find((column) => column.stageId === stageId);
     setMoveBusy(true);
     try {
       await queue.screenIn(row.id, { stageId });
