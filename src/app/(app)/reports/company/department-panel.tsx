@@ -13,7 +13,9 @@ import {
   type ShownDepartment,
   ofLabel,
 } from "@/lib/api/company-report";
+import { readableDates } from "@/lib/time";
 import { useDepartmentPeople } from "@/lib/store/company-report";
+import { withheldLine } from "./departments-tab";
 import {
   DASH,
   finishedWorkLine,
@@ -74,14 +76,6 @@ export function DepartmentPanel({
     >
       {row && (
         <div className="flex flex-col gap-6">
-          <button
-            type="button"
-            className="self-start text-meta text-muted hover:text-ink hover:underline"
-            onClick={onClose}
-          >
-            Company reports / Departments
-          </button>
-
           <DrawerSection title="Led by">
             <p className="text-body-sm text-ink">
               {row.headName ?? <span className="text-muted">No head set</span>}
@@ -89,11 +83,7 @@ export function DepartmentPanel({
           </DrawerSection>
 
           {!row.shown ? (
-            <p className="text-body-sm text-muted">
-              {row.reason === "small"
-                ? "Fewer than 5 people: figures are not shown."
-                : "Left out so a smaller department's figures cannot be worked out from this one's."}
-            </p>
+            <p className="text-body-sm text-muted">{withheldLine(row)}</p>
           ) : (
             <>
               <Results row={row} costFrom={report.departments?.costFrom} />
@@ -201,7 +191,7 @@ function Results({
             <span className="tabular">{koboOrDash(row.cost.perHeadKobo)}</span>
             <span className="block text-meta text-muted">
               {row.cost.paid} {plural(row.cost.paid, "person", "people")} on the
-              {costFrom ? ` ${costFrom.period}` : ""} payroll
+              {costFrom ? ` ${readableDates(costFrom.period)}` : ""} payroll
             </span>
           </Line>
         )}

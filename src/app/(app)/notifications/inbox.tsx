@@ -19,7 +19,7 @@ import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import { dayHeading, dayKey, fullStamp, timeLabel } from "@/lib/audit/language";
 import { useOrgTimezone } from "@/lib/store/session";
-import { formatDay, formatMonth } from "@/lib/time";
+import { readableDates } from "@/lib/time";
 import {
   useNotifications,
   type InboxItem,
@@ -376,18 +376,6 @@ function Row({
       </div>
     </li>
   );
-}
-
-/**
- * "Due 2026-12-08" as "Due 8 Dec 2026", and "2026-11 payroll" as "Nov 2026
- * payroll". The sentence comes written from the API, dates and all.
- */
-export function readableDates(text: string): string {
-  return text
-    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => formatDay(day))
-    .replace(/(?<![-\w])\d{4}-(?:0[1-9]|1[0-2])\b(?!-)/g, (month) =>
-      formatMonth(month),
-    );
 }
 
 /* ------------------------------------------------------------ day grouping */
