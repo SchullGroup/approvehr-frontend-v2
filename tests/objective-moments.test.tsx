@@ -4,11 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import type { ApiGoal, ApiObjectiveSubmitted } from "@/lib/api/performance";
 import { SendForAgreementDialog } from "@/app/(app)/performance/send-for-agreement";
-import { AgreedMoment } from "@/app/(app)/performance/approvals/agreed-moment";
 
 /**
- * Sending an objective to be agreed, and agreeing one: two completions that used
- * to be a toast and are now a statement of what was recorded.
+ * Sending an objective to be agreed: a completion that used to be a toast and is
+ * now a statement of what was recorded.
  *
  * What `tsc` cannot see, and what each test pins: the dialog stays after the
  * write and shows the moment in place of the form; a failure leaves it on the
@@ -151,31 +150,6 @@ describe("sending an objective to be agreed", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-  });
-});
-
-describe("an agreement", () => {
-  it("says what was agreed and that the target is fixed, with a way to close it", async () => {
-    const user = userEvent.setup();
-    const onDismiss = vi.fn();
-    render(<AgreedMoment agreement={{ goal, n: 1 }} onDismiss={onDismiss} />);
-
-    expect(
-      screen.getByRole("heading", {
-        name: '"Ship the billing flow" is agreed',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Chidi Nwosu's objective for H1 2026, with 1 target."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("It is fixed. Progress still moves."),
-    ).toBeInTheDocument();
-    /* No Undo: the only way back through a frozen target is a recorded revision. */
-    expect(screen.queryByRole("button", { name: /undo/i })).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -190,42 +190,6 @@ import {
 
 /* ------------------------------------------------------------------- labels */
 
-export const GOAL_STATUS_LABEL: Record<GoalStatus, string> = {
-  ON_TRACK: "On track",
-  AT_RISK: "At risk",
-  OFF_TRACK: "Off track",
-  DONE: "Done",
-};
-
-export const GOAL_STATUS_TONE: Record<GoalStatus, BadgeTone> = {
-  ON_TRACK: "info",
-  AT_RISK: "warning",
-  OFF_TRACK: "danger",
-  /* Not `success`: green is the approval colour in this design system, and a
-     finished goal is not an approval. */
-  DONE: "neutral",
-};
-
-/**
- * The tone of each rung of the agreement lifecycle. **No label map beside it.**
- *
- * `ApiGoal.approvalLabel` carries the wording, so a second copy here would be a
- * second answer to the same question. A tone is a design decision this side owns
- * and the API has no business sending.
- *
- * `AGREED` is `success` — green, which this design system reserves for the
- * approval act, and agreeing an objective is exactly that. Waiting is `warning`
- * rather than `info`: somebody owes an answer, and it is the one state on this
- * axis that is a job rather than a fact.
- */
-export const APPROVAL_TONE: Record<ObjectiveApproval, BadgeTone> = {
-  DRAFT: "neutral",
-  AWAITING_APPROVAL: "warning",
-  AGREED: "success",
-  NEEDS_REVISION: "info",
-  REJECTED: "danger",
-};
-
 /**
  * Whether this objective can be sent for agreement at all.
  *
@@ -240,11 +204,6 @@ export function mayBeSubmitted(goal: ApiGoal): boolean {
   if (goal.approval !== "DRAFT" && goal.approval !== "NEEDS_REVISION")
     return false;
   return goal.reviewCycleId !== null || goal.dueQuarter !== null;
-}
-
-/** What a measure is asking of you, in three words. Direction included. */
-export function measureDirection(measure: ApiKeyResult): string {
-  return measure.lowerIsBetter ? "Lower is better" : "Higher is better";
 }
 
 /* ------------------------------------------------------------- the cascade */
@@ -1512,13 +1471,9 @@ export type Source = "api" | "demo";
 /** Which cascade you are looking at. One route, three readings of it. */
 export type KpiScope = "mine" | "team" | "company";
 
-export const SCOPE_LABEL: Record<KpiScope, string> = {
-  mine: "My objectives",
-  team: "My team",
-  company: "Whole company",
-};
-
 const PAGE = 200;
+/** Two thousand objectives, so a wrong `hasMore` cannot ask for ever. */
+const COMPANY_PAGES = 10;
 
 /**
  * The cascade, for one scope.
@@ -1549,8 +1504,18 @@ export function useKpis(
   const load = useCallback(
     async (signal: AbortSignal): Promise<ApiGoal[]> => {
       if (scope === "company") {
-        const page = await performanceApi.goals({ pageSize: PAGE }, signal);
-        return page.data;
+        /* Every page: the list counts, searches and sorts what it holds, so
+           one page of a bigger company would answer all three wrongly. */
+        const all: ApiGoal[] = [];
+        for (let page = 1; page <= COMPANY_PAGES; page += 1) {
+          const answer = await performanceApi.goals(
+            { pageSize: PAGE, page },
+            signal,
+          );
+          all.push(...answer.data);
+          if (!answer.meta?.hasMore) break;
+        }
+        return all;
       }
       /* `allSettled`, for the reason `useAppraisals` records at length: the
          scoped read refuses for a sign-in with no linked staff record, and a

@@ -1,36 +1,44 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
-import { ChevronRight, Inbox, Target } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ApprovalMark,
+  ButtonLink,
+  EmptyState,
+  LoadState,
+  TableWrap,
+  TBody,
+  TD,
+  TextLink,
+  TH,
+  THead,
+  TR,
+  useToast,
+} from "@/components/ui";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { CompletedWork } from "@/components/performance/completed-work";
 import { DeclineList } from "@/components/performance/decline-trail";
-import { declineEntries } from "@/lib/performance/declines";
+import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
-  Button,
-  Card,
-  ConfirmDialog,
-  EmptyState,
-  Illustration,
-  TextLink,
-  useToast,
-  LoadState,
-} from "@/components/ui";
-import { ApiError } from "@/lib/api/client";
+  DecisionBar,
+  DetailFrame,
+  onDecisionKey,
+  useArrival,
+  type FrameProps,
+} from "@/components/queue/detail-parts";
+import { cn } from "@/lib/cn";
 import {
   formatMeasure,
   hasNoReading,
   isDoneMeasure,
-  quarterLabel,
   type ApiGoal,
+  type ApiKeyResult,
 } from "@/lib/api/performance";
+import { declineEntries } from "@/lib/performance/declines";
 import {
-  NO_FILTERS,
-  filterQueue,
   groupQueue,
   periodOf,
-  targetLine,
   whoseWords,
-  type QueueFilters,
 } from "@/lib/performance/objective-queue";
 import { useDepartments } from "@/lib/store/departments";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
@@ -41,76 +49,50 @@ import {
 } from "@/lib/store/performance";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
+import { actionMessage } from "@/lib/use-action";
 import { ApprovalReasonDialog } from "../approval-dialogs";
-import { sentBackSaid } from "../objective-copy";
-import { AgreedMoment, type Agreement } from "../approvals/agreed-moment";
+import { objectiveHref } from "./objectives-list";
+
+type Decided = { goal: ApiGoal; agreed: boolean };
+
+const onPhone = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(max-width: 63.99rem)").matches;
 
 /**
- * Objectives waiting to be agreed: the To agree tab on Objectives (owner,
- * 24 Nov 2026: "merge the objectives and objectives to agree subs into
- * multiple tabs in one page"), in the rhythm of My approvals. It was a page of
- * its own with a sidebar row; `/performance/approvals` now redirects here.
- *
- * The queue is read by the screen above it, which also shows its count on the
- * tab, and handed in, so one read answers both and a decision moves the count.
- *
- * ## Why this screen exists at all
- *
- * An objective must be agreed **before** the period it covers. Otherwise a
- * manager can set the target after seeing the result, and every rating built on
- * it is an opinion wearing a number. This queue is that rule made operable.
- *
- * ## Two answers
- *
- * **Agree** or **Decline**. Decline needs feedback, and sends it back to whoever
- * wrote it (`POST /goals/:id/send-back`): they can change it and send it again,
- * and it comes back here. The API's terminal refusal (`/reject`) is not offered:
- * the owner asked for two actions, and a declined objective has to stay editable
- * by its owner, which only a send-back does.
- *
- * ## One line a row
- *
- * Each row is the title, its target, whose it is and the period, with the two
- * answers beside it. The rest (what it says, every target with where it stands
- * now, the work linked to it, what happened to it) opens under the row. Agreeing
- * a target you have not read is what this lifecycle exists to prevent, which is
- * why the target is on the row itself and not only behind it.
- *
- * ## An empty queue is two different facts
- *
- * "Nothing waiting" and "you agree nobody's objectives" both render as no rows.
- * `couldHaveQueue` says which.
+ * The objectives waiting for this reader, one after another: agree it, or
+ * decline it with the feedback its owner needs to change it. What agreeing
+ * means is said on every one of them, above the button that does it.
  */
-/** Who agrees what, in one line (owner, 24 Nov 2026). Nobody agrees their own. */
-export const AGREE_RULE =
-  "A person's objectives go to their line manager, then their department head, then HR. Company and department objectives go to HR. Nobody agrees their own.";
-
 export function ObjectivesToAgree({
   approvals,
-  strip,
+  views,
 }: {
   approvals: ReturnType<typeof useObjectiveApprovals>;
-  /** The page's tabs, drawn at the top like the other tabs draw them. */
-  strip?: React.ReactNode;
+  /** The switch back to the lists, with how many are left. */
+  views: (waiting: number) => React.ReactNode;
 }) {
   const objectives = useObjectiveMutations();
   const features = useFeatures();
   const toast = useToast();
   const directory = useEmployeeDirectory({ pageSize: 200 });
-  const { flat: departmentList } = useDepartments();
+  const { flat } = useDepartments();
 
-  const [filters, setFilters] = useState<QueueFilters>({
-    ...NO_FILTERS,
-    group: "department",
-  });
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [agreeing, setAgreeing] = useState<ApiGoal | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [decided, setDecided] = useState<readonly Decided[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const [declining, setDeclining] = useState<ApiGoal | null>(null);
-  /* The agreement just made, above the queue until the next decision. */
-  const [agreed, setAgreed] = useState<Agreement | null>(null);
 
-  /* Which department a personal objective belongs to is its owner's, and only
-     the staff list knows that (the same rule as the Objectives cards). */
+  /* A reload answers with nothing until it lands, and the list must not blink
+     empty between one decision and the next. */
+  const [kept, setKept] = useState<readonly ApiGoal[] | null>(null);
+  if (!approvals.loading && !approvals.error && approvals.queue !== kept) {
+    setKept(approvals.queue);
+  }
+  const waiting = approvals.loading ? (kept ?? []) : approvals.queue;
+
   const owners = useMemo(
     () =>
       new Map(
@@ -118,128 +100,117 @@ export function ObjectivesToAgree({
       ),
     [directory.people],
   );
-  const departmentNames = useMemo(
-    () => new Map(departmentList.map((one) => [one.id, one.name])),
-    [departmentList],
+  const names = useMemo(
+    () => new Map(flat.map((one) => [one.id, one.name])),
+    [flat],
   );
-  const shown = useMemo(
-    () => filterQueue(approvals.queue, filters, owners),
-    [approvals.queue, filters, owners],
+  const gone = new Set(decided.map((one) => one.goal.id));
+  const groups = groupQueue(
+    waiting.filter((goal) => !gone.has(goal.id)),
+    owners,
+    names,
   );
-  const groups = useMemo(
-    () => groupQueue(shown, filters.group, owners, departmentNames),
-    [shown, filters.group, owners, departmentNames],
-  );
+  const rows = groups.flatMap((group) => group.goals);
+  const opened = rows.find((goal) => goal.id === openId) ?? null;
+  const current = opened ?? rows[0] ?? null;
+
+  const focusNext = useRef(false);
+  const claimFocus = useCallback(() => {
+    const asked = focusNext.current;
+    focusNext.current = false;
+    return asked;
+  }, []);
+
+  const moveOn = (goal: ApiGoal, agreed: boolean) => {
+    const at = rows.findIndex((one) => one.id === goal.id);
+    const next = rows[at + 1] ?? rows[at - 1] ?? null;
+    setDecided((was) => [{ goal, agreed }, ...was]);
+    setRefused(null);
+    focusNext.current = true;
+    setOpenId(next?.id ?? null);
+    approvals.reload();
+    /* On a phone the "Just decided" list is a scroll away. */
+    if (onPhone()) {
+      toast.push({
+        title: agreed ? "Agreed" : `Sent back to ${whoseWords(goal)}`,
+        tone: agreed ? "success" : "info",
+      });
+    }
+  };
+
+  const agree = async (goal: ApiGoal) => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await objectives.agree(goal.id);
+      moveOn(goal, true);
+    } catch (error) {
+      setRefused(actionMessage(error, "the objective"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!features.loading && !features.appraisals) {
     return (
-      <div className="flex flex-col gap-6">
-        {strip !== undefined && (
-          /* At its own width, as on the other tabs, not stretched by the
-             column it sits in. */
-          <div className="flex flex-wrap items-center gap-3">{strip}</div>
-        )}
-        <EmptyState
-          plain
-          icon={<Target aria-hidden="true" />}
-          title="Appraisals are switched off"
-          description="Agreeing objectives before the period they cover is part of the appraisal module. Turn it on and this fills itself."
-          action={
-            <TextLink href="/settings/features" className="text-body-sm">
-              Open feature settings
-            </TextLink>
-          }
-        />
-      </div>
+      <>
+        <PageHeader title="Objectives" />
+        <PageBody>
+          <EmptyState
+            art={null}
+            title="Appraisals are switched off"
+            action={
+              <TextLink href="/settings/features">
+                Open feature settings
+              </TextLink>
+            }
+          />
+        </PageBody>
+      </>
     );
   }
 
-  const toggle = (id: string) =>
-    setOpen((was) => {
-      const next = new Set(was);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
   return (
-    <>
-      <div className="flex flex-col gap-6">
-        {strip !== undefined && (
-          /* At its own width, as on the other tabs, not stretched by the
-             column it sits in. */
-          <div className="flex flex-wrap items-center gap-3">{strip}</div>
-        )}
-
-        {agreed && (
-          <AgreedMoment
-            key={agreed.n}
-            agreement={agreed}
-            onDismiss={() => setAgreed(null)}
-          />
-        )}
-
-        <LoadState
-          loading={approvals.loading}
-          error={approvals.error}
-          subject="the objectives waiting on you"
-          onRetry={approvals.reload}
-          hasData={approvals.queue.length > 0}
-          skeleton="list"
+    <div
+      onKeyDown={onDecisionKey}
+      className="flex min-h-[calc(100dvh-3.5rem)] flex-col bg-surface lg:grid lg:grid-cols-[23.25rem_minmax(0,1fr)]"
+    >
+      <div className="max-lg:contents lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:self-start lg:border-r lg:border-line">
+        <header
+          className={cn(
+            "flex flex-col gap-4 px-5 pt-6 pb-4 max-lg:order-1 sm:px-6",
+            opened && "max-lg:hidden",
+          )}
         >
-          {approvals.queue.length === 0 ? (
-            <Card>
-              {approvals.couldHaveQueue ? (
-                <EmptyState
-                  art={<Illustration name="coffee-break" />}
-                  title="Nothing waiting to be agreed"
-                />
-              ) : (
-                <EmptyState
-                  plain
-                  icon={<Inbox aria-hidden="true" />}
-                  title="You agree nobody's objectives"
-                  description="Yours are on the Objectives page, where you can send them to be agreed."
-                />
+          <h1 className="text-h3 text-ink">Objectives</h1>
+          <div className="max-w-full self-start">{views(rows.length)}</div>
+        </header>
+        <div className="max-lg:contents lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-3 lg:pb-6">
+          {rows.length > 0 && (
+            <div
+              className={cn(
+                "flex flex-col gap-5 max-lg:order-2 max-lg:px-2 max-lg:pb-6 sm:max-lg:px-3",
+                opened && "max-lg:hidden",
               )}
-            </Card>
-          ) : shown.length === 0 ? (
-            <Card>
-              <EmptyState
-                mood="search"
-                icon={<Target aria-hidden="true" />}
-                title="Nothing matches that"
-                action={
-                  <Button
-                    variant="ghost"
-                    onClick={() => setFilters(NO_FILTERS)}
-                  >
-                    Clear the filters
-                  </Button>
-                }
-              />
-            </Card>
-          ) : (
-            <div className="flex flex-col gap-6">
+            >
               {groups.map((group) => (
-                <section
-                  key={group.key}
-                  aria-label={group.name || "Waiting to be agreed"}
-                  className="flex flex-col gap-3"
-                >
-                  {group.name && (
-                    <h2 className="text-meta font-semibold text-muted">
-                      {group.name} · {group.goals.length}
+                <section key={group.key} aria-label={group.name}>
+                  {groups.length > 1 && (
+                    <h2 className="mb-1.5 px-3 text-body-sm font-semibold text-muted">
+                      {group.name}
                     </h2>
                   )}
-                  <ul className="flex flex-col gap-3">
+                  <ul className="flex flex-col gap-0.5">
                     {group.goals.map((goal) => (
                       <li key={goal.id}>
                         <QueueRow
                           goal={goal}
-                          open={open.has(goal.id)}
-                          onToggle={() => toggle(goal.id)}
-                          onAgree={() => setAgreeing(goal)}
-                          onDecline={() => setDeclining(goal)}
+                          current={goal.id === current?.id}
+                          onOpen={() => {
+                            focusNext.current = true;
+                            setRefused(null);
+                            setOpenId(goal.id);
+                          }}
                         />
                       </li>
                     ))}
@@ -248,48 +219,54 @@ export function ObjectivesToAgree({
               ))}
             </div>
           )}
-        </LoadState>
+          <JustDecided
+            rows={decided}
+            className={cn(
+              "max-lg:order-4 max-lg:px-2 max-lg:pb-8 sm:max-lg:px-3",
+              rows.length > 0 && "lg:mt-7",
+              opened && "max-lg:hidden",
+            )}
+          />
+        </div>
       </div>
 
-      <ConfirmDialog
-        open={agreeing !== null}
-        onClose={() => setAgreeing(null)}
-        title={`Agree "${agreeing?.title ?? ""}"?`}
-        confirmLabel="Agree"
-        tone="primary"
-        body={
-          <span>
-            {agreeing ? whoseWords(agreeing) : "The owner"} will be judged on
-            this for{" "}
-            {agreeing?.reviewCycleName ??
-              quarterLabel(agreeing?.dueQuarter ?? null)}
-            . It is fixed from now on. Progress can still change, but changing
-            the objective itself needs a revision that records who changed it
-            and why.
-          </span>
-        }
-        onConfirm={async () => {
-          if (!agreeing) return;
-          try {
-            await objectives.agree(agreeing.id);
-            setAgreed((previous) => ({
-              goal: agreeing,
-              n: (previous?.n ?? 0) + 1,
-            }));
-            setAgreeing(null);
-            approvals.reload();
-          } catch (error) {
-            toast.push({
-              title: "That did not work",
-              tone: "danger",
-              detail:
-                error instanceof ApiError
-                  ? error.message
-                  : "Something went wrong. Try again.",
-            });
-          }
-        }}
-      />
+      <div
+        data-queue-pane
+        data-sheet=""
+        className={cn(
+          "flex min-w-0 flex-col max-lg:order-3 lg:min-h-[calc(100dvh-3.5rem)]",
+          opened && "max-lg:min-h-[calc(100dvh-3.5rem)]",
+          current && !opened && "max-lg:hidden",
+        )}
+      >
+        <LoadState
+          loading={approvals.loading}
+          error={approvals.error}
+          subject="the objectives waiting for you"
+          onRetry={approvals.reload}
+          hasData={kept !== null}
+          skeleton="detail"
+          className="w-full max-w-[45rem] px-5 pt-7 sm:px-10"
+        >
+          {current ? (
+            <Detail
+              key={current.id}
+              goal={current}
+              busy={busy}
+              refused={refused}
+              claimFocus={claimFocus}
+              onBack={() => setOpenId(null)}
+              onAgree={() => void agree(current)}
+              onDecline={() => {
+                setRefused(null);
+                setDeclining(current);
+              }}
+            />
+          ) : (
+            <Rest claimFocus={claimFocus} done={decided.length > 0} />
+          )}
+        </LoadState>
+      </div>
 
       <ApprovalReasonDialog
         act={declining ? "decline" : null}
@@ -298,200 +275,266 @@ export function ObjectivesToAgree({
         onClose={() => setDeclining(null)}
         onConfirm={async (reason) => {
           if (!declining) return;
-          /* A refusal throws, so the dialog stays open with the feedback
-             still typed and the server's sentence under it. */
+          /* Its own catch keeps the dialog and the feedback open on a refusal. */
           await objectives.sendBack(declining.id, reason);
-          const said = sentBackSaid(declining);
-          toast.push({
-            title: said.title,
-            tone: said.tone ?? "success",
-            ...(said.detail ? { detail: said.detail } : {}),
-          });
-          setAgreed(null);
           setDeclining(null);
-          approvals.reload();
+          moveOn(declining, false);
         }}
       />
-    </>
+    </div>
   );
 }
 
-/* -------------------------------------------------------------------------- */
+const ROW = "flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left";
 
-/**
- * One objective: a line to decide on, and the rest under it.
- *
- * The toggle and the two answers are siblings, never one inside the other: a
- * button inside a button is invalid, and pressing Agree must never also open
- * the row.
- */
-export function QueueRow({
+function QueueRow({
   goal,
-  open,
-  onToggle,
-  onAgree,
-  onDecline,
+  current,
+  onOpen,
 }: {
   goal: ApiGoal;
-  open: boolean;
-  onToggle: () => void;
+  current: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-queue-row={goal.id}
+      {...(current ? { "aria-current": "true" as const } : {})}
+      onClick={onOpen}
+      className={cn(
+        ROW,
+        "rounded-lg transition-colors duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+        current ? "lg:bg-accent-soft" : "hover:bg-canvas active:bg-sunken",
+      )}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body-sm font-medium text-ink">
+          {goal.title}
+        </span>
+        <span className="block truncate text-meta text-muted">
+          {/* The heading above says whose, unless it is one person's. */}
+          {goal.ownerName ?? periodOf(goal).name}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function JustDecided({
+  rows,
+  className,
+}: {
+  rows: readonly Decided[];
+  className?: string;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label="Just decided" className={className}>
+      <h2 className="px-3 text-body-sm font-semibold text-muted">
+        Just decided
+      </h2>
+      <ul className="mt-1.5 flex flex-col gap-0.5">
+        {rows.map(({ goal, agreed }) => (
+          <li key={goal.id} className={cn(ROW, "motion-swap-in")}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-body-sm font-medium text-body">
+                {goal.title}
+              </span>
+              <StatusLine
+                tone={agreed ? "good" : "quiet"}
+                className="text-meta text-muted"
+              >
+                {agreed ? "Agreed" : "Declined"}
+              </StatusLine>
+            </span>
+            <TextLink
+              href={objectiveHref(goal)}
+              aria-label={`Open ${goal.title}`}
+            >
+              Open
+            </TextLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Detail({
+  goal,
+  busy,
+  refused,
+  onAgree,
+  onDecline,
+  ...frame
+}: FrameProps & {
+  goal: ApiGoal;
+  busy: boolean;
+  refused: string | null;
   onAgree: () => void;
   onDecline: () => void;
 }) {
-  const detailId = useId();
-  const period = periodOf(goal);
-  return (
-    <Card>
-      <div className="flex flex-wrap items-start gap-3 p-4">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={detailId}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 basis-64 items-start gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className={
-              "mt-0.5 size-4 shrink-0 text-muted transition-transform motion-reduce:transition-none " +
-              (open ? "rotate-90" : "")
-            }
-          />
-          <span className="min-w-0">
-            <span className="block break-words text-body-sm text-ink">
-              <span className="font-medium">{goal.title}</span>
-              <span className="text-muted"> · {targetLine(goal)}</span>
-            </span>
-            <span className="mt-1 block text-meta text-muted">
-              {whoseWords(goal)} · {period.name}
-              {goal.revisionCount > 0 &&
-                ` · reopened ${goal.revisionCount === 1 ? "once" : `${String(goal.revisionCount)} times`}`}
-            </span>
-          </span>
-        </button>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button
-            variant="approve"
-            size="sm"
-            onClick={onAgree}
-            aria-label={`Agree, ${goal.title}`}
-          >
-            Agree
-          </Button>
-          <Button
-            size="sm"
-            onClick={onDecline}
-            aria-label={`Decline, ${goal.title}`}
-          >
-            Decline
-          </Button>
-        </div>
-      </div>
-      {open && <RowDetail goal={goal} id={detailId} />}
-    </Card>
-  );
-}
-
-function RowDetail({ goal, id }: { goal: ApiGoal; id: string }) {
   const timeZone = useOrgTimezone();
+  const period = periodOf(goal).name;
+  const before = declineEntries(goal).length > 0;
   return (
-    <div
-      id={id}
-      className="flex flex-col gap-4 border-t border-line px-4 py-4 text-body-sm"
+    <DetailFrame
+      {...frame}
+      what={`${whoseWords(goal)} · ${period}`}
+      who={goal.title}
+      line={
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {goal.submittedAt && (
+            <span>Sent {formatDateShort(goal.submittedAt, timeZone)}</span>
+          )}
+          {goal.revisionCount > 0 && (
+            <span>
+              Reopened{" "}
+              {goal.revisionCount === 1
+                ? "once"
+                : `${String(goal.revisionCount)} times`}
+            </span>
+          )}
+          {goal.parentId && goal.parentTitle && (
+            <span>
+              Supports{" "}
+              <TextLink href={`/performance/kpis/${goal.parentId}`}>
+                {goal.parentTitle}
+              </TextLink>
+            </span>
+          )}
+        </span>
+      }
+      bar={
+        <DecisionBar
+          words={{ yes: "Agree", no: "Decline" }}
+          busy={busy}
+          refused={refused}
+          onApprove={onAgree}
+          onDecline={onDecline}
+        />
+      }
     >
       {goal.description && (
-        <p className="whitespace-pre-line leading-relaxed text-body">
+        <p className="text-body-md leading-relaxed whitespace-pre-line text-body">
           {goal.description}
         </p>
       )}
-
-      {goal.keyResults.length === 0 ? (
-        <p className="text-body">
-          No target on this one. It can be agreed, and its progress will be the
-          figure the owner states rather than one that counts itself.
-        </p>
+      <Targets goal={goal} />
+      {before ? (
+        <LedgerSection title="Feedback it was given before">
+          <DeclineList goal={goal} />
+        </LedgerSection>
       ) : (
-        <div>
-          <h3 className="text-meta font-semibold text-muted">Targets</h3>
-          <ul className="mt-1.5 flex flex-col gap-1.5">
-            {goal.keyResults.map((measure) => (
-              <li key={measure.id} className="text-body">
-                <span className="font-medium text-ink">{measure.label}</span>
-                {", "}
-                {isDoneMeasure(measure) ? (
-                  "done or not done"
-                ) : (
-                  <span className="tabular">
-                    from {formatMeasure(measure.startValue, measure.unit)} to{" "}
-                    {formatMeasure(measure.targetValue, measure.unit)}
-                  </span>
-                )}
-                {measure.lowerIsBetter && " (counting down)"}
-                {/* Where it stands now. An objective already at its target
-                    before anybody agreed it is the post-hoc target this
-                    lifecycle exists to catch. */}
-                {isDoneMeasure(measure) ? (
-                  measure.confirmedAt ? (
-                    <span className="ml-1.5 font-medium text-warning-text">
-                      · already confirmed as done
-                    </span>
-                  ) : (
-                    <span className="ml-1.5 text-muted">· not done yet</span>
-                  )
-                ) : measure.met ? (
-                  <span className="ml-1.5 font-medium text-warning-text">
-                    · already met
-                  </span>
-                ) : hasNoReading(measure) ? (
-                  <span className="ml-1.5 text-muted">
-                    · nothing recorded yet
-                  </span>
-                ) : (
-                  <span className="ml-1.5 tabular text-muted">
-                    · now {formatMeasure(measure.currentValue, measure.unit)}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
+        goal.approvalNote && (
+          <p className="border-l-2 border-line-strong pl-3 text-body-sm leading-relaxed text-body">
+            {goal.approvalNote}
+          </p>
+        )
       )}
+      <CompletedWork goal={goal} />
+      <p className="border-t border-line pt-4 text-body-sm text-muted">
+        Once agreed it is fixed
+        {goal.ownerName
+          ? `, and ${goal.ownerName} will be judged on it in ${period}`
+          : ""}
+        . Progress can still change; changing the objective needs it reopened,
+        with who and why recorded.
+      </p>
+    </DetailFrame>
+  );
+}
 
-      <CompletedWork goal={goal} lazy />
+function Targets({ goal }: { goal: ApiGoal }) {
+  if (goal.keyResults.length === 0) {
+    return (
+      <p className="text-body-sm text-body">
+        No target. Its progress will be the figure the owner gives.
+      </p>
+    );
+  }
+  return (
+    <TableWrap caption={`Targets of ${goal.title}`}>
+      <THead>
+        <TH>Target</TH>
+        <TH align="right">From</TH>
+        <TH align="right">To</TH>
+        <TH align="right">Now</TH>
+      </THead>
+      <TBody>
+        {goal.keyResults.map((measure) => (
+          <TR key={measure.id}>
+            <TD className="font-medium text-ink">{measure.label}</TD>
+            {isDoneMeasure(measure) ? (
+              <TD align="right" colSpan={2}>
+                Done or not done
+              </TD>
+            ) : (
+              <>
+                <TD align="right" className="tabular">
+                  {formatMeasure(measure.startValue, measure.unit)}
+                </TD>
+                <TD align="right" className="tabular font-medium text-ink">
+                  {formatMeasure(measure.targetValue, measure.unit)}
+                </TD>
+              </>
+            )}
+            <TD align="right" className="tabular">
+              <Now measure={measure} />
+            </TD>
+          </TR>
+        ))}
+      </TBody>
+    </TableWrap>
+  );
+}
 
-      <div>
-        <h3 className="text-meta font-semibold text-muted">History</h3>
-        <ul className="mt-1.5 flex flex-col gap-1 text-body">
-          {goal.submittedAt && (
-            <li>
-              Sent to be agreed on {formatDateShort(goal.submittedAt, timeZone)}
-            </li>
-          )}
-          {goal.revisionCount > 0 && (
-            <li>
-              {goal.revisionCount === 1
-                ? "Reopened once after it was agreed"
-                : `Reopened ${String(goal.revisionCount)} times after it was agreed`}
-            </li>
-          )}
-          {!goal.submittedAt && goal.revisionCount === 0 && (
-            <li className="text-muted">Nothing else recorded.</li>
-          )}
-        </ul>
-        {declineEntries(goal).length > 0 ? (
-          <div className="mt-2 flex flex-col gap-1.5">
-            <p className="text-meta font-semibold text-muted">
-              Feedback it was given before
-            </p>
-            <DeclineList goal={goal} />
-          </div>
-        ) : (
-          goal.approvalNote && (
-            <p className="mt-2 border-l-2 border-line-strong pl-3 leading-relaxed text-body">
-              {goal.approvalNote}
-            </p>
-          )
-        )}
+/** A target already met before it is agreed is worth a second look. */
+function Now({ measure }: { measure: ApiKeyResult }) {
+  if (isDoneMeasure(measure)) {
+    return measure.confirmedAt ? (
+      <StatusLine tone="waiting">Already done</StatusLine>
+    ) : (
+      <span className="text-muted">Not done</span>
+    );
+  }
+  if (hasNoReading(measure)) {
+    return <span className="text-muted">Not recorded</span>;
+  }
+  const now = formatMeasure(measure.currentValue, measure.unit);
+  return measure.met ? (
+    <StatusLine tone="waiting">{now}, already met</StatusLine>
+  ) : (
+    now
+  );
+}
+
+/** The end of the queue: somebody who has just finished is told so, plainly. */
+function Rest({
+  claimFocus,
+  done,
+}: {
+  claimFocus: FrameProps["claimFocus"];
+  done: boolean;
+}) {
+  const heading = useArrival(claimFocus);
+  return (
+    <div className="motion-swap-in flex flex-1 flex-col items-center justify-center px-5 py-12 text-center">
+      <ApprovalMark state={done ? "done" : "resting"} size={124} />
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="mt-7 text-h3 text-balance text-ink outline-none"
+      >
+        {done
+          ? "Every objective has an answer"
+          : "Nothing waiting to be agreed"}
+      </h2>
+      <div className="mt-6">
+        <ButtonLink href="/performance/kpis" variant="outline">
+          Go to objectives
+        </ButtonLink>
       </div>
     </div>
   );
