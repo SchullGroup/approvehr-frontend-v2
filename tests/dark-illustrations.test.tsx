@@ -157,23 +157,16 @@ describe("the offline page", () => {
   });
 });
 
-describe("the sign-in panel's product cards", () => {
-  it("take the dark theme's surfaces instead of staying white", () => {
+describe("the sign-in panel's product page", () => {
+  it("is drawn in the theme's own surfaces, never a fixed white", () => {
     const { container } = render(<AuthVisual />);
-    const wrapper = container.querySelector(
-      '[class*="--color-white:var(--color-surface)"]',
-    );
-    expect(wrapper?.className).toContain(
-      "[[data-theme=dark]_&]:[--color-white:var(--color-surface)]",
-    );
-    expect(wrapper?.className).toContain(
-      "[[data-theme=dark]_&]:[--color-slate:var(--color-ink)]",
-    );
-    expect(wrapper?.className).toContain(
-      "[[data-theme=dark]_&]:[--color-wash-amber:var(--color-warning-soft)]",
-    );
-    // Both product cards are inside it.
-    expect(wrapper?.children.length).toBe(2);
+    const page = container.querySelector(".bg-surface");
+    expect(page?.querySelector(".text-ink")).toBeTruthy();
+    expect(page?.querySelector(".text-muted")).toBeTruthy();
+    const classes = [...container.querySelectorAll("[class]")]
+      .map((node) => node.getAttribute("class"))
+      .join(" ");
+    expect(classes).not.toMatch(/\bbg-white\b|bg-\[#/);
   });
 
   it("glow darker at the top in the dark theme, not lighter", () => {
