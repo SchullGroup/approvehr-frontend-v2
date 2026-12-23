@@ -193,8 +193,7 @@ function NamedScale({
       <p className="text-body-sm text-muted @lg:hidden">
         {levels.map((one, at) => (
           <Fragment key={one.level}>
-            {at > 0 && " · "}
-            <span className="inline-block">{`${String(one.level)} ${one.label}`}</span>
+            <span className="inline-block">{`${String(one.level)} ${one.label}${at < levels.length - 1 ? " ·" : ""}`}</span>{" "}
           </Fragment>
         ))}
       </p>

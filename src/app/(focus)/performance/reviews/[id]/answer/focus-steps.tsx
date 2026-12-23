@@ -639,6 +639,11 @@ export function CheckStep({
             /* A subsection answered as itself is not named twice. */
             const subsection = under === questionLabel(question) ? null : under;
             const held = onRecord(question);
+            /* The file picked in this visit, else the one already on the record. */
+            const file =
+              question.kind === "FILE"
+                ? (held.file?.filename ?? question.answer?.attachment?.filename)
+                : undefined;
             const missing = outstanding.includes(question);
             /* Words are in and the rating beside them is what is left. */
             const unrated = missing && waitingForRating(question, held);
@@ -661,10 +666,9 @@ export function CheckStep({
                   }
                   onOpen={() => onEdit(question)}
                 >
-                  {missing && !unrated ? null : question.kind === "FILE" &&
-                    held.file ? (
-                    /* Picked in this visit, so it is not on the record yet: its name, from the draft. */
-                    <Said>{held.file.filename}</Said>
+                  {missing && !unrated ? null : file ? (
+                    /* Its name alone: the row is a button, so it cannot hold an "Open" of its own. */
+                    <Said>{file}</Said>
                   ) : (
                     /* No `reviewId`: with one, an attached file brings its own "Open"
                        button, and a button inside the row's button is invalid. */
