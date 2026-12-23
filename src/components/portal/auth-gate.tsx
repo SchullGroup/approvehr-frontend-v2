@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Info, Loader2, WifiOff } from "lucide-react";
+import { Loader2, WifiOff } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   Avatar,
   Badge,
   Button,
   Callout,
-  Card,
-  CardBody,
   Field,
   Input,
   Spinner,
@@ -17,6 +15,7 @@ import {
   ConnectionGlyph,
   HeroBackdrop,
 } from "@/components/ui";
+import { AuthFoot, AuthRefusal } from "@/components/portal/auth-parts";
 import { AuthShell } from "@/components/portal/auth-shell";
 import { PasswordField } from "@/components/portal/password-field";
 import { RoleBadge } from "./role-badge";
@@ -55,7 +54,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
      which reads as a bug even though it lasts one microtask. */
   if (isLoading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-canvas">
+      <div className="flex min-h-dvh items-center justify-center bg-surface">
         <Spinner />
         <span className="sr-only">Loading your session</span>
       </div>
@@ -78,12 +77,19 @@ function SignIn() {
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  /** Pressed with a box still empty: the box says so. */
+  const [missing, setMissing] = useState(false);
   /** Set when the password was right and a second factor is due. */
   const [challenge, setChallenge] = useState<TwoFactorChallengeState | null>(
     null,
   );
 
   async function submit() {
+    if (busy) return;
+    if (!email.trim() || !password) {
+      setMissing(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -160,29 +166,22 @@ function SignIn() {
           nothing to wait for. */}
       {(DEMO_ENABLED ? reachable === true : reachable !== false) && (
         <>
-          <p className="mt-2 text-body leading-relaxed">
-            Sign in with your work email.
-          </p>
-
-          {error && (
-            <Callout
-              tone="danger"
-              title={
-                error.code === "rate_limited"
-                  ? "Too many attempts"
-                  : "That did not work"
-              }
-              className="mt-5"
-            >
-              {error.message}
-            </Callout>
-          )}
-
-          <div className="mt-6 flex flex-col gap-4">
+          <form
+            noValidate
+            className="mt-8 flex flex-col gap-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
             <Field
               label="Work email"
-              required
-              error={error?.messageFor("email")}
+              error={
+                error?.messageFor("email") ??
+                (missing && !email.trim()
+                  ? "Enter your work email."
+                  : undefined)
+              }
             >
               <Input
                 type="email"
@@ -200,10 +199,10 @@ function SignIn() {
               showRules={false}
               value={password}
               onChange={setPassword}
-              error={error?.messageFor("password")}
-              onEnter={() => {
-                if (email && password && !busy) void submit();
-              }}
+              error={
+                error?.messageFor("password") ??
+                (missing && !password ? "Enter your password." : undefined)
+              }
             />
 
             {/* The way out of the one problem this screen exists to have.
@@ -219,48 +218,29 @@ function SignIn() {
                 is the moment your eye is at the bottom of the form. */}
             <TextLink
               href="/forgot-password"
-              className="-mt-1 self-start text-body-sm"
+              className="-mt-2 self-start text-body-sm"
             >
               Forgot your password?
             </TextLink>
 
-            <Button
-              variant="accent"
-              disabled={!email || !password || busy}
-              onClick={() => void submit()}
-            >
-              {busy ? "Signing in…" : "Sign in"}
-              {!busy && <ArrowRight aria-hidden="true" className="size-4" />}
+            <AuthRefusal
+              error={error && error.fieldErrors.length === 0 ? error : null}
+            />
+            <Button type="submit" variant="accent" loading={busy}>
+              Sign in
             </Button>
-          </div>
+          </form>
 
           {/* The seeded credentials, shown because this is a development
                 build talking to a development database. It would be
                 indefensible in production, which is why it is behind the build
                 flag rather than behind a sentence saying so. */}
           {DEMO_ENABLED && (
-            <Card className="mt-8">
-              <CardBody className="flex gap-3">
-                <Info
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-faint"
-                />
-                <div className="text-body-sm leading-relaxed text-muted">
-                  <p className="font-medium text-ink">
-                    Development seed accounts
-                  </p>
-                  <p className="mt-1">
-                    <code className="text-ink">grace.effiong@schull.io</code>{" "}
-                    (payroll analyst),{" "}
-                    <code className="text-ink">amara.nwachukwu@schull.io</code>{" "}
-                    (administrator), and any other{" "}
-                    <code>firstname.lastname@schull.io</code> from the seed.
-                    Password{" "}
-                    <code className="text-ink">approvehr-dev-2026</code>.
-                  </p>
-                </div>
-              </CardBody>
-            </Card>
+            <p className="mt-8 text-body-sm text-muted">
+              Development: <code>grace.effiong@schull.io</code> or{" "}
+              <code>amara.nwachukwu@schull.io</code>, password{" "}
+              <code>approvehr-dev-2026</code>.
+            </p>
           )}
         </>
       )}
@@ -328,7 +308,6 @@ function SignIn() {
               onClick={() => selected && signInOffline(selected)}
             >
               Open the demo
-              <ArrowRight aria-hidden="true" className="size-4" />
             </Button>
             <p className="text-body-sm text-muted">
               {selected
@@ -345,9 +324,9 @@ function SignIn() {
           offered this even with the API down, and with no API there is
           nothing to register against either way. */}
       {(DEMO_ENABLED ? reachable !== null : reachable !== false) && (
-        <p className="mt-8 border-t border-line pt-6 text-body-sm text-muted">
+        <AuthFoot>
           New company? <TextLink href="/register">Create an account</TextLink>
-        </p>
+        </AuthFoot>
       )}
     </AuthShell>
   );
@@ -389,22 +368,13 @@ function Unreachable() {
           <ConnectionGlyph size={56} />
         </span>
       </span>
-      <p className="mt-4 text-body leading-relaxed">
-        Signing in needs the ApproveHR service, and it is not answering right
-        now. Nothing you have entered has been lost, and nothing has been signed
-        in.
+      <p className="mt-4">
+        We cannot reach ApproveHR. Check your connection and try again.
       </p>
-
-      <Callout tone="warning" title="What usually fixes this" className="mt-5">
-        This is usually a connection on this device or a service that is
-        restarting. Check your internet connection and try again in a moment; if
-        it keeps happening, tell whoever administers ApproveHR for your company.
-      </Callout>
 
       <div className="mt-7">
         <Button variant="accent" onClick={() => window.location.reload()}>
           Try again
-          <ArrowRight aria-hidden="true" className="size-4" />
         </Button>
       </div>
     </>
