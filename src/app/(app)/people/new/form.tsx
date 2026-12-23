@@ -1458,7 +1458,12 @@ export function NewEmployeeForm() {
                   rows={[
                     ["Job title", draft.jobTitle.trim()],
                     ["Start date", formatDay(draft.startDate)],
-                    ["Gross pay a month", <Money key="gross" amount={gross} />],
+                    [
+                      "Gross pay a month",
+                      gross === null ? null : (
+                        <Money key="gross" amount={gross} />
+                      ),
+                    ],
                     [
                       "Employment type",
                       types.find((t) => t.value === draft.employmentType)
