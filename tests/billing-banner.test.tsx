@@ -9,7 +9,7 @@ import type { ApiBilling } from "@/lib/api/endpoints";
  * `bannerFor`'s own day-counting matrix (the 3-day trial window, the whole of
  * grace, the `null` cases) is already covered by `billing-helpers.test.ts`;
  * this suite is about rendering on top of that — the two exact messages, the
- * permission-gated Subscribe / Pay link, and that `enforced: false` does not
+ * permission-gated Subscribe link, and that `enforced: false` does not
  * hide it (`constraints.md`: "only the banner can show" while the paywall
  * switch is off).
  *
@@ -148,14 +148,15 @@ describe("while the paywall switch is off", () => {
   });
 });
 
-describe("the Subscribe / Pay link", () => {
+describe("the Subscribe link", () => {
   it("shows, linking to /billing/pay, with MANAGE_SETTINGS", () => {
     can = (permission) => permission === "MANAGE_SETTINGS";
     billing = trialEndingIn(2);
     render(<BillingBanner />);
-    expect(
-      screen.getByRole("link", { name: "Subscribe / Pay" }),
-    ).toHaveAttribute("href", "/billing/pay");
+    expect(screen.getByRole("link", { name: "Subscribe" })).toHaveAttribute(
+      "href",
+      "/billing/pay",
+    );
   });
 
   it("is absent without MANAGE_SETTINGS", () => {
@@ -163,7 +164,7 @@ describe("the Subscribe / Pay link", () => {
     billing = trialEndingIn(2);
     render(<BillingBanner />);
     expect(
-      screen.queryByRole("link", { name: "Subscribe / Pay" }),
+      screen.queryByRole("link", { name: "Subscribe" }),
     ).not.toBeInTheDocument();
   });
 });

@@ -130,45 +130,49 @@ export function ArticleScreen({ slug }: { slug: string }) {
         }
       />
 
-      <PageBody className="flex max-w-2xl flex-col gap-10">
-        <RichText>{article.body}</RichText>
+      <PageBody>
+        <div className="flex max-w-2xl flex-col gap-10">
+          <RichText>{article.body}</RichText>
 
-        <LedgerSection title="Was this helpful?">
-          <div className="flex flex-col gap-3 pt-4">
-            {feedbackRefusal ? (
-              /* The API's own sentence. It names what is missing and what fixes
+          <LedgerSection title="Was this helpful?">
+            <div className="flex flex-col gap-3 pt-4">
+              {feedbackRefusal ? (
+                /* The API's own sentence. It names what is missing and what fixes
                  it, which is more than this screen could say. */
-              <p className="text-body-sm text-body">{feedbackRefusal}</p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <VoteButton
-                    chosen={yourVote === "helpful"}
-                    onClick={() => void vote(true)}
-                    icon={<ThumbsUp aria-hidden="true" className="size-4" />}
-                  >
-                    Yes
-                  </VoteButton>
-                  <VoteButton
-                    chosen={yourVote === "not-helpful"}
-                    onClick={() => void vote(false)}
-                    icon={<ThumbsDown aria-hidden="true" className="size-4" />}
-                  >
-                    No
-                  </VoteButton>
-                </div>
-
-                {yourVote === "not-helpful" && (
-                  <div>
-                    <ButtonLink href="/help" variant="accent" size="sm">
-                      Ask the help desk
-                    </ButtonLink>
+                <p className="text-body-sm text-body">{feedbackRefusal}</p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <VoteButton
+                      chosen={yourVote === "helpful"}
+                      onClick={() => void vote(true)}
+                      icon={<ThumbsUp aria-hidden="true" className="size-4" />}
+                    >
+                      Yes
+                    </VoteButton>
+                    <VoteButton
+                      chosen={yourVote === "not-helpful"}
+                      onClick={() => void vote(false)}
+                      icon={
+                        <ThumbsDown aria-hidden="true" className="size-4" />
+                      }
+                    >
+                      No
+                    </VoteButton>
                   </div>
-                )}
-              </>
-            )}
-          </div>
-        </LedgerSection>
+
+                  {yourVote === "not-helpful" && (
+                    <div>
+                      <ButtonLink href="/help" variant="accent" size="sm">
+                        Ask the help desk
+                      </ButtonLink>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </LedgerSection>
+        </div>
       </PageBody>
     </>
   );

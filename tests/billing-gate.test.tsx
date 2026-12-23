@@ -140,15 +140,16 @@ describe("paywall copy", () => {
   });
 });
 
-describe("the Subscribe / Pay action", () => {
-  it("shows a Subscribe / Pay link to /billing/pay with MANAGE_SETTINGS", () => {
+describe("the Choose a plan action", () => {
+  it("shows a Choose a plan link to /billing/pay with MANAGE_SETTINGS", () => {
     can = (permission) => permission === "MANAGE_SETTINGS";
     billing = { ...LOCKED };
     pathname = "/dashboard";
     mount();
-    expect(
-      screen.getByRole("link", { name: "Subscribe / Pay" }),
-    ).toHaveAttribute("href", "/billing/pay");
+    expect(screen.getByRole("link", { name: "Choose a plan" })).toHaveAttribute(
+      "href",
+      "/billing/pay",
+    );
   });
 
   it("shows an ask-your-administrator line and no link without MANAGE_SETTINGS", () => {
@@ -160,7 +161,7 @@ describe("the Subscribe / Pay action", () => {
       screen.getByText("Ask your administrator to subscribe."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Subscribe / Pay" }),
+      screen.queryByRole("link", { name: "Choose a plan" }),
     ).not.toBeInTheDocument();
   });
 });
