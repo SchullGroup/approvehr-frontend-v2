@@ -2,7 +2,11 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Employee } from "@/lib/types";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/people/incomplete",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const person = (id: string, last: string, over: Partial<Employee> = {}) =>
   ({

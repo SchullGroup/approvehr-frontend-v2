@@ -63,8 +63,9 @@ describe("My team", () => {
     expect(screen.getByText("Emeka Anyanwu")).toBeInTheDocument();
     expect(screen.getByText("On leave today")).toBeInTheDocument();
     expect(
-      screen.getAllByText("8 of 20 days of Annual leave left")[0],
+      screen.getByRole("columnheader", { name: "Annual leave left" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByText("8 of 20 days")).toHaveLength(2);
     expect(screen.queryByText(/₦/)).toBeNull();
   });
 
