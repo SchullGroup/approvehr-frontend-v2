@@ -3,14 +3,14 @@
 import { useState } from "react";
 import {
   Button,
-  Callout,
   Checkbox,
   Field,
   Modal,
   Radio,
   Select,
+  SkeletonText,
+  SuccessMoment,
   Textarea,
-  useToast,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -47,10 +47,10 @@ export function AnswerDialog({
 }) {
   const { survey, loading, error } = useSurvey(surveyId);
   const { respond } = useSurveyActions();
-  const toast = useToast();
 
   const [answers, setAnswers] = useState<Record<string, AnswerBody>>({});
   const [saving, setSaving] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   function set(questionId: string, patch: Omit<AnswerBody, "questionId">) {
@@ -73,14 +73,11 @@ export function AnswerDialog({
     setFailure(null);
     try {
       const result = await respond(survey.id, Object.values(answers));
-      toast.push({
-        tone: "success",
-        title: "Thank you",
-        detail: result.anonymous
+      setSent(
+        result.anonymous
           ? "Your answers were sent without your name on them."
           : "Your answers were sent.",
-      });
-      onClose();
+      );
     } catch (e) {
       setFailure(
         e instanceof ApiError
@@ -92,6 +89,23 @@ export function AnswerDialog({
     } finally {
       setSaving(false);
     }
+  }
+
+  if (sent) {
+    return (
+      <Modal
+        open
+        onClose={onClose}
+        title={survey?.title ?? "Survey"}
+        footer={
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        }
+      >
+        <SuccessMoment title="Thank you" lead={sent} align="center" />
+      </Modal>
+    );
   }
 
   return (
@@ -107,38 +121,41 @@ export function AnswerDialog({
           </Button>
           <Button
             variant="accent"
-            disabled={saving || !survey || missing.length > 0}
+            loading={saving}
+            disabled={!survey || missing.length > 0}
             onClick={() => void submit()}
           >
-            {saving ? "Sending…" : "Send it"}
+            Send answers
           </Button>
         </div>
       }
     >
       {loading ? (
-        <p className="text-body-sm text-muted">Loading…</p>
+        <SkeletonText lines={6} />
       ) : error || !survey ? (
-        <Callout tone="danger" title="That survey could not be opened">
-          {error instanceof ApiError ? error.message : "Try again in a moment."}
-        </Callout>
+        <p role="alert" className="text-body-sm text-ink">
+          {error instanceof ApiError
+            ? error.message
+            : "This survey did not open. Try again in a moment."}
+        </p>
       ) : (
         <div className="flex flex-col gap-5">
-          <Callout
-            tone={survey.anonymous ? "success" : "info"}
-            title={
-              survey.anonymous
+          <div>
+            <p className="font-medium text-ink">
+              {survey.anonymous
                 ? "Your name is not recorded against this"
-                : "Your name is on this one"
-            }
-          >
-            {survey.anonymous ? (
-              <>
-                {ANONYMITY_PROMISE} {ANONYMITY_LIMIT}
-              </>
-            ) : (
-              ATTRIBUTED_NOTICE
-            )}
-          </Callout>
+                : "Your name is on this one"}
+            </p>
+            <p className="mt-1 text-body-sm text-body">
+              {survey.anonymous ? (
+                <>
+                  {ANONYMITY_PROMISE} {ANONYMITY_LIMIT}
+                </>
+              ) : (
+                ATTRIBUTED_NOTICE
+              )}
+            </p>
+          </div>
 
           {survey.questions.map((question) => (
             <QuestionField
@@ -160,9 +177,9 @@ export function AnswerDialog({
           )}
 
           {failure && (
-            <Callout tone="danger" title="That was refused">
+            <p role="alert" className="text-body-sm text-ink">
               {failure}
-            </Callout>
+            </p>
           )}
         </div>
       )}
