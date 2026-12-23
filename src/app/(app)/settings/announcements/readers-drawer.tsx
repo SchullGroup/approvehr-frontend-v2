@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Users } from "lucide-react";
 import {
-  Badge,
   Drawer,
   EmptyState,
   ListSkeleton,
@@ -137,7 +135,7 @@ function ReadersBody({ notice }: { notice: ApiAnnouncement }) {
             <Empty tab={tab} reach={meta?.counts.reach ?? null} />
           ) : (
             <>
-              <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+              <ul className="divide-y divide-line border-y border-line">
                 {readers.rows.map((reader) => (
                   <ReaderRow
                     key={reader.userId}
@@ -184,26 +182,18 @@ function Summary({
   if (counts.reach === 0 || readRate === null) {
     return (
       <p className="text-body-sm text-muted">
-        Nobody is in this notice&rsquo;s audience yet, so there is nobody to
-        have read it.
+        Nobody is in this notice&rsquo;s audience yet.
       </p>
     );
   }
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        {meta.mandatory && (
-          <Badge tone="accent" size="sm">
-            Must read
-          </Badge>
-        )}
-        <p className="text-body-sm text-ink">
-          <span className="tabular font-semibold">{counts.read}</span> of{" "}
-          <span className="tabular font-semibold">{counts.reach}</span>{" "}
-          {counts.reach === 1 ? "person has" : "people have"} read it
-        </p>
-      </div>
+      <p className="text-body-sm text-ink">
+        <span className="tabular font-semibold">{counts.read}</span> of{" "}
+        <span className="tabular font-semibold">{counts.reach}</span>{" "}
+        {counts.reach === 1 ? "person has" : "people have"} read it
+      </p>
       <ProgressMeter
         value={readRate}
         label="Read"
@@ -212,8 +202,8 @@ function Summary({
       />
       {meta.mandatory && counts.unread > 0 && (
         <p className="text-body-sm text-muted">
-          Staff are expected to open this one. {counts.unread}{" "}
-          {counts.unread === 1 ? "person has" : "people have"} not yet.
+          Must read. {counts.unread}{" "}
+          {counts.unread === 1 ? "person has" : "people have"} not opened it.
         </p>
       )}
     </div>
@@ -225,7 +215,7 @@ function Empty({ tab, reach }: { tab: ReaderState; reach: number | null }) {
     return (
       <EmptyState
         compact
-        icon={<Eye aria-hidden="true" />}
+        plain
         title="Nobody has opened it yet"
         {...(reach === 0
           ? { description: "Nobody is in its audience yet." }
@@ -236,7 +226,7 @@ function Empty({ tab, reach }: { tab: ReaderState; reach: number | null }) {
   return (
     <EmptyState
       compact
-      icon={<Users aria-hidden="true" />}
+      plain
       title={
         reach === 0
           ? "Nobody is in its audience yet"
@@ -262,7 +252,7 @@ function ReaderRow({
   timeZone: string;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
       <div className="min-w-0">
         <p
           className="truncate text-body-sm font-medium text-ink"
@@ -270,13 +260,13 @@ function ReaderRow({
         >
           {reader.name}
         </p>
-        <p className="truncate text-meta text-muted">
+        <p className="truncate text-body-sm text-muted">
           {reader.department ??
             (reader.employeeId === null ? "No staff record" : "No department")}
         </p>
       </div>
       {showWhen && reader.readAt && (
-        <p className="tabular shrink-0 text-meta text-muted">
+        <p className="tabular shrink-0 text-body-sm text-muted">
           {formatDateTimeShort(reader.readAt, timeZone)}
         </p>
       )}

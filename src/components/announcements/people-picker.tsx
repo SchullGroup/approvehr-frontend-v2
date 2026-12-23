@@ -111,11 +111,11 @@ function Results({
   const full = new Map(employees.map((employee) => [employee.id, employee]));
 
   return (
-    <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+    <ul className="flex flex-col divide-y divide-line border-y border-line">
       {loading && people.length === 0 ? (
-        <li className="px-3 py-2 text-body-sm text-muted">Searching…</li>
+        <li className="py-2 text-body-sm text-muted">Searching…</li>
       ) : people.length === 0 ? (
-        <li className="px-3 py-2 text-body-sm text-muted">
+        <li className="py-2 text-body-sm text-muted">
           Nobody on the staff list matches “{q}”.
         </li>
       ) : (
@@ -136,19 +136,19 @@ function Results({
           return (
             <li
               key={person.id}
-              className="flex items-center justify-between gap-3 px-3 py-2"
+              className="flex items-center justify-between gap-3 py-2"
             >
               <span className="min-w-0">
                 <span className="block truncate text-body-sm text-ink">
                   {person.fullName}
                 </span>
-                <span className="block truncate text-meta text-muted">
+                <span className="block truncate text-body-sm text-muted">
                   {subline}
                 </span>
               </span>
               <Button
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 disabled={added || !reach.can}
                 onClick={() => onAdd({ id: person.id, name: person.fullName })}
               >

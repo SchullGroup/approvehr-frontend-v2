@@ -278,9 +278,8 @@ export type UpdateAnnouncementBody = {
  * needs telling that here it does.
  */
 export const DELETE_EFFECT =
-  "Deleted, not archived. Nothing else in the system referenced it, so there " +
-  "is nothing left to read afterwards, not for you and not in a report. To " +
-  "take a notice off the board and keep the wording, take it down instead.";
+  "The wording and the list of who has read it are gone for good. To keep " +
+  "them, take it down instead.";
 
 /**
  * What a must-read notice is, and what changing it later does.
@@ -297,14 +296,12 @@ export const MANDATORY_CHANGE_RECORDED =
   "who did it and when. People who have already read it stay read.";
 
 /** What the switch does for the reader. It blocks nothing. */
-export const MANDATORY_EFFECT =
-  "A task on their Today panel until they open it. It does not stop anybody " +
-  "working and it reaches nobody new.";
+export const MANDATORY_EFFECT = "Stays on their Today list until they open it.";
 
-/** Why a draft is not a dimmed notice. Used wherever drafts are listed. */
+/** What the two buttons under a notice do. */
 export const DRAFT_EFFECT =
-  "A draft is invisible to staff, it is not on anybody's dashboard, dimmed or " +
-  "otherwise. Publishing is what puts it there.";
+  "Publishing puts it on their home page and emails it to them. A draft tells " +
+  "nobody.";
 
 /**
  * Whether a notice can be addressed to somebody by name, and what to say about it.
