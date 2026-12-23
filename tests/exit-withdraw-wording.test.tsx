@@ -22,6 +22,7 @@ type Held = ReadonlySet<string>;
 let held: Held;
 let signedInAs: string;
 let exit: ApiExit;
+let readiness: ApiExitReadiness;
 let withdraw: (reason?: string) => Promise<void>;
 
 vi.mock("@/lib/permissions", () => ({
@@ -39,7 +40,7 @@ vi.mock("@/lib/store/assets", () => ({
 vi.mock("@/lib/store/offboarding", () => ({
   useExit: () => ({
     exit,
-    readiness: READINESS,
+    readiness,
     loading: false,
     error: null,
     source: "api",
@@ -57,10 +58,22 @@ vi.mock("@/lib/store/offboarding", () => ({
 
 /* The page chrome, the checklist and the interview are other files' business. */
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title, meta }: { title: string; meta?: React.ReactNode }) => (
+  PageHeader: ({
+    title,
+    meta,
+    subline,
+    action,
+  }: {
+    title: string;
+    meta?: React.ReactNode;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
+  }) => (
     <header>
       <h1>{title}</h1>
       {meta}
+      {subline}
+      {action}
     </header>
   ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
@@ -156,15 +169,27 @@ beforeEach(() => {
   held = new Set();
   signedInAs = "e1";
   exit = IN_PROGRESS;
+  readiness = READINESS;
   withdraw = vi.fn().mockResolvedValue(undefined);
 });
+
+/** What the page's menu offers. */
+const openMenu = async () => {
+  await userEvent.click(
+    screen.getByRole("button", { name: "More for Emeka Anyanwu" }),
+  );
+  return screen
+    .getAllByRole("menuitem")
+    .map((item) => item.textContent?.trim());
+};
 
 describe("somebody taking back their own exit request", () => {
   it("is asked in the same words as the button that opened it, and told in them", async () => {
     mount();
 
+    expect(await openMenu()).toEqual(["Withdraw exit request"]);
     await userEvent.click(
-      screen.getByRole("button", { name: "Withdraw exit request" }),
+      screen.getByRole("menuitem", { name: "Withdraw exit request" }),
     );
 
     const dialog = await screen.findByRole("dialog");
@@ -198,34 +223,36 @@ describe("HR ending somebody else's", () => {
   /* U48 (HR-21): HR used to see three ways to end one exit side by side.
      Withdrawing is the person changing their mind, so only they are offered
      it; HR closes the exit or cancels it. */
-  it("offers Close and Cancel, and not Withdraw", () => {
+  it("offers Cancel, and Close once nothing is left, and never Withdraw", async () => {
     mount();
     expect(
-      screen.getByRole("button", { name: "Cancel this exit" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Withdraw exit request" }),
+      screen.queryByRole("button", { name: "Close this exit" }),
     ).toBeNull();
+    expect(await openMenu()).toEqual(["Open their record", "Cancel this exit"]);
+  });
+
+  it("offers Close as the one button once the checklist is done", () => {
+    readiness = { ...READINESS, canComplete: true, blockers: [] };
+    mount();
     expect(
-      screen.queryByRole("button", { name: "Not going ahead" }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Close this exit" }),
+    ).toBeEnabled();
   });
 });
 
 describe("an exit request that has been withdrawn", () => {
-  it("says so beside its status, in the same words", () => {
+  it("says so in the same words, and that they are still paid", () => {
     exit = { ...IN_PROGRESS, status: "CANCELLED", statusLabel: "Cancelled" };
     mount();
 
-    /* A mark by the status, not a banner over the page: the icon's name is the
-       sentence, so it is read without being hovered. */
     expect(
-      screen.getByRole("button", { name: /^Exit request withdrawn\./ }),
+      screen.getByText(
+        "The request was withdrawn. Emeka is still on the payroll.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Emeka is staying")).toBeNull();
-    /* Closed: there is nothing left to withdraw. */
+    /* Closed: there is nothing left to withdraw, so there is no menu at all. */
     expect(
-      screen.queryByRole("button", { name: "Withdraw exit request" }),
+      screen.queryByRole("button", { name: "More for Emeka Anyanwu" }),
     ).toBeNull();
   });
 });
