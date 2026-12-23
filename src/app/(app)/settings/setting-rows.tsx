@@ -115,18 +115,22 @@ export const refusalText = (caught: unknown): string =>
 export function SwitchRow({
   label,
   detail,
+  help,
   checked,
   disabled = false,
   onChange,
 }: {
   label: string;
-  /** Only when the name does not say what it does. */
+  /** Only what somebody must read before pressing it. */
   detail?: string | undefined;
+  /** What it does, behind the info icon, when the name does not say. */
+  help?: string | undefined;
   checked: boolean;
   disabled?: boolean;
   onChange: (next: boolean) => Promise<unknown>;
 }) {
-  const [saving, setSaving] = useState(false);
+  /* Shows what was pressed while it saves, and goes back if it was refused. */
+  const [pressed, setPressed] = useState<boolean | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const said = useId();
   return (
@@ -134,15 +138,19 @@ export function SwitchRow({
       <Switch
         label={label}
         {...(detail ? { description: detail } : {})}
-        checked={checked}
-        disabled={disabled || saving}
+        {...(help ? { help } : {})}
+        checked={pressed ?? checked}
+        disabled={disabled}
+        aria-busy={pressed !== null}
         {...(refused ? { "aria-describedby": said } : {})}
         onChange={(event) => {
-          setSaving(true);
+          if (pressed !== null) return;
+          const next = event.target.checked;
+          setPressed(next);
           setRefused(null);
-          onChange(event.target.checked)
+          onChange(next)
             .catch((caught: unknown) => setRefused(refusalText(caught)))
-            .finally(() => setSaving(false));
+            .finally(() => setPressed(null));
         }}
       />
       {refused && (
