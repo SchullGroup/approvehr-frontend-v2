@@ -270,6 +270,31 @@ describe("dragging a card", () => {
     expect(patch).toMatchObject({ statusId: status(data, "In Review").id });
   });
 
+  /* A move carries no button of its own: the browser says -1. Asking it for the
+     primary button meant a card could never be dragged by its body. */
+  it("drags by the card itself, once the mouse has gone a few pixels", () => {
+    const data = sampleData();
+    const { actions, ctx } = renderBoard(data);
+    const card = screen
+      .getByRole("button", { name: /Instrument payment error rates/ })
+      .closest("article")!;
+    Object.assign(card, { setPointerCapture: () => undefined });
+    const at = (type: string, x: number, button: number) =>
+      new MouseEvent(type, { bubbles: true, button, clientX: x, clientY: 9 });
+    act(() => void card.dispatchEvent(at("pointerdown", 10, 0)));
+    act(() => void card.dispatchEvent(at("pointermove", 40, -1)));
+    const doc = document as unknown as Record<string, unknown>;
+    doc["elementFromPoint"] = () => cell("In Review");
+    act(() => void window.dispatchEvent(at("pointermove", 400, -1)));
+    act(() => void window.dispatchEvent(at("pointerup", 400, 0)));
+    Reflect.deleteProperty(doc, "elementFromPoint");
+    expect(actions.patchIssue).toHaveBeenCalledTimes(1);
+    expect(actions.patchIssue.mock.calls[0]![1]).toMatchObject({
+      statusId: status(data, "In Review").id,
+    });
+    expect(ctx.openIssue).not.toHaveBeenCalled();
+  });
+
   it("writes nothing for a drop where the card already is", () => {
     const { actions } = renderBoard();
     /* CHK-14 is the last card in To Do; dropping it on its own column, at the
