@@ -472,7 +472,7 @@ export function FocusForm({
     if (!question.required || filled(question, onRecord(question))) return null;
     if (pickOptions(question, scale) !== null) return "pick";
     if (question.kind === "FILE") return "file";
-    return waitingForRating(question, onRecord(question)) ? "rating" : "words";
+    return waitingForRating(question, value(question)) ? "rating" : "words";
   };
 
   const need = needsNow();
@@ -785,6 +785,9 @@ export function FocusForm({
       : []),
   ];
   const needed = pressedEarly && footer.kind === "go" ? footer.needs : null;
+  /* With their answers to read beside the manager's, every page of the form is
+     wider, so the title, both answers and the buttons keep one pair of edges. */
+  const column = selfReview ? "max-w-2xl lg:max-w-5xl" : "max-w-2xl";
 
   /* A fixed frame: the bar, the progress line and the buttons stay where they
      are, and only the middle scrolls. On a phone a tall page would otherwise push
@@ -872,7 +875,7 @@ export function FocusForm({
         <div
           ref={page}
           key={current.kind === "question" ? current.question.id : current.kind}
-          className={`mx-auto flex w-full max-w-2xl flex-1 flex-col px-5 py-8 sm:py-12 ${current.kind === "check" ? "" : "sm:justify-center"} ${direction === "forward" ? "animate-rise" : "animate-fade"}`}
+          className={`mx-auto flex w-full ${column} flex-1 flex-col px-5 py-8 sm:py-12 ${current.kind === "check" ? "" : "sm:justify-center"} ${direction === "forward" ? "animate-rise" : "animate-fade"}`}
         >
           {current.kind === "intro" && <IntroStep review={review} />}
           {current.kind === "question" && (
@@ -959,7 +962,9 @@ export function FocusForm({
       </div>
 
       <footer className="shrink-0 border-t border-line">
-        <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+        <div
+          className={`mx-auto flex w-full ${column} flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3`}
+        >
           {/* Beside the buttons, so it is on screen however far down the page
               somebody is: at the top of a long page a failed send was invisible. */}
           {failed && (

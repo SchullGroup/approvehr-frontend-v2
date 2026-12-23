@@ -347,25 +347,34 @@ describe("a pick from the subsection's own choices", () => {
     for (const one of screen.getAllByRole("radio")) {
       expect(one).not.toBeChecked();
     }
-    /* Not answered, so there is no Next to press. */
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    /* Not answered, so Next asks for it. */
+    await next("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pick an answer to go on.",
+    );
   });
 });
 
 describe("being required", () => {
-  it("is held to like any other required question: it will not go on without an answer, so there is no Next", async () => {
+  it("is held to like any other required question: it will not go on without an answer, and Next says so", async () => {
     mount({ questions: [direct()] });
     await toTheQuestion();
 
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
-    expect(screen.queryByText(/needs an answer/i)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await next("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pick an answer to go on.",
+    );
+    expect(
+      screen.getByRole("heading", { name: "Adaptability" }),
+    ).toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
   });
 
-  it("says it is needed, with a small tag, and not in a line under the answers", async () => {
+  it("says nothing about being needed until Next is pressed too soon", async () => {
     mount({ questions: [direct()] });
     await toTheQuestion();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
+    expect(screen.queryByText(/needed/i)).toBeNull();
     expect(screen.queryByText(/Pick one, or press its key/)).toBeNull();
   });
 });
@@ -379,7 +388,7 @@ describe("the preview", () => {
     await next("Skip");
 
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Adaptability")).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
@@ -415,7 +424,7 @@ describe("the preview", () => {
     expect(screen.getByText("Yes")).toBeInTheDocument();
   });
 
-  it("says Not answered, and that it is needed, for one nobody answered, and never a nought", async () => {
+  it("says it needs an answer, for one nobody answered, and never a nought", async () => {
     /* A browser that remembers it was on the last page: the only way to the
        preview with a required question left blank, since Next will not go on. */
     window.localStorage.setItem(
@@ -425,13 +434,12 @@ describe("the preview", () => {
     mount({ questions: [direct({ scaleMax: 5 })] });
 
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Adaptability")).toBeInTheDocument();
-    expect(screen.getByText("Not answered")).toBeInTheDocument();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
+    expect(screen.getByText("Needs an answer")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "1 to answer" }),
+      screen.getByRole("button", { name: "Answer 1 more" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("0")).not.toBeInTheDocument();
     expect(screen.queryByText(/0 of 5/)).not.toBeInTheDocument();
@@ -443,7 +451,7 @@ describe("the preview", () => {
     await userEvent.click(radio("Meets Expectations"));
     await next("Next");
     await next("Skip");
-    await next("Send it");
+    await next(/^Send your/);
 
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith("r1", {}, []);

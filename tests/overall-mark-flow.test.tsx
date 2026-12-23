@@ -109,9 +109,9 @@ describe("where the company does not ask for an overall rating", () => {
     mount({ overallMark: false });
     await next("Start");
     await next("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.queryByText(/overall rating/i)).toBeNull();
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith("r1", {}, []);
   });
@@ -124,7 +124,7 @@ describe("where the company does not ask for an overall rating", () => {
     mount({ overallMark: false });
     await next("Start");
     await next("Skip");
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     const body = (send.mock.calls[0] as unknown[])[1] as { rating?: number };
     expect(body).not.toHaveProperty("rating");
@@ -160,9 +160,9 @@ describe("where the company asks for an overall rating", () => {
     await next("Start");
     await next("Skip");
     await next("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.getByText("No overall rating")).toBeInTheDocument();
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     const body = (send.mock.calls[0] as unknown[])[1] as { rating?: number };
     expect(body).not.toHaveProperty("rating");
@@ -178,7 +178,7 @@ describe("where the company asks for an overall rating", () => {
     await next("Skip");
     expect(screen.getByText("Overall rating")).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith("r1", { rating: 4 }, []);
     expect(onSent).toHaveBeenCalledWith({ answered: 0, mark: "4" });

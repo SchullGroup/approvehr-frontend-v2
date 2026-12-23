@@ -20,7 +20,10 @@ import { useAppraisals, useRatingScale } from "@/lib/store/performance";
  * next rather than back to a list to find it.
  *
  * The buttons wait for that list. Showing "Back" first and swapping it for
- * "Next: …" a moment later moved the thing somebody was about to press.
+ * "Next: …" a moment later moved the thing somebody was about to press. What is
+ * offered next is a form that can be answered: one still waiting for the person's
+ * own self-review (`sendBlockedBy`) would open on a page that says so. The same
+ * period comes first.
  *
  * Every figure here is one the form already held — the number of answers and the
  * mark, if one was given — and the count of what is left comes from the same list
@@ -41,9 +44,11 @@ export function SentScreen({
 
   /* Not the one just sent, whatever the list says yet. */
   const remaining = appraisals.mine.toComplete.filter(
-    (other) => other.id !== review.id && !other.submitted,
+    (other) =>
+      other.id !== review.id && !other.submitted && !other.sendBlockedBy,
   );
-  const next = remaining[0];
+  const next =
+    remaining.find((other) => other.cycleId === review.cycleId) ?? remaining[0];
 
   const markWords = mark ? ratingWordsFrom(scale.levels)(Number(mark)) : null;
   const answers = `${String(answered)} ${answered === 1 ? "answer" : "answers"}`;
@@ -61,8 +66,9 @@ export function SentScreen({
       ? "It is anonymous. Nobody is told who wrote it."
       : "You can read it again, but it cannot be changed now.",
     /* What the server does next, and no more: a sent self-review can be read by
-       whoever appraises them, a manager's review tells nobody, and the person
-       hears when the result is final. */
+       whoever appraises them; a manager's review tells nobody, and the person
+       hears when the result is final; a colleague's is pooled with the others',
+       with no names, and only after the period is published. */
     ...(review.kind === "SELF"
       ? [
           "Whoever appraises you can read it now.",
@@ -70,16 +76,10 @@ export function SentScreen({
         ]
       : review.kind === "MANAGER"
         ? [`${firstName} is not told until the result is final.`]
-        : []),
+        : [
+            `${firstName} only sees it mixed in with other people's answers, once results are out.`,
+          ]),
   ];
-  if (remaining.length > 0) {
-    details.push(
-      remaining.length === 1
-        ? "You have 1 more review to write."
-        : `You have ${String(remaining.length)} more reviews to write.`,
-    );
-  }
-
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-5 py-12">
       <SuccessMoment
@@ -97,11 +97,18 @@ export function SentScreen({
                 variant="accent"
                 size="lg"
               >
-                {next.kind === "SELF"
-                  ? "Write your self-review"
-                  : `Next: ${next.subjectName}`}
+                {next.kind !== "SELF"
+                  ? `Next: ${next.subjectName}`
+                  : next.cycleId === review.cycleId
+                    ? "Next: your self-review"
+                    : `Next: your self-review for ${next.cycleName}`}
               </ButtonLink>
               <TextLink href="/performance">Back to performance</TextLink>
+              <p className="basis-full text-body-sm text-muted">
+                {remaining.length === 1
+                  ? "1 more to write"
+                  : `${String(remaining.length)} more to write`}
+              </p>
             </>
           ) : (
             <>

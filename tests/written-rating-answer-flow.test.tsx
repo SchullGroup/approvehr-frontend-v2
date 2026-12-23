@@ -228,10 +228,11 @@ describe("saving it", () => {
     mount({ questions: [written()] });
     await press("Start");
     await rate(3, "Meets Expectations");
-    expect(
-      screen.queryByText("Give it a rating as well as your words to go on."),
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    await press("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Write an answer to go on.",
+    );
+    expect(save).not.toHaveBeenCalled();
     await userEvent.type(screen.getByRole("textbox"), "Words");
     await press("Next");
     await waitFor(() => expect(save).toHaveBeenCalled());
@@ -244,24 +245,21 @@ describe("saving it", () => {
     mount({ questions: [written()] });
     await press("Start");
     await userEvent.type(screen.getByRole("textbox"), "Words only");
-    expect(
-      screen.getByText("Give it a rating as well as your words to go on."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    await press("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Give it a rating as well as your words.",
+    );
+    expect(screen.getByRole("textbox")).toHaveValue("Words only");
     await rate(5, "Exceptional");
-    expect(
-      screen.queryByText("Give it a rating as well as your words to go on."),
-    ).toBeNull();
-    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("Next");
+    expect(screen.queryByRole("textbox")).not.toHaveValue("Words only");
   });
 
   it("lets an optional question go on with words alone", async () => {
     mount({ questions: [written({ required: false })] });
     await press("Start");
     await userEvent.type(screen.getByRole("textbox"), "Words only");
-    expect(
-      screen.queryByText("Give it a rating as well as your words to go on."),
-    ).toBeNull();
     await press("Next");
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save).toHaveBeenCalledWith("r1", [
@@ -348,13 +346,13 @@ describe("the preview", () => {
   it("says a required question is waiting for its rating, and not that it is simply needed", () => {
     preview(written(), { text: "Saved words" });
     expect(screen.getByText("Needs a rating")).toBeInTheDocument();
-    expect(screen.queryByText("Needed")).toBeNull();
+    expect(screen.queryByText("Needs an answer")).toBeNull();
     expect(screen.getByText("Not rated")).toBeInTheDocument();
   });
 
-  it("says needed, as it always did, for a question with no words at all", () => {
+  it("says it needs an answer for a question with no words at all", () => {
     preview(written(), {});
-    expect(screen.getByText("Needed")).toBeInTheDocument();
+    expect(screen.getByText("Needs an answer")).toBeInTheDocument();
     expect(screen.queryByText("Needs a rating")).toBeNull();
   });
 });
@@ -370,9 +368,10 @@ describe("a saved answer that is waiting for its rating", () => {
     });
     await press("Start");
     expect(screen.getByRole("textbox")).toHaveValue("Saved words");
-    expect(
-      screen.getByText("Give it a rating as well as your words to go on."),
-    ).toBeInTheDocument();
+    await press("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Give it a rating as well as your words.",
+    );
   });
 });
 

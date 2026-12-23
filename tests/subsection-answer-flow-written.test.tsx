@@ -188,7 +188,7 @@ describe("answering a written subsection", () => {
     mount({ questions: [written()] });
     await toTheQuestion();
     expect(box().value).toBe("");
-    expect(screen.getByText("Needed")).toBeInTheDocument();
+    expect(screen.queryByText(/needed/i)).toBeNull();
     expect(screen.queryByText(/Pick one, or press its key/)).toBeNull();
     expect(screen.queryByText(/Press .* to go on/)).toBeNull();
   });
@@ -232,13 +232,16 @@ describe("answering a written subsection", () => {
     expect(box().maxLength).toBe(4000);
   });
 
-  it("will not go on without words: it is required like any other required question, so there is no Next", async () => {
+  it("will not go on without words: it is required like any other required question, and Next says so", async () => {
     mount({ questions: [written()] });
     await toTheQuestion();
 
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
-    expect(screen.queryByText(/needs an answer/i)).toBeNull();
+    await next("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Write an answer to go on.",
+    );
+    expect(box()).toHaveFocus();
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -247,7 +250,10 @@ describe("answering a written subsection", () => {
     await toTheQuestion();
     await userEvent.type(box(), "     ");
 
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    await next("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Write an answer to go on.",
+    );
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -296,7 +302,7 @@ describe("the preview of a written subsection", () => {
     await next("Skip");
 
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Communication")).toBeInTheDocument();
     const words = paragraph("First point.\n\nSecond point.");
@@ -318,7 +324,7 @@ describe("the preview of a written subsection", () => {
     expect(words.className).not.toMatch(/line-clamp|truncate/);
   });
 
-  it("says Not answered, and that it is needed, for one nobody wrote, and never a nought", async () => {
+  it("says it needs an answer, for one nobody wrote, and never a nought", async () => {
     /* A browser that remembers it was on the last page: the only way to the
        preview with a required question left blank, since Next will not go on. */
     window.localStorage.setItem(
@@ -328,22 +334,21 @@ describe("the preview of a written subsection", () => {
     mount({ questions: [written()] });
 
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Communication")).toBeInTheDocument();
-    expect(screen.getByText("Not answered")).toBeInTheDocument();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
-    /* One neutral link, in Send's place: Send could only refuse. */
+    expect(screen.getByText("Needs an answer")).toBeInTheDocument();
+    /* The way to it, in Send's place: Send could only refuse. */
     expect(
-      screen.getByRole("button", { name: "1 to answer" }),
+      screen.getByRole("button", { name: "Answer 1 more" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Send it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Send your/ })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("0")).not.toBeInTheDocument();
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
   });
 
-  it("says Not answered for a box of spaces too", async () => {
+  it("says it needs an answer for a box of spaces too", async () => {
     window.localStorage.setItem(
       "ahr:review-draft:r1",
       JSON.stringify({ mark: "", summary: "", step: 99 }),
@@ -351,8 +356,7 @@ describe("the preview of a written subsection", () => {
     mount({
       questions: [written({ answer: answer({ textValue: "   " }) })],
     });
-    expect(screen.getByText("Not answered")).toBeInTheDocument();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
+    expect(screen.getByText("Needs an answer")).toBeInTheDocument();
   });
 
   it("sends the review once the written question has its words", async () => {
@@ -361,7 +365,7 @@ describe("the preview of a written subsection", () => {
     await userEvent.type(box(), "Clear and early.");
     await next("Next");
     await next("Skip");
-    await next("Send it");
+    await next(/^Send your/);
 
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith("r1", {}, []);
@@ -488,7 +492,7 @@ describe("the language note on a manager's written answer", () => {
 
     await next("Skip");
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(headline)).toBeNull();
   });
@@ -540,7 +544,7 @@ describe("the language note on a manager's written answer", () => {
     await next("Skip");
 
     expect(screen.queryByRole("button", { name: "Send anyway" })).toBeNull();
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
@@ -573,7 +577,7 @@ describe("the language note on a manager's written answer", () => {
     expect(
       screen.queryByText("maternity", { selector: "q" }),
     ).not.toBeInTheDocument();
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   });
 

@@ -72,6 +72,7 @@ function Frame({
   beside,
   headingId,
   focusHeading = true,
+  wide = false,
   lead,
   children,
 }: {
@@ -83,6 +84,8 @@ function Frame({
   headingId: string;
   /** Off for a page that puts the cursor in a box instead. */
   focusHeading?: boolean;
+  /** Use the whole column, which is wider on a form with their answers beside. */
+  wide?: boolean;
   lead?: ReactNode;
   children?: ReactNode;
 }) {
@@ -106,7 +109,11 @@ function Frame({
         {beside}
       </div>
       {lead && <div className="mt-3 text-body-md text-muted">{lead}</div>}
-      {children && <div className="mt-8 flex flex-col gap-6">{children}</div>}
+      {children && (
+        <div className={`mt-8 flex flex-col gap-6 ${wide ? "" : "max-w-2xl"}`}>
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -393,16 +400,16 @@ export function QuestionStep({
     <Frame
       headingId={HEADING}
       focusHeading={!isWriting}
+      wide={selfBeside !== null}
       kicker={kicker}
       title={title}
       {...(counts ? { lead: COUNTS_LABEL } : {})}
     >
       {selfBeside ? (
         /* Side by side on a wide screen, the person's answer first and the manager's
-           control beside it; one above the other on a phone. The grid reaches past the
-           column the page's text sits in, so the question above does not move when a
-           page has no answer beside it. */
-        <div className="grid gap-x-10 gap-y-8 lg:-mx-28 lg:grid-cols-2 lg:items-start">
+           control beside it, with room for the rating's names; one above the other on
+           a phone. */
+        <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[2fr_3fr] lg:items-start">
           <SelfAnswerPanel beside={selfBeside} />
           <div className="flex min-w-0 flex-col gap-3 lg:border-l lg:border-line lg:pl-10">
             <p className="text-body-sm font-semibold text-ink">Your answer</p>
@@ -608,6 +615,7 @@ export function CheckStep({
     <Frame
       headingId={HEADING}
       title="Check your answers"
+      wide
       lead={
         left > 0
           ? answersLeftLine(left)
@@ -697,7 +705,9 @@ export function CheckStep({
                   : "Not answered"}
               </Said>
               {potential === "HIGH" && potentialReason.trim() && (
-                <Said>{potentialReason.trim()}</Said>
+                <p className="text-body-sm leading-relaxed break-words whitespace-pre-line text-body">
+                  {potentialReason.trim()}
+                </p>
               )}
             </CheckRow>
           </li>
@@ -732,12 +742,14 @@ function CheckRow({
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full cursor-pointer items-start gap-4 py-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+      className="group flex w-full cursor-pointer items-start gap-4 py-3.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="grid min-w-0 flex-1 gap-x-8 gap-y-1 sm:grid-cols-[2fr_3fr]">
         <p className="text-body-sm text-muted">{label}</p>
-        {children}
-        {needs && <StatusLine tone="waiting">{needs}</StatusLine>}
+        <div className="flex min-w-0 flex-col gap-1">
+          {children}
+          {needs && <StatusLine tone="waiting">{needs}</StatusLine>}
+        </div>
       </div>
       <Pencil
         aria-hidden="true"

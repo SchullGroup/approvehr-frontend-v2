@@ -1,12 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import {
-  FileField,
-  RadioCard,
-  RatingLegend,
-  RatingScale,
-} from "@/components/ui";
+import { Fragment, useEffect, useRef } from "react";
+import { FileField, RadioCard, RatingScale } from "@/components/ui";
 import type { ApiFormQuestion, ApiRatingScale } from "@/lib/api/performance";
 import {
   AttachedEvidence,
@@ -194,7 +189,15 @@ function NamedScale({
 }) {
   return (
     <div className="@container flex flex-col gap-2">
-      <RatingLegend levels={levels} className="@lg:hidden" />
+      {/* The usual legend, kept from breaking between a number and its name. */}
+      <p className="text-body-sm text-muted @lg:hidden">
+        {levels.map((one, at) => (
+          <Fragment key={one.level}>
+            {at > 0 && " · "}
+            <span className="inline-block">{`${String(one.level)} ${one.label}`}</span>
+          </Fragment>
+        ))}
+      </p>
       <div
         aria-hidden="true"
         className="hidden items-end gap-2 @lg:grid"

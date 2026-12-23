@@ -2,23 +2,24 @@ import { describe, expect, it } from "vitest";
 import {
   footerAction,
   keyboardHint,
-  toAnswerLine,
+  neededWords,
 } from "@/app/(focus)/performance/reviews/[id]/answer/focus-logic";
 
 /**
  * What the footer of the answer form offers, decided in one place.
  *
- * A button that can only refuse is not drawn: Next waits for the answer it needs,
- * Send is shut with sending, and with answers left the preview offers the way to
- * the first of them. These are the decisions on their own; the form that applies
+ * There is always one button. Next on a page that is not finished says what it
+ * needs, the last page walks to the answers still missing before it offers Send,
+ * and a form the server holds closed offers only the way out. These are the decisions on their own; the form that applies
  * them is read in `focus-form-footer.test.tsx`.
  */
 
 const base = {
   resumed: false,
-  blocked: false,
+  needs: null,
   skippable: false,
-  toAnswer: null,
+  left: 0,
+  editing: false,
   sendClosed: false,
 } as const;
 
@@ -27,10 +28,12 @@ describe("footerAction", () => {
     expect(footerAction({ ...base, page: "intro" })).toEqual({
       kind: "go",
       label: "Start",
+      needs: null,
     });
     expect(footerAction({ ...base, page: "intro", resumed: true })).toEqual({
       kind: "go",
       label: "Continue",
+      needs: null,
     });
   });
 
@@ -38,50 +41,54 @@ describe("footerAction", () => {
     expect(footerAction({ ...base, page: "question" })).toEqual({
       kind: "go",
       label: "Next",
+      needs: null,
     });
     expect(footerAction({ ...base, page: "summary", skippable: true })).toEqual(
-      { kind: "go", label: "Skip" },
+      { kind: "go", label: "Skip", needs: null },
     );
   });
 
-  it("offers nothing on a page that cannot be left yet", () => {
+  it("keeps Next on a page that cannot be left yet, with what it needs", () => {
     for (const page of ["question", "mark", "potential"] as const) {
-      expect(footerAction({ ...base, page, blocked: true })).toEqual({
-        kind: "none",
+      expect(
+        footerAction({ ...base, page, needs: neededWords("pick") }),
+      ).toEqual({
+        kind: "go",
+        label: "Next",
+        needs: "Pick an answer to go on.",
       });
     }
+  });
+
+  it("says Done on an answer opened from the last page to change it", () => {
+    expect(
+      footerAction({
+        ...base,
+        page: "question",
+        editing: true,
+        skippable: true,
+      }),
+    ).toEqual({ kind: "go", label: "Done", needs: null });
   });
 
   it("sends from the preview when nothing is in the way", () => {
     expect(footerAction({ ...base, page: "check" })).toEqual({ kind: "send" });
   });
 
-  it("draws no Send while sending is closed", () => {
-    expect(footerAction({ ...base, page: "check", sendClosed: true })).toEqual({
-      kind: "none",
-    });
-  });
-
-  it("puts the way to the first answer in Send's place, closed or not", () => {
-    for (const sendClosed of [false, true]) {
-      expect(
-        footerAction({
-          ...base,
-          page: "check",
-          toAnswer: "2 to answer",
-          sendClosed,
-        }),
-      ).toEqual({ kind: "answer", label: "2 to answer" });
+  it("offers neither Start nor Send while the server holds the form closed", () => {
+    for (const page of ["intro", "check"] as const) {
+      expect(footerAction({ ...base, page, sendClosed: true })).toEqual({
+        kind: "leave",
+      });
     }
   });
-});
 
-describe("toAnswerLine", () => {
-  it("is nothing for nothing, and a count and two words otherwise", () => {
-    expect(toAnswerLine(0, false)).toBeNull();
-    expect(toAnswerLine(2, false)).toBe("2 to answer");
-    expect(toAnswerLine(0, true)).toBe("1 to answer");
-    expect(toAnswerLine(2, true)).toBe("3 to answer");
+  it("puts the way to the missing answers in Send's place, closed or not", () => {
+    for (const sendClosed of [false, true]) {
+      expect(
+        footerAction({ ...base, page: "check", left: 2, sendClosed }),
+      ).toEqual({ kind: "answer", label: "Answer 2 more" });
+    }
   });
 });
 

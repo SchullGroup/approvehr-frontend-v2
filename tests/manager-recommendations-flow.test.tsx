@@ -101,18 +101,20 @@ describe("a manager's form", () => {
     await press("Start");
     expect(heading("Your recommendations")).toBeInTheDocument();
     expect(heading("Anything to add?")).toBeNull();
-    expect(
-      screen.getByText(/Optional\. What you recommend for them/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/What you recommend for them/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument();
     expect(
       screen.getByRole("textbox", { name: "Your recommendations" }),
     ).toHaveAttribute("placeholder", expect.stringMatching(/recommendation/));
   });
 
-  it("names the page in the line above the progress bar", async () => {
+  it("names the page in the progress line", async () => {
     mount();
     await press("Start");
-    expect(screen.getAllByText("Recommendations").length).toBeGreaterThan(0);
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuetext",
+      "Recommendations",
+    );
     expect(screen.queryByText("Anything to add")).toBeNull();
   });
 
@@ -124,10 +126,10 @@ describe("a manager's form", () => {
       "Recommend the team lead role.",
     );
     await press("Next");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     const row = screen.getByRole("button", { name: /Recommendations/ });
     expect(row).toHaveTextContent("Recommend the team lead role.");
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith(
       "r1",

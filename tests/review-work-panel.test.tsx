@@ -160,12 +160,11 @@ describe("the manager's review", () => {
     expect(screen.queryByTestId("self-evidence")).toBeNull();
   });
 
-  it("offers it from the introduction too", async () => {
+  it("offers it once, in the same place on every page, the introduction included", async () => {
     mount(manager);
-    /* The header button and the link on the first screen, one word for both. */
     expect(
       screen.getAllByRole("button", { name: "Ngozi's work" }),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
   });
 });
 
