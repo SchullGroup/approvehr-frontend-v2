@@ -137,6 +137,12 @@ export type QueueState = {
   ) => Promise<DecideOutcome>;
   reopen: (item: QueueItem) => Promise<void>;
   /**
+   * Note a decision its own module has already made: a payroll or a loan, which
+   * the approvals endpoint refuses. It joins "just decided", and every list and
+   * count asks again. Nothing is written here.
+   */
+  noteDecision: (item: QueueItem, decision: "approved" | "declined") => void;
+  /**
    * Approve these, which are the routine ones the person was shown and agreed to.
    * Connected, the ids go to the server, which re-checks each one; it never
    * decides anything that was not in the list.
@@ -316,6 +322,17 @@ export function useApprovalQueue(
     [approvals, leave],
   );
 
+  const noteDecision = useCallback(
+    (item: QueueItem, decision: "approved" | "declined") => {
+      setJustDecided((rows) => [
+        { item, decision },
+        ...rows.filter((row) => row.item.id !== item.id),
+      ]);
+      announceApprovalChange();
+    },
+    [],
+  );
+
   const reopen = useCallback(
     async (item: QueueItem) => {
       if (item.ref?.store === "approval") {
@@ -444,6 +461,7 @@ export function useApprovalQueue(
     connected: isConnected,
     decide,
     reopen,
+    noteDecision,
     approveRoutine,
     setArchived,
     routine,

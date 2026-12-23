@@ -188,3 +188,24 @@ describe("undoing a decision on a leave request", () => {
     expect(reopenLeave).not.toHaveBeenCalled();
   });
 });
+
+describe("a payroll or a loan, which its own module decides", () => {
+  it("joins what was just decided and asks for the list again, without writing here", async () => {
+    const { result } = await loaded([
+      wire("ap9", {
+        kind: "loan",
+        subjectType: "loans",
+        subjectId: "loan-9",
+      } as Partial<ApprovalRow>),
+    ]);
+    const item = result.current.items[0]!;
+    expect(item.subjectId).toBe("loan-9");
+    const asked = list.mock.calls.length;
+
+    act(() => result.current.noteDecision(item, "approved"));
+
+    expect(result.current.decided).toEqual([{ item, decision: "approved" }]);
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(asked));
+    expect(decide).not.toHaveBeenCalled();
+  });
+});

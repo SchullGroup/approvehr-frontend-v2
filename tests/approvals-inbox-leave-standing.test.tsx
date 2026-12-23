@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { mayDecideLeave } from "@/lib/api/approvals";
@@ -135,12 +136,17 @@ describe("a manager whose role cannot decide leave", () => {
     expect(screen.queryByRole("button", { name: /archive/i })).toBeNull();
   });
 
-  it("still decides every other kind of row in the inbox", () => {
+  it("still decides every other kind of row in the inbox", async () => {
     held = new Set(["VIEW_TIMESHEETS"]);
     rows = [leaveRow, recordRow];
     show();
 
-    /* One Approve, for the bank-details row. */
+    /* The leave request is first and open, and has neither. */
+    expect(screen.queryByRole("button", { name: /^approve$/i })).toBeNull();
+    /* The bank details, once opened, have both. */
+    await userEvent.click(
+      screen.getByRole("button", { name: /bank details/i }),
+    );
     expect(screen.getAllByRole("button", { name: /^approve$/i })).toHaveLength(
       1,
     );

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApprovalInbox } from "./inbox";
 
 export const metadata: Metadata = {
@@ -9,19 +8,13 @@ export const metadata: Metadata = {
 };
 
 /**
- * The inbox.
+ * The list and the decision, side by side, so it draws its own heading instead
+ * of `PageHeader`.
  *
  * It used to carry "Start an appraisal period" as well, a company-wide act
  * with nothing to do with what is waiting here. Starting a period belongs to
  * Performance (L23).
  */
 export default function ApprovalsPage() {
-  return (
-    <>
-      <PageHeader title="My approvals" />
-      <PageBody>
-        <ApprovalInbox />
-      </PageBody>
-    </>
-  );
+  return <ApprovalInbox />;
 }

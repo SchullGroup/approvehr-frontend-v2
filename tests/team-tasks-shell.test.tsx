@@ -79,7 +79,9 @@ vi.mock("@/lib/store/one-on-ones", () => ({ useAmIInAOneOnOne: () => false }));
 vi.mock("@/lib/store/signatures", () => ({
   useHaveIAnySignatures: () => false,
 }));
-vi.mock("@/app/(app)/approvals/inbox", () => ({ APPROVE_PERMISSIONS: [] }));
+vi.mock("@/app/(app)/approvals/approve-permissions", () => ({
+  APPROVE_PERMISSIONS: [],
+}));
 vi.mock("@/lib/store/session", () => ({
   useSession: () => ({
     employeeId: "e-1",

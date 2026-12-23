@@ -15,6 +15,7 @@ import {
   type ApprovalModule,
   type ApprovalRow,
 } from "@/lib/api/approvals";
+import { periodLabel } from "@/lib/api/payroll";
 import type { DecisionRecord } from "@/lib/store/approvals";
 import { clashesWith } from "./leave";
 
@@ -194,6 +195,11 @@ export type QueueItem = {
   leaveRequestId?: string;
   /** On a leave row the server described (U22): what the decider needs. */
   leave?: QueueLeave;
+  /**
+   * The payroll or the loan behind an API row. Those two are decided through
+   * their own module, so the inbox has to be able to open the record itself.
+   */
+  subjectId?: string;
 };
 
 export type QueueLeave = {
@@ -364,10 +370,18 @@ export function queueItemFromApproval(
           },
         }
       : {}),
+    ...(row.kind === "payroll_run" || row.kind === "loan"
+      ? { subjectId: row.subjectId }
+      : {}),
   };
 }
 
-/** The API writes "Kind — Person"; the inbox reads "Kind for Person". */
-function plainTitle(title: string): string {
-  return title.replace(/ — /g, " for ");
+/**
+ * The API writes "Kind — Person" and "2026-10 payroll"; the inbox reads
+ * "Kind for Person" and "October 2026 payroll".
+ */
+export function plainTitle(title: string): string {
+  return title
+    .replace(/ — /g, " for ")
+    .replace(/^(\d{4}-\d{2})(?= payroll\b)/, (period) => periodLabel(period));
 }

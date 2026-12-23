@@ -62,7 +62,7 @@ import { useNavHint } from "@/lib/store/nav-hint";
 import { programIdOfPath, withPrograms } from "./programs-nav";
 import { useAmIInAOneOnOne } from "@/lib/store/one-on-ones";
 import { useHaveIAnySignatures } from "@/lib/store/signatures";
-import { APPROVE_PERMISSIONS } from "@/app/(app)/approvals/inbox";
+import { APPROVE_PERMISSIONS } from "@/app/(app)/approvals/approve-permissions";
 import { useSession } from "@/lib/store/session";
 import { useCompanyLogo } from "@/lib/store/company";
 import { HolidayBanner } from "./holiday-banner";
@@ -797,7 +797,7 @@ function UserMenu() {
           />
           <div
             role="menu"
-            className={`${closing ? "animate-scale-out" : "animate-scale-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
+            className={`${closing ? "motion-menu-out" : "motion-menu-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
           >
             <div className="border-b border-line px-2.5 py-2">
               <p className="truncate text-body-sm font-medium text-ink">
@@ -990,6 +990,9 @@ const PAGE_WIDTH: Record<PageWidth, string> = {
   full: "",
 };
 
+/** Inside a `LedgerPage`, whose header has no rule under it. */
+const SheetContext = createContext(false);
+
 export function PageHeader({
   title,
   breadcrumb,
@@ -997,6 +1000,7 @@ export function PageHeader({
   meta,
   description,
   subline,
+  figure,
   tabs,
   width = "page",
 }: {
@@ -1027,11 +1031,18 @@ export function PageHeader({
    * reads as the title's own detail.
    */
   subline?: React.ReactNode;
+  /**
+   * The one amount the page is about, for a page that is one record of money.
+   *
+   * With it the title goes small above the figure and `subline` sits under it.
+   */
+  figure?: React.ReactNode;
   tabs?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const canGoBack = useCanGoBack(pathname);
+  const onSheet = useContext(SheetContext);
 
   /*
    * The parent to go "back" to, which is not always the last crumb.
@@ -1077,7 +1088,9 @@ export function PageHeader({
   const showTrail = Boolean(breadcrumb && (canGoBack || breadcrumb.length > 2));
 
   return (
-    <div className="grid-fade border-b border-line">
+    <div
+      className={cn("grid-fade relative", !onSheet && "border-b border-line")}
+    >
       <div className="px-5 pt-6 sm:px-7">
         <div className={PAGE_WIDTH[width]}>
           {breadcrumb && breadcrumb.length > 0 && (
@@ -1164,17 +1177,35 @@ export function PageHeader({
             </div>
           )}
 
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
+          <div
+            className={cn(
+              "flex flex-wrap justify-between gap-4",
+              figure ? "items-end pt-1 pb-1" : "items-start pb-5",
+            )}
+          >
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-h3 text-ink">{title}</h1>
+                <h1
+                  className={cn(
+                    figure
+                      ? "text-body-sm font-medium text-muted"
+                      : "text-h3 text-ink",
+                  )}
+                >
+                  {title}
+                </h1>
                 {meta}
               </div>
-              {subline && (
+              {figure && <div className="mt-1">{figure}</div>}
+              {subline && figure ? (
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
+                  {subline}
+                </div>
+              ) : subline ? (
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
                   {subline}
                 </p>
-              )}
+              ) : null}
               {description && (
                 /* `max-w-2xl` so a sentence does not run the full width of a
                  desktop — a line somebody has to track across 1600px is a line
@@ -1242,6 +1273,18 @@ export function PageBody({
     <div className="px-5 py-6 sm:px-7">
       <div className={cn(PAGE_WIDTH[width], className)}>{children}</div>
     </div>
+  );
+}
+
+/**
+ * One white sheet from the header down, for a page about one record of money.
+ * See `components/ui/ledger.tsx`.
+ */
+export function LedgerPage({ children }: { children: React.ReactNode }) {
+  return (
+    <SheetContext.Provider value>
+      <div className="min-h-[calc(100dvh-3.5rem)] bg-surface">{children}</div>
+    </SheetContext.Provider>
   );
 }
 

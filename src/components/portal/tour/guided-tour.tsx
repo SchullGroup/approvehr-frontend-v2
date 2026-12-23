@@ -288,7 +288,7 @@ export function GuidedTour() {
   const { permissions } = usePermissions();
   const isManager = useIsManager();
   /* The app's own definition of "can approve", not a second one — see
-     `approvals/inbox.tsx#APPROVE_PERMISSIONS`, already imported for the
+     `approvals/approve-permissions.ts#APPROVE_PERMISSIONS`, already imported for the
      identical reason in `shell.tsx`. A hand-rolled pair of `useCan()` calls
      here once missed `isManager`, `APPROVE_LEAVE_ALL`, `APPROVE_LOANS` and
      `APPROVE_EXPENSES` — a manager who approves only by virtue of being

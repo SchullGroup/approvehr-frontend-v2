@@ -1,0 +1,70 @@
+import { formatDay } from "@/lib/time";
+import type { QueueItem } from "@/lib/workflows/queue";
+
+/**
+ * What a request says, taken apart for the screen. The queue sends one title
+ * and one summary for every kind; these turn them into a heading and rows.
+ */
+
+/** "Loan for Halima Sani" is two things: what it is, and who it is for. */
+export function headingOf(
+  item: Pick<QueueItem, "kind" | "kindLabel" | "title">,
+): {
+  what: string;
+  who: string;
+} {
+  /* A vacancy's title is a job, and "Driver for Lagos" is all one. */
+  const at = item.kind === "requisition" ? -1 : item.title.lastIndexOf(" for ");
+  return at > 0
+    ? { what: item.title.slice(0, at), who: item.title.slice(at + 5) }
+    : { what: item.kindLabel, who: item.title };
+}
+
+const DAY = /\b\d{4}-\d{2}-\d{2}\b/g;
+
+/** The API writes days as `2026-11-01`. People read "1 Nov 2026". */
+export const readable = (text: string): string =>
+  text.replace(DAY, (day) => formatDay(day));
+
+export type SummaryParts = {
+  /** What it says in words. */
+  lines: string[];
+  /** What it changes, one row each. */
+  changes: { label: string; from: string | null; to: string }[];
+};
+
+const CLOCK: Record<string, string> = { in: "Clock in", out: "Clock out" };
+
+/**
+ * "Bank: nothing → GTBank · Account number: nothing → ••••6789" is two rows,
+ * and "2026-11-24 to 2026-11-25 · 2 days" is one line.
+ */
+export function summaryParts(item: Pick<QueueItem, "summary">): SummaryParts {
+  const parts: SummaryParts = { lines: [], changes: [] };
+  for (const piece of item.summary.split(" · ")) {
+    const text = readable(piece.trim());
+    if (text === "") continue;
+    const change = /^(?:([^:→]+): |(in|out) )(.+?) → (.+)$/.exec(text);
+    const to = change?.[4];
+    if (!change || !to) {
+      parts.lines.push(text);
+      continue;
+    }
+    const from = change[3] ?? "";
+    parts.changes.push({
+      label: change[1] ?? CLOCK[change[2] ?? ""] ?? "",
+      from: from === "" || from === "nothing" ? null : from,
+      to,
+    });
+  }
+  return parts;
+}
+
+/** Under the title in the list: the one thing worth knowing before opening it. */
+export function sublineOf(item: QueueItem): string {
+  if (item.kind === "payroll_run" || item.kind === "leave") {
+    const first = summaryParts(item).lines[0];
+    if (first) return first;
+  }
+  return item.deadline ?? `Raised ${item.requestedAt}`;
+}
