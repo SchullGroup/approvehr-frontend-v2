@@ -5,11 +5,13 @@ import { sampleData } from "./projects-fixture";
 import type { Project } from "@/lib/projects/types";
 
 const archiveProject = vi.fn();
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/store/projects", () => ({
   useProjectActions: () => ({ archiveProject }),
 }));
 
-const { ProjectCard } = await import("@/components/projects/project-card");
+const { ProjectTable } = await import("@/components/projects/project-table");
 const { ToastProvider } = await import("@/components/ui");
 
 const base: Project = {
@@ -19,10 +21,11 @@ const base: Project = {
   archived: false,
 };
 
-function renderCard(project: Project) {
+const people = { byId: new Map(), nameOf: () => "Adaeze Okonkwo" };
+function renderRow(project: Project) {
   return render(
     <ToastProvider>
-      <ProjectCard project={project} leadName="Adaeze Okonkwo" />
+      <ProjectTable projects={[project]} people={people as never} />
     </ToastProvider>,
   );
 }
@@ -32,9 +35,9 @@ beforeEach(() => {
   archiveProject.mockResolvedValue({ ok: true, value: {} });
 });
 
-describe("project card archive", () => {
-  it("offers Archive project from the card menu when the person can manage it", async () => {
-    renderCard(base);
+describe("a project's row", () => {
+  it("offers Archive project from the row menu when the person can manage it", async () => {
+    renderRow(base);
     await userEvent.click(
       screen.getByRole("button", { name: "More actions for Mobile app" }),
     );
@@ -44,7 +47,7 @@ describe("project card archive", () => {
   });
 
   it("archives only after the person confirms", async () => {
-    renderCard(base);
+    renderRow(base);
     await userEvent.click(
       screen.getByRole("button", { name: "More actions for Mobile app" }),
     );
@@ -62,24 +65,26 @@ describe("project card archive", () => {
   });
 
   it("has no menu for someone who cannot manage the project", () => {
-    renderCard({ ...base, canManage: false });
+    renderRow({ ...base, canManage: false });
     expect(
       screen.queryByRole("button", { name: /More actions for/ }),
     ).not.toBeInTheDocument();
   });
 
   it("has no menu for a project that is already archived", () => {
-    renderCard({ ...base, archived: true });
+    renderRow({ ...base, archived: true });
     expect(
       screen.queryByRole("button", { name: /More actions for/ }),
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the whole card a link to the project", () => {
-    renderCard(base);
+  it("opens the project from its name and from anywhere on the row", async () => {
+    renderRow(base);
     expect(screen.getByRole("link", { name: "Mobile app" })).toHaveAttribute(
       "href",
       `/projects/${base.id}`,
     );
+    await userEvent.click(screen.getByRole("cell", { name: "Adaeze Okonkwo" }));
+    expect(push).toHaveBeenCalledWith(`/projects/${base.id}`);
   });
 });

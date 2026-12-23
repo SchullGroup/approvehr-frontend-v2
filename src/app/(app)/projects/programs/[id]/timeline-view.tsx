@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { CalendarRange } from "lucide-react";
 import { EmptyState, LoadState, Skeleton } from "@/components/ui";
-import { ProjectKeyChip } from "@/components/projects/glyphs";
+import { LedgerSection } from "@/components/ui/ledger";
+import { ProjectDot } from "@/components/projects/glyphs";
 import { useProgram } from "@/components/projects/program-context";
 import { taskHref } from "@/components/projects/work-list";
 import {
@@ -13,7 +14,7 @@ import {
   xOfDay,
 } from "@/lib/projects/roadmap";
 import type { WorkRow } from "@/lib/projects/programs";
-import { INITIATIVE, PROGRAM, count } from "@/lib/projects/terms";
+import { INITIATIVE } from "@/lib/projects/terms";
 import { useWorkList } from "@/lib/store/programs";
 import { useOrgTimezone } from "@/lib/store/session";
 import { todayIn } from "@/lib/time";
@@ -25,7 +26,7 @@ import { todayIn } from "@/lib/time";
  * colour, with its name beside it. The API's list of work carries a due date and
  * not a start, so an initiative is shown where it is *due*, not as a bar from its
  * start, and its progress is on its own project's Timeline. Initiatives with no
- * date at all are listed under "Needs dates" rather than left out or guessed at.
+ * date at all are listed under "No date yet" rather than left out or guessed at.
  *
  * The scale is the project timeline's (`roadmap.ts`), so a month and a day are the
  * same width on both. It scrolls inside its own frame; the page does not.
@@ -74,15 +75,16 @@ export function TimelineView() {
     >
       {list.rows.length === 0 ? (
         <EmptyState
+          compact
           icon={<CalendarRange />}
-          title={`No ${INITIATIVE.many} in this ${PROGRAM.one} yet`}
-          description={`An ${INITIATIVE.one} groups tasks toward one outcome. Add one in a project's Plan, and it shows up here by its due date.`}
+          title={`No ${INITIATIVE.many} yet`}
+          description={`Add one in a project's Plan, and it shows here by its due date.`}
         />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-10">
           {dated.length > 0 && (
             <div
-              className="scroll-x rounded-lg border border-line bg-surface"
+              className="scroll-x border-y border-line"
               role="group"
               aria-label={`${INITIATIVE.Many} by due date`}
             >
@@ -111,13 +113,8 @@ export function TimelineView() {
                     key={lane.project.projectId}
                     className="border-b border-line last:border-b-0"
                   >
-                    <div className="sticky left-0 flex items-center gap-2 px-3 pt-2 text-meta font-semibold text-muted">
-                      <ProjectKeyChip
-                        project={{
-                          key: lane.project.projectKey,
-                          color: lane.project.projectColor,
-                        }}
-                      />
+                    <div className="sticky left-0 flex w-fit max-w-[80vw] items-center gap-2 px-2 pt-3 text-body-sm font-semibold text-ink">
+                      <ProjectDot color={lane.project.projectColor} />
                       <span className="truncate">
                         {lane.project.projectName}
                       </span>
@@ -161,42 +158,32 @@ export function TimelineView() {
           )}
 
           {undated.length > 0 && (
-            <section aria-labelledby="needs-dates" className="space-y-2">
-              <h2
-                id="needs-dates"
-                className="text-body-sm font-semibold text-ink"
-              >
-                Needs dates
-              </h2>
-              <p className="text-body-sm text-muted">
-                {count(undated.length, "initiative")} with no due date, so there
-                is nowhere on the timeline to put{" "}
-                {undated.length === 1 ? "it" : "them"}.
-              </p>
-              <ul className="flex flex-wrap gap-2">
+            <LedgerSection title="No date yet">
+              <ul className="divide-y divide-line border-y border-line">
                 {undated.map((row) => (
-                  <li key={row.id}>
+                  <li
+                    key={row.id}
+                    className="relative flex min-h-11 items-center gap-4 text-body-sm"
+                  >
                     <Link
                       href={taskHref(row)}
-                      className="inline-flex max-w-full items-center gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5 text-body-sm text-ink hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+                      className="min-w-0 flex-1 truncate py-2.5 font-medium text-ink after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text"
                     >
-                      <ProjectKeyChip
-                        project={{
-                          key: row.projectKey,
-                          color: row.projectColor,
-                        }}
-                      />
-                      <span className="truncate">{row.title}</span>
+                      {row.title}
                     </Link>
+                    <span className="flex min-w-0 items-center gap-2 text-muted">
+                      <ProjectDot color={row.projectColor} />
+                      <span className="truncate">{row.projectName}</span>
+                    </span>
                   </li>
                 ))}
               </ul>
-            </section>
+            </LedgerSection>
           )}
           {list.hasMore && (
             <p className="text-body-sm text-muted" role="status">
-              Showing the first {list.rows.length} {INITIATIVE.many}. Narrow it
-              from a project&apos;s own Timeline.
+              Showing the first {list.rows.length} {INITIATIVE.many}. A
+              project&apos;s own Timeline has all of its own.
             </p>
           )}
         </div>

@@ -61,7 +61,8 @@ export function BoardCard({
   today: string;
   late: boolean;
   priority: Priority;
-  wontDo?: WontDoMark | null | undefined;
+  /** `true` where the list says only that it was closed so. */
+  wontDo?: WontDoMark | boolean | null | undefined;
   accepted?: AcceptedMark | null | undefined;
   /** One quiet line under the title, only where the board mixes several places. */
   note?: string | null;
