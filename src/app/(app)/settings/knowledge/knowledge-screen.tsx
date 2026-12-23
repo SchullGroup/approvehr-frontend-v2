@@ -1,91 +1,48 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Eye, Pencil, Plus, SearchX, ThumbsDown } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { BookOpen } from "lucide-react";
 import {
-  Badge,
   Button,
   ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   EmptyState,
-  SkeletonText,
-  Stat,
-  StatGrid,
+  Field,
+  FilterBar,
+  LEDGER_TABLE,
+  LedgerSection,
+  LoadState,
+  Select,
+  StatusLine,
   TBody,
   TD,
   TDPrimary,
-  TextLink,
   TH,
   THead,
   TR,
   TableWrap,
-  useToast,
-  Field,
-  FilterBar,
-  Select,
-  LoadState,
+  rowClick,
 } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
-import { useCan } from "@/lib/permissions";
-import { useOrgTimezone, useSession } from "@/lib/store/session";
-import { formatDateShort } from "@/lib/time";
+import { useOpened } from "@/components/payroll/use-opened";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { ApiError } from "@/lib/api/client";
-import type { ApiKbArticle, KbArticleListParams } from "@/lib/api/knowledge";
+import { Refusal, reasonOf } from "@/components/settings/setting-rows";
+import type {
+  ApiKbAnalytics,
+  ApiKbArticle,
+  KbArticleListParams,
+} from "@/lib/api/knowledge";
+import { useCan } from "@/lib/permissions";
 import {
   useKbAnalytics,
-  useKbArticle,
   useKbArticles,
   useKbCategories,
 } from "@/lib/store/knowledge";
-import { ArticleForm } from "./article-form";
+import { useOrgTimezone, useSession } from "@/lib/store/session";
+import { formatDateShort } from "@/lib/time";
+import { PageMenu, RowMenu } from "../../people/attendance/page-menu";
+import { ArticleForm, EditArticle } from "./article-form";
 import { SectionsPanel } from "./sections-panel";
 
-/**
- * Keeping the knowledge base right.
- *
- * ## The backlog is the screen, not a tab on it
- *
- * "Searches that found nothing" sits above everything else on purpose. It is a
- * list of questions people actually had, in their own words, that the help
- * centre could not answer — a better brief for the next article than anybody's
- * opinion about what staff need. Every row carries the button that turns it into
- * one, with the question already in the title field.
- *
- * The API collapses prefixes before sending it, so these are whole questions
- * rather than the keystrokes on the way to them.
- *
- * ## Reads and votes are on the same row as the title
- *
- * Which article to fix is a comparison, and a comparison needs the numbers
- * beside each other: a heavily-read article with a poor score is urgent, the
- * same score on an article nobody opens is noise. An article with more "no"
- * votes than "yes" is badged as well as scored, because a percentage in a column
- * is easy to scroll past.
- *
- * ## When feedback is switched off, the columns say so
- *
- * The two tables behind votes and the miss log come from a migration that is not
- * part of the Prisma schema. When they are absent the API says so in one plain
- * sentence and every affected panel repeats it. Nothing here renders a zero or
- * an empty list in that case: "nobody has voted" and "we cannot read the votes"
- * look identical on screen and only one of them is something an editor can act
- * on.
- *
- * ## One honest wart
- *
- * Opening **Edit** on a live article fetches the article, and fetching a live
- * article is what counts a read — so an editor opening one adds one to its own
- * view count. The list response carries an excerpt rather than the body, so
- * there is no way to fill the editor without that request. Recorded here rather
- * than worked around, because a workaround would mean caching article bodies in
- * the list and that is a megabyte nobody asked for.
- */
 type Filter = "all" | "published" | "draft";
 type Order = "views" | "updatedAt" | "title";
 
@@ -98,619 +55,299 @@ const SORTS: Record<
   title: { sort: "title", order: "asc" },
 };
 
+const HEADING = {
+  title: "Help articles",
+  breadcrumb: [{ href: "/settings", label: "Settings" }],
+};
+
+/**
+ * Keeping the help articles right.
+ *
+ * What staff searched for and did not find comes first, in their own words: it
+ * is a better brief for the next article than anybody's opinion. Then the
+ * articles readers said no to, then every article. The first two are here only
+ * when there is something in them.
+ *
+ * When votes and searches are not being kept, the API says so in one sentence,
+ * shown once. Nothing renders a zero for it: "nobody has voted" and "we cannot
+ * read the votes" look the same and only one of them can be acted on.
+ *
+ * Opening an article to edit counts as one read of it, because the API counts a
+ * read whenever a live article is fetched.
+ */
 export function KnowledgeScreen() {
-  const toast = useToast();
   const { isConnected } = useSession();
-  const timeZone = useOrgTimezone();
-  /* `GET /knowledge/analytics` is MANAGE_SETTINGS on the API, and so is every
-     write this screen offers — publishing, hiding, editing. Without a gate the
-     four figures below came back 403 and rendered as four zeros above a list
-     of six articles that had plainly been read, and every write control was
-     offered to somebody the API would refuse. */
   const canManage = useCan("MANAGE_SETTINGS");
+  /* Said above the hooks that fetch, so nothing is requested for somebody the
+     API would refuse. Everybody can read the articles themselves. */
+  if (isConnected && !canManage)
+    return (
+      <>
+        <PageHeader {...HEADING} />
+        <PageBody>
+          <EmptyState
+            plain
+            icon={<BookOpen aria-hidden="true" />}
+            title="You cannot change the help articles"
+            description="Changing them needs the Manage settings permission. Everybody can read them in the help centre."
+            action={
+              <ButtonLink href="/help/kb" variant="accent">
+                Open the help centre
+              </ButtonLink>
+            }
+          />
+        </PageBody>
+      </>
+    );
+  return <Articles />;
+}
+
+function Articles() {
   const sections = useKbCategories();
-  const {
-    analytics,
-    loading: analyticsLoading,
-    unavailable,
-    error: analyticsError,
-  } = useKbAnalytics();
+  const figures = useKbAnalytics();
+  const { analytics, unavailable } = figures;
 
   const [filter, setFilter] = useState<Filter>("all");
   const [order, setOrder] = useState<Order>("views");
   const [search, setSearch] = useState("");
-
+  const looking = search.trim();
   const articles = useKbArticles({
     status: filter,
     pageSize: 100,
     ...SORTS[order],
-    ...(search.trim() ? { q: search.trim() } : {}),
+    ...(looking ? { q: looking } : {}),
   });
 
-  const [hiding, setHiding] = useState<{ id: string; title: string } | null>(
-    null,
-  );
-  const [writing, setWriting] = useState<{ suggestedTitle?: string } | null>(
-    null,
-  );
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const editing = useKbArticle(editingId);
+  /** What to call it, when it answers a search that found nothing. */
+  const writing = useOpened<{ title: string }>();
+  const editing = useOpened<{ id: string; title: string }>();
+  const hiding = useOpened<ApiKbArticle>();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  const report = (error: unknown) =>
-    toast.push({
-      title: "That did not work",
-      tone: "danger",
-      detail:
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong. Try again.",
-    });
+  const { editable } = articles;
+  const write = (title = "") => writing.show({ title });
+  /* Nothing narrowed and nothing there: the company has none. */
+  const none =
+    !articles.loading &&
+    !articles.error &&
+    articles.articles.length === 0 &&
+    !looking &&
+    filter === "all";
 
-  const done = (title: string) => toast.push({ title, tone: "success" });
-
-  const totals = analytics?.totals;
-
-  /**
-   * After the hooks, never before — a hook cannot be called conditionally, so
-   * the request itself is stopped inside `useKbAnalytics`. Same shape and same
-   * reasoning as `/settings/announcements`.
-   *
-   * The help centre is the right place to send somebody: `/help/kb` is
-   * readable by every signed-in person, and reading the articles is what they
-   * came for.
-   */
-  if (isConnected && !canManage) {
-    return (
-      <>
-        <PageHeader
-          title="Help articles"
-          breadcrumb={[{ href: "/settings", label: "Settings" }]}
-        />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<BookOpen aria-hidden="true" />}
-              title="Maintaining the help articles is not part of your access"
-              description="Writing an article, taking one down and seeing how often each is read needs the settings permission. The articles themselves are in the help centre: everybody can read those."
-              action={
-                <ButtonLink href="/help/kb" variant="accent">
-                  Open the help centre
-                </ButtonLink>
-              }
-            />
-          </Card>
-        </PageBody>
-      </>
-    );
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await action();
+      figures.reload();
+    } catch (caught) {
+      setRefused(reasonOf(caught, "That did not work. Try again."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <>
       <PageHeader
-        title="Help articles"
-        breadcrumb={[{ href: "/settings", label: "Settings" }]}
+        {...HEADING}
+        subline={analytics ? factsOf(analytics.totals) : undefined}
         action={
-          <div className="flex items-center gap-2">
-            <ButtonLink href="/help/kb" variant="secondary" size="sm">
-              Open the help centre
-            </ButtonLink>
-            {articles.editable && (
-              <Button variant="accent" size="sm" onClick={() => setWriting({})}>
-                <Plus aria-hidden="true" className="size-4" />
+          <>
+            {editable && !none && (
+              <Button variant="accent" onClick={() => write()}>
                 Write an article
               </Button>
             )}
-          </div>
+            <PageMenu
+              label="More for help articles"
+              items={[{ label: "Open the help centre", href: "/help/kb" }]}
+            />
+          </>
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        {DEMO_ENABLED && !articles.editable && (
-          <Callout tone="warning" title="Read-only in demo mode">
-            Publishing an article needs the API. Everything on this screen can
-            be read; nothing can be saved.
-          </Callout>
+      <PageBody className="flex flex-col gap-10">
+        {DEMO_ENABLED && !editable && (
+          <p className="text-body-sm text-muted">
+            Articles can be read here and not changed. Publishing one needs the
+            API.
+          </p>
+        )}
+        {unavailable && (
+          <p className="text-body-sm text-muted">{unavailable}</p>
         )}
 
-        {/* A refusal here can no longer be a permission one — the gate above
-            catches that — so it is a genuine failure and says so, instead of
-            being swallowed into four dashes with no reason beside them. */}
-        {analyticsError && (
-          <LoadFailure subject="the article figures" error={analyticsError} />
+        {!unavailable && analytics && (
+          <>
+            <Unanswered
+              misses={analytics.unansweredSearches}
+              onWrite={editable ? write : undefined}
+            />
+            <SaidNo
+              rows={analytics.leastHelpful}
+              onFix={editable ? editing.show : undefined}
+            />
+          </>
         )}
 
-        {/* `?? 0` was a measurement claimed over a figure nobody read. A
-            refused or failed analytics call shows no figures at all rather
-            than four zeros above a list of articles that contradicts them.
-            `count` still handles a genuine nought. */}
-        {totals && (
-          <StatGrid>
-            <Stat label="Articles" value={count(totals.published)} />
-            <Stat label="Drafts" value={count(totals.drafts)} />
-            <Stat label="Reads" value={count(totals.views)} />
-            <Stat
-              label="Never opened"
-              value={count(totals.neverRead)}
-              hint="published, no reads"
-            />
-          </StatGrid>
-        )}
-
-        {/* The editorial backlog. First, because it is the useful one. */}
-        <Card>
-          <CardHeader
-            title="Searches that found nothing"
-            action={
-              <SearchX aria-hidden="true" className="size-4 text-faint" />
-            }
-          />
-
-          {unavailable ? (
-            <CardBody>
-              <p className="text-body-sm leading-relaxed text-warning-text">
-                {unavailable}
-              </p>
-            </CardBody>
-          ) : analyticsLoading ? (
-            <CardBody>
-              <SkeletonText lines={4} />
-            </CardBody>
-          ) : (analytics?.unansweredSearches.length ?? 0) === 0 ? (
-            <EmptyState
-              compact
-              icon={<SearchX aria-hidden="true" />}
-              title="Every search found something"
-            />
-          ) : (
-            <>
-              <div className="hidden sm:block">
-                <TableWrap
-                  className="rounded-none border-0"
-                  caption="Searches that returned no articles, most searched first"
-                >
-                  <THead>
-                    <TH>What they searched for</TH>
-                    <TH align="right">Times</TH>
-                    <TH>Last asked</TH>
-                    <TH>
-                      <span className="sr-only-focusable">Action</span>
-                    </TH>
-                  </THead>
-                  <TBody>
-                    {analytics?.unansweredSearches.map((miss) => (
-                      <TR key={miss.term}>
-                        <TDPrimary title={`“${miss.term}”`} />
-                        <TD align="right" className="tabular">
-                          {miss.searches}
-                        </TD>
-                        <TD className="text-muted">
-                          {formatDateShort(miss.lastSearchedAt, timeZone)}
-                        </TD>
-                        <TD align="right">
-                          {articles.editable && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() =>
-                                setWriting({
-                                  suggestedTitle: sentence(miss.term),
-                                })
-                              }
-                            >
-                              <Pencil aria-hidden="true" className="size-3.5" />
-                              Write this article
-                            </Button>
-                          )}
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </TableWrap>
-              </div>
-
-              <ul className="divide-y divide-line sm:hidden">
-                {analytics?.unansweredSearches.map((miss) => (
-                  <li key={miss.term} className="flex flex-col gap-2 p-4">
-                    <p className="text-body-sm font-medium text-ink">
-                      “{miss.term}”
-                    </p>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-body-sm text-muted">Times</span>
-                      <span className="tabular text-body-sm text-body">
-                        {miss.searches}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-body-sm text-muted">
-                        Last asked
-                      </span>
-                      <span className="text-body-sm text-muted">
-                        {formatDateShort(miss.lastSearchedAt, timeZone)}
-                      </span>
-                    </div>
-                    {articles.editable && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="self-start"
-                        onClick={() =>
-                          setWriting({ suggestedTitle: sentence(miss.term) })
-                        }
-                      >
-                        <Pencil aria-hidden="true" className="size-3.5" />
-                        Write this article
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Card>
-
-        {!unavailable && (analytics?.leastHelpful.length ?? 0) > 0 && (
-          <Card>
-            <CardHeader
-              title="Where readers said no"
-              action={
-                <ThumbsDown aria-hidden="true" className="size-4 text-faint" />
-              }
-            />
-            <CardBody className="flex flex-col gap-1.5">
-              {analytics?.leastHelpful.map((row) => (
-                <div
-                  key={row.id}
-                  className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3"
-                >
-                  <TextLink
-                    href={`/help/kb/${row.slug}`}
-                    className="min-w-0 flex-1 text-body-sm"
+        <LedgerSection title="Articles">
+          <div className="flex flex-col gap-4">
+            {!none && (
+              <FilterBar
+                search={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Find an article by title"
+                searchLabel="Find an article by title"
+                applied={[
+                  ...(filter !== "all"
+                    ? [
+                        {
+                          label: "Show",
+                          value: filter === "draft" ? "Drafts" : "Live",
+                          onClear: () => setFilter("all"),
+                        },
+                      ]
+                    : []),
+                  ...(order !== "views"
+                    ? [
+                        {
+                          label: "Order",
+                          value:
+                            order === "title" ? "A to Z" : "Recently changed",
+                          onClear: () => setOrder("views"),
+                        },
+                      ]
+                    : []),
+                ]}
+              >
+                <Field label="Which articles to show">
+                  <Select
+                    value={filter}
+                    onChange={(event) =>
+                      setFilter(event.target.value as Filter)
+                    }
                   >
-                    {row.title}
-                  </TextLink>
-                  <span className="tabular shrink-0 text-body-sm text-muted">
-                    {row.notHelpful} said no · {row.helpful} said yes
-                  </span>
-                  {row.notHelpful > row.helpful && (
-                    <Badge tone="warning" size="sm" dot>
-                      Needs a look
-                    </Badge>
-                  )}
-                  {articles.editable && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setEditingId(row.id)}
-                    >
-                      Fix it
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </CardBody>
-          </Card>
-        )}
-
-        <Card>
-          <CardHeader title="Every article" />
-
-          <CardBody>
-            <FilterBar
-              search={search}
-              onSearchChange={setSearch}
-              searchPlaceholder="Find an article by title"
-              searchLabel="Find an article by title"
-              applied={[
-                ...(filter !== "all"
-                  ? [
-                      {
-                        label: "Show",
-                        value: filter === "draft" ? "Drafts" : "Live",
-                        onClear: () => setFilter("all"),
-                      },
-                    ]
-                  : []),
-                ...(order !== "views"
-                  ? [
-                      {
-                        label: "Order",
-                        value:
-                          order === "title" ? "A to Z" : "Recently changed",
-                        onClear: () => setOrder("views"),
-                      },
-                    ]
-                  : []),
-              ]}
-            >
-              <Field label="Which articles to show">
-                <Select
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value as Filter)}
-                >
-                  <option value="all">All</option>
-                  <option value="published">Live</option>
-                  <option value="draft">Drafts</option>
-                </Select>
-              </Field>
-              <Field label="Order">
-                <Select
-                  value={order}
-                  onChange={(event) => setOrder(event.target.value as Order)}
-                >
-                  <option value="views">Most read</option>
-                  <option value="updatedAt">Recently changed</option>
-                  <option value="title">A to Z</option>
-                </Select>
-              </Field>
-            </FilterBar>
-          </CardBody>
-
-          <LoadState
-            loading={articles.loading}
-            error={articles.error}
-            subject="the knowledge base"
-            onRetry={articles.reload}
-            hasData={articles.articles.length > 0}
-            skeleton="list"
-          >
-            {articles.articles.length === 0 ? (
-              <EmptyState
-                mood={search.trim() ? "search" : "start"}
-                icon={<BookOpen aria-hidden="true" />}
-                title={
-                  search.trim()
-                    ? "No article with that title"
-                    : "No articles yet"
-                }
-                description={
-                  search.trim()
-                    ? "Try fewer words: this searches titles only."
-                    : "Start with the question people ask most."
-                }
-                action={
-                  articles.editable && !search.trim() ? (
-                    <Button
-                      variant="accent"
-                      size="sm"
-                      onClick={() => setWriting({})}
-                    >
-                      Write the first article
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <>
-                <div className="hidden sm:block">
-                  <TableWrap
-                    className="rounded-none border-0"
-                    caption="Every article with its reads and how readers rated it"
+                    <option value="all">All</option>
+                    <option value="published">Live</option>
+                    <option value="draft">Drafts</option>
+                  </Select>
+                </Field>
+                <Field label="Order">
+                  <Select
+                    value={order}
+                    onChange={(event) => setOrder(event.target.value as Order)}
                   >
-                    <THead>
-                      <TH>Article</TH>
-                      <TH align="right">Reads</TH>
-                      <TH>Helpful?</TH>
-                      <TH>State</TH>
-                      <TH>
-                        <span className="sr-only-focusable">Actions</span>
-                      </TH>
-                    </THead>
-                    <TBody>
-                      {articles.articles.map((article) => (
-                        <TR key={article.id}>
-                          <TDPrimary
-                            title={
-                              article.status === "published" ? (
-                                <TextLink href={`/help/kb/${article.slug}`}>
-                                  {article.title}
-                                </TextLink>
-                              ) : (
-                                article.title
-                              )
-                            }
-                            subtitle={article.categoryName ?? "No section"}
-                          />
-                          <TD align="right">
-                            <span className="tabular inline-flex items-center gap-1.5 text-muted">
-                              <Eye aria-hidden="true" className="size-3.5" />
-                              {count(article.views)}
-                            </span>
-                          </TD>
-                          <TD>
-                            <ArticleHelpfulness
-                              article={article}
-                              unavailable={unavailable}
-                            />
-                          </TD>
-                          <TD>
-                            <ArticleStateBadge article={article} />
-                          </TD>
-                          <TD align="right">
-                            {articles.editable && (
-                              <span className="flex justify-end gap-1.5">
-                                <ArticleRowActions
-                                  article={article}
-                                  onEdit={() => setEditingId(article.id)}
-                                  onPublish={() =>
-                                    void articles
-                                      .publish(article.id)
-                                      .then(() =>
-                                        done(`${article.title} is live`),
-                                      )
-                                      .catch(report)
-                                  }
-                                  onHide={() =>
-                                    setHiding({
-                                      id: article.id,
-                                      title: article.title,
-                                    })
-                                  }
-                                />
-                              </span>
-                            )}
-                          </TD>
-                        </TR>
-                      ))}
-                    </TBody>
-                  </TableWrap>
-                </div>
-
-                <ul className="divide-y divide-line sm:hidden">
-                  {articles.articles.map((article) => (
-                    <li key={article.id} className="flex flex-col gap-2 p-4">
-                      <div className="min-w-0">
-                        <p className="text-body-sm font-medium text-ink">
-                          {article.status === "published" ? (
-                            <TextLink href={`/help/kb/${article.slug}`}>
-                              {article.title}
-                            </TextLink>
-                          ) : (
-                            article.title
-                          )}
-                        </p>
-                        <p className="mt-0.5 text-meta text-muted">
-                          {article.categoryName ?? "No section"}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-body-sm text-muted">Reads</span>
-                        <span className="tabular inline-flex items-center gap-1.5 text-body-sm text-body">
-                          <Eye aria-hidden="true" className="size-3.5" />
-                          {count(article.views)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-body-sm text-muted">
-                          Helpful?
-                        </span>
-                        <ArticleHelpfulness
-                          article={article}
-                          unavailable={unavailable}
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-body-sm text-muted">State</span>
-                        <ArticleStateBadge article={article} />
-                      </div>
-
-                      {articles.editable && (
-                        <div className="flex gap-1.5">
-                          <ArticleRowActions
-                            article={article}
-                            onEdit={() => setEditingId(article.id)}
-                            onPublish={() =>
-                              void articles
-                                .publish(article.id)
-                                .then(() => done(`${article.title} is live`))
-                                .catch(report)
-                            }
-                            onHide={() =>
-                              setHiding({
-                                id: article.id,
-                                title: article.title,
-                              })
-                            }
-                          />
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </>
+                    <option value="views">Most read</option>
+                    <option value="updatedAt">Recently changed</option>
+                    <option value="title">A to Z</option>
+                  </Select>
+                </Field>
+              </FilterBar>
             )}
-          </LoadState>
 
-          {articles.articles.length > 0 &&
-            articles.total > articles.articles.length && (
-              <CardBody className="border-t border-line">
+            <LoadState
+              loading={articles.loading}
+              error={articles.error}
+              subject="the help articles"
+              onRetry={articles.reload}
+              hasData={articles.articles.length > 0}
+              skeleton="table"
+            >
+              {none ? (
+                <EmptyState
+                  icon={<BookOpen aria-hidden="true" />}
+                  title="No articles yet"
+                  description="Start with the question people ask most."
+                  action={
+                    editable ? (
+                      <Button variant="accent" onClick={() => write()}>
+                        Write an article
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : articles.articles.length === 0 ? (
+                <p className="text-body-sm text-muted">
+                  No article matches that.
+                </p>
+              ) : (
+                <ArticleTable
+                  rows={articles.articles}
+                  votes={
+                    !unavailable &&
+                    articles.articles.some((row) => row.helpfulness !== null)
+                  }
+                  onEdit={editable ? editing.show : undefined}
+                  onPublish={(row) => void run(() => articles.publish(row.id))}
+                  onHide={(row) => {
+                    setRefused(null);
+                    hiding.show(row);
+                  }}
+                />
+              )}
+            </LoadState>
+
+            {!hiding.open && <Refusal>{refused}</Refusal>}
+            {articles.total > articles.articles.length &&
+              articles.articles.length > 0 && (
                 <p className="text-body-sm text-muted">
                   Showing {count(articles.articles.length)} of{" "}
-                  {count(articles.total)}. Narrow it with the search box above.
+                  {count(articles.total)}. Search for the rest.
                 </p>
-              </CardBody>
-            )}
-        </Card>
+              )}
+          </div>
+        </LedgerSection>
 
-        <SectionsPanel
-          sections={sections}
-          onProblem={(message) =>
-            toast.push({
-              title: "That did not work",
-              tone: "danger",
-              detail: message,
-            })
-          }
-          onDone={done}
-        />
+        <SectionsPanel sections={sections} />
       </PageBody>
 
-      {/* Reversible in one click, and the API's own note says so — but it
-          changes what every member of staff sees, so it is asked first. */}
       <ConfirmDialog
-        open={hiding !== null}
-        onClose={() => setHiding(null)}
-        title={`Hide ${hiding?.title ?? ""}?`}
+        open={hiding.open}
+        onClose={hiding.close}
+        title={`Hide ${hiding.about?.title ?? "this article"}?`}
         confirmLabel="Hide it"
-        tone="danger"
-        body="Staff stop seeing it straight away. Nothing is deleted, publish it again whenever you like."
-        onConfirm={() => {
-          if (!hiding) return;
-          void articles
-            .hide(hiding.id)
-            .then((result) => {
-              toast.push({
-                title: `${hiding.title} is hidden`,
-                tone: "info",
-                detail: result.note,
-              });
-              setHiding(null);
-            })
-            .catch(report);
-        }}
+        tone="primary"
+        loading={busy}
+        notice={hiding.open ? refused : null}
+        body="Staff stop seeing it straight away. Nothing is deleted, and you can publish it again."
+        onConfirm={() =>
+          void run(async () => {
+            if (!hiding.about) return;
+            await articles.hide(hiding.about.id);
+            hiding.close();
+          })
+        }
       />
 
-      {writing && (
+      {writing.about && (
         <ArticleForm
-          open
+          key={writing.key}
+          open={writing.open}
           article={null}
+          suggestedTitle={writing.about.title}
           sections={sections.flat}
-          {...(writing.suggestedTitle
-            ? { suggestedTitle: writing.suggestedTitle }
-            : {})}
-          onClose={() => setWriting(null)}
+          onClose={writing.close}
           onCreate={async (body) => {
-            const created = await articles.create(body);
-            done(
-              body.publish
-                ? `${created.title} is live`
-                : `${created.title} saved as a draft`,
-            );
-            setWriting(null);
-          }}
-          onSave={async () => {
-            /* Unreachable: this dialog is in create mode. */
+            await articles.create(body);
+            figures.reload();
+            writing.close();
           }}
         />
       )}
 
-      {editingId && editing.article && (
-        <ArticleForm
-          key={editingId}
-          open
-          article={editing.article}
+      {editing.about && (
+        <EditArticle
+          key={editing.key}
+          open={editing.open}
+          id={editing.about.id}
           sections={sections.flat}
-          onClose={() => setEditingId(null)}
-          onCreate={async () => {
-            /* Unreachable: this dialog is in edit mode. */
-          }}
+          onClose={editing.close}
           onSave={async (id, body) => {
-            const saved = await articles.update(id, body);
-            done(`${saved.title} saved`);
-            setEditingId(null);
+            await articles.update(id, body);
+            figures.reload();
+            editing.close();
           }}
         />
       )}
@@ -718,101 +355,238 @@ export function KnowledgeScreen() {
   );
 }
 
-/* -------------------------------------------------------------------------- */
+/** "24 live, 3 drafts, 1,204 reads, 2 never opened", with the noughts left out. */
+function factsOf(totals: ApiKbAnalytics["totals"]): string | undefined {
+  const facts = [
+    totals.published > 0 && `${count(totals.published)} live`,
+    totals.drafts > 0 &&
+      `${count(totals.drafts)} ${totals.drafts === 1 ? "draft" : "drafts"}`,
+    totals.views > 0 &&
+      `${count(totals.views)} ${totals.views === 1 ? "read" : "reads"}`,
+    totals.neverRead > 0 && `${count(totals.neverRead)} never opened`,
+  ].filter(Boolean);
+  return facts.length > 0 ? facts.join(", ") : undefined;
+}
 
-/** The helpful/unhelpful read for one article — shared by the desktop table
-    cell and the mobile card, so the "poor" threshold cannot drift between
-    them. */
-function ArticleHelpfulness({
-  article,
-  unavailable,
+/** What people looked for and did not find. Each one can become an article. */
+function Unanswered({
+  misses,
+  onWrite,
 }: {
-  article: ApiKbArticle;
-  unavailable: string | null;
+  misses: ApiKbAnalytics["unansweredSearches"];
+  onWrite: ((title: string) => void) | undefined;
 }) {
-  const votes = article.helpful + article.notHelpful;
-  const poor =
-    !unavailable && article.notHelpful > article.helpful && votes > 0;
-
-  if (unavailable) {
-    return <span className="text-body-sm text-muted">Not switched on</span>;
-  }
-  if (votes === 0) {
-    return <span className="text-body-sm text-faint">No votes yet</span>;
-  }
+  const timeZone = useOrgTimezone();
+  if (misses.length === 0) return null;
   return (
-    <span className="flex flex-wrap items-center gap-2">
-      <span
-        className={cn(
-          "tabular text-body-sm",
-          poor ? "font-medium text-ink" : "text-muted",
-        )}
-      >
-        {article.helpfulness}% of {votes}
-      </span>
-      {poor && (
-        <Badge tone="warning" size="sm" dot>
-          Needs a look
-        </Badge>
-      )}
-    </span>
+    <LedgerSection title="Searches that found nothing">
+      <ul className="divide-y divide-line border-y border-line">
+        {misses.map((miss) => (
+          <li
+            key={miss.term}
+            className="flex items-center justify-between gap-4 py-3 text-body-sm"
+          >
+            <span className="min-w-0">
+              <span className="block font-medium break-words text-ink">
+                {sentence(miss.term)}
+              </span>
+              <span className="block text-muted">
+                {miss.searches === 1 ? "Once" : `${count(miss.searches)} times`}
+                , last on {formatDateShort(miss.lastSearchedAt, timeZone)}
+              </span>
+            </span>
+            {onWrite && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Write an article for ${miss.term}`}
+                onClick={() => onWrite(sentence(miss.term))}
+              >
+                Write it
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </LedgerSection>
   );
 }
 
-function ArticleStateBadge({ article }: { article: ApiKbArticle }) {
-  return article.status === "published" ? (
-    <Badge tone="neutral" size="sm">
-      Live
-    </Badge>
-  ) : (
-    <Badge tone="warning" size="sm" dot>
-      Draft
-    </Badge>
+function SaidNo({
+  rows,
+  onFix,
+}: {
+  rows: ApiKbAnalytics["leastHelpful"];
+  onFix: ((row: { id: string; title: string }) => void) | undefined;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <LedgerSection title="Where readers said no">
+      <ul className="divide-y divide-line border-y border-line">
+        {rows.map((row) => (
+          <li
+            key={row.id}
+            className="flex items-center justify-between gap-4 py-3 text-body-sm"
+          >
+            <span className="min-w-0">
+              <span className="block font-medium break-words text-ink">
+                {row.title}
+              </span>
+              <span className="tabular block text-muted">
+                {row.notHelpful} said no
+                {row.helpful > 0 && `, ${String(row.helpful)} said yes`}
+              </span>
+            </span>
+            {onFix && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Fix ${row.title}`}
+                onClick={() => onFix(row)}
+              >
+                Fix it
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </LedgerSection>
   );
 }
 
-/** Edit, plus Publish or Hide depending on state — one copy shared by the
-    desktop row and the mobile card. */
-function ArticleRowActions({
-  article,
+function ArticleTable({
+  rows,
+  votes,
   onEdit,
   onPublish,
   onHide,
 }: {
-  article: ApiKbArticle;
-  onEdit: () => void;
-  onPublish: () => void;
-  onHide: () => void;
+  rows: ApiKbArticle[];
+  /** False when votes are not being kept, and while nobody has voted. */
+  votes: boolean;
+  onEdit: ((row: { id: string; title: string }) => void) | undefined;
+  onPublish: (row: ApiKbArticle) => void;
+  onHide: (row: ApiKbArticle) => void;
 }) {
   return (
+    <TableWrap caption="Help articles" className={LEDGER_TABLE}>
+      <THead>
+        <TH>Article</TH>
+        <TH className="max-sm:hidden">Status</TH>
+        <TH align="right" className="max-md:hidden">
+          Reads
+        </TH>
+        {votes && (
+          <TH align="right" className="max-md:hidden">
+            Found it helpful
+          </TH>
+        )}
+        <TH align="right">
+          <span className="sr-only">Actions</span>
+        </TH>
+      </THead>
+      <TBody>
+        {rows.map((row) => {
+          const status =
+            row.status === "published" ? (
+              <StatusLine tone="good">Live</StatusLine>
+            ) : (
+              <StatusLine tone="waiting">Draft</StatusLine>
+            );
+          return (
+            <TR
+              key={row.id}
+              {...(onEdit
+                ? { interactive: true, onClick: rowClick(() => onEdit(row)) }
+                : {})}
+            >
+              <TDPrimary
+                title={
+                  onEdit ? (
+                    <button
+                      type="button"
+                      className="text-left"
+                      onClick={() => onEdit(row)}
+                    >
+                      {row.title}
+                    </button>
+                  ) : (
+                    row.title
+                  )
+                }
+                subtitle={
+                  <>
+                    {row.categoryName}
+                    <span className="mt-1 block sm:hidden">{status}</span>
+                  </>
+                }
+              />
+              <TD className="max-sm:hidden">{status}</TD>
+              <TD align="right" className="max-md:hidden">
+                {row.views > 0 ? (
+                  count(row.views)
+                ) : (
+                  <span className="text-muted">None</span>
+                )}
+              </TD>
+              {votes && (
+                <TD align="right" className="max-md:hidden">
+                  <Helpful row={row} />
+                </TD>
+              )}
+              <TD align="right">
+                <RowMenu
+                  label={`More for ${row.title}`}
+                  items={[
+                    {
+                      label: "Edit",
+                      onSelect: () => onEdit?.(row),
+                      available: onEdit !== undefined,
+                    },
+                    {
+                      label: "Read it",
+                      href: `/help/kb/${row.slug}`,
+                      available: row.status === "published",
+                    },
+                    {
+                      label: "Publish",
+                      onSelect: () => onPublish(row),
+                      available: onEdit !== undefined && row.status === "draft",
+                    },
+                    {
+                      label: "Hide from staff",
+                      onSelect: () => onHide(row),
+                      available:
+                        onEdit !== undefined && row.status === "published",
+                    },
+                  ]}
+                />
+              </TD>
+            </TR>
+          );
+        })}
+      </TBody>
+    </TableWrap>
+  );
+}
+
+function Helpful({ row }: { row: ApiKbArticle }) {
+  const votes = row.helpful + row.notHelpful;
+  if (votes === 0) return <span className="text-muted">No votes</span>;
+  return (
     <>
-      <Button variant="ghost" size="sm" onClick={onEdit}>
-        Edit
-      </Button>
-      {article.status === "draft" ? (
-        <Button variant="secondary" size="sm" onClick={onPublish}>
-          Publish
-        </Button>
-      ) : (
-        <Button variant="ghost" size="sm" onClick={onHide}>
-          Hide
-        </Button>
-      )}
+      {row.helpfulness}% of {count(votes)}
     </>
   );
 }
 
 /**
- * `1,200`, grouped by hand.
- *
- * Not `toLocaleString`: this renders on the server too, and a server and a
- * browser in different locales produce two different strings for the same
- * number — which React reports as a hydration mismatch.
+ * `1,200`, grouped by hand. Not `toLocaleString`: this renders on the server
+ * too, and two locales would produce two strings for the same number.
  */
 const count = (value: number): string =>
   value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/** "13th month" → "13th month". "how do i…" → "How do i…". */
-function sentence(term: string): string {
-  return term.charAt(0).toUpperCase() + term.slice(1);
-}
+/** "how do i…" becomes "How do i…". */
+const sentence = (term: string): string =>
+  term.charAt(0).toUpperCase() + term.slice(1);
