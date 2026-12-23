@@ -162,8 +162,7 @@ export function PayComponentsPanel({
       <CardBody className="flex flex-col gap-5">
         {DEMO_ENABLED && !lines.connected && !lines.loading && (
           <Callout tone="warning" title="Demo data, this browser only">
-            The take-home figure runs the real payroll engine, which lives on
-            the server: offline this panel shows the lines and totals only.
+            The take-home figure needs the API.
           </Callout>
         )}
 
@@ -258,14 +257,6 @@ export function PayComponentsPanel({
               compact
               icon={<Coins aria-hidden="true" />}
               title="Nothing on top of salary"
-              description={
-                lines.editable
-                  ? "Add anything that is not the base salary: a car allowance, a cooperative deduction, a salary advance being recovered."
-                  : /* Without `MANAGE_PAY_STRUCTURE` there is no Add button, so
-                       an instruction to add one is an instruction to nobody.
-                       State what the emptiness means instead. */
-                    "Nothing is added to or taken off this salary: no car allowance, no cooperative deduction, no advance being recovered."
-              }
               action={
                 lines.editable ? (
                   <Button
@@ -603,8 +594,8 @@ function ChangeEffect({
           {change.employerCostKobo === 0
             ? "nothing more"
             : `${signedMoney(change.employerCostKobo)} ${perPayment ? "in a month it is paid" : "a month"}`}
-        </span>{" "}
-        : salary plus the employer pension on it.
+        </span>
+        .
       </p>
 
       {held.map((entry) => (
@@ -771,8 +762,7 @@ function AddLineDialog({
       <div className="flex flex-col gap-5">
         {DEMO_ENABLED && !library.connected && !library.loading && (
           <Callout tone="warning" title="Demo data, this browser only">
-            Adding a line needs the API: pay set in a browser would never reach
-            a payroll run.
+            Adding a line needs the API.
           </Callout>
         )}
 
@@ -869,11 +859,6 @@ function AddLineDialog({
                     : "Amount each month (₦)"
                 }
                 required
-                help={
-                  isScheduled(chosen.schedule)
-                    ? "What this person gets each time it falls due. It does not change anybody else."
-                    : "What this person gets. It does not change anybody else."
-                }
               >
                 <Input
                   type="number"
@@ -933,7 +918,7 @@ function AddLineDialog({
               </Field>
             </div>
 
-            <Field label="Note" help="Why this person has it. Optional.">
+            <Field label="Note" optional>
               <Input
                 value={draft.note}
                 maxLength={200}
@@ -1075,20 +1060,15 @@ function OfflineEffect({
     <div className="rounded-lg border border-line bg-canvas p-4">
       {exact === null ? (
         <p className="text-body-sm leading-relaxed text-body">
-          The take-home figure needs the API. It recomputes PAYE, pension and
-          NHF with this line&apos;s tax and pension settings, and there is one
-          implementation of that, on the server, the same one the payroll run
-          uses.
+          The take-home figure needs the API.
         </p>
       ) : (
         <p className="text-body-sm text-ink">
           Take-home {exact < 0 ? "falls" : "rises"} by exactly{" "}
           <span className="tabular font-semibold">
             {money(Math.abs(exact))}
-          </span>{" "}
-          : an after-tax deduction does not change PAYE, pension or NHF, so
-          adding or stopping one moves take-home by its own amount and nothing
-          else.
+          </span>
+          .
         </p>
       )}
     </div>
@@ -1099,6 +1079,7 @@ function OfflineEffect({
 
 /** "1 allowance line", "3 allowance lines". One is not "1 lines". */
 function lineCount(count: number, kind: string): string {
+  if (count === 0) return "";
   return `${count} ${kind} line${count === 1 ? "" : "s"}`;
 }
 

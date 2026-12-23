@@ -171,7 +171,7 @@ export function StatutoryScreen() {
               <Stat
                 label="You file for"
                 value={String(filesFor.length + 1)}
-                hint="Including NSITF, which every employer contributes to"
+                hint="Including NSITF"
               />
               <Stat
                 label="Not deducted"
@@ -200,9 +200,7 @@ export function StatutoryScreen() {
                       key={label}
                       className="text-body-sm leading-relaxed text-body"
                     >
-                      <strong className="font-medium text-ink">{label}</strong>{" "}
-                      : a schedule appears above for each one the moment a
-                      payroll run for the period is approved.
+                      <strong className="font-medium text-ink">{label}</strong>
                     </p>
                   ),
                 )}

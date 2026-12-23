@@ -85,9 +85,7 @@ export function WalletCard({
           >
             {accounts === null ? (
               <p className="text-body-sm text-white/90">
-                The account to pay into comes from the live wallet, and there is
-                none to read offline. A number invented here would send money to
-                the wrong place.
+                The account to pay into is not available offline.
               </p>
             ) : (
               <Accounts accounts={accounts} />
@@ -107,9 +105,7 @@ function Accounts({ accounts }: { accounts: FundingAccount[] }) {
           No funding account yet
         </p>
         <p className="text-body-sm text-white/90">
-          This company has no collection account, so money cannot be paid into
-          the wallet. Ask your ApproveHR contact to open one: it takes minutes,
-          and transfers into it credit the wallet automatically.
+          Ask your ApproveHR contact to open a collection account.
         </p>
       </>
     );
@@ -167,11 +163,6 @@ function Accounts({ accounts }: { accounts: FundingAccount[] }) {
           </li>
         ))}
       </ul>
-      <p className="text-meta text-white/80">
-        Transfers into{" "}
-        {accounts.length === 1 ? "this account" : "any of these accounts"}{" "}
-        credit the wallet automatically.
-      </p>
     </>
   );
 }

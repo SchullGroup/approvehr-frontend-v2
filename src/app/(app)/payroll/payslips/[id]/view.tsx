@@ -107,7 +107,7 @@ export function PayslipView({ id }: { id: string }) {
             ? record.refused
             : record.connected
               ? "Nothing with this reference turned up in the last six runs. It may belong to an older period."
-              : "This payslip is not in the run this browser has. Records created in another browser do not travel with the link."
+              : "This payslip is not in this browser."
         }
         action={
           <ButtonLink href="/payroll/payslips" variant="secondary">

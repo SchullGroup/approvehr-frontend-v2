@@ -9,6 +9,8 @@ import {
   Input,
   Modal,
   RowActions,
+  SentScene,
+  SuccessDialog,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { PayslipSendOutcome } from "@/lib/api/payroll";
@@ -40,12 +42,15 @@ import { usePayrollActions } from "@/lib/store/payroll";
  */
 export function SendPayslips({
   runId,
+  month,
   approved,
   notSent,
   total,
   onSent,
 }: {
   runId: string;
+  /** "December 2026". */
+  month: string;
   /**
    * Whether the run is approved.
    *
@@ -138,6 +143,7 @@ export function SendPayslips({
         open={resultOpen}
         outcome={outcome}
         failed={failed}
+        month={month}
         onClose={() => setResultOpen(false)}
       />
 
@@ -181,10 +187,8 @@ export function SendPayslips({
         }
         body={
           <p>
-            Each person is emailed their net pay with their payslip attached as
-            a PDF, so they do not need to sign in to see it. An email cannot be
-            taken back. Anybody with no email address on their record is named
-            afterwards, and nothing is sent to them.
+            Each person is emailed their payslip as a PDF. This cannot be
+            undone.
           </p>
         }
       />
@@ -209,10 +213,7 @@ export function SendPayslips({
               as a PDF, including the people who already have one. Each of them
               receives a second email.
             </p>
-            <p>
-              An email cannot be taken back. Anybody with no email address on
-              their record is named afterwards, and nothing is sent to them.
-            </p>
+            <p>An email cannot be taken back.</p>
           </div>
         }
       />
@@ -252,10 +253,7 @@ export function SendPayslips({
         }
       >
         <div className="flex flex-col gap-3 text-body-sm leading-relaxed text-body">
-          <p>
-            This sends every payslip on the payroll again. To go ahead, type{" "}
-            <strong>RESEND</strong> below.
-          </p>
+          <p>This sends every payslip on the payroll again.</p>
           <Field label="Type RESEND to confirm" required>
             <Input
               autoFocus
@@ -298,9 +296,11 @@ function SendResult({
   open,
   outcome,
   failed,
+  month,
   onClose,
 }: {
   open: boolean;
+  month: string;
   outcome: PayslipSendOutcome | null;
   /** The request itself was refused, so there is no outcome to report. */
   failed: string | null;
@@ -312,6 +312,34 @@ function SendResult({
     : outcome
       ? resultTitle(outcome)
       : "Payslips";
+
+  /* Everybody it could reach, and nothing left to put right. */
+  if (
+    !failed &&
+    outcome &&
+    outcome.sent > 0 &&
+    outcome.noEmail.length === 0 &&
+    outcome.failed.length === 0
+  ) {
+    return (
+      <SuccessDialog
+        open={open}
+        onClose={onClose}
+        scene={<SentScene />}
+        title={title}
+        line={
+          outcome.alreadySent > 0
+            ? `${month}. ${String(outcome.alreadySent)} already had theirs.`
+            : month
+        }
+        actions={
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        }
+      />
+    );
+  }
 
   return (
     <Modal

@@ -23,9 +23,10 @@ describe("paying somebody outside this payroll", () => {
       "src/app/(app)/payroll/runs/new/wizard.tsx",
       "utf8",
     );
-    expect(wizard).toContain("offCycleApplies(");
-    const box = wizard.indexOf('label="Pay somebody outside this payroll"');
-    const before = wizard.slice(Math.max(0, box - 900), box);
-    expect(before).toMatch(/existingApproved && \(/);
+    const item = wizard.indexOf('label: "Pay somebody outside this payroll"');
+    const before = wizard.slice(Math.max(0, item - 300), item);
+    expect(before).toContain(
+      "existingApproved && canPrepare && offCycleApplies(true, shown.status)",
+    );
   });
 });

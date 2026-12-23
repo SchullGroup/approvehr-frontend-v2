@@ -109,11 +109,6 @@ export function CheckPanel({
               ? `${people(namedPeople.size)} cannot be paid yet`
               : "This batch does not add up yet"
         }
-        description={
-          batch.check.ok
-            ? "Checked just now, against the payroll run and the rows in this batch."
-            : undefined
-        }
         action={
           batch.can.check ? (
             <Button
@@ -138,7 +133,7 @@ export function CheckPanel({
           <NoticeLine tone="warning">
             <span>Bank details need fixing on the payroll.</span>
             <AttentionMark
-              text={`${people(bankProblems.length)} on this batch ${bankProblems.length === 1 ? "has" : "have"} a bank detail that is missing or does not add up. Fix it on their record, then rebuild this batch: the details on it were copied in when it was built and will not update on their own.`}
+              text={`${people(bankProblems.length)} on this batch ${bankProblems.length === 1 ? "has" : "have"} a bank detail that is missing or does not add up. Fix it on their record, then rebuild this batch.`}
             />
             {batch.payrollRunId && (
               <Link
@@ -306,12 +301,6 @@ export function CheckPanel({
             }
           />
         </dl>
-
-        {!batch.can.check && (
-          <p className="text-body-sm text-muted">
-            This batch has been approved, so the check is a read from here on.
-          </p>
-        )}
       </CardBody>
     </Card>
   );

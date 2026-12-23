@@ -12,10 +12,10 @@ import {
 import {
   KIND_LABEL,
   STATUS_LABEL,
-  dayLabel,
   hoursLabel,
   naira,
   spokenHours,
+  whenLabel,
 } from "@/lib/api/overtime";
 import { useMyOvertime } from "@/lib/store/overtime";
 import { STATUS_TONE } from "./tone";
@@ -67,11 +67,17 @@ export function MyOvertime({
           </p>
         ) : rows.length === 0 ? (
           <p className="text-body-sm leading-relaxed text-body">
-            No overtime on your record. It is worked out from the clock, so{" "}
-            {policy.graceMinutes === 0
-              ? "any time past your shift end"
-              : `anything past ${spokenHours(policy.graceMinutes)} beyond your shift end`}{" "}
-            shows up here.
+            {policy.manualEntry ? (
+              "No overtime on your record. Your head of department enters it each month."
+            ) : (
+              <>
+                No overtime on your record. It is worked out from the clock, so{" "}
+                {policy.graceMinutes === 0
+                  ? "any time past your shift end"
+                  : `anything past ${spokenHours(policy.graceMinutes)} beyond your shift end`}{" "}
+                shows up here.
+              </>
+            )}
           </p>
         ) : (
           <>
@@ -82,9 +88,10 @@ export function MyOvertime({
                   for approval
                 </p>
                 <p className="mt-0.5 text-body-sm text-body">
-                  {hoursLabel(waiting.minutes)} across{" "}
-                  {waiting.count === 1 ? "one day" : `${waiting.count} days`}.
-                  It is not paid until somebody approves it.
+                  {hoursLabel(waiting.minutes)}
+                  {!policy.manualEntry &&
+                    ` across ${waiting.count === 1 ? "one day" : `${String(waiting.count)} days`}`}
+                  . It is not paid until somebody approves it.
                 </p>
               </div>
             )}
@@ -101,7 +108,7 @@ export function MyOvertime({
                 <li key={row.id} className="flex flex-col gap-1 py-2.5">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="tabular w-24 shrink-0 text-body-sm text-body">
-                      {dayLabel(row.onDate)}
+                      {whenLabel(row)}
                     </span>
                     <span className="tabular text-body-sm font-medium text-ink">
                       {hoursLabel(row.minutes)}
@@ -133,11 +140,13 @@ export function MyOvertime({
               ))}
             </ul>
 
-            <div>
-              <ButtonLink size="sm" href="/people/attendance">
-                See my clock-ins
-              </ButtonLink>
-            </div>
+            {!policy.manualEntry && (
+              <div>
+                <ButtonLink size="sm" href="/people/attendance">
+                  See my clock-ins
+                </ButtonLink>
+              </div>
+            )}
           </>
         )}
       </CardBody>

@@ -164,7 +164,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/payroll/pay-setup",
     "title": "Pay setup",
-    "description": "Allowances, deductions, payroll settings and salary grades in one place, with what each one does to tax, pension and take-home pay."
+    "description": "Allowances, bonuses, deductions and payroll settings in one place, with what each one does to tax, pension and take-home pay."
   },
   {
     "href": "/payroll/payments",
@@ -224,7 +224,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/changes",
     "title": "Promotions and transfers",
-    "description": "Promotions, transfers, regrades and pay changes waiting for a decision, and the ones agreed but not yet in effect."
+    "description": "Promotions, transfers and pay changes waiting for a decision, and the ones agreed but not yet in effect."
   },
   {
     "href": "/people/departments",
@@ -284,7 +284,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/overtime",
     "title": "Overtime",
-    "description": "Extra hours worked out from the clock, what they come to, and what is still waiting for approval."
+    "description": "Extra hours, what they come to, and what is still waiting for approval."
   },
   {
     "href": "/people/probation",

@@ -64,6 +64,7 @@ const facts = (inIt: boolean): NavFacts => ({
     "agrees-objectives": false,
     exits: false,
     "my-team": false,
+    overtime: false,
   },
 });
 

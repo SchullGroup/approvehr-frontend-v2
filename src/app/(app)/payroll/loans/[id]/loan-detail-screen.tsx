@@ -467,12 +467,11 @@ export function LoanDetailScreen({ id }: { id: string }) {
             )}
             {loan.status === "SETTLED" && (
               <AttentionMark
-                text={[
-                  "Fully repaid.",
+                text={
                   loan.completedAt
-                    ? `Cleared on ${formatDate(loan.completedAt, timeZone)}. Nothing is deducted from now on.`
-                    : "Nothing is deducted from now on.",
-                ]}
+                    ? `Cleared on ${formatDate(loan.completedAt, timeZone)}.`
+                    : null
+                }
               />
             )}
           </>
@@ -571,9 +570,7 @@ export function LoanDetailScreen({ id }: { id: string }) {
             {loan.cancelledReason ?? "No reason was recorded."}
             {loan.cancelledAt
               ? ` Cancelled on ${formatDate(loan.cancelledAt, timeZone)}.`
-              : ""}{" "}
-            Nothing is deducted for it, and what was repaid before stays on the
-            schedule below.
+              : ""}
           </Callout>
         )}
 
@@ -591,7 +588,7 @@ export function LoanDetailScreen({ id }: { id: string }) {
             ) : (
               "another loan"
             )}
-            . Nothing comes off this one any more.
+            .
           </Callout>
         )}
         {pending && loan.combinesWith && (
@@ -815,7 +812,7 @@ export function LoanDetailScreen({ id }: { id: string }) {
                               colSpan={columns}
                               className="text-body-sm text-body"
                             >
-                              Written off, so nothing more is owed on it.
+                              Written off.
                               {row.note ? ` ${row.note}` : ""}
                             </TD>
                           </TR>
@@ -882,7 +879,7 @@ export function LoanDetailScreen({ id }: { id: string }) {
 
                     {row.status === "WAIVED" && (
                       <p className="rounded-md bg-canvas p-2.5 text-meta leading-relaxed text-body">
-                        Written off, so nothing more is owed on it.
+                        Written off.
                         {row.note ? ` ${row.note}` : ""}
                       </p>
                     )}
@@ -930,12 +927,6 @@ export function LoanDetailScreen({ id }: { id: string }) {
             <h2 className="font-semibold text-ink">
               What the schedule would be
             </h2>
-            <p className="text-body-sm leading-relaxed text-body">
-              Nothing is deducted until somebody approves this. Approving
-              creates these {proposed.lines.length} instalments and payroll
-              starts taking them in{" "}
-              {monthLabel(proposed.lines[0]?.dueDate ?? today)}.
-            </p>
             <div className="hidden sm:block">
               <TableWrap caption="The schedule this loan would create if it were approved">
                 <THead>

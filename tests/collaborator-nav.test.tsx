@@ -65,6 +65,7 @@ const facts = (collaborator: boolean | undefined): NavFacts => ({
     "agrees-objectives": false,
     exits: false,
     "my-team": false,
+    overtime: false,
   },
   ...(collaborator === undefined ? {} : { collaborator }),
 });

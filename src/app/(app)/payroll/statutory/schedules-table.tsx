@@ -129,7 +129,7 @@ export function SchedulesTable() {
         title="Remittance schedules"
         description={
           state.period
-            ? `From the ${periodLabel(state.period)} payroll, computed from its own payslips${anyEarlier ? ", and earlier payrolls' schedules not filed yet" : ""}.`
+            ? `From the ${periodLabel(state.period)} payroll${anyEarlier ? ", and earlier payrolls' schedules not filed yet" : ""}.`
             : undefined
         }
       />
@@ -146,9 +146,7 @@ export function SchedulesTable() {
         <CardHeader title="Remittance schedules" />
         <CardBody>
           <p className="text-body-sm leading-relaxed text-body">
-            A schedule is a statement about a real payroll&rsquo;s real figures,
-            so there is nothing to show without the server. One assembled here
-            would describe a payroll that never happened.
+            Schedules come from the server, so there is nothing to show here.
           </p>
         </CardBody>
       </Card>
@@ -178,8 +176,8 @@ export function SchedulesTable() {
         title="Nothing to file yet"
         description={
           state.runId
-            ? "The payroll chosen above produced no schedules: this company deducts nothing statutory and has no employer contribution to make."
-            : "Schedules are written when a payroll is approved. None has been yet."
+            ? "This payroll produced no schedules: nothing statutory is deducted and there is no employer contribution."
+            : "Schedules appear once a payroll is approved."
         }
       />,
     );

@@ -451,11 +451,7 @@ export function ApplyLoanModal({
             />
           </Field>
 
-          <Field
-            label="What is it for?"
-            error={failure?.messageFor("reason")}
-            help="One line. Whoever approves it reads this and nothing else."
-          >
+          <Field label="What is it for?" error={failure?.messageFor("reason")}>
             <Textarea
               rows={2}
               value={reason}
@@ -511,8 +507,8 @@ export function ApplyLoanModal({
                   {effect
                     ? ` Take-home now ${money(effect.netBeforeKobo)}.`
                     : pay.available
-                      ? " Take-home is not shown because there is no pay figure on this record we can read."
-                      : " Take-home is worked out by the payroll engine on the API, which is not answering, so it is not shown."}
+                      ? " Take-home is not shown: no pay figure on this record."
+                      : " Take-home is not shown: the payroll engine is not answering."}
                 </p>
               )}
 
@@ -620,9 +616,7 @@ export function ApplyLoanModal({
             help={
               startMonths.endsLabel
                 ? `Their current loan finishes ${startMonths.endsLabel}.`
-                : startsIn === "0"
-                  ? "Once it is approved it comes off this month's payroll the next time that is calculated."
-                  : undefined
+                : undefined
             }
           >
             <StartMonthSelect
@@ -637,7 +631,7 @@ export function ApplyLoanModal({
               <Field
                 label="Monthly deduction"
                 error={failure?.messageFor("monthlyKobo")}
-                help="Optional. If you know what is taken each month, type it here instead of the number of months. The last month takes whatever is left."
+                help="If you know what is taken each month, type it here instead of the number of months. The last month takes whatever is left."
               >
                 <Input
                   value={monthlyText}
@@ -651,7 +645,7 @@ export function ApplyLoanModal({
               <Field
                 label="Already repaid"
                 error={failure?.messageFor("alreadyRepaidKobo")}
-                help="Only for a loan that already exists on paper. Enter the full amount lent above, and what has been paid back so far here. The payslip keeps showing the original amount, with the balance coming down each month."
+                help="Only for a loan that already exists on paper. Enter the full amount lent above, and what has been paid back so far here."
               >
                 <Input
                   value={repaidText}
@@ -664,7 +658,6 @@ export function ApplyLoanModal({
 
               <Switch
                 label="Charge interest on this loan"
-                description="Most staff loans here are interest-free. Leave this alone unless yours is not."
                 checked={charging}
                 onChange={(event) => setCharging(event.target.checked)}
               />

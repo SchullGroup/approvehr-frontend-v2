@@ -40,6 +40,7 @@ describe("resend all payslips", () => {
     render(
       <SendPayslips
         runId="r1"
+        month="December 2026"
         approved={false}
         notSent={0}
         total={62}
@@ -55,6 +56,7 @@ describe("resend all payslips", () => {
     render(
       <SendPayslips
         runId="r1"
+        month="December 2026"
         approved
         notSent={62}
         total={62}
@@ -73,6 +75,7 @@ describe("resend all payslips", () => {
     render(
       <SendPayslips
         runId="r1"
+        month="December 2026"
         approved
         notSent={20}
         total={62}
@@ -96,6 +99,7 @@ describe("resend all payslips", () => {
     render(
       <SendPayslips
         runId="r1"
+        month="December 2026"
         approved
         notSent={undefined}
         total={undefined}
@@ -112,6 +116,7 @@ describe("resend all payslips", () => {
     render(
       <SendPayslips
         runId="r1"
+        month="December 2026"
         approved
         notSent={0}
         total={62}
@@ -151,6 +156,7 @@ describe("resend all payslips", () => {
     render(
       <SendPayslips
         runId="r1"
+        month="December 2026"
         approved
         notSent={0}
         total={62}
@@ -178,6 +184,7 @@ describe("resend all payslips", () => {
     render(
       <SendPayslips
         runId="r1"
+        month="December 2026"
         approved
         notSent={5}
         total={62}

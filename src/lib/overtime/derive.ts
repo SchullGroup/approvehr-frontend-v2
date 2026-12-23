@@ -37,6 +37,10 @@ export type OvertimePolicy = {
   weekendRate: number;
   holidayRate: number;
   requiresApproval: boolean;
+  /** Heads of department type the month's hours, instead of the clock. */
+  manualEntry: boolean;
+  /** Whether the reader is one of the people who types them. Never saved. */
+  mayEnter?: boolean;
   /** The divisor: hours in a normal working day. */
   hoursPerDay: number;
   /**
@@ -61,6 +65,7 @@ export const DEFAULT_OVERTIME_POLICY: OvertimePolicy = {
   weekendRate: 2,
   holidayRate: 2,
   requiresApproval: true,
+  manualEntry: false,
   hoursPerDay: 8,
   hourlyBasis: "CALENDAR_DAYS",
 };

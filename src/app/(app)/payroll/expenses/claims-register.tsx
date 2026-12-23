@@ -168,7 +168,6 @@ export function ClaimsRegister({
               mood="documents"
               icon={<ReceiptText aria-hidden="true" />}
               title="No claims here"
-              description="Nothing matches. Claims appear here the moment they are sent."
               {...(emptyAction ? { action: emptyAction } : {})}
             />
           ) : (
@@ -443,10 +442,7 @@ function MarkPaidDialog({
             to {claim.employeeName}, for {claim.description.toLowerCase()}.
           </p>
         )}
-        <Field
-          label="Paid on"
-          help="The day the transfer left, so it matches your bank statement."
-        >
+        <Field label="Paid on">
           <Input
             type="date"
             className="w-48"

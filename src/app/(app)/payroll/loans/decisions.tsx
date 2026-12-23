@@ -104,7 +104,6 @@ export function CancelLoanModal({
       toast.push({
         title: `Cancelled ${loan.employeeName}'s loan`,
         tone: "success",
-        detail: "It is in history now. Nothing more comes off their pay.",
       });
       onDone?.();
       onClose();
@@ -148,7 +147,7 @@ export function CancelLoanModal({
           label="Why is it being cancelled?"
           required
           error={failure?.messageFor("reason")}
-          help="Kept with the loan. Anything already repaid stays on its schedule, and the rest is written off."
+          help="Anything already repaid stays on its schedule, and the rest is written off."
         >
           <Textarea
             rows={3}
@@ -217,11 +216,7 @@ export function DeclineLoanModal({
           ? "Withdraw this application"
           : `Decline ${loan.employeeName}'s loan`
       }
-      description={
-        own
-          ? "Nothing is deducted and you can apply again whenever you like."
-          : `${money(loan.principalKobo)} over ${loan.termMonths} months.`
-      }
+      description={`${money(loan.principalKobo)} over ${loan.termMonths} months.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -250,11 +245,6 @@ export function DeclineLoanModal({
           }
           required
           error={failure?.messageFor("reason")}
-          help={
-            own
-              ? "For your own record."
-              : "They see this, so write it as you would say it to them."
-          }
         >
           <Textarea
             rows={3}
@@ -309,8 +299,6 @@ export function RescheduleLoanModal({
       toast.push({
         title: `${loan.employeeName}'s loan now starts in ${monthLabel(startPeriod)}`,
         tone: "success",
-        detail:
-          "A payroll already calculated picks it up when you run it again.",
       });
       onClose();
     } catch (error) {
@@ -410,7 +398,7 @@ export function SpreadLoanModal({
       toast.push({
         title: `${loan.employeeName}'s loan is spread over ${String(count)} ${count === 1 ? "month" : "months"}`,
         tone: "success",
-        detail: `From ${monthLabel(startPeriod)}. A payroll already calculated picks it up when you run it again.`,
+        detail: `From ${monthLabel(startPeriod)}.`,
       });
       onClose();
     } catch (error) {
@@ -452,8 +440,7 @@ export function SpreadLoanModal({
         <p className="text-body-sm leading-relaxed text-body">
           Everything still owed from {monthLabel(startPeriod)} on is divided
           into equal monthly instalments. Instalments before then stay as they
-          are, including a smaller figure set for the payroll being worked: the
-          difference is spread too.
+          are.
         </p>
         <FieldRow>
           <Field
@@ -485,12 +472,7 @@ export function SpreadLoanModal({
             </Select>
           </Field>
         </FieldRow>
-        <Field
-          label="Why?"
-          required
-          error={failure?.messageFor("reason")}
-          help="Kept with the loan, for whoever asks later."
-        >
+        <Field label="Why?" required error={failure?.messageFor("reason")}>
           <Textarea
             rows={3}
             value={reason}
@@ -761,9 +743,7 @@ export function PayInstalmentModal({
       onClose={onClose}
       size="sm"
       title={`Record a payment for instalment ${repayment.sequence}`}
-      description={`${money(repayment.remainingKobo)} still owing on this one.${
-        spills ? " Anything more comes off the next months." : ""
-      }`}
+      description={`${money(repayment.remainingKobo)} still owing on this one.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -807,7 +787,7 @@ export function PayInstalmentModal({
             {where}.
           </p>
         )}
-        <Field label="Note" help="How it came in, if it matters later.">
+        <Field label="Note">
           <Input
             value={note}
             onChange={(event) => setNote(event.target.value)}
@@ -859,7 +839,6 @@ export function UndoPaymentModal({
       toast.push({
         title: "Payment taken back",
         tone: "success",
-        detail: `It can be recorded again on ${loan.employeeName}'s loan.`,
       });
       onDone?.();
       onClose();
@@ -876,7 +855,7 @@ export function UndoPaymentModal({
       onClose={onClose}
       size="sm"
       title={`Undo the payment on instalment ${repayment.sequence}`}
-      description={`${money(repayment.paidAmountKobo)} comes off the record, with anything it spilled onto the next instalments. Nothing is deducted for it until it is recorded again.`}
+      description={`${money(repayment.paidAmountKobo)} comes off the record, with anything it spilled onto the next instalments.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -899,12 +878,7 @@ export function UndoPaymentModal({
             {failure.message}
           </Callout>
         )}
-        <Field
-          label="Why?"
-          required
-          error={failure?.messageFor("reason")}
-          help="Kept with the loan, for whoever asks later."
-        >
+        <Field label="Why?" required error={failure?.messageFor("reason")}>
           <Textarea
             rows={3}
             value={reason}
@@ -986,7 +960,7 @@ export function WaiveInstalmentModal({
           label="Why?"
           required
           error={failure?.messageFor("note")}
-          help="This is the only record of the decision. Write it for whoever reads it in two years."
+          help="This is the only record of the decision."
         >
           <Textarea
             rows={3}
