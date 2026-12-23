@@ -16,6 +16,7 @@ import {
   UserRoundX,
 } from "lucide-react";
 import {
+  Avatar,
   Button,
   ButtonLink,
   ConfirmDialog,
@@ -415,6 +416,7 @@ function EmployeeRecordReader({ id }: { id: string }) {
     <>
       <PageHeader
         breadcrumb={[{ href: "/people", label: "Employees" }]}
+        portrait={<Avatar name={name} src={employee.avatarUrl} size="lg" />}
         title={name}
         meta={
           archived ? (

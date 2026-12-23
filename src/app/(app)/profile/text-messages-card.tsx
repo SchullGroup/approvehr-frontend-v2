@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  Badge,
   Button,
   Card,
   CardBody,
@@ -15,6 +14,7 @@ import {
   Modal,
   useToast,
 } from "@/components/ui";
+import { StatusLine } from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
 import { smsApi, type ApiSmsMe } from "@/lib/api/sms";
 import { isMissingModule, useMySms } from "@/lib/store/sms";
@@ -87,9 +87,9 @@ export function TextMessagesCard({ phone }: { phone: string | null }) {
         level={3}
         action={
           me && (
-            <Badge tone={optedIn ? "accent" : "neutral"} size="sm">
+            <StatusLine tone={optedIn ? "good" : "quiet"}>
               {STATE_LABEL[me.state]}
-            </Badge>
+            </StatusLine>
           )
         }
       />
@@ -102,15 +102,11 @@ export function TextMessagesCard({ phone }: { phone: string | null }) {
         >
           {me && (
             <>
-              <p
-                className={
-                  optedIn && !me.canReceive
-                    ? "text-body-sm text-warning-text"
-                    : "text-body-sm text-body"
-                }
-              >
-                {me.note}
-              </p>
+              {/* Off, with nothing in the way, is said by the word beside the
+                  title and the button under it. */}
+              {(me.state !== "NOT_SUBSCRIBED" || me.numberStopped) && (
+                <p className="text-body-sm text-body">{me.note}</p>
+              )}
 
               {me.state !== "NOT_SUBSCRIBED" && (
                 <DescriptionList
@@ -136,7 +132,7 @@ export function TextMessagesCard({ phone }: { phone: string | null }) {
                 {optedIn ? (
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant="outline"
                     loading={pending}
                     onClick={() =>
                       void run(() => smsApi.optOut(), {
@@ -151,7 +147,7 @@ export function TextMessagesCard({ phone }: { phone: string | null }) {
                 ) : (
                   <Button
                     size="sm"
-                    variant="accent"
+                    variant="outline"
                     disabled={me.numberStopped}
                     onClick={() => setOpting(true)}
                   >
