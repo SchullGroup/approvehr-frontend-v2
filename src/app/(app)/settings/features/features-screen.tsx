@@ -229,7 +229,7 @@ export function FeaturesScreen({
   return (
     <>
       <PageHeader
-        title="Turn on more features"
+        title="Features"
         breadcrumb={[{ href: "/settings", label: "Settings" }]}
         meta={
           sourceNote(connected) && (

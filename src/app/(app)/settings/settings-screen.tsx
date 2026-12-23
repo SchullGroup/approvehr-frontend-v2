@@ -1,47 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import {
-  Bell,
-  BookOpen,
-  Building2,
-  Clock,
-  Cpu,
-  Landmark,
-  LifeBuoy,
-  MapPin,
-  MessageSquare,
-  Network,
-  Search,
-  ShieldCheck,
-  FileText,
-  Gauge,
-  BriefcaseBusiness,
-  CalendarDays,
-  ClipboardCheck,
-  KeyRound,
-  Megaphone,
-  ScrollText,
-  SlidersHorizontal,
-  Sparkles,
-  SunMoon,
-  Timer,
-  Banknote,
-  Plug,
-  ToggleRight,
-} from "lucide-react";
-import { Callout, Input, NextStep } from "@/components/ui";
+import { Search } from "lucide-react";
+import { ButtonLink, Input } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { useMoneyPrivacy } from "@/lib/store/money-privacy";
+import { useSession } from "@/lib/store/session";
 import { useSettingsSearchHistory } from "@/lib/store/settings-search-history";
 import { useSetupChecklist } from "@/lib/store/setup-checklist";
 import { useFeatures } from "@/lib/store/features";
 import { useAssistantAvailable } from "@/lib/store/ai";
 import { useSmsStatus } from "@/lib/store/sms";
+import { useThemeChoice } from "@/lib/store/theme";
 import { useWorkTrackerProviders } from "@/lib/store/work-trackers";
-import { BillingCard, useBillingStatus } from "./billing-card";
-import { STATUS } from "./setup-row";
-import { checklistRows, type ChecklistRow } from "./checklist";
+import { SETUP_ANSWERED, featuresAnswer, setupAnswers } from "./answers";
+import { BillingRow, useBillingStatus } from "./billing-card";
+import { checklistRows } from "./checklist";
 import {
   BILLING,
   PAGE_WORDS,
@@ -52,51 +27,15 @@ import {
   type SettingsNeeds,
   type SettingsPage,
 } from "./filter";
+import { SettingRow, SettingRows, type SettingAnswer } from "./setting-rows";
 
 /**
- * Settings: one page, six titled groups, every setting once.
- *
- * UAT 23 Nov (U43: HR-9, NC-17). The page used to be 19 unsorted cards whose
- * names did not match the pages behind them, and the setup pages (company
- * profile, work locations, leave, payroll, bank accounts) were reachable only
- * through a small "Setting up" chip that opened a separate checklist page.
- * Every page is now listed under the title it carries, in one of six groups,
- * and the five setup pages say where they stand beside their name. What is
- * still to set up is also on the dashboard, as a card the owner can hide.
+ * Settings: every page once, in six groups, each with what it is set to now
+ * where that is already known (`answers.ts`).
  *
  * A page that cannot be used yet on this server (the assistant, text messages,
  * integrations) is not listed until it can (U52).
  */
-
-const ICONS: Record<string, React.ReactNode> = {
-  "/settings/company": <Building2 aria-hidden="true" />,
-  "/settings/locations": <MapPin aria-hidden="true" />,
-  "/people/departments": <Network aria-hidden="true" />,
-  "/settings/features": <ToggleRight aria-hidden="true" />,
-  "/settings/announcements": <Megaphone aria-hidden="true" />,
-  "/settings/policies": <ScrollText aria-hidden="true" />,
-  "/settings/job-roles": <BriefcaseBusiness aria-hidden="true" />,
-  "/settings/required-details": <ClipboardCheck aria-hidden="true" />,
-  "/settings/queries": <MessageSquare aria-hidden="true" />,
-  "/settings/performance": <Gauge aria-hidden="true" />,
-  "/settings/helpdesk": <LifeBuoy aria-hidden="true" />,
-  "/settings/knowledge": <BookOpen aria-hidden="true" />,
-  "/settings/leave": <CalendarDays aria-hidden="true" />,
-  "/settings/attendance": <Clock aria-hidden="true" />,
-  "/settings/overtime": <Timer aria-hidden="true" />,
-  "/settings/devices": <Cpu aria-hidden="true" />,
-  "/settings/payroll": <Banknote aria-hidden="true" />,
-  "/settings/bank-accounts": <Landmark aria-hidden="true" />,
-  "/payroll/pay-setup": <SlidersHorizontal aria-hidden="true" />,
-  "/settings/roles": <KeyRound aria-hidden="true" />,
-  "/settings/security": <ShieldCheck aria-hidden="true" />,
-  "/settings/audit": <FileText aria-hidden="true" />,
-  "/settings/notifications": <Bell aria-hidden="true" />,
-  "/settings/sms": <MessageSquare aria-hidden="true" />,
-  "/settings/ai": <Sparkles aria-hidden="true" />,
-  "/settings/integrations": <Plug aria-hidden="true" />,
-  "/settings/appearance": <SunMoon aria-hidden="true" />,
-};
 
 /**
  * Which of the pages that need something on the server have it.
@@ -132,63 +71,47 @@ export function listedPages(
   );
 }
 
-function PageRow({
-  page,
-  row,
-}: {
-  page: SettingsPage;
-  row: ChecklistRow | undefined;
-}) {
-  const status = row ? STATUS[row.status] : null;
-  return (
-    <li>
-      <Link
-        href={page.href}
-        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-      >
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent-text [&>svg]:size-4"
-        >
-          {ICONS[page.href]}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className="font-semibold text-ink">{page.title}</span>
-            {status && row && row.status !== "unknown" && (
-              <span className="text-meta text-muted">{status.label}</span>
-            )}
-          </span>
-        </span>
-      </Link>
-    </li>
-  );
-}
-
 export function SettingsScreen() {
   /* No year argument. Connected, the API answers from its own clock and says
      which year it used; offline the hook uses the demo's fixed date. */
   const { facts, loading, error, reload } = useSetupChecklist();
-  const rows = facts === null ? [] : checklistRows(facts);
-  const rowById = new Map(rows.map((row) => [row.id, row]));
   /* One next step, never a list: the first row that still needs doing. */
-  const nextRow = rows.find(
-    (row) => row.status === "todo" || row.status === "attention",
-  );
+  const next =
+    facts === null
+      ? undefined
+      : checklistRows(facts).find(
+          (row) => row.status === "todo" || row.status === "attention",
+        );
 
+  const { user } = useSession();
   const features = useFeatures();
-  const has = useServerHas();
-  const listed = listedPages(SETTINGS_PAGES, features, has);
+  const theme = useThemeChoice();
+  const amounts = useMoneyPrivacy();
+  const listed = listedPages(SETTINGS_PAGES, features, useServerHas());
+  const answers: Record<string, SettingAnswer | null> = {
+    ...(facts
+      ? setupAnswers(
+          facts,
+          user?.organization?.tradingName ??
+            user?.organization?.legalName ??
+            null,
+        )
+      : {}),
+    "/settings/features": featuresAnswer(features),
+    "/settings/appearance": {
+      text: `${theme.choice === "dark" ? "Dark" : "Light"}${amounts.hidden ? ", pay hidden" : ""}`,
+    },
+  };
 
-  /* The filter. It narrows what is already on the page and changes nothing
-     about what the page reads. Held in state and not in the address because
-     there is nothing to share or come back to, and nothing is stored. */
+  /* The search narrows what is already on the page and changes nothing about
+     what the page reads. Held in state and not in the address because there is
+     nothing to share or come back to, and nothing is stored. */
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const history = useSettingsSearchHistory();
   const terms = termsOf(query);
   const filtering = terms.length > 0;
-  const hasBillingCard = useBillingStatus() !== null;
+  const hasBilling = useBillingStatus() !== null;
 
   const shown = listed.filter((page) =>
     matches(terms, {
@@ -197,22 +120,22 @@ export function SettingsScreen() {
       words: PAGE_WORDS[page.href] ?? [],
     }),
   );
-  /* The card is a status and not a page, so it answers only to its own words,
-     and only where it is on this person's screen at all. */
-  const showBilling = hasBillingCard && matches(terms, BILLING);
+  /* Not one of the settings pages, so it answers only to its own words, and only
+     where it is on this person's screen at all. */
+  const showBilling = hasBilling && matches(terms, BILLING);
   const matchCount = shown.length + (showBilling ? 1 : 0);
 
   return (
     <>
       <PageHeader title="Settings" />
 
-      <PageBody className="flex flex-col gap-6">
+      <PageBody className="flex flex-col gap-8">
         <div role="search" className="flex flex-col gap-2">
-          <div className="w-full max-w-md">
+          <div className="relative w-full max-w-md">
             <Input
               type="search"
               value={query}
-              placeholder="Search settings: leave, pension, overtime"
+              placeholder="Search settings"
               aria-label="Search settings"
               icon={<Search aria-hidden="true" />}
               onChange={(e) => setQuery(e.target.value)}
@@ -230,17 +153,15 @@ export function SettingsScreen() {
                 close before the press landed. */}
             {focused && !filtering && history.recent.length > 0 && (
               <div
-                className="mt-2 rounded-md border border-line bg-surface p-2"
+                className="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-line bg-surface p-1 shadow-lg"
                 onMouseDown={(e) => e.preventDefault()}
               >
-                <div className="flex items-center justify-between px-2 pb-1">
-                  <span className="text-meta font-semibold text-muted">
-                    Recent searches
-                  </span>
+                <div className="flex items-center justify-between px-3 py-1.5">
+                  <span className="text-meta text-muted">Recent searches</span>
                   <button
                     type="button"
                     onClick={history.clear}
-                    className="text-meta text-muted underline hover:text-ink"
+                    className="text-meta text-muted hover:text-ink hover:underline"
                   >
                     Clear history
                   </button>
@@ -251,16 +172,13 @@ export function SettingsScreen() {
                       <button
                         type="button"
                         onClick={() => setQuery(item)}
-                        className="w-full rounded px-2 py-1.5 text-left text-body-sm text-ink hover:bg-canvas"
+                        className="w-full rounded-md px-3 py-2 text-left text-body-sm text-ink hover:bg-canvas"
                       >
                         {item}
                       </button>
                     </li>
                   ))}
                 </ul>
-                <p className="px-2 pt-1 text-meta text-muted">
-                  Saved in this browser, not on your account.
-                </p>
               </div>
             )}
           </div>
@@ -268,76 +186,70 @@ export function SettingsScreen() {
             <p role="status" className="text-body-sm text-muted">
               {matchCount === 0 ? (
                 <>
-                  Nothing in settings matches &ldquo;{query.trim()}&rdquo;. Try
-                  one word, such as leave, pension or overtime.{" "}
+                  Nothing in settings matches &ldquo;{query.trim()}&rdquo;.{" "}
                   <button
                     type="button"
                     onClick={() => setQuery("")}
-                    className="underline hover:text-ink"
+                    className="font-medium text-accent-text hover:underline"
                   >
                     Clear the search
                   </button>
-                  .
                 </>
               ) : (
-                `${matchCount} ${matchCount === 1 ? "match" : "matches"} for “${query.trim()}”.`
+                `${matchCount} ${matchCount === 1 ? "match" : "matches"}`
               )}
             </p>
           )}
         </div>
 
         {error && (
-          <Callout tone="danger" title="Could not read what is set up">
-            {error.message} Every page below still works.{" "}
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted">
+            What some of these are set to did not load.
             <button
               type="button"
               onClick={reload}
-              className="underline hover:text-ink"
+              className="font-medium text-accent-text hover:underline"
             >
               Try again
             </button>
-            .
-          </Callout>
+          </p>
         )}
 
-        {!filtering && !loading && nextRow && (
-          <NextStep
-            title={`Next: ${nextRow.title}`}
-            detail={nextRow.detail}
-            action={{ label: nextRow.linkLabel, href: nextRow.href }}
-          />
+        {!filtering && !loading && next && (
+          <section
+            aria-label="Next step"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted"
+          >
+            <p>{next.detail}</p>
+            <ButtonLink href={next.href} variant="outline" size="sm">
+              {next.linkLabel}
+            </ButtonLink>
+          </section>
         )}
 
-        {showBilling && <BillingCard />}
-
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        {/* Two columns that fill evenly, whatever a search leaves in them. */}
+        <div className="gap-x-16 lg:columns-2">
           {SETTINGS_GROUPS.map((group) => {
             const pages = shown.filter((page) => page.group === group.id);
-            if (pages.length === 0) return null;
+            const billing = group.id === "pay" && showBilling;
+            if (pages.length === 0 && !billing) return null;
             return (
-              <section
-                key={group.id}
-                aria-labelledby={`settings-group-${group.id}`}
-                className="min-w-0"
-              >
-                <h2
-                  id={`settings-group-${group.id}`}
-                  className="mb-2 text-h4 text-ink"
-                >
-                  {group.title}
-                </h2>
-                <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
-                  {pages.map((page) => (
-                    <PageRow
-                      key={page.href}
-                      page={page}
-                      row={
-                        page.row && !loading ? rowById.get(page.row) : undefined
-                      }
-                    />
-                  ))}
-                </ul>
-              </section>
+              <div key={group.id} className="mb-10 break-inside-avoid">
+                <LedgerSection title={group.title}>
+                  <SettingRows>
+                    {pages.map((page) => (
+                      <SettingRow
+                        key={page.href}
+                        label={page.title}
+                        href={page.href}
+                        answer={answers[page.href]}
+                        loading={loading && SETUP_ANSWERED.has(page.href)}
+                      />
+                    ))}
+                    {billing && <BillingRow />}
+                  </SettingRows>
+                </LedgerSection>
+              </div>
             );
           })}
         </div>

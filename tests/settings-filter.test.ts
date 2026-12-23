@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   BILLING,
   PAGE_WORDS,
-  ROW_WORDS,
   SETTINGS_PAGES,
   matches,
   termsOf,
@@ -36,12 +35,6 @@ describe("settings filter", () => {
   it("every word typed has to match", () => {
     expect(matches(termsOf("overtime weekend"), overtime)).toBe(true);
     expect(matches(termsOf("overtime pension"), overtime)).toBe(false);
-  });
-
-  it("finds a row by a synonym keyed by its id", () => {
-    const row = { title: "Leave", words: ROW_WORDS["leave"] };
-    expect(matches(termsOf("holidays"), row)).toBe(true);
-    expect(matches(termsOf("pension"), row)).toBe(false);
   });
 
   it("finds billing by plan or renewal", () => {

@@ -4,7 +4,7 @@ import { FeaturesScreen } from "./features-screen";
 import { FEATURE_TABS } from "./tabs";
 
 export const metadata: Metadata = {
-  title: "Turn on more features",
+  title: "Features",
   description: "Every capability in the product, one line each, with a switch.",
 };
 

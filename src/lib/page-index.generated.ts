@@ -164,7 +164,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/payroll/pay-setup",
     "title": "Pay setup",
-    "description": "Allowances, bonuses, deductions and payroll settings in one place, with what each one does to tax, pension and take-home pay."
+    "description": "What people are paid and what comes off it: salary, allowances, tax, pension, deductions and benefits."
   },
   {
     "href": "/payroll/payments",
@@ -463,7 +463,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/settings/features",
-    "title": "Turn on more features",
+    "title": "Features",
     "description": "Every capability in the product, one line each, with a switch."
   },
   {

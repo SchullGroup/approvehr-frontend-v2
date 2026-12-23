@@ -19,7 +19,7 @@ vi.mock("@/lib/store/setup-checklist", () => ({
   }),
 }));
 vi.mock("@/app/(app)/settings/billing-card", () => ({
-  BillingCard: () => null,
+  BillingRow: () => null,
   useBillingStatus: () => null,
 }));
 
