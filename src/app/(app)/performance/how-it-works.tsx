@@ -14,62 +14,71 @@ import {
   NO_FRAMEWORK_TITLE,
 } from "@/lib/performance/framework-empty";
 import { WEIGHTS_RULE } from "@/lib/performance/score-wording";
+import { appraisalWords } from "@/lib/performance/stage-words";
 import {
   useFramework,
   useScoringWeights,
   useSections,
 } from "@/lib/store/performance";
 
-/**
- * The one place the product explains itself, closed by default.
- *
- * ## Why it exists
- *
- * A product owner read this module and could not work out how to create an
- * appraisal or where the periods were. Naming and paths carry most of that fix;
- * this carries the rest, because "objectives", "competencies" and "a weighted
- * composite" are three ideas somebody has to hold at once before the screens
- * make sense, and no button can teach them.
- *
- * `PARITY.md` Rule 4 says a sentence explaining *why* the product is doing
- * something should have been a button doing it. This is the exception the rule
- * implies rather than forbids: it explains what an appraisal **is**, not why the
- * software is behaving oddly, and it is behind a click so that nobody who
- * already knows has to read it. Rule 5's closed-by-default reference material,
- * exactly.
- *
- * ## Every figure here is read, not written
- *
- * The weights come from `GET /performance/scoring-weights` and the parts from
- * the seeded framework. Nothing on this panel is a paraphrase of the scoring
- * model — a paraphrase is how a help page ends up describing arithmetic the code
- * stopped doing two releases ago. The sentences that are not figures are the
- * rules `modules/performance/scoring.ts` enforces, in the order it enforces
- * them.
- *
- * Both hooks are inside components the `Disclosure` only mounts when it is
- * opened, so a reader who never opens this pays for no request.
- */
 /*
- * `HowItWorks` — four bullets headed "How your appraisal works", rendered on
- * the performance landing — is deleted.
+ * The words of How appraisals work, for a page somebody chooses to open.
  *
- * It had already been trimmed from a seven-section explainer, then removed
- * from `now.tsx`, and was left **exported with no importers**: a second,
- * shorter account of the same thing, sitting in the file next to the long one,
- * waiting for somebody to mount it again. This codebase has paid for that
- * exact shape before — three sets of rating labels, zero importers between
- * them, and the one that actually rendered was the wrong one.
- *
- * Kene's instruction was to get it off the page: *"I think this is taking too
- * much space here… we shouldn't prioritise less important actions with so much
- * space."* It was already off; this is the copy of it that could come back.
- *
- * Everything it said is in `HowItWorksBody` below, at length, on
- * `/performance/how-it-works` — which is a page somebody chooses to open
- * rather than one they have to scroll past.
+ * Every figure here is read, not written: the weights come from `GET /performance/scoring-weights` and
+ * the groups from the framework. A paraphrase is how a help page ends up describing arithmetic the
+ * code stopped doing, so the only sentences written here are the rules `scoring.ts` holds at every
+ * weight.
  */
 
+/** What happens in an appraisal, in the order it happens. */
+export function FromStartToFinish() {
+  return (
+    <ol className="divide-y divide-line border-y border-line text-body-sm">
+      <Step title="Objectives are agreed">
+        Only the ones agreed before the result is known count towards a score.{" "}
+        <TextLink href="/performance/kpis?tab=agree">
+          See what is waiting to be agreed
+        </TextLink>
+      </Step>
+      <Step title="The period opens">
+        Everybody in it gets a form. How the score is made up is locked from
+        here, so a later change never moves a score already given.
+      </Step>
+      <Step title="You write your self-appraisal">
+        Tasks you finished in Projects are there to read beside your answers.
+        They are not graded.
+      </Step>
+      <Step title="Your manager writes theirs">
+        Your score comes together from what has been recorded. A part with
+        nothing recorded is left out. It is never counted as zero.
+      </Step>
+      <Step title="The score is made final">
+        You are told, and you acknowledge that you have read it. Acknowledging
+        is not agreeing. Somebody who does not accept their rating tells HR.
+      </Step>
+    </ol>
+  );
+}
+
+function Step({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="grid gap-x-8 gap-y-0.5 py-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
+      <h3 className="font-medium text-ink">{title}</h3>
+      <p className="text-body">{children}</p>
+    </li>
+  );
+}
+
+/**
+ * How the score is made up, for a server that has no explanation of its own: the shares it sent, and
+ * the rules that hold whatever they are.
+ */
 export function HowItWorksBody() {
   const { weights, loading, source } = useScoringWeights();
   const rows = weights?.rows ?? [];
@@ -78,175 +87,68 @@ export function HowItWorksBody() {
      predates it sends no row, and then nothing is said about it. */
   const managerPart = rows.find((row) => row.component === "MANAGER_APPRAISAL");
 
+  if (loading) {
+    return (
+      <p className="flex items-center gap-2 text-body-sm text-muted">
+        <Spinner size="sm" />
+        Loading the weights
+      </p>
+    );
+  }
   return (
-    <div className="flex max-w-2xl flex-col gap-5 text-body-sm leading-relaxed text-body">
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          An appraisal period is a stretch of time
-        </p>
-        <p className="mt-1">
-          A half, a quarter, a probation. Starting one gives every employee a
-          form and tells them it is open. Everything below happens inside it,
-          and a person&rsquo;s score belongs to one period rather than to the
-          year.
-        </p>
-      </div>
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          Objectives are what people aim at
-        </p>
-        <p className="mt-1">
-          An aim with a number on it, filed against the period. It has to be{" "}
-          <strong className="font-medium text-ink">agreed before</strong> the
-          period it covers, on{" "}
-          <TextLink href="/performance/kpis?tab=agree">
-            To agree, on Objectives
-          </TextLink>
-          , and only agreed ones are ever scored. An objective agreed after the
-          result is known is not an objective.
-        </p>
-      </div>
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          Competencies are how they work
-        </p>
-        <p className="mt-1">
-          Judgement, communication, leading a team. The company writes its own
-          groups of them and the competencies in each, and somebody records a
-          level against each one, once per person per period. Leadership is only
-          rated for people who manage somebody. For everyone else it is left
-          out, not marked low.
-        </p>
-      </div>
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          Objectives and competencies make up the score
-        </p>
-        <p className="mt-1">{WEIGHTS_RULE}</p>
-
-        {loading ? (
-          <p className="mt-2 flex items-center gap-2 text-muted">
-            <Spinner size="sm" />
-            Loading the weights
-          </p>
-        ) : (
-          <>
-            <ul className="mt-2.5 flex flex-col gap-1.5">
-              {counted.map((row) => (
-                <li key={row.component} className="flex items-baseline gap-2">
-                  <span className="tabular w-14 shrink-0 font-medium text-ink">
-                    {weightLabel(row.weightBp)}
-                  </span>
-                  <span>{row.label}</span>
-                </li>
-              ))}
-            </ul>
-            {weights && (
-              <p className="mt-2 text-meta text-muted">
-                {source === "demo"
-                  ? "The standard shares. You can change them in settings."
-                  : weights.source === "default"
-                    ? "The standard shares. Nobody here has changed them."
-                    : "Your company set these."}{" "}
-                <TextLink href="/settings/performance">
-                  Change what each part is worth
-                </TextLink>
-              </p>
-            )}
-            {weights?.selfAssessmentNote && (
-              <p className="mt-2">{weights.selfAssessmentNote}</p>
-            )}
-            {weights?.managerAppraisalNote && (
-              <p className="mt-2">{weights.managerAppraisalNote}</p>
-            )}
-          </>
-        )}
-      </div>
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          Tasks done can count too
-        </p>
-        <p className="mt-1">
-          Tasks done is part of the score only when the period gives it a
-          weight. It comes from the tasks in Projects that are linked to the
-          period&rsquo;s objectives: the ones finished, out of the ones finished
-          or due by the end of the period. Someone with no linked tasks has that
-          share spread over the other parts.
-        </p>
-      </div>
-
-      {managerPart && (
-        <div>
-          <p className="text-body-sm font-semibold text-ink">
-            {managerPart.label} can count too
-          </p>
-          <p className="mt-1">
-            {managerPart.label} counts toward the score only when the period
-            gives it a weight. It uses the overall rating each appraiser gave,
-            weighted by their share when a person has more than one. In a period
-            that weights it, a manager&rsquo;s form asks for an overall rating
-            and needs one. Someone whose appraisers have sent none has that
-            share spread over the other parts.
-          </p>
-        </div>
+    <div className="flex flex-col gap-4 text-body-sm text-body">
+      <p>{WEIGHTS_RULE}</p>
+      {counted.length > 0 && (
+        <ul className="divide-y divide-line border-y border-line">
+          {counted.map((row) => (
+            <li
+              key={row.component}
+              className="flex items-baseline justify-between gap-4 py-3"
+            >
+              <span className="font-medium text-ink">
+                {appraisalWords(row.label)}
+              </span>
+              <span className="tabular shrink-0">
+                {weightLabel(row.weightBp)}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          Finished project work shows up too
+      {weights && (source === "demo" || weights.source === "default") && (
+        <p className="text-muted">
+          {source === "demo"
+            ? "The standard shares. You can change them in settings."
+            : "The standard shares. Nobody here has changed them."}
         </p>
-        <p className="mt-1">
-          When people finish tasks in Projects, those tasks appear in their
-          reviews, whether or not a task is linked to an objective. Anybody who
-          may can link a task to an objective, and then it also shows under that
-          objective, so whoever reads the objective sees the work that went into
-          it. Linking is optional. Finished tasks are there to read beside the
-          answers. They are not graded and they do not change the score.
+      )}
+      {weights?.selfAssessmentNote && (
+        <p>{appraisalWords(weights.selfAssessmentNote)}</p>
+      )}
+      {weights?.managerAppraisalNote && (
+        <p>{appraisalWords(weights.managerAppraisalNote)}</p>
+      )}
+      <p>
+        Tasks done is part of the score only when the period gives it a weight.
+        It comes from the tasks in Projects that are linked to the
+        period&rsquo;s objectives: the ones finished, out of the ones finished
+        or due by the end of the period. Someone with no linked tasks has that
+        share spread over the other parts.
+      </p>
+      {managerPart && (
+        <p>
+          {managerPart.label} counts toward the score only when the period gives
+          it a weight. It uses the overall rating each appraiser gave, weighted
+          by their share when a person has more than one. In a period that
+          weights it, a manager&rsquo;s form asks for an overall rating and
+          needs one. Someone whose appraisers have sent none has that share
+          spread over the other parts.
         </p>
-      </div>
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          The shares are locked in when the period opens
-        </p>
-        <p className="mt-1">
-          They are copied onto the period the moment it starts. Changing them
-          later cannot change a score that has already been given, so a score
-          from two years ago still adds up.
-        </p>
-      </div>
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          Nothing recorded is not the same as zero
-        </p>
-        <p className="mt-1">
-          A part with nothing behind it (no agreed objective, no competency
-          ratings, or leadership for someone who manages nobody) is left out of
-          the score, and the other parts share its weight. The screens say which
-          part was left out and for how many people.{" "}
-          <span className="text-ink">
-            &ldquo;Scored 0&rdquo; and &ldquo;nothing was recorded&rdquo; are
-            different things to say about someone.
-          </span>
-        </p>
-      </div>
-
-      <div>
-        <p className="text-body-sm font-semibold text-ink">
-          Then the person is told, and replies
-        </p>
-        <p className="mt-1">
-          The appraiser makes the rating final and the employee reads it, then
-          acknowledges that they have seen it, which is recorded with a date.
-          Acknowledging is not agreeing, and the screen says so before they do
-          it. Somebody who does not accept their rating tells HR.
-        </p>
-      </div>
+      )}
+      <p>
+        Leadership is only rated for people who manage somebody. For everyone
+        else it is left out, not marked low.
+      </p>
     </div>
   );
 }

@@ -138,7 +138,8 @@ vi.mock("@/lib/store/employees-api", () => ({
   }),
 }));
 
-const { HowItWorksBody } = await import("@/app/(app)/performance/how-it-works");
+const { FromStartToFinish, HowItWorksBody } =
+  await import("@/app/(app)/performance/how-it-works");
 const { AppraiserMapTab } =
   await import("@/app/(app)/performance/appraiser-map");
 const { FEATURE_COPY } = await import("@/lib/store/features");
@@ -182,7 +183,6 @@ describe("How it works", () => {
   it("explains the part, by the company's own name for it, where the server has it", () => {
     serve("Line view", "THE API'S MANAGER NOTE");
     render(<HowItWorksBody />);
-    expect(screen.getByText("Line view can count too")).toBeInTheDocument();
     expect(
       screen.getByText(
         /Line view counts toward the score only when the period gives it a weight\./,
@@ -212,7 +212,7 @@ describe("How it works", () => {
   /* UAT 23 Nov, U97 / PERF-22: disputes were removed in October, and the only
      button on a final rating is "I have seen this". */
   it("does not promise a formal disagreement nobody can make", () => {
-    render(<HowItWorksBody />);
+    render(<FromStartToFinish />);
     expect(screen.queryByText(/formally disagree/)).toBeNull();
     expect(screen.getByText(/tells HR/)).toBeInTheDocument();
   });
@@ -220,7 +220,7 @@ describe("How it works", () => {
   it("says nothing about the part where the server has none", () => {
     serve(null);
     render(<HowItWorksBody />);
-    expect(screen.queryByText(/Manager appraisal can count too/)).toBeNull();
+    expect(screen.queryByText(/Manager appraisal counts toward/)).toBeNull();
     expect(screen.queryByText(/overall rating/i)).toBeNull();
   });
 });

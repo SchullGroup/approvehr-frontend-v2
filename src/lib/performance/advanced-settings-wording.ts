@@ -63,4 +63,7 @@ export const HOW_SUBJECT = "how it works";
 /** Where the server has no explanation to draw, so the tab is never left blank. */
 export const HOW_ABSENT = "This server has no explanation to show yet.";
 
+/** The server's own sentences, behind a click: the table above them is the answer for nearly everybody. */
+export const HOW_FULL = "Every rule, in full";
+
 export const HOW_RULES_HEADING = "What holds everywhere";

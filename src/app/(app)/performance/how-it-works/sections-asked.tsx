@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardBody, CardHeader } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import {
   sectionSentences,
   type DepartmentChoice,
@@ -10,7 +10,7 @@ import { useShowsSubsections } from "@/lib/store/features";
 import { useFramework, useSections } from "@/lib/store/performance";
 
 /**
- * Who is asked what, section by section: the first block of How appraisals work.
+ * Who is asked what, section by section: for a server with no explanation of its own.
  *
  * Every sentence is built from what the server holds for this company (`sectionSentences`), so this page
  * cannot describe a setting the company has not made, and says nothing for a setting the server did not
@@ -36,55 +36,50 @@ export function SectionsAsked() {
   if (sectionsLoading || sections.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader title="Who is asked what" level={2} />
-      <CardBody>
-        <ul className="flex flex-col gap-4">
-          {[...sections]
-            .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-            .map((section) => {
-              const own = sectionSentences(section, known);
-              const inside = subsections
-                ? competencies
-                    .filter(
-                      (one) =>
-                        one.sectionId === section.id &&
-                        one.active &&
-                        !one.archived,
-                    )
-                    .map((one) => ({
-                      one,
-                      said: sectionSentences(one, known).filter(
-                        (sentence) => !own.includes(sentence),
-                      ),
-                    }))
-                    .filter((entry) => entry.said.length > 0)
-                : [];
-              return (
-                <li
-                  key={section.id}
-                  className="flex max-w-2xl flex-col gap-1 text-body-sm text-body"
-                >
-                  <p className="font-semibold text-ink">{section.name}</p>
-                  {own.length > 0 && <p>{own.join(" ")}</p>}
-                  {inside.length > 0 && (
-                    <ul className="mt-1 flex flex-col gap-1 border-l border-line pl-3">
-                      {inside.map(({ one, said }) => (
-                        <li key={one.id}>
-                          <span className="font-medium text-ink">
-                            {one.name}
-                          </span>
-                          {": "}
-                          {said.join(" ")}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-        </ul>
-      </CardBody>
-    </Card>
+    <LedgerSection title="Who is asked what">
+      <ul className="divide-y divide-line border-y border-line">
+        {[...sections]
+          .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+          .map((section) => {
+            const own = sectionSentences(section, known);
+            const inside = subsections
+              ? competencies
+                  .filter(
+                    (one) =>
+                      one.sectionId === section.id &&
+                      one.active &&
+                      !one.archived,
+                  )
+                  .map((one) => ({
+                    one,
+                    said: sectionSentences(one, known).filter(
+                      (sentence) => !own.includes(sentence),
+                    ),
+                  }))
+                  .filter((entry) => entry.said.length > 0)
+              : [];
+            return (
+              <li
+                key={section.id}
+                className="flex flex-col gap-1 py-3 text-body-sm text-body"
+              >
+                <p className="font-semibold text-ink">{section.name}</p>
+                {own.length > 0 && <p>{own.join(" ")}</p>}
+                {inside.length > 0 && (
+                  <ul className="mt-1 flex flex-col gap-1 sm:pl-5">
+                    {inside.map(({ one, said }) => (
+                      <li key={one.id}>
+                        <span className="font-medium text-ink">{one.name}</span>
+                        {": "}
+                        {said.join(" ")}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+      </ul>
+    </LedgerSection>
   );
 }
