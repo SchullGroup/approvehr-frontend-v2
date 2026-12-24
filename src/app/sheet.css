@@ -99,7 +99,10 @@
   [data-sheet] [data-table]:not([data-boxed]) :is(th, td):first-child {
     padding-right: 0.5rem;
   }
-  [data-sheet] [data-table]:not([data-boxed]) :is(th, td):last-child {
+  /* Not the one cell of a group heading: it lines up with the rows under it. */
+  [data-sheet]
+    [data-table]:not([data-boxed])
+    :is(th, td):last-child:not(:first-child) {
     padding-left: 0.5rem;
   }
 }

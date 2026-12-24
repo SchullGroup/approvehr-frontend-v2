@@ -50,10 +50,7 @@ export function SkillsScreen({ initialTab }: { initialTab: SkillsTabId }) {
     if (!canTurnOn) return null;
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Competency ratings"
-        />
+        <PageHeader title="Competency ratings" />
         <PageBody>
           <EmptyState
             plain
@@ -73,17 +70,12 @@ export function SkillsScreen({ initialTab }: { initialTab: SkillsTabId }) {
   return (
     <>
       <PageHeader
-        breadcrumb={[{ href: "/performance", label: "Performance" }]}
         title="Competency ratings"
         action={
           <>
             <EditCompetenciesButton />
             {canRecord && (
-              <Button
-                variant="accent"
-                size="sm"
-                onClick={() => setRecording(true)}
-              >
+              <Button variant="accent" onClick={() => setRecording(true)}>
                 Record a level
               </Button>
             )}

@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   Badge,
-  Button,
+  FilterBar,
   TBody,
   TD,
   TDPrimary,
@@ -15,7 +14,6 @@ import {
   TR,
   TableWrap,
   Tabs,
-  Tag,
   useToast,
   LoadState,
 } from "@/components/ui";
@@ -29,7 +27,7 @@ import {
   useRating,
   useSkills,
 } from "@/lib/store/performance";
-import { DepartmentCard } from "@/components/ui/department-card";
+import { LedgerSection } from "@/components/ui/ledger";
 import { NOTICE_LINK, NoticeLine } from "@/components/portal/notice-line";
 import { useCan } from "@/lib/permissions";
 import { useShowsSubsections } from "@/lib/store/features";
@@ -138,8 +136,10 @@ export function SkillsTab({
           {
             id: "gaps",
             label: "Below target",
-            /* A count on a tab is a count, so it waits for the answer. */
-            count: gaps.loading ? undefined : gaps.gaps.length,
+            /* People, as listed below it, and only once there is an answer. */
+            count: gaps.loading
+              ? undefined
+              : new Set(gaps.gaps.map((gap) => gap.employeeId)).size,
           },
         ]
       : []),
@@ -163,18 +163,15 @@ export function SkillsTab({
           skeleton="list"
         >
           {grouped.length > 0 ? (
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-10">
               {grouped.map((group) => (
-                <section key={group.category}>
-                  <p className="text-body-md font-semibold text-ink">
-                    {group.category}
-                  </p>
-                  <ul className="mt-3 flex flex-col gap-2.5">
+                <LedgerSection key={group.category} title={group.category}>
+                  <ul className="divide-y divide-line border-y border-line">
                     {group.rows.map((row) => (
                       <SkillRow key={row.competencyId} row={row} />
                     ))}
                   </ul>
-                </section>
+                </LedgerSection>
               ))}
             </div>
           ) : (mine.skills?.rows.length ?? 0) > 0 ? (
@@ -218,7 +215,7 @@ export function SkillsTab({
 
       {items.length > 1 ? (
         <Tabs items={items} value={shown} onChange={changeTab}>
-          {panels}
+          <div className="pt-3">{panels}</div>
         </Tabs>
       ) : (
         panels
@@ -357,43 +354,34 @@ export function SkillRow({ row }: { row: ApiCompetencyRow }) {
      be produced by the API, and there is nothing true to draw for one. */
   const answer =
     kind === "BOOLEAN" ? (
-      <Badge tone="neutral" size="sm">
-        {row.boolValue == null ? "Answered" : row.boolValue ? "Yes" : "No"}
-      </Badge>
+      row.boolValue == null ? (
+        "Answered"
+      ) : row.boolValue ? (
+        "Yes"
+      ) : (
+        "No"
+      )
     ) : kind === "CHOICE" ? (
-      <Badge tone="neutral" size="sm">
-        {row.choiceOptionLabel ?? "Answered"}
-      </Badge>
+      (row.choiceOptionLabel ?? "Answered")
     ) : kind === "TEXT" ? (
-      <Badge tone="neutral" size="sm">
-        {words ? KIND_BADGE.TEXT : "Answered"}
-      </Badge>
+      words ? (
+        KIND_BADGE.TEXT
+      ) : (
+        "Answered"
+      )
     ) : row.level === null ? null : (
-      <>
-        <Pips level={row.level} target={row.target} scaleMax={row.scaleMax} />
-        <span className="tabular text-body-sm text-muted">
-          {row.level} of {row.scaleMax}
-          {/* The target is drawn as the ghost segment; this is for a screen
-              reader, which cannot see it. */}
-          {row.target !== null && (
-            <span className="sr-only">, target {row.target}</span>
-          )}
-        </span>
-      </>
+      <Level level={row.level} target={row.target} scaleMax={row.scaleMax} />
     );
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-3">
-      {/* Words need the width of the row to be read in, so theirs takes it and the
-          badge wraps below only on a narrow screen. */}
+    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 py-3">
+      {/* Words need the width of the row to be read in, so theirs takes it. */}
       <div className={cn("min-w-0", words && "flex-1 basis-56")}>
-        <p className="text-body-sm font-medium text-ink">{row.name}</p>
+        <p className="text-body-sm text-ink">{row.name}</p>
         {words && <WrittenAnswer text={words} />}
       </div>
 
-      {answer && (
-        <div className="flex flex-wrap items-center gap-3">{answer}</div>
-      )}
+      {answer && <div className="text-body-sm text-muted">{answer}</div>}
     </li>
   );
 }
@@ -438,6 +426,27 @@ function WrittenAnswer({ text }: { text: string }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** The level drawn and said. The target is the ghost segment, and words for a screen reader. */
+function Level({
+  level,
+  target,
+  scaleMax,
+}: {
+  level: number;
+  target: number | null;
+  scaleMax: number;
+}) {
+  return (
+    <span className="flex items-center gap-3">
+      <Pips level={level} target={target} scaleMax={scaleMax} />
+      <span className="tabular whitespace-nowrap text-ink">
+        {level} of {scaleMax}
+        {target !== null && <span className="sr-only">, target {target}</span>}
+      </span>
+    </span>
   );
 }
 
@@ -500,7 +509,11 @@ function Pips({
             key={step}
             className={cn(
               "h-1.5 w-5 rounded-full",
-              reached ? "bg-accent" : shortfall ? "bg-accent/30" : "bg-line",
+              reached
+                ? "bg-accent-text"
+                : shortfall
+                  ? "bg-accent-text/30"
+                  : "bg-line",
             )}
           />
         );
@@ -511,110 +524,113 @@ function Pips({
 
 type Gap = ReturnType<typeof useGaps>["gaps"][number];
 
+/** Below this many people the list is read at a glance and needs no search box. */
+const SEARCH_FROM = 9;
+
 /**
- * Who is below target, by department.
+ * Who is below target, under their department's name.
  *
- * A list of everybody below target is long, so it opens on one card for each
- * department that has somebody, and a card opens that department's people: one
- * row each, with their initials in a colour of their own, and the competencies
- * they are below on as small chips ("Planning 2/4": level, then target). A
- * person with three gaps is one row, not three.
+ * One row for each person, however many competencies they are below on: a person
+ * with three gaps is one row, not three. Each gap is drawn the way the reader's
+ * own levels are, with the missing part in the shape.
  */
 function GapsByDepartment({ gaps }: { gaps: Gap[] }) {
   const directory = useEmployeeDirectory({ pageSize: 200 });
   const { flat: departmentList } = useDepartments();
-  const [open, setOpen] = useState<string | null | undefined>(undefined);
+  const [query, setQuery] = useState("");
 
-  const departmentOf = useMemo(
-    () => new Map(directory.people.map((p) => [p.id, p.departmentId ?? null])),
-    [directory.people],
-  );
-  const nameOf = (id: string | null) =>
-    id === null
-      ? "No department"
-      : (departmentList.find((one) => one.id === id)?.name ?? "No department");
+  const people = useMemo(() => {
+    const by = new Map<string, { id: string; name: string; rows: Gap[] }>();
+    for (const gap of gaps) {
+      const person = by.get(gap.employeeId) ?? {
+        id: gap.employeeId,
+        name: gap.employeeName,
+        rows: [],
+      };
+      by.set(gap.employeeId, { ...person, rows: [...person.rows, gap] });
+    }
+    return [...by.values()];
+  }, [gaps]);
 
   const groups = useMemo(() => {
-    const by = new Map<string | null, Map<string, Gap[]>>();
-    for (const gap of gaps) {
-      const key = departmentOf.get(gap.employeeId) ?? null;
-      const people = by.get(key) ?? new Map<string, Gap[]>();
-      people.set(gap.employeeId, [...(people.get(gap.employeeId) ?? []), gap]);
-      by.set(key, people);
-    }
-    return [...by.entries()]
-      .map(([id, people]) => ({
-        id,
-        people: [...people.entries()].map(([employeeId, rows]) => ({
-          employeeId,
-          name: rows[0]?.employeeName ?? "",
-          rows,
-        })),
-      }))
-      .sort((a, b) => b.people.length - a.people.length);
-  }, [gaps, departmentOf]);
-
-  if (open === undefined) {
-    return (
-      <ul className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {groups.map((group) => (
-          <li key={group.id ?? "none"} className="min-w-0">
-            <DepartmentCard
-              name={nameOf(group.id)}
-              onClick={() => setOpen(group.id)}
-              line={`${String(group.people.length)} below target`}
-              members={group.people.map((person) => person.name)}
-            />
-          </li>
-        ))}
-      </ul>
+    const departmentOf = new Map(
+      directory.people.map((person) => [person.id, person.departmentId]),
     );
-  }
+    const names = new Map(departmentList.map((one) => [one.id, one.name]));
+    const wanted = query.trim().toLowerCase();
+    const by = new Map<string, typeof people>();
+    for (const person of people) {
+      if (wanted && !person.name.toLowerCase().includes(wanted)) continue;
+      const name =
+        names.get(departmentOf.get(person.id) ?? "") ?? "No department";
+      by.set(name, [...(by.get(name) ?? []), person]);
+    }
+    return [...by.entries()].sort((a, b) => b[1].length - a[1].length);
+  }, [people, directory.people, departmentList, query]);
 
-  const shown = groups.find((group) => group.id === open)?.people ?? [];
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col items-start gap-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2"
-          onClick={() => setOpen(undefined)}
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          All departments
-        </Button>
-        <h2 className="text-h4 font-semibold text-ink">{nameOf(open)}</h2>
-      </div>
-      <TableWrap caption="People below target">
-        <THead>
-          <TH>Person</TH>
-          <TH>Below target</TH>
-        </THead>
-        <TBody>
-          {shown.map((person) => (
-            <TR key={person.employeeId}>
-              <TDPrimary avatar={person.name} title={person.name} />
-              <TD>
-                <ul className="flex flex-wrap gap-1.5">
-                  {person.rows.map((gap) => (
-                    <li key={gap.competencyId}>
-                      <Tag
-                        title={`Level ${String(gap.level)} of ${String(gap.scaleMax)}, target ${String(gap.target)}`}
-                      >
-                        {gap.competencyName}
-                        <span className="tabular text-muted">
-                          {gap.level}/{gap.target}
-                        </span>
-                      </Tag>
-                    </li>
-                  ))}
-                </ul>
-              </TD>
-            </TR>
+    <div className="flex flex-col gap-4">
+      {people.length >= SEARCH_FROM && (
+        <FilterBar
+          search={query}
+          onSearchChange={setQuery}
+          searchPlaceholder="Find a person"
+          searchLabel="Find a person"
+        />
+      )}
+      {groups.length === 0 ? (
+        <p className="text-body-sm text-muted">Nobody matches</p>
+      ) : (
+        <TableWrap caption="People below target">
+          <THead>
+            <TH>Person</TH>
+            <TH>Below target on</TH>
+          </THead>
+          {groups.map(([department, rows]) => (
+            <TBody key={department}>
+              <tr>
+                <th
+                  scope="colgroup"
+                  colSpan={2}
+                  className="pt-7 pb-2 text-left text-body-sm font-semibold text-ink"
+                >
+                  {department}
+                  <span className="ml-2 font-normal text-muted">
+                    {rows.length}
+                  </span>
+                </th>
+              </tr>
+              {rows.map((person) => (
+                <TR key={person.id}>
+                  <TDPrimary
+                    avatar={person.name}
+                    personId={person.id}
+                    title={person.name}
+                    className="align-top"
+                  />
+                  <TD className="align-top">
+                    <ul className="flex flex-col gap-1.5">
+                      {person.rows.map((gap) => (
+                        <li
+                          key={gap.competencyId}
+                          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1"
+                        >
+                          <span className="text-ink">{gap.competencyName}</span>
+                          <Level
+                            level={gap.level}
+                            target={gap.target}
+                            scaleMax={gap.scaleMax}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
           ))}
-        </TBody>
-      </TableWrap>
+        </TableWrap>
+      )}
     </div>
   );
 }

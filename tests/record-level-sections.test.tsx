@@ -18,7 +18,7 @@ import { RecordLevelDialog } from "@/app/(app)/performance/rating-dialog";
  * rating**, saved through its own call with a level and nothing else (no target, none of the other
  * kinds). What the server says about each item for the period decides what is offered: an item worked
  * out from its questions is not (a rating there would count towards nothing), one the period asks on the
- * review form is greyed and said to be **Answered on the review form**, and a server that says nothing
+ * review form is greyed and said to be **Answered on the appraisal form**, and a server that says nothing
  * leaves the dialog exactly as it was. The server's refusals are drawn as they come, and a 409 that is
  * not a wait for the person's self review is a refusal, not a wait.
  */
@@ -248,7 +248,7 @@ describe("a section worked out from its own overall rating", () => {
 });
 
 describe("an item the period asks on its review form", () => {
-  it("is listed and greyed, and said to be answered on the review form", () => {
+  it("is listed and greyed, and said to be answered on the appraisal form", () => {
     flaggedSections = [
       section({ workedOutFrom: "OVERALL_RATING", answeredOnForm: true }),
     ];
@@ -262,11 +262,11 @@ describe("an item the period asks on its review form", () => {
     mount();
     const names = optionNames();
     expect(names).toContain(
-      "Behavioural competency, overall rating, Answered on the review form",
+      "Behavioural competency, overall rating, Answered on the appraisal form",
     );
-    expect(names).toContain("Punctuality, Answered on the review form");
+    expect(names).toContain("Punctuality, Answered on the appraisal form");
     const greyed = within(select()).getByRole("option", {
-      name: "Punctuality, Answered on the review form",
+      name: "Punctuality, Answered on the appraisal form",
     });
     expect(greyed).toBeDisabled();
     expect(
@@ -306,7 +306,7 @@ describe("an item worked out from its questions", () => {
     ];
     mount();
     expect(
-      screen.getByText(/Nothing here is worked out from an overall rating/),
+      screen.getByText(/Every score here comes from the questions/),
     ).toBeInTheDocument();
   });
 
@@ -386,8 +386,8 @@ describe("what the server refuses", () => {
     /* A conflict, not a refusal about this pair: a status, never the alert a 422 is. */
     expect(screen.getByText(words)).toHaveAttribute("role", "status");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText(/Waiting for their self review/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Nudge" })).toBeNull();
+    expect(screen.queryByText(/not sent their self review/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remind them" })).toBeNull();
     expect(screen.getByRole("radio", { name: /^Rating 4,/ })).toBeChecked();
   });
 
@@ -403,7 +403,7 @@ describe("what the server refuses", () => {
     expect(
       await screen.findByText(`"H2 2026 Appraisal" is closed.`),
     ).toBeVisible();
-    expect(screen.queryByText(/Waiting for their self review/)).toBeNull();
+    expect(screen.queryByText(/not sent their self review/)).toBeNull();
   });
 
   it("does not take a period named after the self review for a wait", async () => {
@@ -418,10 +418,10 @@ describe("what the server refuses", () => {
     expect(
       await screen.findByText(`"Self review 2026" is closed.`),
     ).toBeVisible();
-    expect(screen.queryByText(/Waiting for their self review/)).toBeNull();
+    expect(screen.queryByText(/not sent their self review/)).toBeNull();
   });
 
-  it("still waits, with a Nudge, where the server says it is waiting for the self review", async () => {
+  it("still waits, with a reminder, where the server says it is waiting for the self review", async () => {
     const { onSave } = mount();
     onSave.mockRejectedValue(
       new ApiError(
@@ -435,9 +435,9 @@ describe("what the server refuses", () => {
     await userEvent.click(screen.getByRole("radio", { name: /^Rating 3,/ }));
     await save();
     expect(
-      await screen.findByText(/Waiting for their self review\./),
+      await screen.findByText(/not sent their self review yet\./),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Nudge" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remind them" })).toBeEnabled();
   });
 });
 

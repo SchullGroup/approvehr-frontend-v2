@@ -651,7 +651,7 @@ export function FrameworkEditor({
         ) : empty ? (
           <EmptyState
             title="No sections yet"
-            description="A section groups the questions on a review form. Add one, then give it a weight under Parts of the score."
+            description="A section groups the questions on an appraisal form. Add one, then give it a weight under Parts of the score."
             {...(editable
               ? {
                   action: (

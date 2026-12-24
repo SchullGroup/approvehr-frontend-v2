@@ -480,7 +480,7 @@ describe("a rating that waits for the person's self review", () => {
     cycles = [{ id: "p-1", name: "H2 2026 Appraisal", stage: "SELF" }];
   });
 
-  it("says so calmly with a Nudge, keeps what was picked, and is not an error", async () => {
+  it("says so calmly with a reminder, keeps what was picked, and is not an error", async () => {
     const { onSave } = mount();
     onSave.mockRejectedValue(
       new ApiError(
@@ -494,12 +494,9 @@ describe("a rating that waits for the person's self review", () => {
     await userEvent.click(screen.getByRole("radio", { name: /^Rating 4,/ }));
     await save();
     expect(
-      await screen.findByText(/Waiting for their self review\./),
+      await screen.findByText(/not sent their self review yet\./),
     ).toBeVisible();
-    expect(
-      screen.getByText(/Chidi has not sent their self review yet\./),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Nudge" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remind them" })).toBeEnabled();
     expect(screen.getByRole("radio", { name: /^Rating 4,/ })).toBeChecked();
   });
 });

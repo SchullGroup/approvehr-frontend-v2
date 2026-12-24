@@ -22,7 +22,6 @@ export function EditCompetenciesButton() {
   return (
     <>
       <Button
-        size="sm"
         variant="outline"
         onClick={() => {
           setEverOpened(true);
