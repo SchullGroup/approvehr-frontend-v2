@@ -4245,11 +4245,11 @@ const DEMO_WEIGHTS: ApiScoringWeights = {
     },
     { component: "LEADERSHIP", label: "Leadership", weightBp: 1_500 },
     { component: "MANAGER_APPRAISAL", label: "Manager appraisal", weightBp: 0 },
-    { component: "SELF_ASSESSMENT", label: "Self-assessment", weightBp: 0 },
+    { component: "SELF_ASSESSMENT", label: "Self-appraisal", weightBp: 0 },
   ],
   totalBp: FULL_WEIGHT_BP,
   selfAssessmentNote:
-    "Self-assessment is weighted at 0%. It is collected and shown beside the " +
+    "Self-appraisal is weighted at 0%. It is collected and shown beside the " +
     "manager's rating, and it does not change the score.",
 };
 

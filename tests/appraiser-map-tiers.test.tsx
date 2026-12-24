@@ -27,6 +27,44 @@ const state = vi.hoisted(() => ({
   tierReads: [] as (string | null)[],
 }));
 
+/* One object per period, as the real read keeps it: a new one on every render would redraw for ever. */
+const mapOf = vi.hoisted(() => {
+  const kept = new Map<string, ApiAppraiserMap>();
+  return (cycleId: string) => {
+    const known = kept.get(cycleId);
+    if (known) return known;
+    const made = {
+      cycleId,
+      rows: [
+        {
+          employeeId: "ada",
+          employeeName: "Ada Eze",
+          jobTitle: "Analyst",
+          departmentId: "fin",
+          departmentName: "Finance",
+          lineManagerId: null,
+          lineManagerName: null,
+          appraisers: [],
+          totalWeightBp: 0,
+          submittedWeightBp: 0,
+          weightedRating: null,
+          exceptions: [],
+        },
+      ],
+      counts: {
+        people: 0,
+        simple: 0,
+        multiAppraiser: 0,
+        unassigned: 0,
+        blockers: 0,
+        warnings: 0,
+      },
+    } as unknown as ApiAppraiserMap;
+    kept.set(cycleId, made);
+    return made;
+  };
+});
+
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(state.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -62,35 +100,7 @@ vi.mock("@/lib/store/performance", () => ({
     loading: false,
   }),
   useAppraiserMap: (cycleId: string | null) => ({
-    map: cycleId
-      ? ({
-          cycleId,
-          rows: [
-            {
-              employeeId: "ada",
-              employeeName: "Ada Eze",
-              jobTitle: "Analyst",
-              departmentId: "fin",
-              departmentName: "Finance",
-              lineManagerId: null,
-              lineManagerName: null,
-              appraisers: [],
-              totalWeightBp: 0,
-              submittedWeightBp: 0,
-              weightedRating: null,
-              exceptions: [],
-            },
-          ],
-          counts: {
-            people: 0,
-            simple: 0,
-            multiAppraiser: 0,
-            unassigned: 0,
-            blockers: 0,
-            warnings: 0,
-          },
-        } as unknown as ApiAppraiserMap)
-      : null,
+    map: cycleId ? mapOf(cycleId) : null,
     loading: false,
     error: null,
     editable: true,
