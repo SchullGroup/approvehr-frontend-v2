@@ -189,6 +189,7 @@ describe("whether a subsection question has been answered", () => {
         step: 0,
         potential: "",
         potentialReason: "",
+        markReason: "",
       }),
     ).toBe(2);
   });

@@ -24,6 +24,7 @@ describe("the review draft held in this browser", () => {
       step: 3,
       potential: "HIGH",
       potentialReason: "Led the migration end to end.",
+      markReason: "",
     });
     expect(readLocalDraft("r1")).toEqual({
       mark: "",
@@ -31,6 +32,7 @@ describe("the review draft held in this browser", () => {
       step: 3,
       potential: "HIGH",
       potentialReason: "Led the migration end to end.",
+      markReason: "",
     });
   });
 
@@ -41,6 +43,7 @@ describe("the review draft held in this browser", () => {
       step: 0,
       potential: "LOW",
       potentialReason: "",
+      markReason: "",
     });
     expect(readLocalDraft("r1").potential).toBe("LOW");
     expect(window.localStorage.getItem(key("r1"))).not.toBeNull();
@@ -53,6 +56,7 @@ describe("the review draft held in this browser", () => {
       step: 0,
       potential: "",
       potentialReason: "  ",
+      markReason: "",
     });
     expect(window.localStorage.getItem(key("r1"))).toBeNull();
   });
@@ -78,6 +82,7 @@ describe("the review draft held in this browser", () => {
       step: 2,
       potential: "",
       potentialReason: "",
+      markReason: "",
     });
   });
 
@@ -88,6 +93,7 @@ describe("the review draft held in this browser", () => {
       step: 1,
       potential: "MEDIUM",
       potentialReason: "",
+      markReason: "",
     });
     expect(readLocalDraft("r2").potential).toBe("");
     clearLocalDraft("r1");

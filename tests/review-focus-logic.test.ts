@@ -50,6 +50,7 @@ const none = {
   step: 0,
   potential: "",
   potentialReason: "",
+  markReason: "",
 };
 
 describe("startIndex", () => {

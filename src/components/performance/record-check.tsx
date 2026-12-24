@@ -345,6 +345,14 @@ function Claim({ who, claim }: { who: string; claim: ApiClaim }) {
           {claim.summary}
         </p>
       )}
+      {claim.markReason && (
+        <div className="mt-3">
+          <p className="text-body-sm text-muted">Why they kept their rating</p>
+          <p className="mt-0.5 text-body-sm leading-relaxed text-body">
+            {claim.markReason}
+          </p>
+        </div>
+      )}
       {claim.answers.map((answer) => (
         <div key={answer.question} className="mt-3">
           <p className="text-body-sm text-muted">{answer.question}</p>

@@ -292,11 +292,14 @@ export function WriteBox({
   onChange,
   labelledBy,
   placeholder = "Type your answer here",
+  limit = TEXT_LIMIT,
 }: {
   value: string;
   onChange: (next: string) => void;
   labelledBy: string;
   placeholder?: string;
+  /** The most the server takes in this box. */
+  limit?: number;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -318,7 +321,7 @@ export function WriteBox({
      person who had written past it would have had nothing save, and no way to
      see why. The box stops at the limit, and says how close they are once they
      are near it. */
-  const nearLimit = value.length >= TEXT_LIMIT - 500;
+  const nearLimit = value.length >= limit * 0.9;
 
   return (
     <div>
@@ -326,7 +329,7 @@ export function WriteBox({
         ref={box}
         rows={2}
         value={value}
-        maxLength={TEXT_LIMIT}
+        maxLength={limit}
         aria-labelledby={labelledBy}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
@@ -334,10 +337,10 @@ export function WriteBox({
       />
       {nearLimit && (
         <p
-          className={`mt-1.5 text-meta ${value.length >= TEXT_LIMIT ? "font-medium text-warning-text" : "text-muted"}`}
+          className={`mt-1.5 text-meta ${value.length >= limit ? "font-medium text-warning-text" : "text-muted"}`}
         >
           {value.length.toLocaleString("en-GB")} of{" "}
-          {TEXT_LIMIT.toLocaleString("en-GB")} characters
+          {limit.toLocaleString("en-GB")} characters
         </p>
       )}
     </div>

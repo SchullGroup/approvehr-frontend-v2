@@ -36,6 +36,7 @@ vi.mock("@/lib/store/ai", () => ({
 }));
 vi.mock("@/lib/store/performance", () => ({
   useRatingScale: () => ({ scale, editable: true }),
+  useKpis: () => ({ goals: [] }),
   useReviewMutations: () => ({ save: vi.fn(), send: vi.fn() }),
   useAppraisals: () => ({ loading: false, mine: { toComplete: [] } }),
 }));

@@ -151,6 +151,7 @@ describe("whether a written subsection question has been answered", () => {
         step: 0,
         potential: "",
         potentialReason: "",
+        markReason: "",
       }),
     ).toBe(2);
   });
@@ -167,6 +168,7 @@ describe("whether a written subsection question has been answered", () => {
         step: 0,
         potential: "",
         potentialReason: "",
+        markReason: "",
       }),
     ).toBe(2);
   });
@@ -180,6 +182,7 @@ describe("whether a written subsection question has been answered", () => {
         step: 0,
         potential: "",
         potentialReason: "",
+        markReason: "",
       }),
     ).toBe(0);
   });

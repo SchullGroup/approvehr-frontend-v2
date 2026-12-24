@@ -70,6 +70,9 @@ import {
   potentialNeedsReason,
 } from "./focus-steps";
 import { SelfReviewRead, selfBesideFor } from "./self-beside";
+import { BeforeSending } from "./before-sending";
+import { ObjectivesToMention } from "./objectives-to-mention";
+import { forgetAppraisalCheck } from "@/lib/store/appraisal-check";
 import { stageWords } from "@/lib/performance/stage-words";
 
 /**
@@ -259,6 +262,8 @@ export function FocusForm({
   const [potentialReason, setPotentialReason] = useState(() =>
     withPotential ? local.potentialReason : "",
   );
+  /** Why the mark stands though the evidence points elsewhere. Belongs to the mark it was written for. */
+  const [markReason, setMarkReason] = useState(local.markReason);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [failed, setFailed] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
@@ -437,8 +442,9 @@ export function FocusForm({
       step: index,
       potential,
       potentialReason,
+      markReason,
     });
-  }, [review.id, mark, summary, index, potential, potentialReason]);
+  }, [review.id, mark, summary, index, potential, potentialReason, markReason]);
 
   /* A move queued by picking an option is for the page it was picked on. */
   useEffect(
@@ -540,6 +546,52 @@ export function FocusForm({
     setIndex(target);
   };
 
+  /** One answer from the last page, and back to it. */
+  const editOne = (where: ApiFormQuestion | "mark" | "potential" | "summary") =>
+    go(
+      steps.findIndex((step) =>
+        typeof where === "string"
+          ? step.kind === where
+          : step.kind === "question" && step.question === where,
+      ),
+      "one",
+    );
+
+  /* Worth a second look, once there is nothing left to answer and it can be sent. */
+  const beforeSending =
+    current.kind !== "check" ||
+    left > 0 ||
+    review.sendBlockedBy ? null : review.kind === "MANAGER" ? (
+      <BeforeSending
+        reviewId={review.id}
+        rating={withMark && mark ? Number(mark) : null}
+        summary={summary}
+        answers={JSON.stringify(
+          review.questions.map((question) => {
+            const { text, comment, rating } = onRecord(question);
+            return [text, comment, rating];
+          }),
+        )}
+        questions={review.questions}
+        saved={() => flush(draft)}
+        reason={markReason}
+        onReason={setMarkReason}
+        onEdit={editOne}
+      />
+    ) : review.kind === "SELF" ? (
+      <ObjectivesToMention
+        cycleId={review.cycleId}
+        written={[
+          ...review.questions.flatMap((question) => {
+            const { text, comment } = onRecord(question);
+            return [text ?? "", comment ?? ""];
+          }),
+          summary,
+        ]}
+        onAdd={() => editOne("summary")}
+      />
+    ) : null;
+
   /** The first page with an answer missing, or the last page when none is. */
   const firstMissing = (): number => {
     const open = steps.findIndex(
@@ -588,6 +640,7 @@ export function FocusForm({
   };
 
   const pickMark = (optionValue: string) => {
+    if (optionValue !== mark) setMarkReason("");
     setMark(optionValue);
     moveOnSoon();
   };
@@ -609,6 +662,8 @@ export function FocusForm({
       const body: SubmitReviewBody = {};
       if (withMark && mark) body.rating = Number(mark);
       if (summary.trim()) body.summary = summary.trim();
+      if (review.kind === "MANAGER" && markReason.trim())
+        body.markReason = markReason.trim();
       if (withPotential && potential) {
         body.potential = potential as "LOW" | "MEDIUM" | "HIGH";
         /* The reason belongs to "ready for a bigger role" and goes only beside it:
@@ -619,6 +674,7 @@ export function FocusForm({
       onSending(true);
       await send(review.id, body, []);
       clearLocalDraft(review.id);
+      forgetAppraisalCheck();
       onSent({ answered, mark: withMark && mark ? mark : null });
     } catch (caught) {
       onSending(false);
@@ -947,16 +1003,8 @@ export function FocusForm({
               potentialReason={potentialReason}
               summary={summary}
               outstanding={outstanding}
-              onEdit={(where) =>
-                go(
-                  steps.findIndex((step) =>
-                    typeof where === "string"
-                      ? step.kind === where
-                      : step.kind === "question" && step.question === where,
-                  ),
-                  "one",
-                )
-              }
+              onEdit={editOne}
+              before={beforeSending}
             />
           )}
         </div>

@@ -584,6 +584,7 @@ export function CheckStep({
   summary,
   outstanding,
   onEdit,
+  before = null,
 }: {
   review: ApiReviewDetail;
   scale: ApiRatingScale;
@@ -607,6 +608,8 @@ export function CheckStep({
   outstanding: ApiFormQuestion[];
   /** Jump to the page where a question (or the mark, the potential or the note) is answered. */
   onEdit: (where: ApiFormQuestion | "mark" | "potential" | "summary") => void;
+  /** What is worth a second look first, above the answers. */
+  before?: ReactNode;
 }) {
   const words = ratingWordsFrom(scale.levels);
   const markMissing = withMark && markRequired && !mark;
@@ -634,6 +637,8 @@ export function CheckStep({
           {review.sendBlockedBy && <SendClosed reason={review.sendBlockedBy} />}
         </div>
       )}
+
+      {before}
 
       <ul className="divide-y divide-line border-y border-line">
         {withHeadings(review.questions, { subsections: true }).map(
