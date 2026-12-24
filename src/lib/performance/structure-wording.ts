@@ -57,7 +57,7 @@ export const SUBSECTIONS_EQUAL =
 
 /** Under the three weights: what the editor does with them. */
 export const STRUCTURE_INTRO =
-  "Each appraisal's weight is its share of the score. Inside Manager appraisal and Self appraisal, " +
+  "Each appraisal's weight is its share of the score. Inside Manager appraisal and Self-appraisal, " +
   "each section has its own weight, and the weights inside one add up to 100%.";
 
 /** The one Save. */

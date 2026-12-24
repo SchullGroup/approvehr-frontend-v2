@@ -159,7 +159,7 @@ describe("what is drawn", () => {
     for (const [name, weight] of [
       ["Results", "20%"],
       ["Manager appraisal", "40%"],
-      ["Self appraisal", "40%"],
+      ["Self-appraisal", "40%"],
     ] as const) {
       const heading = within(screen.getByRole("region", { name })).getByRole(
         "heading",
@@ -213,7 +213,7 @@ describe("what is drawn", () => {
 
   it("says an appraisal worked out from its overall rating is, and lists no section", () => {
     render(<Subject />);
-    const self = screen.getByRole("region", { name: "Self appraisal" });
+    const self = screen.getByRole("region", { name: "Self-appraisal" });
     expect(
       within(self).getByText("Worked out from its overall rating."),
     ).toBeInTheDocument();

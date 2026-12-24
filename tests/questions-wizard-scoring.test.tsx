@@ -531,7 +531,7 @@ describe("a section with a weight and nothing counting towards it", () => {
 
   it("is said once for each appraisal that lists the section, each on its own line, then the way out", async () => {
     const user = userEvent.setup();
-    const self = SERVER.replace("Manager appraisal", "Self appraisal");
+    const self = SERVER.replace("Manager appraisal", "Self-appraisal");
     state.questions = [written()];
     state.nothingCounts = new Map([["s-core", [SERVER, self]]]);
     render(<QuestionsWizard cycleId="c1" />);

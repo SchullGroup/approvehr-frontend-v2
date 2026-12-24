@@ -216,7 +216,7 @@ describe("what the page shows", () => {
       screen.getByRole("heading", { level: 3, name: "Manager appraisal" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
+      screen.getByRole("spinbutton", { name: "Self-appraisal, weight" }),
     ).toHaveValue(20);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("spinbutton")).toBeNull();
@@ -227,7 +227,7 @@ describe("what the page shows", () => {
     preview.data = null;
     mount();
     expect(
-      screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
+      screen.getByRole("spinbutton", { name: "Self-appraisal, weight" }),
     ).toHaveValue(20);
   });
 
@@ -235,7 +235,7 @@ describe("what the page shows", () => {
     hook = loaded({ structure: null, predates: true });
     mount();
     expect(
-      screen.queryByRole("spinbutton", { name: "Self appraisal, weight" }),
+      screen.queryByRole("spinbutton", { name: "Self-appraisal, weight" }),
     ).toBeNull();
     expect(screen.getByText("No parts yet")).toBeInTheDocument();
   });
@@ -295,7 +295,7 @@ describe("after a save", () => {
 
   const typeAndSave = async (user: ReturnType<typeof userEvent.setup>) => {
     const self = screen.getByRole("spinbutton", {
-      name: "Self appraisal, weight",
+      name: "Self-appraisal, weight",
     });
     await user.clear(self);
     await user.type(self, "30");
@@ -327,7 +327,7 @@ describe("after a save", () => {
     await typeAndSave(user);
     expect(await screen.findByText("Scoring saved")).toBeInTheDocument();
     expect(
-      screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
+      screen.getByRole("spinbutton", { name: "Self-appraisal, weight" }),
     ).toHaveValue(30);
     expect(
       screen.getByRole("spinbutton", { name: "Manager appraisal, weight" }),
@@ -363,7 +363,7 @@ describe("after a save", () => {
       ),
     );
     expect(
-      screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
+      screen.getByRole("spinbutton", { name: "Self-appraisal, weight" }),
     ).toHaveValue(31);
     expect(
       screen.getByRole("spinbutton", { name: "Results, weight" }),
@@ -443,7 +443,7 @@ describe("what counts", () => {
     await change();
     expect(preview.reload).not.toHaveBeenCalled();
     const self = screen.getByRole("spinbutton", {
-      name: "Self appraisal, weight",
+      name: "Self-appraisal, weight",
     });
     await user.clear(self);
     await user.type(self, "30");

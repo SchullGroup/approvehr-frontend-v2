@@ -223,9 +223,9 @@ describe("everything under a section worked out from its overall rating", () => 
       weight("Problem solving, weight under Manager appraisal"),
     ).toBeDisabled();
     expect(
-      weight("Technical craft, weight under Self appraisal"),
+      weight("Technical craft, weight under Self-appraisal"),
     ).toBeDisabled();
-    /* The reason, once for each place the section is listed: under Manager and under Self appraisal. */
+    /* The reason, once for each place the section is listed: under Manager and under Self-appraisal. */
     expect(screen.getAllByText(UNDER_OVERALL_RATING)).toHaveLength(2);
   });
 
@@ -319,6 +319,6 @@ describe("an appraisal worked out from its overall rating decides for its sectio
   it("says the appraisal's reason, and not the section's, where both hold", () => {
     mount({ appraisalOverall: "MANAGER", overall: [SECTION_IDS.core] });
     expect(screen.queryAllByText(UNDER_OVERALL_RATING)).toHaveLength(1);
-    /* Once, under Self appraisal, where the appraisal does not decide. */
+    /* Once, under Self-appraisal, where the appraisal does not decide. */
   });
 });

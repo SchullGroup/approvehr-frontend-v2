@@ -24,6 +24,7 @@ import {
 import type { AdvancedRead } from "./advanced-settings-dialog";
 import { useCycleMutations, useScoringWeights } from "@/lib/store/performance";
 import { useStructureOrigin } from "@/lib/store/structure-origin";
+import { appraisalWords } from "@/lib/performance/stage-words";
 
 /**
  * How the mark is made up, on the period's own screen.
@@ -246,7 +247,10 @@ function ThreeWeights({
     >
       <Facts>
         {read.structure.appraisals.map((appraisal) => (
-          <Fact key={appraisal.appraisal} label={appraisal.label}>
+          <Fact
+            key={appraisal.appraisal}
+            label={appraisalWords(appraisal.label)}
+          >
             {weightLabel(appraisal.weightBp)}
           </Fact>
         ))}

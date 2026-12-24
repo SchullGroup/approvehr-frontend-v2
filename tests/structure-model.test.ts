@@ -126,7 +126,7 @@ describe("reading the wire", () => {
     ).toEqual([
       ["RESULTS", "Results"],
       ["MANAGER", "Manager appraisal"],
-      ["SELF", "Self appraisal"],
+      ["SELF", "Self-appraisal"],
     ]);
   });
   it("lists a section under every appraisal it is asked under, with a weight under each", () => {
@@ -400,7 +400,7 @@ describe("the whole set that is sent", () => {
       MANAGER: { weightBp: 5000, otherQuestionsBp: 0 },
       SELF: { weightBp: 6000, otherQuestionsBp: 0 },
     });
-    /* Leadership is asked of the manager only, so it has no weight under Self appraisal at all. */
+    /* Leadership is asked of the manager only, so it has no weight under Self-appraisal at all. */
     expect(body.sections[2]!.weights).toEqual({
       MANAGER: { weightBp: 2000, otherQuestionsBp: 0 },
     });

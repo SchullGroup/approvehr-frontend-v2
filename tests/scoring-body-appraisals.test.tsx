@@ -52,7 +52,7 @@ const group = (
 const COMPANY_GROUPS: ApiAppraisalGroup[] = [
   group("RESULTS", "Results", ["OBJECTIVES"], 5000),
   group("MANAGER", "Manager appraisal", ["CORE_COMPETENCY"], 3000),
-  group("SELF", "Self appraisal", ["SELF_ASSESSMENT"], 2000),
+  group("SELF", "Self-appraisal", ["SELF_ASSESSMENT"], 2000),
 ];
 
 const company = (withGroups: boolean): ApiScoringWeights => ({
@@ -105,7 +105,7 @@ const FROZEN: NonNullable<ApiCycle["weights"]> = {
       ["CORE_COMPETENCY", "LEADERSHIP"],
       4000,
     ),
-    group("SELF", "Self appraisal", [], 0),
+    group("SELF", "Self-appraisal", [], 0),
   ],
 };
 
@@ -140,7 +140,7 @@ describe("the Overview's How a score is made, under the three appraisals", () =>
       ["Core competencies", "30%"],
     ]);
     expect(
-      within(groupNamed("Self appraisal")).getByRole("heading").parentElement,
+      within(groupNamed("Self-appraisal")).getByRole("heading").parentElement,
     ).toHaveTextContent("20%");
   });
 
@@ -151,7 +151,7 @@ describe("the Overview's How a score is made, under the three appraisals", () =>
       ["Leadership", "20%"],
     ]);
     // An appraisal none of the period's parts is in is not drawn.
-    expect(screen.queryByRole("group", { name: "Self appraisal" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Self-appraisal" })).toBeNull();
     expect(
       within(groupNamed("Manager appraisal")).getByRole("heading")
         .parentElement,

@@ -16,7 +16,7 @@ export type QuestionGroup =
   "self" | "manager" | "core" | "behavioural" | "leadership";
 
 export const GROUP_TITLE: Record<QuestionGroup, string> = {
-  self: "Self review questions",
+  self: "Self-appraisal questions",
   manager: "Manager review questions",
   core: "Core competency questions",
   behavioural: "Behavioural competency questions",

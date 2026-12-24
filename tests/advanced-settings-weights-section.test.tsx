@@ -68,8 +68,8 @@ describe("the weights card with Advanced settings", () => {
     );
     expect(screen.getByText("Results")).toBeInTheDocument();
     expect(screen.getByText("Manager appraisal")).toBeInTheDocument();
-    expect(screen.getByText("Self appraisal")).toBeInTheDocument();
-    /* Results and Manager appraisal are both 40%, Self appraisal 20%. */
+    expect(screen.getByText("Self-appraisal")).toBeInTheDocument();
+    /* Results and Manager appraisal are both 40%, Self-appraisal 20%. */
     expect(screen.getAllByText("40%")).toHaveLength(2);
     expect(screen.getByText("20%")).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).toBeNull();

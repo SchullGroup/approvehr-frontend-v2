@@ -150,7 +150,13 @@ function Objective({
         subline={
           <>
             <span className="inline-flex items-center gap-2">
-              {goal.ownerName && <Avatar name={goal.ownerName} employeeId={goal.ownerId} size="xs" />}
+              {goal.ownerName && (
+                <Avatar
+                  name={goal.ownerName}
+                  employeeId={goal.ownerId}
+                  size="xs"
+                />
+              )}
               {ownerWords(goal)}
             </span>
             <StatusLine tone={standing.tone}>{standing.words}</StatusLine>

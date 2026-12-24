@@ -39,7 +39,7 @@ type Part = {
 const LABELS: Record<AppraisalKey, string> = {
   RESULTS: "Results",
   MANAGER: "Manager appraisal",
-  SELF: "Self appraisal",
+  SELF: "Self-appraisal",
 };
 
 const appraisalOf = (source: ScoreComponent): AppraisalKey =>
@@ -183,7 +183,7 @@ beforeEach(() => {
 describe("the company's parts, under the three appraisals", () => {
   it("lists each part under its appraisal, in the server's order", () => {
     mount();
-    const names = ["Results", "Manager appraisal", "Self appraisal"];
+    const names = ["Results", "Manager appraisal", "Self-appraisal"];
     for (const name of names) expect(group(name)).toBeInTheDocument();
     expect(within(group("Results")).getByText("Delivery")).toBeInTheDocument();
     expect(
@@ -193,7 +193,7 @@ describe("the company's parts, under the three appraisals", () => {
       within(group("Manager appraisal")).getByText("Line view"),
     ).toBeInTheDocument();
     expect(
-      within(group("Self appraisal")).getByText("Their own rating"),
+      within(group("Self-appraisal")).getByText("Their own rating"),
     ).toBeInTheDocument();
     const order = screen
       .getAllByRole("rowgroup")
@@ -217,7 +217,7 @@ describe("the company's parts, under the three appraisals", () => {
       manager.getByRole("heading", { name: "Manager appraisal" }).parentElement,
     ).toHaveTextContent("40%");
     expect(
-      within(group("Self appraisal")).getByRole("heading").parentElement,
+      within(group("Self-appraisal")).getByRole("heading").parentElement,
     ).toHaveTextContent("20%");
   });
 
@@ -249,7 +249,7 @@ describe("the company's parts, under the three appraisals", () => {
     view = viewOf([delivery]);
     mount();
     expect(
-      screen.queryByRole("rowgroup", { name: "Self appraisal" }),
+      screen.queryByRole("rowgroup", { name: "Self-appraisal" }),
     ).toBeNull();
     expect(
       screen.queryByRole("rowgroup", { name: "Manager appraisal" }),
@@ -296,7 +296,7 @@ describe("the company's parts, under the three appraisals", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      within(group("Self appraisal")).getByRole("button", {
+      within(group("Self-appraisal")).getByRole("button", {
         name: "More for Their own rating",
       }),
     ).toBeInTheDocument();
@@ -327,7 +327,7 @@ describe("Change the weights, under the three appraisals", () => {
     ).toBeInTheDocument();
     expect(
       within(
-        within(dialog).getByRole("group", { name: "Self appraisal" }),
+        within(dialog).getByRole("group", { name: "Self-appraisal" }),
       ).getByText("20% as typed"),
     ).toBeInTheDocument();
   });

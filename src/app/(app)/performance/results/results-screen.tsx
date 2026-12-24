@@ -37,7 +37,7 @@ import {
   chooseResultsPeriod,
   resultsPeriods,
 } from "@/lib/performance/results-period";
-import { stageWords } from "@/lib/performance/stage-words";
+import { stageWords, appraisalWords } from "@/lib/performance/stage-words";
 import {
   useAppraisals,
   useCycleReport,
@@ -305,7 +305,7 @@ function PartsAverages({
           {counted.map((part) => (
             <TR key={part.key}>
               <TDPrimary
-                title={part.label}
+                title={appraisalWords(part.label)}
                 subtitle={
                   <span className="sm:hidden">
                     Counted for {part.includedPeople} of {people}
@@ -346,7 +346,7 @@ function PartsByDepartment({
           <TH>Department</TH>
           {parts.map((part) => (
             <TH key={part.key} align="right">
-              {part.label}
+              {appraisalWords(part.label)}
             </TH>
           ))}
         </THead>

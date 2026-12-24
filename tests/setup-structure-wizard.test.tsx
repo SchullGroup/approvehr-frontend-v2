@@ -112,7 +112,7 @@ beforeEach(() => {
 describe("where it starts", () => {
   it("opens on the three appraisals, named by the server, each ticked as the company is scored", async () => {
     open();
-    for (const name of [/Results/, /Manager appraisal/, /Self appraisal/]) {
+    for (const name of [/Results/, /Manager appraisal/, /Self-appraisal/]) {
       expect(pressed(await choice(name))).toBe("true");
     }
     expect(
@@ -128,7 +128,7 @@ describe("where it starts", () => {
       }),
     );
     open();
-    expect(pressed(await choice(/Self appraisal/))).toBe("false");
+    expect(pressed(await choice(/Self-appraisal/))).toBe("false");
     expect(pressed(await choice(/Results/))).toBe("true");
   });
 
@@ -139,8 +139,8 @@ describe("where it starts", () => {
     await next(user);
     expect(box("Results")).toHaveValue(40);
     expect(box("Manager appraisal")).toHaveValue(40);
-    expect(box("Self appraisal")).toHaveValue(20);
-    expect(box("Self appraisal").readOnly).toBe(true);
+    expect(box("Self-appraisal")).toHaveValue(20);
+    expect(box("Self-appraisal").readOnly).toBe(true);
     expect(screen.getByTestId("pie-total")).toHaveTextContent("100%");
   });
 
@@ -181,9 +181,9 @@ describe("how much each counts", () => {
     await choice(/Results/);
     await next(user);
     await setWeights(user, { Results: "50", "Manager appraisal": "30" });
-    expect(box("Self appraisal")).toHaveValue(20);
+    expect(box("Self-appraisal")).toHaveValue(20);
     await setWeights(user, { "Manager appraisal": "10" });
-    expect(box("Self appraisal")).toHaveValue(40);
+    expect(box("Self-appraisal")).toHaveValue(40);
   });
 
   it("holds a typed weight to what the others have left", async () => {
@@ -194,15 +194,15 @@ describe("how much each counts", () => {
     /* Manager appraisal holds 40, so Results can take at most the 60 that is left. */
     await setWeights(user, { Results: "90" });
     expect(box("Results")).toHaveValue(60);
-    expect(box("Self appraisal")).toHaveValue(0);
+    expect(box("Self-appraisal")).toHaveValue(0);
   });
 
   it("makes the next ticked appraisal the remainder when the last is taken off", async () => {
     const user = userEvent.setup();
     open();
-    await user.click(await choice(/Self appraisal/));
+    await user.click(await choice(/Self-appraisal/));
     await next(user);
-    expect(screen.queryByLabelText("Self appraisal")).toBeNull();
+    expect(screen.queryByLabelText("Self-appraisal")).toBeNull();
     expect(box("Results")).toHaveValue(40);
     expect(box("Manager appraisal")).toHaveValue(60);
   });
@@ -210,7 +210,7 @@ describe("how much each counts", () => {
   it("will not go on with nothing ticked", async () => {
     const user = userEvent.setup();
     open();
-    for (const name of [/Results/, /Manager appraisal/, /Self appraisal/])
+    for (const name of [/Results/, /Manager appraisal/, /Self-appraisal/])
       await user.click(await choice(name));
     await next(user);
     expect(screen.getByRole("alert")).toHaveTextContent("Choose at least one.");
@@ -236,7 +236,7 @@ describe("how much each counts", () => {
     await user.click(screen.getByRole("button", { name: "Split evenly" }));
     expect(box("Results")).toHaveValue(34);
     expect(box("Manager appraisal")).toHaveValue(33);
-    expect(box("Self appraisal")).toHaveValue(33);
+    expect(box("Self-appraisal")).toHaveValue(33);
   });
 });
 
@@ -261,7 +261,7 @@ describe("saving", () => {
   it("sends an appraisal that was taken off as 0", async () => {
     const user = userEvent.setup();
     open();
-    await user.click(await choice(/Self appraisal/));
+    await user.click(await choice(/Self-appraisal/));
     await next(user);
     await next(user, "Save");
     await screen.findByText("Appraisals are set up");

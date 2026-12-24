@@ -263,7 +263,7 @@ describe("what a key holds", () => {
     expect(rows.map((row) => row.name)).toEqual([
       "Results",
       "Manager appraisal",
-      "Self appraisal",
+      "Self-appraisal",
     ]);
     expect(rows.map((row) => row.bp)).toEqual([4000, 4000, 2000]);
   });

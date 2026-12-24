@@ -100,7 +100,7 @@ const heading = (name: string) => screen.getByRole("heading", { name });
 
 const RESULTS_BOX = "Results, weight";
 const MANAGER_KEY =
-  "The weights of Results, Manager appraisal and Self appraisal";
+  "The weights of Results, Manager appraisal and Self-appraisal";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -127,13 +127,13 @@ describe("one row for every setting the server lists", () => {
       heading("What Manager appraisal is worked out from"),
     ).toBeInTheDocument();
     expect(
-      heading("What Self appraisal is worked out from"),
+      heading("What Self-appraisal is worked out from"),
     ).toBeInTheDocument();
     expect(
       heading("The weights of the sections under Manager appraisal"),
     ).toBeInTheDocument();
     expect(
-      heading("The weights of the sections under Self appraisal"),
+      heading("The weights of the sections under Self-appraisal"),
     ).toBeInTheDocument();
   });
 
@@ -196,11 +196,11 @@ describe("one row for every setting the server lists", () => {
     mount(wireRead());
     expect(box("Results, weight").value).toBe("40");
     expect(box("Manager appraisal, weight").value).toBe("40");
-    expect(box("Self appraisal, weight").value).toBe("20");
+    expect(box("Self-appraisal, weight").value).toBe("20");
     expect(box("Core competencies, weight under Manager appraisal").value).toBe(
       "50",
     );
-    expect(box("Core competencies, weight under Self appraisal").value).toBe(
+    expect(box("Core competencies, weight under Self-appraisal").value).toBe(
       "60",
     );
     expect(box("Objectives, weight under Results").value).toBe("70");
@@ -944,7 +944,7 @@ describe("a new form on every open", () => {
 });
 
 describe("the How it works tab", () => {
-  it("draws the server's explanation verbatim", async () => {
+  it("draws what counts, and the server's sentences behind one press", async () => {
     const data = wireHow();
     how.state = {
       data,
@@ -957,7 +957,14 @@ describe("the How it works tab", () => {
     await userEvent
       .setup()
       .click(screen.getByRole("tab", { name: "How it works" }));
-    expect(screen.getByText(data.summary)).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Every rule, in full" }));
+    expect(
+      screen.getByText(
+        data.summary.replace("Self appraisal", "Self-appraisal"),
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(data.appraisals[0]!.sentences[0]!),
     ).toBeInTheDocument();
@@ -1015,7 +1022,7 @@ describe("the How it works tab", () => {
     await userEvent
       .setup()
       .click(screen.getByRole("tab", { name: "How it works" }));
-    expect(screen.getByText(wireHow().summary)).toBeInTheDocument();
+    expect(screen.getAllByText("40% of the score")).toHaveLength(2);
     expect(screen.queryByText(/Changed for this period/)).toBeNull();
   });
 

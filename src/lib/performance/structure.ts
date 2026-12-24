@@ -9,6 +9,7 @@ import type {
   SubsectionAudience,
   WorkedOutFrom,
 } from "@/lib/api/performance";
+import { appraisalWords } from "@/lib/performance/stage-words";
 import {
   bpToText,
   toBp,
@@ -234,7 +235,7 @@ function problemRow(
   problem: ApiStructureProblem,
 ): StructureProblem {
   return {
-    sentence: problem.message,
+    sentence: appraisalWords(problem.message),
     severity: problem.severity,
     refs: refsOf(appraisals, {
       ...(problem.appraisal !== undefined
@@ -254,7 +255,7 @@ function problemRow(
 export function fromWire(api: ApiScoringStructure): Structure {
   const appraisals: AppraisalRow[] = api.appraisals.map((one) => ({
     appraisal: one.appraisal,
-    label: one.label,
+    label: appraisalWords(one.label),
     weightBp: one.weightBp,
     workedOutFrom: one.workedOutFrom,
     options: one.workedOutFromOptions,
@@ -290,7 +291,7 @@ export function fromWire(api: ApiScoringStructure): Structure {
     editable: api.editable,
     origin: api.origin,
     notes: (api.conversion?.notes ?? []).map((note) => ({
-      sentence: note.message,
+      sentence: appraisalWords(note.message),
       refs: noteRefs(appraisals, note),
     })),
     problems: api.problems.map((problem) => problemRow(appraisals, problem)),

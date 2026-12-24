@@ -110,6 +110,7 @@ import { useOpenSession } from "@/lib/use-open-session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useFetched } from "@/lib/use-fetched";
 import { actionMessage } from "@/lib/use-action";
+import { appraisalWords } from "@/lib/performance/stage-words";
 
 /** How long a pause in typing is before the draft is asked about. */
 const SETTLE_MS = 450;
@@ -381,7 +382,7 @@ function AdvancedSettingsForm({
       toast.push({
         tone: "success",
         title: RESET_DONE,
-        detail: info.label,
+        detail: appraisalWords(info.label),
       });
     } catch (caught) {
       setSaveError(actionMessage(caught, "the change"));
@@ -789,7 +790,7 @@ function KeyBlock({
           size="sm"
           loading={resetting}
           disabled={busy}
-          aria-label={`${RESET_LABEL}, ${info.label}`}
+          aria-label={`${RESET_LABEL}, ${appraisalWords(info.label)}`}
           onClick={onReset}
         >
           <RotateCcw aria-hidden="true" className="size-3.5" />
@@ -827,7 +828,9 @@ function KeyBlock({
           open={wrong || (chosen ?? true)}
           onToggle={() => setChosen(!(wrong || (chosen ?? true)))}
           title={
-            <span className="text-body-sm font-semibold">{info.label}</span>
+            <span className="text-body-sm font-semibold">
+              {appraisalWords(info.label)}
+            </span>
           }
           aside={
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -849,7 +852,7 @@ function KeyBlock({
     <li className="flex flex-col gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h4 className="min-w-0 flex-1 basis-80 text-body-sm font-semibold text-ink">
-          {info.label}
+          {appraisalWords(info.label)}
         </h4>
         {state}
       </div>

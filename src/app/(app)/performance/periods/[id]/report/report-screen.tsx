@@ -45,7 +45,7 @@ import { useCan } from "@/lib/permissions";
 import { useCycleRegister, useCycleReport } from "@/lib/store/performance";
 import { inOurWords, sharedNote } from "@/lib/performance/follow-up-words";
 import { scoreHeadline } from "@/lib/performance/score-wording";
-import { stageWords } from "@/lib/performance/stage-words";
+import { appraisalWords, stageWords } from "@/lib/performance/stage-words";
 import { AverageBar, DepartmentTable } from "../../../results/average-tables";
 import { REPORT_TABS, type ReportTabId } from "./tabs";
 import { AppraisersTab } from "./appraisers-tab";
@@ -502,7 +502,7 @@ export function Parts({ report }: { report: ApiCycleReport }) {
         {parts.map((part) => (
           <TR key={part.key}>
             <TDPrimary
-              title={part.label}
+              title={appraisalWords(part.label)}
               subtitle={
                 <>
                   <span className="tabular block sm:hidden">

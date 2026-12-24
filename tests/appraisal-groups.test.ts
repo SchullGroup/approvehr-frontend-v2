@@ -33,7 +33,7 @@ const groups = (
         ["CORE_COMPETENCY", "BEHAVIOURAL_COMPETENCY"],
         4000,
       ],
-      ["SELF", "Self appraisal", ["SELF_ASSESSMENT"], 2000],
+      ["SELF", "Self-appraisal", ["SELF_ASSESSMENT"], 2000],
     ] as const
   ).map(([appraisal, label, components, subtotalBp]): ApiAppraisalGroup => ({
     appraisal,
@@ -57,7 +57,7 @@ describe("groupByAppraisal", () => {
     expect(sections?.map((one) => one.label)).toEqual([
       "Results",
       "Manager appraisal",
-      "Self appraisal",
+      "Self-appraisal",
     ]);
     expect(sections?.map((one) => one.subtotalBp)).toEqual([4000, 4000, 2000]);
   });

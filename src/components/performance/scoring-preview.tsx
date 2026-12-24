@@ -24,6 +24,7 @@ import {
   previewWeight,
 } from "@/lib/performance/scoring-preview-wording";
 import { useScoringPreview } from "@/lib/store/performance";
+import { appraisalWords } from "@/lib/performance/stage-words";
 
 /**
  * What counts towards the score, per appraisal: which sections, which subsections, which scored
@@ -93,6 +94,7 @@ export function PreviewBody({ preview }: { preview: ApiScoringPreview }) {
 
 function AppraisalBlock({ appraisal }: { appraisal: ApiPreviewAppraisal }) {
   const off = appraisal.weightBp === 0;
+  const name = appraisalWords(appraisal.label);
   /* An appraisal with no weight is not part of the score, so what is under it is not listed: a list
      of sections that are each "not counted" says the same thing a dozen times. */
   const hasInside =
@@ -110,17 +112,17 @@ function AppraisalBlock({ appraisal }: { appraisal: ApiPreviewAppraisal }) {
   const warning =
     appraisal.warning !== null ? (
       <p role="status" className="px-5 pb-2 text-body-sm text-danger-text">
-        {appraisal.warning}
+        {appraisalWords(appraisal.warning)}
       </p>
     ) : null;
   const header = "flex items-center justify-between gap-3 px-5 py-1.5";
 
   if (!hasInside) {
     return (
-      <section aria-label={appraisal.label}>
+      <section aria-label={name}>
         <div className={header}>
           <h4 className="py-1.5 pl-7 text-body-sm font-semibold text-ink">
-            {appraisal.label}
+            {name}
           </h4>
           {weight}
         </div>
@@ -129,16 +131,14 @@ function AppraisalBlock({ appraisal }: { appraisal: ApiPreviewAppraisal }) {
     );
   }
   return (
-    <section aria-label={appraisal.label}>
+    <section aria-label={name}>
       <Disclosure
         level={4}
         chevron="start"
         region={false}
         keepMounted
         defaultOpen
-        title={
-          <span className="text-body-sm font-semibold">{appraisal.label}</span>
-        }
+        title={<span className="text-body-sm font-semibold">{name}</span>}
         aside={weight}
         below={warning}
         className="rounded-none border-0"

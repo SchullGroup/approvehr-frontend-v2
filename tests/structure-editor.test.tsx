@@ -83,26 +83,26 @@ describe("what is on the page", () => {
       expect.arrayContaining([
         "Results",
         "Manager appraisal",
-        "Self appraisal",
+        "Self-appraisal",
       ]),
     );
     const order = screen
       .getAllByRole("heading", { level: 3 })
       .map((h) => h.textContent)
       .filter((text) =>
-        ["Results", "Manager appraisal", "Self appraisal"].includes(text ?? ""),
+        ["Results", "Manager appraisal", "Self-appraisal"].includes(text ?? ""),
       );
-    expect(order).toEqual(["Results", "Manager appraisal", "Self appraisal"]);
+    expect(order).toEqual(["Results", "Manager appraisal", "Self-appraisal"]);
   });
 
   it("gives each appraisal a weight box showing what is saved", () => {
     mount();
     expect(weight("Results, weight").value).toBe("40");
     expect(weight("Manager appraisal, weight").value).toBe("40");
-    expect(weight("Self appraisal, weight").value).toBe("20");
+    expect(weight("Self-appraisal, weight").value).toBe("20");
   });
 
-  it("offers Worked out from for Manager and Self appraisal and none for Results", () => {
+  it("offers Worked out from for Manager and Self-appraisal and none for Results", () => {
     mount();
     expect(
       screen.getByRole("combobox", {
@@ -110,7 +110,7 @@ describe("what is on the page", () => {
       }),
     ).toHaveValue("QUESTIONS");
     expect(
-      screen.getByRole("combobox", { name: "Self appraisal, worked out from" }),
+      screen.getByRole("combobox", { name: "Self-appraisal, worked out from" }),
     ).toHaveValue("QUESTIONS");
     expect(
       screen.queryByRole("combobox", { name: "Results, worked out from" }),
@@ -147,7 +147,7 @@ describe("what is on the page", () => {
     expect(
       weight("Core competencies, weight under Manager appraisal").value,
     ).toBe("50");
-    expect(weight("Core competencies, weight under Self appraisal").value).toBe(
+    expect(weight("Core competencies, weight under Self-appraisal").value).toBe(
       "60",
     );
     expect(weight("Leadership, weight under Manager appraisal").value).toBe(
@@ -155,7 +155,7 @@ describe("what is on the page", () => {
     );
     expect(
       screen.queryByRole("spinbutton", {
-        name: "Leadership, weight under Self appraisal",
+        name: "Leadership, weight under Self-appraisal",
       }),
     ).toBeNull();
   });
@@ -205,7 +205,7 @@ describe("subsections", () => {
     expect(
       weight("Problem solving, weight under Manager appraisal").value,
     ).toBe("50");
-    expect(weight("Technical craft, weight under Self appraisal").value).toBe(
+    expect(weight("Technical craft, weight under Self-appraisal").value).toBe(
       "50",
     );
     expect(screen.getAllByText(/100% as typed/).length).toBeGreaterThan(0);
@@ -364,7 +364,7 @@ describe("Split evenly", () => {
       weight("Technical craft, weight under Manager appraisal").value,
     ).toBe("50");
     /* Under the other appraisal nothing moved (the server sent 0 there). */
-    expect(weight("Problem solving, weight under Self appraisal").value).toBe(
+    expect(weight("Problem solving, weight under Self-appraisal").value).toBe(
       "0",
     );
     await waitFor(() => expect(check).toHaveBeenCalled(), settle);
@@ -401,7 +401,7 @@ describe("Split evenly", () => {
   it("starts clean again when discarded", async () => {
     const user = userEvent.setup();
     mount({ weightSubsections: true });
-    await user.click(split("Core competencies", "Self appraisal"));
+    await user.click(split("Core competencies", "Self-appraisal"));
     await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(saveButton()).toBeDisabled();
   });
@@ -482,8 +482,8 @@ describe("a sentence about a row does not accuse a box", () => {
     expect(
       weight("Core competencies, weight under Manager appraisal"),
     ).not.toHaveAttribute("aria-invalid");
-    await user.clear(weight("Self appraisal, weight"));
-    expect(weight("Self appraisal, weight")).toHaveAttribute(
+    await user.clear(weight("Self-appraisal, weight"));
+    expect(weight("Self-appraisal, weight")).toHaveAttribute(
       "aria-invalid",
       "true",
     );
@@ -510,7 +510,7 @@ describe("a closed list never hides what is wrong", () => {
       "aria-expanded",
       "true",
     );
-    /* The same subsection under Self appraisal has nothing said about it. */
+    /* The same subsection under Self-appraisal has nothing said about it. */
     expect(reveal("Core competencies", 1)).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -558,8 +558,8 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
   it("says it is checking while the answer is on its way, and opens on an ok", async () => {
     const user = userEvent.setup();
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     expect(saveButton()).toBeDisabled();
     expect(screen.getByText("Checking the weights…")).toBeInTheDocument();
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
@@ -569,8 +569,8 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
   it("asks once typing settles, not once per keystroke, with the whole set", async () => {
     const user = userEvent.setup();
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "25");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "25");
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     expect(check).toHaveBeenCalledTimes(1);
     const body = check.mock.calls[0]![0];
@@ -581,10 +581,10 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
   it("shuts again the moment the draft moves on, until that draft has an answer", async () => {
     const user = userEvent.setup();
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
-    await user.type(weight("Self appraisal, weight"), "{Backspace}5");
+    await user.type(weight("Self-appraisal, weight"), "{Backspace}5");
     /* The earlier answer is still in hand and is not an answer to this draft. */
     expect(saveButton()).toBeDisabled();
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
@@ -631,8 +631,8 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     };
     check.mockResolvedValue({ ok: false, problems: [total] });
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     const sentence = await screen.findByText(total.message, undefined, settle);
     expect(saveButton()).toBeDisabled();
     expect(saveButton().parentElement).toContainElement(sentence);
@@ -644,15 +644,15 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
       code: "NOTHING_COUNTS",
       severity: "WARNING",
       message:
-        "Self appraisal is 20% of the score and nothing counts towards it.",
+        "Self-appraisal is 20% of the score and nothing counts towards it.",
       appraisal: "SELF",
     };
     check.mockResolvedValue({ ok: true, problems: [warning] });
     mount();
     await user.clear(weight("Results, weight"));
     await user.type(weight("Results, weight"), "41");
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "19");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "19");
     const sentence = await screen.findByText(
       warning.message,
       undefined,
@@ -665,7 +665,7 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
   it("does not ask while a box is not a weight, and says which", async () => {
     const user = userEvent.setup();
     mount();
-    await user.clear(weight("Self appraisal, weight"));
+    await user.clear(weight("Self-appraisal, weight"));
     expect(screen.getByText("Enter a weight.")).toBeInTheDocument();
     expect(
       screen.getByText("Fix the boxes marked above first."),
@@ -679,8 +679,8 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     const user = userEvent.setup();
     check.mockRejectedValue(new ApiError(500, "server", "Something broke."));
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     expect(
       await screen.findByText(
         "The check did not run, so these weights cannot be saved yet.",
@@ -701,8 +701,8 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     };
     mount({ problems: [saved] });
     expect(screen.getByText("SAVED WARNING")).toBeInTheDocument();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     /* A draft is judged on its own answer, not on what was saved. */
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     expect(screen.queryByText("SAVED WARNING")).toBeNull();
@@ -715,8 +715,8 @@ describe("saving", () => {
   it("sends the whole set the check was asked about, tells the person, and starts clean", async () => {
     const user = userEvent.setup();
     const { structure } = mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     await user.click(saveButton());
     expect(save).toHaveBeenCalledTimes(1);
@@ -743,8 +743,8 @@ describe("saving", () => {
       ),
     );
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     await user.click(saveButton());
     expect(
@@ -752,7 +752,7 @@ describe("saving", () => {
         "The three appraisals add up to 110%. Take off 10%.",
       ),
     ).toBeInTheDocument();
-    expect(weight("Self appraisal, weight").value).toBe("30");
+    expect(weight("Self-appraisal, weight").value).toBe("30");
     expect(screen.queryByText("Scoring saved")).toBeNull();
   });
 
@@ -763,8 +763,8 @@ describe("saving", () => {
       () => new Promise<ApiScoringStructure>((resolve) => (release = resolve)),
     );
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     await user.click(saveButton());
     await user.click(saveButton());
@@ -775,8 +775,8 @@ describe("saving", () => {
   it("discards what was typed and what was chosen", async () => {
     const user = userEvent.setup();
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     await user.selectOptions(
       screen.getByRole("combobox", {
         name: "Manager appraisal, worked out from",
@@ -784,7 +784,7 @@ describe("saving", () => {
       "OVERALL_RATING",
     );
     await user.click(screen.getByRole("button", { name: "Discard changes" }));
-    expect(weight("Self appraisal, weight").value).toBe("20");
+    expect(weight("Self-appraisal, weight").value).toBe("20");
     expect(
       screen.getByRole("combobox", {
         name: "Manager appraisal, worked out from",
@@ -797,12 +797,12 @@ describe("saving", () => {
     const user = userEvent.setup();
     save.mockRejectedValue(new ApiError(422, "unprocessable", "A REFUSAL"));
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     await waitFor(() => expect(saveButton()).toBeEnabled(), settle);
     await user.click(saveButton());
     await screen.findByText("A REFUSAL");
-    await user.type(weight("Self appraisal, weight"), "1");
+    await user.type(weight("Self-appraisal, weight"), "1");
     expect(screen.queryByText("A REFUSAL")).toBeNull();
   });
 });
@@ -822,8 +822,8 @@ describe("a draft survives a re-read", () => {
         />
       </ToastProvider>,
     );
-    await user.clear(weight("Self appraisal, weight"));
-    await user.type(weight("Self appraisal, weight"), "30");
+    await user.clear(weight("Self-appraisal, weight"));
+    await user.type(weight("Self-appraisal, weight"), "30");
     view.rerender(
       <ToastProvider>
         <StructureEditor
@@ -835,7 +835,7 @@ describe("a draft survives a re-read", () => {
         />
       </ToastProvider>,
     );
-    expect(weight("Self appraisal, weight").value).toBe("30");
+    expect(weight("Self-appraisal, weight").value).toBe("30");
   });
 });
 
@@ -983,7 +983,7 @@ describe("leaving a saved warning to the card below", () => {
       ],
     });
     mount({ quiet: true });
-    const box = weight("Self appraisal, weight");
+    const box = weight("Self-appraisal, weight");
     await user.clear(box);
     await user.type(box, "21");
     expect(

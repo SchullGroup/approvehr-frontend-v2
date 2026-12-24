@@ -32,7 +32,7 @@ describe("the three appraisals", () => {
     expect(appraisalChoices(structure).map((one) => one.name)).toEqual([
       "Results",
       "Manager appraisal",
-      "Self appraisal",
+      "Self-appraisal",
     ]);
     for (const choice of appraisalChoices(structure))
       expect(choice.description.length).toBeGreaterThan(10);

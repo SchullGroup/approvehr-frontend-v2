@@ -152,7 +152,7 @@ beforeEach(() => {
       appraisals: [
         { appraisal: "RESULTS", label: "Results", weightBp: 3750 },
         { appraisal: "MANAGER", label: "Manager appraisal", weightBp: 6250 },
-        { appraisal: "SELF", label: "Self appraisal", weightBp: 0 },
+        { appraisal: "SELF", label: "Self-appraisal", weightBp: 0 },
       ],
     },
     error: null,

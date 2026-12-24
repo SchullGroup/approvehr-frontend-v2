@@ -4,6 +4,7 @@ import {
   type AppraisalKey,
   type ScoreComponent,
 } from "@/lib/api/performance";
+import { appraisalWords } from "@/lib/performance/stage-words";
 
 /**
  * The parts of a score listed under the three appraisals the server groups them
@@ -78,7 +79,7 @@ export function groupByAppraisal<T>(
   return groups
     .map((group) => ({
       appraisal: group.appraisal,
-      label: group.label,
+      label: appraisalWords(group.label),
       subtotalBp: group.subtotalBp,
       shareBp: group.shareBp,
       items: placed

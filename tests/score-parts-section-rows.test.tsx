@@ -104,7 +104,7 @@ const ownCompany = {
   appraisals: [
     group("RESULTS", "Results", ["OBJECTIVES"], 4000),
     group("MANAGER", "Manager appraisal", [], 6000),
-    group("SELF", "Self appraisal", [], 0),
+    group("SELF", "Self-appraisal", [], 0),
   ],
 };
 
@@ -245,7 +245,7 @@ describe("the breakdown", () => {
         appraisals={[
           group("RESULTS", "Results", ["OBJECTIVES"], 5000),
           group("MANAGER", "Manager appraisal", ["CORE_COMPETENCY"], 5000),
-          group("SELF", "Self appraisal", [], 0),
+          group("SELF", "Self-appraisal", [], 0),
         ]}
       />,
     );
@@ -277,7 +277,7 @@ describe("the breakdown", () => {
         appraisals={[
           group("RESULTS", "Results", ["OBJECTIVES"], 4000),
           group("MANAGER", "Manager appraisal", [], 0),
-          group("SELF", "Self appraisal", [], 0),
+          group("SELF", "Self-appraisal", [], 0),
         ]}
       />,
     );

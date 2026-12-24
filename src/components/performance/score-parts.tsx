@@ -29,6 +29,7 @@ import {
   leftOutNote,
   setAtNote,
 } from "@/lib/performance/score-wording";
+import { appraisalWords } from "@/lib/performance/stage-words";
 import { useProjectsGate } from "@/lib/store/project-session";
 
 /**
@@ -110,7 +111,7 @@ export function scorePartsOf(
         key: part.component,
         component: part.component,
         ...(part.appraisal ? { appraisal: part.appraisal } : {}),
-        label: part.label,
+        label: appraisalWords(part.label),
         scoreBp: part.scoreBp,
         effectiveWeightBp: part.effectiveWeightBp,
       });
@@ -119,7 +120,7 @@ export function scorePartsOf(
     } else if (part.weightBp > 0 && part.excludedNote) {
       /* The API's own words for why it counted for nobody. A part weighted at
          nothing never held a weight, so there is nothing to explain. */
-      reasons.push(`${part.label}: ${part.excludedNote}`);
+      reasons.push(appraisalWords(`${part.label}: ${part.excludedNote}`));
     }
   }
 
@@ -131,14 +132,14 @@ export function scorePartsOf(
       rows.push({
         key: `section:${part.sectionId}`,
         appraisal: part.appraisal,
-        label: part.label,
+        label: appraisalWords(part.label),
         scoreBp: part.scoreBp,
         effectiveWeightBp: part.effectiveWeightBp,
       });
       const note = setAtNote(part);
       if (note) setAt.push(`${part.label}: ${note}`);
     } else if (part.weightBp > 0 && part.excludedNote) {
-      reasons.push(`${part.label}: ${part.excludedNote}`);
+      reasons.push(appraisalWords(`${part.label}: ${part.excludedNote}`));
     }
   }
 
@@ -264,7 +265,7 @@ export function ScoreParts({
                   colSpan={2}
                   className="pt-5 pb-2 text-left text-body-sm font-semibold text-ink"
                 >
-                  {group.label}
+                  {appraisalWords(group.label)}
                 </th>
                 <td className="hidden sm:table-cell" />
                 <td className="tabular pt-5 pb-2 text-right text-body-sm whitespace-nowrap text-muted">

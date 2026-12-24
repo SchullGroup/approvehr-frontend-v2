@@ -9,7 +9,7 @@ import { ScoreParts } from "@/components/performance/score-parts";
 
 /**
  * The parts of a score read under the three appraisals the server placed them in:
- * Results, Manager appraisal and Self appraisal, each with the share of the score
+ * Results, Manager appraisal and Self-appraisal, each with the share of the score
  * it carried. Which appraisal a part is under, and what each carried, are the
  * server's; this draws them.
  *
@@ -100,7 +100,7 @@ describe("the parts of a score under the three appraisals", () => {
     expect(headings()).toEqual([
       "Results",
       "Manager appraisal",
-      "Self appraisal",
+      "Self-appraisal",
     ]);
   });
 
@@ -132,8 +132,8 @@ describe("the parts of a score under the three appraisals", () => {
 
   it("names an appraisal nothing counted for, and lists nothing under it", () => {
     render(<ScoreParts components={parts} appraisals={groups} />);
-    expect(under("Self appraisal").getByText("Not counted")).toBeTruthy();
-    expect(under("Self appraisal").getAllByRole("row")).toHaveLength(1);
+    expect(under("Self-appraisal").getByText("Not counted")).toBeTruthy();
+    expect(under("Self-appraisal").getAllByRole("row")).toHaveLength(1);
   });
 
   it("follows the server's order and not a fixed one", () => {
@@ -146,7 +146,7 @@ describe("the parts of a score under the three appraisals", () => {
     expect(headings()).toEqual([
       "Manager appraisal",
       "Results",
-      "Self appraisal",
+      "Self-appraisal",
     ]);
   });
 

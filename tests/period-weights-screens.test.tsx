@@ -162,22 +162,31 @@ describe("the new-period wizard", () => {
     render(<DraftPeriodWizard />);
     await toReview(user);
     const draftIt = screen.getByRole("button", { name: /Draft it/ });
-    expect(draftIt).toBeEnabled();
-    /* A total other than 100% is refused: the weights have to add up. */
-    await user.clear(screen.getByLabelText("Weekly tasks"));
-    await user.type(screen.getByLabelText("Weekly tasks"), "10");
-    expect(draftIt).toBeDisabled();
-    await user.clear(screen.getByLabelText("Weekly tasks"));
-    await user.type(screen.getByLabelText("Weekly tasks"), "0");
-    expect(draftIt).toBeEnabled();
-    await user.clear(screen.getByLabelText("Weekly tasks"));
-    await user.type(screen.getByLabelText("Weekly tasks"), "150");
+    const weight = screen.getByLabelText("Weekly tasks");
+    await user.clear(weight);
+    await user.type(weight, "150");
     /* The row says so by being marked, not by a sentence under it. */
-    expect(screen.getByLabelText("Weekly tasks")).toBeInvalid();
+    expect(weight).toBeInvalid();
+    expect(screen.queryByText(/Each weight is a whole number/)).toBeNull();
+    await user.click(draftIt);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Each weight is a whole number/,
+    );
+    /* A total other than 100% is refused: the weights have to add up. */
+    await user.clear(weight);
+    await user.type(weight, "10");
+    await user.click(draftIt);
+    expect(screen.getByRole("alert")).toHaveTextContent(/100/);
+    expect(screen.getByLabelText("Weekly tasks")).toBeInTheDocument();
+    await user.clear(weight);
+    await user.type(weight, "0");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(draftIt);
     expect(
-      screen.queryByText("Each weight is a whole number from 0 to 100."),
-    ).toBeNull();
-    expect(draftIt).toBeDisabled();
+      await screen.findByRole("heading", {
+        name: "What should the company aim for?",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("sends the weights, in basis points, when the period is created", async () => {
@@ -194,7 +203,7 @@ describe("the new-period wizard", () => {
       await user.click(await screen.findByRole("button", { name: label }));
     }
     await user.click(
-      await screen.findByRole("button", { name: /^Create H1 2027/ }),
+      await screen.findByRole("button", { name: /^Create period/ }),
     );
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
     expect(createCycle.mock.calls[0]![2]).toMatchObject({ weights: BP });
@@ -206,7 +215,7 @@ describe("the new-period wizard", () => {
       await user.click(await screen.findByRole("button", { name: label }));
     }
     await user.click(
-      await screen.findByRole("button", { name: /^Create H1 2027/ }),
+      await screen.findByRole("button", { name: /^Create period/ }),
     );
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
   };
@@ -234,7 +243,6 @@ describe("the new-period wizard", () => {
     const user = userEvent.setup();
     render(<DraftPeriodWizard />);
     await toReview(user);
-    expect(screen.getByRole("button", { name: /Draft it/ })).toBeEnabled();
     await createIt(user);
     expect(createCycle.mock.calls[0]![2] ?? {}).not.toHaveProperty("weights");
   });
@@ -251,7 +259,6 @@ describe("the new-period wizard", () => {
     expect(
       screen.getByText("The weights have not loaded."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Draft it/ })).toBeEnabled();
     await createIt(user);
     expect(createCycle.mock.calls[0]![2] ?? {}).not.toHaveProperty("weights");
   });
@@ -477,7 +484,7 @@ describe("with the Manager appraisal part", () => {
       await user.click(await screen.findByRole("button", { name: label }));
     }
     await user.click(
-      await screen.findByRole("button", { name: /^Create H1 2027/ }),
+      await screen.findByRole("button", { name: /^Create period/ }),
     );
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
     expect(createCycle.mock.calls[0]![2]).toMatchObject({
@@ -623,7 +630,7 @@ describe("the new-period wizard, under the three appraisals", () => {
       ["CORE_COMPETENCY", "BEHAVIOURAL_COMPETENCY", "LEADERSHIP"],
       6000,
     ],
-    ["SELF", "Self appraisal", ["SELF_ASSESSMENT"], 0],
+    ["SELF", "Self-appraisal", ["SELF_ASSESSMENT"], 0],
   ].map(([appraisal, label, components, subtotalBp]) => ({
     appraisal,
     label,
@@ -658,7 +665,7 @@ describe("the new-period wizard, under the three appraisals", () => {
     expect(within(manager).getByLabelText("Leadership")).toBeInTheDocument();
     expect(within(manager).getByText("60% as typed")).toBeInTheDocument();
     expect(
-      within(screen.getByRole("group", { name: "Self appraisal" })).getByText(
+      within(screen.getByRole("group", { name: "Self-appraisal" })).getByText(
         "0% as typed",
       ),
     ).toBeInTheDocument();

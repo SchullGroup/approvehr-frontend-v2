@@ -63,8 +63,8 @@ describe("which cards start open", () => {
     mount({ weights: { RESULTS: 50, MANAGER: 50, SELF: 0 } });
     expect(isOpen("Results")).toBe(true);
     expect(isOpen("Manager appraisal")).toBe(true);
-    expect(isOpen("Self appraisal")).toBe(false);
-    expect(panelOf("Self appraisal").hidden).toBe(true);
+    expect(isOpen("Self-appraisal")).toBe(false);
+    expect(panelOf("Self-appraisal").hidden).toBe(true);
     expect(panelOf("Results").hidden).toBe(false);
   });
 
@@ -72,7 +72,7 @@ describe("which cards start open", () => {
     mount();
     expect(isOpen("Results")).toBe(true);
     expect(isOpen("Manager appraisal")).toBe(true);
-    expect(isOpen("Self appraisal")).toBe(true);
+    expect(isOpen("Self-appraisal")).toBe(true);
   });
 });
 
@@ -80,18 +80,18 @@ describe("opening and closing one card", () => {
   it("opens a closed card on a press and closes it on the next, leaving the others", async () => {
     const user = userEvent.setup();
     mount({ weights: { RESULTS: 50, MANAGER: 50, SELF: 0 } });
-    await user.click(card("Self appraisal"));
-    expect(isOpen("Self appraisal")).toBe(true);
-    expect(panelOf("Self appraisal").hidden).toBe(false);
-    await user.click(card("Self appraisal"));
-    expect(isOpen("Self appraisal")).toBe(false);
+    await user.click(card("Self-appraisal"));
+    expect(isOpen("Self-appraisal")).toBe(true);
+    expect(panelOf("Self-appraisal").hidden).toBe(false);
+    await user.click(card("Self-appraisal"));
+    expect(isOpen("Self-appraisal")).toBe(false);
     expect(isOpen("Results")).toBe(true);
   });
 
   it("keeps a card's weight box in reach while it is closed", () => {
     mount({ weights: { RESULTS: 50, MANAGER: 50, SELF: 0 } });
-    expect(isOpen("Self appraisal")).toBe(false);
-    expect(weight("Self appraisal, weight").value).toBe("0");
+    expect(isOpen("Self-appraisal")).toBe(false);
+    expect(weight("Self-appraisal, weight").value).toBe("0");
   });
 });
 
@@ -100,7 +100,7 @@ describe("Expand all and Collapse all", () => {
     const user = userEvent.setup();
     mount({ weights: { RESULTS: 50, MANAGER: 50, SELF: 0 } });
     await user.click(screen.getByRole("button", { name: "Expand all" }));
-    for (const name of ["Results", "Manager appraisal", "Self appraisal"])
+    for (const name of ["Results", "Manager appraisal", "Self-appraisal"])
       expect(isOpen(name)).toBe(true);
     expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
   });
@@ -109,7 +109,7 @@ describe("Expand all and Collapse all", () => {
     const user = userEvent.setup();
     mount();
     await user.click(screen.getByRole("button", { name: "Collapse all" }));
-    for (const name of ["Results", "Manager appraisal", "Self appraisal"])
+    for (const name of ["Results", "Manager appraisal", "Self-appraisal"])
       expect(isOpen(name)).toBe(false);
     expect(screen.getByRole("button", { name: "Expand all" })).toBeTruthy();
   });
@@ -138,15 +138,15 @@ describe("a closed card never hides what is wrong", () => {
       weights: { RESULTS: 50, MANAGER: 50, SELF: 0 },
       problems: [aboutSelf],
     });
-    expect(isOpen("Self appraisal")).toBe(true);
+    expect(isOpen("Self-appraisal")).toBe(true);
     expect(screen.getByText(aboutSelf.message).closest("[hidden]")).toBeNull();
   });
 
   it("does not let a press close a card that has something wrong in it", async () => {
     const user = userEvent.setup();
     mount({ problems: [aboutSelf] });
-    await user.click(card("Self appraisal"));
-    expect(isOpen("Self appraisal")).toBe(true);
+    await user.click(card("Self-appraisal"));
+    expect(isOpen("Self-appraisal")).toBe(true);
     expect(screen.getByText(aboutSelf.message).closest("[hidden]")).toBeNull();
   });
 
@@ -155,7 +155,7 @@ describe("a closed card never hides what is wrong", () => {
     mount({ problems: [aboutSelf] });
     await user.click(card("Manager appraisal"));
     expect(isOpen("Manager appraisal")).toBe(false);
-    expect(isOpen("Self appraisal")).toBe(true);
+    expect(isOpen("Self-appraisal")).toBe(true);
   });
 });
 
@@ -163,15 +163,15 @@ describe("typing in a card's weight", () => {
   it("does not shut a counted card when its box is cleared to be retyped", async () => {
     const user = userEvent.setup();
     mount();
-    await user.clear(weight("Self appraisal, weight"));
-    expect(isOpen("Self appraisal")).toBe(true);
+    await user.clear(weight("Self-appraisal, weight"));
+    expect(isOpen("Self-appraisal")).toBe(true);
   });
 
   it("opens a card that was closed at nothing when a weight is typed into it", async () => {
     const user = userEvent.setup();
     mount({ weights: { RESULTS: 50, MANAGER: 50, SELF: 0 } });
-    expect(isOpen("Self appraisal")).toBe(false);
-    await user.type(weight("Self appraisal, weight"), "20");
-    expect(isOpen("Self appraisal")).toBe(true);
+    expect(isOpen("Self-appraisal")).toBe(false);
+    await user.type(weight("Self-appraisal, weight"), "20");
+    expect(isOpen("Self-appraisal")).toBe(true);
   });
 });

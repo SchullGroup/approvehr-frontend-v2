@@ -432,7 +432,7 @@ describe("a department that follows the company", () => {
     );
     expect(weight("Results, weight").value).toBe("40");
     expect(weight("Manager appraisal, weight").value).toBe("40");
-    expect(weight("Self appraisal, weight").value).toBe("20");
+    expect(weight("Self-appraisal, weight").value).toBe("20");
     /* Said before it is saved, not after. */
     expect(
       screen.getByText(
