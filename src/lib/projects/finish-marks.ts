@@ -5,8 +5,9 @@
  *
  * ## Two recordings, and neither is a number
  *
- * **Won't do** says a task in a Done column was closed without being done. It stays in its column and
- * is no longer counted as finished work anywhere finished work is read. The person who closed it wrote
+ * **Won't do** says a task was closed without being done. It sits in Done (an open one is moved there by
+ * the same press) and is not counted as finished work anywhere finished work is read. Taking it back
+ * puts the task where it was. The person who closed it wrote
  * why, in their own words, 3 to 280 characters, and the reason is shown to whoever can read the task.
  * **Accepted** says a leader of the person the task is credited to has seen it and it stands. It
  * gates nothing. Neither feeds a mark, a score, a band or a rank, so nothing here turns either into a
@@ -41,8 +42,7 @@ export const ACCEPTANCE_MEANS =
   "Acceptance says a leader has seen it and it stands. It changes no score.";
 
 /** The same, for the button that takes a won't-do mark off on one press. */
-export const TAKE_BACK_WONT_DO_MEANS =
-  "Taking it back puts it among finished work again.";
+export const TAKE_BACK_WONT_DO_MEANS = "Puts it back where it was.";
 
 export type ReasonState = "ok" | "short" | "long";
 

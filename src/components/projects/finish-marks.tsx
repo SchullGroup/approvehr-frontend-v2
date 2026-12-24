@@ -40,7 +40,7 @@ import { actionMessage, useAction } from "@/lib/use-action";
  * ## Two recordings, not assists
  *
  * Neither is behind the company's "assists" switch and neither feeds a number. Closing a task as won't
- * do takes it out of finished work everywhere finished work is read; the task stays in its column.
+ * do keeps it out of finished work everywhere finished work is read; it sits in Done until it is taken back.
  * Accepting says a leader has seen it and it stands, and gates nothing. A button that writes on a
  * single press (Accept, Take back acceptance, Take back won't do) says what it does in one short line
  * on the page and not in a hover: Won't do… needs no line, because it asks before it writes.
@@ -495,7 +495,7 @@ function WontDoDialogBody({
       >
         <p className="text-body-sm text-muted">
           <span className="sr-only">{issueKey}: </span>
-          It stays where it is and is not counted as finished work.
+          It sits in Done, but is not counted as finished work.
         </p>
         <Field
           label="Why is it not being done?"

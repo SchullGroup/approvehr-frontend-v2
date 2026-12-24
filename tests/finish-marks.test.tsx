@@ -303,15 +303,13 @@ describe("closing it as won't do", () => {
   const submit = () =>
     within(dialog()).getByRole("button", { name: "Close as won't do" });
 
-  it("asks why, and says the task stays where it is and is not counted as finished", async () => {
+  it("asks why, and says the task sits in Done and is not counted as finished", async () => {
     const body = await open();
     expect(
       body.getByText("Close as won't do", { selector: "h2" }),
     ).toBeInTheDocument();
     expect(
-      body.getByText(
-        /It stays where it is and is not counted as finished work\./,
-      ),
+      body.getByText(/It sits in Done, but is not counted as finished work\./),
     ).toHaveTextContent("PLT-12");
   });
 
@@ -526,15 +524,13 @@ describe("what a button that writes on one press says", () => {
 
   it("says what taking back a won't do does", () => {
     mount({ issue: task({ wontDo: WONT_DO }), canMarkWontDo: true });
-    expect(
-      screen.getByText("Taking it back puts it among finished work again."),
-    ).toBeVisible();
+    expect(screen.getByText("Puts it back where it was.")).toBeVisible();
   });
 
   it("says nothing about acceptance to a reader who cannot accept", () => {
     mount({ canMarkWontDo: true });
     expect(screen.queryByText(MEANS)).toBeNull();
-    expect(screen.queryByText(/among finished work again/)).toBeNull();
+    expect(screen.queryByText(/back where it was/)).toBeNull();
   });
 
   it("says nothing extra beside Won't do…, which asks before it writes", () => {
