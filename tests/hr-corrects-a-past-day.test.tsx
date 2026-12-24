@@ -129,7 +129,7 @@ describe("correcting the day", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
 
     expect(
-      await screen.findByText("The clock-out is before the clock-in."),
+      await screen.findByText(/^This is before the clock-in\./),
     ).toBeInTheDocument();
 
     fireEvent.change(clockOut!, { target: { value: "18:30" } });
@@ -159,7 +159,9 @@ describe("what the form checks before it asks the server", () => {
         clockOut: "08:59",
         note: "late bus",
       }),
-    ).toEqual({ clockOut: "The clock-out is before the clock-in." });
+    ).toEqual({
+      clockOut: expect.stringMatching(/put them on a night shift/) as string,
+    });
     /* Equal is allowed, again as the API does. */
     expect(
       correctionProblems({
@@ -188,7 +190,9 @@ describe("what the form checks before it asks the server", () => {
         note: "forgot to clock out",
         overnight: false,
       }),
-    ).toEqual({ clockOut: "The clock-out is before the clock-in." });
+    ).toEqual({
+      clockOut: expect.stringMatching(/put them on a night shift/) as string,
+    });
   });
 
   it("wants a reason, and more than a character or two of one", () => {

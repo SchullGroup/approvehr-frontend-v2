@@ -41,7 +41,8 @@ export function correctionProblems(input: {
     input.clockOut < input.clockIn &&
     !input.overnight
   ) {
-    problems.clockOut = "The clock-out is before the clock-in.";
+    problems.clockOut =
+      "This is before the clock-in. If they worked the night, put them on a night shift for that day first.";
   }
   if (!input.note.trim()) {
     problems.note = "A reason is required.";
