@@ -1,5 +1,5 @@
-import { ButtonLink } from "@/components/ui";
 import { CareersBrand } from "@/components/marketing/careers-brand";
+import { CareersLink } from "@/components/marketing/careers-button";
 import { Reveal } from "@/components/marketing/motion";
 import { RichText } from "@/components/marketing/rich-text";
 import { accentFor } from "@/lib/marketing/accent";
@@ -135,13 +135,13 @@ export function Closed({
           ? `The last day to apply was ${closedOn}.`
           : "This role is no longer taking applications."}
       </p>
-      <ButtonLink
+      <CareersLink
         href={`/careers/${org}`}
-        variant="accent"
+        look="solid"
         className="mt-6 self-start"
       >
         See what else is open
-      </ButtonLink>
+      </CareersLink>
     </div>
   );
 }

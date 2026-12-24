@@ -139,5 +139,8 @@ export {
   legendOf,
   type ScaleLevel,
 } from "./rating-scale";
-export { ApprovalMark, type ApprovalMarkState } from "./approval-mark";
+export {
+  ApprovalMark,
+  type ApprovalMarkState,
+} from "@/components/brand/approval-mark";
 export { Working } from "./working";
