@@ -173,6 +173,11 @@ export type ApiRota = {
   to: string;
   /** Every date in the range, in order. The grid's columns. */
   days: string[];
+  /**
+   * The days in the range that approved pay already counted, so nothing on them can
+   * change. Never today or later. Absent on a demo rota, which pays nobody.
+   */
+  lockedDays?: string[];
   shifts: ApiRotaShift[];
   rows: ApiRotaRow[];
   /** Who is on each shift each day. Empty `shifts` means nobody is on. */
@@ -303,6 +308,8 @@ export type CreateAssignmentBody = {
   shiftId: string;
   onDate: string;
   note?: string;
+  /** Do not tell them: half of a move, whose other half does. */
+  quiet?: true;
 };
 
 /**
@@ -432,10 +439,11 @@ export const shiftsApi = {
     }),
 
   /** Hard delete, and it cancels any open swap on that day. */
-  removeAssignment: (id: string) =>
-    request<ApiAssignmentRemoved>(`/shifts/assignments/${id}`, {
-      method: "DELETE",
-    }),
+  removeAssignment: (id: string, quiet = false) =>
+    request<ApiAssignmentRemoved>(
+      `/shifts/assignments/${id}${quiet ? "?quiet=true" : ""}`,
+      { method: "DELETE" },
+    ),
 
   /* -- swaps ------------------------------------------------------------- */
 

@@ -32,7 +32,7 @@ import {
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { previewPattern, useRota, useShiftMutations } from "@/lib/store/shifts";
 import { colourFor, shiftColours, type ShiftColour } from "./palette";
-import { planWeek, type Week } from "./rota-edits";
+import { lastPaidDay, paidLine, planWeek, type Week } from "./rota-edits";
 
 /** The API's own ceiling, said once here so the picker can enforce it. */
 const MAX_PEOPLE = 100;
@@ -132,6 +132,7 @@ export function FillWeek({
   patterns,
   shifts,
   defaultFrom,
+  paidTo,
   person,
   canCreateShifts,
   canFill,
@@ -143,6 +144,8 @@ export function FillWeek({
   shifts: ApiShift[];
   /** The first day of the week the grid is showing, or today if that is later. */
   defaultFrom: string;
+  /** The last day the grid shows that is already paid, and so cannot change. */
+  paidTo: string | null;
   /** Filling one person's week from their row: nobody to choose. */
   person: { id: string; name: string } | null;
   /** `MANAGE_SHIFTS`: may define the shifts a new rota needs. */
@@ -196,7 +199,7 @@ export function FillWeek({
 
   const to = length === "date" ? until : addDays(from, Number(length) - 1);
   const span = daysBetween(from, to) + 1;
-  const dateProblem =
+  const rangeProblem =
     !from || !to
       ? "Choose a day."
       : span < 1
@@ -213,9 +216,12 @@ export function FillWeek({
      nothing has to be refused for it. */
   const existing = useRota({
     from,
-    to: dateProblem ? from : to,
+    to: rangeProblem ? from : to,
     includeUnrostered: false,
   });
+  const paidIn = lastPaidDay(existing.rota);
+  const paidProblem = paidIn ? paidLine(paidIn) : null;
+  const dateProblem = rangeProblem ?? paidProblem;
   const taken = useMemo(
     () =>
       new Map(
@@ -329,8 +335,18 @@ export function FillWeek({
         ? "Fill in their week"
         : `Put ${String(chosen.length)} ${chosen.length === 1 ? "person" : "people"} on the rota`;
 
+  /* Picking people or squares is not typing, but it is work all the same, and the
+     step it was done on may no longer be on the screen. */
+  const unsaved =
+    (!person && chosen.length > 0) || picked !== null || ticked.length > 0
+      ? true
+      : undefined;
+
   const body = (
     <>
+      {paidTo && stepper.index === 0 && (
+        <p className="mb-5 text-body-sm text-muted">{paidLine(paidTo)}</p>
+      )}
       {step === "shifts" && (
         <StarterShifts
           rows={starters}
@@ -395,7 +411,11 @@ export function FillWeek({
           )}
 
           <FieldRow phone="pair">
-            <Field label="First day" required>
+            <Field
+              label="First day"
+              required
+              {...(paidProblem && !rangeProblem ? { error: paidProblem } : {})}
+            >
               <Input
                 type="date"
                 value={from}
@@ -404,8 +424,8 @@ export function FillWeek({
             </Field>
             <Field
               label="For"
-              {...(dateProblem && length !== "date"
-                ? { error: dateProblem }
+              {...(rangeProblem && length !== "date"
+                ? { error: rangeProblem }
                 : {})}
             >
               <Select
@@ -428,7 +448,7 @@ export function FillWeek({
             <Field
               label="Last day"
               required
-              {...(dateProblem ? { error: dateProblem } : {})}
+              {...(rangeProblem ? { error: rangeProblem } : {})}
             >
               <Input
                 type="date"
@@ -507,6 +527,7 @@ export function FillWeek({
       <Modal
         open={open}
         onClose={onClose}
+        unsaved={unsaved}
         size="lg"
         title={title}
         footer={
@@ -534,6 +555,7 @@ export function FillWeek({
     <StepperModal
       open={open}
       onClose={onClose}
+      unsaved={unsaved}
       size="lg"
       title={title}
       stepper={{

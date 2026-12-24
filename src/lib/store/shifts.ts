@@ -1537,8 +1537,8 @@ export function useShiftMutations() {
   );
 
   const removeAssignment = useCallback(
-    async (id: string): Promise<ApiAssignmentRemoved> => {
-      if (isConnected) return shiftsApi.removeAssignment(id);
+    async (id: string, quiet = false): Promise<ApiAssignmentRemoved> => {
+      if (isConnected) return shiftsApi.removeAssignment(id, quiet);
       const state = demoStore.current();
       const row = state.assignments.find((entry) => entry.id === id);
       if (!row) refuse(404, "not_found", "That day is not on the rota.");
