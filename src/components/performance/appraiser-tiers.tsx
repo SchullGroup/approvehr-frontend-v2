@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Network } from "lucide-react";
+import { Network, Settings2 } from "lucide-react";
 import {
   AttentionMark,
   Button,
   Checkbox,
   EmptyState,
+  FilterBar,
+  IconButton,
   Input,
   LoadState,
   Modal,
@@ -22,6 +24,7 @@ import {
   Switch,
   useToast,
 } from "@/components/ui";
+import { rowClick } from "@/components/ui/table";
 import { NoticeLine } from "@/components/portal/notice-line";
 import {
   TIER_LABEL,
@@ -97,29 +100,29 @@ export function AppraiserTiers({
               <span>{map.summary}</span>
             </NoticeLine>
           )}
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="w-full max-w-xs">
-              <Input
-                aria-label="Search people"
-                placeholder="Search by name"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setShown(50);
-                }}
-              />
-            </div>
-            {map.counts !== null && map.counts.withWarnings > 0 && (
-              <Switch
-                label="Only people with an empty tier"
-                checked={onlyEmpty}
-                onChange={(event) => {
-                  setOnlyEmpty(event.target.checked);
-                  setShown(50);
-                }}
-              />
-            )}
-          </div>
+          <FilterBar
+            search={query}
+            onSearchChange={(value) => {
+              setQuery(value);
+              setShown(50);
+            }}
+            searchLabel="Search people"
+            searchPlaceholder="Find a person"
+            {...(map.counts !== null && map.counts.withWarnings > 0
+              ? {
+                  actions: (
+                    <Switch
+                      label="Only people with an empty tier"
+                      checked={onlyEmpty}
+                      onChange={(event) => {
+                        setOnlyEmpty(event.target.checked);
+                        setShown(50);
+                      }}
+                    />
+                  ),
+                }
+              : {})}
+          />
           {rows.length === 0 ? (
             <EmptyState
               compact
@@ -137,13 +140,24 @@ export function AppraiserTiers({
                 {map.used.map((tier) => (
                   <TH key={tier}>{TIER_LABEL[tier]}</TH>
                 ))}
-                {map.editable && <TH align="right">Change</TH>}
+                {map.editable && (
+                  <TH align="right">
+                    <span className="sr-only">Change</span>
+                  </TH>
+                )}
               </THead>
               <TBody>
                 {rows.slice(0, shown).map((row) => (
-                  <TR key={row.employeeId}>
+                  <TR
+                    key={row.employeeId}
+                    interactive={map.editable}
+                    {...(map.editable
+                      ? { onClick: rowClick(() => setEditing(row)) }
+                      : {})}
+                  >
                     <TDPrimary
                       avatar={row.employeeName}
+                      personId={row.employeeId}
                       title={row.employeeName}
                       subtitle={[row.jobTitle, row.departmentName]
                         .filter((part): part is string => !!part)
@@ -162,14 +176,14 @@ export function AppraiserTiers({
                     ))}
                     {map.editable && (
                       <TD align="right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          aria-label={`Change tiers, ${row.employeeName}`}
+                        <IconButton
+                          label={`Change tiers, ${row.employeeName}`}
+                          variant="ghost"
+                          className="bg-transparent max-sm:-mr-2"
                           onClick={() => setEditing(row)}
                         >
-                          Change
-                        </Button>
+                          <Settings2 aria-hidden="true" className="size-4" />
+                        </IconButton>
                       </TD>
                     )}
                   </TR>
@@ -181,10 +195,9 @@ export function AppraiserTiers({
             <div>
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => setShown((count) => count + 50)}
               >
-                Show 50 more
+                Show more
               </Button>
             </div>
           )}
@@ -211,16 +224,15 @@ function Intro({ map, cycleName }: { map: ApiTierMap; cycleName: string }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-body-sm text-muted">
-        {cycleName} splits scores across tiers of appraiser. Each person&apos;s
-        tiers start from the reporting line, and you can choose different people
-        for one person at a time.
+        {cycleName} splits scores across tiers of appraiser, who come from the
+        reporting line unless somebody else is chosen.
       </p>
       {map.splits.length > 0 && (
         <ul className="flex flex-col gap-1 text-body-sm text-ink">
           {map.splits.map((one) => (
             <li key={one.sectionId}>
               <span className="font-medium">{one.name}</span>
-              <span className="text-muted">: {splitWords(one.split)}</span>
+              <span className="ml-3 text-muted">{splitWords(one.split)}</span>
             </li>
           ))}
           {map.questionSplits > 0 && (
@@ -251,8 +263,9 @@ function Intro({ map, cycleName }: { map: ApiTierMap; cycleName: string }) {
   );
 }
 
-const FROM_WORDS: Record<ApiTierPerson["from"], string> = {
-  REPORTING_LINE: "From the reporting line",
+/** Where a tier's person comes from, or nothing for the reporting line, which is where they all start. */
+const FROM_WORDS: Record<ApiTierPerson["from"], string | null> = {
+  REPORTING_LINE: null,
   TEAM: "From their team",
   DEPARTMENT_HEAD: "From the department head",
   CHOSEN: "Chosen",
@@ -283,10 +296,13 @@ function TierCell({
             {one.name}
             {one.unavailable && <span className="text-muted"> (has left)</span>}
           </p>
-          <p className="text-meta text-muted">
-            {FROM_WORDS[one.from]}
-            {one.submitted ? " · Sent" : ""}
-          </p>
+          {(FROM_WORDS[one.from] !== null || one.submitted) && (
+            <p className="text-meta text-muted">
+              {[FROM_WORDS[one.from], one.submitted ? "Sent" : null]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
         </div>
       ))}
       {tier.empty && <AttentionMark text={warning} />}
@@ -336,6 +352,7 @@ function ChangeTiersForm({
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
 
   const start = (tier: Tier): TierChoice => {
     const now = row?.tiers.find((one) => one.tier === tier);
@@ -387,23 +404,30 @@ function ChangeTiersForm({
   const incomplete = map.used.some(
     (tier) => choice[tier].mode === "people" && choice[tier].ids.length === 0,
   );
-  const canSave = Object.keys(body).length > 0 && !incomplete;
 
   const save = async () => {
     if (row === null) return;
+    if (incomplete) {
+      setTried(true);
+      return;
+    }
+    /* Nothing changed, so there is nothing to send. */
+    if (Object.keys(body).length === 0) {
+      onClose();
+      return;
+    }
     setSaving(true);
     setRefusal(null);
     try {
       const written = await setTiers(row.employeeId, body);
-      toast.push({
-        title: `Tiers saved for ${row.employeeName}`,
-        tone: "success",
-        ...(written.formsCreated > 0
-          ? {
-              detail: `${written.formsCreated} ${written.formsCreated === 1 ? "form" : "forms"} written for the people just added.`,
-            }
-          : {}),
-      });
+      /* The row shows who is in each tier now. What it cannot show is a form that somebody was just given. */
+      if (written.formsCreated > 0) {
+        toast.push({
+          title: `Tiers saved for ${row.employeeName}`,
+          tone: "success",
+          detail: `${written.formsCreated} ${written.formsCreated === 1 ? "form" : "forms"} written for the people just added.`,
+        });
+      }
       onSaved();
     } catch (caught) {
       setRefusal(
@@ -421,19 +445,14 @@ function ChangeTiersForm({
       open={row !== null}
       onClose={saving ? () => undefined : onClose}
       title={`Tiers for ${row?.employeeName ?? ""}`}
-      description="Each tier starts from the reporting line. Choose the people yourself where it is wrong. A tier holds at most five people, and one person fills one tier."
+      description="One person fills one tier, and a tier holds at most five."
       size="lg"
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            variant="accent"
-            loading={saving}
-            disabled={!canSave}
-            onClick={() => void save()}
-          >
+          <Button variant="accent" loading={saving} onClick={() => void save()}>
             Save tiers
           </Button>
         </>
@@ -527,7 +546,14 @@ function ChangeTiersForm({
                     </p>
                   )}
                   {current.ids.length === 0 && (
-                    <p className="text-meta text-muted">
+                    <p
+                      {...(tried ? { role: "alert" } : {})}
+                      className={
+                        tried
+                          ? "text-meta text-danger-text"
+                          : "text-meta text-muted"
+                      }
+                    >
                       Choose at least one person, or go back to the reporting
                       line.
                     </p>

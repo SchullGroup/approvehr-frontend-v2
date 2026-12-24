@@ -43,10 +43,7 @@ export function AppraisersScreen() {
   if (!features.appraisals) {
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Who appraises whom"
-        />
+        <PageHeader title="Who appraises whom" />
         <PageBody>
           <EmptyState
             plain
@@ -81,10 +78,7 @@ export function AppraisersScreen() {
   if (!canSeeCompany) {
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Who appraises whom"
-        />
+        <PageHeader title="Who appraises whom" />
         <PageBody>
           <EmptyState
             plain
@@ -99,10 +93,7 @@ export function AppraisersScreen() {
   if (!features.multiAppraiser && tierSplits.anySplit === true) {
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Who appraises whom"
-        />
+        <PageHeader title="Who appraises whom" />
         <PageBody>
           <TiersOnlyPage />
         </PageBody>
@@ -113,10 +104,7 @@ export function AppraisersScreen() {
   if (!features.multiAppraiser) {
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Who appraises whom"
-        />
+        <PageHeader title="Who appraises whom" />
         <PageBody>
           <EmptyState
             plain
@@ -138,10 +126,7 @@ export function AppraisersScreen() {
 
   return (
     <>
-      <PageHeader
-        breadcrumb={[{ href: "/performance", label: "Performance" }]}
-        title="Who appraises whom"
-      />
+      <PageHeader title="Who appraises whom" />
       <PageBody>
         <FeatureOffLine feature="multiAppraiser" />
         <AppraiserMapTab />

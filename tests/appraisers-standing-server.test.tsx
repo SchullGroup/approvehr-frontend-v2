@@ -192,11 +192,8 @@ async function openMap() {
   );
 }
 
-const openDepartment = async () => {
-  await userEvent.click(
-    await screen.findByRole("button", { name: /Platform/ }),
-  );
-};
+/** The department's own line in the table. */
+const PLATFORM = { name: /^Platform/ };
 
 describe("where each appraiser comes from", () => {
   it("says a rule's appraiser is the rule's, with the group, and not the reporting line", async () => {
@@ -217,9 +214,8 @@ describe("where each appraiser comes from", () => {
       }),
     ]);
     await openMap();
-    await openDepartment();
     expect(await screen.findByText("Rule for the Platform team")).toBeTruthy();
-    expect(screen.queryByText("Line manager")).toBeNull();
+    expect(screen.queryByText("Boss Obi")).toBeNull();
   });
 
   it("says a person's own setting is theirs", async () => {
@@ -231,7 +227,6 @@ describe("where each appraiser comes from", () => {
       }),
     ]);
     await openMap();
-    await openDepartment();
     expect(await screen.findByText("Set for them")).toBeTruthy();
   });
 
@@ -248,7 +243,6 @@ describe("where each appraiser comes from", () => {
       }),
     ]);
     await openMap();
-    await openDepartment();
     expect(
       await screen.findByRole("button", {
         name: /covered by two rules that disagree/,
@@ -262,14 +256,14 @@ describe("while the answer is on its way, and when it fails", () => {
     state.map = null;
     state.loading = true;
     await openMap();
-    expect(screen.queryByRole("button", { name: /Platform/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", PLATFORM)).toBeNull();
   });
 
   it("shows the failure with a way to try again, never the browser's guess", async () => {
     state.map = null;
     state.error = new ApiError(500, "internal", "Broken");
     await openMap();
-    expect(screen.queryByRole("button", { name: /Platform/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", PLATFORM)).toBeNull();
     await userEvent.click(
       await screen.findByRole("button", { name: /Try again/i }),
     );
@@ -280,16 +274,13 @@ describe("while the answer is on its way, and when it fails", () => {
     state.map = null;
     state.available = false;
     await openMap();
-    expect(
-      await screen.findByRole("button", { name: /Platform/ }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("columnheader", PLATFORM)).toBeTruthy();
   });
 });
 
 describe("changing a person's own setting", () => {
   it("is offered to somebody who may, and sends the whole set for that person", async () => {
     await openMap();
-    await openDepartment();
     await userEvent.click(
       await screen.findByRole("button", {
         name: /Change who appraises Ada Eze in every period/,
@@ -310,8 +301,7 @@ describe("changing a person's own setting", () => {
   it("is not offered to somebody who may not", async () => {
     state.canManage = false;
     await openMap();
-    await openDepartment();
-    expect(await screen.findByText("Line manager")).toBeTruthy();
+    expect(await screen.findByText("Boss Obi")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: /Change who appraises/ }),
     ).toBeNull();
@@ -319,17 +309,13 @@ describe("changing a person's own setting", () => {
 });
 
 describe("the rules for groups", () => {
-  it("are on this view, above the people", async () => {
+  it("are one press away from the people", async () => {
     await openMap();
-    expect(await screen.findByText("Rules for groups")).toBeTruthy();
-  });
-
-  it("are not on a period's own view, where the period has its own mapping", async () => {
-    state.search = "period=h2";
-    await openMap();
-    await waitFor(() =>
-      expect(screen.queryByText("Rules for groups")).toBeNull(),
+    await userEvent.click(
+      await screen.findByRole("tab", { name: /Rules for groups/ }),
     );
-    expect(within(document.body).queryByText("Rules for groups")).toBeNull();
+    expect(await screen.findByText("No rules yet")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add a rule" })).toBeEnabled();
+    expect(screen.queryByText("Ada Eze")).toBeNull();
   });
 });

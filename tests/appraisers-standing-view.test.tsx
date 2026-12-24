@@ -15,7 +15,7 @@ import type {
  * - No number cards and no "Fill in from the reporting line".
  * - It opens on "All appraisal periods": everybody with the appraiser the
  *   reporting line gives them (manager, else department head, else nobody).
- * - The people with no appraiser are one line and a filter, not a card.
+ * - The people with no appraiser are one line, not a card.
  * - A chosen period is the override view; on one that has not started, an
  *   unmapped person shows the appraiser its start will give them.
  */
@@ -194,8 +194,10 @@ const show = () => {
   return user;
 };
 
-const enter = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
-  user.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+const rowOf = (name: string) =>
+  screen.getByText(name).closest("tr") as HTMLElement;
+const periods = () =>
+  screen.getByRole("combobox", { name: "Appraisal period" });
 
 describe("the page", () => {
   it("has no number cards and no Fill in from the reporting line", () => {
@@ -214,41 +216,43 @@ describe("the page", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("opens on a card for each department, with no search or filter, and asks for no period's map", () => {
+  it("opens on everybody under their department, nobody's department last, and asks for no period's map", () => {
     show();
     expect(
-      screen.getByRole("button", { name: /^Finance/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /^No department/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("combobox", { name: "Appraisal period" }),
-    ).toBeNull();
-    expect(screen.queryByPlaceholderText("Search people")).toBeNull();
+      screen
+        .getAllByRole("columnheader")
+        .map((one) => one.textContent)
+        .slice(-2),
+    ).toEqual(["Finance3", "No department1"]);
+    expect(periods()).toHaveValue("");
     expect(state.asked.every((id) => id === null)).toBe(true);
+  });
+
+  it("finds a person by their own name or their appraiser's", async () => {
+    const user = show();
+    const search = screen.getByRole("textbox", {
+      name: "Find a person or an appraiser",
+    });
+    await user.type(search, "chidi");
+    /* Chidi himself, and the two he appraises. */
+    expect(screen.getByText("Ada Eze")).toBeInTheDocument();
+    expect(screen.getByText("Fola Ade")).toBeInTheDocument();
+    expect(screen.queryByText("Musa Bello")).toBeNull();
+    await user.clear(search);
+    await user.type(search, "zzz");
+    expect(screen.getByText("Nobody matches")).toBeInTheDocument();
   });
 });
 
 describe("All appraisal periods", () => {
-  it("shows each department as the appraiser and the people under them", async () => {
-    const user = show();
-    await enter(user, "Finance");
-    expect(
-      screen.getByRole("combobox", { name: "Appraisal period" }),
-    ).toHaveValue("");
-    const rowOf = (name: string) =>
-      screen.getByText(name).closest("tr") as HTMLElement;
-    expect(
-      within(rowOf("Ada Eze")).getByText("Line manager"),
-    ).toBeInTheDocument();
+  it("names each person's appraiser, and says where they come from only when it is not their manager", () => {
+    show();
+    expect(within(rowOf("Ada Eze")).getByText("Chidi Obi")).toBeInTheDocument();
+    expect(within(rowOf("Ada Eze")).queryByText(/manager/i)).toBeNull();
     expect(
       within(rowOf("Fola Ade")).getByText("Head of department"),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Chidi Obi").length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/Appraises \d+ (person|people)/).length,
-    ).toBeGreaterThan(0);
+    expect(within(rowOf("Musa Bello")).getByText("HR")).toBeInTheDocument();
   });
 
   it("says it calmly, once, with one fix, and no filter chip or error", () => {
@@ -266,25 +270,19 @@ describe("All appraisal periods", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/have no appraiser/)).not.toBeInTheDocument();
   });
-
-  it("puts the way back on the left, above the department", async () => {
-    const user = show();
-    await enter(user, "Finance");
-    await user.click(screen.getByRole("button", { name: /All departments/ }));
-    expect(
-      screen.getByRole("button", { name: /^Finance/ }),
-    ).toBeInTheDocument();
-  });
 });
 
 describe("one period chosen", () => {
-  it("on one that has not started, shows the appraiser its start will give somebody", async () => {
+  it("on one that has not started, shows the appraiser its start will give somebody", () => {
     state.search = "period=q4";
-    const user = show();
-    await enter(user, "Finance");
+    show();
     const ada = screen.getByRole("combobox", { name: "Appraiser for Ada Eze" });
     expect(ada).toHaveDisplayValue("Chidi Obi");
-    expect(screen.getByText("From the reporting line")).toBeInTheDocument();
+    expect(
+      within(rowOf("Musa Bello")).getByText(
+        "No manager or department head recorded",
+      ),
+    ).toBeInTheDocument();
     /* Ada will have her manager; Musa has nobody above him, so HR. */
     expect(
       screen.getByText(
@@ -295,10 +293,9 @@ describe("one period chosen", () => {
 });
 
 describe("one period chosen: the table (F19)", () => {
-  it("does not list the default twice: it shows as the choice and is not an option to pick", async () => {
+  it("does not list the default twice: it shows as the choice and is not an option to pick", () => {
     state.search = "period=q4";
-    const user = show();
-    await enter(user, "Finance");
+    show();
     const ada = screen.getByRole("combobox", { name: "Appraiser for Ada Eze" });
     /* A hidden node has no accessible name, so it is found by what it is. */
     const placeholder = ada.querySelector<HTMLOptionElement>("option[hidden]");
@@ -308,46 +305,33 @@ describe("one period chosen: the table (F19)", () => {
     expect(ada).toHaveDisplayValue("Chidi Obi");
   });
 
-  it("has no Rating column on a period that has not started", async () => {
+  it("has no Rating column on a period that has not started", () => {
     state.search = "period=q4";
-    const user = show();
-    await enter(user, "Finance");
+    show();
     expect(
       screen.queryByRole("columnheader", { name: "Rating" }),
     ).not.toBeInTheDocument();
   });
 
-  it("has one once it has", async () => {
+  it("has one once it has", () => {
     state.search = "period=h2";
-    const user = show();
-    await enter(user, "Finance");
+    show();
     expect(
       screen.getByRole("columnheader", { name: "Rating" }),
     ).toBeInTheDocument();
   });
 
-  it("says which period the table is for, and what the standing view is", async () => {
+  it("says which period the table is for", () => {
     state.search = "period=q4";
-    const first = show();
-    await enter(first, "Finance");
-    expect(screen.getByText("Appraisers in Q4 Appraisal")).toBeInTheDocument();
-  });
-
-  it("says it is the standing view when no period is chosen", async () => {
-    const user = show();
-    await enter(user, "Finance");
+    show();
     expect(
-      screen.getByText("Who appraises them unless a period says otherwise"),
+      screen.getByRole("table", { name: "Appraisers in Q4 Appraisal" }),
     ).toBeInTheDocument();
+    expect(periods()).toHaveValue("q4");
   });
 
-  it("lets the period select be as wide as the longest name", async () => {
-    const user = show();
-    await enter(user, "Finance");
-    const field = screen
-      .getByRole("combobox", { name: "Appraisal period" })
-      .closest("div[class*='min-w-64']");
-    expect(field).not.toBeNull();
-    expect(field?.className).toMatch(/w-auto/);
+  it("lets the period select be as wide as the longest name", () => {
+    show();
+    expect(periods().className).toMatch(/w-auto/);
   });
 });

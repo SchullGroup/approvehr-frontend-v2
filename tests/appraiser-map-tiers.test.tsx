@@ -153,7 +153,7 @@ describe("a period that uses tiers", () => {
   it("leaves the weights editor out, because it would write rows that are in no tier", () => {
     state.tiers = { map: { inUse: true }, predates: false };
     show();
-    expect(screen.queryByRole("button", { name: /^Finance/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /^Finance/ })).toBeNull();
   });
 });
 
@@ -163,7 +163,7 @@ describe("everything else is the screen it always was", () => {
     show();
     expect(screen.queryByText("The tiers for h2")).toBeNull();
     expect(
-      screen.getByRole("button", { name: /^Finance/ }),
+      screen.getByRole("columnheader", { name: /^Finance/ }),
     ).toBeInTheDocument();
   });
 
@@ -172,7 +172,7 @@ describe("everything else is the screen it always was", () => {
     show();
     expect(screen.queryByText("The tiers for h2")).toBeNull();
     expect(
-      screen.getByRole("button", { name: /^Finance/ }),
+      screen.getByRole("columnheader", { name: /^Finance/ }),
     ).toBeInTheDocument();
   });
 

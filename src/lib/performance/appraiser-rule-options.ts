@@ -103,6 +103,6 @@ export const precedenceSavedTitle = (value: AppraiserRulePrecedence): string =>
  * beside it says where, so the sentence does not.
  */
 export const RULES_POINTER =
-  "Whether a department's rule reaches its sub-departments, and which rule wins when a team rule and a job role rule disagree, are company settings.";
+  "Whether a department's rule covers the departments below it, and which rule wins when two disagree, is set in";
 
-export const RULES_POINTER_LINK = "Open Appraisers";
+export const RULES_POINTER_LINK = "Appraisal scoring";

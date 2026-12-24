@@ -3,18 +3,22 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import {
-  AttentionMark,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   Field,
   LoadState,
+  RowActions,
   Select,
+  TableWrap,
+  TBody,
+  TD,
+  TDPrimary,
   TextLink,
-  useToast,
+  TH,
+  THead,
+  TR,
 } from "@/components/ui";
+import { rowClick } from "@/components/ui/table";
 import {
   weightLabel,
   type ApiAppraiserRule,
@@ -29,8 +33,8 @@ import { useCan } from "@/lib/permissions";
 import { useDepartments } from "@/lib/store/departments";
 import { useJobRoles } from "@/lib/store/job-roles";
 import {
-  useAppraiserRules,
   useStandingAppraiserMutations,
+  type useAppraiserRules,
 } from "@/lib/store/performance";
 import { useTeams } from "@/lib/store/teams";
 import { actionMessage } from "@/lib/use-action";
@@ -103,15 +107,22 @@ function marksOf(rule: ApiAppraiserRule): string[] {
   return marks;
 }
 
-export function AppraiserRulesPanel({ onChanged }: { onChanged?: () => void }) {
+export function AppraiserRulesPanel({
+  read,
+  onChanged,
+}: {
+  /** The one read of the rules, which the page above also needs to know they exist. */
+  read: ReturnType<typeof useAppraiserRules>;
+  onChanged?: () => void;
+}) {
   const canManage = useCan("MANAGE_SETTINGS");
-  const { rules, loading, error, available, reload } = useAppraiserRules();
+  const { rules, loading, error, available, reload } = read;
   const { setRule } = useStandingAppraiserMutations();
-  const toast = useToast();
 
   const [editing, setEditing] = useState<ApiAppraiserRule | "new" | null>(null);
   const [removing, setRemoving] = useState<ApiAppraiserRule | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   if (!available) return null;
 
@@ -123,23 +134,14 @@ export function AppraiserRulesPanel({ onChanged }: { onChanged?: () => void }) {
   const remove = () => {
     if (!removing) return;
     setRemoveBusy(true);
+    setRefused(null);
     void (async () => {
       try {
         await setRule(removing.kind, removing.scopeId, []);
-        toast.push({
-          title: `The rule for ${removing.scopeName} is removed`,
-          tone: "success",
-          detail:
-            "Its people follow their own setting or the reporting line from the next period that starts.",
-        });
         setRemoving(null);
         changed();
       } catch (caught) {
-        toast.push({
-          title: "That did not save",
-          tone: "danger",
-          detail: actionMessage(caught),
-        });
+        setRefused(actionMessage(caught));
       } finally {
         setRemoveBusy(false);
       }
@@ -148,93 +150,93 @@ export function AppraiserRulesPanel({ onChanged }: { onChanged?: () => void }) {
 
   const list = rules ?? [];
   return (
-    <Card>
-      <CardHeader
-        title="Rules for groups"
-        description="Who appraises everybody in a team, a job role or a department, in every period. Set once and read when a period starts. A person's own setting beats a rule, and a rule beats the reporting line."
-        action={
-          canManage ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setEditing("new")}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              Add a rule
-            </Button>
-          ) : undefined
-        }
-      />
-      <CardBody>
-        <LoadState
-          loading={loading}
-          error={error}
-          subject="the appraiser rules"
-          onRetry={reload}
-          hasData={rules !== null}
-          skeleton="table"
-        >
-          {list.length === 0 ? (
-            <p className="text-body-sm text-muted">
-              No rules yet. Everybody follows their own setting or the reporting
-              line.
-            </p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-line">
-              {list.map((rule) => (
-                <li
-                  key={`${rule.kind}:${rule.scopeId}`}
-                  className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-body-md font-semibold text-ink">
-                      <span className="text-meta font-normal text-muted">
-                        {KIND_WORD[rule.kind]}
-                      </span>
-                      {rule.scopeName}
-                      <AttentionMark text={marksOf(rule)} />
-                    </p>
-                    <p className="text-body-sm text-body">{names(rule)}</p>
-                    <p className="text-meta text-muted">
-                      {rule.usedFor === rule.members
-                        ? `Applies to ${people(rule.members)}`
-                        : `Applies to ${rule.usedFor} of ${people(rule.members)}`}
-                    </p>
-                  </div>
-                  {canManage && (
-                    <div className="flex gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setEditing(rule)}
-                      >
-                        Change
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setRemoving(rule)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </LoadState>
-        {/* Where the two choices about how a rule reaches people are made. A link to a page the reader may
-            not use would be a dead control, so it is offered to the people who can change settings. */}
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <p className="max-w-prose text-body-sm text-muted">
+          One appraiser for everybody in a team, a job role or a department.
+          Read when a period starts. A person&apos;s own setting beats a rule,
+          and a rule beats the reporting line.
+        </p>
         {canManage && (
-          <p className="mt-4 text-body-sm text-muted">
-            {RULES_POINTER}{" "}
-            <TextLink href="/settings/performance?tab=appraisers">
-              {RULES_POINTER_LINK}
-            </TextLink>
-          </p>
+          <Button variant="outline" onClick={() => setEditing("new")}>
+            <Plus aria-hidden="true" className="size-4" />
+            Add a rule
+          </Button>
         )}
-      </CardBody>
+      </div>
+      <LoadState
+        loading={loading}
+        error={error}
+        subject="the appraiser rules"
+        onRetry={reload}
+        hasData={rules !== null}
+        skeleton="table"
+      >
+        {list.length === 0 ? (
+          <p className="text-body-sm text-ink">No rules yet</p>
+        ) : (
+          <TableWrap caption="Rules for groups">
+            <THead>
+              <TH>Group</TH>
+              <TH>Appraiser</TH>
+              <TH align="right">People</TH>
+              {canManage && (
+                <TH align="right">
+                  <span className="sr-only">Actions</span>
+                </TH>
+              )}
+            </THead>
+            <TBody>
+              {list.map((rule) => (
+                <TR
+                  key={`${rule.kind}:${rule.scopeId}`}
+                  interactive={canManage}
+                  {...(canManage
+                    ? { onClick: rowClick(() => setEditing(rule)) }
+                    : {})}
+                >
+                  <TDPrimary
+                    title={rule.scopeName}
+                    subtitle={KIND_WORD[rule.kind]}
+                    mark={marksOf(rule)}
+                  />
+                  <TD className="text-ink">{names(rule)}</TD>
+                  <TD align="right" className="tabular whitespace-nowrap">
+                    {rule.usedFor === rule.members
+                      ? rule.members
+                      : `${String(rule.usedFor)} of ${String(rule.members)}`}
+                  </TD>
+                  {canManage && (
+                    <TD align="right">
+                      <RowActions
+                        label={`More actions for ${rule.scopeName}`}
+                        items={[
+                          { label: "Change", onSelect: () => setEditing(rule) },
+                          {
+                            label: "Remove",
+                            tone: "danger",
+                            onSelect: () => setRemoving(rule),
+                          },
+                        ]}
+                      />
+                    </TD>
+                  )}
+                </TR>
+              ))}
+            </TBody>
+          </TableWrap>
+        )}
+      </LoadState>
+      {/* A link to a page the reader may not use would be a dead control, so it is offered to the people
+          who can change settings. */}
+      {canManage && (
+        <p className="text-body-sm text-muted">
+          {RULES_POINTER}{" "}
+          <TextLink href="/settings/performance?tab=appraisers">
+            {RULES_POINTER_LINK}
+          </TextLink>
+        </p>
+      )}
 
       {editing !== null && (
         <RuleDialog
@@ -251,7 +253,11 @@ export function AppraiserRulesPanel({ onChanged }: { onChanged?: () => void }) {
 
       <ConfirmDialog
         open={removing !== null}
-        onClose={() => setRemoving(null)}
+        onClose={() => {
+          setRemoving(null);
+          setRefused(null);
+        }}
+        notice={refused}
         title={`Remove the rule for ${removing?.scopeName ?? "this group"}?`}
         tone="danger"
         confirmLabel="Remove the rule"
@@ -259,7 +265,7 @@ export function AppraiserRulesPanel({ onChanged }: { onChanged?: () => void }) {
         onConfirm={remove}
         body="Everybody in it follows their own setting or the reporting line from the next period that starts. A period that is already running keeps the appraisers it started with."
       />
-    </Card>
+    </div>
   );
 }
 
@@ -307,7 +313,7 @@ function RuleDialog({
   return (
     <AppraiserSetDialog
       title={rule ? `Who appraises ${rule.label}` : "Add a rule"}
-      description="Everybody in the group gets these appraisers when a period starts, unless they have a setting of their own. Nobody is appraised by their own rule, and a period that is already running is not changed."
+      description="Everybody in the group gets these appraisers when a period starts, unless they have their own."
       subjectId={null}
       initial={(rule?.appraisers ?? []).map((one) => ({
         appraiserId: one.appraiserId,

@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { EmptyState, Field, LoadState, Select } from "@/components/ui";
+import { EmptyState, LoadState, Select } from "@/components/ui";
 import { AppraiserTiers } from "@/components/performance/appraiser-tiers";
 import { stageWords } from "@/lib/performance/stage-words";
 import {
@@ -34,18 +34,18 @@ export function TiersForPeriod({
   const cycle = cycles.find((one) => one.id === cycleId);
   return (
     <div className="flex flex-col gap-5">
-      <Field label="Appraisal period" className="w-auto min-w-64 max-w-full">
-        <Select
-          value={cycleId}
-          onChange={(event) => onChoose(event.target.value)}
-        >
-          {cycles.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.name}, {stageWords(one.stageLabel)}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <Select
+        aria-label="Appraisal period"
+        className="w-auto max-w-full self-start"
+        value={cycleId}
+        onChange={(event) => onChoose(event.target.value)}
+      >
+        {cycles.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.name}, {stageWords(one.stageLabel)}
+          </option>
+        ))}
+      </Select>
       {tiers.predates ? null : tiers.map !== null && !tiers.map.inUse ? (
         <p className="text-body-sm text-muted">{tiers.map.sentence}</p>
       ) : (

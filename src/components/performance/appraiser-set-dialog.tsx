@@ -3,7 +3,14 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { Button, Callout, Field, Input, Modal, Select } from "@/components/ui";
+import {
+  Button,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  Select,
+} from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
   APPRAISER_ROLES,
@@ -75,7 +82,7 @@ export function AppraiserSetDialog({
   startWith,
   locked = [],
   emptyNote,
-  saveLabel = "Save the mapping",
+  saveLabel = "Save",
   blocked = null,
   onSave,
   onSaved,
@@ -99,7 +106,7 @@ export function AppraiserSetDialog({
   /** What to say when the set is empty, which is how a mapping, a setting or a rule is removed. */
   emptyNote: { title: string; body: string };
   saveLabel?: string;
-  /** Something the caller needs first (a group chosen). Shown as the reason Save is shut. */
+  /** Something the caller needs first (a group chosen). Said when Save is pressed without it. */
   blocked?: string | null;
   onSave: (entries: ApiAppraiserEntry[]) => Promise<unknown>;
   onSaved: () => void;
@@ -139,6 +146,9 @@ export function AppraiserSetDialog({
   );
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /* Save has been pressed on a set that cannot be sent: from then on what is wrong with it is said, and
+     follows the rows as they change. */
+  const [tried, setTried] = useState(false);
 
   /** Everybody but the subject: the API refuses a self-appraisal outright. */
   const candidates = useMemo(
@@ -190,9 +200,9 @@ export function AppraiserSetDialog({
               .map((one) => one.name)
               .join(
                 ", ",
-              )} already sent their review. Change their weight instead of taking them off.`
+              )} already sent their appraisal. Change their share instead of taking them off.`
           : entries.some((entry) => entry.weightBp < 1)
-            ? "An appraiser needs some weight. Remove them instead."
+            ? "An appraiser needs some share. Remove them instead."
             : weightIssue);
 
   const setRow = (index: number, patch: Partial<DraftRow>) =>
@@ -232,6 +242,10 @@ export function AppraiserSetDialog({
   const splitEvenly = () => setRows((current) => resplit(current));
 
   const save = () => {
+    if (localProblem !== null) {
+      setTried(true);
+      return;
+    }
     setFailed(null);
     setBusy(true);
     void (async () => {
@@ -262,7 +276,9 @@ export function AppraiserSetDialog({
           <p
             className={cn(
               "tabular text-body-sm",
-              localProblem ? "text-warning-text" : "text-muted",
+              entries.length > 0 && weightIssue
+                ? "text-warning-text"
+                : "text-muted",
             )}
           >
             {entries.length === 0
@@ -273,12 +289,7 @@ export function AppraiserSetDialog({
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              variant="accent"
-              loading={busy}
-              disabled={busy || localProblem !== null}
-              onClick={save}
-            >
+            <Button variant="accent" loading={busy} onClick={save}>
               {saveLabel}
             </Button>
           </div>
@@ -286,110 +297,104 @@ export function AppraiserSetDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        {failed && (
-          <p role="status" className="text-body-sm text-danger-text">
-            {failed}
-          </p>
-        )}
-
-        {localProblem && !failed && (
-          <p role="status" className="text-body-sm text-muted">
-            {localProblem}
+        {(failed ?? (tried ? localProblem : null)) !== null && (
+          <p role="alert" className="text-body-sm text-ink">
+            {failed ?? localProblem}
           </p>
         )}
 
         {children}
 
-        {rows.length === 0 && (
-          <Callout tone="warning" title={emptyNote.title}>
-            {emptyNote.body}
-          </Callout>
+        {rows.length === 0 ? (
+          <div className="border-y border-line py-4">
+            <p className="text-body-sm font-medium text-ink">
+              {emptyNote.title}
+            </p>
+            <p className="mt-1 text-body-sm text-muted">{emptyNote.body}</p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-line border-y border-line">
+            {rows.map((draft, index) => {
+              const isLocked = lockedIds.has(draft.appraiserId);
+              return (
+                <li key={index} className="flex flex-col gap-2 py-4">
+                  <div className="grid gap-3 sm:grid-cols-[2fr_1.4fr_5.5rem_auto]">
+                    <Field label="Appraiser" required>
+                      <AppraiserSelect
+                        value={draft.appraiserId}
+                        onChange={(value) =>
+                          setRow(index, { appraiserId: value })
+                        }
+                        candidates={candidates}
+                        colleagues={shared.colleagues}
+                      />
+                    </Field>
+
+                    <Field
+                      label="As their"
+                      help={APPRAISER_ROLE_HELP[draft.role]}
+                    >
+                      <Select
+                        value={draft.role}
+                        onChange={(event) => {
+                          const value = event.target.value as AppraiserRole;
+                          setRow(index, { role: value });
+                        }}
+                      >
+                        {APPRAISER_ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {APPRAISER_ROLE_LABEL[role]}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+
+                    <Field label="Share %" required>
+                      <Input
+                        type="number"
+                        min="0.01"
+                        max="100"
+                        step="0.01"
+                        value={draft.weightPct}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setRow(index, { weightPct: value });
+                        }}
+                      />
+                    </Field>
+
+                    {/* `note` has no input: it stays on the draft and is still sent, so that editing a set does
+                        not wipe one that was written before the field went. */}
+                    <IconButton
+                      label="Remove this appraiser"
+                      variant="ghost"
+                      disabled={isLocked}
+                      onClick={() => removeRow(index)}
+                      className="justify-self-end sm:mt-7"
+                    >
+                      <Trash2 aria-hidden="true" className="size-4" />
+                    </IconButton>
+                  </div>
+
+                  {isLocked && (
+                    <p className="text-meta text-muted">
+                      Already sent this appraisal, so they cannot be taken off.
+                      Their share can change.
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
 
-        {rows.map((draft, index) => {
-          const isLocked = lockedIds.has(draft.appraiserId);
-          return (
-            <div
-              key={index}
-              className="flex flex-col gap-3 rounded-md border border-line p-3"
-            >
-              <div className="grid gap-3 sm:grid-cols-[2fr_1.4fr_5.5rem]">
-                <Field label="Appraiser" required>
-                  <AppraiserSelect
-                    value={draft.appraiserId}
-                    onChange={(value) => setRow(index, { appraiserId: value })}
-                    candidates={candidates}
-                    colleagues={shared.colleagues}
-                  />
-                </Field>
-
-                <Field label="As their" help={APPRAISER_ROLE_HELP[draft.role]}>
-                  <Select
-                    value={draft.role}
-                    onChange={(event) => {
-                      const value = event.target.value as AppraiserRole;
-                      setRow(index, { role: value });
-                    }}
-                  >
-                    {APPRAISER_ROLES.map((role) => (
-                      <option key={role} value={role}>
-                        {APPRAISER_ROLE_LABEL[role]}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-
-                <Field label="Share %" required>
-                  <Input
-                    type="number"
-                    min="0.01"
-                    max="100"
-                    step="0.01"
-                    value={draft.weightPct}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setRow(index, { weightPct: value });
-                    }}
-                  />
-                </Field>
-              </div>
-
-              {/* The "Why" note has no input any more. The role and the share are what the mapping is for,
-                  and a free-text box under every row made a two-field decision look like a three-field form.
-
-                  `note` stays on the draft and is still sent so that editing a mapping does not silently
-                  wipe a note set before this field went: removing a control is not a reason to destroy the
-                  data behind it. Nothing writes a new one. */}
-              <div className="flex justify-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isLocked}
-                  onClick={() => removeRow(index)}
-                  aria-label="Remove this appraiser"
-                >
-                  <Trash2 aria-hidden="true" className="size-3.5" />
-                  Remove
-                </Button>
-              </div>
-
-              {isLocked && (
-                <p className="text-meta text-muted">
-                  They have already sent this review. Their weight can change;
-                  they cannot be taken off.
-                </p>
-              )}
-            </div>
-          );
-        })}
-
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={addRow}>
+          <Button variant="outline" onClick={addRow}>
             <Plus aria-hidden="true" className="size-4" />
             Add an appraiser
           </Button>
           {rows.length > 1 && (
-            <Button variant="ghost" size="sm" onClick={splitEvenly}>
+            <Button variant="ghost" onClick={splitEvenly}>
               Split evenly
             </Button>
           )}
@@ -432,7 +437,7 @@ function AppraiserSelect({
       <SharedProjectOptions
         people={candidates}
         colleagues={held.shown}
-        text={(person) => `${person.name} — ${person.jobTitle}`}
+        text={(person) => `${person.name}, ${person.jobTitle}`}
       />
     </Select>
   );

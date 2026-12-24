@@ -120,11 +120,10 @@ describe("departments reaching sub-departments", () => {
 });
 
 describe("the pointer from Who appraises whom", () => {
-  it("names the tab the choices are made on", () => {
+  it("ends on where the choices are made, which is the link and is said once", () => {
     expect(words.APPRAISERS_TAB).toBe("Appraisers");
-    expect(words.RULES_POINTER).toContain("company settings");
-    /* The link says where, so the sentence does not name the tab again. */
-    expect(words.RULES_POINTER).not.toContain("Appraisers");
-    expect(words.RULES_POINTER_LINK).toBe("Open Appraisers");
+    expect(words.RULES_POINTER).toMatch(/ is set in$/);
+    expect(words.RULES_POINTER_LINK).toBe("Appraisal scoring");
+    expect(words.RULES_POINTER).not.toContain(words.RULES_POINTER_LINK);
   });
 });

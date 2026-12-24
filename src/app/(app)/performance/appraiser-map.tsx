@@ -3,18 +3,17 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Network, Settings2 } from "lucide-react";
+import { Network, Settings2 } from "lucide-react";
 import {
-  Avatar,
   Button,
   Callout,
   EmptyState,
-  Field,
+  FilterBar,
   Illustration,
   Select,
-  useToast,
   IconButton,
   TableWrap,
+  Tabs,
   THead,
   TH,
   TBody,
@@ -23,8 +22,8 @@ import {
   TDPrimary,
   LoadState,
 } from "@/components/ui";
+import { rowClick } from "@/components/ui/table";
 import { NoticeLine } from "@/components/portal/notice-line";
-import { DepartmentCard } from "@/components/ui/department-card";
 import { ApiError } from "@/lib/api/client";
 import {
   draftDefaultOf,
@@ -49,10 +48,12 @@ import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useFeatureSettings } from "@/lib/store/features";
 import { useSharedProjects } from "@/lib/store/shared-projects";
+import { useHeld } from "@/lib/use-held";
 import { useHeldWhileOpen } from "@/lib/use-held-while-open";
 import {
   useAppraiserMap,
   useAppraiserMutations,
+  useAppraiserRules,
   useAppraisals,
   useStandingAppraiserMap,
   useStandingAppraiserMutations,
@@ -60,40 +61,53 @@ import {
 import { useCan } from "@/lib/permissions";
 import { stageWords } from "@/lib/performance/stage-words";
 
+/** A row's own button is part of the row until the pointer is on it. */
+const QUIET_ICON = "bg-transparent max-sm:-mr-2";
+
+type MapTab = "people" | "rules";
+
+/** What one row of the table holds, whichever view it is in. */
+type Person = {
+  id: string;
+  name: string;
+  department: string | null;
+  /** Who the search finds them by besides their own name. */
+  appraisers: string;
+  period?: ApiAppraiserMapRow;
+  standing?: StandingRow;
+};
+
+/** A company of thousands is a long table: this many, and then more. */
+const PAGE = 50;
+
 /**
- * Who appraises whom — the power-user surface, and only when it is asked for.
+ * Who appraises whom.
  *
- * ## This tab does not exist for most companies
+ * ## Only when it is asked for
  *
  * `multiAppraiser` is off by default and the setup wizard never asks about it. A
- * company with one manager per person sees no tab, no roles, no weights and
- * never the word "matrix" — their mapping is filled in for them when a cycle
- * starts (one line manager each, at 100%) and nothing here is needed to run an
- * appraisal. That is the default, and it is the whole reason this is a flag
- * rather than a feature.
+ * company with one manager per person sees no roles, no shares and never the word
+ * "matrix": their mapping is filled in when a period starts, one line manager
+ * each at 100%, and nothing here is needed to run an appraisal.
  *
- * ## What it shows, and why it is shaped like a payroll run
+ * ## One table, under each department's name
  *
- * An employee with no appraiser in an open cycle is the performance module's
- * missing bank account: every screen looks finished and one person silently
- * finishes the period with no mark. The payroll run answers that shape with a
- * blockers list, so this does too — **exceptions first, by name, before the
- * table**, and the API decides the severity so the two cannot disagree.
+ * Everybody and who appraises them, read down one page, with a search that finds
+ * a person by their own name or their appraiser's. "All appraisal periods" is
+ * where it opens: the company's standing arrangement. Choosing a period turns the
+ * appraiser column into the list to pick from.
  *
  * ## The weight rule lives on the server
  *
  * `setAppraisers` refuses a set that does not sum to exactly 100%. The dialog
  * checks the same thing with `weightProblem` so the refusal arrives while
- * somebody is still looking at the row — but it checks it **as well as**, never
- * instead of, and the words are the same words. HANDOVER's register is full of
- * client-side rules that were not real rules.
+ * somebody is still looking at the row, as well as and never instead of it.
  */
 export function AppraiserMapTab() {
   /* The cycle list is fetched here rather than passed down from the screen, so
      opening `/performance` on the KPI tab does not request it. */
   const { cycles, loading: cyclesLoading } = useAppraisals();
   const mutations = useAppraiserMutations();
-  const toast = useToast();
 
   /* "All appraisal periods" is the default (owner, 24 Nov 2026): who appraises
      whom is the company's standing arrangement, and one period is an override
@@ -102,12 +116,16 @@ export function AppraiserMapTab() {
   const [chosen, setChosen] = useState<string>(
     useSearchParams()?.get("period") ?? "",
   );
-  /** `undefined` is the department cards; a name opens that department. */
-  const [dept, setDept] = useState<string | null | undefined>(undefined);
+  const [tab, setTab] = useState<MapTab>("people");
+  /** Whose appraiser was picked last, so the row can say it is saved. */
+  const [savedFor, setSavedFor] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<ApiAppraiserMapRow | null>(null);
   /** The person whose own setting is being changed in the "All appraisal periods" view. */
   const [editingStanding, setEditingStanding] = useState<string | null>(null);
   const canManage = useCan("MANAGE_SETTINGS");
+  const rules = useAppraiserRules();
 
   /* Fetched once for the whole table rather than once per row — a period of two
      hundred people would otherwise open two hundred identical requests. The
@@ -133,14 +151,26 @@ export function AppraiserMapTab() {
   const cycle = cycles.find((one) => one.id === chosen) ?? null;
   const cycleId = cycle?.id ?? null;
 
-  const { map, loading, error, editable, refusal, reload } = useAppraiserMap(
-    cycleId,
-    {},
-  );
+  const {
+    map: freshMap,
+    loading,
+    error,
+    editable,
+    refusal,
+    reload,
+  } = useAppraiserMap(cycleId, {});
+  /* A save asks again, and the list stays where it is while it does. */
+  const heldMap = useHeld(freshMap, freshMap !== null);
+  const map =
+    freshMap ??
+    (error === null && heldMap?.cycleId === cycleId ? heldMap : null);
   /* "All appraisal periods": what the server says a period starting now would give everybody, which
      knows about their own setting and the rules. Asked only while that view is the one open. A server
      with no such read falls back to the reporting line worked out below. */
   const standingRead = useStandingAppraiserMap(cycleId === null);
+  const heldStanding = useHeld(standingRead.map, standingRead.map !== null);
+  const standingMap =
+    standingRead.map ?? (standingRead.error === null ? heldStanding : null);
   /* A period that splits a score across tiers of appraiser is set up by tier, not by weight: the weights
      editor below would write rows that are in no tier. A server without tiers answers nothing, and the
      screen below is the one it always was. */
@@ -166,8 +196,8 @@ export function AppraiserMapTab() {
   /* The standing view: everybody employed with the appraiser the reporting
      line gives them, worked out with the API's own rule. */
   const fromServer =
-    cycleId === null && standingRead.map
-      ? standingRowsFromApi(standingRead.map.rows)
+    cycleId === null && standingMap
+      ? standingRowsFromApi(standingMap.rows)
       : null;
   const standing: StandingRow[] =
     cycleId !== null
@@ -239,87 +269,68 @@ export function AppraiserMapTab() {
    */
   const quickAssign = async (row: ApiAppraiserMapRow, appraiserId: string) => {
     if (!cycleId) return;
+    setSavedFor(null);
     await mutations.setAppraisers(cycleId, row.employeeId, [
       { appraiserId, role: "LINE_MANAGER", weightBp: FULL_WEIGHT_BP },
     ]);
-    toast.push({
-      title: `${people.find((one) => one.id === appraiserId)?.name ?? "They"} now appraises ${row.employeeName}`,
-      tone: "success",
-      detail: `In ${cycle?.name ?? "this period"}, as the only appraiser. Change it any time.`,
-    });
+    setSavedFor(row.employeeId);
     reload();
   };
 
   const noLine = hrFallbackLine(hrCount);
 
-  /* Departments first. A list of sixty-eight people is a wall; a card for each
-     department opens that department's people, laid out as the appraiser and the
-     people under them. */
-  const nameOfDept = (name: string | null | undefined) =>
-    name ?? "No department";
-  const cards = (() => {
-    const by = new Map<string | null, string[]>();
-    if (cycleId === null) {
-      for (const row of standing) {
-        const key = row.department ?? null;
-        by.set(key, [...(by.get(key) ?? []), row.employeeName]);
-      }
-    } else {
-      for (const row of map?.rows ?? []) {
-        const key = row.departmentName ?? null;
-        by.set(key, [...(by.get(key) ?? []), row.employeeName]);
-      }
-    }
-    return [...by.entries()]
-      .map(([key, people]) => ({ key, people }))
-      .sort((x, y) => nameOfDept(x.key).localeCompare(nameOfDept(y.key)));
-  })();
+  /* Sorted by name and never by appraiser, so a row stays where it is when the
+     appraiser on it is changed. */
+  const everybody: Person[] = (
+    cycleId === null
+      ? standing.map((row) => ({
+          id: row.employeeId,
+          name: row.employeeName,
+          department: row.department ?? null,
+          appraisers: row.appraiser.name ?? "HR",
+          standing: row,
+        }))
+      : (map?.rows ?? []).map((row) => ({
+          id: row.employeeId,
+          name: row.employeeName,
+          department: row.departmentName ?? null,
+          appraisers:
+            row.appraisers.map((one) => one.appraiserName).join(" ") ||
+            (fallbackOf(row)?.name ?? "HR"),
+          period: row,
+        }))
+  ).sort(
+    (x, y) =>
+      /* Nobody's department goes last, whatever the others are called. */
+      Number(x.department === null) - Number(y.department === null) ||
+      (x.department ?? "").localeCompare(y.department ?? "") ||
+      x.name.localeCompare(y.name),
+  );
+  const wanted = query.trim().toLowerCase();
+  const found =
+    wanted === ""
+      ? everybody
+      : everybody.filter((one) =>
+          `${one.name} ${one.appraisers}`.toLowerCase().includes(wanted),
+        );
+  const groups = new Map<string | null, { count: number; rows: Person[] }>();
+  found.forEach((one, index) => {
+    const group = groups.get(one.department) ?? { count: 0, rows: [] };
+    group.count += 1;
+    if (index < shown) group.rows.push(one);
+    groups.set(one.department, group);
+  });
 
-  /* Inside a department: one block for each appraiser, their people beneath. */
-  type Block = {
-    key: string;
-    name: string | null;
-    rows: ApiAppraiserMapRow[];
-    standingRows: typeof standing;
-  };
-  const blocks: Block[] = (() => {
-    if (dept === undefined) return [];
-    const by = new Map<string, Block>();
-    const add = (key: string, name: string | null) => {
-      const found = by.get(key);
-      if (found) return found;
-      const fresh: Block = { key, name, rows: [], standingRows: [] };
-      by.set(key, fresh);
-      return fresh;
-    };
-    if (cycleId === null) {
-      for (const row of standing) {
-        if ((row.department ?? null) !== dept) continue;
-        const who = row.appraiser;
-        const hr = who.source === "hr" || who.source === "none";
-        add(
-          hr ? "hr" : (who.id ?? who.name ?? "x"),
-          hr ? null : who.name,
-        ).standingRows.push(row);
-      }
-    } else {
-      for (const row of map?.rows ?? []) {
-        if ((row.departmentName ?? null) !== dept) continue;
-        const first = row.appraisers[0];
-        const fallback = fallbackOf(row);
-        const name = first?.appraiserName ?? fallback?.name ?? null;
-        add(first?.appraiserId ?? fallback?.id ?? "hr", name).rows.push(row);
-      }
-    }
-    return [...by.values()].sort((x, y) =>
-      (x.name ?? "~").localeCompare(y.name ?? "~"),
-    );
-  })();
+  const standingWaiting =
+    cycleId === null && standingRead.available && fromServer === null;
+  const canSetStanding = canManage && fromServer !== null;
+  const columns =
+    cycleId === null ? (canSetStanding ? 3 : 2) : showRating ? 4 : 3;
 
-  return (
-    <div className="flex flex-col gap-6">
+  const table = (
+    <div className="flex flex-col gap-5">
       {/* The one thing still worth saying out loud: people the reporting line
-          gives nobody. A line, not a card. */}
+          gives nobody. */}
       {noLine !== null && (
         <NoticeLine tone="muted">
           <span>{noLine}</span>
@@ -331,221 +342,182 @@ export function AppraiserMapTab() {
           </Link>
         </NoticeLine>
       )}
-
-      {/* The rules for groups, above the people: they decide who is on the cards below. Only on the view that
-          is not one period, because a rule is read when a period starts and a period has its own mapping. */}
-      {cycleId === null && dept === undefined && (
-        <AppraiserRulesPanel onChanged={standingRead.reload} />
-      )}
-
-      {dept === undefined ? (
-        cycleId === null &&
-        standingRead.available &&
-        fromServer === null &&
-        (standingRead.loading || standingRead.error !== null) ? (
-          <LoadState
-            loading={standingRead.loading}
-            error={standingRead.error}
-            subject="who appraises whom"
-            onRetry={standingRead.reload}
-            skeleton="table"
+      <FilterBar
+        search={query}
+        onSearchChange={(value) => {
+          setQuery(value);
+          setShown(PAGE);
+        }}
+        searchPlaceholder="Find a person or an appraiser"
+        searchLabel="Find a person or an appraiser"
+        actions={
+          <Select
+            aria-label="Appraisal period"
+            className="w-auto max-w-full"
+            value={cycleId ?? ""}
+            onChange={(event) => {
+              setChosen(event.target.value);
+              setSavedFor(null);
+              setShown(PAGE);
+            }}
           >
-            {null}
-          </LoadState>
-        ) : cyclesLoading && lookups.length === 0 ? (
-          <LoadState
-            loading
-            error={null}
-            subject="the staff list"
-            skeleton="table"
-          >
-            {null}
-          </LoadState>
-        ) : cards.length === 0 ? (
+            <option value="">All appraisal periods</option>
+            {cycles.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}, {stageWords(one.stageLabel)}
+              </option>
+            ))}
+          </Select>
+        }
+      />
+      <LoadState
+        loading={
+          cycleId !== null
+            ? loading
+            : standingWaiting
+              ? standingRead.loading
+              : cyclesLoading && lookups.length === 0
+        }
+        error={
+          cycleId !== null ? error : standingWaiting ? standingRead.error : null
+        }
+        subject="who appraises whom"
+        onRetry={cycleId !== null ? reload : standingRead.reload}
+        hasData={!standingWaiting && everybody.length > 0}
+        skeleton="table"
+      >
+        {standingWaiting ? null : everybody.length === 0 ? (
           <EmptyState
             art={<Illustration name="hand-on-hip" />}
             icon={<Network aria-hidden="true" />}
             title="Nobody on the staff list"
             description="Add people first."
           />
+        ) : found.length === 0 ? (
+          <p className="text-body-sm text-muted">Nobody matches</p>
         ) : (
-          <ul className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {cards.map((card) => (
-              <li key={card.key ?? "none"} className="min-w-0">
-                <DepartmentCard
-                  name={nameOfDept(card.key)}
-                  onClick={() => setDept(card.key)}
-                  line={`${String(card.people.length)} ${card.people.length === 1 ? "person" : "people"}`}
-                  members={card.people}
-                />
-              </li>
-            ))}
-          </ul>
-        )
-      ) : (
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-col items-start gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="-ml-2"
-                onClick={() => setDept(undefined)}
-              >
-                <ArrowLeft aria-hidden="true" className="size-4" />
-                All departments
-              </Button>
-              <h2 className="text-h4 font-semibold text-ink">
-                {nameOfDept(dept)}
-              </h2>
-              <p className="text-meta text-muted">
-                {cycle
+          <>
+            <TableWrap
+              caption={
+                cycle
                   ? `Appraisers in ${cycle.name}`
-                  : "Who appraises them unless a period says otherwise"}
-              </p>
-            </div>
-            {/* As wide as the longest period name, so a name is not cut off. */}
-            <Field
-              label="Appraisal period"
-              className="w-auto min-w-64 max-w-full"
+                  : "Who appraises whom unless a period says otherwise"
+              }
             >
-              <Select
-                value={cycleId ?? ""}
-                onChange={(event) => setChosen(event.target.value)}
+              <THead>
+                <TH>Person</TH>
+                <TH>Appraiser</TH>
+                {showRating && (
+                  <TH align="right" className="hidden sm:table-cell">
+                    Rating
+                  </TH>
+                )}
+                {(cycleId !== null || canSetStanding) && (
+                  <TH align="right">
+                    <span className="sr-only">Change</span>
+                  </TH>
+                )}
+              </THead>
+              {[...groups.entries()].map(([department, group]) =>
+                group.rows.length === 0 ? null : (
+                  <TBody key={department ?? "none"}>
+                    <tr>
+                      <th
+                        scope="colgroup"
+                        colSpan={columns}
+                        className="pt-7 pb-2 text-left text-body-sm font-semibold text-ink"
+                      >
+                        {department ?? "No department"}
+                        <span className="ml-2 font-normal text-muted">
+                          {group.count}
+                        </span>
+                      </th>
+                    </tr>
+                    {group.rows.map((one) =>
+                      one.period ? (
+                        <PersonTableRow
+                          key={one.id}
+                          row={one.period}
+                          people={people}
+                          fallback={fallbackOf(one.period)}
+                          readOnly={published}
+                          showRating={showRating}
+                          suggest={workInAnswers === true}
+                          saved={savedFor === one.id}
+                          onEdit={() => setEditing(one.period ?? null)}
+                          onQuickAssign={(appraiserId) =>
+                            one.period
+                              ? quickAssign(one.period, appraiserId)
+                              : Promise.resolve()
+                          }
+                        />
+                      ) : one.standing ? (
+                        <StandingTableRow
+                          key={one.id}
+                          row={one.standing}
+                          {...(canSetStanding
+                            ? { onEdit: () => setEditingStanding(one.id) }
+                            : {})}
+                        />
+                      ) : null,
+                    )}
+                  </TBody>
+                ),
+              )}
+            </TableWrap>
+            {found.length > shown && (
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => setShown((count) => count + PAGE)}
               >
-                <option value="">All appraisal periods</option>
-                {cycles.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.name}, {stageWords(one.stageLabel)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
+                Show more
+              </Button>
+            )}
+          </>
+        )}
+      </LoadState>
+    </div>
+  );
 
-          <LoadState
-            loading={cycleId !== null && loading}
-            error={cycleId !== null ? error : null}
-            subject="the appraiser mapping"
-            onRetry={reload}
-            hasData={blocks.length > 0}
-            skeleton="table"
-          >
-            {blocks.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<Network aria-hidden="true" />}
-                title="Nobody here"
+  return (
+    <div className="flex flex-col gap-6">
+      {/* A rule is read when a period starts and a period has its own mapping, so
+          the rules sit beside the people rather than above them. */}
+      {rules.available ? (
+        <Tabs
+          items={[
+            { id: "people", label: "People" },
+            {
+              id: "rules",
+              label: "Rules for groups",
+              count: rules.rules?.length || undefined,
+            },
+          ]}
+          value={tab}
+          onChange={(next) => setTab(next === "rules" ? "rules" : "people")}
+        >
+          <div className="pt-3">
+            {tab === "rules" ? (
+              <AppraiserRulesPanel
+                read={rules}
+                onChanged={standingRead.reload}
               />
             ) : (
-              blocks.map((block) => {
-                const count = block.rows.length + block.standingRows.length;
-                return (
-                  <section key={block.key} className="flex flex-col gap-3">
-                    <div className="flex items-center gap-3">
-                      <Avatar name={block.name ?? "HR"} size="md" />
-                      <div className="min-w-0">
-                        <p className="text-body-md font-semibold text-ink">
-                          {block.name ?? "HR"}
-                        </p>
-                        <p className="text-meta text-muted">
-                          Appraises {count} {count === 1 ? "person" : "people"}
-                        </p>
-                      </div>
-                    </div>
-                    <TableWrap>
-                      <THead>
-                        <TH>Person</TH>
-                        {cycleId !== null ? (
-                          <>
-                            <TH>Appraiser</TH>
-                            {showRating && (
-                              <TH
-                                align="right"
-                                className="hidden sm:table-cell"
-                              >
-                                Rating
-                              </TH>
-                            )}
-                            <TH align="right">
-                              <span className="sr-only">Split</span>
-                            </TH>
-                          </>
-                        ) : (
-                          <>
-                            <TH>Appraises as</TH>
-                            {canManage && fromServer !== null && (
-                              <TH align="right">
-                                <span className="sr-only">Change</span>
-                              </TH>
-                            )}
-                          </>
-                        )}
-                      </THead>
-                      <TBody>
-                        {cycleId === null
-                          ? block.standingRows.map((row) => (
-                              <TR key={row.employeeId}>
-                                <TDPrimary
-                                  avatar={row.employeeName}
-                                  title={row.employeeName}
-                                  subtitle={row.jobTitle}
-                                  mark={row.warnings?.map((one) => one.message)}
-                                />
-                                <TD className="text-body">
-                                  {standingWords(row)}
-                                </TD>
-                                {canManage && fromServer !== null && (
-                                  <TD align="right">
-                                    <IconButton
-                                      label={`Change who appraises ${row.employeeName} in every period`}
-                                      variant="ghost"
-                                      onClick={() =>
-                                        setEditingStanding(row.employeeId)
-                                      }
-                                    >
-                                      <Settings2
-                                        aria-hidden="true"
-                                        className="size-4"
-                                      />
-                                    </IconButton>
-                                  </TD>
-                                )}
-                              </TR>
-                            ))
-                          : block.rows.map((row) => (
-                              <PersonTableRow
-                                key={row.employeeId}
-                                row={row}
-                                people={people}
-                                fallback={fallbackOf(row)}
-                                readOnly={published}
-                                showRating={showRating}
-                                suggest={workInAnswers === true}
-                                onEdit={() => setEditing(row)}
-                                onQuickAssign={(appraiserId) =>
-                                  quickAssign(row, appraiserId)
-                                }
-                              />
-                            ))}
-                      </TBody>
-                    </TableWrap>
-                  </section>
-                );
-              })
+              table
             )}
-          </LoadState>
-        </div>
+          </div>
+        </Tabs>
+      ) : (
+        table
       )}
 
       {editingStanding !== null &&
         cycleId === null &&
-        standingRead.map?.rows.some(
-          (one) => one.employeeId === editingStanding,
-        ) && (
+        standingMap?.rows.some((one) => one.employeeId === editingStanding) && (
           <StandingAppraisersDialog
             key={editingStanding}
-            row={standingRead.map.rows.find(
+            row={standingMap.rows.find(
               (one) => one.employeeId === editingStanding,
             )!}
             onClose={() => setEditingStanding(null)}
@@ -580,40 +552,61 @@ export function AppraiserMapTab() {
  */
 const SUGGEST_DWELL_MS = 250;
 
+/** One person in the "All appraisal periods" view, and where their appraiser comes from when it is not their manager. */
+function StandingTableRow({
+  row,
+  onEdit,
+}: {
+  row: StandingRow;
+  /** Absent for somebody who may not change it. */
+  onEdit?: () => void;
+}) {
+  const from = standingWords(row);
+  return (
+    <TR
+      interactive={onEdit !== undefined}
+      {...(onEdit ? { onClick: rowClick(onEdit) } : {})}
+    >
+      <TDPrimary
+        avatar={row.employeeName}
+        personId={row.employeeId}
+        title={row.employeeName}
+        subtitle={row.jobTitle}
+        mark={row.warnings?.map((one) => one.message)}
+      />
+      <TD>
+        <span className="text-ink">
+          {row.appraiser.name ?? "HR"}
+          {row.more ? ` and ${String(row.more)} more` : ""}
+        </span>
+        {from !== null && <span className="block text-muted">{from}</span>}
+      </TD>
+      {onEdit && (
+        <TD align="right">
+          <IconButton
+            label={`Change who appraises ${row.employeeName} in every period`}
+            variant="ghost"
+            className={QUIET_ICON}
+            onClick={onEdit}
+          >
+            <Settings2 aria-hidden="true" className="size-4" />
+          </IconButton>
+        </TD>
+      )}
+    </TR>
+  );
+}
+
 /**
- * One person, their appraisers, and what is wrong.
+ * One person in a period, and the whole fix in place.
  *
- * The weighted mark is rendered beside **how much of the weight has answered**,
- * never on its own. A 3.4 that is 40% in and a 3.4 that is complete are
- * different claims, and only one of them is a mark.
- */
-/**
- * One person, and — where nobody is appraising them — the whole fix in place.
+ * One line manager at 100% is the common case, and the API models it as exactly
+ * that, a set of one at 10000 basis points, so the row picks a person and saves.
+ * Several appraisers, their roles and their shares are one click away.
  *
- * ## Why the assignment is on the row and not behind the dialog
- *
- * It used to take five interactions and two stacked modals to say the ordinary
- * thing: "this person's appraiser is that person". Review and fix, then Assign,
- * then Add an appraiser, then choose, then Save the mapping — with the second
- * modal opening on top of the first, which is its own problem.
- *
- * Four of those five exist to serve the case the dialog was built for: several
- * appraisers, each with a role and a share of the mark. That case is real and
- * the dialog stays for it. It is not the common case. **One line manager at
- * 100% is**, and the API models it as exactly that — a set of one at 10000
- * basis points — so nothing has to be relaxed to offer it in a single step.
- *
- * So the row picks a person and saves. Roles, shares and second appraisers are
- * still one click away, and the wording says so rather than hiding it.
- *
- * ## Saving on the pick, with no confirm step
- *
- * Deliberate. A confirm would put the click back that this is removing, and the
- * act is reversible in the place it was made: the row turns into "Change", the
- * dialog opens on what was just saved, and an empty set is a legitimate save
- * that undoes it. Nothing here is one-way, and the API refuses the two things
- * that would matter — appraising yourself, and dropping somebody who has
- * already sent a review.
+ * It saves on the pick with no confirm step: the act is reversible where it was
+ * made, and the API refuses the two things that would matter, appraising yourself
+ * and dropping somebody who has already sent a review.
  */
 function PersonTableRow({
   row,
@@ -622,6 +615,7 @@ function PersonTableRow({
   readOnly = false,
   showRating = false,
   suggest,
+  saved,
   onEdit,
   onQuickAssign,
 }: {
@@ -638,6 +632,8 @@ function PersonTableRow({
   showRating?: boolean;
   /** The company lists the people who shared a project with this person first. */
   suggest: boolean;
+  /** This row's pick was the last thing saved. */
+  saved: boolean;
   onEdit: () => void;
   onQuickAssign: (appraiserId: string) => Promise<void>;
 }) {
@@ -675,10 +671,11 @@ function PersonTableRow({
     <TR>
       <TDPrimary
         avatar={row.employeeName}
+        personId={row.employeeId}
         title={row.employeeName}
-        subtitle={[row.jobTitle, row.departmentName]
-          .filter(Boolean)
-          .join(" · ")}
+        subtitle={row.jobTitle}
+        /* On a phone the appraiser's whole name needs the room more than the photo does. */
+        className="max-sm:[&>span>:first-child]:hidden"
       />
       <TD>
         {readOnly ? (
@@ -707,7 +704,7 @@ function PersonTableRow({
           </span>
         ) : (
           <div
-            className="w-36 max-w-full sm:w-64"
+            className="w-40 max-w-full sm:w-64"
             onPointerEnter={() => {
               if (touched || dwell.current !== null) return;
               dwell.current = window.setTimeout(() => {
@@ -766,33 +763,44 @@ function PersonTableRow({
                 text={(person) => person.name}
               />
             </Select>
-            {/* A name that is the reporting line's, not a choice anybody made,
-                says so: it is what the start will give them. */}
-            {current === null && fallback && !saving && (
-              <p className="mt-1 text-meta text-muted">
-                {fallback.source === "hr"
-                  ? "No manager or department head recorded"
-                  : fallback.source === "rule"
-                    ? `From the rule for ${fallback.via ?? "their group"}`
-                    : fallback.source === "set"
-                      ? "Set for them, for every period"
-                      : "From the reporting line"}
-              </p>
-            )}
-            {current?.source === "HR_FALLBACK" && !saving && (
+            {/* Said only where the name is not simply their manager's. */}
+            {current === null &&
+              fallback &&
+              fallback.source !== "manager" &&
+              !saving && (
+                <p className="mt-1 text-meta text-muted">
+                  {fallback.source === "hr"
+                    ? "No manager or department head recorded"
+                    : fallback.source === "rule"
+                      ? `Rule for ${fallback.via ?? "their group"}`
+                      : fallback.source === "set"
+                        ? "Set for them, for every period"
+                        : "Head of department"}
+                </p>
+              )}
+            {current?.source === "HR_FALLBACK" && !saving && !saved && (
               <p className="mt-1 text-meta text-muted">
                 HR (no manager recorded)
               </p>
             )}
+            {saved && !saving && failed === null && (
+              <p role="status" className="mt-1 text-meta text-muted">
+                Saved
+              </p>
+            )}
             {failed !== null && (
-              <p className="mt-1 text-meta text-danger-text">{failed}</p>
+              <p role="alert" className="mt-1 text-meta text-ink">
+                {failed}
+              </p>
             )}
           </div>
         )}
       </TD>
       {showRating && (
         <TD align="right" className="tabular hidden sm:table-cell">
-          {row.weightedRating ?? ""}
+          {row.weightedRating === null
+            ? ""
+            : `${String(row.weightedRating)} of 5`}
         </TD>
       )}
       <TD align="right">
@@ -800,6 +808,7 @@ function PersonTableRow({
           <IconButton
             label={`Set several appraisers for ${row.employeeName} and their shares`}
             variant="ghost"
+            className={QUIET_ICON}
             onClick={onEdit}
           >
             <Settings2 aria-hidden="true" className="size-4" />
@@ -831,7 +840,7 @@ export function AppraisersDialog({
   return (
     <AppraiserSetDialog
       title={`Who appraises ${row.employeeName}`}
-      description="Everybody who has a say, and how much each one's overall rating weighs against the others'. The shares have to make 100%."
+      description="How much each appraiser's overall rating weighs against the others'. The shares make 100%."
       subjectId={row.employeeId}
       initial={row.appraisers.map((one) => ({
         appraiserId: one.appraiserId,
@@ -845,7 +854,7 @@ export function AppraisersDialog({
         .map((one) => ({ id: one.appraiserId, name: one.appraiserName }))}
       emptyNote={{
         title: "Nobody would appraise them",
-        body: "You can save with an empty list. It is how you undo a mapping. They will finish the period with no rating, and the period will name them.",
+        body: "They will finish the period with no rating, and the period will name them.",
       }}
       onSave={(entries) => setAppraisers(cycleId, row.employeeId, entries)}
       onSaved={onSaved}
@@ -854,17 +863,18 @@ export function AppraisersDialog({
   );
 }
 
-/** What a standing row says its appraiser is to the person: the role they hold, or where it comes from. */
-function standingWords(row: StandingRow): string {
-  const more = row.more ? ` and ${String(row.more)} more` : "";
-  const source = row.appraiser.source;
-  if (source === "manager") return `Line manager${more}`;
-  if (source === "hr" || source === "none") return "HR";
-  if (source === "set") return `Set for them${more}`;
-  if (source === "rule") {
-    return `Rule for ${row.appraiser.via ?? "their group"}${more}`;
+/** Where a standing appraiser comes from, or nothing when it is simply their line manager. */
+function standingWords(row: StandingRow): string | null {
+  switch (row.appraiser.source) {
+    case "set":
+      return "Set for them";
+    case "rule":
+      return `Rule for ${row.appraiser.via ?? "their group"}`;
+    case "department-head":
+      return "Head of department";
+    default:
+      return null;
   }
-  return `Head of department${more}`;
 }
 
 /**
@@ -889,7 +899,7 @@ function StandingAppraisersDialog({
   return (
     <AppraiserSetDialog
       title={`Who appraises ${row.employeeName}`}
-      description="Kept once and read when a period starts, so it applies to every period from now on. A period that is already running keeps what it has. It beats any rule for their group."
+      description="For every period that starts from now on. A period that is already running keeps what it has."
       subjectId={row.employeeId}
       initial={(own ? row.standing : row.appraisers).map((one) => ({
         appraiserId: one.appraiserId,
@@ -900,7 +910,7 @@ function StandingAppraisersDialog({
       startWith={row.lineManagerId}
       emptyNote={{
         title: "This removes their own setting",
-        body: "With nobody listed, saving removes it. They follow the rule for their group, or the reporting line, again from the next period that starts.",
+        body: "They follow the rule for their group, or the reporting line, from the next period that starts.",
       }}
       saveLabel="Save for every period"
       onSave={(entries) => setStanding(row.employeeId, entries)}

@@ -23,13 +23,6 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/store/performance", () => ({
-  useAppraiserRules: () => ({
-    rules: state.rules,
-    loading: false,
-    error: null,
-    available: state.available,
-    reload: state.reload,
-  }),
   useStandingAppraiserMutations: () => ({
     editable: true,
     refusal: "",
@@ -107,9 +100,25 @@ beforeEach(() => {
 const open = () =>
   render(
     <ToastProvider>
-      <AppraiserRulesPanel />
+      <AppraiserRulesPanel
+        read={{
+          rules: state.rules as ApiAppraiserRule[] | null,
+          loading: false,
+          error: null,
+          available: state.available,
+          reload: state.reload,
+        }}
+      />
     </ToastProvider>,
   );
+
+/** One of the two things in a rule's own menu. */
+const choose = async (name: "Change" | "Remove") => {
+  await userEvent.click(
+    screen.getByRole("button", { name: "More actions for Platform" }),
+  );
+  await userEvent.click(await screen.findByRole("menuitem", { name }));
+};
 
 describe("what it says", () => {
   it("draws nothing for a server with no rules: that is not the same as none", () => {
@@ -130,7 +139,7 @@ describe("what it says", () => {
     expect(screen.getByText("Team")).toBeTruthy();
     expect(screen.getByText("Platform")).toBeTruthy();
     expect(screen.getByText("Ngozi Eze")).toBeTruthy();
-    expect(screen.getByText("Applies to 3 of 5 people")).toBeTruthy();
+    expect(screen.getByText("3 of 5")).toBeTruthy();
   });
 
   it("says the share of each when several appraisers share the mark", () => {
@@ -154,7 +163,7 @@ describe("what it says", () => {
   it("does not say 'of' when the rule is the one for everybody it reaches", () => {
     state.rules = [rule({ members: 1, usedFor: 1 })];
     open();
-    expect(screen.getByText("Applies to 1 person")).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "1" })).toBeTruthy();
   });
 
   it("marks two rules that disagree about somebody, in words", () => {
@@ -194,8 +203,7 @@ describe("who may press", () => {
     state.canManage = false;
     open();
     expect(screen.queryByRole("button", { name: "Add a rule" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More actions/ })).toBeNull();
     expect(screen.getByText("Platform")).toBeTruthy();
   });
 });
@@ -203,7 +211,7 @@ describe("who may press", () => {
 describe("changing and removing", () => {
   it("removes a rule only after asking, by sending an empty set for that group", async () => {
     open();
-    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await choose("Remove");
     expect(state.setRule).not.toHaveBeenCalled();
     expect(
       await screen.findByText(/Remove the rule for Platform\?/),
@@ -219,7 +227,7 @@ describe("changing and removing", () => {
 
   it("changes a rule from what it has now and sends the whole set for that group", async () => {
     open();
-    await userEvent.click(screen.getByRole("button", { name: "Change" }));
+    await choose("Change");
     expect(
       await screen.findByText("Who appraises the Platform team"),
     ).toBeTruthy();
@@ -236,17 +244,17 @@ describe("changing and removing", () => {
 });
 
 describe("adding", () => {
-  it("cannot be saved until a group is chosen, and says which", async () => {
+  it("sends nothing until a group is chosen, and says which when Save is pressed", async () => {
     state.rules = [];
     open();
     await userEvent.click(screen.getByRole("button", { name: "Add a rule" }));
-    expect(
-      await screen.findByText("Choose the team this rule is for."),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add the rule" })).toHaveProperty(
-      "disabled",
-      true,
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add the rule" }),
     );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Choose the team this rule is for.",
+    );
+    expect(state.setRule).not.toHaveBeenCalled();
   });
 
   it("offers only groups in use that have no rule yet", async () => {
@@ -270,6 +278,7 @@ describe("adding", () => {
       screen.getByLabelText(/Kind of group/),
       "JOB_ROLE",
     );
+    await userEvent.click(screen.getByRole("button", { name: "Add the rule" }));
     expect(
       screen.getByText("Choose the job role this rule is for."),
     ).toBeTruthy();
@@ -304,10 +313,10 @@ describe("the pointer to where the two choices about rules are made", () => {
     open();
     expect(
       screen.getByText(
-        /Whether a department's rule reaches its sub-departments/,
+        /Whether a department's rule covers the departments below it/,
       ),
     ).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Open Appraisers" });
+    const link = screen.getByRole("link", { name: "Appraisal scoring" });
     expect(link).toHaveAttribute(
       "href",
       "/settings/performance?tab=appraisers",
@@ -317,10 +326,12 @@ describe("the pointer to where the two choices about rules are made", () => {
   it("is not drawn for somebody who cannot change settings: a link to a page they cannot use is a dead control", () => {
     state.canManage = false;
     open();
-    expect(screen.queryByRole("link", { name: "Open Appraisers" })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Appraisal scoring" }),
+    ).toBeNull();
     expect(
       screen.queryByText(
-        /Whether a department's rule reaches its sub-departments/,
+        /Whether a department's rule covers the departments below it/,
       ),
     ).toBeNull();
   });
@@ -328,6 +339,8 @@ describe("the pointer to where the two choices about rules are made", () => {
   it("is drawn with no rules too, because the choices decide what the first rule will do", () => {
     state.rules = [];
     open();
-    expect(screen.getByRole("link", { name: "Open Appraisers" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Appraisal scoring" }),
+    ).toBeTruthy();
   });
 });

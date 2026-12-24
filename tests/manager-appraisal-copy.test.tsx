@@ -232,9 +232,6 @@ describe("the appraiser mapping", () => {
         <AppraiserMapTab />
       </ToastProvider>,
     );
-    await userEvent.click(
-      screen.getAllByRole("button", { name: /\d+ (person|people)$/ })[0]!,
-    );
     expect(
       screen.queryByRole("button", { name: /Share the score for/ }),
     ).toBeNull();
@@ -245,7 +242,7 @@ describe("the appraiser mapping", () => {
     );
     expect(
       screen.getByText(
-        "Everybody who has a say, and how much each one's overall rating weighs against the others'. The shares have to make 100%.",
+        "How much each appraiser's overall rating weighs against the others'. The shares make 100%.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -253,7 +250,7 @@ describe("the appraiser mapping", () => {
     ).toBeNull();
   });
 
-  it("says a chosen appraiser is the only one, never that they hold the whole score, which is true at no weight", async () => {
+  it("saves a chosen appraiser as the only one, and never says that they hold the whole score, which is true at no weight", async () => {
     /* At 0% the overall mark counts for nothing and at 30% it counts for 30%, so
        "for the whole mark" was true of neither. What the pick does is set a set of
        one. */
@@ -262,18 +259,11 @@ describe("the appraiser mapping", () => {
         <AppraiserMapTab />
       </ToastProvider>,
     );
-    await userEvent.click(
-      screen.getAllByRole("button", { name: /\d+ (person|people)$/ })[0]!,
-    );
     await userEvent.selectOptions(
       screen.getByLabelText("Appraiser for Ola Test"),
       "Hana Test",
     );
-    expect(
-      await screen.findByText(
-        "In H2 2026, as the only appraiser. Change it any time.",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
     expect(setAppraisers).toHaveBeenCalledWith("cy1", "e-Ola Test", [
       { appraiserId: "id-hana", role: "LINE_MANAGER", weightBp: 10000 },
     ]);
