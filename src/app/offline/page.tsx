@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowLeftRight, ShieldCheck, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeftRight, Wifi, WifiOff } from "lucide-react";
 import {
   HERO_BLUE,
   HERO_BLUE_DARK,
@@ -19,15 +19,6 @@ export const metadata: Metadata = { title: "No connection" };
  * the reader believes is an app. It does not carry our name, it offers a
  * refresh control that is not there, and it reads as ApproveHR being broken
  * rather than as the connection being down.
- *
- * ## It states the real reason rather than a generic apology
- *
- * A company's people, payroll and attendance live on a server. There is no
- * cached copy of any of it on the device and there should not be — a stale
- * salary or a stale leave balance read as current is the class of wrong this
- * product is built to refuse. So this page says the data is on a server rather
- * than implying something failed to load, which is the same argument
- * `components/portal/auth-gate.tsx` makes for its own unreachable state.
  *
  * ## It carries its own styles
  *
@@ -76,12 +67,6 @@ export default function OfflinePage() {
       </header>
 
       <section className="ahr-offline-body">
-        <p className="ahr-offline-lead">
-          ApproveHR could not reach the server. Your company&rsquo;s people,
-          payroll and attendance are kept there rather than on this device, so
-          there is nothing to show until the connection is back.
-        </p>
-
         <ul className="ahr-offline-tips">
           <li>
             <span aria-hidden="true" className="ahr-offline-tile">
@@ -94,15 +79,6 @@ export default function OfflinePage() {
               <ArrowLeftRight width={20} height={20} strokeWidth={1.75} />
             </span>
             <span>Try the other one: from Wi-Fi to mobile data, or back.</span>
-          </li>
-          <li>
-            <span aria-hidden="true" className="ahr-offline-tile">
-              <ShieldCheck width={20} height={20} strokeWidth={1.75} />
-            </span>
-            <span>
-              Anything you clocked or typed before the signal went was either
-              sent or never sent at all. Nothing is half-saved.
-            </span>
           </li>
         </ul>
 
@@ -119,7 +95,7 @@ export default function OfflinePage() {
         </a>
 
         <p className="ahr-offline-note">
-          ApproveHR will reopen by itself as soon as you are back online.
+          It opens by itself once you are back online.
         </p>
       </section>
 
@@ -231,11 +207,6 @@ body:has(.ahr-offline) .skip-link:not(:focus) {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-}
-.ahr-offline-lead {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--ahr-ink);
 }
 .ahr-offline-tips {
   list-style: none;

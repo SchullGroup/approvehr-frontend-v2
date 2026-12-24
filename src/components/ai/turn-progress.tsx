@@ -121,7 +121,7 @@ export function LiveTurn({ live }: { live: Live }) {
     <div className="flex flex-col gap-2">
       {working && <Working steps={live.steps} />}
       {live.text !== "" && (
-        <p className="max-w-[44rem] rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm leading-relaxed whitespace-pre-wrap text-ink">
+        <p className="text-body-sm leading-relaxed whitespace-pre-wrap text-ink">
           {live.text}
           <span
             aria-hidden="true"

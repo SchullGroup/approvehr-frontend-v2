@@ -1,33 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { Button } from "@/components/ui";
 import {
-  CheckCircle2,
-  CircleSlash,
-  RotateCw,
-  Send,
-  Sparkles,
-  Square,
-  TriangleAlert,
-} from "lucide-react";
-import {
-  Badge,
-  Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  Textarea,
-} from "@/components/ui";
+  Answered,
+  Asked,
+  ConversationView,
+} from "@/components/ai/conversation";
 import { MAX_CHAT_MESSAGE_CHARS } from "@/lib/api/ai";
 import { openersFor, standingFrom } from "@/lib/assistant-openers";
+import { cn } from "@/lib/cn";
 import { usePermissions } from "@/lib/permissions";
 import { useAssistantAvailable } from "@/lib/store/ai";
 import { useAssistantChat, type ChatTurn } from "@/lib/store/ai-chat";
-import { LiveTurn } from "@/components/ai/turn-progress";
-import { UsageGauge } from "@/components/ai/usage-gauge";
-import { AssistantOrb } from "./assistant-orb";
 
+/**
+ * The assistant that can also offer to do something.
+ *
+ * It never does it by itself. An offer is one clear step in the conversation, with
+ * what will change written out by the server, and nothing happens until the person
+ * presses Confirm.
+ *
+ * Draws nothing until the server says an assistant is there.
+ */
 export function AssistantChat() {
   const assistant = useAssistantAvailable();
   const chat = useAssistantChat();
@@ -40,7 +35,7 @@ export function AssistantChat() {
      (see `lib/sales-script.ts`). Everything else comes from
      `lib/assistant-openers.ts`, which asks only what this person's lookups can
      answer. */
-  const openers =
+  const questions =
     SALES_SCRIPT_ENABLED && who.editsRecords
       ? [
           "How many people have no bank account?",
@@ -49,175 +44,30 @@ export function AssistantChat() {
           "How's the H2 2026 review going?",
         ]
       : suggested.questions;
-  const [draft, setDraft] = useState("");
-  const composer = useRef<HTMLDivElement>(null);
-
-  const landed = chat.turns.length;
-  useEffect(() => {
-    if (landed === 0) return;
-    composer.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [landed]);
 
   if (assistant.loading || !assistant.available) return null;
 
-  const send = async () => {
-    if (await chat.send(draft)) setDraft("");
-  };
-
-  const overLimit = draft.length > MAX_CHAT_MESSAGE_CHARS;
-  const nearLimit = draft.length > MAX_CHAT_MESSAGE_CHARS * 0.9;
-
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="Ask the assistant"
-        description="It reads your records to answer, and it can offer to make a change, which only happens if you confirm it."
-        action={
-          chat.turns.length > 0 && !chat.sending ? (
-            <Button variant="ghost" size="sm" onClick={chat.reset}>
-              Start again
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <CardBody className="flex flex-col gap-4">
-        <UsageGauge />
-
-        {chat.turns.length === 0 && !chat.sending && !chat.capped ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-start gap-3">
-              <AssistantOrb size={36} className="mt-0.5 shrink-0" />
-              <p className="text-body-sm text-muted">
-                {suggested.intro} Try one of these:
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {openers.map((opener) => (
-                <button
-                  key={opener}
-                  type="button"
-                  onClick={() => setDraft(opener)}
-                  className="rounded-full border border-line bg-canvas px-3 py-1.5 text-body-sm text-body transition-colors hover:border-control-line hover:text-ink"
-                >
-                  {opener}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <ol className="flex flex-col gap-4">
-            {chat.turns.map((turn) => (
-              <li key={turn.id}>
-                <Turn
-                  turn={turn}
-                  confirming={chat.confirming === turn.id}
-                  busy={chat.confirming !== null}
-                  onConfirm={() => void chat.confirm(turn.id)}
-                  onDiscard={() => chat.discard(turn.id)}
-                />
-              </li>
-            ))}
-            {chat.live && (
-              <li>
-                <LiveTurn live={chat.live} />
-              </li>
-            )}
-          </ol>
-        )}
-
-        {chat.error && (
-          <Callout tone="danger">
-            <p>{chat.error}</p>
-            {!chat.sending && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="mt-3"
-                onClick={() => void chat.retry()}
-              >
-                <RotateCw aria-hidden="true" className="size-3.5" />
-                Send it again
-              </Button>
-            )}
-          </Callout>
-        )}
-
-        <div ref={composer} className="flex flex-col gap-2">
-          <Textarea
-            rows={2}
-            value={draft}
-            aria-label="Your message"
-            placeholder={
-              chat.capped
-                ? "The assistant has no tokens left for now"
-                : "Ask a question, or ask it to do something"
-            }
-            disabled={chat.full || chat.capped}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-meta text-muted">
-              Nothing here is saved. Closing this page ends the conversation.
-            </p>
-            <div className="flex items-center gap-3">
-              {nearLimit && (
-                <span
-                  className={
-                    overLimit
-                      ? "text-meta text-warning-text"
-                      : "text-meta text-muted"
-                  }
-                >
-                  {draft.length.toLocaleString()} /{" "}
-                  {MAX_CHAT_MESSAGE_CHARS.toLocaleString()}
-                </span>
-              )}
-              {chat.sending ? (
-                <Button variant="secondary" size="sm" onClick={chat.stop}>
-                  <Square aria-hidden="true" className="size-3.5" />
-                  Stop
-                </Button>
-              ) : (
-                <Button
-                  variant="accent"
-                  size="sm"
-                  disabled={
-                    draft.trim().length === 0 || chat.full || chat.capped
-                  }
-                  onClick={() => void send()}
-                >
-                  <Send aria-hidden="true" className="size-3.5" />
-                  Send
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {chat.capped ? (
-            <p className="text-body-sm text-muted">{chat.capReason}</p>
-          ) : (
-            chat.full && (
-              <p className="text-body-sm text-muted">
-                This conversation has reached its length limit. Start again to
-                carry on: nothing here was saved either way.
-              </p>
-            )
-          )}
-        </div>
-      </CardBody>
-    </Card>
+    <ConversationView
+      chat={chat}
+      title="What can I help with?"
+      intro={suggested.intro}
+      questions={questions}
+      label="Your message"
+      placeholder="Ask a question, or ask for something to be done"
+      maxChars={MAX_CHAT_MESSAGE_CHARS}
+      turn={(turn) => (
+        <Turn
+          turn={turn}
+          confirming={chat.confirming === turn.id}
+          busy={chat.confirming !== null}
+          onConfirm={() => void chat.confirm(turn.id)}
+          onDiscard={() => chat.discard(turn.id)}
+        />
+      )}
+    />
   );
 }
-
-/* -------------------------------------------------------------------------- */
 
 function Turn({
   turn,
@@ -232,45 +82,29 @@ function Turn({
   onConfirm: () => void;
   onDiscard: () => void;
 }) {
-  if (turn.role === "user") {
-    return (
-      <div className="flex justify-end">
-        <p className="max-w-[40rem] rounded-lg bg-accent-soft px-3 py-2 text-body-sm whitespace-pre-wrap text-ink">
-          {turn.content}
-        </p>
-      </div>
-    );
-  }
+  if (turn.role === "user") return <Asked>{turn.content}</Asked>;
 
   if (turn.receipt) {
     return (
-      <p className="flex items-start gap-2 rounded-lg border border-success-line bg-success-soft px-3 py-2 text-body-sm text-ink">
-        <CheckCircle2
+      <p className="flex items-start gap-2.5 text-body-sm font-medium text-ink">
+        <span
           aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-success-text"
-        />
-        <span>{turn.content}</span>
+          className="mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-full bg-success text-white"
+        >
+          <Check className="size-3" strokeWidth={3} />
+        </span>
+        {turn.content}
       </p>
     );
   }
 
-  const echoesProposal = turn.content === turn.proposed?.proposal.summary;
-
+  /* The server writes the offer, and sometimes the answer is that same sentence. */
+  const repeats = turn.content === turn.proposed?.proposal.summary;
   return (
-    <div className="flex flex-col gap-2">
-      {turn.content && !echoesProposal && (
-        <p className="max-w-[44rem] rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm leading-relaxed whitespace-pre-wrap text-ink">
-          {turn.content}
-        </p>
-      )}
-
-      {/* What it read is narrated while it reads, beside the orb, and what the
-          turn cost is the gauge's job — neither belongs under a finished
-          answer, where they push the answer up the card and say nothing
-          anybody acts on. */}
-
+    <div className="flex flex-col gap-4">
+      {turn.content && !repeats && <Answered>{turn.content}</Answered>}
       {turn.proposed && (
-        <Proposal
+        <Offer
           turn={turn}
           confirming={confirming}
           busy={busy}
@@ -282,9 +116,8 @@ function Turn({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-
-function Proposal({
+/** One thing it offers to do: what will change, and the press that does it. */
+function Offer({
   turn,
   confirming,
   busy,
@@ -297,81 +130,49 @@ function Proposal({
   onConfirm: () => void;
   onDiscard: () => void;
 }) {
-  const proposed = turn.proposed;
+  const { proposed, done } = turn;
   if (!proposed) return null;
-
-  const done = turn.done;
-  const detail = done ? done.confirmed : proposed.proposal;
-  const settled = done !== undefined || turn.discarded === true;
+  /* Once it is done this is the server's own reading at that moment, not a copy of
+     what was offered. */
+  const what = done ? done.confirmed : proposed.proposal;
+  const open = !done && !turn.discarded;
 
   return (
     <section
-      className={[
-        "max-w-[44rem] rounded-lg border p-4",
-        done
-          ? "border-success-line bg-success-soft"
-          : turn.discarded
-            ? "border-line bg-canvas"
-            : "border-accent-line bg-accent-soft",
-      ].join(" ")}
+      aria-label={what.summary}
+      className={cn(
+        "flex flex-col gap-3 border-l-2 pl-4",
+        open ? "border-accent" : "border-line",
+      )}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-body-sm font-semibold text-ink">
-          {done
-            ? "Done"
-            : turn.discarded
-              ? "Set aside"
-              : turn.actionRefused
-                ? "Refused"
-                : "Waiting for you to confirm"}
-        </h3>
-        {!settled && detail.irreversible && (
-          <Badge tone="warning" size="sm">
-            Cannot be undone
-          </Badge>
-        )}
-      </header>
-
-      <p
-        className={[
-          "mt-2 text-body-sm text-ink",
-          turn.discarded ? "line-through opacity-70" : "",
-        ].join(" ")}
-      >
-        {detail.summary}
-      </p>
-
-      {detail.details.length > 0 && (
-        <ul className="mt-2 flex flex-col gap-1">
-          {detail.details.map((line) => (
-            <li key={line} className="flex gap-2 text-body-sm text-body">
-              <span aria-hidden="true" className="text-faint">
-                ·
-              </span>
-              <span>{line}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {detail.irreversible && !turn.discarded && (
-        <Callout
-          tone={done ? "neutral" : "warning"}
-          title="This cannot be undone"
-          className="mt-3"
+      <div className="flex flex-col gap-1">
+        <h3
+          className={cn(
+            "text-body-sm font-semibold",
+            turn.discarded ? "text-muted" : "text-ink",
+          )}
         >
-          {detail.irreversible}
-        </Callout>
-      )}
+          {what.summary}
+        </h3>
+        {what.details.map((line) => (
+          <p key={line} className="text-body-sm text-muted">
+            {line}
+          </p>
+        ))}
+        {what.irreversible && !turn.discarded && (
+          <p className="text-body-sm text-ink">{what.irreversible}</p>
+        )}
+      </div>
 
       {turn.actionError && (
-        <Callout tone="danger" className="mt-3">
+        <p role="alert" className="text-body-sm text-ink">
           {turn.actionError}
-        </Callout>
+        </p>
       )}
 
-      {!settled && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+      {open ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Refused is refused: pressing again would get the same answer. */}
           {!turn.actionRefused && (
             <Button
               variant="accent"
@@ -384,43 +185,19 @@ function Proposal({
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             disabled={confirming}
             onClick={onDiscard}
           >
-            Discard
+            {turn.actionRefused ? "Close" : "Not now"}
           </Button>
         </div>
-      )}
-
-      {!settled && turn.actionRefused && (
-        <p className="mt-2 flex items-start gap-2 text-meta text-muted">
-          <TriangleAlert
-            aria-hidden="true"
-            className="mt-0.5 size-3.5 shrink-0"
-          />
-          <span>
-            There is nothing to press again: it will refuse the same way until
-            whatever it names above is dealt with. Set this aside, or sort that
-            out and ask again.
-          </span>
-        </p>
-      )}
-
-      {turn.discarded && (
-        <p className="mt-2 flex items-center gap-2 text-meta text-muted">
-          <CircleSlash aria-hidden="true" className="size-3.5" />
-          You set this aside. Nothing was changed, and the assistant was not
-          told. Say so if you want it to know.
-        </p>
-      )}
-
-      {!settled && !turn.actionError && (
-        <p className="mt-2 flex items-center gap-2 text-meta text-muted">
-          <Sparkles aria-hidden="true" className="size-3.5" />
-          Nothing has changed yet.
-        </p>
+      ) : (
+        /* Done says so itself, in the line that follows. */
+        turn.discarded && (
+          <p className="text-body-sm text-muted">Not done. Nothing changed.</p>
+        )
       )}
     </section>
   );

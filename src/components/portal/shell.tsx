@@ -720,7 +720,8 @@ export { isNavItemActive } from "./sidebar-model";
  * a worse trade than one extra tap.
  */
 function UserMenu() {
-  const { displayName, employee, user, mode, signOut } = useSession();
+  const { displayName, employee, employeeId, user, mode, signOut } =
+    useSession();
   const [open, setOpen] = useState(false);
   const { mounted, closing } = useDismiss(open, 170);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -757,7 +758,7 @@ function UserMenu() {
         aria-haspopup="menu"
         className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 text-left hover:bg-canvas"
       >
-        <Avatar name={name} employeeId={employee?.id} size="xl" tone="accent" />
+        <Avatar name={name} employeeId={employeeId} size="xl" tone="accent" />
         {/* Name, subtitle and role badge from `lg`, not `sm`.
             ----------------------------------------------------
             The note further up this file records the same class of bug being

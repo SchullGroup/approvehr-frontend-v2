@@ -49,7 +49,7 @@ export function AskScreen() {
         {loading && (
           <p className="flex items-center gap-2 py-8 text-body-sm text-muted">
             <Spinner size="sm" />
-            Asking the server
+            Opening
           </p>
         )}
 
