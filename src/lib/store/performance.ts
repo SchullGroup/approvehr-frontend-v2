@@ -57,8 +57,6 @@ import {
   type ApiScoringWeights,
   type ScoringPartInput,
   type ApiScoringWeightsSaved,
-  type ApiTask,
-  type ApiTaskGrade,
   type ApiTaskForGrading,
   type ScoreComponent,
   type WeightSet,
@@ -3490,70 +3488,6 @@ export function useTasksForGrading(): {
     loading: isConnected ? fetched.loading : false,
     error: isConnected ? fetched.error : null,
     reload: fetched.reload,
-  };
-}
-
-/**
- * Everything logged against one objective, newest first.
- *
- * No demo simulation for the same reason `useTasksForGrading` has none: a
- * manager reads what their report logs here, so state one browser invented
- * would never reach the person grading it.
- */
-export function useGoalTasks(goalId: string | null): {
-  tasks: ApiTask[];
-  loading: boolean;
-  error: ApiError | null;
-  reload: () => void;
-} {
-  const { isConnected } = useSession();
-  const active = goalId !== null && isConnected;
-
-  const load = useCallback(
-    async (signal: AbortSignal) => performanceApi.tasks(goalId ?? "", signal),
-    [goalId],
-  );
-
-  const fetched = useFetched<ApiTask[]>(
-    `goal-tasks|${goalId ?? "none"}`,
-    active,
-    load,
-  );
-
-  return {
-    tasks: active ? (fetched.data ?? []) : [],
-    loading: active ? fetched.loading : false,
-    error: active ? fetched.error : null,
-    reload: fetched.reload,
-  };
-}
-
-const TASK_OFFLINE =
-  "The task log needs the API: a manager grading a report's task is " +
-  "state they both then read, and this browser cannot hold it for them.";
-
-export function useTaskActions() {
-  const { isConnected } = useSession();
-
-  return {
-    editable: isConnected,
-    submitTask: useCallback(
-      async (
-        goalId: string,
-        body: { keyResultId?: string; description: string },
-      ) => {
-        if (!isConnected) offline(TASK_OFFLINE);
-        return performanceApi.submitTask(goalId, body);
-      },
-      [isConnected],
-    ),
-    gradeTask: useCallback(
-      async (id: string, grade: ApiTaskGrade, note?: string) => {
-        if (!isConnected) offline(TASK_OFFLINE);
-        return performanceApi.gradeTask(id, grade, note);
-      },
-      [isConnected],
-    ),
   };
 }
 

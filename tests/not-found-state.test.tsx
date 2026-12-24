@@ -13,10 +13,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("NotFoundState", () => {
-  it("says what was not found and that nothing was changed", () => {
+  it("says what was not found, and why in a few words", () => {
     render(<NotFoundState />);
     expect(screen.getByText("We could not find that page")).toBeInTheDocument();
-    expect(screen.getByText(/Nothing has been changed/)).toBeInTheDocument();
+    expect(screen.getByText(/link may be out of date/)).toBeInTheDocument();
   });
 
   it("names a record when it is given one", () => {

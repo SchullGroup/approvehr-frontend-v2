@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { NotFoundState } from "@/components/portal/not-found-state";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { PageBody } from "@/components/portal/shell";
 
 export const metadata: Metadata = {
   title: "Page not found",
@@ -20,11 +20,10 @@ export const metadata: Metadata = {
  */
 export default function AppNotFound() {
   return (
-    <>
-      <PageHeader title="Page not found" />
-      <PageBody>
-        <NotFoundState />
-      </PageBody>
-    </>
+    <PageBody>
+      {/* Named for a screen reader; the state below says it to everybody else. */}
+      <h1 className="sr-only">Page not found</h1>
+      <NotFoundState />
+    </PageBody>
   );
 }
