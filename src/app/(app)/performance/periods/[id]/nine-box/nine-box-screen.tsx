@@ -335,14 +335,13 @@ function Row({
               <span className="tabular text-h4 font-semibold text-ink">
                 {cell.people.length}
               </span>
-              <span className="hidden -space-x-1 sm:flex">
-                {cell.people.slice(0, 4).map((person) => (
+              <span className="hidden gap-1 sm:flex">
+                {cell.people.slice(0, 3).map((person) => (
                   <Avatar
                     key={person.employeeId}
                     name={person.employeeName}
                     employeeId={person.employeeId}
                     size="sm"
-                    className="ring-2 ring-surface"
                   />
                 ))}
               </span>

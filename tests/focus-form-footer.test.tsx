@@ -114,7 +114,7 @@ describe("the first screen", () => {
       questions: [question("a"), question("b"), question("c")],
       dueDate: "2026-12-05",
     });
-    expect(heading("Your self-review")).toBeInTheDocument();
+    expect(heading("Your self-appraisal")).toBeInTheDocument();
     expect(screen.getByText("3 questions · due 5 Dec")).toBeInTheDocument();
     expect(button("Start")).toBeInTheDocument();
     expect(button("Back")).toBeNull();
@@ -234,7 +234,7 @@ describe("the first screen", () => {
     await press("Read the questions");
     expect(screen.getByText("Question a")).toBeInTheDocument();
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    expect(heading("Your self-review")).toBeInTheDocument();
+    expect(heading("Your self-appraisal")).toBeInTheDocument();
     await press("Back to performance");
     expect(push).toHaveBeenCalledWith("/performance");
     view.unmount();
@@ -254,7 +254,7 @@ describe("the first screen", () => {
       questions: [question("a")],
       sendBlockedBy: "Chidi has not sent theirs yet.",
     });
-    expect(heading("Your self-review")).toBeInTheDocument();
+    expect(heading("Your self-appraisal")).toBeInTheDocument();
   });
 
   it("says a form is anonymous only when it is", () => {
@@ -498,7 +498,7 @@ describe("the preview", () => {
       await userEvent.type(screen.getByRole("textbox"), "Two.");
       await press("Next");
       expect(heading("Check your answers")).toBeInTheDocument();
-      expect(button("Send your self-review")).toBeInTheDocument();
+      expect(button("Send your self-appraisal")).toBeInTheDocument();
       expect(send).not.toHaveBeenCalled();
     });
 

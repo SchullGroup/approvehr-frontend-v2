@@ -1269,7 +1269,7 @@ function demoReview(
     periodStart: cycle.periodStart,
     periodEnd: cycle.periodEnd,
     kind,
-    kindLabel: kind === "SELF" ? "Self-review" : "Manager review",
+    kindLabel: kind === "SELF" ? "Self-appraisal" : "Manager review",
     anonymous: false,
     subjectId,
     subjectName: subject ? `${subject.firstName} ${subject.lastName}` : "You",
@@ -1300,7 +1300,7 @@ function demoReview(
 /**
  * The three sign-off facts for one demo review.
  *
- * Only a **manager** review is ever finalised: a self-review is not a rating of
+ * Only a **manager** review is ever finalised: a self-appraisal is not a rating of
  * record and peer feedback is an aggregate nobody signs, so finalising either
  * would invent a rating out of something that never was one. The API refuses
  * both, and so does this.
@@ -2215,7 +2215,7 @@ export function useAppraisals(): {
  *
  * Empty, and that is not a gap. The demo never gives anybody a manager review to
  * write about somebody else — `demoMyReviews`'s `toComplete` is that person's own
- * self-review and nothing else — so there is no sent review for this to lose. A
+ * self-appraisal and nothing else — so there is no sent review for this to lose. A
  * refusal here would be explaining the absence of a thing that cannot exist.
  */
 export function useReviewsIWrote(
@@ -4152,7 +4152,7 @@ export function useEmployeeScore(
  *
  * `ApiCycleParticipants` answers it per person per form; this collapses it into
  * the sentence a cycle owner actually needs — "Grace has not sent her
- * self-review", "Tunde has not written Musa's". A row appears **only** when
+ * self-appraisal", "Tunde has not written Musa's". A row appears **only** when
  * something is genuinely missing, so an empty list means everybody is in rather
  * than that the read failed.
  *
@@ -4182,7 +4182,7 @@ export function outstandingIn(
       rows.push({
         employeeId: person.employeeId,
         employeeName: person.employeeName,
-        what: `${person.employeeName} has not sent their self-review`,
+        what: `${person.employeeName} has not sent their self-appraisal`,
         reviewId: person.self.reviewId,
       });
     }

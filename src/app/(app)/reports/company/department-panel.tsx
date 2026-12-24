@@ -226,7 +226,7 @@ function Process({ row }: { row: ShownDepartment }) {
             {ofLabel({ n: process.withAgreedObjective, of: row.people })}
           </span>
         </Line>
-        <Line label="Manager reviews in">
+        <Line label="Manager appraisals in">
           <span className="tabular">
             {process.reviewsExpected === 0
               ? DASH

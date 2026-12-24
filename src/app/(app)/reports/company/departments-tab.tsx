@@ -434,7 +434,7 @@ function DepartmentTable({
               <>
                 <TH align="right">Have an appraiser</TH>
                 <TH align="right">Agreed objectives</TH>
-                <TH align="right">Manager reviews in</TH>
+                <TH align="right">Manager appraisals in</TH>
                 <TH align="right">Flagged scores decided</TH>
               </>
             )}

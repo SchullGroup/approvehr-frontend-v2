@@ -5,7 +5,7 @@ import { AskingSwitchRow } from "./asking-switch-row";
 
 /** What it does, behind the icon beside the switch's name. */
 const INFO =
-  "People can attach up to five finished tasks to an answer in their own self-review, each with a short note, and flag a wrong item on their list. Colleagues who shared a project are listed first when feedback is asked for. Task titles aren't saved, and it never changes a score. Turning it off stops anything new and keeps what's there. Before you switch it on, tell your staff and check with whoever handles data protection whether an assessment is needed.";
+  "People can attach up to five finished tasks to an answer in their own self-appraisal, each with a short note, and flag a wrong item on their list. Colleagues who shared a project are listed first when feedback is asked for. Task titles aren't saved, and it never changes a score. Turning it off stops anything new and keeps what's there. Before you switch it on, tell your staff and check with whoever handles data protection whether an assessment is needed.";
 
 /**
  * Whether people may use their own finished project work in their review answers.

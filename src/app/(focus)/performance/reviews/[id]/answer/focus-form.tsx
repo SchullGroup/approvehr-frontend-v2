@@ -70,6 +70,7 @@ import {
   potentialNeedsReason,
 } from "./focus-steps";
 import { SelfReviewRead, selfBesideFor } from "./self-beside";
+import { stageWords } from "@/lib/performance/stage-words";
 
 /**
  * A review, one question to a page.
@@ -145,7 +146,7 @@ import { SelfReviewRead, selfBesideFor } from "./self-beside";
  * ## Work pinned to an answer
  *
  * Where the company has switched on "Work in review answers" (`review.workPins`),
- * a person's own self-review lets them add finished project work under any
+ * a person's own self-appraisal lets them add finished project work under any
  * question. A pin hangs off the question and not off the answer's text, so it is
  * saved to the server as it is added rather than with the answer, and closing the
  * page after pinning loses nothing. The form owns the pins (`useReviewPins`) so
@@ -307,10 +308,10 @@ export function FocusForm({
   const potentialShort =
     withPotential && potentialNeedsReason(potential, potentialReason);
 
-  /** Manager and peer forms get the language note beside the closing note; a self-review does not. */
+  /** Manager and peer forms get the language note beside the closing note; a self-appraisal does not. */
   const coaching = review.kind !== "SELF";
   /* A manager's comment is read by the same check as their written answers, so it is held to the same
-     account of what would survive a dispute. Never the person's own words: a self-review is not checked. */
+     account of what would survive a dispute. Never the person's own words: a self-appraisal is not checked. */
   const languageTexts = coaching
     ? [
         ...review.questions.map((question) => onRecord(question).text ?? ""),
@@ -502,7 +503,7 @@ export function FocusForm({
   /**
    * What the question page needs to draw and change this question's pins, or `null` when there is
    * nothing to draw and nothing that could ever be: no pins, nothing to add (the setting is off) and
-   * nothing to take off (the review is not the person's own unsent self-review).
+   * nothing to take off (the review is not the person's own unsent self-appraisal).
    *
    * Where the person can take pins off, the section stays mounted even with none and nothing to add:
    * it draws nothing then, but it is the place focus lands when the last pin is taken off with the
@@ -774,7 +775,7 @@ export function FocusForm({
   const firstName = review.subjectName.split(" ")[0] ?? review.subjectName;
   /* One word for the button and the drawer it opens. */
   const workWords = ownReview ? "Your work" : `${firstName}'s work`;
-  const selfWords = `${firstName}'s self-review`;
+  const selfWords = `${firstName}'s self-appraisal`;
   /* What there is to look at while answering, the same on every page. */
   const looks = [
     ...(selfReview
@@ -797,7 +798,7 @@ export function FocusForm({
       <header className="flex h-16 shrink-0 items-center gap-4 border-b border-line pr-3 pl-5 sm:h-18 sm:pr-5 sm:pl-7">
         <Logo size={24} className="max-sm:hidden" />
         <p className="min-w-0 truncate text-body-sm font-semibold text-ink sm:border-l sm:border-line sm:pl-4">
-          {`${review.kindLabel} · ${ownReview ? review.cycleName : review.subjectName}`}
+          {`${stageWords(review.kindLabel)} · ${ownReview ? review.cycleName : review.subjectName}`}
         </p>
 
         {/* Quiet, and only once there is something to say. */}
@@ -1082,7 +1083,7 @@ const FOOTER_LINK =
   "cursor-pointer font-medium text-accent-text underline-offset-4 hover:underline";
 
 const SEND_WORDS: Record<ApiReviewDetail["kind"], string> = {
-  SELF: "Send your self-review",
+  SELF: "Send your self-appraisal",
   MANAGER: "Send your review",
   PEER: "Send your feedback",
 };

@@ -22,7 +22,7 @@ import { useAppraisals, useRatingScale } from "@/lib/store/performance";
  * The buttons wait for that list. Showing "Back" first and swapping it for
  * "Next: …" a moment later moved the thing somebody was about to press. What is
  * offered next is a form that can be answered: one still waiting for the person's
- * own self-review (`sendBlockedBy`) would open on a page that says so. The same
+ * own self-appraisal (`sendBlockedBy`) would open on a page that says so. The same
  * period comes first.
  *
  * Every figure here is one the form already held — the number of answers and the
@@ -55,17 +55,17 @@ export function SentScreen({
 
   const title =
     review.kind === "SELF"
-      ? "Your self-review is sent"
-      : review.anonymous
-        ? `Your feedback for ${review.subjectName} is sent`
-        : `Your review of ${review.subjectName} is sent`;
+      ? "Your self-appraisal is sent"
+      : review.kind === "MANAGER"
+        ? `Your appraisal of ${review.subjectName} is sent`
+        : `Your feedback for ${review.subjectName} is sent`;
 
   const firstName = review.subjectName.split(" ")[0] ?? review.subjectName;
   const details: string[] = [
     review.anonymous
       ? "It is anonymous. Nobody is told who wrote it."
       : "You can read it again, but it cannot be changed now.",
-    /* What the server does next, and no more: a sent self-review can be read by
+    /* What the server does next, and no more: a sent self-appraisal can be read by
        whoever appraises them; a manager's review tells nobody, and the person
        hears when the result is final; a colleague's is pooled with the others',
        with no names, and only after the period is published. */
@@ -103,8 +103,8 @@ export function SentScreen({
                 {next.kind !== "SELF"
                   ? `Next: ${next.subjectName}`
                   : next.cycleId === review.cycleId
-                    ? "Next: your self-review"
-                    : `Next: your self-review for ${next.cycleName}`}
+                    ? "Next: your self-appraisal"
+                    : `Next: your self-appraisal for ${next.cycleName}`}
               </ButtonLink>
               <TextLink href="/performance">Back to performance</TextLink>
               <p className="basis-full text-body-sm text-muted">

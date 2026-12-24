@@ -103,7 +103,7 @@ function segmentsFrom(report: ApiCycleReport | null): Segment[] {
         stage: "MANAGER",
         done: progress.manager.done,
         total: progress.manager.of,
-        notYet: "No manager review is due yet",
+        notYet: "No manager appraisal is due yet",
       },
       {
         label: STAGE_WORDS[2],
@@ -138,7 +138,7 @@ function segmentsFrom(report: ApiCycleReport | null): Segment[] {
       total: report
         ? report.forms.managerIn + report.forms.managerOutstanding
         : 0,
-      notYet: "No manager review is due yet",
+      notYet: "No manager appraisal is due yet",
     },
     {
       label: STAGE_WORDS[2],

@@ -56,6 +56,7 @@ import {
   markPageWords,
 } from "./focus-logic";
 import { SelfAnswerPanel, type SelfBeside } from "./self-beside";
+import { stageWords } from "@/lib/performance/stage-words";
 
 /**
  * What each page of the review says.
@@ -193,7 +194,7 @@ export function IntroStep({ review }: { review: ApiReviewDetail }) {
     .join(" · ");
   const appraiserNote = review.appraiser?.note ?? null;
   /* The period's message is addressed to the people being appraised, so it is
-     theirs and nobody else's: a manager is never asked to complete a self-review,
+     theirs and nobody else's: a manager is never asked to complete a self-appraisal,
      and a link to it is not offered where it would open on nothing. */
   const message = review.kind === "SELF" ? review.instructions : null;
   const period = periodWords(review.periodStart, review.periodEnd);
@@ -203,8 +204,8 @@ export function IntroStep({ review }: { review: ApiReviewDetail }) {
       headingId={HEADING}
       title={
         review.kind === "SELF"
-          ? "Your self-review"
-          : `${review.kindLabel} for ${review.subjectName}`
+          ? "Your self-appraisal"
+          : `${stageWords(review.kindLabel)} for ${review.subjectName}`
       }
       lead={facts}
     >
@@ -317,7 +318,7 @@ export function QuestionStep({
   savedStays: boolean;
   /**
    * The finished work pinned to this answer and what can be done to it, or nothing to draw. Only
-   * on a person's own self-review, and only where the company has switched the setting on or a
+   * on a person's own self-appraisal, and only where the company has switched the setting on or a
    * pin was already written.
    */
   pinning?: Pinning | null;
@@ -503,7 +504,7 @@ export function SummaryStep({
   development: ReturnType<typeof useDevelopmentSuggestions>;
   /**
    * Every box on a manager's or peer's form that carries prose, for the quiet note
-   * beside this one. Left out on a self-review: the check is about whether a
+   * beside this one. Left out on a self-appraisal: the check is about whether a
    * judgement of somebody else would survive a dispute.
    */
   languageTexts?: string[];
@@ -532,7 +533,7 @@ export function SummaryStep({
       </div>
 
       {/* Development areas, on a form about somebody else. Not on a
-          self-review: the suggestion is built from competency scores other
+          self-appraisal: the suggestion is built from competency scores other
           people gave, and handing somebody their own gaps phrased as
           development areas is a conversation their appraiser should be having.
           Built only from competencies scored below their target, and a person
@@ -589,7 +590,7 @@ export function CheckStep({
   onRecord: (question: ApiFormQuestion) => Draft;
   /**
    * The work pinned to a question in this visit and before it, for the row to read back. Left out,
-   * no row says anything about pins, which is every form that is not a self-review with some.
+   * no row says anything about pins, which is every form that is not a self-appraisal with some.
    */
   pinsFor?: (questionId: string) => ApiPin[];
   /** Whether the company asks for an overall mark, so whether it has a row here. */
