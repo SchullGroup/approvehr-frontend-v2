@@ -279,7 +279,7 @@ function Row({
         <span className="block text-body-sm font-medium text-ink">{label}</span>
         {note && <span className="block text-body-sm text-muted">{note}</span>}
       </span>
-      {children}
+      <div className="shrink-0">{children}</div>
     </div>
   );
 }

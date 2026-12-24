@@ -97,7 +97,7 @@ function Box({
         autoComplete="off"
         enterKeyHint="done"
         /* Kept clear of the Save bar, which sits over the foot of the page. */
-        className="h-7 min-w-28 flex-1 scroll-mb-24 bg-transparent px-1 text-body-sm text-ink placeholder:text-muted focus:outline-none pointer-coarse:text-body-md"
+        className="h-7 min-w-20 flex-1 scroll-mb-24 bg-transparent px-1 text-body-sm text-ink placeholder:text-muted focus:outline-none pointer-coarse:text-body-md"
         onChange={(event) => {
           const text = event.target.value;
           if (/[,;\n]/.test(text)) commit(text);

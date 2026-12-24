@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { NO_CRITERIA } from "@/lib/hiring/screening/model";
-import { fakeGateway, savedView } from "./screening-helpers";
+import { fakeGateway, passMark, savedView } from "./screening-helpers";
 
 /**
  * An advert's screening, whole: read, edited, previewed, saved, and re-scored.
@@ -262,7 +262,7 @@ describe("one Save, two things behind it", () => {
         ...base.passMark,
         save: vi.fn(async () => {
           order.push("pass mark");
-          return base.passMark.get();
+          return passMark();
         }),
       },
     });

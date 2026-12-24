@@ -132,7 +132,8 @@ function Preview({ preview }: { preview: CriteriaPreview }) {
         </ul>
       )}
 
-      {preview.scored > 0 && (
+      {/* For a handful of people the list above already says it. */}
+      {preview.scored >= 10 && (
         <ul className="flex flex-col gap-1.5" aria-label="Scores by band">
           {BANDS.map((band, index) => {
             const n = preview.bands[index] ?? 0;
