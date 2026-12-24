@@ -78,6 +78,8 @@ describe("a leave card in the inbox", () => {
       "src/app/(app)/approvals/request-detail.tsx",
       "utf8",
     );
-    expect(inbox).toContain("<LeaveFacts leave={item.leave} />");
+    expect(inbox).toContain(
+      "<LeaveFacts leave={item.leave} href={item.href} />",
+    );
   });
 });

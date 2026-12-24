@@ -331,14 +331,15 @@ describe("the days left, as the dates are chosen", () => {
     expect(left()).toBe("5 of 20 left after this");
   });
 
-  it("never shows a minus: more than is left says what there is", () => {
+  it("says how far over it goes, and lets the approver decide", async () => {
     mocks.balances = [{ leaveType: "Annual", entitled: 20, remaining: 2 }];
     mount();
     pickDates();
-    expect(left()).toBe("2 of 20 left");
-    expect(
-      screen.getByText(/Only 2 days left on that entitlement/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/more than is left/).textContent).toBe(
+      "1 more than is left",
+    );
+    send();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
   });
 
   it("reads the year the leave starts in, which is the one it comes off", () => {

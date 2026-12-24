@@ -17,6 +17,8 @@ import {
   type DetailProps,
 } from "./detail-parts";
 import { headingOf, summaryParts } from "./words";
+import { useLeaveRequestDetail } from "@/lib/store/leave-api";
+import { formatDayRange } from "@/lib/time";
 
 /** A link that opens the request itself, not only the page it is on. */
 const opensTheRecord = (href: string): boolean =>
@@ -137,7 +139,7 @@ export function RequestDetail({
           ))}
         </Facts>
       )}
-      {item.leave && <LeaveFacts leave={item.leave} />}
+      {item.leave && <LeaveFacts leave={item.leave} href={item.href} />}
       {decidable && opensTheRecord(item.href) && (
         <p className="text-body-sm">
           <TextLink href={item.href}>Full details</TextLink>
@@ -148,12 +150,28 @@ export function RequestDetail({
 }
 
 /** The reason and the balance, for whoever decides it (U22). */
-function LeaveFacts({ leave }: { leave: QueueLeave }) {
+function LeaveFacts({ leave, href }: { leave: QueueLeave; href: string }) {
   const { reason, balance } = leaveFacts(leave);
-  if (!reason && !balance) return null;
+  /* Who else is off then is what decides leave, and it was only behind "Full
+     details". The one request, asked for once it is the one being read. */
+  const id = new URLSearchParams(href.split("?")[1] ?? "").get("request");
+  const clashes = useLeaveRequestDetail(id).detail?.clashes ?? [];
+  if (!reason && !balance && clashes.length === 0) return null;
   return (
     <Facts>
       {balance && <Fact label="Balance">{balance}</Fact>}
+      {clashes.length > 0 && (
+        <Fact label="Also off then">
+          {clashes.map((clash) => (
+            <span key={clash.id} className="block">
+              {`${clash.employeeName}, ${formatDayRange(clash.from, clash.to)}`}
+              {clash.status !== "approved" && (
+                <span className="text-muted"> (asked for)</span>
+              )}
+            </span>
+          ))}
+        </Fact>
+      )}
       {reason && <Fact label="Reason">{reason}</Fact>}
     </Facts>
   );

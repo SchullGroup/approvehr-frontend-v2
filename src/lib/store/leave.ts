@@ -270,7 +270,6 @@ export type LeaveError = { field: keyof NewLeaveRequest; message: string };
 export function validateLeave(
   input: { employeeId?: string; type?: string; from?: string; to?: string },
   existing: readonly LeaveWindow[],
-  remainingDays: number | undefined,
   precomputedDays?: number,
 ): LeaveError[] {
   const errors: LeaveError[] = [];
@@ -307,20 +306,6 @@ export function validateLeave(
             "That is over 60 days. Split it or raise it as a sabbatical.",
         });
       }
-      if (
-        remainingDays !== undefined &&
-        input.type !== "Maternity" &&
-        input.type !== "Paternity" &&
-        days > remainingDays
-      ) {
-        errors.push({
-          field: "to",
-          message: `Only ${remainingDays} ${
-            remainingDays === 1 ? "day" : "days"
-          } left on that entitlement. Approve as unpaid, or shorten the request.`,
-        });
-      }
-
       /* Overlap against anything not already refused. */
       const clash = existing.find(
         (r) =>

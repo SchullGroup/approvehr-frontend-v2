@@ -49,6 +49,7 @@ import { LeaveDecidedMoment, type LeaveDecision } from "./leave-decided";
 import { LeaveList } from "./leave-list";
 import { PublicHolidays } from "./public-holidays";
 import { RequestPanel } from "./request-panel";
+import { useOpensRecord } from "@/lib/opens-record";
 
 /** The API's limit on the note with a decision (`decideLeaveSchema`). */
 const NOTE_MAX = 500;
@@ -119,6 +120,7 @@ const NO_REQUESTS: LeaveRow[] = [];
  * time, so it lives in the panel, along with the balance the request draws down.
  */
 export function LeaveScreen() {
+  const opens = useOpensRecord();
   const search = useSearchParams();
   const canDecide = useCan("APPROVE_LEAVE_ALL");
   /* Only for whether the ways into settings are offered. Nothing on this screen
@@ -343,11 +345,13 @@ export function LeaveScreen() {
    * Declined and cancelled rows are left out: the leave is already not
    * happening, so it would only rewrite a label.
    */
+  /* Approved leave only until the day it starts: the server refuses after that,
+     and the menu used to promise the days back first. */
   const canWithdraw = (request: LeaveRow) =>
     request.employeeId === employeeId &&
     (request.status === "pending" ||
       request.status === "awaitingHr" ||
-      request.status === "approved");
+      (request.status === "approved" && request.from > today));
 
   /** What a request offers this reader. See `leave-actions.ts` for the rule. */
   const actionsFor = (request: LeaveRow): LeaveRowActions =>
@@ -529,7 +533,7 @@ export function LeaveScreen() {
                   },
                   {
                     label: "See their record",
-                    available: !onlyMine,
+                    available: !onlyMine && opens(request.employeeId),
                     href: `/people/${request.employeeId}`,
                   },
                 ]}

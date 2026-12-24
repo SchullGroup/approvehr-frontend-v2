@@ -148,6 +148,9 @@ export type AttachmentRule = {
   policy: LeaveAttachmentPolicy;
   requiredOverDays: number | null;
   required: boolean;
+  /** Fixed public holidays among the dates that nobody has put on the calendar,
+   *  and so are charged as leave. Absent from an older API. */
+  notOnCalendar?: { date: string; name: string }[];
 };
 
 /**
@@ -194,14 +197,24 @@ export const leaveFilesApi = {
     input: { leaveTypeId: string; startDate: string; endDate: string },
     signal?: AbortSignal,
   ): Promise<AttachmentRule | null> => {
-    const preview = await request<{ attachment?: AttachmentRule }>(
-      "/leave/requests/preview",
-      { query: input, ...(signal ? { signal } : {}) },
-    );
+    const preview = await request<{
+      attachment?: AttachmentRule;
+      notOnCalendar?: AttachmentRule["notOnCalendar"];
+    }>("/leave/requests/preview", {
+      query: input,
+      ...(signal ? { signal } : {}),
+    });
     /* An API that predates files sends no `attachment`. That is "nothing is
        asked", not "a file is not required": the caller reads null as not
        knowing and says nothing. */
-    return preview.attachment ?? null;
+    return preview.attachment
+      ? {
+          ...preview.attachment,
+          ...(preview.notOnCalendar
+            ? { notOnCalendar: preview.notOnCalendar }
+            : {}),
+        }
+      : null;
   },
 
   /**

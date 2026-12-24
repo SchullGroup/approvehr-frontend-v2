@@ -52,7 +52,7 @@ import { usePublicHolidays } from "@/lib/store/holidays";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { useCan } from "@/lib/permissions";
 import { noticeLine } from "@/lib/leave-notice";
-import { formatDayRange, todayIn } from "@/lib/time";
+import { formatDay, formatDayRange, todayIn } from "@/lib/time";
 
 type Draft = {
   employeeId: string;
@@ -307,6 +307,7 @@ export function BookLeaveDialog({
         }
       : null,
   );
+  const missing = rule?.notOnCalendar ?? [];
   /** A refusal that belongs to the files as a group, said under them. */
   const [fileError, setFileError] = useState<string | null>(null);
   /* What the picker is handed. Choosing a file or taking one off answers
@@ -334,7 +335,6 @@ export function BookLeaveDialog({
     /^\d{4}-/.test(draft.from) ? Number(draft.from.slice(0, 4)) : undefined,
   );
   const balance = balances.find((row) => row.leaveType === typeName);
-  const remaining = balance?.remaining;
 
   /* The dates are checked as they are typed (UAT 23 Nov, U65: SELF-23): a range
      that ends before it starts showed nothing at all, and an overlap with leave
@@ -350,14 +350,21 @@ export function BookLeaveDialog({
             to: draft.to,
           },
           requests,
-          remaining,
           days,
         ).filter((e) => e.field === "from" || e.field === "to")
       : [];
 
+  /* With both dates in, what they say now is the answer. What Send found is about
+     the dates that were there then, and stayed in red under corrected ones. */
   const errorFor = (field: keyof NewLeaveRequest) =>
-    errors.find((e) => e.field === field)?.message ??
-    live.find((e) => e.field === field)?.message;
+    live.find((e) => e.field === field)?.message ??
+    errors.find((e) => e.field === field)?.message;
+  const changeDates = (next: (d: Draft) => Draft) => {
+    setDraft(next);
+    setErrors((now) =>
+      now.filter((e) => e.field !== "from" && e.field !== "to"),
+    );
+  };
 
   async function submit() {
     const found = validateLeave(
@@ -368,7 +375,6 @@ export function BookLeaveDialog({
         to: draft.to,
       },
       requests,
-      remaining,
       days,
     );
     /* Only `true` is a rule. An absent setting (an older server, the demo) is
@@ -571,7 +577,7 @@ export function BookLeaveDialog({
                 value={draft.from}
                 onChange={(e) => {
                   const from = e.target.value;
-                  setDraft((d) => ({ ...d, from, to: d.to || from }));
+                  changeDates((d) => ({ ...d, from, to: d.to || from }));
                 }}
               />
             </Field>
@@ -582,7 +588,7 @@ export function BookLeaveDialog({
                 min={draft.from || undefined}
                 onChange={(e) => {
                   const to = e.target.value;
-                  setDraft((d) => ({ ...d, to }));
+                  changeDates((d) => ({ ...d, to }));
                 }}
               />
             </Field>
@@ -595,6 +601,11 @@ export function BookLeaveDialog({
             yearly={chosenType?.entitledDays}
           />
           {notice && <p className="text-meta text-muted">{notice.text}</p>}
+          {missing.map((holiday) => (
+            <p key={holiday.date} className="text-meta text-muted">
+              {`${holiday.name}, ${formatDay(holiday.date)}, is not on the company calendar yet, so it counts as a working day.`}
+            </p>
+          ))}
         </div>
 
         <Field
@@ -682,9 +693,13 @@ function DaysLeft({
       {measured ? (
         <p className="tabular text-body-sm text-muted">
           <span className="text-h4 font-semibold text-ink">
-            {fits ? balance.remaining - days : balance.remaining}
+            {fits ? balance.remaining - days : days - balance.remaining}
           </span>
-          {` of ${String(balance.entitled)} left${days > 0 && fits ? " after this" : ""}`}
+          {/* More than is left is a request like any other: the approver is told
+              and decides, so it is said here and not refused. */}
+          {fits
+            ? ` of ${String(balance.entitled)} left${days > 0 ? " after this" : ""}`
+            : " more than is left"}
         </p>
       ) : yearly ? (
         <p className="tabular text-body-sm text-muted">

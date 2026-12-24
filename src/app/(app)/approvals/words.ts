@@ -41,7 +41,9 @@ const CLOCK: Record<string, string> = { in: "Clock in", out: "Clock out" };
  */
 export function summaryParts(item: Pick<QueueItem, "summary">): SummaryParts {
   const parts: SummaryParts = { lines: [], changes: [] };
-  for (const piece of item.summary.split(" · ")) {
+  /* A corrected day puts both sides in one piece: "in 08:05 → 08:05, out nothing
+     → 17:10". Each is its own row, and a side nobody changed is not a change. */
+  for (const piece of item.summary.split(/ · |(?<=→ \S+), (?=out .+ → )/)) {
     const text = readable(piece.trim());
     if (text === "") continue;
     const change = /^(?:([^:→]+): |(in|out) )(.+?) → (.+)$/.exec(text);
@@ -51,6 +53,7 @@ export function summaryParts(item: Pick<QueueItem, "summary">): SummaryParts {
       continue;
     }
     const from = change[3] ?? "";
+    if (from === to && change[2]) continue;
     parts.changes.push({
       label: change[1] ?? CLOCK[change[2] ?? ""] ?? "",
       from: from === "" || from === "nothing" ? null : from,
