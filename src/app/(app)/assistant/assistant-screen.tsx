@@ -12,7 +12,7 @@ import { useAssistantAvailable } from "@/lib/store/ai";
  * assistant is wired, since the nav item is a visibility hint, not the rule.
  */
 export function AssistantScreen() {
-  const { available, loading } = useAssistantAvailable();
+  const { available, loading } = useAssistantAvailable("assistant");
   const scriptName = salesScriptAssistantName();
 
   /* Reached only by its address, and "We could not find that page" sent people

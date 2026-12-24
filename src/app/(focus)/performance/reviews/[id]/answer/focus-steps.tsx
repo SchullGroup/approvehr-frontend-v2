@@ -541,6 +541,7 @@ export function SummaryStep({
       {review.kind !== "SELF" && (
         <div className="flex flex-col gap-3">
           <SuggestButton
+            use="appraisals"
             loading={development.loading}
             label="Suggest development areas"
             onClick={() =>

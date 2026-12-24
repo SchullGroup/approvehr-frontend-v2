@@ -50,7 +50,7 @@ vi.mock("@/lib/store/features", () => ({
   useFeatures: () => ({ departments: state.departments }),
 }));
 vi.mock("@/lib/store/ai", () => ({
-  useAssistantAvailable: () => ({ available: state.assistant }),
+  useAssistantAvailable: () => ({ connected: state.assistant }),
 }));
 vi.mock("@/lib/store/sms", () => ({
   useSmsStatus: () => ({
@@ -183,7 +183,7 @@ describe("one Settings page in six groups (U43)", () => {
 describe("pages that cannot be used on this server yet (U52)", () => {
   it("are not listed until they can be", () => {
     render(<SettingsScreen />);
-    expect(screen.queryByText("Assistant settings")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^AI/ })).toBeNull();
     expect(screen.queryByText("Text messages")).toBeNull();
     expect(screen.queryByText("Integrations")).toBeNull();
     expect(screen.queryByText("Webhooks")).toBeNull();
@@ -194,7 +194,7 @@ describe("pages that cannot be used on this server yet (U52)", () => {
     state.smsSends = true;
     state.trackers = [{ available: true, configured: true, connections: [] }];
     render(<SettingsScreen />);
-    expect(screen.getByText("Assistant settings")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^AI/ })).toBeTruthy();
     expect(screen.getByText("Text messages")).toBeTruthy();
     expect(screen.getByText("Integrations")).toBeTruthy();
   });

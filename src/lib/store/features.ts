@@ -293,6 +293,10 @@ const BASE_FLAGS: FeatureFlags = {
   /* Off, matching the schema. A company that has not switched the text digest on
      is texting nobody, and nobody has been asked. */
   smsDigest: false,
+  /* Off for every company until it is asked. */
+  aiSuggestions: false,
+  aiAssistant: false,
+  aiAppraisals: false,
   /* Off, matching the schema: nobody finds queries in a sidebar they have not asked for. */
   queries: false,
   twoFactor: false,
@@ -488,6 +492,20 @@ export const FEATURE_COPY: Record<
   queries: {
     label: "Queries",
     line: "Write to one person asking them to explain something by a stated time, and keep their one written reply and the outcome on the same record. A query changes no pay, no employment record and no exit.",
+  },
+  /* Rendered on `/settings/ai`. Each line says what it does and what it sends, because what
+     it sends is the decision. */
+  aiSuggestions: {
+    label: "Writing suggestions",
+    line: "Drafts objectives, progress notes and work plans. Sends goals and what you type, not names or pay.",
+  },
+  aiAssistant: {
+    label: "Assistant",
+    line: "Answers questions about your records. Sends the names and pay an answer needs, and only what the person asking may see.",
+  },
+  aiAppraisals: {
+    label: "Appraisal help",
+    line: "Explains scores that do not match the evidence and suggests development areas. Sends appraisal comments with names hidden.",
   },
 };
 
@@ -943,6 +961,9 @@ function fromApi(features: ApiFeatures): State {
       birthdayGreetings: features.birthdayGreetings ?? false,
       /* Optional on the wire, and a company that was never asked is a company without it. */
       queries: features.queries ?? false,
+      aiSuggestions: features.aiSuggestions ?? false,
+      aiAssistant: features.aiAssistant ?? false,
+      aiAppraisals: features.aiAppraisals ?? false,
     },
     /* Whether the server said. Absent is not off: that server has no such switch, so none is
        offered for it. */
@@ -1229,6 +1250,9 @@ export function useFeatureSettings() {
           smsDigest: features.smsDigest ?? false,
           birthdayGreetings: features.birthdayGreetings ?? false,
           queries: features.queries ?? false,
+          aiSuggestions: features.aiSuggestions ?? false,
+          aiAssistant: features.aiAssistant ?? false,
+          aiAppraisals: features.aiAppraisals ?? false,
           headcountBand: features.headcountBand,
         };
       } finally {

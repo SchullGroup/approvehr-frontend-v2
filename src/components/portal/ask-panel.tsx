@@ -17,7 +17,7 @@ import { useAsk, useAssistantAvailable } from "@/lib/store/ai";
  * Ask a question about the company's own records.
  */
 export function AskPanel() {
-  const assistant = useAssistantAvailable();
+  const assistant = useAssistantAvailable("assistant");
   const { ask, answer, asking, error, clear } = useAsk();
   const [question, setQuestion] = useState("");
 

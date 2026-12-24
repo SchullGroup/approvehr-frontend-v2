@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `988cadd4` (2026-12-24) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `55d3eecb` (2026-12-24) · regenerate with `npm run docs`, never by hand
 
 **185 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
@@ -275,7 +275,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | Route                                       | Title                       | What it is                                                                                                                                                          | File                                                              |
 | ------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `/settings`                                 | Settings                    | Set the company up in one place: profile, offices, employee fields, leave, pay and access.                                                                          | `src/app/(app)/settings/page.tsx`                                 |
-| `/settings/ai`                              | Assistant settings          | Whether the assistant is switched on, which model answers, what is sent to it, and everywhere it appears.                                                           | `src/app/(app)/settings/ai/page.tsx`                              |
+| `/settings/ai`                              | AI                          | What AI may help with in this company, and what each choice sends.                                                                                                  | `src/app/(app)/settings/ai/page.tsx`                              |
 | `/settings/announcements`                   | Noticeboard                 | Write, publish and take down the notices your company shows everybody on their dashboard.                                                                           | `src/app/(app)/settings/announcements/page.tsx`                   |
 | `/settings/appearance`                      | Appearance                  | Choose light or dark, and hide pay figures on screen.                                                                                                               | `src/app/(app)/settings/appearance/page.tsx`                      |
 | `/settings/attendance`                      | Working hours               | The shift everybody's clock-in is measured against, the grace before it counts as late, and which weekdays are working days.                                        | `src/app/(app)/settings/attendance/page.tsx`                      |

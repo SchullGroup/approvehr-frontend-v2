@@ -24,7 +24,7 @@ import { useAssistantChat, type ChatTurn } from "@/lib/store/ai-chat";
  * Draws nothing until the server says an assistant is there.
  */
 export function AssistantChat() {
-  const assistant = useAssistantAvailable();
+  const assistant = useAssistantAvailable("assistant");
   const chat = useAssistantChat();
   const { permissions } = usePermissions();
   const who = standingFrom(permissions);

@@ -153,6 +153,12 @@ export const WORKFLOW_FEATURE_KEYS = [
      says what it does: it is on `/settings/queries`, beside the rules around it. The server
      refuses every query route while it is off and deletes nothing when it is turned off. */
   "queries",
+  /* What the company lets us send to an AI provider, one switch for each kind of thing sent.
+     Off for every company. Rendered on `/settings/ai`, where each says what it sends. The
+     server reads them before anything leaves, so a screen that forgets cannot leak. */
+  "aiSuggestions",
+  "aiAssistant",
+  "aiAppraisals",
 ] as const;
 
 /** The acts a company can put a code in front of. Mirrors `StepUpAction`. */
@@ -414,6 +420,15 @@ export type ApiFeatures = {
    * store reads whether the server said (`queriesSaid`) apart from the flag.
    */
   queries?: boolean;
+  /**
+   * What may be sent to an AI provider. Each off by default, for every company.
+   *
+   * Optional because an API one deploy behind does not send them. Whether that server
+   * *has* the switches is read from `GET /ai/status` (`uses`), not from their absence here.
+   */
+  aiSuggestions?: boolean;
+  aiAssistant?: boolean;
+  aiAppraisals?: boolean;
   /** The default length, in months. Only read when tracking is on. */
   probationMonths: number;
   /**

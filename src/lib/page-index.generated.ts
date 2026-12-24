@@ -418,8 +418,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/settings/ai",
-    "title": "Assistant settings",
-    "description": "Whether the assistant is switched on, which model answers, what is sent to it, and everywhere it appears."
+    "title": "AI",
+    "description": "What AI may help with in this company, and what each choice sends."
   },
   {
     "href": "/settings/announcements",

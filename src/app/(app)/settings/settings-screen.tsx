@@ -44,7 +44,9 @@ import { SettingRow, SettingRows, type SettingAnswer } from "./setting-rows";
  * rather than appearing and then going.
  */
 function useServerHas(): Record<SettingsNeeds, boolean> {
-  const { available: assistant } = useAssistantAvailable();
+  /* The server's answer, not the company's: a page with switches on it has to be found
+     while they are all off. */
+  const { connected: assistant } = useAssistantAvailable();
   const sms = useSmsStatus();
   const trackers = useWorkTrackerProviders();
   return {

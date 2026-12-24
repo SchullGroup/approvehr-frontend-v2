@@ -74,7 +74,7 @@ const PRIVACY: LegalDoc = {
     "What ApproveHR collects on the web and in the mobile app, why we hold it, who can see it, how long we keep it and the rights you have over it under the Nigeria Data Protection Act 2023.",
   standfirst:
     "We hold payroll and employment records, which is about the most sensitive data a company keeps. This page says plainly what we do with it. Where the law gives you a right, we have written down how to use it rather than telling you to contact us and hoping you do not.",
-  updated: "9 November 2026",
+  updated: "24 December 2026",
   statusNote:
     "What changed on 9 November 2026: you can now report a kudos, and the Kudos section says what happens when you do; the app-use figures follow your company's own privacy floor, which is never below 3; and the app-open record keeps only the day, not the time. What changed on 8 November 2026: this page now covers the ApproveHR mobile app, your location when you clock in, the optional Wellness features (water and steps, break reminders, challenges and kudos), the weekly delivery report, the app-open mark and notifications. For each it says what is stored and who can and cannot see it.",
   sections: [
@@ -336,11 +336,12 @@ const PRIVACY: LegalDoc = {
       id: "sharing",
       heading: "Who else sees it",
       body: [
-        "We do not sell personal data, and we do not share it for anyone else's advertising. It leaves our systems in five situations only:",
+        "We do not sell personal data, and we do not share it for anyone else's advertising. It leaves our systems in six situations only:",
       ],
       list: [
         "Infrastructure providers who host and back up the service, under written contracts that bind them to the same obligations we carry.",
         "Notification services, if you allow notifications: Expo's push service, and Apple or Google behind it, receive your phone's push token and the headline and link of each notification. Nothing else, and never a body. See Notifications.",
+        "An AI provider, Google or Anthropic, only where the company you work for has switched an AI feature on. What each feature sends is in the data processing agreement. It is used to draft text and answer questions, never to decide anything about you.",
         "Statutory bodies, where you have asked us to file on your behalf, the relevant state internal revenue service, your employees' pension fund administrators, and the Federal Mortgage Bank of Nigeria for NHF. Only what the filing requires.",
         "Payment providers, where you use the product to pay salaries and they need the account details to move the money.",
         "A lawful request from a court or regulator with authority over us. We will tell you it happened unless we are legally barred from doing so.",
@@ -507,7 +508,7 @@ const SECURITY: LegalDoc = {
     "How ApproveHR protects payroll and employment data, and an honest list of the assurances we do not yet have.",
   standfirst:
     "Most security pages are a wall of badges. We do not have badges yet, so this page is a description of what we actually do and a list of what we have not done. You can compare it to a competitor's page and draw your own conclusions.",
-  updated: "20 August 2026",
+  updated: "24 December 2026",
   statusNote:
     "The controls below describe how the service is operated. If you are evaluating us and need one of them evidenced rather than asserted, ask, we would rather show you than have you take a web page's word for it.",
   sections: [
@@ -567,9 +568,9 @@ const SECURITY: LegalDoc = {
             "Code review on every change. The Nigerian statutory calculations additionally carry a verification suite of hand-worked expected values that must pass before a release ships, a plausible-looking payroll figure is a defect here, not a rounding difference.",
         },
         {
-          term: "Drafting suggestions",
+          term: "AI features",
           detail:
-            "The performance module can draft text a person then edits, an objective, a progress note, a development area. A third-party language model writes the draft, and it is sent only the short list of facts shown on screen beside the suggestion. Nothing it returns is written to a record: a suggestion becomes data when somebody edits it and submits it themselves, and not before. Where no assistant is connected the button is simply absent.",
+            "Three features use a third-party language model: writing suggestions, help with appraisals, and an assistant that answers questions about your records. Each is off until your company switches it on, and the screen with the switch says what that one sends. A lookup runs with the permissions of the person asking, staff names are taken out of appraisal text before it is sent, and bank account numbers, pension PINs and tax identification numbers are never sent. Nothing returned is written to a record until somebody edits it and submits it themselves.",
         },
       ],
     },
@@ -604,7 +605,7 @@ const DPA: LegalDoc = {
     "The processor terms under which ApproveHR handles employee data on your instruction, written against the Nigeria Data Protection Act 2023.",
   standfirst:
     "Your employees' records are yours; we hold them on your instruction. This is the agreement that says so in the terms the NDPA requires, and it forms part of your subscription without you having to ask for it.",
-  updated: "20 August 2026",
+  updated: "24 December 2026",
   sections: [
     {
       id: "roles",
@@ -683,12 +684,12 @@ const DPA: LegalDoc = {
         {
           term: "Google",
           detail:
-            "Suggested objectives, progress notes and development areas, through the Gemini API, and only where your company has switched suggestions on. Receives the facts a suggestion is built from: goal text and measures, the headline somebody typed, or competency names with their scores and the appraiser's written note. It is not sent names, staff numbers, salaries or any identifier, and nothing it returns is saved without somebody editing and submitting it themselves.",
+            "AI features, through the Gemini API. There are three, each with its own switch in your company's settings, all off until somebody with permission to change company settings turns one on. Writing suggestions receives goal text and measures, project task titles, and what somebody typed; not names or pay, unless they typed them. Appraisal help receives scores, the evidence beside them and what was written in the appraisal, with the names of your staff removed first. The assistant receives the question and the records it looks up to answer it, which can include names, contact details, dates of birth, pay, leave and loans, limited to what the person asking may already see. Bank account numbers, pension PINs, tax identification numbers, the reasons people give for leave, loans or leaving, and the text of help desk tickets are never sent. Nothing returned is saved to a record without somebody editing and submitting it, and no score or decision about a person is made by it.",
         },
         {
           term: "Anthropic",
           detail:
-            "The same role as Google, and an alternative to it, one or the other answers, never both. Receives the same facts under the same limits.",
+            "The same role as Google, for the features we run on its Claude models instead. Receives the same things, behind the same three switches and under the same limits. United States.",
         },
         {
           term: "9jaPay",

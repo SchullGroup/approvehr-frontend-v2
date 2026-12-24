@@ -169,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
      singleton now for exactly this line. */
   const { permissions } = usePermissions();
   const features = useFeatures();
-  const { available: assistantWired } = useAssistantAvailable();
+  const { available: assistantWired } = useAssistantAvailable("assistant");
   /* Asked again here rather than lifted out of `useNavBadges`: the answer is a
      shared, session-cached fact about one person (see `useIsManager`), so a
      second reader is a map lookup, and threading it between two hooks in this

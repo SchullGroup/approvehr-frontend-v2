@@ -4,71 +4,55 @@ import Link from "next/link";
 import {
   Button,
   Disclosure,
-  LedgerSection,
   Modal,
   Skeleton,
   StatusLine,
 } from "@/components/ui";
 import { useOpened } from "@/components/payroll/use-opened";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { SettingRow, SettingRows } from "@/components/settings/setting-rows";
+import {
+  SettingRow,
+  SettingRows,
+  SettingSwitchRow,
+} from "@/components/settings/setting-rows";
 import { useCan } from "@/lib/permissions";
-import { useAssistantAvailable } from "@/lib/store/ai";
+import { refreshAssistantStatus, useAssistantAvailable } from "@/lib/store/ai";
 import { useAi2Usage } from "@/lib/store/ai2-usage";
+import { FEATURE_COPY, useFeatureSettings } from "@/lib/store/features";
 import { formatDateShort } from "@/lib/time";
 
 /**
- * The assistant: whether it is on, how much of it is used, and where it is.
+ * AI: what this company lets it do, and what each choice sends.
  *
- * No form here: the credential is an environment variable read at boot, so a
- * field could only look like it saves a key and not. This page exists so the
- * feature can be found at all. Other screens draw nothing when no assistant is
- * wired, which left nowhere saying it existed.
+ * Three switches and no master, because each one sends something different and a company
+ * may want one without another. All start off, for every company. The key itself is not
+ * here: it is an environment variable read at boot, so a field could only look like it
+ * saves one.
  */
 
-/** Everywhere it appears, and what each one is built from. */
-const USES = [
-  {
-    title: "Ask about your own records",
-    where: "Assistant, in the sidebar",
-    from: "Whatever the lookups it runs return. They run as you, with your permissions.",
-    href: "/assistant",
-  },
-  {
-    title: "Suggest objectives under a company goal",
-    where: "Objectives, on a company objective",
-    from: "The goal's own title and description, and nothing else.",
-    href: "/performance/kpis",
-  },
-  {
-    title: "Write a progress note from a headline",
-    where: "Objectives, when recording progress",
-    from: "The headline you type. Fewer than ten characters is refused.",
-    href: "/performance/kpis",
-  },
-  {
-    title: "Suggest development areas on an appraisal",
-    where: "The appraisal form, beside the competency scores",
-    from: "Only the competencies scored below target, and the targets.",
-    href: "/performance",
-  },
-];
+const SWITCHES = [
+  { key: "aiSuggestions", use: "suggestions" },
+  { key: "aiAssistant", use: "assistant" },
+  { key: "aiAppraisals", use: "appraisals" },
+] as const;
 
 export function AiScreen() {
-  const { available, loading, assistant } = useAssistantAvailable();
+  const { connected, uses, loading, assistant } = useAssistantAvailable();
+  const features = useFeatureSettings();
   const canManage = useCan("MANAGE_SETTINGS");
   const usage = useAi2Usage();
   const how = useOpened<true>();
+  const on = uses ? SWITCHES.filter(({ use }) => uses[use]).length : 0;
 
   return (
     <>
       <PageHeader
         breadcrumb={[{ href: "/settings", label: "Settings" }]}
-        title="Assistant"
+        title="AI"
         subline={
           loading ? undefined : (
-            <StatusLine tone={available ? "good" : "quiet"}>
-              {available ? "On" : "Off"}
+            <StatusLine tone={on > 0 ? "good" : "quiet"}>
+              {on > 0 ? "On" : "Off"}
             </StatusLine>
           )
         }
@@ -77,37 +61,38 @@ export function AiScreen() {
       <PageBody className="flex flex-col gap-10">
         {loading ? (
           <Skeleton className="h-24 w-full" />
-        ) : available ? (
-          (assistant || usage) && (
+        ) : connected && uses ? (
+          <div className="flex flex-col gap-3">
             <SettingRows>
-              {assistant && (
-                <SettingRow label="Answered by" value={assistant} />
-              )}
-              {usage && (
-                <>
-                  <SettingRow
-                    label="Used today"
-                    note="Starts again at midnight UTC"
-                    value={`${String(usage.day.usedPercent)}%`}
-                  />
-                  {/* The month resets at UTC midnight too, so its date is
-                      written in UTC: the company's own zone would round it to
-                      the wrong day on either side. */}
-                  <SettingRow
-                    label="Used this month"
-                    note={`Starts again on ${formatDateShort(usage.month.periodEnd, "UTC")}`}
-                    value={`${String(usage.month.usedPercent)}%`}
-                  />
-                </>
-              )}
+              {SWITCHES.map(({ key }) => (
+                <SettingSwitchRow
+                  key={key}
+                  label={FEATURE_COPY[key].label}
+                  description={FEATURE_COPY[key].line}
+                  checked={features.flags[key]}
+                  busy={
+                    !features.editable ||
+                    features.loading ||
+                    features.saving !== null
+                  }
+                  save={async (next) => {
+                    await features.setFeature(key, next);
+                    await refreshAssistantStatus();
+                  }}
+                />
+              ))}
             </SettingRows>
-          )
+            <p className="text-body-sm text-muted">
+              {features.editable
+                ? "AI only suggests. It never scores, saves or sends anything itself."
+                : "Changing this needs the “Change company settings” permission."}
+            </p>
+          </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-prose min-w-0 text-body-sm text-body">
-              No assistant is connected. Everything below still works; you write
-              it yourself.
-              {!canManage && " Whoever manages your settings can turn it on."}
+              No AI provider is connected.
+              {!canManage && " Whoever manages your settings can connect one."}
             </p>
             {canManage && (
               <Button
@@ -115,28 +100,34 @@ export function AiScreen() {
                 size="sm"
                 onClick={() => how.show(true)}
               >
-                How to switch it on
+                How to connect one
               </Button>
             )}
           </div>
         )}
 
-        <LedgerSection title="Where it helps">
+        {connected && (assistant || usage) && (
           <SettingRows>
-            {USES.map((use) => (
-              <SettingRow
-                key={use.title}
-                label={use.title}
-                note={use.where}
-                href={use.href}
-              />
-            ))}
+            {assistant && <SettingRow label="Provider" value={assistant} />}
+            {usage && (
+              <>
+                <SettingRow
+                  label="Used today"
+                  note="Starts again at midnight UTC"
+                  value={`${String(usage.day.usedPercent)}%`}
+                />
+                {/* The month resets at UTC midnight too, so its date is
+                    written in UTC: the company's own zone would round it to
+                    the wrong day on either side. */}
+                <SettingRow
+                  label="Used this month"
+                  note={`Starts again on ${formatDateShort(usage.month.periodEnd, "UTC")}`}
+                  value={`${String(usage.month.usedPercent)}%`}
+                />
+              </>
+            )}
           </SettingRows>
-          <p className="mt-3 text-body-sm text-muted">
-            Every suggestion is a draft. Nothing is submitted, scored or
-            recorded without somebody reading it first.
-          </p>
-        </LedgerSection>
+        )}
 
         <Disclosure title="What is sent, and what is not" level={2}>
           <WhatIsSent />
@@ -148,7 +139,7 @@ export function AiScreen() {
           open={how.open}
           onClose={how.close}
           size="sm"
-          title="Switch the assistant on"
+          title="Connect an AI provider"
           footer={
             <Button variant="accent" onClick={how.close}>
               Done
@@ -162,7 +153,9 @@ export function AiScreen() {
               <code className="text-ink">ANTHROPIC_API_KEY</code> on the API.
               With both set, Gemini answers.
             </li>
-            <li>They restart the API. This page then says On.</li>
+            <li>
+              They restart the API. The switches then appear here, all off.
+            </li>
           </ol>
         </Modal>
       )}
@@ -170,60 +163,39 @@ export function AiScreen() {
   );
 }
 
-/** Privacy, use by use. Cut the words here, never a fact. */
+/** Privacy, use by use. Cut the words here, never a fact: `modules/ai` in the API is what
+ *  each line has to match, and the data processing agreement says the same in its rows. */
 function WhatIsSent() {
   return (
     <div className="flex max-w-prose flex-col gap-6 text-body-sm text-body">
-      <Part title="A suggestion">
-        <dl className="flex flex-col gap-3">
-          {USES.slice(1).map((use) => (
-            <div key={use.title}>
-              <dt className="text-ink">{use.title}</dt>
-              <dd>{use.from}</dd>
-            </div>
-          ))}
-        </dl>
+      <Part title="Writing suggestions">
         <p>
-          No name, no pay, no written comment, and nothing about anybody else.
-          The sentence that names the person is put together here, shown to you
-          beside the suggestion, and never sent.
-        </p>
-        <p>
-          A suggestion is never saved on its own. It lands in a field, somebody
-          edits it, and Save writes it under their name.
+          The goal and its measures, the headline or paragraph you type, what is
+          already open on the project, and for a new period your department
+          names and headcount. No pay, and no names unless you type one.
         </p>
       </Part>
-      <Part title="A question sends more">
+      <Part title="Assistant">
         <p>
-          To answer &ldquo;who has no bank account&rdquo; it is sent the names
-          it found. To answer a question about pay, it is sent the figures. Only
-          ever what the person asking could already see: the lookups run as
-          them, with their permissions, and a salary is withheld from somebody
-          who may not view salaries.
+          Your question, the last few messages, and the records it looks up to
+          answer. Those can include names, contact details, dates of birth, pay,
+          leave and loans, but only what the person asking may already see.
         </p>
         <p>
-          Account numbers, pension PINs and TINs are never sent. It is told only
-          whether each one is on file. Every answer names the records it came
-          from.
+          Never sent: account numbers, pension PINs, TINs, the reason somebody
+          gave for leave, a loan or leaving, and what a help desk ticket says.
+          We keep no copy of the conversation.
         </p>
       </Part>
-      <Part title="A change is only ever offered">
+      <Part title="Appraisal help">
         <p>
-          It may offer to decide a leave request, start an appraisal period or
-          post an announcement. The details beside the button are read from your
-          own records, not written by the assistant, and nothing happens until
-          you press Confirm. It can only offer what you could have done
-          yourself.
-        </p>
-      </Part>
-      <Part title="Conversations are not kept">
-        <p>
-          The whole exchange is sent again on every turn, so no transcript is
-          stored. Closing the page ends it.
+          The scores, the evidence beside them, and what the manager and the
+          person wrote. Everybody&rsquo;s names are taken out first. An answer
+          the form asks for in the person&rsquo;s own words is never sent.
         </p>
       </Part>
       <p className="text-muted">
-        Who is answering, and what reaches them, is in the{" "}
+        Who receives it is in the{" "}
         {/* Not prefetched: `/dpa` is served by the landing site and the proxy
             answers it with a redirect there, which a prefetch would turn into
             a blocked cross-origin request. */}

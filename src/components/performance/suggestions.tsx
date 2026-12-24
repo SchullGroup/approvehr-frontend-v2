@@ -4,7 +4,7 @@ import { Sparkles } from "lucide-react";
 import { Button, Callout, Disclosure, Spinner } from "@/components/ui";
 import { WizardLink } from "@/components/performance/wizard-shell";
 import { cn } from "@/lib/cn";
-import type { ApiSuggestion } from "@/lib/api/ai";
+import type { AiUse, ApiSuggestion } from "@/lib/api/ai";
 import { useAssistantAvailable, type SuggestState } from "@/lib/store/ai";
 
 /**
@@ -29,6 +29,7 @@ export function SuggestButton({
   label = "Suggest",
   size = "sm",
   plain = false,
+  use = "suggestions",
 }: {
   onClick: () => void;
   loading: boolean;
@@ -37,8 +38,10 @@ export function SuggestButton({
   /** A plain text link instead of a button, for a place that has one real
       button already (a row's Save). */
   plain?: boolean;
+  /** Which of the company's switches this sits under. */
+  use?: AiUse;
 }) {
-  const { available, loading: checking } = useAssistantAvailable();
+  const { available, loading: checking } = useAssistantAvailable(use);
 
   /* Absent while unknown and absent when unavailable — never appears late and
      shifts the layout under someone mid-edit. */

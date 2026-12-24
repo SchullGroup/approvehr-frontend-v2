@@ -451,9 +451,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   },
   {
     href: "/settings/ai",
-    title: "Assistant settings",
-    description:
-      "Suggested objectives, drafted progress notes and development areas, and what is sent to the assistant.",
+    title: "AI",
+    description: "What AI may help with, and what is sent to it.",
     group: "system",
     needs: "assistant",
   },
