@@ -177,9 +177,7 @@ describe("what it lists", () => {
     expect(screen.getByText("Bola Projects")).toBeInTheDocument();
     expect(screen.getByText("Analyst")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "3 finished · 1 on time, 1 late · 1 linked to an objective",
-      ),
+      screen.getByText("3 finished · 1 late · 1 linked to an objective"),
     ).toBeInTheDocument();
     const row = screen.getByText("Run the October payroll").closest("li")!;
     /* One quiet line of facts, the same as everywhere finished work is listed. */
@@ -298,9 +296,10 @@ describe("the period", () => {
 
   it("asks for the month or the quarter when chosen, and starts again at today", async () => {
     render(<CompletedTeam />);
-    await userEvent.click(screen.getByRole("radio", { name: "Month" }));
+    const period = screen.getByRole("combobox", { name: "Period" });
+    await userEvent.selectOptions(period, "Month");
     expect(hook.args.at(-1)![0]).toBe("month");
-    await userEvent.click(screen.getByRole("radio", { name: "Quarter" }));
+    await userEvent.selectOptions(period, "Quarter");
     expect(hook.args.at(-1)![0]).toBe("quarter");
   });
 });
@@ -330,7 +329,7 @@ describe("before the read has answered", () => {
     hook.list = listOf({ people: [], total: 0, shown: 0 });
     render(<CompletedTeam />);
     expect(
-      screen.getByText("Nobody you lead finished a task in this week."),
+      screen.getByText("Nobody you lead finished a task this week"),
     ).toBeInTheDocument();
   });
 });
@@ -521,7 +520,7 @@ describe("linking from a person's list", () => {
     });
   });
 
-  it("clears the link when no objective is chosen", async () => {
+  it("clears the link when No link is chosen", async () => {
     hook.run.mockResolvedValue({ changed: 1, failed: [] });
     render(<CompletedTeam />);
     await choose("PRF-2");
@@ -529,6 +528,10 @@ describe("linking from a person's list", () => {
       screen.getByRole("button", { name: "Link to an objective" }),
     );
     const dialog = screen.getByRole("dialog");
+    await userEvent.selectOptions(
+      within(dialog).getByRole("combobox", { name: /Objective/ }),
+      "No link",
+    );
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Clear the link on 1 task" }),
     );
@@ -623,7 +626,7 @@ describe("for HR, who read everybody", () => {
     hook.list = listOf({ people: [], total: 0, shown: 0 });
     render(<CompletedTeam everyone leads={false} />);
     expect(
-      screen.getByText("Nobody finished a task in this week."),
+      screen.getByText("Nobody finished a task this week"),
     ).toBeInTheDocument();
   });
 
@@ -633,7 +636,7 @@ describe("for HR, who read everybody", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Person" }));
     await userEvent.click(screen.getByRole("option", { name: /Ngozi Eze/ }));
     expect(
-      screen.getByText("Ngozi Eze finished no tasks in this week."),
+      screen.getByText("Ngozi Eze finished no tasks this week"),
     ).toBeInTheDocument();
   });
 });
@@ -654,7 +657,7 @@ describe("for somebody who leads nobody and found the page by its address", () =
     hook.list = listOf({ people: [], total: 0, shown: 0 });
     render(<CompletedTeam leads />);
     expect(
-      screen.getByText("Nobody you lead finished a task in this week."),
+      screen.getByText("Nobody you lead finished a task this week"),
     ).toBeInTheDocument();
   });
 });

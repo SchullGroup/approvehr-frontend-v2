@@ -215,7 +215,6 @@ function Empty({ tab, reach }: { tab: ReaderState; reach: number | null }) {
     return (
       <EmptyState
         compact
-        plain
         title="Nobody has opened it yet"
         {...(reach === 0
           ? { description: "Nobody is in its audience yet." }
@@ -226,7 +225,6 @@ function Empty({ tab, reach }: { tab: ReaderState; reach: number | null }) {
   return (
     <EmptyState
       compact
-      plain
       title={
         reach === 0
           ? "Nobody is in its audience yet"

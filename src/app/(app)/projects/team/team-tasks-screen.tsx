@@ -784,7 +784,7 @@ function GiveTaskDialog({
             maxLength={240}
           />
         </Field>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
           <Field label="Due date">
             <Input
               type="date"

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/ledger";
 import { rowClick } from "@/components/ui/table";
 import {
+  outOf5Label,
   ratingToRead,
   ratingWordsFrom,
   type ApiPeerFeedback,
@@ -179,7 +180,7 @@ function PeerBlock({ entry }: { entry: ApiPeerFeedback }) {
             <p className="text-meta font-medium text-muted">{answer.prompt}</p>
             {answer.averageRating !== null && (
               <p className="tabular mt-1 text-body-sm text-ink">
-                Average {answer.averageRating} out of 5, across{" "}
+                Average {outOf5Label(answer.averageRating)}, across{" "}
                 {answer.answered === 1
                   ? "1 answer"
                   : `${String(answer.answered)} answers`}

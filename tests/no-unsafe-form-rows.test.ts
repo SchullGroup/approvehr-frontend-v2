@@ -46,13 +46,7 @@ const SKIP = [
  * Keyed by path under `src/`, with the reason. A file is allowed as a whole:
  * if it grows a second such row, this is the place that has to be read again.
  */
-const ALLOWED: Record<string, string> = {
-  "app/(app)/projects/[id]/workflow-editor.tsx":
-    "A table-shaped editor. Two tracks, `minmax(0,1fr)` and `auto`: the name " +
-    "input spans both, the select and the WIP limit drop to a row of their " +
-    "own, and every cell is a shared `Input`/`Select` that is `min-w-0`. " +
-    "Checked at 320px.",
-};
+const ALLOWED: Record<string, string> = {};
 
 const CONTROLS = new Set([
   "Input",

@@ -397,7 +397,7 @@ export function CreateIssueDialog({
         <div
           className={cn(
             "grid gap-4",
-            isEpic ? "grid-cols-2" : "grid-cols-[minmax(0,1fr)_auto]",
+            isEpic ? "sm:grid-cols-2" : "sm:grid-cols-[minmax(0,1fr)_auto]",
           )}
         >
           {isEpic && (

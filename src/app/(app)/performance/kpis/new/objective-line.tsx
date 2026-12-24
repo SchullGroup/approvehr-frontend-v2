@@ -2,7 +2,14 @@
 
 import { forwardRef, useState } from "react";
 import { X } from "lucide-react";
-import { Field, IconButton, Input, Select, Textarea } from "@/components/ui";
+import {
+  Field,
+  FieldRow,
+  IconButton,
+  Input,
+  Select,
+  Textarea,
+} from "@/components/ui";
 import type {
   ObjectiveDraft,
   StepProblems,
@@ -201,7 +208,7 @@ export function TargetFields({
         </Field>
       </div>
       {!done && (
-        <div className="grid grid-cols-3 gap-3 sm:max-w-md">
+        <FieldRow cols={3} phone="pair" className="sm:max-w-md">
           <Field label="From">
             <Input
               inputMode="decimal"
@@ -227,7 +234,7 @@ export function TargetFields({
               onChange={(event) => onChange({ unit: event.target.value })}
             />
           </Field>
-        </div>
+        </FieldRow>
       )}
       {!done && problems?.target && (
         <p role="alert" className="text-body-sm text-danger-text">
