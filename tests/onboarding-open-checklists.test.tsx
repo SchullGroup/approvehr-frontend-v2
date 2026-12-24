@@ -137,6 +137,20 @@ describe("onboarding, from the open checklists", () => {
     expect(updateTask).toHaveBeenCalledWith("t1", { completed: true });
   });
 
+  it("keeps the panel open after a tick, so the next one is a click away", async () => {
+    view();
+    const panel = await openChecklist();
+    /* The list being read again is slow, as it is on a real connection. */
+    list.mockImplementation(() => new Promise(() => {}));
+    await userEvent.click(
+      panel.getByRole("checkbox", { name: /Laptop handed over/ }),
+    );
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(
+      screen.getByRole("dialog", { name: "Tobi Adeyemi" }),
+    ).toBeInTheDocument();
+  });
+
   it("closes a checklist through the server and says what is in the way", async () => {
     complete.mockRejectedValue(
       new ApiError(422, "unprocessable", "Laptop handed over is still to do."),

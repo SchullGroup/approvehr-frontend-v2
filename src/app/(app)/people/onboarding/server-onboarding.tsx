@@ -17,6 +17,7 @@ import { ApiError } from "@/lib/api/client";
 import { onboardingApi, type ApiOnboardingTask } from "@/lib/api/onboarding";
 import { useCan } from "@/lib/permissions";
 import { useFetched } from "@/lib/use-fetched";
+import { useHeld } from "@/lib/use-held";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { formatDate } from "@/lib/time";
 import { StarterList, type Starter, type StarterStep } from "./starters";
@@ -46,6 +47,8 @@ export function ServerOnboarding() {
   const timeZone = useOrgTimezone();
   const toast = useToast();
   const read = useFetched("onboarding-open", isConnected, loadOpen);
+  /* Kept while it is read again, so a tick does not close the panel it was made in. */
+  const listed = useHeld(read.data, read.data !== null);
   const [busyStep, setBusyStep] = useState<string | null>(null);
   const [finishing, setFinishing] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(
@@ -53,7 +56,7 @@ export function ServerOnboarding() {
   );
   const sending = useOpened<{ starter: Starter; step: StarterStep }>();
 
-  const starters: Starter[] = (read.data?.data ?? []).map((row) => ({
+  const starters: Starter[] = (listed?.data ?? []).map((row) => ({
     id: row.id,
     employeeId: row.employee.id,
     name: row.employee.name,

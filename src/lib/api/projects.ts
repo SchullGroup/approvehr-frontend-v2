@@ -1184,7 +1184,7 @@ export const projectsApi = {
   /* ------------------------------------------------------------ finish marks */
 
   /**
-   * Close a finished task as won't do. `reason` is the person's own words, 3 to 280 characters; the
+   * Close a task as won't do. `reason` is the person's own words, 3 to 280 characters; the
    * server trims and refuses anything else, and its sentence is what a refusal says. Answers with
    * the task as `GET /issues/:id` reads it for this caller.
    */

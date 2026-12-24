@@ -384,7 +384,7 @@ export function FinishMarks(props: FinishMarksProps) {
 type FinishKind = "wontDo" | "accept";
 
 /**
- * Ask why a finished task is being closed as won't do.
+ * Ask why a task is being closed as won't do.
  *
  * The server requires a reason of 3 to 280 characters in the person's own words, so the dialog asks
  * for it before sending, says on the press when it is too short or too long (a counter near the
