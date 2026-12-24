@@ -84,11 +84,11 @@ export function RoundFileList({
 
   return (
     <div className="flex flex-col gap-2">
-      <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+      <ul className="flex flex-col divide-y divide-line border-y border-line">
         {files.map((file) => (
           <li
             key={file.id}
-            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
           >
             {/* On a phone the name keeps a line of its own, and the buttons drop under it: beside two buttons it
                 was left a column about four letters wide and broke mid-word. */}
@@ -137,7 +137,7 @@ export function RoundFileList({
 }
 
 /**
- * The person adds one file to their response. It is uploaded as soon as it is attached, so it is on
+ * The person adds one file to their response. It is uploaded as soon as it is chosen, so it is on
  * the server before they send the response, and only they can see it until they do.
  */
 export function AttachRoundFile({
@@ -153,28 +153,25 @@ export function AttachRoundFile({
   onAttached: () => void;
 }) {
   const actions = useRoundActions();
-  const [picked, setPicked] = useState<InlineFile | null>(null);
-  const [reading, setReading] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   /* A new key is a new, empty file box: the box clears itself after an attach. */
   const [box, setBox] = useState(0);
 
-  async function attach() {
-    if (!picked) return;
+  async function attach(file: InlineFile | null) {
+    if (!file) return;
     setAttaching(true);
     setProblem(null);
     try {
       await actions.addFile(roundId, {
-        filename: picked.filename,
-        contentBase64: picked.contentBase64,
+        filename: file.filename,
+        contentBase64: file.contentBase64,
       });
-      setPicked(null);
-      setBox((n) => n + 1);
       onAttached();
     } catch (error) {
       setProblem(actionMessage(error, "that file"));
     } finally {
+      setBox((n) => n + 1);
       setAttaching(false);
     }
   }
@@ -187,20 +184,13 @@ export function AttachRoundFile({
         help={`${fileTypes.length > 0 ? fileTypes.join(", ") : "A PDF, a picture or a Word file"}, up to ${fileSize(maxBytes)}.`}
         accept={ROUND_FILE_ACCEPT}
         maxBytes={maxBytes}
-        onAttached={setPicked}
-        onBusyChange={setReading}
+        onAttached={(file) => void attach(file)}
       />
-      <div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!picked || reading}
-          loading={attaching}
-          onClick={() => void attach()}
-        >
-          Attach it
-        </Button>
-      </div>
+      {attaching && (
+        <p role="status" className="text-body-sm text-muted">
+          Attaching your file
+        </p>
+      )}
       {problem && (
         <p role="alert" className="text-body-sm text-ink">
           {problem}

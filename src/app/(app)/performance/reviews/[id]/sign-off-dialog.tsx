@@ -1,15 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  ButtonLink,
-  Field,
-  Modal,
-  SuccessMoment,
-  Textarea,
-} from "@/components/ui";
-import { useAppraisals } from "@/lib/store/performance";
+import { Button, Field, Modal, SuccessMoment, Textarea } from "@/components/ui";
+import { NextOwed } from "@/components/performance/next-owed";
 import { actionMessage } from "@/lib/use-action";
 
 /**
@@ -99,7 +92,7 @@ export function SignOffDialog({
           title={
             comment.trim() ? "Acknowledged, with your comment" : "Acknowledged"
           }
-          actions={<NextOne reviewId={reviewId} onClose={onClose} />}
+          actions={<NextOwed after={reviewId} onClose={onClose} />}
         />
       ) : (
         <div className="flex flex-col gap-4">
@@ -121,41 +114,5 @@ export function SignOffDialog({
         </div>
       )}
     </Modal>
-  );
-}
-
-/** The next thing this person owes, or nothing more to do here. */
-function NextOne({
-  reviewId,
-  onClose,
-}: {
-  reviewId: string;
-  onClose: () => void;
-}) {
-  const { mine, loading } = useAppraisals();
-  if (loading) return null;
-  const next = mine.toComplete.find(
-    (other) => other.id !== reviewId && !other.submitted,
-  );
-  return next ? (
-    <>
-      <ButtonLink
-        variant="accent"
-        href={`/performance/reviews/${next.id}/answer`}
-      >
-        {next.kind === "SELF"
-          ? "Write your self-appraisal"
-          : next.kind === "MANAGER"
-            ? `Appraise ${next.subjectName}`
-            : `Give feedback on ${next.subjectName}`}
-      </ButtonLink>
-      <Button variant="ghost" onClick={onClose}>
-        Done
-      </Button>
-    </>
-  ) : (
-    <Button variant="accent" onClick={onClose}>
-      Done
-    </Button>
   );
 }
