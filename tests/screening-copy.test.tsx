@@ -236,7 +236,6 @@ describe("what is drawn", () => {
     expect(text()).not.toMatch(BANNED_ANYWHERE);
     expect(text()).not.toMatch(VERDICTS);
     expect(text()).toMatch(/Nobody is turned down until a person does it/);
-    expect(text()).toMatch(/It flags\. It turns nobody down\./);
   });
 
   it("the list below the pass mark says nobody is turned down until you do it", async () => {

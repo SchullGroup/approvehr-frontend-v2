@@ -33,13 +33,10 @@ import {
   departmentBody,
   departmentRows,
   departmentStructure,
-  followsParentReason,
-  followsReason,
   giveOwnLabel,
   keepFollowingLabel,
   peopleLabel,
   resetTitle,
-  savedTitle,
   stateWords,
   unavailableMap,
   STATE_ARCHIVED,
@@ -51,13 +48,7 @@ import { useFeatureSettings } from "@/lib/store/features";
 import { actionMessage } from "@/lib/use-action";
 import { FollowParentRow } from "./follow-parent-row";
 import { KeepStartingDepartmentRow } from "./keep-starting-department-row";
-import { EDITOR_BAR } from "./parts-page";
-import {
-  NOT_ON_SERVER,
-  NO_SERVER,
-  READ_ONLY_MANY,
-  WEIGHTS_WHEN,
-} from "./setting-copy";
+import { NOT_ON_SERVER, NO_SERVER, READ_ONLY_MANY } from "./setting-copy";
 import { DEPARTMENTS_HREF, SCORING_CRUMBS, departmentHref } from "./places";
 
 const TITLE = "Departments";
@@ -203,12 +194,6 @@ function List({
                 </TD>
                 <TD className="align-top">
                   <span className="block">{standing(state)}</span>
-                  {/* "Follows the company" says all the server's sentence would. */}
-                  {state.sentence !== null && state.state !== "COMPANY" && (
-                    <span className="mt-0.5 block text-muted">
-                      {state.sentence}
-                    </span>
-                  )}
                   {/* What the server found wrong with a set of its own, as it came. */}
                   {state.problems.map((problem) => (
                     <StatusLine
@@ -230,10 +215,7 @@ function List({
           sentence={view.mover?.sentence ?? null}
           onChanged={onRuleChanged}
         />
-        <FollowParentRow
-          sentence={view.inheritance?.sentence ?? null}
-          onChanged={onRuleChanged}
-        />
+        <FollowParentRow onChanged={onRuleChanged} />
       </SettingRows>
     </>
   );
@@ -328,15 +310,13 @@ function Department({
     }
   };
 
+  /* One that follows another says so under its name, and the button there says how to
+     change that. */
   const reason = !mayChange
     ? READ_ONLY_MANY
     : state.archived
       ? archivedReason(state.name)
-      : !own && !starting
-        ? state.follows !== null
-          ? followsParentReason(state.name, state.follows.name)
-          : followsReason(state.name)
-        : READ_ONLY_MANY;
+      : null;
 
   const action = !mayChange ? undefined : own ? (
     <Button
@@ -366,30 +346,29 @@ function Department({
           ...SCORING_CRUMBS,
           { href: DEPARTMENTS_HREF, label: TITLE },
         ]}
-        subline={`${standing(state)} · ${peopleLabel(state.people)}`}
+        /* With weights of its own, the sentence below says how they stand. */
+        subline={
+          own && state.sentence !== null
+            ? peopleLabel(state.people)
+            : `${standing(state)} · ${peopleLabel(state.people)}`
+        }
         action={action}
       />
       <PageBody className="flex flex-col gap-6">
-        {/* One that follows another says so above its weights, with the reason
-            they cannot be typed over. */}
         {own && state.sentence !== null && (
           <p className="text-body-sm text-body">{state.sentence}</p>
         )}
-        {editing && <p className="text-body-sm text-body">{WEIGHTS_WHEN}</p>}
-        <div className={EDITOR_BAR}>
-          <StructureEditor
-            key={session}
-            structure={structure}
-            editable={editing}
-            readOnlyReason={reason}
-            checkBody={checkBody}
-            saveBody={saveBody}
-            unavailable={unavailable}
-            workedLocked
-            allowUnchanged={!own && starting}
-            savedTitle={savedTitle(state.name)}
-          />
-        </div>
+        <StructureEditor
+          key={session}
+          structure={structure}
+          editable={editing}
+          readOnlyReason={reason}
+          checkBody={checkBody}
+          saveBody={saveBody}
+          unavailable={unavailable}
+          workedLocked
+          allowUnchanged={!own && starting}
+        />
       </PageBody>
       <ConfirmDialog
         open={asking}

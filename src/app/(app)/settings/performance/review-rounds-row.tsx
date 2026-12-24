@@ -66,14 +66,13 @@ function ReviewRoundsDialog({
       open={open}
       onClose={onClose}
       title="Sending an appraisal to the employee"
-      applies="It doesn't change anything already sent."
+      applies="Anything already sent stays as it is."
       save={() => (next === limit ? null : onSave(next))}
     >
       <p className="text-body-sm text-body">
-        HR can send a manager&apos;s appraisal to the person it is about for a
-        comment or files, and it comes back to HR.
+        The person can add a comment or files, then it comes back to HR.
       </p>
-      <Field label="How many times for one appraisal" className="w-48">
+      <Field label="How many times for one appraisal" className="w-64">
         <Select
           value={String(next)}
           onChange={(event) => setNext(Number(event.target.value))}

@@ -3,10 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import {
-  WEIGHT_NEEDS_SUBSECTIONS,
-  weighsSubsections,
-} from "@/lib/performance/subsections-wording";
+import { WEIGHT_NEEDS_SUBSECTIONS } from "@/lib/performance/subsections-wording";
 
 /**
  * The Weight subsections switch, beside Use subsections on the Sections page.
@@ -180,35 +177,11 @@ describe("telling the screen it changed", () => {
   });
 });
 
-describe("the rule", () => {
-  it("weighs subsections only for a server that said yes, while they are in use", () => {
-    expect(weighsSubsections(true, true)).toBe(true);
-    expect(weighsSubsections(true, false)).toBe(false);
-    /* The server did not say: not weighted, never weighted. */
-    expect(weighsSubsections(true, null)).toBe(false);
-    /* Subsections off: nothing to weigh, whatever was typed. */
-    expect(weighsSubsections(false, true)).toBe(false);
-    /* Use subsections unknown reads as on, so only the weight setting decides. */
-    expect(weighsSubsections(null, true)).toBe(true);
-  });
-});
-
-describe("the line under the switch", () => {
-  it("says each subsection has its own weight while it is on", () => {
-    features.state.weightSubsections = true;
+describe("under the switch", () => {
+  it("says nothing while it can be pressed: the name says it", () => {
     card();
-    expect(
-      screen.getByText(
-        "Each subsection has its own weight inside its section.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("says a section counts its subsections equally while it is off", () => {
-    card();
-    expect(
-      screen.getByText("Off. A section counts its subsections equally."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/equally/)).not.toBeInTheDocument();
+    expect(info()).toMatch(/Off, a section counts its subsections equally/);
   });
 
   it("says why it is greyed, and not what it would mean, while subsections are not in use", () => {

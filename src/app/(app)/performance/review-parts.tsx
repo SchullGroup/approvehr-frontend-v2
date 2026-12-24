@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { Download } from "lucide-react";
-import { Button, TextLink, useToast } from "@/components/ui";
+import { Button, useToast } from "@/components/ui";
 import {
   ratingWordsFrom,
   type AnswerBody,
   type ApiFormQuestion,
-  type ReviewKind,
 } from "@/lib/api/performance";
 import { fileSizeWords, type InlineFile } from "@/lib/api/uploads";
 import type { ApiPin } from "@/lib/api/work-pins";
@@ -48,7 +47,7 @@ import { useEvidenceFile, useRatingScale } from "@/lib/store/performance";
  * eventually renders a question the form has stopped asking, or renders an
  * unanswered one as blank rather than as unanswered.
  *
- * So the question, the answer, the scale and the appraiser strip live here once.
+ * So the question, the answer and the scale live here once.
  * Neither surface owns them.
  */
 
@@ -321,91 +320,6 @@ export function periodWords(
     : `${shortDate(start)} ${start.slice(0, 4)}`;
   return `${from} – ${shortDate(end)} ${end.slice(0, 4)}`;
 }
-
-/**
- * What this form is about, and why it exists — above question 1.
- *
- * ## Why this is on the form and not only in a settings screen
- *
- * Schulltech's own appraisal form opens with four sentences: that it is
- * mandatory, what it is for, the deadline in words, and where the guide is.
- * `ReviewCycle` can hold all of that now, and holding it without showing it to
- * the person answering question 1 would make those columns decoration.
- *
- * ## Plain text, rendered with its line breaks
- *
- * `whitespace-pre-line` rather than a markdown parser. A parser here is a
- * second rendering path for HR-authored content on a screen every employee
- * opens, and the one thing anybody actually needs a link for has its own
- * field. `guideUrl` is `http(s)`-only on the API — zod's `.url()` accepts
- * `javascript:`, which on this screen would be stored XSS.
- *
- * Renders **nothing at all** when a cycle states none of it. Most existing
- * periods do, because nothing was back-filled, and an empty bordered box above
- * question 1 is worse than no box.
- *
- * ## The message is for the people being appraised
- *
- * `instructions` is the period's "message to staff" ("Please complete your
- * self-review honestly and add evidence."). It was drawn above every form, so a
- * manager writing about somebody and a colleague giving feedback were asked to
- * complete a self-review. It is shown only where `kind` says this is a
- * self-review; a caller that does not say gets the period and the guide and no
- * message, because a message addressed to the wrong reader is worse than none.
- */
-export function PeriodFraming({
-  periodStart,
-  periodEnd,
-  instructions,
-  guideUrl,
-  kind,
-}: {
-  periodStart: string | null;
-  periodEnd: string | null;
-  instructions?: string | null;
-  guideUrl?: string | null;
-  kind?: ReviewKind;
-}) {
-  const period = periodWords(periodStart, periodEnd);
-  const message = kind === "SELF" ? instructions : null;
-  if (!period && !message && !guideUrl) return null;
-
-  return (
-    <div className="rounded-md border border-line bg-canvas px-3.5 py-3">
-      {period && (
-        <p className="text-body-sm font-medium text-ink">
-          For the period {period}
-        </p>
-      )}
-      {message && (
-        <p
-          className={cn(
-            "whitespace-pre-line text-body-sm leading-relaxed text-body",
-            period && "mt-2",
-          )}
-        >
-          {message}
-        </p>
-      )}
-      {guideUrl && (
-        <p className={cn("text-body-sm", (period || message) && "mt-2")}>
-          <TextLink
-            href={guideUrl}
-            target="_blank"
-            /* `noreferrer` as well as `noopener`: the guide is a URL somebody
-               at the company typed, and it has no business being told which
-               appraisal screen the reader came from. */
-            rel="noopener noreferrer"
-          >
-            Read the company&apos;s guide
-          </TextLink>
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 
 /**
  * The line beside a manager's control: what the person said of themselves.

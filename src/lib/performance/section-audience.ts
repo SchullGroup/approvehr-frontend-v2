@@ -11,23 +11,13 @@ import { namesInWords } from "@/lib/performance/scored-groups";
  * which choices are drawn *enabled*, so a person is not offered a button whose one outcome is that refusal,
  * and the missing ones stay visible and greyed with the reason beside them.
  *
- * Three words everywhere, **Employee, Manager, Both**, because the word is one idea and a screen that said
- * "Person" in one place and "Employee" in another would be two (the question form's Who answers already says
- * "The employee", and the owner chose that word for all of them). The values underneath are unchanged
+ * Two words everywhere, **employee and manager**, because the word is one idea and a screen that said
+ * "Person" in one place and "Employee" in another would be two. The values underneath are unchanged
  * (`"person"`, `SELF`): only what a reader sees is. `whoIsAsked` in `who-is-asked.ts` phrases a question's
  * audience for a list; this is the picker's choice for a section, which is never anybody else.
  */
 
 export type AudienceChoice = "person" | "manager" | "both";
-
-export const AUDIENCE_CHOICES: readonly {
-  value: AudienceChoice;
-  label: string;
-}[] = [
-  { value: "person", label: "Employee" },
-  { value: "manager", label: "Manager" },
-  { value: "both", label: "Both" },
-];
 
 /**
  * What the control shows for what the API holds. **`null` is "the server did not say"** and never "both":

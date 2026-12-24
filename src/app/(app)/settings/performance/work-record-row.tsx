@@ -77,7 +77,7 @@ function WorkRecordDialog({
       open={open}
       onClose={onClose}
       title="Work kept with a final rating"
-      applies="Applies to ratings made final from now on. Records already kept stay until their own date."
+      applies={`Applies to ratings made final from now on.${months === null ? "" : " Records already kept stay until their own date."}`}
       saveLabel={
         !valid || next === months
           ? "Save"
@@ -93,6 +93,7 @@ function WorkRecordDialog({
     >
       <Field
         label="Months to keep"
+        help="Only people who can read the review see it."
         optional
         {...(marked && !valid
           ? { error: "Enter a whole number from 1 to 120." }
@@ -107,10 +108,8 @@ function WorkRecordDialog({
         />
       </Field>
       <p className="text-body-sm text-body">
-        Kept: which tasks the person finished in the period, when, whether on
-        time, and who set them. Never kept: task titles, descriptions, comments
-        or files. Only people who can read the review see it, and it never
-        changes a score.
+        It keeps which tasks the person finished, when, and who set them. Never
+        titles, descriptions, comments or files, and it never changes a score.
       </p>
       <p className="text-body-sm text-body">
         Check with your legal adviser how long to keep it.

@@ -1,7 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@/lib/api/client";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiScoringPreview } from "@/lib/api/performance";
 
 /**
@@ -9,18 +8,15 @@ import type { ApiScoringPreview } from "@/lib/api/performance";
  *
  * Every sentence about a warning or a section with nothing under it is the server's and is drawn as it
  * came: the warning in plain red words beside the appraisal's row, the soft mark as a small icon beside
- * the section. What is written here is a label. A reader who may not manage settings is not asked, a
- * server that predates the read has none, and a read that failed says so: none of them is "nothing
- * counts", and none draws a warning.
+ * the section. What is written here is a label.
  */
 
-const { ScoringPreviewCard } =
+const { PreviewBody } =
   await import("@/components/performance/scoring-preview");
 
-type Read = Parameters<typeof ScoringPreviewCard>[0]["result"];
-const hook = { state: {} as Read };
-/** The card, drawn from the read the screen would hand it. */
-const Subject = () => <ScoringPreviewCard result={hook.state} />;
+const hook = { state: {} as { preview: ApiScoringPreview } };
+/** The rows, drawn from the read the screen would hand them. */
+const Subject = () => <PreviewBody preview={hook.state.preview} />;
 
 const WARNING =
   "Manager appraisal is 40% of the score and nothing counts towards it.";
@@ -131,26 +127,7 @@ const preview = (over: Partial<ApiScoringPreview> = {}): ApiScoringPreview => ({
 });
 
 beforeEach(() => {
-  hook.state = {
-    preview: preview(),
-    loading: false,
-    error: null,
-    predates: false,
-    reload: vi.fn(),
-  };
-});
-
-describe("when there is nothing to draw", () => {
-  it("draws nothing where there is no read: the reader is not asked, or there is no server", () => {
-    hook.state = { ...hook.state, preview: null, loading: false, error: null };
-    const { container } = render(<Subject />);
-    expect(container).toBeEmptyDOMElement();
-  });
-  it("draws nothing on a server that predates it", () => {
-    hook.state = { ...hook.state, preview: null, predates: true };
-    const { container } = render(<Subject />);
-    expect(container).toBeEmptyDOMElement();
-  });
+  hook.state = { preview: preview() };
 });
 
 describe("what is drawn", () => {
@@ -267,7 +244,7 @@ describe("what is drawn", () => {
   });
 
   it("says there is no period to read when there is none", () => {
-    hook.state = { ...hook.state, preview: preview({ basis: null }) };
+    hook.state = { preview: preview({ basis: null }) };
     render(<Subject />);
     expect(
       screen.getByText("No period has been made yet, so no question is read."),
@@ -318,29 +295,6 @@ describe("what the server says", () => {
       .getByText("Core competencies")
       .closest("li") as HTMLElement;
     expect(within(core).queryByRole("button", { name: MARK })).toBeNull();
-  });
-});
-
-describe("a read that has not given an answer", () => {
-  it("says it is on its way, and draws no warning and no weight", () => {
-    hook.state = { ...hook.state, preview: null, loading: true };
-    render(<Subject />);
-    expect(screen.queryByText(WARNING)).toBeNull();
-    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
-  });
-
-  it("says it could not be read, with a way to try again, and does not say nothing counts", async () => {
-    const user = userEvent.setup();
-    hook.state = {
-      ...hook.state,
-      preview: null,
-      error: new ApiError(500, "server_error", "boom"),
-    };
-    render(<Subject />);
-    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
-    const retry = screen.getByRole("button", { name: /try again/i });
-    await user.click(retry);
-    expect(hook.state.reload).toHaveBeenCalled();
   });
 });
 

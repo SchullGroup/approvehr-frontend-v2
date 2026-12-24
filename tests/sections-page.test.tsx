@@ -47,6 +47,10 @@ const state = vi.hoisted(() => ({
   remove: vi.fn(),
   reload: vi.fn(),
   setUse: vi.fn(),
+  saveTiers: vi.fn(),
+  tiers: null as
+    | { sectionId: string; askedOfManager: boolean; split: object | null }[]
+    | null,
 }));
 
 vi.mock("@/lib/permissions", async (original) => ({
@@ -101,7 +105,13 @@ vi.mock("@/lib/store/departments", () => ({
   }),
 }));
 vi.mock("@/lib/store/appraiser-tiers", () => ({
-  useTierSplits: () => ({ view: null, sectionOf: () => null, save: vi.fn() }),
+  useTierSplits: () => ({
+    view:
+      state.tiers === null ? null : { editable: true, sections: state.tiers },
+    sectionOf: (id: string) =>
+      state.tiers?.find((one) => one.sectionId === id) ?? null,
+    save: state.saveTiers,
+  }),
 }));
 vi.mock("@/lib/store/features", async (original) => ({
   ...(await original<typeof import("@/lib/store/features")>()),
@@ -110,10 +120,6 @@ vi.mock("@/lib/store/features", async (original) => ({
     setUseSubsections: state.setUse,
     setWeightSubsections: vi.fn(),
   }),
-}));
-vi.mock("@/app/(app)/performance/sections-dialog", () => ({
-  SectionsDialog: ({ open }: { open: boolean }) =>
-    open ? <p>THE COMPETENCIES</p> : null,
 }));
 
 import { SectionsPage } from "@/app/(app)/settings/performance/sections-page";
@@ -140,6 +146,7 @@ const save = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   state.can = true;
+  state.tiers = null;
   state.connected = true;
   state.loading = false;
   state.features = {
@@ -371,11 +378,65 @@ describe("adding, ordering and removing", () => {
   });
 });
 
-describe("subsections", () => {
-  it("are listed, and edited in their one editor, while the company uses them", async () => {
+describe("appraiser tiers", () => {
+  const items = async (name: string) => {
+    await userEvent.click(
+      screen.getByRole("button", { name: `More for ${name}` }),
+    );
+    return screen.getAllByRole("menuitem").map((one) => one.textContent);
+  };
+  beforeEach(() => {
+    state.tiers = [
+      {
+        sectionId: "s-core",
+        askedOfManager: true,
+        split: { MANAGER: 6000, MANAGEMENT: 4000 },
+      },
+      { sectionId: "s-kra", askedOfManager: false, split: null },
+    ];
+  });
+
+  it("are changed from the section's menu, in a window that says what a tier with nobody in it does", async () => {
     mount();
-    await fromMenu("Core", "Edit competencies");
-    expect(screen.getByText("THE COMPETENCIES")).toBeInTheDocument();
+    await fromMenu("Core", "Appraiser tiers");
+    const dialog = screen.getByRole("dialog", {
+      name: "Appraiser tiers for Core",
+    });
+    expect(dialog).toHaveTextContent(
+      /nobody who has answered, counts for nothing and the others share its weight/,
+    );
+  });
+
+  it("are not offered on a section the manager is not asked, or one the server did not list", async () => {
+    mount();
+    expect(await items("Key results")).not.toContain("Appraiser tiers");
+    await userEvent.keyboard("{Escape}");
+    expect(await items("Leading people")).not.toContain("Appraiser tiers");
+  });
+
+  it("are not offered until they have been read", async () => {
+    state.tiers = null;
+    mount();
+    expect(await items("Core")).not.toContain("Appraiser tiers");
+  });
+});
+
+describe("subsections", () => {
+  it("are listed, and written on the one page they have, while the company uses them", async () => {
+    mount();
+    expect(
+      screen.getByRole("link", { name: "Edit competencies" }),
+    ).toHaveAttribute("href", "/settings/performance/competencies");
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for Core" }),
+    );
+    /* From a section, to that section's list. */
+    expect(
+      screen.getByRole("menuitem", { name: "Edit competencies" }),
+    ).toHaveAttribute(
+      "href",
+      "/settings/performance/competencies#section-s-core",
+    );
   });
 
   it("are not listed or offered once the company turns them off", async () => {
@@ -383,7 +444,7 @@ describe("subsections", () => {
     mount();
     expect(document.body.textContent).not.toMatch(/Integrity|Loose end/);
     expect(
-      screen.queryByRole("button", { name: "More for sections" }),
+      screen.queryByRole("link", { name: "Edit competencies" }),
     ).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "More for Core" }),

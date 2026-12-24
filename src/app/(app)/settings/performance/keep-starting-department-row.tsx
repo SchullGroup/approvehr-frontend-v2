@@ -20,8 +20,8 @@ import { AskingSwitchRow } from "./asking-switch-row";
  * when the period starts**. Turning it off changes whose weights somebody is scored
  * on, so it asks first; turning it back on is one press.
  *
- * `sentence` is the rule in force in the server's words, drawn as it came. Where the
- * server sends the sentence and not the setting, the sentence is still said.
+ * `sentence` is the rule in force in the server's words, said only where the server
+ * sends it and not the setting: the switch says the rest.
  */
 export function KeepStartingDepartmentRow({
   sentence,
@@ -42,7 +42,6 @@ export function KeepStartingDepartmentRow({
     <AskingSwitchRow
       label={MOVER_LABEL}
       help={MOVER_NOTE}
-      description={sentence ?? undefined}
       checked={on}
       busy={
         !features.editable ||

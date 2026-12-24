@@ -204,25 +204,3 @@ describe("telling the screen it changed", () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 });
-
-describe("the line under the switch", () => {
-  it("says what the switch means right now: sections can hold subsections while it is on", () => {
-    card();
-    expect(
-      screen.getByText(
-        "Sections can hold subsections, such as Communication under Behavioural competency.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("says each section is scored from its questions while it is off, and no longer says it can hold subsections", () => {
-    features.state.useSubsections = false;
-    card();
-    expect(
-      screen.getByText(
-        "Off. Each section is scored from the questions under it that count.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/such as Communication/)).not.toBeInTheDocument();
-  });
-});

@@ -8,9 +8,8 @@ import type { ApiAppraiserRuleOptions } from "@/lib/api/appraiser-rule-options";
 /**
  * The Appraisers rows of Appraisal scoring.
  *
- * What is asserted: the server's sentences are drawn as they came, under the row each belongs to;
- * turning reach **on** asks first and off does not; what letting a level win does is read before it is
- * saved; a refusal is the server's own sentence where it was asked and the row goes on showing what the
+ * What is asserted: how many people each is about is the server's; turning reach **on** asks first and
+ * off does not; that a running period keeps its appraisers is read before either is saved; a refusal is the server's own sentence where it was asked and the row goes on showing what the
  * server holds. The states that are not "both at their defaults" (loading, failed, a server that
  * predates the settings, no server, somebody who may not change them) are in scoring-overview.test.
  */
@@ -67,15 +66,19 @@ beforeEach(() => {
 });
 
 describe("what it says", () => {
-  it("draws the server's two sentences and its line about when, as they came", () => {
+  it("says when a change takes effect, and how many people reach is about behind its mark", () => {
     mount();
-    expect(
-      screen.getByText(options().reach.sentence as string),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(options().precedence.sentence as string),
-    ).toBeInTheDocument();
     expect(screen.getByText(options().when as string)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: /3 people in the departments below one that has a rule would be appraised by it/,
+      }),
+    ).toBeInTheDocument();
+    /* The names say what each does, so there is no sentence under either. */
+    expect(screen.queryByText(options().reach.sentence as string)).toBeNull();
+    expect(
+      screen.queryByText(options().precedence.sentence as string),
+    ).toBeNull();
   });
 
   it("makes up no sentence where the server sent none", () => {
@@ -84,7 +87,9 @@ describe("what it says", () => {
       precedence: { sentence: null, people: null },
       when: null,
     });
-    expect(screen.queryByText(/people in the departments below/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /people in the departments below/ }),
+    ).toBeNull();
     expect(screen.queryByText(/A period reads this/)).toBeNull();
   });
 
@@ -128,7 +133,7 @@ describe("reach", () => {
     const dialog = screen.getByRole("dialog", {
       name: "Let department rules reach sub-departments?",
     });
-    expect(dialog).toHaveTextContent(/One that is running keeps/);
+    expect(dialog).toHaveTextContent(/one that is running keeps/);
     expect(save).not.toHaveBeenCalled();
     expect(reachSwitch()).not.toBeChecked();
   });
@@ -182,25 +187,15 @@ describe("reach", () => {
 });
 
 describe("which rule wins", () => {
-  it("says what the team's rule winning does, and that a running period keeps its appraisers, before it is saved", async () => {
+  it("says how many people it is about, and that a running period keeps its appraisers, before it is saved", async () => {
     mount();
     await pick("The team's rule wins");
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent(
-      /the team's rule will be used and the job role's set aside/,
-    );
+    expect(dialog).toHaveTextContent("1 person is in that position today.");
     expect(dialog).toHaveTextContent(/One that is running keeps/);
     expect(save).not.toHaveBeenCalled();
     /* The row goes on showing what the server holds until it is saved. */
     expect(wins()).toHaveTextContent("Use neither, and list the person");
-  });
-
-  it("says it in the job role's words when that is picked", async () => {
-    mount();
-    await pick("The job role's rule wins");
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      /the job role's rule will be used and the team's set aside/,
-    );
   });
 
   it("says a running period keeps its appraisers whichever is picked", async () => {

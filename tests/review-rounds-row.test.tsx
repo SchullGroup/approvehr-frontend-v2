@@ -86,7 +86,7 @@ describe("a company that has the setting", () => {
     mount();
     await userEvent.click(row());
     expect(
-      screen.getByText("It doesn't change anything already sent."),
+      screen.getByText("Anything already sent stays as it is."),
     ).toBeInTheDocument();
     await userEvent.selectOptions(box(), "3");
     await userEvent.click(save());

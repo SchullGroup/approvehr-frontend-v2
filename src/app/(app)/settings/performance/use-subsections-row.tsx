@@ -6,7 +6,6 @@ import {
   TURN_OFF_SUBSECTIONS_TITLE,
   USE_SUBSECTIONS_LABEL,
   USE_SUBSECTIONS_NOTE,
-  subsectionsInUseState,
 } from "@/lib/performance/subsections-wording";
 import { useFeatureSettings } from "@/lib/store/features";
 import { AskingSwitchRow } from "./asking-switch-row";
@@ -32,7 +31,6 @@ export function UseSubsectionsRow({ onChanged }: { onChanged?: () => void }) {
     <AskingSwitchRow
       label={USE_SUBSECTIONS_LABEL}
       help={USE_SUBSECTIONS_NOTE}
-      description={subsectionsInUseState(on)}
       checked={on}
       busy={!features.editable || features.saving === "useSubsections"}
       asksWhen={false}

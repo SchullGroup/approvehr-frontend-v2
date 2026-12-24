@@ -220,29 +220,6 @@ export function sameCriteria(a: Criteria, b: Criteria): boolean {
   );
 }
 
-/**
- * A key that changes exactly when the criteria say something different: what a
- * preview was asked about, so it can say when the draft has moved on since.
- */
-export function criteriaKey(criteria: Criteria): string {
-  const chips = (list: Keyword[]) =>
-    list.map((chip) => [
-      compareForm(chip.label),
-      chip.aliases.map(compareForm).sort(),
-      chip.weight,
-    ]);
-  return JSON.stringify([
-    chips(criteria.mustHave),
-    chips(criteria.niceToHave),
-    criteria.minYears,
-    criteria.education,
-    criteria.places.map(compareForm),
-    criteria.locationQuestionId,
-    criteria.relocateQuestionId,
-    criteria.weights,
-  ]);
-}
-
 /** Nothing asked at all. */
 export const isEmptyCriteria = (criteria: Criteria): boolean =>
   criteria.mustHave.length === 0 &&

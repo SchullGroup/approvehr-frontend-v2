@@ -12,18 +12,11 @@ import {
 } from "@/lib/store/performance";
 import { useHeld } from "@/lib/use-held";
 import { PartsList } from "./parts-list";
-import { READ_ONLY_MANY, WEIGHTS_WHEN } from "./setting-copy";
+import { READ_ONLY_MANY } from "./setting-copy";
 import { SCORING_CRUMBS } from "./places";
 import { WhatCounts } from "./what-counts";
 
 export const PARTS_TITLE = "Parts of the score";
-
-/**
- * The weights editor's Save bar floats over the rows as they scroll. It was drawn on
- * a card and a card is no longer filled, so it is given a ground and a line here.
- */
-export const EDITOR_BAR =
-  "[&_.sticky]:!bottom-0 [&_.sticky]:!border-t [&_.sticky]:!border-line [&_.sticky]:!bg-surface [&_.sticky]:!shadow-none";
 
 /**
  * What the score is made of, and the one place its weights are changed.
@@ -130,18 +123,13 @@ function Weights({
                 <WhatCounts preview={preview.preview} />
               </>
             ) : (
-              <div className={EDITOR_BAR}>
-                {editable && (
-                  <p className="mb-4 text-body-sm text-body">{WEIGHTS_WHEN}</p>
-                )}
-                <StructureEditor
-                  structure={shown}
-                  editable={editable}
-                  readOnlyReason={READ_ONLY_MANY}
-                  checkBody={structure.check}
-                  saveBody={saveBody}
-                />
-              </div>
+              <StructureEditor
+                structure={shown}
+                editable={editable}
+                readOnlyReason={READ_ONLY_MANY}
+                checkBody={structure.check}
+                saveBody={saveBody}
+              />
             ))}
         </LoadState>
       </PageBody>

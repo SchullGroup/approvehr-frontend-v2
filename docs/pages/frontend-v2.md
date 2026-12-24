@@ -2,14 +2,14 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `0dc2bd24` (2026-12-24) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `9cf0bf37` (2026-12-24) · regenerate with `npm run docs`, never by hand
 
-**184 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
+**185 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
 
 | Group         | Pages | What it is                                                                                                                                                                                                           |
 | ------------- | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `(app)`       |   163 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
+| `(app)`       |   164 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
 | `(marketing)` |    10 | **The public site.** Served from the same Next app, own chrome and footer. No authentication. Most of it is retired: `src/proxy.ts` sends those routes to the standalone landing site, and the rows below say which. |
 | `(careers)`   |     2 | **A company's careers pages.** Public, no sign-in. The employer's own frame: its brand header and a one-line footer, none of the product's sales chrome.                                                             |
 | `(auth)`      |     5 | **Sign-in and account recovery.** Reachable signed-out. The gate renders in place rather than redirecting, so a deep link survives sign-in.                                                                          |
@@ -270,7 +270,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 
 ### Settings
 
-`/settings` — 36 pages
+`/settings` — 37 pages
 
 | Route                                       | Title                       | What it is                                                                                                                                                          | File                                                              |
 | ------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -297,6 +297,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/settings/overtime`                        | Overtime policy             | Whether overtime is paid, the grace before it counts, the daily cap, and the weekday, weekend and public holiday rates.                                             | `src/app/(app)/settings/overtime/page.tsx`                        |
 | `/settings/payroll`                         | —                           | —                                                                                                                                                                   | `src/app/(app)/settings/payroll/page.tsx`                         |
 | `/settings/performance`                     | Appraisal scoring           | How an appraisal score is made, how an appraiser rule reaches people, what each rating is called, and what work is kept with a final rating.                        | `src/app/(app)/settings/performance/page.tsx`                     |
+| `/settings/performance/competencies`        | Competencies                | The competencies an appraisal asks about, under the section each belongs to.                                                                                        | `src/app/(app)/settings/performance/competencies/page.tsx`        |
 | `/settings/performance/departments`         | Department weights          | Which departments are scored on the company's weights, and which have their own.                                                                                    | `src/app/(app)/settings/performance/departments/page.tsx`         |
 | `/settings/performance/departments/[id]`    | Department weights          | What one department is scored on.                                                                                                                                   | `src/app/(app)/settings/performance/departments/[id]/page.tsx`    |
 | `/settings/performance/parts`               | Parts of the score          | What an appraisal score is made of, and how much each part counts for.                                                                                              | `src/app/(app)/settings/performance/parts/page.tsx`               |

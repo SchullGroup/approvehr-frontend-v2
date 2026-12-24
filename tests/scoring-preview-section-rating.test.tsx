@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ApiScoringPreview } from "@/lib/api/performance";
 
 /**
@@ -10,7 +10,7 @@ import type { ApiScoringPreview } from "@/lib/api/performance";
  * that and lists no question under it, because a list of questions would read as counting.
  */
 
-const { ScoringPreviewCard } =
+const { PreviewBody } =
   await import("@/components/performance/scoring-preview");
 
 const preview = (): ApiScoringPreview => ({
@@ -65,18 +65,7 @@ const preview = (): ApiScoringPreview => ({
   ],
 });
 
-const draw = () =>
-  render(
-    <ScoringPreviewCard
-      result={{
-        preview: preview(),
-        loading: false,
-        error: null,
-        predates: false,
-        reload: vi.fn(),
-      }}
-    />,
-  );
+const draw = () => render(<PreviewBody preview={preview()} />);
 
 describe("a section worked out from its overall rating", () => {
   it("says it is worked out from its overall rating, under its own name", () => {
@@ -112,17 +101,7 @@ describe("a section worked out from its overall rating", () => {
       { kind: "SECTION_OVERALL_RATING", sectionId: "a", name: "A" },
       { kind: "SECTION_OVERALL_RATING", sectionId: "b", name: "B" },
     ];
-    render(
-      <ScoringPreviewCard
-        result={{
-          preview: odd,
-          loading: false,
-          error: null,
-          predates: false,
-          reload: vi.fn(),
-        }}
-      />,
-    );
+    render(<PreviewBody preview={odd} />);
     expect(
       screen.getAllByText("Worked out from its overall rating."),
     ).toHaveLength(2);

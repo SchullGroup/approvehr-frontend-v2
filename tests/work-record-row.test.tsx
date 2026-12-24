@@ -120,14 +120,16 @@ describe("choosing how long", () => {
     await userEvent.click(row());
     await userEvent.type(box(), "12");
     const said = screen.getByRole("dialog");
-    expect(said).toHaveTextContent(/Kept: which tasks the person finished/);
     expect(said).toHaveTextContent(
-      /Never kept: task titles, descriptions, comments or files/,
+      /which tasks the person finished, when, and who set them/i,
+    );
+    expect(said).toHaveTextContent(
+      /never titles, descriptions, comments or files/i,
     );
     expect(said).toHaveTextContent(/Only people who can read the review/);
     expect(said).toHaveTextContent(/never changes a score/);
     expect(said).toHaveTextContent(
-      /Applies to ratings made final from now on\. Records already kept stay until their own date\./,
+      /Applies to ratings made final from now on\./,
     );
     expect(setWorkEvidenceMonths).not.toHaveBeenCalled();
   });
@@ -151,6 +153,9 @@ describe("a company that has chosen", () => {
     expect(row()).toHaveTextContent("For 24 months");
     await userEvent.click(row());
     expect(box()).toHaveValue("24");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Records already kept stay until their own date.",
+    );
   });
 
   it("can be changed", async () => {

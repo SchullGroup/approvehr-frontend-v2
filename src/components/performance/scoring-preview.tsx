@@ -1,7 +1,6 @@
 "use client";
 
-import { AttentionMark, Card, Disclosure } from "@/components/ui";
-import { LoadState } from "@/components/ui/load-state";
+import { AttentionMark, Disclosure } from "@/components/ui";
 import type {
   ApiPreviewAppraisal,
   ApiPreviewItem,
@@ -15,15 +14,11 @@ import {
   NOT_COUNTED,
   NOT_COUNTED_HERE,
   OVERALL_RATING_WORDS,
-  PREVIEW_INTRO,
   PREVIEW_NO_BASIS,
   PREVIEW_PART_LABEL,
-  PREVIEW_SUBJECT,
-  PREVIEW_TITLE,
   basisWords,
   previewWeight,
 } from "@/lib/performance/scoring-preview-wording";
-import { useScoringPreview } from "@/lib/store/performance";
 import { appraisalWords } from "@/lib/performance/stage-words";
 
 /**
@@ -38,46 +33,8 @@ import { appraisalWords } from "@/lib/performance/stage-words";
  * the mark as the small ochre icon beside the section's name. What is written here is a label (a name,
  * a weight, a kind of answer) and never a claim about a figure.
  *
- * ## Absent is not nothing
- *
- * A reader who may not manage settings is not asked, a server that predates question scoring has no
- * preview, and a read that has not arrived says so: none of them is "nothing counts", and none draws a
- * warning. The read follows the saved structure (it is read again after a save), never a draft.
+ * It follows the saved structure, never a draft. The period's Advanced settings draws it.
  */
-export function ScoringPreviewCard({
-  result,
-}: {
-  /** The read, owned by the screen that also decides what else to say about it (`useScoringPreview`). */
-  result: ScoringPreviewRead;
-}) {
-  const { preview, loading, error, predates, reload } = result;
-  /* A server that predates it has no preview, and a reader who is not asked has none: no card, and
-     nothing said about it. */
-  if (predates || (preview === null && !loading && error === null)) return null;
-  return (
-    <Card>
-      <div className="border-b border-line px-5 py-3">
-        <h3 className="text-body-sm font-semibold text-ink">{PREVIEW_TITLE}</h3>
-        <p className="mt-0.5 text-body-sm text-muted">{PREVIEW_INTRO}</p>
-      </div>
-      <LoadState
-        loading={loading}
-        error={error}
-        hasData={preview !== null}
-        subject={PREVIEW_SUBJECT}
-        onRetry={reload}
-        skeleton="list"
-      >
-        {preview && <PreviewBody preview={preview} />}
-      </LoadState>
-    </Card>
-  );
-}
-
-/** What `useScoringPreview` answers. */
-export type ScoringPreviewRead = ReturnType<typeof useScoringPreview>;
-
-/** The preview itself. Exported for the period's Advanced settings, which draws the same read. */
 export function PreviewBody({ preview }: { preview: ApiScoringPreview }) {
   const basis = preview.basis ? basisWords(preview.basis.cycleName) : null;
   return (

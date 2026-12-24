@@ -517,6 +517,11 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "description": "How an appraisal score is made, how an appraiser rule reaches people, what each rating is called, and what work is kept with a final rating."
   },
   {
+    "href": "/settings/performance/competencies",
+    "title": "Competencies",
+    "description": "The competencies an appraisal asks about, under the section each belongs to."
+  },
+  {
     "href": "/settings/performance/departments",
     "title": "Department weights",
     "description": "Which departments are scored on the company's weights, and which have their own."

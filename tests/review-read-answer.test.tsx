@@ -11,16 +11,13 @@ import type {
 /**
  * An answer read back, on the record of a review and in the preview.
  *
- * `ReadAnswerBody` is how the record of a review, and the preview step of the
- * page-by-page flow, say what was answered. A directly rated subsection has to be
+ * `ReadAnswerBody` is how the record of a review, and the employee's answer beside
+ * their manager's, say what was answered. A directly rated subsection has to be
  * read from the subsection (its own scale, its own choices), a pick by the label
  * saved with it, and a server that sends none of the new fields must reach none
  * of that.
  *
- * These ran as part of `subsection-answer-popup.test.tsx`, beside the popup form
- * that drew the answers. The popup was deleted because nothing could open it;
- * `ReadAnswerBody` was not, so its tests stayed. Answering is covered by
- * `subsection-answer-flow.test.tsx`.
+ * Answering is covered by `subsection-answer-flow.test.tsx`.
  */
 
 const scale: ApiRatingScale = {
