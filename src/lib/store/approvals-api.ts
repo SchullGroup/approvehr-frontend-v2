@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api/client";
 import { leaveApi } from "@/lib/api/leave";
 import {
   approvalsApi,
+  type ApprovalChange,
   type ApprovalListParams,
   type ApprovalModule,
   type ApprovalRow,
@@ -468,6 +469,34 @@ export function useApprovalQueue(
     routineCount: routine.length,
     reload: load,
   };
+}
+
+/**
+ * What a record change asks for, in full: the bank by name and the whole account
+ * number, before and after. Only for the request that is open, and null until it
+ * answers or where there is nothing more to say than the summary does.
+ */
+export function useRecordChanges(item: QueueItem): ApprovalChange[] | null {
+  const id =
+    item.changesRecord && item.ref?.store === "approval" ? item.ref.id : null;
+  const [answer, setAnswer] = useState<{
+    id: string;
+    changes: ApprovalChange[];
+  } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    approvalsApi
+      .changes(id, controller.signal)
+      .then((changes) => setAnswer({ id, changes }))
+      .catch(() => {
+        /* The masked summary stays, which is what they had before asking. */
+      });
+    return () => controller.abort();
+  }, [id]);
+  return answer && answer.id === id && answer.changes.length > 0
+    ? answer.changes
+    : null;
 }
 
 export type SentApprovalsState = {

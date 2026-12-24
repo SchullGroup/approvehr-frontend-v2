@@ -826,6 +826,34 @@ export type EditClaimInput = {
 };
 
 /**
+ * One claim by its id, for a link that names it. Null until it is known, and null
+ * for one that is not there or not the reader's to see.
+ */
+export function useExpenseClaim(id: string | null): Claim | null {
+  const { isConnected } = useSession();
+  const revision = useRevision();
+  const demo = useDemoState();
+  const [remote, setRemote] = useState<Claim | null>(null);
+
+  useEffect(() => {
+    if (!isConnected || !id) return;
+    const controller = new AbortController();
+    api
+      .get(id, controller.signal)
+      .then((row) => setRemote(toClaim(row)))
+      .catch(() => {
+        /* The page behind it still lists every claim they may see. */
+      });
+    return () => controller.abort();
+  }, [isConnected, id, revision]);
+
+  if (!id) return null;
+  if (isConnected) return remote?.id === id ? remote : null;
+  const row = demo.claims.find((claim) => claim.id === id);
+  return row ? toClaim(row) : null;
+}
+
+/**
  * A list of claims and everything that can be done to one.
  *
  * All three scopes come back through here rather than three hooks, because the

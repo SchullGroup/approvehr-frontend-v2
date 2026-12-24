@@ -36,6 +36,7 @@ const current = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/store/approvals-api", () => ({
+  useRecordChanges: () => null,
   useApprovalQueue: () => ({
     items: current.waiting,
     counts: { pending: 1, withDeadline: 0, ageing: 0, atStake: 0 },

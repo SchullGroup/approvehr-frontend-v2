@@ -62,6 +62,7 @@ let noteDecision: Mock<(...args: unknown[]) => void>;
 const item = queueItemFromApproval(wire(), "Africa/Lagos");
 
 vi.mock("@/lib/store/approvals-api", () => ({
+  useRecordChanges: () => null,
   useApprovalQueue: () => ({
     items: ITEMS,
     counts: { pending: 1, withDeadline: 0, ageing: 0, atStake: 0 },

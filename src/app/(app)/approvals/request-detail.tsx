@@ -17,6 +17,7 @@ import {
   type DetailProps,
 } from "./detail-parts";
 import { headingOf, summaryParts } from "./words";
+import { useRecordChanges } from "@/lib/store/approvals-api";
 import { useLeaveRequestDetail } from "@/lib/store/leave-api";
 import { formatDayRange } from "@/lib/time";
 
@@ -50,7 +51,16 @@ export function RequestDetail({
   const [refused, setRefused] = useState<string | null>(null);
 
   const { what, who } = headingOf(item);
-  const { lines, changes } = summaryParts(item);
+  const { lines, changes: summarised } = summaryParts(item);
+  /* The queue masks an account number. Whoever decides it reads the whole one. */
+  const full = useRecordChanges(item);
+  const changes = full
+    ? full.map(({ label, before, after, changed }) => ({
+        label,
+        from: changed ? before : null,
+        to: after ?? "Nothing",
+      }))
+    : summarised;
   /* Only a seed row knows who raised it. The API's row names the person it is
      about in its title, so nothing is guessed. */
   const raisedBy = item.requestedById
@@ -59,10 +69,12 @@ export function RequestDetail({
   const cannotDecideLeave = item.kind === "leave" && !mayDecideLeave;
   const decidable = isDecidableHere(item.kind) && !cannotDecideLeave;
   /* An expense's summary is its amount, which is already the heading. */
-  const said =
-    item.amount === undefined
-      ? lines
-      : lines.filter((text) => !/^₦[\d,.]+$/.test(text));
+  const said = lines.filter(
+    (text) =>
+      !(item.amount !== undefined && /^₦[\d,.]+$/.test(text)) &&
+      /* What changes is in the rows below, in full. */
+      !(full && text.includes("\u2192")),
+  );
 
   async function approve() {
     setBusy(true);
