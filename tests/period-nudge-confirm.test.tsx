@@ -126,9 +126,6 @@ vi.mock("@/lib/store/performance", () => ({
 vi.mock("@/app/(app)/performance/period-dialogs", () => ({
   QuestionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/sections-dialog", () => ({
-  SectionsDialog: () => null,
-}));
 vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",

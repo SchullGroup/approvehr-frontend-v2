@@ -18,6 +18,7 @@ export function SettingDialog({
   onClose,
   title,
   applies,
+  subject = "that setting",
   saveLabel = "Save",
   size = "sm",
   start,
@@ -30,6 +31,8 @@ export function SettingDialog({
   title: string;
   /** When a change takes effect, and what it leaves alone. Read before saving. */
   applies: string;
+  /** What a refusal with no words of its own was about. */
+  subject?: string;
   saveLabel?: string;
   size?: "sm" | "md";
   /** A quiet act at the start of the foot, such as putting the built-in names back. */
@@ -48,7 +51,13 @@ export function SettingDialog({
     event.preventDefault();
     if (saving) return;
     setRefused(null);
-    if (check && !check()) return;
+    if (check && !check()) {
+      const form = event.currentTarget;
+      requestAnimationFrame(() =>
+        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
+      return;
+    }
     const act = save();
     if (act === null) {
       onClose();
@@ -59,7 +68,7 @@ export function SettingDialog({
       await act;
       onClose();
     } catch (caught) {
-      setRefused(actionMessage(caught, "that setting"));
+      setRefused(actionMessage(caught, subject));
     } finally {
       setSaving(false);
     }
@@ -91,7 +100,12 @@ export function SettingDialog({
       >
         {children}
         <p className="text-body-sm text-muted">{applies}</p>
-        <Refusal>{refused}</Refusal>
+        {refused && (
+          /* A long form scrolls, and a refusal below the fold reads as a dead button. */
+          <div ref={(at) => at?.scrollIntoView?.({ block: "nearest" })}>
+            <Refusal>{refused}</Refusal>
+          </div>
+        )}
       </form>
     </Modal>
   );

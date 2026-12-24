@@ -1,14 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Checkbox,
-  Field,
-  FieldSet,
-  Input,
-  Radio,
-  Switch,
-} from "@/components/ui";
+import { Field, Input, Switch } from "@/components/ui";
 import type { ApiSection, SectionBody } from "@/lib/api/performance";
 import {
   ALL_DEPARTMENTS,
@@ -17,16 +10,10 @@ import {
   audienceOf,
   departmentScopeOf,
   sameDepartments,
-  type AudienceChoice,
   type DepartmentChoice,
 } from "@/lib/performance/section-audience";
+import { DepartmentsField, WhoField } from "./asked-of-fields";
 import { SettingDialog } from "./setting-dialog";
-
-const WHO: readonly { value: AudienceChoice; label: string }[] = [
-  { value: "both", label: "The employee and their manager" },
-  { value: "person", label: "The employee only" },
-  { value: "manager", label: "The manager only" },
-];
 
 /**
  * One section on one short form: its name, who is asked about it, and in which
@@ -70,26 +57,6 @@ export function SectionDialog({
   if (scope !== null && !sameDepartments(ticked, scope))
     body.departmentIds = [...ticked];
 
-  /* On the list already but no longer in the company's: it stays shown and ticked, so
-     saving never drops it unseen. */
-  const stray = (scope ?? []).filter(
-    (id) => !(departments ?? []).some((one) => one.id === id),
-  );
-  const box = (id: string, label: string) => (
-    <Checkbox
-      key={id}
-      label={label}
-      checked={ticked.includes(id)}
-      onChange={(event) =>
-        setTicked(
-          event.target.checked
-            ? [...ticked, id]
-            : ticked.filter((one) => one !== id),
-        )
-      }
-    />
-  );
-
   return (
     <SettingDialog
       open={open}
@@ -108,21 +75,7 @@ export function SectionDialog({
       >
         <Input value={name} onChange={(event) => setName(event.target.value)} />
       </Field>
-      {asked !== null && (
-        <FieldSet legend="Who is asked">
-          <div className="flex flex-col gap-2.5">
-            {WHO.map((one) => (
-              <Radio
-                key={one.value}
-                name="section-who"
-                label={one.label}
-                checked={who === one.value}
-                onChange={() => setWho(one.value)}
-              />
-            ))}
-          </div>
-        </FieldSet>
-      )}
+      {asked !== null && <WhoField value={who} onChange={setWho} />}
       {managersOnly !== undefined && (
         <Switch
           label="Only for people who lead others"
@@ -132,17 +85,13 @@ export function SectionDialog({
         />
       )}
       {scope !== null && departments !== null && (
-        <FieldSet legend="Departments">
-          <div className="flex flex-col gap-2.5">
-            <Checkbox
-              label={ALL_DEPARTMENTS}
-              checked={ticked.length === 0}
-              onChange={(event) => event.target.checked && setTicked([])}
-            />
-            {departments.map((one) => box(one.id, one.name))}
-            {stray.map((id) => box(id, "A department that is not listed"))}
-          </div>
-        </FieldSet>
+        <DepartmentsField
+          ticked={ticked}
+          offered={departments}
+          known={departments}
+          all={ALL_DEPARTMENTS}
+          onChange={setTicked}
+        />
       )}
     </SettingDialog>
   );

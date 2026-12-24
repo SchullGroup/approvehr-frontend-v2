@@ -111,10 +111,6 @@ vi.mock("@/lib/store/features", async (original) => ({
     setWeightSubsections: vi.fn(),
   }),
 }));
-vi.mock("@/app/(app)/performance/sections-dialog", () => ({
-  SectionsDialog: ({ open }: { open: boolean }) =>
-    open ? <p>THE COMPETENCIES</p> : null,
-}));
 
 import { SectionsPage } from "@/app/(app)/settings/performance/sections-page";
 
@@ -372,10 +368,21 @@ describe("adding, ordering and removing", () => {
 });
 
 describe("subsections", () => {
-  it("are listed, and edited in their one editor, while the company uses them", async () => {
+  it("are listed, and written on the one page they have, while the company uses them", async () => {
     mount();
-    await fromMenu("Core", "Edit competencies");
-    expect(screen.getByText("THE COMPETENCIES")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Edit competencies" }),
+    ).toHaveAttribute("href", "/settings/performance/competencies");
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for Core" }),
+    );
+    /* From a section, to that section's list. */
+    expect(
+      screen.getByRole("menuitem", { name: "Edit competencies" }),
+    ).toHaveAttribute(
+      "href",
+      "/settings/performance/competencies#section-s-core",
+    );
   });
 
   it("are not listed or offered once the company turns them off", async () => {
@@ -383,7 +390,7 @@ describe("subsections", () => {
     mount();
     expect(document.body.textContent).not.toMatch(/Integrity|Loose end/);
     expect(
-      screen.queryByRole("button", { name: "More for sections" }),
+      screen.queryByRole("link", { name: "Edit competencies" }),
     ).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "More for Core" }),

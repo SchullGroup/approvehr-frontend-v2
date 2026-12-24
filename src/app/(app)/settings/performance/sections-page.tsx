@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Button,
+  ButtonLink,
   ConfirmDialog,
   EmptyState,
   LEDGER_TABLE,
@@ -38,11 +39,10 @@ import {
   useSections,
 } from "@/lib/store/performance";
 import { actionMessage } from "@/lib/use-action";
-import { PageMenu, RowMenu } from "../../people/attendance/page-menu";
-import { SectionsDialog } from "../../performance/sections-dialog";
+import { RowMenu } from "../../people/attendance/page-menu";
 import { SectionDialog } from "./section-dialog";
 import { NO_SERVER, READ_ONLY_MANY } from "./setting-copy";
-import { SCORING_CRUMBS } from "./places";
+import { COMPETENCIES_HREF, SCORING_CRUMBS, competenciesOf } from "./places";
 import { UseSubsectionsRow } from "./use-subsections-row";
 import { WeightSubsectionsRow } from "./weight-subsections-row";
 
@@ -63,8 +63,8 @@ const ASKED = {
  * - **A section's weight** is set under Parts of the score, against the section. One
  *   with no weight reads "Not in the score", never 0%: its ratings are recorded and
  *   left out, and 0% would read as a weight somebody chose.
- * - **The competencies** under a section have one editor, the one on Competency
- *   ratings, and "Edit competencies" opens it. Two would drift.
+ * - **The competencies** under a section have a page of their own, and "Edit
+ *   competencies" goes to it, here and on Competency ratings.
  *
  * ## What the switches decide
  *
@@ -82,7 +82,6 @@ export function SectionsPage() {
   const splits = useTierSplits();
 
   const [adding, setAdding] = useState(false);
-  const [competencies, setCompetencies] = useState(false);
   const editing = useOpened<ApiSection>();
   const splitting = useOpened<ApiSection>();
   const [removing, setRemoving] = useState<ApiSection | null>(null);
@@ -159,16 +158,11 @@ export function SectionsPage() {
           editable && ready && !none ? (
             <>
               {add}
-              <PageMenu
-                label="More for sections"
-                items={[
-                  {
-                    label: "Edit competencies",
-                    onSelect: () => setCompetencies(true),
-                    available: holds,
-                  },
-                ]}
-              />
+              {holds && (
+                <ButtonLink variant="outline" href={COMPETENCIES_HREF}>
+                  Edit competencies
+                </ButtonLink>
+              )}
             </>
           ) : undefined
         }
@@ -241,7 +235,7 @@ export function SectionsPage() {
                                   },
                                   {
                                     label: "Edit competencies",
-                                    onSelect: () => setCompetencies(true),
+                                    href: competenciesOf(section.id),
                                     available: holds,
                                   },
                                   {
@@ -293,7 +287,7 @@ export function SectionsPage() {
                                 items={[
                                   {
                                     label: "Edit competencies",
-                                    onSelect: () => setCompetencies(true),
+                                    href: COMPETENCIES_HREF,
                                   },
                                 ]}
                               />
@@ -353,7 +347,7 @@ export function SectionsPage() {
           open={splitting.open}
           onClose={splitting.close}
           title={`Appraiser tiers for ${splitting.about.name}`}
-          description="Choose which tiers count for this section and how much each counts for. A tier left out does not count."
+          description="Tick the tiers that count for this section and give each its share. A tier with nobody in it, or nobody who has answered, counts for nothing and the others share its weight."
           removeLabel="Remove split"
           split={splits.sectionOf(splitting.about.id)?.split ?? null}
           onSave={async (split) => {
@@ -367,14 +361,6 @@ export function SectionsPage() {
           }}
         />
       )}
-
-      <SectionsDialog
-        open={competencies}
-        onClose={() => {
-          setCompetencies(false);
-          refresh();
-        }}
-      />
 
       <ConfirmDialog
         open={removing !== null}

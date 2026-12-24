@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import { Badge, Button, Checkbox, Input, Modal } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
 import { evenWeights, weightLabel } from "@/lib/api/performance";
 import {
   TIER_LABEL,
   TIERS,
   splitProblem,
-  splitWords,
   type ApiTierSplit,
   type Tier,
 } from "@/lib/api/appraiser-tiers";
@@ -18,123 +16,7 @@ import {
   toBp,
   weightTextProblem,
 } from "@/lib/performance/weight-text";
-import { useTierSplits } from "@/lib/store/appraiser-tiers";
 import { useOpenSession } from "@/lib/use-open-session";
-
-/**
- * How one section's score is split across the tiers of appraiser: one button that says it, and a small dialog
- * to change it.
- *
- * It decides nothing. Whether a section can have a split (`askedOfManager`), what is saved, and every refusal are
- * the server's; the only rule written here is the sum (`splitProblem`), in the server's own words, so a total is
- * said while somebody is typing. The server checks it as well and its sentence is what is shown when it refuses.
- *
- * ## Absent is not "not split"
- *
- * Nothing is drawn until the company's splits have been read, and nothing for a server that has none: a button
- * that says **Not split** over a server that cannot split would claim a setting that does not exist.
- *
- * ## A new form every time it opens
- *
- * The dialog holds what was ticked and typed, and starts again each time it opens (`useOpenSession`).
- */
-export function TierSplitControl({
-  sectionId,
-  name,
-}: {
-  sectionId: string;
-  name: string;
-}) {
-  const splits = useTierSplits();
-  const state = splits.sectionOf(sectionId);
-  const [open, setOpen] = useState(false);
-  if (splits.view === null || state === null) return null;
-
-  if (!state.askedOfManager) {
-    return (
-      <span className="text-meta text-muted">
-        Not asked of the manager, so it has no tiers.
-      </span>
-    );
-  }
-  const words = state.split === null ? "Not split" : splitWords(state.split);
-  if (!splits.view.editable) {
-    return (
-      <span className="flex flex-wrap items-center gap-2">
-        <span className="text-body-sm text-ink">{words}</span>
-        <span className="text-meta text-muted">
-          Changing it needs permission to manage settings.
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-      {/* The name begins with the words drawn on the button, then says whose they are, because there is one
-          of these on every section. */}
-      {/* The words are the split itself, so they can be long (three tiers with their shares). A button does not
-          wrap by default, so on a phone it ran out of its card: it may wrap and may not be wider than the row. */}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
-        aria-label={`${words}, appraiser tiers for ${name}`}
-        onClick={() => setOpen(true)}
-      >
-        {words}
-      </Button>
-      <InfoTooltip
-        label={`About appraiser tiers for ${name}`}
-        text="A section's score can be split across the manager, the team lead and management. A tier with nobody in it, or nobody who has answered, counts for nothing and its share is spread over the others."
-      />
-      <TierSplitDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={`Appraiser tiers for ${name}`}
-        description="Choose which tiers count for this section and how much each counts for. A tier left out does not count."
-        removeLabel="Remove split"
-        split={state.split}
-        onSave={async (split) => {
-          try {
-            await splits.save(sectionId, split);
-            setOpen(false);
-            return null;
-          } catch (caught) {
-            return caught instanceof Error
-              ? caught.message
-              : "That did not save. Try again.";
-          }
-        }}
-      />
-    </span>
-  );
-}
-
-/**
- * The same control as a labelled row of a section's settings (`Appraiser tiers`), for the framework editor's
- * grid: nothing at all, label included, until there is something true to say.
- */
-export function TierSplitRow({
-  sectionId,
-  name,
-}: {
-  sectionId: string;
-  name: string;
-}) {
-  const splits = useTierSplits();
-  if (splits.view === null || splits.sectionOf(sectionId) === null) return null;
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span className="flex w-32 shrink-0 items-center gap-1 whitespace-nowrap text-body-sm font-medium text-ink">
-        Appraiser tiers
-      </span>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <TierSplitControl sectionId={sectionId} name={name} />
-      </div>
-    </div>
-  );
-}
 
 type DialogProps = {
   open: boolean;
@@ -148,7 +30,14 @@ type DialogProps = {
   onSave: (split: ApiTierSplit | null) => Promise<string | null>;
 };
 
-/** The split editor: tick the tiers that count, give each a share, and save the whole. Exported for a question's own split. */
+/**
+ * How a section's or a question's score is split across the tiers of appraiser: tick the
+ * tiers that count, give each a share, and save the whole.
+ *
+ * It decides nothing. What is saved, and every refusal, are the server's; the only rule
+ * written here is the sum (`splitProblem`), in the server's own words, so a total is said
+ * while somebody is typing. It starts again each time it opens (`useOpenSession`).
+ */
 export function TierSplitDialog(props: DialogProps) {
   const session = useOpenSession(props.open);
   return <TierSplitDialogForm key={session} {...props} />;

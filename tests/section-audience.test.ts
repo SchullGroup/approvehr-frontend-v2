@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_DEPARTMENTS,
-  AUDIENCE_CHOICES,
   allowedUnder,
   askedOfDepartmentsWords,
   audienceChoiceOf,
@@ -29,19 +28,6 @@ const known = [
 ];
 
 describe("the audience", () => {
-  it("names the three choices Employee, Manager and Both, and the value underneath is unchanged", () => {
-    expect(AUDIENCE_CHOICES.map((choice) => choice.label)).toEqual([
-      "Employee",
-      "Manager",
-      "Both",
-    ]);
-    expect(AUDIENCE_CHOICES.map((choice) => choice.value)).toEqual([
-      "person",
-      "manager",
-      "both",
-    ]);
-  });
-
   it("reads what the API holds as one of three words, and a server that did not say as none of them", () => {
     expect(audienceChoiceOf(["SELF", "MANAGER"])).toBe("both");
     expect(audienceChoiceOf(["MANAGER"])).toBe("manager");

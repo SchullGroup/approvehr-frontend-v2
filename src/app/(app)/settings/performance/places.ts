@@ -2,7 +2,13 @@
 export const SCORING_HREF = "/settings/performance";
 export const PARTS_HREF = `${SCORING_HREF}/parts`;
 export const SECTIONS_HREF = `${SCORING_HREF}/sections`;
+export const COMPETENCIES_HREF = `${SCORING_HREF}/competencies`;
 export const DEPARTMENTS_HREF = `${SCORING_HREF}/departments`;
+
+/** Where one section's competencies are on their page. */
+export const sectionAnchor = (id: string): string => `section-${id}`;
+export const competenciesOf = (id: string): string =>
+  `${COMPETENCIES_HREF}#${sectionAnchor(id)}`;
 
 /** One department's own page. */
 export const departmentHref = (id: string): string =>
