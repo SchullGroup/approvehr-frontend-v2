@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import {
@@ -108,6 +115,17 @@ export function MentionComposer({
     return registerPopup(() => setQuery(null));
   }, [open]);
 
+  /* Where the caret goes once a name is in. Before the next key, not on the next
+     frame: a quick typist's first letter would land after the rest. */
+  const caretAfter = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = caretAfter.current;
+    if (at === null) return;
+    caretAfter.current = null;
+    fieldRef.current?.focus();
+    fieldRef.current?.setSelectionRange(at, at);
+  }, [text]);
+
   function update(value: string, caret: number) {
     setText(value);
     const next = mentionQueryAt(value, caret);
@@ -124,11 +142,7 @@ export function MentionComposer({
     setText(next);
     setMentions((m) => ({ ...m, [name]: id }));
     setQuery(null);
-    const at = query.start + name.length + 2;
-    requestAnimationFrame(() => {
-      field?.focus();
-      field?.setSelectionRange(at, at);
-    });
+    caretAfter.current = query.start + name.length + 2;
   }
 
   /** Upload each file not yet stored; null if any failed. */

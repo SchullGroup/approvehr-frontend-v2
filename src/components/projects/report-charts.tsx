@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/cn";
 import { PersonName } from "@/components/projects/person";
 import { addDays, daysBetween } from "@/lib/projects/dates";
 import { formatDay } from "@/lib/projects/roadmap";
