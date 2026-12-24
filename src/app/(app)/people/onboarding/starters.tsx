@@ -27,6 +27,8 @@ export type StarterStep = {
   fromRecord: boolean;
   /** Said after the label: "HR · due 12 Jan". */
   note?: string;
+  /** Their own profile, which HR can send back to them with a note. */
+  canSendBack?: boolean;
 };
 
 export type Starter = {
@@ -52,6 +54,7 @@ export function StarterList({
   refusal,
   onToggle,
   onFinish,
+  onSendBack,
 }: {
   starters: readonly Starter[];
   canEdit: boolean;
@@ -62,6 +65,8 @@ export function StarterList({
   refusal?: { id: string; text: string } | null;
   onToggle: (starter: Starter, step: StarterStep, done: boolean) => void;
   onFinish: (starter: Starter) => void;
+  /** Absent where there is no server to send it. */
+  onSendBack?: (starter: Starter, step: StarterStep) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   /* Kept while the panel closes, and once they have dropped off the list. */
@@ -184,7 +189,10 @@ export function StarterList({
             </div>
             <ul className="flex flex-col divide-y divide-line border-y border-line">
               {shown.steps.map((step) => (
-                <li key={step.id} className="py-3">
+                <li
+                  key={step.id}
+                  className="flex items-start justify-between gap-3 py-3"
+                >
                   <Checkbox
                     checked={step.done}
                     disabled={
@@ -196,6 +204,16 @@ export function StarterList({
                     label={step.label}
                     {...(step.note ? { description: step.note } : {})}
                   />
+                  {canEdit && step.canSendBack && onSendBack && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Send ${shown.name}'s profile back`}
+                      onClick={() => onSendBack(shown, step)}
+                    >
+                      Send back
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

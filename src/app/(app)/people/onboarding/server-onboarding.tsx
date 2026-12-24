@@ -2,9 +2,19 @@
 
 import { useState } from "react";
 import { UserRoundPlus } from "lucide-react";
-import { ButtonLink, EmptyState, LoadState, useToast } from "@/components/ui";
+import {
+  Button,
+  ButtonLink,
+  EmptyState,
+  Field,
+  LoadState,
+  Modal,
+  Textarea,
+  useToast,
+} from "@/components/ui";
+import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
-import { onboardingApi } from "@/lib/api/onboarding";
+import { onboardingApi, type ApiOnboardingTask } from "@/lib/api/onboarding";
 import { useCan } from "@/lib/permissions";
 import { useFetched } from "@/lib/use-fetched";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
@@ -41,6 +51,7 @@ export function ServerOnboarding() {
   const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(
     null,
   );
+  const sending = useOpened<{ starter: Starter; step: StarterStep }>();
 
   const starters: Starter[] = (read.data?.data ?? []).map((row) => ({
     id: row.id,
@@ -57,9 +68,9 @@ export function ServerOnboarding() {
         label: task.label,
         done: task.completed,
         fromRecord: task.derived,
-        ...(task.derived && !task.completed
-          ? { note: "Ticks itself when it is on their record" }
-          : {}),
+        ...noteFor(task),
+        canSendBack:
+          task.derivedFrom === "PROFILE_COMPLETE" && !task.sentBackAt,
       })),
   }));
 
@@ -94,35 +105,142 @@ export function ServerOnboarding() {
   }
 
   return (
-    <LoadState
-      loading={read.loading}
-      error={read.error}
-      subject="the onboarding checklists"
-      onRetry={read.reload}
-      skeleton="table"
-      hasData={starters.length > 0}
-    >
-      {starters.length === 0 ? (
-        <EmptyState
-          icon={<UserRoundPlus aria-hidden="true" />}
-          title="Nobody is onboarding right now"
-          action={
-            <ButtonLink href="/people/new" variant="outline" size="sm">
-              Add an employee
-            </ButtonLink>
-          }
-        />
-      ) : (
-        <StarterList
-          starters={starters}
-          canEdit={canEdit}
-          busyStep={busyStep}
-          finishing={finishing}
-          refusal={refusal}
-          onToggle={(starter, step, done) => void toggle(starter, step, done)}
-          onFinish={(starter) => void finish(starter)}
+    <>
+      <LoadState
+        loading={read.loading}
+        error={read.error}
+        subject="the onboarding checklists"
+        onRetry={read.reload}
+        skeleton="table"
+        hasData={starters.length > 0}
+      >
+        {starters.length === 0 ? (
+          <EmptyState
+            icon={<UserRoundPlus aria-hidden="true" />}
+            title="Nobody is onboarding right now"
+            action={
+              <ButtonLink href="/people/new" variant="outline" size="sm">
+                Add an employee
+              </ButtonLink>
+            }
+          />
+        ) : (
+          <StarterList
+            starters={starters}
+            canEdit={canEdit}
+            busyStep={busyStep}
+            finishing={finishing}
+            refusal={refusal}
+            onToggle={(starter, step, done) => void toggle(starter, step, done)}
+            onFinish={(starter) => void finish(starter)}
+            onSendBack={(starter, step) => sending.show({ starter, step })}
+          />
+        )}
+      </LoadState>
+      {sending.about && (
+        <SendBack
+          key={sending.key}
+          open={sending.open}
+          name={sending.about.starter.name}
+          taskId={sending.about.step.id}
+          onClose={sending.close}
+          onSent={() => {
+            sending.close();
+            read.reload();
+          }}
         />
       )}
-    </LoadState>
+    </>
+  );
+}
+
+/** What a line says under its name: only what somebody would act on. */
+function noteFor(task: ApiOnboardingTask): { note?: string } {
+  if (task.sentBackAt) {
+    const said = task.sentBackNote?.trim();
+    return { note: said ? `Sent back: ${said}` : "Sent back to them" };
+  }
+  if (task.completed) return {};
+  const left = task.missing ?? [];
+  if (left.length > 0)
+    return { note: `Still to add: ${left.map((one) => one.label).join(", ")}` };
+  return task.derived
+    ? { note: "Ticks itself when it is on their record" }
+    : {};
+}
+
+/** HR's note to the new starter about their profile. Their own words, and optional. */
+function SendBack({
+  open,
+  name,
+  taskId,
+  onClose,
+  onSent,
+}: {
+  open: boolean;
+  name: string;
+  taskId: string;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const first = name.split(" ")[0] ?? name;
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  async function send() {
+    if (busy) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      await onboardingApi.sendBack(taskId, note.trim());
+      onSent();
+    } catch (caught) {
+      setRefused(said(caught));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title={`Send ${first}'s profile back?`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="accent" loading={busy} onClick={() => void send()}>
+            Send back
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <Field label="What should they change?" optional>
+          <Textarea
+            rows={3}
+            maxLength={1000}
+            value={note}
+            autoFocus
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+        {refused && (
+          <p role="alert" className="mt-4 text-body-sm font-medium text-ink">
+            {refused}
+          </p>
+        )}
+      </form>
+    </Modal>
   );
 }

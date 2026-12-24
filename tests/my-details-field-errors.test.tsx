@@ -108,3 +108,55 @@ describe("a yearly rent declared on My profile", () => {
     expect(store.save).not.toHaveBeenCalled();
   });
 });
+
+describe("what is already on the record", () => {
+  it("shows next of kin that has been saved, from the object the record carries", () => {
+    renderInToasts(
+      <MyDetails
+        me={
+          {
+            ...me,
+            nextOfKin: {
+              name: "Ngozi Nwosu",
+              relationship: "Sister",
+              phone: "08031112222",
+            },
+          } as unknown as Employee
+        }
+        only="immediate"
+      />,
+    );
+    expect(screen.getByText("Ngozi Nwosu")).toBeInTheDocument();
+    expect(screen.getByText("Sister")).toBeInTheDocument();
+    expect(screen.getByText("08031112222")).toBeInTheDocument();
+  });
+});
+
+describe("a personal email the server will not take", () => {
+  it("says why under the box, not somewhere else", async () => {
+    store.save.mockResolvedValue({
+      ok: true,
+      outcome: {
+        applied: [],
+        pending: [],
+        refused: [
+          {
+            field: "personalEmail",
+            reason: "That address is on somebody else's record.",
+          },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    renderInToasts(<MyDetails me={me} only="immediate" />);
+    await user.click(screen.getByRole("button", { name: "Edit contact" }));
+    const box = screen.getByLabelText("Personal email");
+    await user.type(box, "ada@example.test");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("That address is on somebody else's record."),
+    ).toBeInTheDocument();
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveValue("ada@example.test");
+  });
+});

@@ -56,6 +56,7 @@ export const TODAY_SECTION_NAMES = [
   "oneOnOne",
   "clockIn",
   "birthday",
+  "profile",
 ] as const;
 
 export type TodaySectionName = (typeof TODAY_SECTION_NAMES)[number];
@@ -272,6 +273,24 @@ export type BirthdayToday = {
   greeting: { title: string; message: string } | null;
 };
 
+/**
+ * The caller's own "Complete your profile" line, while it needs them. `null` for almost
+ * everybody: no onboarding in progress, one that is finished, or a profile that is complete
+ * and has not been sent back. `missing` names what is left by label, never a value.
+ */
+export type ProfileToday = {
+  task: {
+    id: string;
+    label: string;
+    /** The start date and five days, `YYYY-MM-DD`: the company's calendar day. */
+    dueDate: string;
+    /** Required details still empty. May be empty when HR sent the profile back. */
+    missing: { field: string; label: string }[];
+    /** Set when HR sent it back. The note is theirs, and may be null. */
+    sentBack: { at: string; note: string | null } | null;
+  } | null;
+};
+
 export type ApiTodaySections = {
   announcements: TodaySection<AnnouncementsToday>;
   policies: TodaySection<PoliciesToday>;
@@ -286,6 +305,8 @@ export type ApiTodaySections = {
    * and a missing section is the same as one that does not apply.
    */
   birthday?: TodaySection<BirthdayToday>;
+  /** Optional for the same reason: an API one deploy behind does not send it. */
+  profile?: TodaySection<ProfileToday>;
 };
 
 export type ApiToday = {

@@ -41,6 +41,7 @@ import { self } from "@/lib/api/self";
 import { PROFILE_TABS, isProfileTab, type ProfileTab } from "./tabs";
 import { HealthCoverCard } from "./health-cover-card";
 import { MyDetails } from "./my-details";
+import { ProfileSentBack } from "./profile-sent-back";
 import { TextMessagesCard } from "./text-messages-card";
 
 /**
@@ -255,6 +256,7 @@ export function ProfileScreen({ initialTab }: { initialTab: ProfileTab }) {
         {/* Renders nothing unless the company runs queries and one has been
             issued to this person, and never shows a subject line. */}
         <LettersFromHr />
+        <ProfileSentBack />
 
         <Tabs items={TAB_ITEMS} value={tab} onChange={change}>
           {tab === "details" && (

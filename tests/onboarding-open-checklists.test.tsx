@@ -16,6 +16,7 @@ import type { ApiOnboardingRow } from "@/lib/api/onboarding";
 const list = vi.fn();
 const updateTask = vi.fn();
 const complete = vi.fn();
+const sendBack = vi.fn();
 let canEdit = true;
 vi.mock("@/lib/api/onboarding", async (original) => ({
   ...(await original<typeof import("@/lib/api/onboarding")>()),
@@ -23,6 +24,7 @@ vi.mock("@/lib/api/onboarding", async (original) => ({
     list: (...a: unknown[]) => list(...a),
     updateTask: (...a: unknown[]) => updateTask(...a),
     complete: (...a: unknown[]) => complete(...a),
+    sendBack: (...a: unknown[]) => sendBack(...a),
   },
 }));
 vi.mock("@/lib/store/session", async (original) => ({
@@ -90,6 +92,7 @@ beforeEach(() => {
   list.mockResolvedValue({ data: [row()], meta: { total: 1 } });
   updateTask.mockReset().mockResolvedValue({});
   complete.mockReset();
+  sendBack.mockReset().mockResolvedValue({});
 });
 
 const view = () =>
@@ -203,5 +206,100 @@ describe("onboarding, from the open checklists", () => {
     expect(screen.queryByText("In onboarding")).toBeNull();
     expect(screen.queryByText("Steps complete")).toBeNull();
     expect(screen.queryByText(/A checklist opens for everybody/)).toBeNull();
+  });
+});
+
+describe("the new starter's own profile, on HR's checklist", () => {
+  const profile = (over: object = {}) => ({
+    ...row().tasks[0]!,
+    id: "t9",
+    label: "Complete your profile",
+    owner: "employee",
+    derivedFrom: "PROFILE_COMPLETE" as const,
+    derived: true,
+    missing: [
+      { field: "phone", label: "Phone number" },
+      { field: "addressLine", label: "Address" },
+    ],
+    ...over,
+  });
+  const withProfile = (over: object = {}) =>
+    list.mockResolvedValue({
+      data: [row({ tasks: [profile(over)] })],
+      meta: { total: 1 },
+    });
+
+  it("says what is left, and is not HR's to tick", async () => {
+    withProfile();
+    view();
+    const panel = await openChecklist();
+    expect(
+      panel.getByText("Still to add: Phone number, Address"),
+    ).toBeInTheDocument();
+    expect(
+      panel.getByRole("checkbox", { name: /Complete your profile/ }),
+    ).toBeDisabled();
+  });
+
+  it("goes back to them with HR's note", async () => {
+    withProfile({ completed: true, missing: [] });
+    view();
+    const panel = await openChecklist();
+    await userEvent.click(
+      panel.getByRole("button", { name: "Send Tobi Adeyemi's profile back" }),
+    );
+    const ask = within(
+      await screen.findByRole("dialog", { name: "Send Tobi's profile back?" }),
+    );
+    await userEvent.type(
+      ask.getByRole("textbox"),
+      "Your phone number is one digit short",
+    );
+    await userEvent.click(ask.getByRole("button", { name: "Send back" }));
+    expect(sendBack).toHaveBeenCalledWith(
+      "t9",
+      "Your phone number is one digit short",
+    );
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows the note while they have it, and does not send it twice", async () => {
+    withProfile({
+      sentBackAt: "2026-12-01T09:00:00Z",
+      sentBackNote: "Check your phone number.",
+    });
+    view();
+    const panel = await openChecklist();
+    expect(
+      panel.getByText("Sent back: Check your phone number."),
+    ).toBeInTheDocument();
+    expect(panel.queryByRole("button", { name: /profile back/ })).toBeNull();
+  });
+
+  it("keeps the note and says why when it is refused", async () => {
+    sendBack.mockRejectedValue(
+      new ApiError(409, "conflict", "Their onboarding is already finished."),
+    );
+    withProfile();
+    view();
+    const panel = await openChecklist();
+    await userEvent.click(panel.getByRole("button", { name: /profile back/ }));
+    const ask = within(
+      await screen.findByRole("dialog", { name: /profile back/ }),
+    );
+    await userEvent.type(ask.getByRole("textbox"), "One more look");
+    await userEvent.click(ask.getByRole("button", { name: "Send back" }));
+    expect(
+      await ask.findByText("Their onboarding is already finished."),
+    ).toBeInTheDocument();
+    expect(ask.getByRole("textbox")).toHaveValue("One more look");
+  });
+
+  it("is not offered to somebody who cannot change records", async () => {
+    canEdit = false;
+    withProfile();
+    view();
+    const panel = await openChecklist();
+    expect(panel.queryByRole("button", { name: /profile back/ })).toBeNull();
   });
 });

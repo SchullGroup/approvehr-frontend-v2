@@ -14,6 +14,7 @@ import {
   useMyRecordMutations,
   useMyRequiredDetails,
 } from "@/lib/store/my-record";
+import { profileSaved } from "@/lib/store/my-profile-task";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDay, todayIn } from "@/lib/time";
 import type { Employee } from "@/lib/types";
@@ -32,6 +33,8 @@ import type { Employee } from "@/lib/types";
 
 /** Mirrors `SELF_IMMEDIATE` on the API. Changing one means changing both. */
 type Draft = {
+  middleName: string;
+  personalEmail: string;
   phone: string;
   addressLine: string;
   stateOfOrigin: string;
@@ -55,6 +58,8 @@ type Draft = {
 };
 
 const EMPTY: Draft = {
+  middleName: "",
+  personalEmail: "",
   phone: "",
   addressLine: "",
   stateOfOrigin: "",
@@ -95,13 +100,15 @@ const GROUPS: Group[] = [
     id: "contact",
     title: "Contact",
     tab: "immediate",
-    fields: ["phone", "addressLine"],
+    /* The work email is what they sign in with, so it stays HR's and is not here. */
+    fields: ["phone", "personalEmail", "addressLine"],
   },
   {
     id: "about",
     title: "About you",
     tab: "immediate",
     fields: [
+      "middleName",
       "dateOfBirth",
       "gender",
       "maritalStatus",
@@ -149,6 +156,8 @@ const GROUPS: Group[] = [
 ];
 
 const LABEL: Record<keyof Draft, string> = {
+  middleName: "Middle name",
+  personalEmail: "Personal email",
   phone: "Phone",
   addressLine: "Address",
   stateOfOrigin: "State of origin",
@@ -215,7 +224,16 @@ const NEEDED = "Your company needs this.";
 /** A blank string for anything not on the record. */
 function draftFrom(me: Employee | null): Draft {
   if (!me) return EMPTY;
-  const row = me as unknown as Record<string, unknown>;
+  const flat = me as unknown as Record<string, unknown>;
+  /* The record carries next of kin as one object, so by their own names the three
+     were always empty here: somebody who had filled them in was shown "Not added". */
+  const kin = (flat["nextOfKin"] ?? {}) as Record<string, unknown>;
+  const row: Record<string, unknown> = {
+    ...flat,
+    nextOfKinName: kin["name"] ?? flat["nextOfKinName"],
+    nextOfKinRelationship: kin["relationship"] ?? flat["nextOfKinRelationship"],
+    nextOfKinPhone: kin["phone"] ?? flat["nextOfKinPhone"],
+  };
   return Object.fromEntries(
     (Object.keys(EMPTY) as (keyof Draft)[]).map((key) => [
       key,
@@ -320,6 +338,7 @@ export function MyDetails({
               setSaved((was) => ({ ...was, ...applied }));
               pending.reload();
               required.reload();
+              profileSaved();
               /* On to the next section the company is waiting for, if any. */
               const next = needing.find((one) => one.id !== group.id);
               setOpen(next?.id ?? null);
@@ -467,11 +486,11 @@ function EditGroup({
     }
 
     const { applied, refused: turnedDown } = result.outcome;
-    /* A detail the API will not take from the person it belongs to. The rest of
+    /* A detail the API will not take, said under the box it is about. The rest of
        the section went through, so it stays open only to say so. */
     if (turnedDown.length > 0) {
-      setRefused(
-        turnedDown[0]?.reason ?? "Some of that is not yours to change.",
+      setErrors(
+        Object.fromEntries(turnedDown.map((one) => [one.field, one.reason])),
       );
       return;
     }
@@ -535,7 +554,9 @@ function EditGroup({
           ? { type: "date", max: todayIn(timeZone) }
           : key === "annualRentKobo"
             ? { inputMode: "decimal", placeholder: "In naira" }
-            : {})}
+            : key === "personalEmail"
+              ? { type: "email", autoComplete: "email" }
+              : {})}
       />
     );
   };
