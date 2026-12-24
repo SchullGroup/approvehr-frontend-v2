@@ -101,7 +101,7 @@ const ADOPTED = [
   "src/app/(app)/performance/history/[employeeId]/history-screen.tsx",
   "src/app/(app)/performance/kpis/[id]/objective-screen.tsx",
   "src/app/(app)/performance/kpis/kpis-screen.tsx",
-  "src/app/(app)/performance/overview/periods-table.tsx",
+  "src/app/(app)/performance/overview/period-cards.tsx",
   "src/app/(app)/performance/performance-screen.tsx",
   "src/app/(app)/performance/reviews/[id]/review-screen.tsx",
   "src/app/(app)/performance/periods/[id]/fairness/fairness-screen.tsx",
