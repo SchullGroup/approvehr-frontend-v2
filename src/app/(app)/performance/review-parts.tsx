@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import { Download } from "lucide-react";
-import { Badge, Button, TextLink, useToast } from "@/components/ui";
+import { Button, useToast } from "@/components/ui";
 import {
   ratingWordsFrom,
-  type ApiAppraiserContext,
   type AnswerBody,
   type ApiFormQuestion,
-  type ReviewKind,
 } from "@/lib/api/performance";
 import { fileSizeWords, type InlineFile } from "@/lib/api/uploads";
 import type { ApiPin } from "@/lib/api/work-pins";
@@ -26,12 +24,10 @@ import {
   savedPickId,
   scoredPickLabel,
 } from "@/lib/performance/scored-pick";
-import { appraiserStripLine } from "@/lib/performance/score-wording";
 import {
   COMMENT_LABEL,
   commentToSend,
 } from "@/lib/performance/answer-comments";
-import { questionLabel } from "@/lib/performance/section-answer";
 import {
   NOTHING_ATTACHED,
   evidenceOpenFailure,
@@ -51,7 +47,7 @@ import { useEvidenceFile, useRatingScale } from "@/lib/store/performance";
  * eventually renders a question the form has stopped asking, or renders an
  * unanswered one as blank rather than as unanswered.
  *
- * So the question, the answer, the scale and the appraiser strip live here once.
+ * So the question, the answer and the scale live here once.
  * Neither surface owns them.
  */
 
@@ -326,155 +322,6 @@ export function periodWords(
 }
 
 /**
- * What this form is about, and why it exists — above question 1.
- *
- * ## Why this is on the form and not only in a settings screen
- *
- * Schulltech's own appraisal form opens with four sentences: that it is
- * mandatory, what it is for, the deadline in words, and where the guide is.
- * `ReviewCycle` can hold all of that now, and holding it without showing it to
- * the person answering question 1 would make those columns decoration.
- *
- * ## Plain text, rendered with its line breaks
- *
- * `whitespace-pre-line` rather than a markdown parser. A parser here is a
- * second rendering path for HR-authored content on a screen every employee
- * opens, and the one thing anybody actually needs a link for has its own
- * field. `guideUrl` is `http(s)`-only on the API — zod's `.url()` accepts
- * `javascript:`, which on this screen would be stored XSS.
- *
- * Renders **nothing at all** when a cycle states none of it. Most existing
- * periods do, because nothing was back-filled, and an empty bordered box above
- * question 1 is worse than no box.
- *
- * ## The message is for the people being appraised
- *
- * `instructions` is the period's "message to staff" ("Please complete your
- * self-review honestly and add evidence."). It was drawn above every form, so a
- * manager writing about somebody and a colleague giving feedback were asked to
- * complete a self-review. It is shown only where `kind` says this is a
- * self-review; a caller that does not say gets the period and the guide and no
- * message, because a message addressed to the wrong reader is worse than none.
- */
-export function PeriodFraming({
-  periodStart,
-  periodEnd,
-  instructions,
-  guideUrl,
-  kind,
-}: {
-  periodStart: string | null;
-  periodEnd: string | null;
-  instructions?: string | null;
-  guideUrl?: string | null;
-  kind?: ReviewKind;
-}) {
-  const period = periodWords(periodStart, periodEnd);
-  const message = kind === "SELF" ? instructions : null;
-  if (!period && !message && !guideUrl) return null;
-
-  return (
-    <div className="rounded-md border border-line bg-canvas px-3.5 py-3">
-      {period && (
-        <p className="text-body-sm font-medium text-ink">
-          For the period {period}
-        </p>
-      )}
-      {message && (
-        <p
-          className={cn(
-            "whitespace-pre-line text-body-sm leading-relaxed text-body",
-            period && "mt-2",
-          )}
-        >
-          {message}
-        </p>
-      )}
-      {guideUrl && (
-        <p className={cn("text-body-sm", (period || message) && "mt-2")}>
-          <TextLink
-            href={guideUrl}
-            target="_blank"
-            /* `noreferrer` as well as `noopener`: the guide is a URL somebody
-               at the company typed, and it has no business being told which
-               appraisal screen the reader came from. */
-            rel="noopener noreferrer"
-          >
-            Read the company&apos;s guide
-          </TextLink>
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-/**
- * What this author is to this subject, and what their overall mark is worth.
- *
- * Only rendered when the API returned an assignment — `ApiReviewDetail.appraiser`
- * is **absent** on a self-review and on a manager form written before the
- * mapping existed. Absent means the question has no answer, so a role of "line
- * manager" or a weight of "0%" would be a claim rather than a blank.
- *
- * ## It used to say the review counted for the mark, and that was not true
- *
- * "Your review counts for 100% of the mark." The answers to the questions and the
- * closing note never counted, and the overall mark did not either unless a period
- * weighted the Manager appraisal part. So the line now follows the period's share
- * (`appraiser.markShareBp`) and says only what that share makes true
- * (`appraiserStripLine`): it counts, for how much, or it does not. From a server
- * that does not say it makes no claim about the mark at all.
- *
- * ## It used to say the same thing three times
- *
- * "You are appraising Chidera Anusiobi-Uzor as their line manager, and yours is
- * the whole mark." The badge beside it already says *Line manager*. The header
- * above it already says *About Chidera Anusiobi-Uzor*. So two thirds of
- * that sentence was restating what was on screen, and the third made a reader
- * work out that it meant 100%.
- *
- * One fact belongs here and it is the share, said as a number.
- */
-export function AppraiserStrip({
-  appraiser,
-  mine,
-  asksMark = false,
-}: {
-  appraiser: ApiAppraiserContext;
-  /** Whether the reader wrote it. Only changes "Your" to "This". */
-  mine: boolean;
-  /** Whether the form asks for an overall mark at all (`ApiReviewDetail.overallMark`). */
-  asksMark?: boolean;
-}) {
-  const shared = appraiser.appraiserCount > 1;
-  const line = appraiserStripLine({ appraiser, mine, asksMark });
-
-  return (
-    <div className="rounded-md border border-line bg-canvas px-3.5 py-3">
-      <p className="flex flex-wrap items-center gap-2 text-body-sm text-ink">
-        <Badge tone="accent" size="sm">
-          {appraiser.roleLabel}
-        </Badge>
-        {line && <span>{line}</span>}
-      </p>
-      {appraiser.note && (
-        <p className="mt-1.5 text-body-sm text-body">{appraiser.note}</p>
-      )}
-      {shared && (
-        <p className="mt-1.5 text-body-sm text-muted">
-          {/* The instruction, without the arithmetic lesson that used to precede
-              it. How a weighted average works is not something somebody needs
-              in order to answer the question in front of them. */}
-          Answer for the part of the work you actually saw.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/**
  * The line beside a manager's control: what the person said of themselves.
  *
  * Absent for a form that is not a manager's, and absent until the person has
@@ -506,44 +353,6 @@ export function SelfAnswerLine({
         </p>
       )}
     </>
-  );
-}
-
-/**
- * One answered question, read back: the question, then its answer.
- *
- * The answer is `ReadAnswerBody`, which a side-by-side comparison draws on its
- * own, once for each reader, under one question.
- */
-export function ReadAnswer({
-  question,
-  held,
-  reviewId,
-  pins,
-  pinnedBy,
-}: {
-  question: ApiFormQuestion;
-  held: Draft;
-  reviewId?: string;
-  /** The finished work the person pinned to this answer. See `ReadAnswerBody`. */
-  pins?: readonly ApiPin[];
-  pinnedBy?: string | null;
-}) {
-  return (
-    <div>
-      <p className="text-meta font-medium text-muted">
-        {questionLabel(question)}
-      </p>
-      <div className="mt-1">
-        <ReadAnswerBody
-          question={question}
-          held={held}
-          {...(reviewId ? { reviewId } : {})}
-          {...(pins ? { pins } : {})}
-          {...(pinnedBy !== undefined ? { pinnedBy } : {})}
-        />
-      </div>
-    </div>
   );
 }
 

@@ -14,8 +14,6 @@ export const PREVIEW_TITLE = "What counts towards the score";
 export const PREVIEW_INTRO =
   "Read from the weights as saved, and from the questions that count. It changes when either does.";
 
-export const PREVIEW_SUBJECT = "what counts towards the score";
-
 /** A word for what a Results part is. */
 export const PREVIEW_PART_LABEL = {
   OBJECTIVES: "Objectives",
