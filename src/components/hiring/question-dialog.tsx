@@ -5,6 +5,7 @@ import { ChevronRight, Plus, X } from "lucide-react";
 import {
   Button,
   Field,
+  FieldRow,
   IconButton,
   Input,
   Modal,
@@ -182,14 +183,14 @@ export function QuestionDialog({
         )}
 
         {draft.kind === "NUMBER" && (
-          <div className="grid grid-cols-2 gap-4">
+          <FieldRow phone="pair">
             <Field label="Smallest" optional error={said("bounds")}>
               <NumberBox value={draft.min} onChange={(min) => edit({ min })} />
             </Field>
             <Field label="Largest" optional>
               <NumberBox value={draft.max} onChange={(max) => edit({ max })} />
             </Field>
-          </div>
+          </FieldRow>
         )}
 
         <Field label="Helper text" optional error={said("helper")}>
