@@ -286,9 +286,7 @@ describe("how far it has come, and the one next step", () => {
     const steps = within(
       screen.getByRole("list", { name: "How far this period has got" }),
     );
-    expect(steps.getByText("Self-appraisals").closest("li")).toHaveTextContent(
-      /3 of 4/,
-    );
+    expect(steps.getByText("Self").closest("li")).toHaveTextContent(/3 of 4/);
     expect(
       screen.getByRole("button", { name: "Remind 2 people" }),
     ).toBeInTheDocument();

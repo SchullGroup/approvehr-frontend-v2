@@ -33,6 +33,7 @@ import {
   RowActions,
 } from "@/components/ui";
 import { CommandPalette } from "./command-palette";
+import { isCardPage } from "./card-pages";
 import { GuidedTour, openTour } from "./tour/guided-tour";
 import {
   DECIDING_PERMISSIONS,
@@ -605,9 +606,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <VisibleNavContext.Provider value={groups}>
               <BillingGate>
                 <HeaderSlotProvider>
-                  {/* Home is a page of cards, as the owner chose. Every other
-                      page is one white sheet. */}
-                  {pathname === "/dashboard" ? (
+                  {isCardPage(pathname) ? (
                     children
                   ) : (
                     <LedgerPage>{children}</LedgerPage>

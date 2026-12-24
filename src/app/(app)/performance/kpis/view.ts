@@ -21,6 +21,8 @@ const SORTS: readonly SortKey[] = [
  */
 export type ObjectivesView = {
   tab: "agree" | null;
+  /** The cards are how it opens, so only the table is in the address. */
+  layout: "table" | null;
   scope: KpiScope | null;
   department: string | null;
   narrow: Narrow | null;
@@ -36,6 +38,7 @@ export function readView(params: URLSearchParams): ObjectivesView {
   const [by, order] = (params.get("sort") ?? "").split(".");
   return {
     tab: params.get("tab") === "agree" ? "agree" : null,
+    layout: params.get("view") === "table" ? "table" : null,
     scope: scope && SCOPES.includes(scope) ? scope : null,
     department: params.get("department") || null,
     narrow: narrow && Object.hasOwn(NARROW_LABEL, narrow) ? narrow : null,
@@ -54,6 +57,7 @@ export function viewHref(view: Partial<ObjectivesView>): string {
     if (value) params.set(key, value);
   };
   put("tab", view.tab);
+  put("view", view.layout);
   put("scope", view.scope);
   put("department", view.department);
   put("status", view.narrow);
@@ -67,15 +71,21 @@ export function viewHref(view: Partial<ObjectivesView>): string {
 
 export function useObjectivesView(): {
   view: ObjectivesView;
-  change: (patch: Partial<ObjectivesView>) => void;
+  /** `leave` is for opening something, so the browser's Back closes it again. */
+  change: (patch: Partial<ObjectivesView>, how?: { leave: boolean }) => void;
 } {
   const params = useSearchParams();
   /* Read from the address rather than from this render, so two changes made
      together do not undo each other. */
-  const change = useCallback((patch: Partial<ObjectivesView>) => {
-    const now = readView(new URLSearchParams(window.location.search));
-    const next = viewHref({ ...now, ...patch });
-    if (next !== viewHref(now)) window.history.replaceState(null, "", next);
-  }, []);
+  const change = useCallback(
+    (patch: Partial<ObjectivesView>, how?: { leave: boolean }) => {
+      const now = readView(new URLSearchParams(window.location.search));
+      const next = viewHref({ ...now, ...patch });
+      if (next === viewHref(now)) return;
+      if (how?.leave) window.history.pushState(null, "", next);
+      else window.history.replaceState(null, "", next);
+    },
+    [],
+  );
   return { view: readView(new URLSearchParams(params.toString())), change };
 }

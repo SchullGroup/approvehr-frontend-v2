@@ -1,19 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  leadingPeriod,
   openInOrder,
   ownPeriods,
-  periodStep,
+  ownProgress,
   teamRows,
   teamStep,
   yourSteps,
 } from "@/app/(app)/performance/overview/steps";
-import type {
-  ApiCycle,
-  ApiCycleReport,
-  ApiGoal,
-  ApiReview,
-} from "@/lib/api/performance";
+import type { ApiCycle, ApiGoal, ApiReview } from "@/lib/api/performance";
 
 /**
  * What the Performance page puts first, and in what order the rest comes.
@@ -240,30 +234,6 @@ describe("the company's periods", () => {
       "later",
       "draft",
     ]);
-    expect(leadingPeriod(list)?.id).toBe("soon");
-    expect(leadingPeriod(list.slice(3))).toBeUndefined();
-  });
-
-  const report = (self: [number, number], manager: [number, number]) =>
-    ({
-      progress: {
-        self: { done: self[0], of: self[1] },
-        manager: { done: manager[0], of: manager[1] },
-        finalised: { done: 0, of: 0 },
-        acknowledged: { done: 0, of: 0 },
-      },
-    }) as ApiCycleReport;
-
-  it("counts what is still to be sent, and claims nothing before the count is known", () => {
-    const at = (r: ApiCycleReport | null, stage: ApiCycle["stage"] = "SELF") =>
-      periodStep(period({ stage }), r, TODAY).title;
-    expect(at(report([3, 10], [0, 10]))).toBe("17 appraisals still to be sent");
-    expect(at(report([9, 10], [10, 10]))).toBe("1 appraisal still to be sent");
-    expect(at(null)).toBe("People are writing about themselves");
-    expect(at(report([10, 10], [10, 10]), "CALIBRATION")).toBe(
-      "Check the scores and publish them",
-    );
-    expect(at(null, "DRAFT")).toBe("Get it ready to start");
   });
 });
 
@@ -288,5 +258,51 @@ describe("the reader's own record", () => {
       ["Q4", "/performance/reviews/only", ["Adaeze Okonkwo"]],
     ]);
     expect(rows[0]?.own?.id).toBe("own");
+  });
+});
+
+describe("how far their own appraisal has got", () => {
+  const facts = { owed: [], aboutMe: [], answered: null, waitingFor: null };
+  const own = review({ submitted: true });
+  const theirs = (over: Partial<ApiReview> = {}) =>
+    review({ id: "m", kind: "MANAGER", submitted: true, ...over });
+  const full = { done: 1, of: 1 };
+
+  it("follows what they have written, not where HR has moved the period to", () => {
+    const { stage, counts } = ownProgress("c1", {
+      ...facts,
+      owed: [review()],
+      answered: { done: 3, of: 12 },
+    });
+    expect(stage).toBe("SELF");
+    expect(counts.self).toEqual({ done: 3, of: 12 });
+    expect(counts.manager.done).toBe(0);
+    /* Not told how many are answered is none, never all of them. */
+    expect(
+      ownProgress("c1", { ...facts, owed: [review()] }).counts.self,
+    ).toEqual({ done: 0, of: 1 });
+  });
+
+  it("is with whoever still has to write about them once theirs is sent", () => {
+    const at = ownProgress("c1", { ...facts, aboutMe: [own], waitingFor: 2 });
+    expect(at.stage).toBe("MANAGER");
+    expect(at.counts.self).toEqual(full);
+    expect(at.counts.manager).toEqual({ done: 0, of: 2 });
+  });
+
+  it("is full only once they have answered a final score", () => {
+    const final = ownProgress("c1", {
+      ...facts,
+      aboutMe: [own, theirs({ finalised: true })],
+    });
+    expect(final.stage).toBe("PUBLISHED");
+    expect(final.counts.finalised).toEqual(full);
+    expect(final.counts.acknowledged.done).toBe(0);
+    expect(
+      ownProgress("c1", {
+        ...facts,
+        aboutMe: [own, theirs({ finalised: true, acknowledged: true })],
+      }).counts.acknowledged,
+    ).toEqual(full);
   });
 });

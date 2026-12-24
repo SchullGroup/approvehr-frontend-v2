@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import {
   AttentionMark,
   Button,
   EmptyState,
   FilterBar,
+  SegmentedControl,
   Select,
   SortableTH,
   TableWrap,
@@ -19,6 +21,7 @@ import {
   TR,
   type AppliedFilter,
 } from "@/components/ui";
+import { DepartmentCard } from "@/components/ui/department-card";
 import { InfoTooltip } from "@/components/ui/field";
 import { ExportButton } from "@/components/portal/export-button";
 import { StatusLine } from "@/components/ui/ledger";
@@ -89,8 +92,9 @@ function byDepartment(rows: readonly PersonRow[]): Group[] {
 }
 
 /**
- * Everybody in the period: who is waiting for whom, what they scored, and in
- * each row's menu whatever can be done about it.
+ * Everybody in the period, as large department cards (the owner's design) or as
+ * one table: who is waiting for whom, what they scored, and in each row's menu
+ * whatever can be done about it. A card opens its own people.
  */
 export function PeriodPeople({
   cycleId,
@@ -116,6 +120,8 @@ export function PeriodPeople({
 }) {
   const router = useRouter();
   const departments = useDepartments();
+  const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const [asked, setAsked] = useState<"waiting" | "all" | null>(null);
   const [filters, setFilters] = useState<PeopleFilters>(NO_FILTERS);
   const [sort, setSort] = useState<{
     column: PeopleColumn;
@@ -161,6 +167,16 @@ export function PeriodPeople({
     value: PeopleFilters[K],
   ) => setFilters((now) => ({ ...now, [key]: value }));
   const inDepartments = byDepartment(all);
+  /* One department is one card, which says less than its people do. */
+  const mayCard = inDepartments.length > 1;
+  const cards = mayCard && layout === "cards";
+  const opened = cards
+    ? (inDepartments.find((one) => one.key === filters.departmentId) ?? null)
+    : null;
+  const searching = filters.query.trim() !== "";
+  const waiting = published ? [] : all.filter((row) => row.owed > 0);
+  /* Who is still to finish is what somebody comes here for, while anybody is. */
+  const show = asked ?? (waiting.length > 0 ? "waiting" : "all");
   const bands = [
     ...new Map(
       all.flatMap(({ score }) =>
@@ -203,89 +219,151 @@ export function PeriodPeople({
     onSort,
   };
   const differs = sentenceOf(register?.departmentWeights?.sentence);
+  const layouts = mayCard && (
+    <SegmentedControl<"cards" | "table">
+      label="How to show the people"
+      value={layout}
+      onChange={(next) => {
+        setLayout(next);
+        setFilters((now) => ({
+          ...NO_FILTERS,
+          query: now.query,
+          departmentId: now.departmentId,
+        }));
+      }}
+      options={[
+        { value: "cards", label: "Cards" },
+        { value: "table", label: "Table" },
+      ]}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4">
-      <FilterBar
-        search={filters.query}
-        onSearchChange={(value) => set("query", value)}
-        searchLabel="Search by name, job, department or appraiser"
-        searchPlaceholder="Find a person"
-        applied={applied}
-        {...(applied.length > 0 || filters.query.trim() !== ""
-          ? { onClearAll: () => setFilters(NO_FILTERS) }
-          : {})}
-        actions={
-          <>
-            {standingCounts(all).length > 1 && (
-              <Select
-                aria-label="Who to show"
-                className="w-auto max-w-full"
-                value={filters.standing}
-                onChange={(event) =>
-                  set(
-                    "standing",
-                    event.target.value as PeopleFilters["standing"],
-                  )
-                }
-              >
-                <option value="">{`Everyone (${String(all.length)})`}</option>
-                {standingCounts(all).map(({ standing, count }) => (
-                  <option key={standing} value={standing}>
-                    {`${STANDING_WORDS[standing]} (${String(count)})`}
-                  </option>
-                ))}
-              </Select>
-            )}
-            {canExport && (
-              <ExportButton
-                label="Export"
-                disabled={shown.length === 0}
-                download={async () => {
-                  /* The server has it on record before the file exists. */
-                  await periodTableExported(cycleId, "people", shown.length);
-                  return {
-                    filename: `${fileStem(periodName)}-people.csv`,
-                    body: peopleCsv(shown, register !== null),
-                  };
-                }}
-              />
-            )}
-          </>
-        }
-      >
-        {inDepartments.length > 1 && (
-          <Select
-            aria-label="Department"
-            value={filters.departmentId}
-            onChange={(event) => set("departmentId", event.target.value)}
-          >
-            <option value="">Every department</option>
-            {inDepartments.map((one) => (
-              <option key={one.key} value={one.key}>
-                {one.name}
-              </option>
-            ))}
-          </Select>
-        )}
-        {bands.length > 0 && (
-          <Select
-            aria-label="Score"
-            value={filters.band}
-            onChange={(event) =>
-              set("band", event.target.value as PeopleFilters["band"])
-            }
-          >
-            <option value="">Any score</option>
-            {bands.map(([band, label]) => (
-              <option key={band} value={band}>
-                {label}
-              </option>
-            ))}
-            <option value="unscored">No score yet</option>
-          </Select>
-        )}
-      </FilterBar>
+      {opened ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-3"
+              onClick={() => setFilters(NO_FILTERS)}
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              All departments
+            </Button>
+            {layouts}
+          </div>
+          <h2 className="text-h4 text-ink">{opened.name}</h2>
+        </>
+      ) : cards ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {waiting.length > 0 && waiting.length < all.length && (
+            <SegmentedControl<"waiting" | "all">
+              label="Who to show"
+              value={show}
+              onChange={setAsked}
+              options={[
+                {
+                  value: "waiting",
+                  label: `Waiting ${String(waiting.length)}`,
+                },
+                { value: "all", label: `Everyone ${String(all.length)}` },
+              ]}
+            />
+          )}
+          <FilterBar
+            className="min-w-52 flex-1"
+            search={filters.query}
+            onSearchChange={(value) => set("query", value)}
+            searchLabel="Search by name, job, department or appraiser"
+            searchPlaceholder="Find a person"
+          />
+          {layouts}
+        </div>
+      ) : (
+        <FilterBar
+          search={filters.query}
+          onSearchChange={(value) => set("query", value)}
+          searchLabel="Search by name, job, department or appraiser"
+          searchPlaceholder="Find a person"
+          applied={applied}
+          {...(applied.length > 0 || filters.query.trim() !== ""
+            ? { onClearAll: () => setFilters(NO_FILTERS) }
+            : {})}
+          actions={
+            <>
+              {standingCounts(all).length > 1 && (
+                <Select
+                  aria-label="Who to show"
+                  className="w-auto max-w-full"
+                  value={filters.standing}
+                  onChange={(event) =>
+                    set(
+                      "standing",
+                      event.target.value as PeopleFilters["standing"],
+                    )
+                  }
+                >
+                  <option value="">{`Everyone (${String(all.length)})`}</option>
+                  {standingCounts(all).map(({ standing, count }) => (
+                    <option key={standing} value={standing}>
+                      {`${STANDING_WORDS[standing]} (${String(count)})`}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {canExport && (
+                <ExportButton
+                  label="Export"
+                  disabled={shown.length === 0}
+                  download={async () => {
+                    /* The server has it on record before the file exists. */
+                    await periodTableExported(cycleId, "people", shown.length);
+                    return {
+                      filename: `${fileStem(periodName)}-people.csv`,
+                      body: peopleCsv(shown, register !== null),
+                    };
+                  }}
+                />
+              )}
+              {layouts}
+            </>
+          }
+        >
+          {inDepartments.length > 1 && (
+            <Select
+              aria-label="Department"
+              value={filters.departmentId}
+              onChange={(event) => set("departmentId", event.target.value)}
+            >
+              <option value="">Every department</option>
+              {inDepartments.map((one) => (
+                <option key={one.key} value={one.key}>
+                  {one.name}
+                </option>
+              ))}
+            </Select>
+          )}
+          {bands.length > 0 && (
+            <Select
+              aria-label="Score"
+              value={filters.band}
+              onChange={(event) =>
+                set("band", event.target.value as PeopleFilters["band"])
+              }
+            >
+              <option value="">Any score</option>
+              {bands.map(([band, label]) => (
+                <option key={band} value={band}>
+                  {label}
+                </option>
+              ))}
+              <option value="unscored">No score yet</option>
+            </Select>
+          )}
+        </FilterBar>
+      )}
 
       {scored && (differs !== null || register?.weightsFrom === "current") && (
         <div className="flex flex-col gap-1 text-body-sm text-muted">
@@ -302,7 +380,26 @@ export function PeriodPeople({
         </div>
       )}
 
-      {shown.length === 0 ? (
+      {cards && !opened && !searching ? (
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {departmentCards(inDepartments, published)
+            .filter((card) => show === "all" || card.left > 0)
+            .map((card) => (
+              <li key={card.key} className="min-w-0">
+                <DepartmentCard
+                  name={card.name}
+                  line={card.line}
+                  members={card.rows.map((row) => ({
+                    id: row.employeeId,
+                    name: row.name,
+                  }))}
+                  {...(card.done === null ? {} : { progress: card.done })}
+                  onClick={() => set("departmentId", card.key)}
+                />
+              </li>
+            ))}
+        </ul>
+      ) : shown.length === 0 ? (
         <EmptyState
           compact
           title={
@@ -367,7 +464,7 @@ export function PeriodPeople({
                     <th
                       scope="colgroup"
                       colSpan={5}
-                      className="pt-7 pb-2 text-left text-body-sm font-semibold text-ink"
+                      className="px-4 pt-7 pb-2 text-left text-body-sm font-semibold text-ink"
                     >
                       {group.name}
                       <span className="ml-2 font-normal text-muted">
@@ -398,6 +495,36 @@ export function PeriodPeople({
       )}
     </div>
   );
+}
+
+/** What each department's card says: who is still to finish, most first. */
+function departmentCards(groups: readonly Group[], published: boolean) {
+  return groups
+    .map((group) => {
+      const many = group.rows.length;
+      const people = `${String(many)} ${many === 1 ? "person" : "people"}`;
+      const left = published
+        ? 0
+        : group.rows.filter((row) => row.owed > 0).length;
+      const forms = group.rows.reduce(
+        (sum, row) => sum + (row.self ? 1 : 0) + (row.manager?.of ?? 0),
+        0,
+      );
+      const owed = group.rows.reduce((sum, row) => sum + row.owed, 0);
+      return {
+        ...group,
+        left,
+        line:
+          left > 0
+            ? `${String(left)} of ${String(many)} still waiting`
+            : published || forms === 0
+              ? people
+              : `${people}, all in`,
+        /** How much of the writing is in, or null where there is none to do. */
+        done: published || forms === 0 ? null : (forms - owed) / forms,
+      };
+    })
+    .sort((a, b) => b.left - a.left || a.name.localeCompare(b.name));
 }
 
 /** Two at most in full; more is the first and a count, never an unreadable list. */
@@ -440,6 +567,7 @@ function PersonRowView({
     <TR interactive onClick={rowClick(() => onOpen(href))}>
       <TDPrimary
         avatar={row.name}
+        avatarTone="auto"
         personId={row.employeeId}
         title={<TextLink href={href}>{row.name}</TextLink>}
         subtitle={

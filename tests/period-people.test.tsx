@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -169,7 +175,7 @@ const ALL = {
   sendBack: true,
 };
 
-const mount = (over: Partial<Parameters<typeof PeriodPeople>[0]> = {}) =>
+const open = (over: Partial<Parameters<typeof PeriodPeople>[0]> = {}) =>
   render(
     <ToastProvider>
       <PeriodPeople
@@ -186,6 +192,11 @@ const mount = (over: Partial<Parameters<typeof PeriodPeople>[0]> = {}) =>
       />
     </ToastProvider>,
   );
+/** The same people as one table. */
+const mount = (over: Partial<Parameters<typeof PeriodPeople>[0]> = {}) => {
+  open(over);
+  fireEvent.click(screen.getByRole("radio", { name: "Table" }));
+};
 
 const names = () =>
   within(screen.getByRole("table"))
@@ -201,6 +212,65 @@ beforeEach(() => {
   nudgePerson.mockReset().mockResolvedValue({});
   push.mockClear();
   saved.downloads.length = 0;
+});
+
+describe("the cards", () => {
+  const cards = () =>
+    screen
+      .getAllByRole("button", { name: /Finance|Sales/ })
+      .map((card) => card.textContent);
+
+  it("opens on the departments still to finish, with how much is in", () => {
+    open();
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain("Sales1 of 1 still waiting");
+    expect(
+      screen.getByRole("progressbar", { name: "Sales progress" }),
+    ).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  it("shows every department on Everyone, and says when one is all in", async () => {
+    open();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("radio", { name: "Everyone 3" }));
+    expect(cards()).toHaveLength(2);
+    expect(cards()[1]).toContain("Finance2 people, all in");
+  });
+
+  it("opens a department on its own people, and goes back to all of them", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(screen.getByRole("radio", { name: "Everyone 3" }));
+    await user.click(screen.getByRole("button", { name: /^Finance/ }));
+    expect(
+      screen.getByRole("heading", { name: "Finance" }),
+    ).toBeInTheDocument();
+    expect(names()).toEqual(["Ada Obi", "Zainab Musa"]);
+    await user.click(screen.getByRole("button", { name: "All departments" }));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(cards()).toHaveLength(2);
+  });
+
+  it("finds one person across the departments", async () => {
+    open();
+    await userEvent.setup().type(search(), "ada");
+    expect(names()).toEqual(["Ada Obi"]);
+  });
+
+  it("says nobody is waiting in a finished period, and measures nothing", () => {
+    open({ published: true });
+    expect(screen.queryByText(/still waiting/)).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Waiting/ })).toBeNull();
+    expect(cards()).toHaveLength(2);
+  });
+
+  it("is the table straight away where there is one department", () => {
+    open({ participants: [PEOPLE[0]!, PEOPLE[2]!], register: null });
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Cards" })).toBeNull();
+  });
 });
 
 describe("the list", () => {

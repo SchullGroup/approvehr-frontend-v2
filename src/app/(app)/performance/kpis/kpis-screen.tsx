@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import {
   ApprovalMark,
   Badge,
@@ -19,6 +19,8 @@ import {
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
   COMPANY_KEY,
+  departmentKeyOf,
+  departmentTallies,
   NO_DEPARTMENT_KEY,
 } from "@/lib/performance/objectives-by-department";
 import { askedLine, notSwitchedOn } from "@/lib/performance/notify-objectives";
@@ -42,8 +44,8 @@ import { useSession } from "@/lib/store/session";
 import { actionMessage } from "@/lib/use-action";
 import { cn } from "@/lib/cn";
 import { useCanUploadObjectives } from "./import/access";
-import { departmentKeyOf } from "@/lib/performance/objectives-by-department";
 import { listFacts, type Narrow } from "./list";
+import { DepartmentGrid } from "./objective-cards";
 import { ObjectivesList } from "./objectives-list";
 import { ObjectivesToAgree } from "./to-agree";
 import { useObjectivesView, viewHref } from "./view";
@@ -59,6 +61,15 @@ export function agreeLabel(count: number): string {
 const STRIP =
   "max-w-full flex-nowrap overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-2.5";
 
+/** Back to every department, with nothing left narrowed from the one that was open. */
+const ALL_DEPARTMENTS = {
+  department: null,
+  narrow: null,
+  owner: null,
+  period: null,
+  search: "",
+} as const;
+
 const SCOPE_TAB: Record<KpiScope, string> = {
   company: "Everyone",
   team: "My team",
@@ -66,7 +77,9 @@ const SCOPE_TAB: Record<KpiScope, string> = {
 };
 
 /**
- * Objectives: how many there are and how they are going, then the list itself.
+ * Objectives, as large cards (the owner's design): a card for each department
+ * for somebody who sees everybody, a card for each objective for everyone else.
+ * `Table` is the same objectives in one table that searches, filters and sorts.
  * Whose is one switch, and the ones waiting to be agreed sit beside it.
  */
 export function KpisScreen() {
@@ -112,6 +125,36 @@ export function KpisScreen() {
     () => flat.filter((one) => !one.archived),
     [flat],
   );
+  const tallies = useMemo(
+    () => departmentTallies(kpis.goals, departments, owners),
+    [kpis.goals, departments, owners],
+  );
+  const members = useMemo(() => {
+    const byKey = new Map<string, { id: string; name: string }[]>();
+    for (const person of directory.people) {
+      if (!person.departmentId) continue;
+      byKey.set(person.departmentId, [
+        ...(byKey.get(person.departmentId) ?? []),
+        { id: person.id, name: person.fullName },
+      ]);
+    }
+    return byKey;
+  }, [directory.people]);
+  const cards = view.layout === null;
+  /* A company with no departments has nothing to group by. */
+  const grouped = cards && scope === "company" && departments.length > 0;
+  /* The department whose page this is: only its name, its objectives and its
+     people's, with the way back. */
+  const opened = grouped ? view.department : null;
+  /* The cards stand in for the list until a department is opened, or a reading
+     or a search asks across all of them. */
+  const showsDepartments =
+    grouped &&
+    opened === null &&
+    view.narrow === null &&
+    view.owner === null &&
+    view.period === null &&
+    view.search === "";
   const inDepartment = view.department
     ? kpis.goals.filter(
         (goal) => departmentKeyOf(goal, owners) === view.department,
@@ -167,11 +210,26 @@ export function KpisScreen() {
     return <ObjectivesToAgree approvals={approvals} views={strip} />;
   }
   const views = strip(approvals.queue.length);
+  const layouts = (
+    <SegmentedControl<"cards" | "table">
+      label="How to show the objectives"
+      value={cards ? "cards" : "table"}
+      onChange={(next) => change({ layout: next === "table" ? "table" : null })}
+      options={[
+        { value: "cards", label: "Cards" },
+        { value: "table", label: "Table" },
+      ]}
+    />
+  );
 
   return (
     <>
       <PageHeader
-        title="Objectives"
+        title={
+          opened === null
+            ? "Objectives"
+            : (tallies.find((one) => one.key === opened)?.name ?? "Objectives")
+        }
         {...(listing
           ? {
               subline: (
@@ -208,9 +266,32 @@ export function KpisScreen() {
       />
       <PageBody>
         <div className="flex flex-col gap-6">
-          {views && <div className="max-w-full self-start">{views}</div>}
+          {(views !== null || opened !== null) && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {opened !== null ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-3"
+                  onClick={() => change(ALL_DEPARTMENTS)}
+                >
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                  All departments
+                </Button>
+              ) : (
+                <div className="max-w-full">{views}</div>
+              )}
+              {listing && layouts}
+            </div>
+          )}
           <LoadState
-            loading={kpis.loading}
+            loading={
+              /* Whose department an objective is in is on the staff list, so
+                 the cards wait for it rather than counting everybody's under
+                 "No department" for a moment. */
+              kpis.loading ||
+              (grouped && directory.loading && directory.people.length === 0)
+            }
             error={kpis.error}
             subject="the objectives"
             onRetry={kpis.reload}
@@ -223,13 +304,26 @@ export function KpisScreen() {
                 ask={menu.ask}
                 uploads={menu.uploads}
               />
+            ) : showsDepartments ? (
+              <DepartmentGrid
+                cards={tallies}
+                members={members}
+                onOpen={(department) => {
+                  change({ department }, { leave: true });
+                  window.scrollTo({ top: 0 });
+                }}
+              />
             ) : (
               <ObjectivesList
-                key={scope}
+                key={`${scope}:${opened ?? ""}`}
                 goals={kpis.goals}
                 owners={owners}
                 departments={departments}
                 meId={scope === "company" ? null : employeeId}
+                opened={opened}
+                actions={
+                  views === null && opened === null ? layouts : undefined
+                }
                 view={view}
                 change={change}
               />

@@ -6,13 +6,15 @@ import { ApiError } from "@/lib/api/client";
 import { ToastProvider } from "@/components/ui";
 
 /**
- * Objectives: one line of facts, then the list, which can be searched and sorted
- * inside a department as well as across them. Who sees which list, the way to
- * add some, asking everyone, and the queue of the ones to agree.
+ * Objectives: one line of facts, then large cards (the owner's design), then the
+ * same objectives as a table that is searched and sorted inside a department as
+ * well as across them. Who sees which list, the way to add some, asking
+ * everyone, and the queue of the ones to agree.
  */
 
 const state = vi.hoisted(() => ({
   goals: [] as ApiGoal[],
+  departments: [] as { id: string; name: string }[],
   queue: [] as ApiGoal[],
   could: true,
   editable: true,
@@ -60,10 +62,7 @@ vi.mock("@/lib/store/session", async (importOriginal) => ({
 }));
 vi.mock("@/lib/store/departments", () => ({
   useDepartments: () => ({
-    flat: [
-      { id: "eng", name: "Engineering" },
-      { id: "fin", name: "Finance" },
-    ],
+    flat: state.departments,
   }),
   useHeadedDepartmentIds: () => new Set<string>(),
 }));
@@ -163,6 +162,10 @@ beforeEach(() => {
   });
   window.history.replaceState(null, "", "/performance/kpis");
   state.goals = LIST;
+  state.departments = [
+    { id: "eng", name: "Engineering" },
+    { id: "fin", name: "Finance" },
+  ];
   state.queue = [];
   state.could = true;
   state.editable = true;
@@ -198,9 +201,129 @@ const views = () =>
     .getAllByRole("radio")
     .map((one) => one.textContent);
 
-describe("the list", () => {
-  it("opens on one line of facts and every objective under its department", () => {
+describe("the cards", () => {
+  it("opens on a card for each department, the company's first", () => {
     show();
+    expect(screen.getByText("3 objectives")).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .map((one) => one.textContent)
+        .filter((words) => /objective/.test(words ?? "")),
+    ).toEqual([
+      expect.stringContaining("Whole companyNo objectives yet"),
+      expect.stringContaining("Engineering1 objective"),
+      expect.stringContaining("Finance2 objectives"),
+    ]);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("opens a department on its own page, and the browser's Back can close it", async () => {
+    state.goals = [
+      ...LIST,
+      goal("Close the month in three days", {
+        ownerId: null,
+        ownerName: null,
+        level: "department",
+        departmentId: "fin",
+        departmentName: "Finance",
+      }),
+    ];
+    const pushed = vi.spyOn(window.history, "pushState");
+    const { user } = show();
+    await user.click(screen.getByRole("button", { name: /Finance/ }));
+    expect(pushed).toHaveBeenCalled();
+    act(() => state.listeners.forEach((listener) => listener()));
+    expect(window.location.search).toBe("?department=fin");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Finance" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Department objectives" }),
+    ).toBeInTheDocument();
+    /* Its people's are a table that still sorts. */
+    const people = screen.getByRole("table", {
+      name: "Team members' objectives",
+    });
+    expect(
+      within(people)
+        .getAllByRole("link")
+        .map((one) => one.textContent),
+    ).toEqual(["Close the books", "Reconcile the bank"]);
+    await user.click(within(people).getByRole("button", { name: /^Progress/ }));
+    expect(window.location.search).toContain("sort=progress");
+    await user.click(screen.getByRole("button", { name: "All departments" }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Objectives" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the ones a reading counts across every department, as cards", async () => {
+    const { user } = show();
+    await user.click(screen.getByRole("button", { name: "1 behind" }));
+    expect(
+      screen.getByRole("link", { name: /Ship the rebuild/ }),
+    ).toHaveTextContent("At risk");
+    expect(screen.queryByRole("link", { name: /Close the books/ })).toBeNull();
+  });
+
+  it("gives somebody who sees no departments their objectives, one card each", async () => {
+    state.permissions = new Set();
+    state.isManager = false;
+    state.could = false;
+    state.goals = [
+      goal("Close the books"),
+      goal("Say what went well", {
+        approval: "NEEDS_REVISION",
+        approvalLabel: "Declined",
+        approvalNote: "Give it a number.",
+      }),
+    ];
+    const { user } = show();
+    const card = screen.getByRole("link", { name: /Close the books/ });
+    expect(card).toHaveTextContent("40%");
+    expect(card).toHaveTextContent("Ada Eze");
+    expect(card).toHaveAttribute("href", "/performance/kpis/Close the books");
+    expect(
+      screen.getByRole("link", { name: /Say what went well/ }),
+    ).toHaveTextContent("Give it a number.");
+    await user.type(screen.getByPlaceholderText("Find an objective"), "books");
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: /went well/ })).toBeNull(),
+    );
+    await user.click(screen.getByRole("radio", { name: "Table" }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(window.location.search).toContain("view=table");
+  });
+
+  it("says one nobody has measured has no reading, rather than 0%", () => {
+    state.permissions = new Set();
+    state.isManager = false;
+    state.goals = [
+      goal("Hire two engineers", {
+        progress: 0,
+        measuredProgress: 0,
+        keyResults: [{ id: "k", lastReadAt: null }] as never,
+      }),
+    ];
+    show();
+    expect(
+      screen.getByRole("link", { name: /Hire two engineers/ }),
+    ).toHaveTextContent("No reading yet");
+  });
+
+  it("has nothing to group by in a company with no departments", () => {
+    state.departments = [];
+    show();
+    expect(
+      screen.getByRole("link", { name: /Ship the rebuild/ }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the table", () => {
+  it("has every objective under its department", () => {
+    show("?view=table");
     expect(screen.getByText("3 objectives")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "2 on track" }),
@@ -213,16 +336,16 @@ describe("the list", () => {
   });
 
   it("shows the ones a reading counts when it is pressed, and all of them again", async () => {
-    const { user } = show();
+    const { user } = show("?view=table");
     await user.click(screen.getByRole("button", { name: "1 behind" }));
     expect(titles()).toEqual(["Ship the rebuild"]);
-    expect(window.location.search).toBe("?status=behind");
+    expect(window.location.search).toBe("?view=table&status=behind");
     await user.click(screen.getByRole("button", { name: "1 behind" }));
     expect(titles()).toHaveLength(3);
   });
 
   it("searches and sorts inside a department, and counts that department", async () => {
-    const { user } = show("?department=fin");
+    const { user } = show("?view=table&department=fin");
     expect(screen.getByText("2 objectives")).toBeInTheDocument();
     expect(titles()).toEqual(["Close the books", "Reconcile the bank"]);
     await user.click(screen.getByRole("button", { name: /^Progress/ }));
@@ -271,7 +394,9 @@ describe("whose", () => {
     state.could = false;
     state.canUpload = false;
     show();
-    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("radiogroup", { name: "Whose objectives" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "More for objectives" }),
     ).not.toBeInTheDocument();
@@ -299,7 +424,7 @@ describe("to agree", () => {
 
   it("is not offered to somebody who agrees nobody's, nor while appraisals are off", () => {
     state.could = false;
-    show("?tab=agree");
+    show("?tab=agree&view=table");
     expect(views()).toEqual(["Everyone", "My team", "Mine"]);
     expect(titles()).toHaveLength(3);
   });

@@ -51,7 +51,7 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
 import { actionMessage } from "@/lib/use-action";
 import { ApprovalReasonDialog } from "../approval-dialogs";
-import { objectiveHref } from "./objectives-list";
+import { objectiveHref } from "./objective-cards";
 
 type Decided = { goal: ApiGoal; agreed: boolean };
 

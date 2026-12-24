@@ -8,20 +8,21 @@ import {
   ButtonLink,
   LoadState,
   Modal,
+  ProgressMeter,
   RowActions,
 } from "@/components/ui";
-import { LedgerHead, LedgerSection } from "@/components/ui/ledger";
+import { LedgerSection } from "@/components/ui/ledger";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { periodInPlay } from "@/lib/api/performance";
-import { answeredLine } from "@/lib/performance/progress-words";
+import { StageProgress } from "@/components/performance/stage-progress";
+import { answeredIn, answeredLine } from "@/lib/performance/progress-words";
 import { useCan, useIsManager } from "@/lib/permissions";
 import { useHeadedDepartmentIds } from "@/lib/store/departments";
 import { useFeatures } from "@/lib/store/features";
 import {
   useAppraisalProgress,
   useAppraisals,
-  useCycleReport,
   useKpis,
   useMyAppraisers,
   useObjectiveApprovals,
@@ -34,15 +35,15 @@ import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { todayIn } from "@/lib/time";
 import { ManagerQuestionDialog } from "./manager-question";
 import { ScoringSettingsBody } from "./overview/how-scores";
-import { Lead, StepRows } from "./overview/lead";
-import { PeriodsTable } from "./overview/periods-table";
+import { Lead, LeadCard, StepRows } from "./overview/lead";
+import { PeriodCards } from "./overview/period-cards";
 import {
-  leadingPeriod,
   ownPeriods,
-  periodStep,
+  ownProgress,
   teamRows,
   teamStep,
   yourSteps,
+  type TeamRow,
 } from "./overview/steps";
 import { TeamTable } from "./overview/team-table";
 import { PeerFeedback, YourAppraisals } from "./overview/your-appraisals";
@@ -50,12 +51,12 @@ import { SetupWizard } from "./setup/setup-wizard";
 import { StartPeriodButton, StartPeriodDialog } from "./start-period";
 
 /**
- * Performance, the module's front page: one thing to do next, then where things
- * stand.
+ * Performance, the module's front page: large cards (the owner's design), then
+ * where things stand.
  *
  * | Who | What leads | What follows |
  * |---|---|---|
- * | Somebody who runs appraisals | the period due soonest and what is left in it | every period, then their own work |
+ * | Somebody who runs appraisals | every period, one large card each | what waits for them, then their team |
  * | A manager | the people waiting for their appraisal | their team, one row each |
  * | Everybody else | their own next step | their own record |
  *
@@ -220,6 +221,32 @@ function SetUp({
   );
 }
 
+const answeredCount = (steps: Parameters<typeof answeredIn>[0]) => {
+  const { answered, total } = answeredIn(steps);
+  return { done: answered, of: total };
+};
+
+/** How many of the reader's team they have appraised, for the card about it. */
+function TeamProgress({ rows }: { rows: readonly TeamRow[] }) {
+  const done = rows.filter(
+    (row) =>
+      row.standing !== "to-write" &&
+      row.standing !== "started" &&
+      row.standing !== "locked",
+  ).length;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between">
+        <span className="text-body-sm text-muted">Appraised</span>
+        <span className="tabular text-h3 font-semibold text-ink">
+          {done} of {rows.length}
+        </span>
+      </div>
+      <ProgressMeter value={done} max={Math.max(rows.length, 1)} />
+    </div>
+  );
+}
+
 function Overview({
   appraisals,
   canSeeCompany,
@@ -251,11 +278,6 @@ function Overview({
   );
 
   /* ---- The company's side --------------------------------------------------- */
-  const lead = runs ? leadingPeriod(periods) : undefined;
-  const leadReport = useCycleReport(
-    lead?.id ?? "",
-    canSeeCompany && lead !== undefined && lead.stage !== "DRAFT",
-  );
   const scoring = useScoringWeights();
   const structure = useScoringStructure();
   /* Whether anybody has decided what a score is made of. Asked only of a company with no period:
@@ -362,6 +384,25 @@ function Overview({
       running.some((period) => period.id === row.cycleId),
   );
 
+  /** The reader's own bar in one open period, for the card about it. */
+  const own = (id: string | undefined) => {
+    const period = running.find((one) => one.id === id);
+    if (!period) return null;
+    const counted = ownForm?.cycleId === id && ownSteps;
+    return (
+      <StageProgress
+        {...ownProgress(period.id, {
+          owed,
+          aboutMe,
+          answered: counted ? answeredCount(ownSteps) : null,
+          waitingFor:
+            appraisers?.cycleId === period.id ? appraisers.names.length : null,
+        })}
+        label={period.name}
+      />
+    );
+  };
+
   /* ---- What leads ------------------------------------------------------------- */
   const ownFirst = steps[0];
   /* While people are writing about themselves the reader's own comes before their team's; after that
@@ -403,7 +444,7 @@ function Overview({
         )}
 
         {!scored ? (
-          <LedgerHead
+          <LeadCard
             title="Appraisals"
             figure={
               <p className="text-h3 text-ink">Appraisals are switched off</p>
@@ -416,12 +457,21 @@ function Overview({
               )
             }
           />
+        ) : runs && periods.length > 0 ? (
+          <PeriodCards periods={periods} today={today} />
         ) : leading ? (
-          <Lead step={leading} />
-        ) : runs && lead ? (
-          <Lead step={periodStep(lead, leadReport.report, today)} />
+          <Lead
+            step={leading}
+            progress={
+              leading === teamNext ? (
+                <TeamProgress rows={team} />
+              ) : (
+                own(leading.cycleId)
+              )
+            }
+          />
         ) : runs && canManage && periods.length === 0 && !setUp ? (
-          <LedgerHead
+          <LeadCard
             title="Before the first appraisal"
             figure={
               <p className="text-h2 text-ink">Choose what a score is made of</p>
@@ -433,8 +483,9 @@ function Overview({
             }
           />
         ) : (
-          <LedgerHead
+          <LeadCard
             title={withThem?.name ?? "Next"}
+            progress={own(withThem?.cycleId)}
             figure={
               <p className="text-h3 text-ink">
                 {withThem
@@ -457,10 +508,6 @@ function Overview({
               )
             }
           />
-        )}
-
-        {runs && periods.length > 0 && (
-          <PeriodsTable periods={periods} today={today} />
         )}
 
         {others.length > 0 && (

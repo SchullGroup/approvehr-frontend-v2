@@ -54,8 +54,8 @@ export function DepartmentCard({
   name: string;
   /** One quiet line: how many objectives, who is waiting. */
   line: string;
-  /** Names, for the faces. */
-  members?: readonly string[];
+  /** Whose faces go on it. An id brings their photo. */
+  members?: readonly { id?: string | null; name: string }[];
   href?: string;
   onClick?: () => void;
   /** 0 to 1, drawn as a thin bar at the foot when given. */
@@ -73,9 +73,11 @@ export function DepartmentCard({
           <span className="flex items-center -space-x-2">
             {members.slice(0, 3).map((who) => (
               <Avatar
-                key={who}
-                name={who}
+                key={who.id ?? who.name}
+                name={who.name}
+                employeeId={who.id}
                 size="sm"
+                tone="auto"
                 className="ring-2 ring-surface"
               />
             ))}

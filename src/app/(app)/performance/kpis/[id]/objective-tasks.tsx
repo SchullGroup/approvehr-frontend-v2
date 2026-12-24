@@ -28,7 +28,8 @@ import { workIssueHref } from "@/lib/projects/objectives";
 import { useBulkLink, useCompletedWork } from "@/lib/store/completions";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useFeatures } from "@/lib/store/features";
-import { useBoardTasks, type BoardTask } from "./board-tasks";
+import { isUnder, useBoardTasks, type BoardTask } from "./board-tasks";
+import { LinkedProjects, LinkProjectDialog } from "./linked-projects";
 
 /** How many tasks before the link dialog needs a search box. */
 const SEARCH_FROM = 8;
@@ -39,9 +40,10 @@ const count = (many: number) =>
   many === 1 ? "1 task" : `${String(many)} tasks`;
 
 /**
- * The project work under an objective: what is still open, then what is
- * finished, each opening its own task. Linking starts here as well as from the
- * task, so either side can be done from where somebody already is.
+ * The project work under an objective: the projects linked whole, then the tasks
+ * still open, then the finished ones, each opening its own page. Linking starts
+ * here as well as from the project or the task, so either side can be done from
+ * where somebody already is.
  */
 export function ObjectiveTasks({
   goal,
@@ -57,7 +59,7 @@ export function ObjectiveTasks({
   const finished = useCompletedWork({ goal, enabled: on });
   const link = useBulkLink();
   const { people } = useEmployeeDirectory({ pageSize: 200 });
-  const [linking, setLinking] = useState(false);
+  const [linking, setLinking] = useState<"project" | "tasks" | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
 
   const names = useMemo(
@@ -72,17 +74,35 @@ export function ObjectiveTasks({
 
   if (!on) return null;
 
-  const open = (boards.tasks ?? []).filter((task) => task.goalId === goal.id);
+  const projects = boards.projects.filter((one) => one.goalId === goal.id);
+  const freeProjects = boards.projects.filter(
+    (one) => one.goalId !== goal.id && one.mayLink,
+  );
+  const open = (boards.tasks ?? []).filter((task) => isUnder(task, goal.id));
   const done = (finished.data?.groups ?? []).flatMap((group) => group.items);
   const free = (boards.tasks ?? []).filter(
-    (task) => task.goalId !== goal.id && task.mayLink,
+    (task) => !isUnder(task, goal.id) && task.mayLink,
   );
   const total = finished.data?.total ?? done.length;
   const nothing = open.length === 0 && done.length === 0;
+  const offers = mayLink
+    ? [
+        ...(freeProjects.length > 0
+          ? [
+              {
+                label: "Link a project",
+                onSelect: () => setLinking("project"),
+              },
+            ]
+          : []),
+        ...(free.length > 0
+          ? [{ label: "Link tasks", onSelect: () => setLinking("tasks") }]
+          : []),
+      ]
+    : [];
   const loading =
     (boards.loading && boards.tasks === null) ||
     (finished.loading && finished.data === null);
-  const offer = mayLink && free.length > 0;
 
   const reload = () => {
     boards.reload();
@@ -99,12 +119,20 @@ export function ObjectiveTasks({
 
   return (
     <LedgerSection
-      title="Tasks"
+      title="Projects and tasks"
       action={
-        offer && (
-          <Button variant="outline" size="sm" onClick={() => setLinking(true)}>
-            Link tasks
-          </Button>
+        offers.length > 1 ? (
+          <RowActions
+            label="Link a project or tasks"
+            triggerText="Link work"
+            items={offers}
+          />
+        ) : (
+          offers[0] && (
+            <Button variant="outline" size="sm" onClick={offers[0].onSelect}>
+              {offers[0].label}
+            </Button>
+          )
         )
       }
     >
@@ -114,10 +142,13 @@ export function ObjectiveTasks({
         subject="the tasks"
         skeleton={<Skeleton className="h-14 w-full" />}
       >
+        <LinkedProjects projects={projects} onChanged={reload} />
         {nothing ? (
-          <p className="border-t border-line py-4 text-body-sm text-muted">
-            No project tasks are linked yet.
-          </p>
+          projects.length === 0 && (
+            <p className="border-t border-line py-4 text-body-sm text-muted">
+              No project or task is linked yet.
+            </p>
+          )
         ) : (
           <TableWrap caption={`Tasks linked to ${goal.title}`}>
             <THead>
@@ -150,7 +181,8 @@ export function ObjectiveTasks({
                     )}
                   </TD>
                   <TD align="right" className="w-px">
-                    {task.mayLink && (
+                    {/* One here through its project is let go by its project. */}
+                    {task.mayLink && task.goalId === goal.id && (
                       <RowActions
                         label={`More for ${task.key}`}
                         items={[
@@ -206,14 +238,21 @@ export function ObjectiveTasks({
       </LoadState>
 
       <LinkTasksDialog
-        open={linking}
+        open={linking === "tasks"}
         goal={goal}
         tasks={free}
         who={who}
-        onClose={() => setLinking(false)}
+        onClose={() => setLinking(null)}
         run={(items, keyResultId) =>
           link(items, { goalId: goal.id, keyResultId })
         }
+        onDone={reload}
+      />
+      <LinkProjectDialog
+        open={linking === "project"}
+        goal={goal}
+        projects={freeProjects}
+        onClose={() => setLinking(null)}
         onDone={reload}
       />
     </LedgerSection>
@@ -373,7 +412,9 @@ function LinkForm({
                     description={[
                       task.key,
                       who(task),
-                      task.goalId ? "On another objective now" : "",
+                      (task.goalId ?? task.projectGoalId)
+                        ? "On another objective now"
+                        : "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}

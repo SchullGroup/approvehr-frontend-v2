@@ -24,9 +24,29 @@ export type BoardTask = {
   category: StatusCategory;
   dueDate: string | null;
   goalId: string | null;
+  /** The objective its whole project is under, which holds it until it has its own. */
+  projectGoalId: string | null;
   /** This reader may link it, or clear its link. */
   mayLink: boolean;
 };
+
+/** One project, as an objective's page reads it. */
+export type LinkedProject = {
+  id: string;
+  name: string;
+  goalId: string | null;
+  /** Null where the API did not say how many. */
+  done: number | null;
+  of: number | null;
+  /** This reader may link it, or clear its link: its lead, or HR. */
+  mayLink: boolean;
+};
+
+/** Whether a task counts towards an objective: its own link, else its project's. */
+export const isUnder = (
+  task: Pick<BoardTask, "goalId" | "projectGoalId">,
+  goalId: string,
+): boolean => (task.goalId ?? task.projectGoalId) === goalId;
 
 /** The API has no "tasks linked to this objective" read, so the boards are asked. */
 const BOARDS = 10;
@@ -52,6 +72,7 @@ export function boardsFor(
 }
 
 type Loaded = {
+  projects: Project[];
   boards: { project: Project; issues: Issue[] }[];
   mine: BoardTask[];
 };
@@ -66,6 +87,8 @@ export function useBoardTasks(
   enabled: boolean,
 ): {
   tasks: BoardTask[] | null;
+  /** Every project this reader can see that is still running. */
+  projects: LinkedProject[];
   loading: boolean;
   reload: () => void;
 } {
@@ -83,14 +106,13 @@ export function useBoardTasks(
           ? Promise.resolve([])
           : projectsApi.mineTasks("open", signal),
       ]);
-      const chosen = boardsFor(
-        projects.status === "fulfilled" ? projects.value : [],
-        goal,
-      );
+      const seen = projects.status === "fulfilled" ? projects.value : [];
+      const chosen = boardsFor(seen, goal);
       const read = await Promise.allSettled(
         chosen.map((project) => projectsApi.issues(project.id, signal)),
       );
       return {
+        projects: seen,
         boards: chosen.flatMap((project, index) => {
           const answer = read[index];
           return answer?.status === "fulfilled"
@@ -110,6 +132,8 @@ export function useBoardTasks(
             category: task.statusCategory,
             dueDate: task.dueDate,
             goalId: task.goalId,
+            projectGoalId:
+              seen.find((one) => one.id === task.projectId)?.goalId ?? null,
             mayLink: true,
           })),
       };
@@ -146,6 +170,7 @@ export function useBoardTasks(
           category: status.category,
           dueDate: issue.dueDate,
           goalId: issue.goalId,
+          projectGoalId: project.goalId,
           mayLink: mayLinkIssue({
             issue,
             meId: employeeId,
@@ -162,5 +187,28 @@ export function useBoardTasks(
     return [...all.values()];
   }, [fetched.data, employeeId, editRecords, led]);
 
-  return { tasks, loading: fetched.loading, reload: fetched.reload };
+  const projects = useMemo(
+    () =>
+      (fetched.data?.projects ?? [])
+        .filter((project) => !project.archived && !project.programArchived)
+        .map((project) => ({
+          id: project.id,
+          name: project.name,
+          goalId: project.goalId,
+          done:
+            project.issueCount === null || project.openIssueCount === null
+              ? null
+              : project.issueCount - project.openIssueCount,
+          of: project.issueCount,
+          mayLink: project.canManage === true,
+        })),
+    [fetched.data],
+  );
+
+  return {
+    tasks,
+    projects,
+    loading: fetched.loading,
+    reload: fetched.reload,
+  };
 }

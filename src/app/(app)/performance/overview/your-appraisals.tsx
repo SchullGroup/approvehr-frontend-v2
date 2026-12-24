@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import {
+  Card,
   RowActions,
   TableWrap,
   TBody,
@@ -95,13 +96,13 @@ export function YourAppraisals({ rows }: { rows: readonly OwnPeriod[] }) {
                 <TD className="hidden sm:table-cell">
                   <StatusLine tone={at.tone}>{at.words}</StatusLine>
                 </TD>
-                <TD align="right" className="text-ink">
+                <TD align="right" className="text-ink max-sm:px-2">
                   {row.main.kind === "SELF"
                     ? null
                     : scoreHeadline(ratingToRead(row.main, ratingWords) ?? "")}
                 </TD>
                 {more && (
-                  <TD align="right" className="w-px">
+                  <TD align="right" className="w-px max-sm:pl-0">
                     {row.written.length + (row.own ? 1 : 0) > 1 && (
                       <RowActions
                         label={`More for ${row.name}`}
@@ -149,11 +150,11 @@ export function PeerFeedback({
   if (entries.length === 0) return null;
   return (
     <LedgerSection title="What colleagues said">
-      <div className="divide-y divide-line border-y border-line">
+      <Card className="divide-y divide-line px-5">
         {entries.map((entry) => (
           <PeerBlock key={entry.cycleId} entry={entry} />
         ))}
-      </div>
+      </Card>
     </LedgerSection>
   );
 }

@@ -1,7 +1,11 @@
 import { dayOf, type ApiCycle, type ApiGoal } from "@/lib/api/performance";
-import type { ApiCycleReport, ApiReview } from "@/lib/api/performance";
+import type {
+  ApiProgressCount,
+  ApiReview,
+  ReviewCycleStage,
+} from "@/lib/api/performance";
 import { dueLabel } from "@/lib/performance/due-time";
-import { countsFromReport } from "@/lib/performance/stage-fill";
+import type { StageCounts } from "@/lib/performance/stage-fill";
 
 /**
  * What is waiting for the person reading, in the order it should be done.
@@ -14,6 +18,8 @@ export type NextStep = {
   id: string;
   /** What it belongs to, small above the line: "Q3 2026". */
   about?: string;
+  /** The period it belongs to, for the card's bar. */
+  cycleId?: string;
   /** What to do, as an instruction. */
   title: string;
   /** Small facts under it: the due date, how far along it is. */
@@ -100,6 +106,7 @@ export function yourSteps({
   return [
     ...own.map((review) => ({
       id: review.id,
+      cycleId: review.cycleId,
       about: review.cycleName,
       title:
         review.answerCount > 0
@@ -130,6 +137,7 @@ export function yourSteps({
     })),
     ...toAnswer.map((review) => ({
       id: review.id,
+      cycleId: review.cycleId,
       about: review.cycleName,
       title: "Your score is ready",
       facts: [
@@ -154,6 +162,7 @@ export function yourSteps({
       : []),
     ...peers.map((review) => ({
       id: review.id,
+      cycleId: review.cycleId,
       about: review.cycleName,
       title: `Give feedback on ${review.subjectName}`,
       facts: dueFact(review, today),
@@ -294,7 +303,7 @@ export function teamRows({
 
 /** The one thing a manager does next about their team, or nothing. */
 export function teamStep(
-  period: Pick<ApiCycle, "name" | "dueDate" | "dueTime">,
+  period: Pick<ApiCycle, "id" | "name" | "dueDate" | "dueTime">,
   rows: readonly TeamRow[],
   today: string,
 ): NextStep | null {
@@ -305,6 +314,7 @@ export function teamStep(
   if (first) {
     return {
       id: `team-${first.id}`,
+      cycleId: period.id,
       about: period.name,
       title:
         toWrite.length === 1
@@ -325,6 +335,7 @@ export function teamStep(
   if (!next) return null;
   return {
     id: `final-${next.id}`,
+    cycleId: period.id,
     about: period.name,
     title:
       toFinish.length === 1
@@ -341,18 +352,70 @@ export function teamStep(
 
 /* -------------------------------------------------------------------------- */
 
+/**
+ * How far one person's own appraisal has got, and the stage it is at.
+ *
+ * Their own and not the period's: HR may have moved the period on while this
+ * person has written nothing, and a bar three quarters full over "Write your
+ * self-appraisal" says the opposite of the button beside it.
+ */
+export function ownProgress(
+  cycleId: string,
+  {
+    owed,
+    aboutMe,
+    answered,
+    waitingFor,
+  }: {
+    owed: readonly ApiReview[];
+    aboutMe: readonly ApiReview[];
+    /** Questions answered of how many, where the server has said. */
+    answered: ApiProgressCount | null;
+    /** How many people have still to write about them, or null where not known. */
+    waitingFor: number | null;
+  },
+): { stage: ReviewCycleStage; counts: StageCounts } {
+  const written = aboutMe.filter(
+    (review) =>
+      review.cycleId === cycleId &&
+      review.submitted &&
+      review.kind === "MANAGER",
+  );
+  const final = written.some((review) => review.finalised);
+  const answeredFor = written.some(
+    (review) => review.acknowledged || review.disputed,
+  );
+  const writing = owed.some(
+    (review) => review.kind === "SELF" && review.cycleId === cycleId,
+  );
+  const full = { done: 1, of: 1 };
+  const allIn = final || (!writing && waitingFor === 0);
+  return {
+    stage: writing
+      ? "SELF"
+      : final
+        ? "PUBLISHED"
+        : allIn
+          ? "CALIBRATION"
+          : "MANAGER",
+    counts: {
+      self: writing ? (answered ?? { done: 0, of: 1 }) : full,
+      manager: allIn
+        ? full
+        : {
+            done: written.length,
+            of: Math.max(1, written.length + (waitingFor ?? 0)),
+          },
+      finalised: { done: final ? 1 : 0, of: 1 },
+      acknowledged: { done: answeredFor ? 1 : 0, of: 1 },
+    },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+
 const isRunning = (period: ApiCycle) =>
   period.stage !== "DRAFT" && period.stage !== "PUBLISHED";
-
-/**
- * The period HR should look at first: the running one due soonest, then a draft
- * nobody has started. A published period needs nothing.
- */
-export function leadingPeriod(
-  periods: readonly ApiCycle[],
-): ApiCycle | undefined {
-  return openInOrder(periods)[0];
-}
 
 /** Running periods first, the one due soonest on top, then the ones not started. */
 export function openInOrder(periods: readonly ApiCycle[]): ApiCycle[] {
@@ -363,58 +426,6 @@ export function openInOrder(periods: readonly ApiCycle[]): ApiCycle[] {
         Number(isRunning(b)) - Number(isRunning(a)) ||
         (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
     );
-}
-
-/** Appraisals nobody has sent yet, both sides together. */
-export function stillToSend(report: ApiCycleReport | null): number | null {
-  const counts = countsFromReport(report);
-  if (!counts) return null;
-  return (
-    Math.max(0, counts.self.of - counts.self.done) +
-    Math.max(0, counts.manager.of - counts.manager.done)
-  );
-}
-
-/** Where one period stands and what HR does next, in one line. */
-export function periodStep(
-  period: ApiCycle,
-  report: ApiCycleReport | null,
-  today: string,
-): NextStep {
-  const base = {
-    id: period.id,
-    about: period.name,
-    facts: dueFact(period, today),
-    href: `/performance/periods/${period.id}`,
-  };
-  if (period.stage === "DRAFT") {
-    return { ...base, title: "Get it ready to start", action: "Continue" };
-  }
-  const left = stillToSend(report);
-  if (left !== null && left > 0) {
-    return {
-      ...base,
-      title: `${many(left, "appraisal", "appraisals")} still to be sent`,
-      action: "See who",
-    };
-  }
-  if (period.stage === "CALIBRATION") {
-    return {
-      ...base,
-      title: "Check the scores and publish them",
-      action: "Open",
-    };
-  }
-  return {
-    ...base,
-    title:
-      left === 0
-        ? "Everything is in. Move it on"
-        : period.stage === "SELF"
-          ? "People are writing about themselves"
-          : "Managers are writing",
-    action: "Open",
-  };
 }
 
 /* -------------------------------------------------------------------------- */

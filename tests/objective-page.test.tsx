@@ -2,8 +2,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiGoal, ApiKeyResult } from "@/lib/api/performance";
+import { ApiError } from "@/lib/api/client";
 import { ToastProvider } from "@/components/ui";
-import type { BoardTask } from "@/app/(app)/performance/kpis/[id]/board-tasks";
+import type {
+  BoardTask,
+  LinkedProject,
+} from "@/app/(app)/performance/kpis/[id]/board-tasks";
 
 /**
  * An objective's own page.
@@ -21,6 +25,8 @@ const state = vi.hoisted(() => ({
   everyone: true,
   projects: true,
   tasks: [] as BoardTask[],
+  linkable: [] as LinkedProject[],
+  updateProject: vi.fn(),
   finished: [] as Record<string, unknown>[],
   link: vi.fn(),
   submit: vi.fn(),
@@ -42,6 +48,16 @@ vi.mock("@/lib/api/performance", async (importOriginal) => {
       ...real.performanceApi,
       goal: async () => state.goal,
       goals: async () => ({ data: state.under }),
+    },
+  };
+});
+vi.mock("@/lib/api/projects", async (original) => {
+  const real = await original<typeof import("@/lib/api/projects")>();
+  return {
+    ...real,
+    projectsApi: {
+      ...real.projectsApi,
+      update: (id: string, patch: unknown) => state.updateProject(id, patch),
     },
   };
 });
@@ -89,9 +105,13 @@ vi.mock("@/lib/store/completions", () => ({
     reload: vi.fn(),
   }),
 }));
-vi.mock("@/app/(app)/performance/kpis/[id]/board-tasks", () => ({
+vi.mock("@/app/(app)/performance/kpis/[id]/board-tasks", async (original) => ({
+  ...(await original<
+    typeof import("@/app/(app)/performance/kpis/[id]/board-tasks")
+  >()),
   useBoardTasks: () => ({
     tasks: state.tasks,
+    projects: state.linkable,
     loading: false,
     reload: state.reloadTasks,
   }),
@@ -175,6 +195,8 @@ beforeEach(() => {
   state.everyone = true;
   state.projects = true;
   state.tasks = [];
+  state.linkable = [];
+  state.updateProject = vi.fn().mockResolvedValue({});
   state.finished = [];
   state.link = vi.fn().mockResolvedValue({ changed: 1, failed: [] });
   state.submit = vi.fn().mockResolvedValue({});
@@ -365,6 +387,20 @@ describe("the project tasks under it", () => {
     category: "TODO",
     dueDate: null,
     goalId: null,
+    projectGoalId: null,
+    mayLink: true,
+    ...over,
+  });
+
+  const project = (
+    id: string,
+    over: Partial<LinkedProject> = {},
+  ): LinkedProject => ({
+    id,
+    name: `Project ${id}`,
+    goalId: null,
+    done: 0,
+    of: 4,
     mayLink: true,
     ...over,
   });
@@ -447,11 +483,89 @@ describe("the project tasks under it", () => {
     );
   });
 
+  it("counts a task under its project's objective, until it has one of its own", async () => {
+    state.linkable = [project("p-1", { goalId: "g-1", done: 3, of: 8 })];
+    state.tasks = [
+      task("1", { projectGoalId: "g-1" }),
+      task("2", { projectGoalId: "g-1", goalId: "g-9" }),
+    ];
+    await show();
+    expect(screen.getByRole("link", { name: "Project p-1" })).toHaveAttribute(
+      "href",
+      "/projects/p-1",
+    );
+    expect(screen.getByText("3 of 8 tasks done")).toBeInTheDocument();
+    const table = screen.getByRole("table", {
+      name: "Tasks linked to Grow the team",
+    });
+    expect(within(table).getByText("Task 1")).toBeInTheDocument();
+    expect(within(table).queryByText("Task 2")).not.toBeInTheDocument();
+    /* It is here through its project, so its own link is not there to remove. */
+    expect(
+      screen.queryByRole("button", { name: "More for PAY-1" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links a whole project, from the ones this reader runs", async () => {
+    state.tasks = [task("1")];
+    state.linkable = [
+      project("p-1"),
+      project("p-2", { goalId: "g-9" }),
+      project("p-3", { mayLink: false }),
+    ];
+    const { user } = await show();
+    await user.click(
+      screen.getByRole("button", { name: "Link a project or tasks" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Link a project" }));
+    const dialog = screen.getByRole("dialog", { name: "Link a project" });
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
+    expect(
+      within(dialog).getByText("On another objective now"),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("radio", { name: /p-1/ }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Link project" }),
+    );
+    expect(state.updateProject).toHaveBeenCalledWith("p-1", { goalId: "g-1" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(state.reloadTasks).toHaveBeenCalled();
+  });
+
+  it("says why beside the button when a project will not be linked", async () => {
+    state.updateProject = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(422, "unprocessable", "That objective is finished."),
+      );
+    state.linkable = [project("p-1")];
+    const { user } = await show();
+    await user.click(screen.getByRole("button", { name: "Link a project" }));
+    await user.click(screen.getByRole("radio", { name: /p-1/ }));
+    await user.click(screen.getByRole("button", { name: "Link project" }));
+    expect(
+      await screen.findByText("That objective is finished."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("lets a project go again", async () => {
+    state.linkable = [project("p-1", { goalId: "g-1" })];
+    const { user } = await show();
+    await user.click(
+      screen.getByRole("button", { name: "More for Project p-1" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Remove the link" }));
+    expect(state.updateProject).toHaveBeenCalledWith("p-1", { goalId: null });
+  });
+
   it("is not there while Projects is off", async () => {
     state.projects = false;
     await show();
     expect(
-      screen.queryByRole("heading", { name: "Tasks" }),
+      screen.queryByRole("heading", { name: "Projects and tasks" }),
     ).not.toBeInTheDocument();
   });
 });

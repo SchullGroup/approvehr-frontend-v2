@@ -1,10 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCycle } from "@/lib/api/performance";
 
 /**
- * The Archived view of the periods table.
+ * The period cards: Open, History and Archived.
  *
  * It is for the people who can archive, it asks the server only while it is open, and the other two
  * views never hold a period that has been put away (the server leaves it out of them).
@@ -51,9 +51,9 @@ vi.mock("@/lib/store/performance", () => ({
   },
 }));
 
-const { PeriodsTable } =
-  await import("@/app/(app)/performance/overview/periods-table");
-const Periods = () => <PeriodsTable periods={live} today="2026-12-23" />;
+const { PeriodCards } =
+  await import("@/app/(app)/performance/overview/period-cards");
+const Periods = () => <PeriodCards periods={live} today="2026-12-23" />;
 
 const period = (id: string, stage: ApiCycle["stage"]) =>
   ({
@@ -79,14 +79,14 @@ beforeEach(() => {
 describe("the tab", () => {
   it("is there for somebody who can archive", () => {
     render(<Periods />);
-    expect(screen.getByRole("radio", { name: /Archived/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Archived/ })).toBeInTheDocument();
   });
 
   it("is not there for anybody else", () => {
     canManage = false;
     render(<Periods />);
     expect(
-      screen.queryByRole("radio", { name: /Archived/ }),
+      screen.queryByRole("tab", { name: /Archived/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe("the tab", () => {
   it("lists the periods that have been put away when opened", async () => {
     const user = userEvent.setup();
     render(<Periods />);
-    await user.click(screen.getByRole("radio", { name: /Archived/ }));
+    await user.click(screen.getByRole("tab", { name: /Archived/ }));
     expect(archivedAsked).toContain(true);
     const link = screen.getByRole("link", { name: /Period old/ });
     expect(link).toHaveAttribute("href", "/performance/periods/old");
@@ -108,7 +108,7 @@ describe("the tab", () => {
     archived = [];
     const user = userEvent.setup();
     render(<Periods />);
-    await user.click(screen.getByRole("radio", { name: /Archived/ }));
+    await user.click(screen.getByRole("tab", { name: /Archived/ }));
     expect(screen.getByText("Nothing is archived")).toBeInTheDocument();
     expect(screen.queryByText("Period open")).not.toBeInTheDocument();
     expect(screen.queryByText("Period done")).not.toBeInTheDocument();
@@ -119,7 +119,7 @@ describe("the tab", () => {
     archivedError = { message: "boom" };
     const user = userEvent.setup();
     render(<Periods />);
-    await user.click(screen.getByRole("radio", { name: /Archived/ }));
+    await user.click(screen.getByRole("tab", { name: /Archived/ }));
     expect(screen.queryByText("Nothing is archived")).not.toBeInTheDocument();
   });
 });
@@ -128,10 +128,25 @@ describe("the other tabs", () => {
   it("still hold the open periods and the published ones, as they did", async () => {
     const user = userEvent.setup();
     render(<Periods />);
-    const list = screen.getByRole("table");
-    expect(within(list).getByText("Period open")).toBeInTheDocument();
-    expect(within(list).queryByText("Period done")).toBeNull();
-    await user.click(screen.getByRole("radio", { name: /History/ }));
+    expect(screen.getByRole("link", { name: /Period open/ })).toHaveAttribute(
+      "href",
+      "/performance/periods/open",
+    );
+    expect(screen.queryByText("Period done")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: /History/ }));
     expect(screen.getByText("Period done")).toBeInTheDocument();
+  });
+
+  it("opens on the finished ones when nothing is open", () => {
+    live = [period("done", "PUBLISHED")];
+    render(<Periods />);
+    expect(screen.getByText("Period done")).toBeInTheDocument();
+  });
+
+  it("draws a period as a card with its four stages", () => {
+    render(<Periods />);
+    expect(
+      screen.getByRole("progressbar", { name: "Period open progress" }),
+    ).toBeInTheDocument();
   });
 });

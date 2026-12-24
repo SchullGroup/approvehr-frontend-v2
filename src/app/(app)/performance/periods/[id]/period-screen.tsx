@@ -28,7 +28,9 @@ import {
 import { groupOf, hasGroup } from "@/lib/performance/period-group";
 import { stageName } from "@/lib/performance/person-period";
 import { resultsHrefFor } from "@/lib/performance/results-period";
-import { countsFromReport } from "@/lib/performance/stage-fill";
+import { countsFromReport, overallShare } from "@/lib/performance/stage-fill";
+import { StageProgress } from "@/components/performance/stage-progress";
+import { departmentTone } from "@/components/ui/department-card";
 import { useAdvancedSettings } from "@/lib/store/advanced-settings";
 import { useAppraiserTiers } from "@/lib/store/appraiser-tiers";
 import {
@@ -56,7 +58,6 @@ import { PeriodPeople } from "./period-people";
 import { QuestionsPanel } from "./period-questions";
 import { PeriodReady, useReadySteps } from "./period-ready";
 import { PeriodSettings } from "./period-settings";
-import { PeriodStages } from "./period-stages";
 import { STAGE_AFTER, STAGE_MOVE } from "./stage-move";
 
 type TabId = "ready" | "people" | "questions" | "settings";
@@ -322,11 +323,24 @@ export function PeriodScreen({
       />
 
       <PageBody className="flex flex-col gap-8">
-        {!draft && period && counts && (
-          <PeriodStages stage={period.stage} counts={counts} />
-        )}
+        {/* One brought in from before the product has scores and no forms: an
+            empty bar over it would say nobody did anything. */}
+        {!draft &&
+          period &&
+          counts &&
+          !(published && overallShare(counts) === 0) && (
+            <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+              <StageProgress
+                stage={period.stage}
+                counts={counts}
+                tone={departmentTone(period.name)}
+                label={period.name}
+                detailed
+              />
+            </div>
+          )}
         {unassigned !== null && canManage && (
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-y border-line py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border border-line bg-surface px-5 py-3">
             <p className="text-body-sm text-muted">{unassigned}</p>
             <ButtonLink
               variant="outline"
@@ -355,7 +369,11 @@ export function PeriodScreen({
           >
             {period && tab !== undefined && (
               <PeriodTabs items={tabs} value={tab} onChange={setTab}>
-                {tab === "ready" && <PeriodReady steps={steps} />}
+                {tab === "ready" && (
+                  <Sheet>
+                    <PeriodReady steps={steps} />
+                  </Sheet>
+                )}
                 {tab === "people" && detail.participants && (
                   <div className="flex flex-col gap-12">
                     <PeriodPeople
@@ -386,23 +404,27 @@ export function PeriodScreen({
                   </div>
                 )}
                 {tab === "questions" && (
-                  <QuestionsPanel
-                    cycleId={cycleId}
-                    editable={canManage && !published}
-                    draft={draft}
-                    onEdit={() => setEditing("questions")}
-                    onChanged={reload}
-                  />
+                  <Sheet>
+                    <QuestionsPanel
+                      cycleId={cycleId}
+                      editable={canManage && !published}
+                      draft={draft}
+                      onEdit={() => setEditing("questions")}
+                      onChanged={reload}
+                    />
+                  </Sheet>
                 )}
                 {tab === "settings" && (
-                  <PeriodSettings
-                    period={period}
-                    draft={draft}
-                    onChanged={reload}
-                    advanced={advanced}
-                    onOpenAdvanced={() => setEditing("advanced")}
-                    tiers={tiers.map}
-                  />
+                  <Sheet>
+                    <PeriodSettings
+                      period={period}
+                      draft={draft}
+                      onChanged={reload}
+                      advanced={advanced}
+                      onOpenAdvanced={() => setEditing("advanced")}
+                      tiers={tiers.map}
+                    />
+                  </Sheet>
                 )}
               </PeriodTabs>
             )}
@@ -546,6 +568,15 @@ function nextFor({
     };
   }
   return moveOn;
+}
+
+/** One white card on the page's grey ground, for a tab that is read down. */
+function Sheet({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+      {children}
+    </div>
+  );
 }
 
 function Subline({ period }: { period: ApiCycle }) {

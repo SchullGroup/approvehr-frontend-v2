@@ -503,7 +503,7 @@ const HeadcountByDepartment: WidgetComponent = ({
     const id = departments.find((one) => one.name === name)?.id;
     return directory.people
       .filter((person) => id !== undefined && person.departmentId === id)
-      .map((person) => person.fullName);
+      .map((person) => ({ id: person.id, name: person.fullName }));
   };
   return (
     <Panel title="Headcount by department">

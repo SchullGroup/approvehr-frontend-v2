@@ -302,20 +302,33 @@ describe("HR", () => {
     state.can = HR;
   });
 
-  it("opens on the period due soonest, and lists every open one", () => {
+  it("opens on a large card for each open period, the one due soonest first", () => {
     state.cycles = [
       period({ id: "d", name: "Next year", stage: "DRAFT" }),
       period(),
     ];
     render(<PerformanceScreen />);
+    const cards = screen
+      .getAllByRole("link")
+      .filter((link) =>
+        link.getAttribute("href")?.startsWith("/performance/periods/"),
+      );
+    expect(cards.map((card) => card.getAttribute("href"))).toEqual([
+      "/performance/periods/c1",
+      "/performance/periods/d",
+    ]);
+    expect(cards[0]).toHaveTextContent("Q3 2026");
+    expect(cards[0]).toHaveTextContent("Due 14 Jan 2099");
+    expect(screen.getAllByRole("progressbar")).toHaveLength(2);
+  });
+
+  it("keeps their own waiting work under the periods", () => {
+    state.toComplete = [review()];
+    render(<PerformanceScreen />);
+    expect(screen.getByText("Waiting for you")).toBeInTheDocument();
     expect(
-      within(lead()).getByText("Managers are writing"),
+      screen.getByRole("link", { name: "Write your self-appraisal" }),
     ).toBeInTheDocument();
-    const table = screen.getByRole("table");
-    expect(
-      within(table).getByRole("link", { name: "Q3 2026" }),
-    ).toHaveAttribute("href", "/performance/periods/c1");
-    expect(within(table).getByText("Not started")).toBeInTheDocument();
   });
 
   it("asks for a running period's figures, and not a draft's", () => {

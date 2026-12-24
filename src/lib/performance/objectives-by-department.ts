@@ -30,3 +30,44 @@ export function departmentKeyOf(
   const owned = goal.ownerId ? owners.get(goal.ownerId) : null;
   return owned ?? NO_DEPARTMENT_KEY;
 }
+
+/** One department's card: its name and how many objectives are under it. */
+export type DepartmentTally = { key: string; name: string; count: number };
+
+/**
+ * The cards: the company's own first, then every department by name (one with
+ * no objectives says so rather than being left out), then "No department" when
+ * anything is under it.
+ */
+export function departmentTallies(
+  goals: readonly ApiGoal[],
+  departments: readonly { id: string; name: string }[],
+  owners: OwnerDepartments,
+): DepartmentTally[] {
+  const counts = new Map<string, number>();
+  /* A department the list does not carry (archived since, say) keeps its
+     objectives on a card under the name they were filed with. */
+  const names = new Map(departments.map((one) => [one.id, one.name]));
+  for (const goal of goals) {
+    const key = departmentKeyOf(goal, owners);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (key === COMPANY_KEY || key === NO_DEPARTMENT_KEY || names.has(key)) {
+      continue;
+    }
+    names.set(key, goal.departmentName ?? "A department no longer listed");
+  }
+  const loose = counts.get(NO_DEPARTMENT_KEY) ?? 0;
+  return [
+    {
+      key: COMPANY_KEY,
+      name: "Whole company",
+      count: counts.get(COMPANY_KEY) ?? 0,
+    },
+    ...[...names]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([key, name]) => ({ key, name, count: counts.get(key) ?? 0 })),
+    ...(loose > 0
+      ? [{ key: NO_DEPARTMENT_KEY, name: "No department", count: loose }]
+      : []),
+  ];
+}

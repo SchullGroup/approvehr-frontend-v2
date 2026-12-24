@@ -13,7 +13,7 @@ export function PersonCell({
   if (!name) return <span className="text-body">{fallback}</span>;
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <Avatar name={name} employeeId={personId} size="xs" />
+      <Avatar name={name} employeeId={personId} size="xs" tone="auto" />
       <span className="truncate">{name}</span>
     </span>
   );
