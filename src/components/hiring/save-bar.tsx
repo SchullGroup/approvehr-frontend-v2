@@ -21,19 +21,13 @@ export function SaveBar({
   refused: ReactNode;
   onSave: () => void;
   onDiscard: () => void;
-  /** A quieter thing to press, to the left of Discard. Shown whether or not anything has changed. */
+  /** A quieter thing to press, between Discard and Save. */
   children?: ReactNode;
 }) {
-  if (!dirty && !children) return null;
+  if (!dirty) return null;
   return (
-    <div
-      className={
-        dirty
-          ? "sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface py-3"
-          : "flex flex-wrap items-center gap-2"
-      }
-    >
-      {dirty && refused && (
+    <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface py-3">
+      {refused && (
         <div
           role="alert"
           className="mr-auto min-w-48 flex-1 text-body-sm font-medium text-ink"
@@ -41,17 +35,13 @@ export function SaveBar({
           {refused}
         </div>
       )}
+      <Button variant="ghost" disabled={saving} onClick={onDiscard}>
+        Discard
+      </Button>
       {children}
-      {dirty && (
-        <>
-          <Button variant="ghost" disabled={saving} onClick={onDiscard}>
-            Discard
-          </Button>
-          <Button variant="accent" loading={saving} onClick={onSave}>
-            Save
-          </Button>
-        </>
-      )}
+      <Button variant="accent" loading={saving} onClick={onSave}>
+        Save
+      </Button>
     </div>
   );
 }

@@ -179,10 +179,10 @@ describe("a preview and a re-score", () => {
     });
   });
 
-  it("asks for the latest pass only, and can score everybody again", async () => {
+  it("asks for the latest pass of each kind, and can score everybody again", async () => {
     screening.runs.mockResolvedValue([]);
     await gateway.rescore.progress("p1", signal);
-    expect(screening.runs).toHaveBeenCalledWith("p1", 1, signal);
+    expect(screening.runs).toHaveBeenCalledWith("p1", 2, signal);
     screening.rescore.mockResolvedValue({});
     await gateway.rescore.start?.("p1");
     expect(screening.rescore).toHaveBeenCalledWith("p1");

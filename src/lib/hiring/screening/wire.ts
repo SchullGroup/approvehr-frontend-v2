@@ -172,9 +172,22 @@ export function problemsFromApi(
 
 const ACTIVE = new Set(["QUEUED", "RUNNING"]);
 
-/** How far the latest pass has got. A pass that stopped is said, not hidden. */
+/**
+ * How far the latest pass has got, newest first. A pass that stopped is said, not
+ * hidden.
+ *
+ * Saving criteria and a pass mark together starts one pass of each kind. The scoring
+ * is the one a person is waiting for, so while it runs it is the one that is shown,
+ * and if it stopped the pass over the flags after it does not hide that.
+ */
 export function progressFromRuns(runs: readonly ApiRun[]): RescoreProgress {
-  const latest = runs[0];
+  const scoring = runs.find((run) => run.kind === "RESCORE");
+  const active = (run: ApiRun | undefined) =>
+    run && ACTIVE.has(run.status) ? run : undefined;
+  const latest =
+    active(scoring) ??
+    runs.find((run) => active(run)) ??
+    (scoring?.status === "FAILED" ? scoring : runs[0]);
   if (!latest)
     return { running: false, done: 0, total: 0, cause: null, failure: null };
   const running = ACTIVE.has(latest.status);
