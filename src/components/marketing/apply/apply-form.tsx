@@ -94,6 +94,8 @@ type Errors = Record<string, string>;
 const CAPTCHA_SITE_KEY =
   process.env["NEXT_PUBLIC_TURNSTILE_SITE_KEY"]?.trim() || null;
 
+const BESIDE_THE_ADVERT = "lg:border-l lg:border-sand-line lg:pl-14";
+
 const PHONE_PATTERN = /^[0-9+()\-.\s]{7,30}$/;
 
 export function ApplyForm({
@@ -105,6 +107,7 @@ export function ApplyForm({
   captchaRequired = false,
   src = null,
   utm = null,
+  embedded = false,
   onFormChanged,
 }: {
   roleTitle: string;
@@ -120,6 +123,11 @@ export function ApplyForm({
   src?: string | null;
   /** The `utm_*` values on that link, if any. Sent with the application. */
   utm?: { source?: string; medium?: string; campaign?: string } | null;
+  /**
+   * Drawn inside a page that already says it is a preview: no note under the
+   * heading, and no rule down the side, which divides it from the advert.
+   */
+  embedded?: boolean;
   /**
    * Called when the API refuses an answer to a question this form does not have:
    * the advert's form changed while the applicant was filling it in. The page
@@ -396,6 +404,7 @@ export function ApplyForm({
         email={sent.email}
         company={company}
         client={client}
+        embedded={embedded}
         onAgain={startAgain}
       />
     );
@@ -411,11 +420,11 @@ export function ApplyForm({
       onSubmit={submit}
       noValidate
       aria-label={`Apply for ${roleTitle}`}
-      className="lg:border-l lg:border-sand-line lg:pl-14"
+      className={embedded ? undefined : BESIDE_THE_ADVERT}
     >
       <h2 className="text-h3 text-slate">Apply for this role</h2>
 
-      {client.mode !== "live" && (
+      {client.mode !== "live" && !embedded && (
         <p
           data-testid="apply-mode-note"
           className="mt-2 text-body-sm text-slate-muted"
@@ -783,12 +792,14 @@ function Sent({
   email,
   company,
   client,
+  embedded,
   onAgain,
 }: {
   result: ApplyResult;
   email: string;
   company: string;
   client: ApplyClient;
+  embedded: boolean;
   onAgain: () => void;
 }) {
   const card = useRef<HTMLDivElement | null>(null);
@@ -811,7 +822,7 @@ function Sent({
     <div
       ref={card}
       role="status"
-      className="scroll-mt-28 lg:border-l lg:border-sand-line lg:pl-14"
+      className={cn("scroll-mt-28", !embedded && BESIDE_THE_ADVERT)}
     >
       <ApprovalMark state="done" size={56} />
       <h2

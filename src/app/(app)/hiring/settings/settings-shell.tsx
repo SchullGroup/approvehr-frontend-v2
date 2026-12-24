@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui";
+export { SaveBar } from "@/components/hiring/save-bar";
 import { NoAccess } from "@/components/portal/require-permission";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { usePermissions } from "@/lib/permissions";
@@ -45,44 +46,5 @@ export function HiringSettingsShell({
         )}
       </PageBody>
     </LedgerPage>
-  );
-}
-
-/**
- * Save and Discard, there only while something has changed and always in reach.
- *
- * A refusal is said beside the buttons, and nothing that was typed is lost.
- */
-export function SaveBar({
-  dirty,
-  saving,
-  refused,
-  onSave,
-  onDiscard,
-}: {
-  dirty: boolean;
-  saving: boolean;
-  refused: string | null;
-  onSave: () => void;
-  onDiscard: () => void;
-}) {
-  if (!dirty) return null;
-  return (
-    <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface py-3">
-      {refused && (
-        <p
-          role="alert"
-          className="mr-auto min-w-48 flex-1 text-body-sm font-medium text-ink"
-        >
-          {refused}
-        </p>
-      )}
-      <Button variant="ghost" disabled={saving} onClick={onDiscard}>
-        Discard
-      </Button>
-      <Button variant="accent" loading={saving} onClick={onSave}>
-        Save
-      </Button>
-    </div>
   );
 }

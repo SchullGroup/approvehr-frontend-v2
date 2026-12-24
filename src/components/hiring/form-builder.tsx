@@ -1,67 +1,43 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2, Undo2, X } from "lucide-react";
+import { useId, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  Field,
-  IconButton,
-  Input,
+  LedgerSection,
+  RowActions,
   SegmentedControl,
-  Select,
-  Switch,
+  Sortable,
+  SortableHandle,
+  TextLink,
 } from "@/components/ui";
 import {
+  QuestionDialog,
+  type FileRoom,
+} from "@/components/hiring/question-dialog";
+import {
   FILE_QUESTIONS_MAX,
-  OPTIONS_MAX,
   QUESTIONS_MAX,
-  QUESTION_KINDS,
   QUESTION_KIND_INFO,
-  WORD_LIMIT_MAX,
-  WORD_LIMIT_MIN,
-  addQuestion,
-  blankOption,
-  blankQuestion,
   fileQuestions,
-  changeKind,
-  defaultWordLimit,
   moveQuestion,
   removeQuestion,
   updateQuestion,
   type FormDefinition,
   type FormQuestion,
-  type KnockoutAnswer,
   type Presence,
-  type QuestionKind,
 } from "@/lib/marketing/apply-form";
 
 /**
- * The editor for an advert's application form.
+ * The editor for an advert's application form: what everyone is asked, then the
+ * advert's own questions, a line each.
  *
- * Controlled: it holds no form of its own, only what is needed to undo a removal.
- * The page above it owns the value, the saving and the unsaved-changes guard, so
- * the same editor sits on the advert's own screen and inside the requisition
- * wizard without either having to know about the other.
+ * Controlled: it holds no form of its own, only what is needed to undo a removal. The
+ * page above owns the value, the saving, the unsaved-changes guard and which question
+ * is open, so that a refused save can open the question it is about.
  *
- * ## Why every move has a button
- *
- * Reordering is up and down buttons, not dragging. A drag handle is no use to
- * somebody on a keyboard or a phone, and the order of questions is exactly the
- * thing people fix on a train. The buttons name the question they move
- * ("Move question 2 up"), and one at the end of the list is disabled rather than
- * hidden, so the controls do not jump about under the pointer.
- *
- * ## What a knockout is, said where the switch is
- *
- * It flags the application for a person to look at. It does not reject anybody,
- * and the sentence says so beside the switch rather than in a help page, because
- * somebody turning it on is deciding what a machine does to a stranger.
+ * Questions are put in order by dragging the handle, with the keyboard on that same
+ * handle, or with Move up and Move down in a question's menu.
  */
 
 const PRESENCE_OPTIONS: { value: Presence; label: string }[] = [
@@ -70,23 +46,37 @@ const PRESENCE_OPTIONS: { value: Presence; label: string }[] = [
   { value: "REQUIRED", label: "Required" },
 ];
 
-export const KNOCKOUT_STATEMENT =
-  "A knockout flags the application for a person to review. It never turns anyone down.";
+const nameOf = (question: FormQuestion): string =>
+  question.label.trim() || "Question with no words yet";
+
+/** "Yes or no · Required · Flags No". */
+function lineOf(question: FormQuestion): string {
+  return [
+    QUESTION_KIND_INFO[question.kind].label,
+    question.required ? "Required" : "Optional",
+    question.kind === "YES_NO" && question.knockout
+      ? `Flags ${question.knockoutWhen === "YES" ? "Yes" : "No"}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export function FormBuilder({
   value,
   onChange,
+  open,
+  onOpen,
   problems = {},
-  formProblem = null,
-  readOnly = false,
   filesAvailable = true,
 }: {
   value: FormDefinition;
   onChange: (next: FormDefinition) => void;
-  /** One sentence per question id, shown under the question. */
+  /** The question being edited, `"new"` for one being added, or null. */
+  open: string | null;
+  onOpen: (next: string | null) => void;
+  /** One sentence per question id, shown on its row and in its pop-up. */
   problems?: Record<string, string>;
-  formProblem?: string | null;
-  readOnly?: boolean;
   /** False when no bucket is set up, so a file box would not work yet. */
   filesAvailable?: boolean;
 }) {
@@ -95,628 +85,273 @@ export function FormBuilder({
     index: number;
   } | null>(null);
 
+  const { questions } = value;
+  const editing = questions.find((question) => question.id === open) ?? null;
+  const full = questions.length >= QUESTIONS_MAX;
+  const files: FileRoom = !filesAvailable
+    ? "no-storage"
+    : fileQuestions(questions).length >= FILE_QUESTIONS_MAX
+      ? "full"
+      : "yes";
+
   const setStandard = (key: keyof FormDefinition["standard"], next: Presence) =>
     onChange({ ...value, standard: { ...value.standard, [key]: next } });
 
-  const setQuestions = (questions: FormQuestion[]) =>
-    onChange({ ...value, questions });
-
-  const atLimit = value.questions.length >= QUESTIONS_MAX;
-  const fileLimit = fileQuestions(value.questions).length >= FILE_QUESTIONS_MAX;
+  const setQuestions = (next: FormQuestion[]) => {
+    setRemoved(null);
+    onChange({ ...value, questions: next });
+  };
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader
-          title="What everyone is asked"
-          description="First name, surname and email are always asked. Switch the rest on or off for this advert."
-        />
-        <CardBody className="flex flex-col gap-5">
-          <StandardRow
-            label="Phone number"
-            value={value.standard.phone}
-            onChange={(next) => setStandard("phone", next)}
-            readOnly={readOnly}
-          />
-          <StandardRow
-            label="CV upload"
-            value={value.standard.cv}
-            onChange={(next) => setStandard("cv", next)}
-            readOnly={readOnly}
+    <div className="flex flex-col gap-10">
+      <LedgerSection title="What everyone is asked">
+        <div className="divide-y divide-line border-y border-line">
+          <Row label="Name and email">
+            <span className="text-body-sm text-muted">Always asked</span>
+          </Row>
+          <Row label="Phone">
+            <SegmentedControl
+              label="Phone number"
+              options={PRESENCE_OPTIONS}
+              value={value.standard.phone}
+              onChange={(next) => setStandard("phone", next)}
+            />
+          </Row>
+          <Row
+            label="CV"
             note={
               filesAvailable
                 ? undefined
-                : "File storage is not set up yet, so applicants cannot attach a file."
+                : "File storage is not set up yet, so nobody can attach one."
             }
-          />
-          <StandardRow
-            label="A note"
-            value={value.standard.coverNote}
-            onChange={(next) => setStandard("coverNote", next)}
-            readOnly={readOnly}
-          />
-        </CardBody>
-      </Card>
-
-      <p
-        data-testid="consent-state"
-        className="rounded-lg border border-line bg-canvas px-4 py-3 text-body-sm text-body"
-      >
-        {value.consent.enabled
-          ? "Applicants tick a privacy notice before they send. That is a company setting, kept under Careers page settings."
-          : "Applicants are not asked to accept a privacy notice. Switch it on under Careers page settings."}
-      </p>
-
-      <section
-        aria-labelledby="form-questions-title"
-        className="flex flex-col gap-3"
-      >
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h3
-            id="form-questions-title"
-            className="text-body-md font-semibold text-ink"
           >
-            Your questions
-          </h3>
-          <span className="tabular text-body-sm text-muted">
-            {value.questions.length} of {QUESTIONS_MAX}
-          </span>
+            <SegmentedControl
+              label="CV upload"
+              options={PRESENCE_OPTIONS}
+              value={value.standard.cv}
+              onChange={(next) => setStandard("cv", next)}
+            />
+          </Row>
+          <Row label="A note">
+            <SegmentedControl
+              label="A note"
+              options={PRESENCE_OPTIONS}
+              value={value.standard.coverNote}
+              onChange={(next) => setStandard("coverNote", next)}
+            />
+          </Row>
+          <Row label="Privacy notice">
+            <span
+              data-testid="consent-state"
+              className="text-body-sm text-muted"
+            >
+              {value.consent.enabled ? "On" : "Off"} for every advert ·{" "}
+              <TextLink href="/hiring/postings/settings">Change</TextLink>
+            </span>
+          </Row>
         </div>
+      </LedgerSection>
 
-        {formProblem && (
-          <Callout tone="danger" title="Fix this first">
-            {formProblem}
-          </Callout>
-        )}
-
-        {value.questions.length === 0 && (
-          <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-body-sm text-muted">
-            No questions yet. Applicants will give their details and nothing
-            else.
+      <LedgerSection
+        title="Your questions"
+        action={
+          !full && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-sm:h-11"
+              onClick={() => onOpen("new")}
+            >
+              Add a question
+            </Button>
+          )
+        }
+      >
+        {questions.length === 0 ? (
+          <p className="border-t border-line pt-4 text-body-sm text-muted">
+            None yet.
           </p>
-        )}
-
-        <ol className="flex list-none flex-col gap-3 p-0">
-          {value.questions.map((question, index) => (
-            <li key={question.id}>
-              <QuestionCard
+        ) : (
+          <Sortable
+            items={questions}
+            keyOf={(question) => question.id}
+            labelOf={nameOf}
+            gap={0}
+            className="divide-y divide-line border-y border-line"
+            onReorder={(ids) =>
+              setQuestions(
+                ids.flatMap(
+                  (id) =>
+                    questions.find((question) => question.id === id) ?? [],
+                ),
+              )
+            }
+          >
+            {(question, { handleProps, position, total }) => (
+              <QuestionRow
                 question={question}
-                index={index}
-                total={value.questions.length}
                 problem={problems[question.id]}
-                readOnly={readOnly}
-                filesAvailable={filesAvailable}
-                onChange={(change) =>
-                  setQuestions(
-                    updateQuestion(value.questions, question.id, change),
-                  )
+                handle={
+                  <SortableHandle
+                    handleProps={handleProps}
+                    className="-ml-1.5 max-sm:size-11"
+                  />
                 }
-                onReplace={(next) =>
-                  setQuestions(
-                    value.questions.map((entry) =>
-                      entry.id === question.id ? next : entry,
-                    ),
-                  )
-                }
+                first={position === 1}
+                last={position === total}
+                onOpen={() => onOpen(question.id)}
                 onMove={(direction) =>
-                  setQuestions(
-                    moveQuestion(value.questions, question.id, direction),
-                  )
+                  setQuestions(moveQuestion(questions, question.id, direction))
                 }
                 onRemove={() => {
-                  setRemoved({ question, index });
-                  setQuestions(removeQuestion(value.questions, question.id));
+                  setQuestions(removeQuestion(questions, question.id));
+                  setRemoved({ question, index: position - 1 });
                 }}
               />
-            </li>
-          ))}
-        </ol>
+            )}
+          </Sortable>
+        )}
+
+        {full && (
+          <p className="mt-3 text-body-sm text-muted">
+            {QUESTIONS_MAX} questions is the most a form can hold.
+          </p>
+        )}
 
         {removed && (
           <p
             role="status"
-            className="flex flex-wrap items-center gap-2 rounded-lg bg-canvas px-4 py-2.5 text-body-sm text-body"
+            className="mt-3 flex flex-wrap items-center gap-x-1 text-body-sm text-muted"
           >
             <span className="min-w-0">
-              Removed{" "}
-              <strong className="font-medium text-ink">
-                {removed.question.label.trim() || "an empty question"}
-              </strong>
-              .
+              Removed “{nameOf(removed.question)}”.
               {(removed.question.answered ?? 0) > 0 &&
-                " People already answered it, so their answers are kept; it just stops being asked."}
+                " Answers already given are kept."}
             </span>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => {
-                const next = [...value.questions];
-                next.splice(
-                  Math.min(removed.index, next.length),
-                  0,
-                  removed.question,
-                );
+                const next = [...questions];
+                next.splice(removed.index, 0, removed.question);
                 setQuestions(next);
-                setRemoved(null);
               }}
             >
-              <Undo2 aria-hidden="true" className="size-3.5" />
               Undo
             </Button>
           </p>
         )}
+      </LedgerSection>
 
-        {!readOnly && (
-          <fieldset
-            className="min-w-0 rounded-lg border border-line p-4"
-            disabled={atLimit}
-          >
-            <legend className="px-1 text-body-sm font-medium text-ink">
-              Add a question
-            </legend>
-            <div className="mt-1 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              {QUESTION_KINDS.map((kind) => {
-                const unavailable =
-                  kind === "FILE" && (!filesAvailable || fileLimit);
-                return (
-                  <button
-                    key={kind}
-                    type="button"
-                    disabled={unavailable}
-                    onClick={() => {
-                      setRemoved(null);
-                      setQuestions(addQuestion(value.questions, kind));
-                    }}
-                    className={cn(
-                      "flex min-h-14 flex-col items-start gap-0.5 rounded-md border border-line bg-surface px-3 py-2 text-left transition-colors",
-                      "hover:border-accent-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
-                      "disabled:cursor-not-allowed disabled:opacity-50",
-                    )}
-                  >
-                    <span className="flex items-center gap-1.5 text-body-sm font-medium text-ink">
-                      <Plus aria-hidden="true" className="size-3.5" />
-                      {QUESTION_KIND_INFO[kind].label}
-                    </span>
-                    <span className="text-meta text-muted">
-                      {unavailable
-                        ? filesAvailable
-                          ? `A form can ask for ${FILE_QUESTIONS_MAX} files.`
-                          : "Needs file storage."
-                        : QUESTION_KIND_INFO[kind].hint}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {filesAvailable && !fileLimit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-2"
-                onClick={() => {
-                  setRemoved(null);
-                  setQuestions([
-                    ...value.questions,
-                    {
-                      ...blankQuestion("FILE"),
-                      label: "Your covering letter",
-                    },
-                  ]);
-                }}
-              >
-                <Plus aria-hidden="true" className="size-4" />
-                Covering letter upload
-              </Button>
-            )}
-            {atLimit && (
-              <p className="mt-2 text-body-sm text-muted">
-                That is the most a form can hold.
-              </p>
-            )}
-          </fieldset>
-        )}
-      </section>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-
-function StandardRow({
-  label,
-  value,
-  onChange,
-  readOnly,
-  note,
-}: {
-  label: string;
-  value: Presence;
-  onChange: (next: Presence) => void;
-  readOnly: boolean;
-  note?: string | undefined;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0">
-        <p className="text-body-sm font-medium text-ink">{label}</p>
-        {note && <p className="mt-0.5 text-body-sm text-muted">{note}</p>}
-      </div>
-      {readOnly ? (
-        <Badge tone="neutral">
-          {PRESENCE_OPTIONS.find((option) => option.value === value)?.label}
-        </Badge>
-      ) : (
-        <SegmentedControl
-          label={label}
-          options={PRESENCE_OPTIONS}
-          value={value}
-          onChange={onChange}
+      {(open === "new" || editing) && (
+        <QuestionDialog
+          key={open}
+          question={editing}
+          problem={editing ? problems[editing.id] : null}
+          files={files}
+          onClose={() => onOpen(null)}
+          onDone={(question) => {
+            setQuestions(
+              editing
+                ? updateQuestion(questions, editing.id, question)
+                : [...questions, question],
+            );
+            onOpen(null);
+          }}
         />
       )}
     </div>
   );
 }
 
-/* -------------------------------------------------------------------------- */
-
-function QuestionCard({
-  question,
-  index,
-  total,
-  problem,
-  readOnly,
-  filesAvailable,
-  onChange,
-  onReplace,
-  onMove,
-  onRemove,
+function Row({
+  label,
+  note,
+  children,
 }: {
-  question: FormQuestion;
-  index: number;
-  total: number;
-  problem: string | undefined;
-  readOnly: boolean;
-  filesAvailable: boolean;
-  onChange: (change: Partial<FormQuestion>) => void;
-  onReplace: (next: FormQuestion) => void;
-  onMove: (direction: -1 | 1) => void;
-  onRemove: () => void;
-}) {
-  const position = index + 1;
-  const answered = question.answered ?? 0;
-  const kindLabel = QUESTION_KIND_INFO[question.kind].label;
-  const isChoice =
-    question.kind === "SINGLE_CHOICE" || question.kind === "MULTI_CHOICE";
-
-  return (
-    <section
-      aria-label={`Question ${position}: ${kindLabel}`}
-      data-testid="form-question"
-      className={cn(
-        "rounded-lg border bg-surface",
-        problem ? "border-danger-text" : "border-line",
-      )}
-    >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="tabular flex size-6 items-center justify-center rounded-full bg-sunken text-meta font-semibold text-muted">
-            {position}
-          </span>
-          <Badge tone="neutral" size="sm">
-            {kindLabel}
-          </Badge>
-          {question.knockout && (
-            <Badge tone="warning" size="sm">
-              Knockout
-            </Badge>
-          )}
-        </div>
-        {!readOnly && (
-          <div className="flex items-center gap-0.5">
-            <IconButton
-              label={`Move question ${position} up`}
-              size="sm"
-              disabled={index === 0}
-              onClick={() => onMove(-1)}
-            >
-              <ArrowUp aria-hidden="true" className="size-4" />
-            </IconButton>
-            <IconButton
-              label={`Move question ${position} down`}
-              size="sm"
-              disabled={index === total - 1}
-              onClick={() => onMove(1)}
-            >
-              <ArrowDown aria-hidden="true" className="size-4" />
-            </IconButton>
-            <IconButton
-              label={`Delete question ${position}`}
-              size="sm"
-              onClick={onRemove}
-            >
-              <Trash2 aria-hidden="true" className="size-4" />
-            </IconButton>
-          </div>
-        )}
-      </header>
-
-      <div className="flex flex-col gap-4 p-4">
-        <Field label="Question" required error={problem}>
-          <Input
-            value={question.label}
-            readOnly={readOnly}
-            maxLength={220}
-            placeholder={placeholderFor(question.kind)}
-            onChange={(event) => onChange({ label: event.target.value })}
-          />
-        </Field>
-
-        <Field label="Helper text" optional help="A line under the question.">
-          <Input
-            value={question.helper}
-            readOnly={readOnly}
-            maxLength={320}
-            onChange={(event) => onChange({ helper: event.target.value })}
-          />
-        </Field>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Kind of answer"
-            {...(answered > 0
-              ? {
-                  help: `${answered} ${answered === 1 ? "application has" : "applications have"} answered this, so its kind cannot change. Remove it and add a new question instead.`,
-                }
-              : {})}
-          >
-            <Select
-              value={question.kind}
-              disabled={readOnly || answered > 0}
-              onChange={(event) =>
-                onReplace(
-                  changeKind(question, event.target.value as QuestionKind),
-                )
-              }
-            >
-              {QUESTION_KINDS.map((kind) => (
-                <option
-                  key={kind}
-                  value={kind}
-                  disabled={kind === "FILE" && !filesAvailable}
-                >
-                  {QUESTION_KIND_INFO[kind].label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <div className="flex items-end pb-1.5">
-            <Switch
-              label="Required"
-              description="They cannot send without it."
-              checked={question.required}
-              disabled={readOnly}
-              onChange={(event) => onChange({ required: event.target.checked })}
-              className="w-full"
-            />
-          </div>
-        </div>
-
-        {question.kind === "LONG_TEXT" && (
-          <WordLimitControl
-            wordLimit={question.wordLimit}
-            readOnly={readOnly}
-            onChange={(wordLimit) => onChange({ wordLimit })}
-          />
-        )}
-
-        {question.kind === "NUMBER" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Smallest allowed" optional>
-              <Input
-                type="number"
-                value={question.min ?? ""}
-                readOnly={readOnly}
-                onChange={(event) =>
-                  onChange({
-                    min:
-                      event.target.value === ""
-                        ? null
-                        : Number(event.target.value),
-                  })
-                }
-              />
-            </Field>
-            <Field label="Largest allowed" optional>
-              <Input
-                type="number"
-                value={question.max ?? ""}
-                readOnly={readOnly}
-                onChange={(event) =>
-                  onChange({
-                    max:
-                      event.target.value === ""
-                        ? null
-                        : Number(event.target.value),
-                  })
-                }
-              />
-            </Field>
-          </div>
-        )}
-
-        {isChoice && (
-          <OptionsEditor
-            question={question}
-            readOnly={readOnly}
-            onChange={(options) => onChange({ options })}
-          />
-        )}
-
-        {question.kind === "YES_NO" && (
-          <div className="flex flex-col gap-3 rounded-md bg-canvas p-3.5">
-            <Switch
-              label="Knockout question"
-              description={KNOCKOUT_STATEMENT}
-              checked={question.knockout}
-              disabled={readOnly}
-              onChange={(event) => onChange({ knockout: event.target.checked })}
-            />
-            {question.knockout && !question.required && (
-              <p className="text-body-sm text-warning-text">
-                This one is not required, so somebody can skip it and nothing is
-                flagged. Switch on Required above if every applicant should
-                answer.
-              </p>
-            )}
-            {question.knockout && (
-              <Field label="Flag it when the answer is">
-                <Select
-                  value={question.knockoutWhen}
-                  disabled={readOnly}
-                  onChange={(event) =>
-                    onChange({
-                      knockoutWhen: event.target.value as KnockoutAnswer,
-                    })
-                  }
-                >
-                  <option value="NO">No</option>
-                  <option value="YES">Yes</option>
-                </Select>
-              </Field>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function placeholderFor(kind: QuestionKind): string {
-  switch (kind) {
-    case "YES_NO":
-      return "Do you have the right to work in Nigeria?";
-    case "NUMBER":
-      return "How many years have you run payroll?";
-    case "URL":
-      return "Link to your portfolio";
-    case "FILE":
-      return "Attach a work sample";
-    case "LONG_TEXT":
-      return "Why do you want this job?";
-    case "SINGLE_CHOICE":
-    case "MULTI_CHOICE":
-      return "Which of these have you used?";
-    default:
-      return "What is your current job title?";
-  }
-}
-
-function WordLimitControl({
-  wordLimit,
-  readOnly,
-  onChange,
-}: {
-  wordLimit: number | null;
-  readOnly: boolean;
-  onChange: (next: number | null) => void;
+  label: string;
+  note?: string | undefined;
+  children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-md bg-canvas p-3.5">
-      <Switch
-        label="Word limit"
-        description="A live count shows under the box, and an answer over the limit is refused."
-        checked={wordLimit !== null}
-        disabled={readOnly}
-        onChange={(event) =>
-          onChange(event.target.checked ? defaultWordLimit : null)
-        }
-      />
-      {wordLimit !== null && (
-        <Field
-          label="Most words"
-          help={`From ${WORD_LIMIT_MIN} to ${WORD_LIMIT_MAX}.`}
-        >
-          <Input
-            type="number"
-            inputMode="numeric"
-            min={WORD_LIMIT_MIN}
-            max={WORD_LIMIT_MAX}
-            value={wordLimit === 0 ? "" : wordLimit}
-            readOnly={readOnly}
-            onChange={(event) =>
-              onChange(
-                event.target.value === ""
-                  ? 0
-                  : Math.trunc(Number(event.target.value)),
-              )
-            }
-          />
-        </Field>
-      )}
+    <div className="flex min-h-13 items-center justify-between gap-x-4 gap-y-2 py-2 max-sm:flex-wrap">
+      <span className="min-w-0">
+        <span className="block text-body-sm font-medium text-ink">{label}</span>
+        {note && <span className="block text-body-sm text-muted">{note}</span>}
+      </span>
+      <div className="shrink-0">{children}</div>
     </div>
   );
 }
 
-function OptionsEditor({
+function QuestionRow({
   question,
-  readOnly,
-  onChange,
+  problem,
+  handle,
+  first,
+  last,
+  onOpen,
+  onMove,
+  onRemove,
 }: {
   question: FormQuestion;
-  readOnly: boolean;
-  onChange: (options: FormQuestion["options"]) => void;
+  problem: string | undefined;
+  handle: React.ReactNode;
+  first: boolean;
+  last: boolean;
+  onOpen: () => void;
+  onMove: (direction: -1 | 1) => void;
+  onRemove: () => void;
 }) {
-  const { options } = question;
+  const problemId = useId();
+  const name = nameOf(question);
   return (
-    <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-1 text-body-sm font-medium text-ink">
-        Options
-      </legend>
-      {options.map((option, index) => (
-        <div key={option.id} className="flex items-center gap-2">
-          <Input
-            aria-label={`Option ${index + 1}`}
-            value={option.label}
-            readOnly={readOnly}
-            maxLength={130}
-            placeholder={`Option ${index + 1}`}
-            onChange={(event) =>
-              onChange(
-                options.map((entry) =>
-                  entry.id === option.id
-                    ? { ...entry, label: event.target.value }
-                    : entry,
-                ),
-              )
-            }
-          />
-          {!readOnly && (
-            <IconButton
-              label={`Remove option ${index + 1}`}
-              size="sm"
-              disabled={options.length <= 2}
-              onClick={() =>
-                onChange(options.filter((entry) => entry.id !== option.id))
-              }
-            >
-              <X aria-hidden="true" className="size-4" />
-            </IconButton>
+    <div
+      data-testid="form-question"
+      className="flex min-h-13 items-center gap-1.5 bg-surface"
+    >
+      {handle}
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-describedby={problem ? problemId : undefined}
+        className="group min-w-0 flex-1 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+      >
+        <span
+          className={cn(
+            "block text-body-sm underline-offset-4 group-hover:underline",
+            question.label.trim() ? "font-medium text-ink" : "text-muted",
           )}
-        </div>
-      ))}
-      {!readOnly && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="self-start"
-          disabled={options.length >= OPTIONS_MAX}
-          onClick={() => onChange([...options, blankOption()])}
         >
-          <Plus aria-hidden="true" className="size-4" />
-          Add option
-        </Button>
-      )}
-    </fieldset>
+          {name}
+        </span>
+        <span className="block text-body-sm text-muted">
+          {lineOf(question)}
+        </span>
+        {problem && (
+          <span id={problemId} className="block text-body-sm text-danger-text">
+            {problem}
+          </span>
+        )}
+      </button>
+      <RowActions
+        label={`Actions for ${name}`}
+        items={[
+          { label: "Edit question", onSelect: onOpen },
+          {
+            label: "Move up",
+            available: !first,
+            onSelect: () => onMove(-1),
+          },
+          {
+            label: "Move down",
+            available: !last,
+            onSelect: () => onMove(1),
+          },
+          "separator",
+          { label: "Delete question", tone: "danger", onSelect: onRemove },
+        ]}
+      />
+    </div>
   );
 }

@@ -38,7 +38,26 @@ const mount = (job = "req-01", search = "?tab=advert&part=form") => {
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
-const questionCards = () => screen.getAllByTestId("form-question");
+const rows = () => screen.getAllByTestId("form-question");
+const words = () =>
+  rows().map(
+    (row) => within(row).getAllByRole("button")[1]?.firstChild?.textContent,
+  );
+const save = () => screen.queryByRole("button", { name: "Save" });
+
+type User = ReturnType<typeof userEvent.setup>;
+
+async function menu(user: User, position: number, item: string) {
+  await user.click(
+    within(rows()[position - 1]!).getByRole("button", { name: /^Actions for/ }),
+  );
+  await user.click(screen.getByRole("menuitem", { name: item }));
+}
+
+async function open(user: User, position: number) {
+  await user.click(within(rows()[position - 1]!).getAllByRole("button")[1]!);
+  return within(screen.getByRole("dialog"));
+}
 
 describe("the advert", () => {
   it("says it is demo data, and keeps the form in this browser", async () => {
@@ -50,10 +69,9 @@ describe("the advert", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      (await screen.findAllByText("Demo data, this browser only")).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getByText(/kept on this device and are not published anywhere/),
+      await screen.findByText(
+        "Demo data, this browser only. Nothing here is published.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -157,13 +175,7 @@ describe("the form, edited and saved in this browser", () => {
   it("loads the seeded questions in order", async () => {
     mount();
     await screen.findAllByTestId("form-question");
-    expect(
-      questionCards().map((card) =>
-        within(card)
-          .getByLabelText(/^Question/)
-          .getAttribute("value"),
-      ),
-    ).toEqual([
+    expect(words()).toEqual([
       "Do you have the right to work in Nigeria?",
       "How many years have you worked in this field?",
       "How soon could you start?",
@@ -172,52 +184,57 @@ describe("the form, edited and saved in this browser", () => {
     ]);
   });
 
-  it("marks the form unsaved as soon as it is edited, and Save clears it", async () => {
+  it("offers Save and Discard only once something has changed, and Save clears them", async () => {
     const user = userEvent.setup();
     mount();
     await screen.findAllByTestId("form-question");
-    expect(screen.getByRole("button", { name: /Save form/ })).toBeDisabled();
+    expect(save()).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Discard" }),
+    ).not.toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", { name: "Move question 2 up" }),
-    );
-    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Save form/ })).toBeEnabled();
-
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
-    await waitFor(() =>
-      expect(screen.queryAllByText("Unsaved changes")).toHaveLength(0),
-    );
-    expect(within(questionCards()[0]!).getByLabelText(/^Question/)).toHaveValue(
-      "How many years have you worked in this field?",
-    );
+    await menu(user, 2, "Move up");
+    await user.click(save()!);
+    await waitFor(() => expect(save()).not.toBeInTheDocument());
+    expect(words()[0]).toBe("How many years have you worked in this field?");
+    expect(
+      await screen.findByText("Form saved in this browser"),
+    ).toBeInTheDocument();
   });
 
-  it("refuses to save a question that is not finished, and marks it", async () => {
+  it("will not put an unfinished question on the form, and marks its box", async () => {
     const user = userEvent.setup();
     mount();
     await screen.findAllByTestId("form-question");
-    const first = within(questionCards()[0]!).getByLabelText(/^Question/);
-    await user.clear(first);
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
-    expect(await screen.findByText("Write the question.")).toBeInTheDocument();
-    expect(first).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
+    const before = words()[0];
+    const pop = await open(user, 1);
+    const box = pop.getByLabelText(/^Question/);
+    await user.clear(box);
+    await user.click(pop.getByRole("button", { name: "Done" }));
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveAccessibleDescription("Write the question.");
+    await user.click(pop.getByRole("button", { name: "Cancel" }));
+    expect(words()[0]).toBe(before);
+    expect(save()).not.toBeInTheDocument();
   });
 
-  it("throws changes away on Discard, after asking", async () => {
+  it("throws changes away on Discard, after asking, and leaves no Undo behind", async () => {
     const user = userEvent.setup();
     mount();
     await screen.findAllByTestId("form-question");
-    await user.click(screen.getByRole("button", { name: "Delete question 1" }));
-    expect(questionCards()).toHaveLength(4);
+    await menu(user, 1, "Delete question");
+    expect(rows()).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Discard" }));
     await user.click(
       await screen.findByRole("button", { name: "Discard changes" }),
     );
-    await waitFor(() => expect(questionCards()).toHaveLength(5));
-    expect(screen.queryAllByText("Unsaved changes")).toHaveLength(0);
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    expect(save()).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Undo" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows an applicant's view beside the editor that changes as the editor does", async () => {
@@ -230,9 +247,11 @@ describe("the form, edited and saved in this browser", () => {
       "0 of 120 words",
     );
 
-    const limit = within(questionCards()[3]!).getByLabelText("Most words");
+    const pop = await open(user, 4);
+    const limit = pop.getByLabelText(/^Word limit/);
     await user.clear(limit);
     await user.type(limit, "60");
+    await user.click(pop.getByRole("button", { name: "Done" }));
     expect(preview.getByTestId("q-demo-q-why-count")).toHaveTextContent(
       "0 of 60 words",
     );
@@ -252,12 +271,10 @@ describe("leaving with unsaved work", () => {
     await screen.findAllByTestId("form-question");
     expect(leave()).toBe(false);
 
-    await user.click(
-      screen.getByRole("button", { name: "Move question 2 up" }),
-    );
+    await menu(user, 2, "Move up");
     expect(leave()).toBe(true);
 
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
+    await user.click(save()!);
     await waitFor(() => expect(leave()).toBe(false));
   });
 
@@ -266,9 +283,7 @@ describe("leaving with unsaved work", () => {
     const confirm = vi.spyOn(window, "confirm");
     mount();
     await screen.findAllByTestId("form-question");
-    await user.click(
-      screen.getByRole("button", { name: "Move question 2 up" }),
-    );
+    await menu(user, 2, "Move up");
 
     const link = screen.getByRole("link", { name: "Back to Jobs" });
     let navigated = 0;
@@ -298,14 +313,12 @@ describe("leaving with unsaved work", () => {
     const confirm = vi.spyOn(window, "confirm");
     mount();
     await screen.findAllByTestId("form-question");
-    await user.click(
-      screen.getByRole("button", { name: "Move question 2 up" }),
-    );
+    await menu(user, 2, "Move up");
 
     confirm.mockReturnValueOnce(false);
     await user.click(screen.getByRole(role, { name }));
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
+    expect(save()).toBeInTheDocument();
 
     confirm.mockReturnValueOnce(true);
     await user.click(screen.getByRole(role, { name }));

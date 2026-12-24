@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   QUESTION_KINDS,
-  addQuestion,
   answerText,
   blankQuestion,
   changeKind,
@@ -270,7 +269,7 @@ describe("the builder's edits", () => {
 
   it("adds a question of each kind with the right starting settings", () => {
     for (const kind of QUESTION_KINDS) {
-      const added = addQuestion([], kind)[0] as FormQuestion;
+      const added = blankQuestion(kind);
       expect(added.kind).toBe(kind);
       expect(added.required).toBe(false);
       expect(added.knockout).toBe(false);
@@ -283,14 +282,10 @@ describe("the builder's edits", () => {
   });
 
   it("gives every added question and option its own id", () => {
-    const [a, b] = addQuestion(
-      addQuestion([], "SINGLE_CHOICE"),
-      "SINGLE_CHOICE",
-    );
-    expect(a?.id).not.toBe(b?.id);
-    const ids = new Set(
-      [...(a?.options ?? []), ...(b?.options ?? [])].map((o) => o.id),
-    );
+    const a = blankQuestion("SINGLE_CHOICE");
+    const b = blankQuestion("SINGLE_CHOICE");
+    expect(a.id).not.toBe(b.id);
+    const ids = new Set([...a.options, ...b.options].map((o) => o.id));
     expect(ids.size).toBe(4);
   });
 

@@ -254,6 +254,38 @@ describe("re-scoring", () => {
       progressFromRuns([run({ status: "FAILED", error: null })]).failure,
     ).toMatch(/stopped part way/);
   });
+
+  it("shows the scoring while it runs, when one save started a pass of each kind", () => {
+    const flags = run({
+      id: "r2",
+      kind: "CUTOFF",
+      trigger: "cutoff_changed",
+      total: 9,
+    });
+    expect(progressFromRuns([flags, run()])).toMatchObject({
+      running: true,
+      total: 4210,
+      cause: "CRITERIA",
+    });
+    /* The scoring is done and the flags are still being worked out. */
+    expect(progressFromRuns([flags, run({ status: "DONE" })])).toMatchObject({
+      running: true,
+      cause: "PASS_MARK",
+    });
+    expect(
+      progressFromRuns([run({ kind: "CUTOFF", status: "DONE" }), run()])
+        .running,
+    ).toBe(true);
+  });
+
+  it("does not let a finished pass over the flags hide scoring that stopped", () => {
+    expect(
+      progressFromRuns([
+        run({ id: "r2", kind: "CUTOFF", status: "DONE" }),
+        run({ status: "FAILED", error: "The database restarted." }),
+      ]).failure,
+    ).toBe("The database restarted.");
+  });
 });
 
 describe("a score's status", () => {

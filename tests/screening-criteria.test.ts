@@ -4,7 +4,6 @@ import {
   aliasesFromText,
   chipsFromText,
   cleaned,
-  criteriaKey,
   draftFrom,
   isEmptyCriteria,
   parseWeight,
@@ -188,7 +187,6 @@ describe("two drafts being the same", () => {
       mustHave: [{ ...kw("node.js", ["node", "NODEJS"]), id: "x" }],
     });
     expect(sameCriteria(a, b)).toBe(true);
-    expect(criteriaKey(a)).toBe(criteriaKey(b));
   });
 
   it("notices a changed weight, year, level or place", () => {
