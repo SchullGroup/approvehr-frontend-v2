@@ -20,6 +20,7 @@ import {
   EmptyState,
   FactStrip,
   LedgerColumns,
+  Modal,
   Money,
   Skeleton,
   StatusLine,
@@ -44,6 +45,7 @@ import {
   payrollApi,
   periodLabel,
   pickRun,
+  runHref,
   wasDeducted,
   type PayrollRunDetail,
   type PreparedRun,
@@ -53,6 +55,7 @@ import { paysFromWallet } from "@/lib/pay/wallet-payout";
 import { payslipsSent, railFor, statusFor } from "@/lib/payroll/run-rail";
 import {
   changesSince,
+  openElsewhere,
   periodToRun,
   previousRun,
   runStage,
@@ -417,6 +420,8 @@ export function PayrollRunWizard() {
     router.replace(
       `/payroll/runs/new?${new URLSearchParams({ period, run: started.runId }).toString()}`,
     );
+    /* The same page with another payroll on it, so the router leaves it where it was scrolled to. */
+    window.scrollTo({ top: 0 });
     return null;
   }
 
@@ -504,7 +509,7 @@ export function PayrollRunWizard() {
       await actions.cancel(runId);
       close();
       toast.push({
-        title: `${periodLabel(period)} cancelled`,
+        title: `${(run && extraRunLabel(run)) ?? periodLabel(period)} cancelled`,
         tone: "info",
       });
       router.push("/payroll");
@@ -587,6 +592,8 @@ export function PayrollRunWizard() {
   const others = (shown.approval?.approvers ?? []).filter(
     (person) => person.id !== me,
   );
+  /* The API opens one month at a time, an extra payroll included. */
+  const elsewhere = openElsewhere(runs, period);
   const isExtra = (shown.sequence ?? 1) > 1;
   /** An extra payroll with nothing on it yet: there is nothing to approve. */
   const empty = editable && isExtra && shown.grossKobo === 0;
@@ -1009,7 +1016,34 @@ export function PayrollRunWizard() {
             onSave={(input) => prepare(input)}
           />
         )}
-        {dialog === "extra" && (
+        {dialog === "extra" && elsewhere && (
+          <Modal
+            open
+            onClose={close}
+            title={`Finish ${periodLabel(elsewhere.period)} first`}
+            size="md"
+            footer={
+              <>
+                <Button variant="ghost" onClick={close}>
+                  Cancel
+                </Button>
+                <ButtonLink
+                  variant="accent"
+                  href={runHref(elsewhere)}
+                  onClick={close}
+                >
+                  Open {periodLabel(elsewhere.period)} payroll
+                </ButtonLink>
+              </>
+            }
+          >
+            <p className="text-body-sm text-body">
+              One month is open at a time. Approve or cancel{" "}
+              {periodLabel(elsewhere.period)}, then pay them here.
+            </p>
+          </Modal>
+        )}
+        {dialog === "extra" && !elsewhere && (
           <StartExtraDialog
             people={everybodyFor(shown, directory.employees)}
             payDate={today > shown.payDate ? today : shown.payDate}

@@ -94,7 +94,7 @@ export function PayrollScreen() {
     try {
       await actions.cancel(cancelling.id);
       toast.push({
-        title: `${periodLabel(cancelling.period)} cancelled`,
+        title: `${extraRunLabel(cancelling) ?? periodLabel(cancelling.period)} cancelled`,
         tone: "info",
       });
       reload();

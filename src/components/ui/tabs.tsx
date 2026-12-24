@@ -252,7 +252,7 @@ function TabRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <div className="min-w-0">{children}</div>
-      <div className="flex items-center gap-2">{aside}</div>
+      <div className="flex flex-wrap items-center gap-2">{aside}</div>
     </div>
   );
 }
