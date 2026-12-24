@@ -127,7 +127,7 @@ describe("the notice the objectives screen puts on the summary", () => {
     /* The consequence, and that it does not stop anything. */
     expect(notice?.body).toContain("They still import");
     expect(notice?.body).toContain(
-      "counts towards nobody's appraisal score, even once it is agreed",
+      "count towards nobody's appraisal score until each is in one",
     );
   });
 

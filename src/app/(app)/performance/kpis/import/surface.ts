@@ -74,7 +74,7 @@ export const OBJECTIVES_IMPORT_SURFACE: ImportSurface = {
       {
         field: "period",
         title: `${one ? "1 objective has" : `${unfiled.toLocaleString("en-NG")} objectives have`} no appraisal period`,
-        body: `${one ? "It still imports" : "They still import"}, but an objective that is not filed in an appraisal period counts towards nobody's appraisal score, even once it is agreed. Name one here, or choose one with Edit before ${one ? "it is" : "they are"} agreed.`,
+        body: `${one ? "It still imports, but counts" : "They still import, but count"} towards nobody's appraisal score until ${one ? "it is" : "each is"} in one. Name one here, or choose one with Edit before ${one ? "it is" : "they are"} agreed.`,
       },
     ];
   },
