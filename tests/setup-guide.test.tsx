@@ -14,10 +14,14 @@ import type { SetupFacts } from "@/lib/store/setup-checklist";
 let facts: SetupFacts | null = null;
 let loading = false;
 let canManage = true;
+const asked = vi.fn();
 
 vi.mock("@/lib/permissions", () => ({ useCan: () => canManage }));
 vi.mock("@/lib/store/setup-checklist", () => ({
-  useSetupChecklist: () => ({ facts, loading }),
+  useSetupChecklist: () => {
+    asked();
+    return { facts, loading };
+  },
 }));
 
 const NEARLY_DONE: SetupFacts = {
@@ -94,6 +98,7 @@ beforeEach(() => {
   facts = NEARLY_DONE;
   loading = false;
   canManage = true;
+  asked.mockClear();
 });
 
 async function mount() {
@@ -140,6 +145,8 @@ describe("the setup card", () => {
     canManage = false;
     await mount();
     expect(screen.queryByText("Setting up your company")).toBeNull();
+    /* Nor asked for: the API refused it on every staff Home (UAT 24 Dec 2026). */
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it("is not shown once everything is done", async () => {
