@@ -92,11 +92,6 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "description": "Open a job and write its advert."
   },
   {
-    "href": "/hiring/settings",
-    "title": "Hiring settings",
-    "description": "Your careers page, the stages of a job, and what candidates are sent."
-  },
-  {
     "href": "/hiring/settings/accepted-offers",
     "title": "When an offer is accepted",
     "description": "What happens when somebody accepts an offer."

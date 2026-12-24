@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `e50fca0c` (2026-12-24) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `988cadd4` (2026-12-24) · regenerate with `npm run docs`, never by hand
 
 **185 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
@@ -129,7 +129,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/hiring/postings/settings`               | Careers page settings        | How your company appears to applicants, what they are asked to accept, and the confirmation email they get. | `src/app/(app)/hiring/postings/settings/page.tsx`               |
 | `/hiring/requisitions/[id]`               | —                            | —                                                                                                           | `src/app/(app)/hiring/requisitions/[id]/page.tsx`               |
 | `/hiring/requisitions/new`                | New job                      | Open a job and write its advert.                                                                            | `src/app/(app)/hiring/requisitions/new/page.tsx`                |
-| `/hiring/settings`                        | Hiring settings              | Your careers page, the stages of a job, and what candidates are sent.                                       | `src/app/(app)/hiring/settings/page.tsx`                        |
+| `/hiring/settings`                        | —                            | —                                                                                                           | `src/app/(app)/hiring/settings/page.tsx`                        |
 | `/hiring/settings/accepted-offers`        | When an offer is accepted    | What happens when somebody accepts an offer.                                                                | `src/app/(app)/hiring/settings/accepted-offers/page.tsx`        |
 | `/hiring/settings/emails`                 | Emails to candidates         | The wording of emails sent to candidates, and who they come from.                                           | `src/app/(app)/hiring/settings/emails/page.tsx`                 |
 | `/hiring/settings/interviews`             | Interview reminders          | When candidates and panelists are reminded about an interview, and when a scorecard is chased.              | `src/app/(app)/hiring/settings/interviews/page.tsx`             |
