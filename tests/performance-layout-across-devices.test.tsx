@@ -129,7 +129,7 @@ describe("the talent map", () => {
 });
 
 describe("the scoring settings page", () => {
-  const form = source("src/app/(app)/settings/performance/weights-form.tsx");
+  const form = source("src/app/(app)/settings/performance/parts-list.tsx");
 
   it("no longer carries the frozen-period sentence that used to sit in a flex row", () => {
     /* The paragraph was simplified away (31364ceb); with it went the loose

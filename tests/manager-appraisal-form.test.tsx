@@ -122,8 +122,7 @@ describe("where the period needs the manager's overall mark", () => {
     await next("Start");
     expect(heading("Your overall rating")).toBeInTheDocument();
     expect(heading("Is there an overall rating?")).toBeNull();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
-    expect(screen.queryByText(/^Needed\./)).toBeNull();
+    expect(screen.queryByText(/needed/i)).toBeNull();
   });
 
   it("says what it counts for when the API sent the part's share, and that this period counts it when it did not", async () => {
@@ -149,12 +148,11 @@ describe("where the period needs the manager's overall mark", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers no way to leave it blank, and the button is Next once one is picked, never Skip", async () => {
+  it("offers no way to leave it blank, and the button is Next, never Skip", async () => {
     mount({ overallMarkRequired: true });
     await next("Start");
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
-    /* Nothing picked: no Next to press either. */
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("radio", { name: /Exceeds Expectations/ }),
     );
@@ -163,15 +161,18 @@ describe("where the period needs the manager's overall mark", () => {
     expect(screen.queryByText("Leave it blank instead")).toBeNull();
   });
 
-  it("will not go on without one: no Next to press, no red line, and Enter does nothing", async () => {
+  it("will not go on without one: Next and Enter say what is missing, and stay", async () => {
     mount({ overallMarkRequired: true });
     await next("Start");
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await next("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pick an answer to go on.",
+    );
     await userEvent.keyboard("{Enter}");
     expect(heading("Your overall rating")).toBeInTheDocument();
     expect(heading("Your recommendations")).toBeNull();
-    expect(screen.queryByText(/needs an answer/i)).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("goes on once one is picked, and sends it as its number", async () => {
@@ -183,11 +184,11 @@ describe("where the period needs the manager's overall mark", () => {
     await next("Next");
     expect(heading("Your recommendations")).toBeInTheDocument();
     await next("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
-    expect(screen.queryByText("Needed")).toBeNull();
-    expect(screen.queryByText(/to answer/)).toBeNull();
-    await next("Send it");
+    expect(screen.queryByText(/still needed/)).toBeNull();
+    expect(screen.queryByText("Needs an answer")).toBeNull();
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith("r1", { rating: 4 }, []);
   });
@@ -200,14 +201,14 @@ describe("where the period needs the manager's overall mark", () => {
       JSON.stringify({ mark: "", summary: "A note.", step: 3 }),
     );
     mount({ overallMarkRequired: true });
-    expect(heading("Preview")).toBeInTheDocument();
-    expect(screen.getByText("Not given yet")).toBeInTheDocument();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
+    expect(screen.getByText("1 answer is still needed.")).toBeInTheDocument();
+    expect(screen.getByText("Needs an answer")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     /* A button that could only refuse is not drawn. */
-    expect(screen.queryByRole("button", { name: "Send it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Send your/ })).toBeNull();
 
-    await next("1 to answer");
+    await next("Answer 1 more");
     expect(send).not.toHaveBeenCalled();
     expect(heading("Your overall rating")).toBeInTheDocument();
   });
@@ -240,7 +241,8 @@ describe("where the period needs the manager's overall mark", () => {
     expect(heading("Your overall rating")).toBeInTheDocument();
     expect(heading("Is there an overall rating?")).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    await next("Next");
+    expect(heading("Your overall rating")).toBeInTheDocument();
   });
 });
 
@@ -250,7 +252,7 @@ describe("where the period does not need it", () => {
     await next("Start");
     expect(heading("Is there an overall rating?")).toBeInTheDocument();
     expect(screen.queryByText(/^Optional/)).toBeNull();
-    expect(screen.queryByText("Needed")).toBeNull();
+    expect(screen.queryByText("Needs an answer")).toBeNull();
     expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument();
   });
 
@@ -378,11 +380,11 @@ describe("a review sent back for revision keeps the mark it was given", () => {
     await next("Next");
     expect(heading("Your recommendations")).toBeInTheDocument();
     await next("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
     expect(screen.queryByText("Not given yet")).toBeNull();
-    expect(screen.queryByText("Needed")).toBeNull();
-    await next("Send it");
+    expect(screen.queryByText("Needs an answer")).toBeNull();
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith("r1", { rating: 4 }, []);
   });
@@ -399,7 +401,7 @@ describe("a review sent back for revision keeps the mark it was given", () => {
     expect(picked(/Exceeds Expectations/)).not.toBeChecked();
     await next("Next");
     await next("Skip");
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send).toHaveBeenCalledWith("r1", { rating: 2 }, []);
   });
@@ -412,8 +414,8 @@ describe("a review sent back for revision keeps the mark it was given", () => {
         .getAllByRole("radio")
         .filter((radio) => (radio as HTMLInputElement).checked),
     ).toHaveLength(0);
-    /* Nothing is held and nothing is picked, so there is no Next. */
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    /* Nothing is held and nothing is picked, so Next stays. */
+    await next("Next");
     expect(heading("Your overall rating")).toBeInTheDocument();
   });
 
@@ -427,7 +429,7 @@ describe("a review sent back for revision keeps the mark it was given", () => {
     expect(heading("Your overall rating")).toBeNull();
     expect(heading("Is there an overall rating?")).toBeNull();
     await next("Skip");
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     const body = (send.mock.calls[0] as unknown[])[1] as { rating?: number };
     expect(body).not.toHaveProperty("rating");

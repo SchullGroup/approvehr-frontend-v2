@@ -2,17 +2,22 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, ListChecks, X } from "lucide-react";
-import { Button, Drawer, IconButton, Spinner } from "@/components/ui";
-import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
+import { ArrowLeft, X } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
+import {
+  Button,
+  Drawer,
+  IconButton,
+  RowActions,
+  StatusLine,
+} from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
-import {
-  ratingWordsFrom,
-  type AnswerBody,
-  type ApiFormQuestion,
-  type ApiReviewDetail,
-  type SubmitReviewBody,
+import type {
+  AnswerBody,
+  ApiFormQuestion,
+  ApiReviewDetail,
+  SubmitReviewBody,
 } from "@/lib/api/performance";
 import { useDevelopmentSuggestions } from "@/lib/store/ai";
 import { useRatingScale, useReviewMutations } from "@/lib/store/performance";
@@ -21,6 +26,7 @@ import {
   answerBodyFor,
   draftFrom,
   filled,
+  waitingForRating,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import { SelfEvidence } from "@/app/(app)/performance/self-evidence";
@@ -35,6 +41,7 @@ import { draftForPick, pickOptions, ratingOptions } from "./focus-question";
 import { takesComment } from "@/lib/performance/answer-comments";
 import {
   KEPT_HERE_STATUS,
+  answersLeft,
   asksOverallMark,
   closingNoteWords,
   commentOverLimit,
@@ -43,13 +50,14 @@ import {
   keyboardHint,
   keptInBrowser,
   keptInBrowserLine,
+  neededWords,
+  type Need,
   needsOverallMark,
   onRecordOf,
   savedAnswerStands,
   sigOf,
   startIndex,
   startingMark,
-  toAnswerLine,
 } from "./focus-logic";
 import {
   CheckStep,
@@ -61,7 +69,7 @@ import {
   SummaryStep,
   potentialNeedsReason,
 } from "./focus-steps";
-import { selfBesideFor } from "./self-beside";
+import { SelfReviewRead, selfBesideFor } from "./self-beside";
 
 /**
  * A review, one question to a page.
@@ -99,8 +107,8 @@ import { selfBesideFor } from "./self-beside";
  * A manager's form in a period that weights the Manager appraisal part is the
  * exception (`overallMarkRequired`): the page is there whatever the company's
  * switch says, it does not ask whether there is one, and the review does not go
- * until one is given. It is treated like a required question: Next is not drawn
- * until it is given, and the preview's way forward is the link to it, not Send.
+ * until one is given. It is treated like a required question: Next asks for it,
+ * and the last page's button walks to it before there is a Send.
  *
  * A review sent back for revision keeps the mark it was given, so where the form
  * asks for one it opens on that mark unless this browser remembers a newer pick
@@ -116,17 +124,23 @@ import { selfBesideFor } from "./self-beside";
  * ## Sending is deliberate
  *
  * It is the one thing here that cannot be undone, so it is never reached by a
- * keystroke: Enter and Ctrl/⌘ Enter go *to* the preview page, and only a press
+ * keystroke: Enter and Ctrl/⌘ Enter go *to* the last page, and only a press
  * on the Send button goes past it. Key repeat is ignored everywhere, because a
  * held key walked straight through that page and sent. One press sends: the
  * language check is a quiet note beside the closing note and holds nothing back.
  *
- * ## No button that can only refuse
+ * ## Next is always there
  *
- * Next is not drawn while a page cannot be left (a required answer, or the
- * reason a bigger role needs), Back is not drawn on the first page, and Send is
- * not drawn while sending is closed or answers are still to give. `footerAction`
- * decides all of it in one place.
+ * Pressed on a page that is not finished, it says what is missing beside itself
+ * and puts the cursor there. It used to disappear instead, and a page with no way
+ * on and no reason reads as broken. `footerAction` decides all of it in one place.
+ *
+ * ## The last page fixes what is missing, one at a time
+ *
+ * With answers missing its button walks through them, each opening as the one
+ * before is given, and comes back to the last page at the end. Opening one answer
+ * from there to change it comes straight back too, rather than through every page
+ * after it.
  *
  * ## Work pinned to an answer
  *
@@ -149,6 +163,12 @@ type Step =
   | { kind: "check" };
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
+
+/**
+ * How somebody is moving through the pages: in order; through the answers that
+ * are missing; or into one answer from the last page and back.
+ */
+type Walk = "order" | "missing" | "one";
 
 /** What the page needs to say about a review that has just gone. */
 export type SentInfo = { answered: number; mark: string | null };
@@ -208,11 +228,18 @@ export function FocusForm({
   );
 
   const [local] = useState(() => readLocalDraft(review.id));
+  /* A closed form opens on its first page, which says why: the server would refuse
+     every answer given further in. */
   const [start] = useState(() =>
-    startIndex(review, local, withMark, withPotential),
+    review.sendBlockedBy
+      ? 0
+      : startIndex(review, local, withMark, withPotential),
   );
   const [index, setIndex] = useState(start);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const [walk, setWalk] = useState<Walk>("order");
+  /** Next was pressed on this page before it was finished. */
+  const [pressedEarly, setPressedEarly] = useState(false);
   const [draft, setDraft] = useState<Record<string, Draft>>({});
   /** What has been saved during this visit, which the review itself does not show until it is read again. */
   const [savedHeld, setSavedHeld] = useState<Record<string, Draft>>({});
@@ -248,6 +275,8 @@ export function FocusForm({
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   /** The pending move on after picking an option. */
   const autoMove = useRef<number | null>(null);
+  /** The page in the middle, to find its first box in. */
+  const page = useRef<HTMLDivElement>(null);
   /** Taken the instant a send starts. State would not do: three clicks in one tick all read it as free. */
   const sendLock = useRef(false);
 
@@ -268,7 +297,7 @@ export function FocusForm({
     filled(question, onRecord(question)),
   ).length;
 
-  /** The API says Send would be refused right now, and why. See `ApiReviewDetail`. */
+  /** The API says answers and Send would be refused right now, and why. See `ApiReviewDetail`. */
   const sendClosed = Boolean(review.sendBlockedBy);
 
   /** The period needs an overall mark and none has been picked. */
@@ -430,29 +459,31 @@ export function FocusForm({
     (current.kind === "potential" && !potential) ||
     (current.kind === "summary" && !summary.trim());
 
-  /* A required answer is still missing, or "Ready for a bigger role" has no
-     reason yet: that one is read by whoever decides a promotion, so it has to say
-     why, and the other two answers need nothing more. */
-  const blocked =
-    (current.kind === "question" &&
-      current.question.required &&
-      !filled(current.question, onRecord(current.question))) ||
-    /* A comment that is too long is not sent, so the page does not go on until it is shortened. */
-    (current.kind === "question" &&
-      commentOverLimit(
-        current.question,
-        draft[current.question.id],
-        saved(current.question),
-      )) ||
-    (current.kind === "mark" && markMissing) ||
-    (current.kind === "potential" && potentialShort);
+  /* What this page still needs. "Ready for a bigger role" needs a reason because
+     whoever decides a promotion reads it; the other two answers need nothing more.
+     A comment that is too long is not sent, so it is shortened before going on. */
+  const needsNow = (): Need | null => {
+    if (current.kind === "mark") return markMissing ? "pick" : null;
+    if (current.kind === "potential") return potentialShort ? "reason" : null;
+    if (current.kind !== "question") return null;
+    const question = current.question;
+    if (commentOverLimit(question, draft[question.id], saved(question)))
+      return "comment";
+    if (!question.required || filled(question, onRecord(question))) return null;
+    if (pickOptions(question, scale) !== null) return "pick";
+    if (question.kind === "FILE") return "file";
+    return waitingForRating(question, value(question)) ? "rating" : "words";
+  };
 
+  const need = needsNow();
+  const left = answersLeft(outstanding.length, markMissing, potentialShort);
   const footer = footerAction({
     page: current.kind,
     resumed: start > 0,
-    blocked,
+    needs: need && neededWords(need),
     skippable: optionalAndEmpty,
-    toAnswer: toAnswerLine(outstanding.length, markMissing, potentialShort),
+    left,
+    editing: walk === "one",
     sendClosed,
   });
 
@@ -497,59 +528,76 @@ export function FocusForm({
     };
   };
 
-  const go = (to: number, snapshot: Record<string, Draft> = draft) => {
-    const target = Math.min(Math.max(to, 0), steps.length - 1);
+  const lastIndex = steps.length - 1;
+
+  const go = (to: number, how: Walk = "order") => {
+    const target = Math.min(Math.max(to, 0), lastIndex);
     setDirection(target >= index ? "forward" : "back");
-    void flush(snapshot);
+    void flush(draft);
+    setPressedEarly(false);
+    setWalk(target === lastIndex ? "order" : how);
     setIndex(target);
   };
 
-  /** Pick an option, then move on after a beat — long enough to see it land. */
-  const moveOnSoon = (next: Record<string, Draft>) => {
+  /** The first page with an answer missing, or the last page when none is. */
+  const firstMissing = (): number => {
+    const open = steps.findIndex(
+      (step) =>
+        (step.kind === "question" && outstanding.includes(step.question)) ||
+        (step.kind === "mark" && markMissing) ||
+        (step.kind === "potential" && potentialShort),
+    );
+    return open === -1 ? lastIndex : open;
+  };
+
+  /** Where Next leads, which is not always the next page. */
+  const onward = () => {
+    if (walk === "one") go(lastIndex);
+    else if (walk === "missing") go(firstMissing(), "missing");
+    else go(index + 1);
+  };
+
+  const newestOnward = useRef(onward);
+  useEffect(() => {
+    newestOnward.current = onward;
+  });
+
+  const back = () => go(walk === "order" ? index - 1 : lastIndex);
+
+  /** Pick an option, then move on after a beat, long enough to see it land. By
+      then the pick has been drawn, so the newest `onward` knows about it. */
+  const moveOnSoon = () => {
     if (autoMove.current !== null) window.clearTimeout(autoMove.current);
-    autoMove.current = window.setTimeout(() => go(index + 1, next), 380);
+    autoMove.current = window.setTimeout(() => newestOnward.current(), 380);
   };
 
   const pick = (question: ApiFormQuestion, optionValue: string) => {
     /* Picking replaces the answer and keeps what is written beside it. */
     const comment = value(question).comment;
-    const next = {
+    setDraft({
       ...draft,
       [question.id]: {
         ...draftForPick(question, optionValue),
         ...(comment !== undefined ? { comment } : {}),
       },
-    };
-    setDraft(next);
+    });
     /* A question that takes a comment does not move on by itself: the person may want to write one under
        the answer they have just picked, and a page that left in the middle of that would give them no time. */
-    if (!takesComment(question)) moveOnSoon(next);
+    if (!takesComment(question)) moveOnSoon();
   };
 
   const pickMark = (optionValue: string) => {
     setMark(optionValue);
-    moveOnSoon(draft);
-  };
-
-  /** Walk to the first thing still to answer: the questions in order, the mark, then the reason. */
-  const toFirstAnswer = () => {
-    if (outstanding.length > 0) {
-      go(1 + review.questions.indexOf(outstanding[0] as ApiFormQuestion));
-    } else if (markMissing) {
-      /* The page straight after the questions. */
-      go(1 + review.questions.length);
-    } else if (potentialShort) {
-      go(steps.findIndex((step) => step.kind === "potential"));
-    }
+    moveOnSoon();
   };
 
   const sendIt = async () => {
     if (sendLock.current || reading || sendClosed) return;
-    if (outstanding.length > 0 || markMissing || potentialShort) {
-      /* The preview does not offer Send while there is something to answer; this
-         is the same rule where a send is reached some other way. A browser draft
-         can arrive at the preview with a bigger role and no reason. */
-      toFirstAnswer();
+    if (left > 0) {
+      /* The last page does not offer Send while an answer is missing; this is the
+         same rule where a send is reached some other way. A browser draft can
+         arrive there with a bigger role and no reason. */
+      go(firstMissing(), "missing");
       return;
     }
     sendLock.current = true;
@@ -585,17 +633,27 @@ export function FocusForm({
   };
 
   /**
-   * Go on to the next page. From the preview it sends, but only when asked by
-   * the button, never by a key (`byKey`). A page that cannot be left yet has no
-   * Next (`footer`), and a key does nothing there either.
+   * The footer's button. From the last page it sends, but only when it is pressed
+   * and never by a key (`byKey`). A page that is not finished says what it needs.
    */
   const advance = (byKey = false) => {
+    if (footer.kind === "leave") {
+      if (!byKey) void close();
+      return;
+    }
     if (current.kind === "check") {
-      if (!byKey && footer.kind === "send") void sendIt();
+      if (byKey) return;
+      if (footer.kind === "send") void sendIt();
+      else go(firstMissing(), "missing");
       return;
     }
     if (reading || footer.kind !== "go") return;
-    go(index + 1);
+    if (need !== null) {
+      setPressedEarly(true);
+      page.current?.querySelector<HTMLElement>(NEEDED_BOX[need])?.focus();
+      return;
+    }
+    onward();
   };
 
   const close = async () => {
@@ -658,6 +716,11 @@ export function FocusForm({
           if (current.kind === "question") pick(current.question, hit.value);
           else if (current.kind === "mark") pickMark(hit.value);
           else setPotential(hit.value);
+          /* With the cursor already on an answer, take it to the one picked. */
+          if (tag === "INPUT")
+            page.current
+              ?.querySelectorAll<HTMLElement>("input[type=radio]")
+              [options.indexOf(hit)]?.focus();
           return;
         }
       }
@@ -689,7 +752,8 @@ export function FocusForm({
     potential: withPotential,
   });
 
-  const lastIndex = steps.length - 1;
+  /* On a detour from the last page the bar stays where that page is. */
+  const reached = walk === "order" ? index : lastIndex;
   const label =
     current.kind === "question"
       ? `Question ${String(current.position)} of ${String(review.questions.length)}`
@@ -701,7 +765,7 @@ export function FocusForm({
             ? "Potential"
             : current.kind === "summary"
               ? closingNoteWords(review.kind).row
-              : "Preview";
+              : "Check your answers";
 
   /* The self review shows what you did, and the manager's what they did: both
      read-only, one press away at the top. Peer feedback has none. */
@@ -710,48 +774,44 @@ export function FocusForm({
   const firstName = review.subjectName.split(" ")[0] ?? review.subjectName;
   /* One word for the button and the drawer it opens. */
   const workWords = ownReview ? "Your work" : `${firstName}'s work`;
+  const selfWords = `${firstName}'s self-review`;
+  /* What there is to look at while answering, the same on every page. */
+  const looks = [
+    ...(selfReview
+      ? [{ label: selfWords, onSelect: () => setSelfOpen(true) }]
+      : []),
+    ...(showWork
+      ? [{ label: workWords, onSelect: () => setWorkOpen(true) }]
+      : []),
+  ];
+  const needed = pressedEarly && footer.kind === "go" ? footer.needs : null;
+  /* With their answers to read beside the manager's, every page of the form is
+     wider, so the title, both answers and the buttons keep one pair of edges. */
+  const column = selfReview ? "max-w-2xl lg:max-w-5xl" : "max-w-2xl";
 
   /* A fixed frame: the bar, the progress line and the buttons stay where they
-     are, and only the middle scrolls. On a phone a tall page — a five-option
-     scale — would otherwise push Next off the screen. */
+     are, and only the middle scrolls. On a phone a tall page would otherwise push
+     Next off the screen. */
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 sm:px-4">
-        <IconButton label="Save and close" onClick={() => void close()}>
-          <X aria-hidden="true" className="size-5" />
-        </IconButton>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-body-sm font-medium text-ink">
-            {review.kindLabel} · {review.cycleName}
-          </p>
-          <p className="truncate text-meta text-muted">{label}</p>
-        </div>
+      <header className="flex h-16 shrink-0 items-center gap-4 border-b border-line pr-3 pl-5 sm:h-18 sm:pr-5 sm:pl-7">
+        <Logo size={24} className="max-sm:hidden" />
+        <p className="min-w-0 truncate text-body-sm font-semibold text-ink sm:border-l sm:border-line sm:pl-4">
+          {`${review.kindLabel} · ${ownReview ? review.cycleName : review.subjectName}`}
+        </p>
 
         {/* Quiet, and only once there is something to say. */}
-        <p
+        <div
           aria-live="polite"
-          className="flex shrink-0 items-center gap-1.5 text-meta text-muted"
+          className="ml-auto flex shrink-0 items-center text-body-sm text-muted"
         >
-          {saveState === "saving" && (
-            <>
-              <Spinner size="sm" /> Saving
-            </>
-          )}
-          {saveState === "saved" && !onHeldPage && (
-            <>
-              <Check
-                aria-hidden="true"
-                className="size-3.5 text-success-text"
-              />{" "}
-              Saved
-            </>
-          )}
+          {saveState === "saving" && "Saving"}
+          {saveState === "saved" && !onHeldPage && "Saved"}
           {onHeldPage &&
             heldHere &&
             saveState !== "saving" &&
             saveState !== "failed" && (
-              /* Not on a phone: it takes a third of the bar and cuts the page's
-                 own name to "Recommendati…". */
+              /* Not on a phone, where it takes half of the bar. */
               <span className="hidden items-center gap-1.5 sm:inline-flex">
                 {KEPT_HERE_STATUS}
                 <InfoTooltip
@@ -761,20 +821,37 @@ export function FocusForm({
               </span>
             )}
           {saveState === "failed" && (
-            <span className="font-medium text-danger-text">Not saved</span>
+            <StatusLine tone="waiting">Not saved</StatusLine>
           )}
-        </p>
+        </div>
 
-        {showWork && (
-          <Button
-            size="sm"
-            aria-label={workWords}
-            onClick={() => setWorkOpen(true)}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {looks.map((look) => (
+            <Button
+              key={look.label}
+              size="sm"
+              variant="outline"
+              className="max-sm:hidden"
+              onClick={look.onSelect}
+            >
+              {look.label}
+            </Button>
+          ))}
+          {looks.length > 0 && (
+            <RowActions
+              label="Look something up"
+              items={looks}
+              className="sm:hidden"
+            />
+          )}
+          <IconButton
+            label="Save and close"
+            className="bg-transparent"
+            onClick={() => void close()}
           >
-            <ListChecks aria-hidden="true" className="size-4" />
-            <span className="hidden sm:inline">{workWords}</span>
-          </Button>
-        )}
+            <X aria-hidden="true" className="size-4.5" />
+          </IconButton>
+        </div>
       </header>
 
       <div
@@ -782,64 +859,29 @@ export function FocusForm({
         aria-label="How far through"
         aria-valuemin={0}
         aria-valuemax={lastIndex}
-        aria-valuenow={index}
-        className="h-0.5 shrink-0 bg-line"
+        aria-valuenow={reached}
+        aria-valuetext={label}
+        className="-mt-px h-0.5 shrink-0"
       >
         <div
           className="h-full bg-accent transition-[width] duration-300 ease-out"
-          style={{ width: `${String((index / lastIndex) * 100)}%` }}
+          style={{ width: `${String((reached / lastIndex) * 100)}%` }}
         />
       </div>
-
-      {/* Outside the scrolling middle, so it is on screen however far down the
-          page somebody is. Inside it, a failed send on a long page was
-          invisible: the button just stopped spinning. */}
-      {failed && (
-        <p
-          role="alert"
-          className="mx-auto mt-3 w-full max-w-2xl shrink-0 text-body-sm text-danger-text"
-        >
-          {failed}
-          {saveState === "failed" && (
-            <>
-              {" "}
-              <button
-                type="button"
-                onClick={() => void flush(draft)}
-                className="cursor-pointer font-medium underline underline-offset-4"
-              >
-                Try again
-              </button>{" "}
-              <button
-                type="button"
-                onClick={() => router.push("/performance")}
-                className="cursor-pointer font-medium underline underline-offset-4"
-              >
-                Leave anyway
-              </button>
-            </>
-          )}
-        </p>
-      )}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {/* Keyed so each page arrives fresh: up from below going on, a plain
             fade coming back. Reduced motion collapses both. */}
         <div
+          ref={page}
           key={current.kind === "question" ? current.question.id : current.kind}
-          className={`mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-5 py-10 ${direction === "forward" ? "animate-rise" : "animate-fade"}`}
+          className={`mx-auto flex w-full ${column} flex-1 flex-col px-5 py-8 sm:py-12 ${current.kind === "check" ? "" : "sm:justify-center"} ${direction === "forward" ? "animate-rise" : "animate-fade"}`}
         >
-          {current.kind === "intro" && (
-            <IntroStep
-              review={review}
-              onShowWork={showWork ? () => setWorkOpen(true) : null}
-              onShowSelf={selfReview ? () => setSelfOpen(true) : null}
-            />
-          )}
+          {current.kind === "intro" && <IntroStep review={review} />}
           {current.kind === "question" && (
             <QuestionStep
               question={current.question}
-              position={current.position}
+              progress={label}
               held={value(current.question)}
               reviewId={review.id}
               scale={scale}
@@ -906,16 +948,12 @@ export function FocusForm({
               outstanding={outstanding}
               onEdit={(where) =>
                 go(
-                  where === "mark"
-                    ? 1 + review.questions.length
-                    : where === "potential"
-                      ? 1 + review.questions.length + (withMark ? 1 : 0)
-                      : where === "summary"
-                        ? 1 +
-                          review.questions.length +
-                          (withMark ? 1 : 0) +
-                          (withPotential ? 1 : 0)
-                        : 1 + review.questions.indexOf(where),
+                  steps.findIndex((step) =>
+                    typeof where === "string"
+                      ? step.kind === where
+                      : step.kind === "question" && step.question === where,
+                  ),
+                  "one",
                 )
               }
             />
@@ -923,31 +961,57 @@ export function FocusForm({
         </div>
       </div>
 
-      <footer className="flex shrink-0 items-center gap-3 border-t border-line bg-surface px-3 py-3 sm:px-4">
-        {index > 0 && (
-          <Button variant="ghost" onClick={() => go(index - 1)}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            Back
-          </Button>
-        )}
-        {/* Always as tall as the big button, so the page above does not move
-            when Next comes and goes. */}
-        <div className="ml-auto flex h-12 items-center gap-3">
-          {hint && (
-            <span className="hidden sm:inline-flex">
-              <InfoTooltip label="Keyboard shortcuts" text={hint} />
-            </span>
+      <footer className="shrink-0 border-t border-line">
+        <div
+          className={`mx-auto flex w-full ${column} flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3`}
+        >
+          {/* Beside the buttons, so it is on screen however far down the page
+              somebody is: at the top of a long page a failed send was invisible. */}
+          {failed && (
+            <p role="alert" className="basis-full text-body-sm text-ink">
+              {failed}
+              {saveState === "failed" && (
+                <span className="ml-3 inline-flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void flush(draft)}
+                    className={FOOTER_LINK}
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/performance")}
+                    className={FOOTER_LINK}
+                  >
+                    Leave anyway
+                  </button>
+                </span>
+              )}
+            </p>
           )}
-          {footer.kind === "answer" && (
-            <button
-              type="button"
-              onClick={toFirstAnswer}
-              className="cursor-pointer text-body-sm font-medium text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent"
+          {index > 0 && (
+            <Button variant="outline" size="lg" onClick={back}>
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              Back
+            </Button>
+          )}
+          {needed && (
+            <p
+              role="alert"
+              className="text-body-sm text-ink max-sm:order-first max-sm:basis-full sm:ml-auto"
             >
-              {footer.label}
-            </button>
+              {needed}
+            </p>
           )}
-          {(footer.kind === "go" || footer.kind === "send") && (
+          <div
+            className={`flex items-center gap-3 ${needed ? "max-sm:ml-auto" : "ml-auto"}`}
+          >
+            {hint && !needed && (
+              <span className="hidden sm:inline-flex">
+                <InfoTooltip label="Keyboard shortcuts" text={hint} />
+              </span>
+            )}
             <Button
               variant="accent"
               size="lg"
@@ -955,9 +1019,13 @@ export function FocusForm({
               disabled={reading}
               onClick={() => advance()}
             >
-              {footer.kind === "send" ? "Send it" : footer.label}
+              {footer.kind === "send"
+                ? SEND_WORDS[review.kind]
+                : footer.kind === "leave"
+                  ? "Back to performance"
+                  : footer.label}
             </Button>
-          )}
+          </div>
         </div>
       </footer>
 
@@ -965,15 +1033,10 @@ export function FocusForm({
         <Drawer
           open={selfOpen}
           onClose={() => setSelfOpen(false)}
-          title={`${firstName}'s self review`}
+          title={selfWords}
           size="lg"
         >
-          <ReviewFormCard
-            review={selfReview}
-            selfReview={null}
-            selfLoading={false}
-            ratingWords={ratingWordsFrom(scale.levels)}
-          />
+          <SelfReviewRead review={selfReview} />
         </Drawer>
       )}
 
@@ -1004,3 +1067,22 @@ export function FocusForm({
     </div>
   );
 }
+
+/** The box a page is waiting for, so the cursor can be put in it. */
+const NEEDED_BOX: Record<Need, string> = {
+  pick: "input",
+  words: "textarea",
+  rating: "input[type=radio]",
+  file: "button",
+  comment: "textarea[aria-invalid]",
+  reason: "textarea",
+};
+
+const FOOTER_LINK =
+  "cursor-pointer font-medium text-accent-text underline-offset-4 hover:underline";
+
+const SEND_WORDS: Record<ApiReviewDetail["kind"], string> = {
+  SELF: "Send your self-review",
+  MANAGER: "Send your review",
+  PEER: "Send your feedback",
+};

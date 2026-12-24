@@ -402,7 +402,7 @@ describe("the form's keys while the picker is open", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(heading("Did you hit your goals?")).toBeInTheDocument();
-    expect(heading("Preview")).not.toBeInTheDocument();
+    expect(heading("Check your answers")).not.toBeInTheDocument();
   });
 
   it("picks again by key once the picker is closed", async () => {
@@ -429,7 +429,7 @@ describe("the preview", () => {
     await onFirstQuestion(pinned);
     await next("Skip");
     await next("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     const row = screen.getByRole("button", { name: /What did you achieve\?/ });
     expect(
       within(row).queryByText(/pinned to this answer/),
@@ -463,7 +463,7 @@ describe("the preview", () => {
     await onFirstQuestion();
     await next("Skip");
     await next("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.queryByText(/pinned to this answer/)).not.toBeInTheDocument();
   });
 
@@ -477,7 +477,7 @@ describe("the preview", () => {
     });
     await next("Skip");
     await next("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.queryByText(/Chemo/)).not.toBeInTheDocument();
   });
 });

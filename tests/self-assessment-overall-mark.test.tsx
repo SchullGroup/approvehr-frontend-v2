@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
@@ -44,7 +44,18 @@ let overallMark: boolean | null = false;
 
 vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -91,7 +102,6 @@ vi.mock("@/lib/store/features", async (original) => ({
   ...(await original<typeof import("@/lib/store/features")>()),
   useFeatureSettings: () => ({
     overallMark,
-    /* The Records tab's cards are mounted, hidden, with the others: the server does not say. */
     workInAnswers: null,
     flags: { projects: true },
     editable: true,
@@ -102,12 +112,13 @@ vi.mock("@/lib/store/features", async (original) => ({
   }),
 }));
 
-import { ScoringWeightsForm } from "@/app/(app)/settings/performance/weights-form";
+import { PartsList } from "@/app/(app)/settings/performance/parts-list";
+import { ScoringOverview } from "@/app/(app)/settings/performance/overview";
 
-const mount = (tab: "weights" | "marks" = "weights") =>
+const mount = () =>
   render(
     <ToastProvider>
-      <ScoringWeightsForm scale={<p>THE SCALE FORM</p>} initialTab={tab} />
+      <PartsList />
     </ToastProvider>,
   );
 
@@ -115,7 +126,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   selfSaved = 2000;
   overallMark = false;
-  window.history.replaceState(null, "", "/settings/performance");
+  window.history.replaceState(null, "", "/settings/performance/parts");
 });
 
 describe("Self-assessment reads the same whatever forms ask for", () => {
@@ -124,7 +135,7 @@ describe("Self-assessment reads the same whatever forms ask for", () => {
     ["on", true],
     ["not said", null],
   ] as const)(
-    "is one row of the list, with no card of its own, when the setting is %s",
+    "is one row of the list, with no sentence of its own, when the setting is %s",
     (_name, value) => {
       overallMark = value;
       mount();
@@ -142,7 +153,7 @@ describe("Self-assessment reads the same whatever forms ask for", () => {
     mount();
     expect(
       screen.queryByRole("button", {
-        name: "Switch overall ratings on under Rating names",
+        name: /overall rating/i,
       }),
     ).toBeNull();
   });
@@ -179,25 +190,17 @@ describe("Self-assessment reads the same whatever forms ask for", () => {
   });
 });
 
-describe("the Rating names tab", () => {
-  it("opens with the switch, ahead of the names it decides whether to offer, in one card with no heading", () => {
-    mount("marks");
-    const toggle = screen.getByRole("switch");
-    const scale = screen.getByText("THE SCALE FORM");
-    expect(
-      toggle.compareDocumentPosition(scale) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("heading", { name: "Overall rating" }),
-    ).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Rating names" })).toBeNull();
-  });
-
-  it("asks the parts to be read again after the switch moves, so the API's note follows it", async () => {
-    mount("marks");
-    await userEvent.click(screen.getByRole("switch"));
+describe("the overall rating switch, on the first page", () => {
+  it("asks the parts to be read again after it moves, so the API's note follows it", async () => {
+    render(
+      <ToastProvider>
+        <ScoringOverview at="marks" />
+      </ToastProvider>,
+    );
+    await userEvent.click(
+      screen.getByRole("switch", { name: /overall rating/ }),
+    );
     expect(setOverallMark).toHaveBeenCalledWith(true);
-    await screen.findByText("Overall rating switched on");
-    expect(reload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
 });

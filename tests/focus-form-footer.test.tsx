@@ -33,7 +33,8 @@ const scale: ApiRatingScale = {
   ],
 };
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/store/ai", () => ({
   useDevelopmentSuggestions: () => ({
     loading: false,
@@ -216,20 +217,44 @@ describe("the first screen", () => {
     expect(button("Read the instructions")).toBeNull();
   });
 
-  it("says that sending is not open once, in the API's own sentence, and only when it is true", () => {
+  it("is closed while the server refuses answers: its own sentence, the questions to read, and no Start", async () => {
+    /* Since 24 Nov the API answers 409 to a manager's **answers**, and not only
+       the send, until the person's self-review is in. A Start would open a form
+       in which nothing saves. */
     const view = mount({
       questions: [question("a")],
       sendBlockedBy: "Chidi has not sent theirs yet.",
     });
-    expect(screen.getAllByText(/Sending is not open yet/)).toHaveLength(1);
+    expect(screen.getAllByText(/Answering is not open yet/)).toHaveLength(1);
     expect(
       screen.getByText(/Chidi has not sent theirs yet/),
     ).toBeInTheDocument();
+    expect(button("Start")).toBeNull();
+    expect(screen.queryByText("Question a")).toBeNull();
+    await press("Read the questions");
+    expect(screen.getByText("Question a")).toBeInTheDocument();
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(heading("Your self-review")).toBeInTheDocument();
+    await press("Back to performance");
+    expect(push).toHaveBeenCalledWith("/performance");
     view.unmount();
     window.localStorage.clear();
 
     mount({ questions: [question("a")], sendBlockedBy: null });
-    expect(screen.queryByText(/Sending is not open yet/)).toBeNull();
+    expect(screen.queryByText(/not open yet/)).toBeNull();
+    expect(button("Start")).toBeInTheDocument();
+  });
+
+  it("opens a closed form on its first page, wherever it was left", () => {
+    window.localStorage.setItem(
+      "ahr:review-draft:r1",
+      JSON.stringify({ mark: "", summary: "", step: 99 }),
+    );
+    mount({
+      questions: [question("a")],
+      sendBlockedBy: "Chidi has not sent theirs yet.",
+    });
+    expect(heading("Your self-review")).toBeInTheDocument();
   });
 
   it("says a form is anonymous only when it is", () => {
@@ -255,26 +280,31 @@ describe("a question page", () => {
     expect(screen.queryByText(/^Needed\./)).toBeNull();
   });
 
-  it("tags a required question Needed, and an optional one nothing", async () => {
-    mount({
-      questions: [question("a"), question("b", { required: false })],
-    });
-    await press("Start");
-    expect(screen.getByText("Needed")).toBeInTheDocument();
-    await userEvent.type(screen.getByRole("textbox"), "Done.");
-    await press("Next");
-    expect(screen.queryByText("Needed")).toBeNull();
-  });
-
-  it("has no Next while a required answer is missing, and no red line either", async () => {
+  it("says what is missing beside Next when it is pressed too soon, puts the cursor there, and stops once it is given", async () => {
     mount({ questions: [question("a")] });
     await press("Start");
-    expect(button("Next")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(button("Skip")).toBeNull();
+    await press("Next");
+    expect(heading("Question a")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Write an answer to go on.",
+    );
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    await userEvent.type(screen.getByRole("textbox"), "Done.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("Next");
+    expect(heading("Question a")).toBeNull();
+  });
+
+  it("says the same for the key, and never goes on", async () => {
+    mount({ questions: [question("a", { kind: "BOOLEAN" })] });
+    await press("Start");
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
     expect(heading("Question a")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText(/needs an answer/i)).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pick an answer to go on.",
+    );
   });
 
   it("offers Next the moment there is an answer", async () => {
@@ -313,7 +343,7 @@ describe("a question page", () => {
     await userEvent.type(screen.getByRole("textbox"), "Done.");
     await press("Next");
     await press("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(button("Keyboard shortcuts")).toBeNull();
   });
 
@@ -347,14 +377,17 @@ describe("how far could they go", () => {
     expect(button("Next")).toBeInTheDocument();
   });
 
-  it("asks for the reason when it is needed, instead of leaving a greyed Next", async () => {
+  it("asks for the reason when it is needed, and says so if Next is pressed without it", async () => {
     asManager();
     await press("Start");
     await userEvent.click(screen.getByLabelText(/Ready for a bigger role/));
     expect(screen.getByPlaceholderText(/What you have seen/)).toBeVisible();
-    /* Not disabled: not there. */
-    expect(button("Next")).toBeNull();
     expect(button("Skip")).toBeNull();
+    await press("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Say why, in a sentence.",
+    );
+    expect(heading("How far could Chidi go?")).toBeInTheDocument();
 
     await userEvent.type(
       screen.getByPlaceholderText(/What you have seen/),
@@ -371,7 +404,8 @@ describe("how far could they go", () => {
       screen.getByPlaceholderText(/What you have seen/),
       "Good",
     );
-    expect(button("Next")).toBeNull();
+    await press("Next");
+    expect(heading("How far could Chidi go?")).toBeInTheDocument();
   });
 });
 
@@ -384,35 +418,51 @@ describe("the preview", () => {
     await press("Skip");
   };
 
-  it("sends on the first press of Send it", async () => {
+  it("sends on the first press", async () => {
     await toThePreview();
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(button("Back")).toBeInTheDocument();
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
-  it("has no lead sentence and no red line", async () => {
+  it("says before the send that nothing can be changed after it", async () => {
     await toThePreview();
-    expect(screen.queryByText(/Press anything to change it/)).toBeNull();
+    expect(
+      screen.getByText("You cannot change them after you send."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("takes Send away while sending is closed and says why once, with nothing else in its place", async () => {
-    await toThePreview({ sendBlockedBy: "Chidi has not sent theirs yet." });
-    expect(button("Send it")).toBeNull();
-    expect(button("Send anyway")).toBeNull();
+  it("takes Send away if the form closes while somebody is on the last page, and says why once", async () => {
+    const view = mount({ questions: [question("a")] });
+    await press("Start");
+    await userEvent.type(screen.getByRole("textbox"), "Done.");
+    await press("Next");
+    await press("Skip");
+    view.rerender(
+      <FocusForm
+        review={review({
+          questions: [question("a")],
+          sendBlockedBy: "Chidi has not sent theirs yet.",
+        })}
+        onSent={vi.fn()}
+        onSending={vi.fn()}
+      />,
+    );
+    expect(button(/^Send/)).toBeNull();
     expect(screen.getAllByText(/Sending is not open yet/)).toHaveLength(1);
     expect(
       screen.getByText(/Chidi has not sent theirs yet/),
     ).toBeInTheDocument();
+    expect(button("Back to performance")).toBeInTheDocument();
     expect(send).not.toHaveBeenCalled();
   });
 
   it("does not say it on the preview when sending is open", async () => {
     await toThePreview({ sendBlockedBy: null });
     expect(screen.queryByText(/Sending is not open yet/)).toBeNull();
-    expect(button("Send it")).toBeInTheDocument();
+    expect(button(/^Send your/)).toBeInTheDocument();
   });
 
   describe("with answers still to give", () => {
@@ -426,45 +476,47 @@ describe("the preview", () => {
       mount({ questions: [question("a"), question("b")] });
     };
 
-    it("offers one neutral link with the count, in Send's place", () => {
+    it("offers the way to them, with the count, in Send's place", () => {
       toThePreviewWithTwoBlank();
-      expect(heading("Preview")).toBeInTheDocument();
-      expect(button("2 to answer")).toBeInTheDocument();
-      expect(button("Send it")).toBeNull();
+      expect(heading("Check your answers")).toBeInTheDocument();
+      expect(
+        screen.getByText("2 answers are still needed."),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText("Needs an answer")).toHaveLength(2);
+      expect(button("Answer 2 more")).toBeInTheDocument();
+      expect(button(/^Send/)).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(screen.queryByText(/still need an answer/)).toBeNull();
     });
 
-    it("marks each unanswered row Needed, not in danger words", () => {
+    it("walks through them one at a time and comes back to send", async () => {
       toThePreviewWithTwoBlank();
-      expect(screen.getAllByText("Needed")).toHaveLength(2);
-      expect(screen.queryByText("Needs an answer")).toBeNull();
-    });
-
-    it("jumps to the first of them", async () => {
-      toThePreviewWithTwoBlank();
-      await press("2 to answer");
+      await press("Answer 2 more");
       expect(heading("Question a")).toBeInTheDocument();
+      await userEvent.type(screen.getByRole("textbox"), "One.");
+      await press("Next");
+      expect(heading("Question b")).toBeInTheDocument();
+      await userEvent.type(screen.getByRole("textbox"), "Two.");
+      await press("Next");
+      expect(heading("Check your answers")).toBeInTheDocument();
+      expect(button("Send your self-review")).toBeInTheDocument();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("opens one answer from its row and comes straight back", async () => {
+      toThePreviewWithTwoBlank();
+      await press(/Question b/);
+      expect(heading("Question b")).toBeInTheDocument();
+      await userEvent.type(screen.getByRole("textbox"), "Two.");
+      await press("Done");
+      expect(heading("Check your answers")).toBeInTheDocument();
+      expect(button("Answer 1 more")).toBeInTheDocument();
     });
 
     it("never sends, whichever key is pressed", async () => {
       toThePreviewWithTwoBlank();
       await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
       expect(send).not.toHaveBeenCalled();
-      expect(heading("Preview")).toBeInTheDocument();
-    });
-
-    it("keeps the link when sending is closed too, and still says why once", () => {
-      window.localStorage.setItem(
-        "ahr:review-draft:r1",
-        JSON.stringify({ mark: "", summary: "", step: 99 }),
-      );
-      mount({
-        questions: [question("a")],
-        sendBlockedBy: "Chidi has not sent theirs yet.",
-      });
-      expect(button("1 to answer")).toBeInTheDocument();
-      expect(screen.getAllByText(/Sending is not open yet/)).toHaveLength(1);
+      expect(heading("Check your answers")).toBeInTheDocument();
     });
   });
 });

@@ -176,20 +176,23 @@ describe("answering with the number keys", () => {
 });
 
 describe("a bigger role has to say why", () => {
-  it("draws no Next and says what is missing, without a red alarm", async () => {
+  it("stays on the page and says what is missing when Next is pressed too soon", async () => {
     mount();
     await toPotential();
     await userEvent.keyboard("1");
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
-    /* Enter goes on only where Next would be there. */
+    await press("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Say why, in a sentence.",
+    );
+    /* The key goes on only where Next would. */
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
     expect(heading("How far could Ngozi go?")).toBeInTheDocument();
     await userEvent.type(screen.getByPlaceholderText(REASON), "Led the move.");
-    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
-    expect(screen.queryByText("Needed")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("Next");
+    expect(heading("How far could Ngozi go?")).toBeNull();
   });
 
   it("offers the way back to it, not Send, when the preview is reached without one", async () => {
@@ -207,10 +210,10 @@ describe("a bigger role has to say why", () => {
       }),
     );
     mount();
-    expect(heading("Preview")).toBeInTheDocument();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Send it" })).toBeNull();
-    await press("1 to answer");
+    expect(heading("Check your answers")).toBeInTheDocument();
+    expect(screen.getByText("Needs a reason")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Send your/ })).toBeNull();
+    await press("Answer 1 more");
     expect(heading("How far could Ngozi go?")).toBeInTheDocument();
     expect(send).not.toHaveBeenCalled();
   });
@@ -227,7 +230,7 @@ describe("the send", () => {
     );
     await press("Next");
     await press("Skip");
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(body()).toEqual({
       potential: "HIGH",
@@ -241,7 +244,7 @@ describe("the send", () => {
     await userEvent.keyboard("2");
     await press("Next");
     await press("Skip");
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(body()).toEqual({ potential: "MEDIUM" });
   });
@@ -259,7 +262,7 @@ describe("the send", () => {
     await userEvent.click(screen.getByLabelText(/Happy where they are/));
     await press("Next");
     await press("Skip");
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(body()).toEqual({ potential: "LOW" });
   });
@@ -269,7 +272,7 @@ describe("the send", () => {
     await toPotential();
     await press("Skip");
     await press("Skip");
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(body()).toEqual({});
   });
@@ -281,7 +284,7 @@ describe("the preview", () => {
     await toPotential();
     await press("Skip");
     await press("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.getByText("How far could Ngozi go?")).toBeInTheDocument();
     expect(screen.getByText("Not answered")).toBeInTheDocument();
     first.unmount();
@@ -320,7 +323,7 @@ describe("the preview", () => {
     mount({ askPotential: false });
     await press("Start");
     await press("Skip");
-    expect(heading("Preview")).toBeInTheDocument();
+    expect(heading("Check your answers")).toBeInTheDocument();
     expect(screen.queryByText(/How far could/)).toBeNull();
   });
 });
@@ -354,7 +357,7 @@ describe("coming back to it", () => {
     mount({ askPotential: false });
     await press("Start");
     await press("Skip");
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(body()).toEqual({});
   });
@@ -365,7 +368,7 @@ describe("coming back to it", () => {
     await userEvent.keyboard("2");
     await press("Next");
     await press("Skip");
-    await press("Send it");
+    await press(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(window.localStorage.getItem("ahr:review-draft:r1")).toBeNull();
   });

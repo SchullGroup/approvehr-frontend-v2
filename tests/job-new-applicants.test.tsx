@@ -155,6 +155,36 @@ describe("new applicants on the board", () => {
     );
   });
 
+  it("go straight on to arranging the interview when that is the stage", async () => {
+    const user = userEvent.setup();
+    const stageId = stageCalled("Interview");
+    screenIn.mockResolvedValue({
+      note: "",
+      candidateId: "c1",
+      pipelineId: "p1",
+      stageId,
+    });
+    await open();
+    await choose(user, NEW, "Move to Interview");
+    expect(
+      await screen.findByRole("dialog", { name: /interview/i }),
+    ).toHaveTextContent(NEW);
+  });
+
+  it("do not, for somebody who was on the job already and stayed where they were", async () => {
+    const user = userEvent.setup();
+    screenIn.mockResolvedValue({
+      note: "",
+      candidateId: "c1",
+      pipelineId: "p1",
+      stageId: stageCalled("Pre-screening"),
+    });
+    await open();
+    await choose(user, NEW, "Move to Interview");
+    await waitFor(() => expect(screenIn).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("say why, in the API's words, when they could not be taken in", async () => {
     const user = userEvent.setup();
     screenIn.mockRejectedValue(

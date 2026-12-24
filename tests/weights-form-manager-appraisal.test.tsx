@@ -93,7 +93,18 @@ const reloadWeights = vi.fn();
 vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/demo", () => ({ sourceNote: () => null }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -138,20 +149,38 @@ vi.mock("@/lib/store/features", async (original) => ({
     saving: null,
     error: null,
     setOverallMark: vi.fn(),
-    /* The Records tab's cards are mounted, hidden, with the others: the server does not say. */
     workInAnswers: null,
     flags: { projects: true },
   }),
 }));
 
-import { ScoringWeightsForm } from "@/app/(app)/settings/performance/weights-form";
+import { PartsList } from "@/app/(app)/settings/performance/parts-list";
+import { ScoringOverview } from "@/app/(app)/settings/performance/overview";
 
-const mount = (tab: "weights" | "marks" = "weights") =>
+const mount = () =>
   render(
     <ToastProvider>
-      <ScoringWeightsForm scale={<p>THE SCALE FORM</p>} initialTab={tab} />
+      <PartsList />
     </ToastProvider>,
   );
+/** The page the overall rating switch is on, which reads the same parts. */
+const overview = () =>
+  render(
+    <ToastProvider>
+      <ScoringOverview at="marks" />
+    </ToastProvider>,
+  );
+
+/** What is in a row's menu, or the page's. */
+const fromMenu = async (
+  user: { click: (element: Element) => Promise<void> },
+  about: string,
+  item: string,
+) => {
+  await user.click(screen.getByRole("button", { name: `More for ${about}` }));
+  await user.click(screen.getByRole("menuitem", { name: item }));
+};
+const PAGE = "the parts of the score";
 
 const row = (source: string) =>
   document.querySelector(`[data-part="${source}"]`) as HTMLElement | null;
@@ -164,7 +193,7 @@ beforeEach(() => {
   add.mockResolvedValue({});
   update.mockResolvedValue({});
   remove.mockResolvedValue(undefined);
-  window.history.replaceState(null, "", "/settings/performance");
+  window.history.replaceState(null, "", "/settings/performance/parts");
 });
 
 describe("the part scored from Manager appraisal", () => {
@@ -211,7 +240,7 @@ describe("the part scored from Manager appraisal", () => {
     const user = userEvent.setup();
     view = viewOf([delivery]);
     mount();
-    await user.click(screen.getByRole("button", { name: "Add part" }));
+    await fromMenu(user, PAGE, "Add a part");
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).getByRole("option", { name: "Manager appraisal" }),
@@ -221,7 +250,7 @@ describe("the part scored from Manager appraisal", () => {
   it("is not offered when it already has a part", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Add part" }));
+    await fromMenu(user, PAGE, "Add a part");
     const dialog = screen.getByRole("dialog");
     expect(
       within(dialog).queryByRole("option", { name: "Manager appraisal" }),
@@ -233,7 +262,7 @@ describe("the sentence is about the saved set, so a write reads it again", () =>
   it("after an edit", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Edit Line view" }));
+    await fromMenu(user, "Line view", "Edit");
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }),
     );
@@ -245,7 +274,7 @@ describe("the sentence is about the saved set, so a write reads it again", () =>
     const user = userEvent.setup();
     view = viewOf([delivery]);
     mount();
-    await user.click(screen.getByRole("button", { name: "Add part" }));
+    await fromMenu(user, PAGE, "Add a part");
     const dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText("Name"), "Line view");
     await user.selectOptions(
@@ -265,7 +294,7 @@ describe("the sentence is about the saved set, so a write reads it again", () =>
       { ...lineView, weightBp: 0 },
     ]);
     mount();
-    await user.click(screen.getByRole("button", { name: "Delete Line view" }));
+    await fromMenu(user, "Line view", "Delete");
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "Delete part",
@@ -279,7 +308,7 @@ describe("the sentence is about the saved set, so a write reads it again", () =>
     const user = userEvent.setup();
     update.mockRejectedValueOnce(new Error("refused"));
     mount();
-    await user.click(screen.getByRole("button", { name: "Edit Line view" }));
+    await fromMenu(user, "Line view", "Edit");
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }),
     );
@@ -288,81 +317,59 @@ describe("the sentence is about the saved set, so a write reads it again", () =>
   });
 });
 
-describe("what the form tells the overall-score card about the part", () => {
-  const BASE = "People pick one of the rating names below.";
+describe("what the overall rating switch is told about the part", () => {
   const has = (label: string) =>
-    `${BASE} Managers must give one in a period that weights ${label}.`;
+    `Managers must give one in a period that weights ${label}.`;
   /* The rules are behind the info icon beside the switch's name. */
-  const openTip = () =>
-    userEvent.click(
-      screen.getByRole("button", { name: "About the overall rating" }),
-    );
-  const said = (text: string) =>
-    screen.getByText((content) => content.includes(text));
+  const tip = () =>
+    screen
+      .getByRole("button", {
+        name: /^More about this: People pick one of the rating names/,
+      })
+      .getAttribute("aria-label")!;
 
-  it("the company has a part scored from it: the card names the exception, in the company's own word", async () => {
-    mount("marks");
-    await openTip();
-    expect(said(has("Line view"))).toBeInTheDocument();
-    expect(screen.queryByText(/is not counted in it/)).toBeNull();
+  it("the company has a part scored from it: it names the exception, in the company's own word", () => {
+    overview();
+    expect(tip()).toContain(has("Line view"));
   });
 
-  it("the server lists the source and the company has no part from it yet: the card names it by the source's own name", async () => {
+  it("the server lists the source and the company has no part from it yet: it names it by the source's own name", () => {
     view = viewOf([delivery]);
-    mount("marks");
-    await openTip();
-    expect(said(has("Manager appraisal"))).toBeInTheDocument();
+    overview();
+    expect(tip()).toContain(has("Manager appraisal"));
   });
 
-  it("the server does not list the source, so it predates the part: no exception is named", async () => {
+  it("the server does not list the source, so it predates the part: no exception is named", () => {
     view = viewOf([delivery], { listsManager: false });
-    mount("marks");
-    await openTip();
-    expect(said(BASE)).toBeInTheDocument();
-    expect(screen.queryByText(/Managers must/)).toBeNull();
+    overview();
+    expect(tip()).not.toMatch(/Managers must/);
   });
 
   it.each([
     ["not in yet", "loading"],
     ["failed", "failed"],
   ] as const)(
-    "the parts %s: nothing is known, so the card says nothing about managers or the score counting",
-    async (_name, state) => {
+    "the parts %s: nothing is known, so it says nothing about managers",
+    (_name, state) => {
       read = state;
-      mount("marks");
-      await openTip();
-      expect(said(BASE)).toBeInTheDocument();
-      expect(screen.queryByText(/Managers must/)).toBeNull();
-      expect(screen.queryByText(/is not counted in it/)).toBeNull();
+      overview();
+      expect(tip()).not.toMatch(/Managers must/);
     },
   );
 });
 
-describe("the Records tab survives the parts form", () => {
-  it("is still a tab, beside the other two", () => {
-    mount();
-    expect(
-      screen.getByRole("tab", { name: "Parts of the score" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("tab", { name: "Rating names" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Records" })).toBeInTheDocument();
-  });
-});
-
 describe("what the parts list may say while it waits", () => {
-  it("not in yet: no list, no count, no empty state and no Add button", () => {
+  it("not in yet: no list, no count, no empty state and nothing to press", () => {
     read = "loading";
     mount();
     expect(screen.queryByText("No parts yet")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /Add (the first )?part/ }),
+      screen.queryByRole("button", { name: /Add a part|Change the weights/ }),
     ).toBeNull();
     expect(screen.queryByText(/\d%\s+of a score/)).toBeNull();
   });
 
-  it("failed: says it did not load, and never that there are no parts, and offers no Add button", () => {
+  it("failed: says it did not load, and never that there are no parts, and offers no way to add one", () => {
     read = "failed";
     mount();
     expect(
@@ -370,7 +377,7 @@ describe("what the parts list may say while it waits", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("No parts yet")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /Add (the first )?part/ }),
+      screen.queryByRole("button", { name: /Add a part|Change the weights/ }),
     ).toBeNull();
   });
 
@@ -379,7 +386,7 @@ describe("what the parts list may say while it waits", () => {
     mount();
     expect(row("OBJECTIVES")).not.toBeNull();
     expect(
-      screen.getByRole("button", { name: "Add part" }),
+      screen.getByRole("button", { name: "Change the weights" }),
     ).toBeInTheDocument();
   });
 
@@ -390,7 +397,9 @@ describe("what the parts list may say while it waits", () => {
       screen.getByText("The scoring parts did not load"),
     ).toBeInTheDocument();
     expect(row("OBJECTIVES")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add part" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Change the weights" }),
+    ).toBeNull();
   });
 });
 
@@ -405,9 +414,10 @@ describe("the self-assessment part is named as the company names it", () => {
   it("uses the company's name for the part, not the built-in one", () => {
     view = viewOf([delivery, ownRating]);
     mount();
-    const part = within(row("SELF_ASSESSMENT")!);
-    expect(part.getByText("Own rating")).toBeInTheDocument();
-    expect(part.queryByText("Self-assessment")).toBeNull();
+    /* The built-in word is only what it is scored from, never what it is called. */
+    const [name] = within(row("SELF_ASSESSMENT")!).getAllByRole("cell");
+    expect(within(name!).getByText("Own rating")).toBeInTheDocument();
+    expect(within(name!).queryByText("Self-assessment")).toBeNull();
     expect(
       screen.queryByRole("heading", { name: "Self-assessment" }),
     ).toBeNull();
