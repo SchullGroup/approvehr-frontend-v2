@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Input } from "@/components/ui";
+import { registerPopup } from "@/lib/popups";
 import { SUBTASK } from "@/lib/projects/terms";
 import type { NewIssueInput } from "@/lib/projects/types";
 import type { People } from "@/lib/store/project-session";
 import { AssigneeMenu } from "./assignees";
-import { registerPopup } from "./popups";
 import { TickFace } from "./task-parts";
 
 /**

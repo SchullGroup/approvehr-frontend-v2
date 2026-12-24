@@ -51,7 +51,7 @@ import { FillWeek } from "./fill-week";
 import { shiftColours } from "./palette";
 import { RequestSwapModal } from "./request-swap";
 import { RotaGrid } from "./rota-grid";
-import { useRotaEdits } from "./rota-edits";
+import { firstOpenDay, lastPaidDay, useRotaEdits } from "./rota-edits";
 import { ShiftCatalogue } from "./shift-catalogue";
 import { PastCoverRequests, SwapPanel, useOpenCover } from "./swaps";
 import { SHIFT_TABS, isShiftTab, type ShiftTab } from "./tabs";
@@ -209,7 +209,12 @@ export function ShiftsScreen({ initialTab }: { initialTab: ShiftTab }) {
   const mayStart = noShiftsYet ? canManageShifts : canEdit;
   const start = () => filling.show("choose");
   /* A week that has gone is not where a new rota starts. */
-  const startFrom = from > today || to < today ? from : today;
+  const paidTo = lastPaidDay(rota);
+  const startFrom = firstOpenDay(
+    from > today || to < today ? from : today,
+    paidTo,
+    today,
+  );
 
   const startButton = mayStart ? (
     <Button variant="accent" onClick={start}>
@@ -357,6 +362,7 @@ export function ShiftsScreen({ initialTab }: { initialTab: ShiftTab }) {
           patterns={catalogue.patterns}
           shifts={shifts}
           defaultFrom={startFrom}
+          paidTo={paidTo}
           person={filling.value === "choose" ? null : filling.value}
           canCreateShifts={canManageShifts}
           canFill={canEdit}
@@ -565,6 +571,7 @@ function Week({
                 : undefined
             }
             canEdit={canEdit}
+            locked={rota.lockedDays?.includes(date) ?? false}
             /* The API refuses a shift that has already happened. */
             canAskCover={
               cell !== null &&
@@ -626,7 +633,8 @@ function DayContent({
   cell,
   shifts,
   paid,
-  canEdit,
+  canEdit: mayEdit,
+  locked,
   canAskCover,
   onChoose,
   onAskCover,
@@ -638,11 +646,14 @@ function DayContent({
   shifts: readonly ApiShift[];
   paid: number | undefined;
   canEdit: boolean;
+  /** Approved pay already counted this day. */
+  locked: boolean;
   canAskCover: boolean;
   onChoose: (shiftId: string) => void;
   onAskCover: () => void;
   onRemove: () => void;
 }) {
+  const canEdit = mayEdit && !locked;
   const item =
     "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-body-sm text-body hover:bg-canvas hover:text-ink focus-visible:bg-canvas focus-visible:text-ink focus-visible:outline-none sm:min-h-9 sm:py-1.5";
   return (
@@ -665,6 +676,11 @@ function DayContent({
           </>
         )}
       </div>
+      {mayEdit && locked && (
+        <p className="px-3 pb-2 text-meta text-muted">
+          Already paid, so it stays as it is.
+        </p>
+      )}
       {canEdit &&
         shifts.map((shift) => {
           const on = shift.id === cell?.shiftId;

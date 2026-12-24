@@ -102,6 +102,11 @@ type Sent = { request: LeaveRow; warnings: string[] };
  * Going over an entitlement is **not** refused by either side. A company may
  * allow unpaid overdraw and maternity leave is statutory, so the API returns a
  * warning with the created request and the warning is what the approver sees.
+ *
+ * ## Changing one
+ *
+ * `changing` opens the same form filled in with a request nobody has decided yet. What
+ * is sent takes its place. Whose leave it is does not change.
  */
 export function BookLeaveDialog({
   open,
@@ -109,6 +114,7 @@ export function BookLeaveDialog({
   onCreated,
   requests,
   forSelf = false,
+  changing = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -118,6 +124,8 @@ export function BookLeaveDialog({
   requests: readonly LeaveRow[];
   /** Opened from somebody's own list: start on them, whoever they may book for. */
   forSelf?: boolean;
+  /** A request still waiting for its first decision, to ask for differently. */
+  changing?: LeaveRow | null;
 }) {
   const session = useSession();
   const timeZone = useOrgTimezone();
@@ -186,7 +194,17 @@ export function BookLeaveDialog({
     /* Prefilled from the start rather than on first render or in an effect. An
        employee who may only book for themselves has exactly one valid answer to
        this question, and asking it at all is the bug. */
-    canBookForOthers && !forSelf ? BLANK : { ...BLANK, employeeId: me },
+    changing
+      ? {
+          employeeId: changing.employeeId,
+          type: changing.leaveType,
+          from: changing.from,
+          to: changing.to,
+          reason: changing.reason ?? "",
+        }
+      : canBookForOthers && !forSelf
+        ? BLANK
+        : { ...BLANK, employeeId: me },
   );
   const [person, setPerson] = useState<PickerOption | null>(
     canBookForOthers && forSelf && me
@@ -308,6 +326,9 @@ export function BookLeaveDialog({
       : null,
   );
   const missing = rule?.notOnCalendar ?? [];
+  /* The files on the request being changed stay with it. */
+  const needsFile =
+    canAttach && rule?.required === true && !changing?.attachmentCount;
   /** A refusal that belongs to the files as a group, said under them. */
   const [fileError, setFileError] = useState<string | null>(null);
   /* What the picker is handed. Choosing a file or taking one off answers
@@ -334,7 +355,18 @@ export function BookLeaveDialog({
     draft.employeeId && seesBalance ? draft.employeeId : null,
     /^\d{4}-/.test(draft.from) ? Number(draft.from.slice(0, 4)) : undefined,
   );
-  const balance = balances.find((row) => row.leaveType === typeName);
+  const held = balances.find((row) => row.leaveType === typeName);
+  /* A request that is waiting holds its days back. The one being changed gives its
+     own back, or moving it by a day would read as two lots of leave. */
+  const givenBack =
+    changing?.leaveType === typeName &&
+    changing.from.slice(0, 4) === draft.from.slice(0, 4)
+      ? changing.days
+      : 0;
+  const balance = held && { ...held, remaining: held.remaining + givenBack };
+  const others = changing
+    ? requests.filter((request) => request.id !== changing.id)
+    : requests;
 
   /* The dates are checked as they are typed (UAT 23 Nov, U65: SELF-23): a range
      that ends before it starts showed nothing at all, and an overlap with leave
@@ -349,7 +381,7 @@ export function BookLeaveDialog({
             from: draft.from,
             to: draft.to,
           },
-          requests,
+          others,
           days,
         ).filter((e) => e.field === "from" || e.field === "to")
       : [];
@@ -374,7 +406,7 @@ export function BookLeaveDialog({
         from: draft.from,
         to: draft.to,
       },
-      requests,
+      others,
       days,
     );
     /* Only `true` is a rule. An absent setting (an older server, the demo) is
@@ -389,7 +421,18 @@ export function BookLeaveDialog({
     if (found.length > 0) return;
 
     const toSend = canAttach ? staged.sendable : [];
-    if (canAttach && rule?.required && toSend.length === 0) {
+    if (
+      changing &&
+      toSend.length === 0 &&
+      typeName === changing.leaveType &&
+      draft.from === changing.from &&
+      draft.to === changing.to &&
+      draft.reason.trim() === (changing.reason ?? "").trim()
+    ) {
+      onClose();
+      return;
+    }
+    if (needsFile && toSend.length === 0) {
       setFileError(
         "A supporting file is required. Attach one and send the request again.",
       );
@@ -429,7 +472,7 @@ export function BookLeaveDialog({
              need here is whether the request can go at all. */
           setFileError(
             failure instanceof UploadBlockedError
-              ? rule?.required
+              ? needsFile
                 ? "The request was not sent. This leave needs a file, so it cannot be raised until this site is set up to send files."
                 : "The request was not sent. Remove the file to send it without one."
               : "The request was not sent. Fix or remove the file above, then send it again.",
@@ -438,7 +481,7 @@ export function BookLeaveDialog({
         }
       }
 
-      const result = await mutations.create({
+      const asked = {
         employeeId: draft.employeeId,
         leaveTypeId: chosenType?.id ?? null,
         leaveType: typeName,
@@ -447,7 +490,10 @@ export function BookLeaveDialog({
         ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
         ...approverFor(draft.employeeId),
         ...(refs.length > 0 ? { attachments: refs } : {}),
-      });
+      };
+      const result = changing
+        ? await mutations.change(changing.id, asked)
+        : await mutations.create(asked);
 
       setSent({ request: result.request, warnings: result.warnings });
       onCreated();
@@ -512,7 +558,7 @@ export function BookLeaveDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title="Book leave"
+      title={changing ? "Change this leave" : "Book leave"}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
@@ -523,7 +569,7 @@ export function BookLeaveDialog({
             onClick={() => void submit()}
             loading={saving}
           >
-            Send request
+            {changing ? "Send the change" : "Send request"}
           </Button>
         </>
       }
@@ -531,7 +577,7 @@ export function BookLeaveDialog({
       <div className="flex flex-col gap-5">
         {/* Only for somebody who may book for others. For anybody else the form
             is theirs, and asking who it is for would offer one answer. */}
-        {canBookForOthers && (
+        {canBookForOthers && !changing && (
           <Field label="Who is it for?" required error={errorFor("employeeId")}>
             <SearchPicker
               selected={person}
@@ -629,7 +675,7 @@ export function BookLeaveDialog({
           <LeaveFilePicker
             staged={pickerFiles}
             limits={limits}
-            required={rule?.required === true}
+            required={needsFile}
             note={route.kind === "linked" ? LINKED_FILES_NOTE : undefined}
             error={fileError}
             disabled={saving}

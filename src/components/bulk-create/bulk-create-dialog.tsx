@@ -281,6 +281,8 @@ function BulkCreateWindow({
       <Modal
         open={open}
         onClose={requestClose}
+        /* Asks for itself, with a draft to download. */
+        unsaved={false}
         dismissible={!busy}
         title={title}
         {...(description ? { description } : {})}

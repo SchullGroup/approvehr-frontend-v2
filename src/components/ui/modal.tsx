@@ -1,12 +1,14 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useDismiss } from "@/hooks/use-dismiss";
+import { useTypedWork } from "@/hooks/use-typed-work";
+import { closeTopPopup } from "@/lib/popups";
 import { Button, IconButton } from "./button";
 import { InDialog } from "./in-dialog";
 
@@ -28,6 +30,77 @@ import { InDialog } from "./in-dialog";
  */
 const EXIT_MS = 270;
 
+/**
+ * Escape, a press outside, or the cross, on a layer with something typed in it.
+ *
+ * All three are one slip away from losing a form, so with something to lose they ask
+ * first. The caller's own buttons never do: Cancel is somebody saying so.
+ *
+ * `unsaved` is for a layer that knows better than its fields do: one in steps, whose
+ * first page is no longer on the screen, or one that asks the question itself.
+ */
+function useAskBeforeClosing(
+  layer: RefObject<HTMLElement | null>,
+  open: boolean,
+  onClose: () => void,
+  unsaved: boolean | undefined,
+) {
+  const typed = useTypedWork(layer, open);
+  const [asking, setAsking] = useState(false);
+  /* Closed by its owner while the question was up: the question goes with it. */
+  if (asking && !open) setAsking(false);
+  return {
+    asking: asking && open,
+    close: () => {
+      /* A list open inside it goes first, and the layer stays. */
+      if (closeTopPopup()) return;
+      /* On its way: there is nothing half typed about it, and the owner decides
+         whether it may close. */
+      const sending = layer.current?.querySelector("[aria-busy=true]") != null;
+      if (!sending && (unsaved ?? typed())) setAsking(true);
+      else onClose();
+    },
+    stay: () => setAsking(false),
+    leave: () => {
+      setAsking(false);
+      onClose();
+    },
+  };
+}
+
+/** The one question asked before anything half typed is thrown away. */
+export function LeaveQuestion({
+  open,
+  onStay,
+  onLeave,
+}: {
+  open: boolean;
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onStay}
+      title="Leave without saving?"
+      size="sm"
+      unsaved={false}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onLeave}>
+            Leave
+          </Button>
+          <Button type="button" variant="primary" autoFocus onClick={onStay}>
+            Keep editing
+          </Button>
+        </>
+      }
+    >
+      <p className="text-body-sm text-body">What you typed will be lost.</p>
+    </Modal>
+  );
+}
+
 export type ModalSize = "sm" | "md" | "lg" | "xl" | "full";
 
 const SIZES: Record<ModalSize, string> = {
@@ -47,6 +120,7 @@ export function Modal({
   footer,
   /** Hides the close control. Use for flows that must be completed. */
   dismissible = true,
+  unsaved,
   className,
   children,
 }: {
@@ -57,13 +131,17 @@ export function Modal({
   size?: ModalSize;
   footer?: React.ReactNode;
   dismissible?: boolean;
+  /** Left out, it is worked out from what was typed. See `useAskBeforeClosing`. */
+  unsaved?: boolean | undefined;
   className?: string;
   children: React.ReactNode;
 }) {
   const isClient = useIsClient();
+  const layer = useRef<HTMLDivElement>(null);
+  const leaving = useAskBeforeClosing(layer, open, onClose, unsaved);
   const ref = useFocusTrap<HTMLDivElement>(
     open,
-    dismissible ? onClose : undefined,
+    dismissible ? leaving.close : undefined,
   );
   const { mounted, closing } = useDismiss(open, EXIT_MS);
   const id = useId();
@@ -71,13 +149,16 @@ export function Modal({
   if (!isClient || !mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+    <div
+      ref={layer}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+    >
       <div
         className={cn(
           "absolute inset-0 bg-scrim/45",
           closing ? "motion-veil-out" : "motion-veil-in",
         )}
-        onClick={dismissible ? onClose : undefined}
+        onClick={dismissible ? leaving.close : undefined}
         aria-hidden="true"
       />
 
@@ -121,7 +202,7 @@ export function Modal({
               label="Close dialog"
               size="sm"
               className="shrink-0"
-              onClick={onClose}
+              onClick={leaving.close}
             >
               <X className="size-4" />
             </IconButton>
@@ -144,6 +225,11 @@ export function Modal({
           </div>
         )}
       </div>
+      <LeaveQuestion
+        open={leaving.asking}
+        onStay={leaving.stay}
+        onLeave={leaving.leave}
+      />
     </div>,
     document.body,
   );
@@ -205,6 +291,7 @@ export function Drawer({
   side = "right",
   size = "md",
   footer,
+  unsaved,
   className,
   children,
 }: {
@@ -215,11 +302,15 @@ export function Drawer({
   side?: "right" | "left";
   size?: DrawerSize;
   footer?: React.ReactNode;
+  /** Left out, it is worked out from what was typed. See `useAskBeforeClosing`. */
+  unsaved?: boolean | undefined;
   className?: string;
   children: React.ReactNode;
 }) {
   const isClient = useIsClient();
-  const ref = useFocusTrap<HTMLDivElement>(open, onClose);
+  const layer = useRef<HTMLDivElement>(null);
+  const leaving = useAskBeforeClosing(layer, open, onClose, unsaved);
+  const ref = useFocusTrap<HTMLDivElement>(open, leaving.close);
   const { mounted, closing } = useDismiss(open, EXIT_MS);
   const id = useId();
 
@@ -227,6 +318,7 @@ export function Drawer({
 
   return createPortal(
     <div
+      ref={layer}
       className={cn(
         "fixed inset-0 z-50 flex items-start",
         side === "right" ? "justify-end" : "justify-start",
@@ -237,7 +329,7 @@ export function Drawer({
           "absolute inset-0 bg-scrim/45",
           closing ? "motion-veil-out" : "motion-veil-in",
         )}
-        onClick={onClose}
+        onClick={leaving.close}
         aria-hidden="true"
       />
 
@@ -287,7 +379,7 @@ export function Drawer({
             label="Close panel"
             size="sm"
             className="shrink-0"
-            onClick={onClose}
+            onClick={leaving.close}
           >
             <X className="size-4" />
           </IconButton>
@@ -304,6 +396,11 @@ export function Drawer({
           </div>
         )}
       </div>
+      <LeaveQuestion
+        open={leaving.asking}
+        onStay={leaving.stay}
+        onLeave={leaving.leave}
+      />
     </div>,
     document.body,
   );

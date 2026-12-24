@@ -13,6 +13,7 @@ import {
 /** Claims waiting for an answer. How they are answered is `RequestQueue`. */
 export function Requests({
   claims,
+  firstId = null,
   myEmployeeId,
   needsReceipt,
   onApprove,
@@ -20,6 +21,8 @@ export function Requests({
   onOpen,
 }: {
   claims: readonly Claim[];
+  /** The one somebody came here for, ahead of the one that has waited longest. */
+  firstId?: string | null;
   myEmployeeId: string | null;
   needsReceipt: (claim: Claim) => boolean;
   onApprove: (claim: Claim) => Promise<void>;
@@ -32,7 +35,11 @@ export function Requests({
     <RequestQueue
       approveLabel="Approve claim"
       requests={[...claims]
-        .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
+        .sort(
+          (a, b) =>
+            Number(b.id === firstId) - Number(a.id === firstId) ||
+            a.submittedAt.localeCompare(b.submittedAt),
+        )
         .map((claim) => {
           const receipt = receiptText(claim, needsReceipt(claim));
           return {

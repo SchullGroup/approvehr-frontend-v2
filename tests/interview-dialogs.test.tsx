@@ -441,19 +441,21 @@ describe("scheduling: asking before anything is sent", () => {
     );
   });
 
-  it("refuses an invitation for a time that has passed, and says how to get past it", async () => {
+  it("refuses a time that has passed, whether or not anybody is emailed", async () => {
     const user = userEvent.setup();
     const onConfirm = renderSchedule();
     const dialog = await dialogOf("Schedule an interview");
-    await user.click(sending(dialog));
     fill(dialog, "2026-10-01", "10:00");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Schedule interview" }),
+    );
+    expect(dialog).toHaveTextContent(
+      "That time has already passed. Pick a later one.",
+    );
+    await user.click(sending(dialog));
     await user.click(
       within(dialog).getByRole("button", { name: "Schedule and email" }),
     );
-    expect(dialog).toHaveTextContent(
-      /That time has passed, so an invitation for it would be no use/,
-    );
-    expect(dialog).toHaveTextContent("or do not email them");
     expect(onConfirm).not.toHaveBeenCalled();
   });
 

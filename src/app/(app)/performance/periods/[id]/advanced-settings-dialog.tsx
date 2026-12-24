@@ -488,6 +488,7 @@ function AdvancedSettingsForm({
       <Modal
         open={open}
         onClose={requestClose}
+        unsaved={false}
         title={ADVANCED_TITLE}
         description={periodName}
         size="xl"

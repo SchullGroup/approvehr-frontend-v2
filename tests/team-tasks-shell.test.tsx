@@ -38,6 +38,7 @@ vi.mock("@/lib/store/features", () => ({
     projects: state.projectsOn,
     earlyPay: false,
     earnedWage: null,
+    earnedWageOffered: null,
     loading: false,
   }),
 }));

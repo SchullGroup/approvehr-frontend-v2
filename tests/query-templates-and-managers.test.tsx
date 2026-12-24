@@ -259,6 +259,7 @@ describe("starting a draft", () => {
       screen.getByRole("button", { name: "Start the letter" }),
     ).toBeDisabled();
     await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Leave" }));
     await userEvent.click(
       screen.getByRole("button", { name: "Issue a query" }),
     );

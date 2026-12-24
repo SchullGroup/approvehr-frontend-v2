@@ -166,6 +166,8 @@ function ApplyForm({
       onClose={close}
       title={`Borrow from ${lender.name}`}
       description={step === 1 ? "Step 1 of 2" : "Step 2 of 2"}
+      /* What was typed on the first step is no longer on the screen. */
+      unsaved={step === 2 ? true : undefined}
       size="md"
       footer={
         step === 1 ? (

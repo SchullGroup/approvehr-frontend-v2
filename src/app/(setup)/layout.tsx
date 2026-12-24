@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ToastProvider } from "@/components/ui";
+import { LeaveQuestionHost, ToastProvider } from "@/components/ui";
 import { AuthGate } from "@/components/portal/auth-gate";
 import { Logo } from "@/components/brand/logo";
 import { ThemeEffect } from "@/components/portal/theme-effect";
@@ -35,6 +35,7 @@ export default function SetupLayout({
       <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       <ThemeEffect />
       <ToastProvider>
+        <LeaveQuestionHost />
         <AuthGate>
           <div className="flex min-h-dvh flex-col bg-surface">
             <header>

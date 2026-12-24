@@ -195,6 +195,8 @@ type State = {
    * on a guess is worse than one that shows it a moment early.
    */
   earnedWage: boolean | null;
+  /** On, and there is a wallet to pay it from. Null until the server has said. */
+  earnedWageOffered: boolean | null;
   /**
    * Whether ApproveHR lets this company offer lender loans. Like `earlyPay`, not a
    * company setting: it follows a switch only we move, so it is not in `flags`.
@@ -336,6 +338,7 @@ const LOADING: State = {
      one that vanishes under somebody's pointer. */
   earlyPay: false,
   earnedWage: null,
+  earnedWageOffered: null,
   lending: false,
   lendingOn: false,
   loading: true,
@@ -905,6 +908,7 @@ function fromApi(features: ApiFeatures): State {
     earlyPay: features.earlyPay ?? true,
     /* Only the read carries it; a save's answer must not erase what was known. */
     earnedWage: features.earnedWage ?? cache.earnedWage,
+    earnedWageOffered: features.earnedWageOffered ?? cache.earnedWageOffered,
     /* Only the read carries them, for the same reason. */
     lending: features.lending ?? cache.lending,
     lendingOn: features.lendingOn ?? cache.lendingOn,
@@ -994,6 +998,7 @@ function fromDemo(demo: DemoState): State {
     /* Nobody switches a demo company off. */
     earlyPay: true,
     earnedWage: null,
+    earnedWageOffered: null,
     /* There is no lender in a demo, and a demo that offered one would be
        offering somebody money that does not exist. */
     lending: false,
@@ -1097,6 +1102,8 @@ export function useFeatures(): FeatureFlags & {
   setupCompletedAt: string | null;
   /** See `State.earnedWage`. */
   earnedWage: boolean | null;
+  /** See `State.earnedWageOffered`. */
+  earnedWageOffered: boolean | null;
   /** See `State.lending`. */
   lending: boolean;
   /** See `State.lendingOn`. */
@@ -1137,6 +1144,7 @@ export function useFeatures(): FeatureFlags & {
     totalSteps: state.totalSteps,
     setupCompletedAt: state.setupCompletedAt,
     earnedWage: state.earnedWage,
+    earnedWageOffered: state.earnedWageOffered,
     lending: state.lending,
     lendingOn: state.lendingOn,
     loading: state.loading,

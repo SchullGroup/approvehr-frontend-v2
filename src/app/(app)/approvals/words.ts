@@ -71,3 +71,8 @@ export function sublineOf(item: QueueItem): string {
   }
   return item.deadline ?? `Raised ${item.requestedAt}`;
 }
+
+/** What a reason for saying no might look like, for the kinds where one fits them all. */
+export const DECLINE_EXAMPLE: Partial<Record<QueueItem["kind"], string>> = {
+  leave: "Two people are already off that week. Can you move it?",
+};

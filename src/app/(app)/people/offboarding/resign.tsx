@@ -292,6 +292,8 @@ function ResignDialog({
       /* Once it has gone in, every way out means "done": the notice is
          recorded whichever one they use, and the card behind needs to hear. */
       onClose={handedIn ? onDone : onClose}
+      /* Nothing to ask: what they wrote is still here when they come back. */
+      unsaved={false}
       title="Resignation request"
       footer={
         handedIn ? undefined : (

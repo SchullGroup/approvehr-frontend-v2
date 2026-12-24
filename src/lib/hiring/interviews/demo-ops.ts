@@ -408,13 +408,8 @@ export function schedule(
 ): Op<{ interview: DemoInterview; outcome: ChangeOutcome }> {
   const problem = refusal(input);
   if (problem) return fail(problem);
-  if (
-    input.sendInvite &&
-    new Date(input.scheduledFor).getTime() < Date.parse(at)
-  )
-    return fail(
-      "That time has passed, so an invitation for it would be no use. Choose a later time, or book it without sending.",
-    );
+  if (Date.parse(input.scheduledFor) < Date.parse(at))
+    return fail("That time has already passed. Pick a later one.");
 
   const id = `iv-${String(book.counter + 1)}`;
   const base: DemoInterview = {
@@ -520,6 +515,11 @@ export function change(
   const changed = changesOf(was, input);
   if (changed.length === 0)
     return fail("Nothing here differs from what is already booked.");
+  if (
+    changed.includes("time") &&
+    Date.parse(next.scheduledFor) < Date.parse(at)
+  )
+    return fail("That time has already passed. Pick a later one.");
   if (
     input.sendUpdate &&
     new Date(next.scheduledFor).getTime() < Date.parse(at)

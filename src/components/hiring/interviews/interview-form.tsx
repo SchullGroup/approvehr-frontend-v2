@@ -143,14 +143,21 @@ export function problemsOf(
   about: {
     tried: boolean;
     linkTouched: boolean;
-    /** The time now, when a message is to go: nobody is invited to the past. */
-    sendingAt: number | null;
-    /** What would go: "an invitation". */
-    message: string;
+    /** The time now. */
+    now: number;
+    /**
+     * It is being booked for, or moved to, this time, so it has to be one still to come.
+     * Correcting the room of an interview that has happened leaves its time alone.
+     */
+    booking: boolean;
+    /** What would go: "an updated invitation". Null when nobody is being emailed. */
+    message: string | null;
   },
 ): DraftProblems {
   const read = readDraft(draft, timeZone);
   const { tried } = about;
+  const past =
+    read.scheduledFor !== null && Date.parse(read.scheduledFor) < about.now;
   return {
     day: tried && !draft.day ? "Choose a day." : null,
     time: !tried
@@ -159,11 +166,11 @@ export function problemsOf(
         ? "Choose a time."
         : draft.day && !read.scheduledFor
           ? "That time does not exist on your company's clock. Choose another."
-          : about.sendingAt !== null &&
-              read.scheduledFor &&
-              Date.parse(read.scheduledFor) < about.sendingAt
-            ? `That time has passed, so ${about.message} for it would be no use. Choose a later time, or do not email them.`
-            : null,
+          : past && about.booking
+            ? "That time has already passed. Pick a later one."
+            : past && about.message
+              ? `That time has passed, so ${about.message} for it would be no use. Choose a later time, or do not email them.`
+              : null,
     duration:
       tried && read.durationMins === null
         ? "An interview is 5 to 480 minutes."

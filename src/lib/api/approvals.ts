@@ -14,6 +14,7 @@ import type { ApprovalKind } from "@/lib/mock/workflows";
  * |---|---|
  * | The queue, ranked | `GET /approvals` |
  * | Header counts | `GET /approvals/summary` |
+ * | One, with what the list masks | `GET /approvals/:id` |
  * | Approve or send back | `POST /approvals/:id/decide` |
  * | Undo | `POST /approvals/:id/reopen`, except leave: `POST /leave/requests/:id/reopen` |
  * | Approve the routine ones you were shown | `POST /approvals/approve-routine/selected` |
@@ -109,6 +110,19 @@ export type ApprovalLeaveFacts = {
   days: number;
   daysLeft: number | null;
   daysLeftAfter: number | null;
+};
+
+/**
+ * One thing a record change asks for, in full. The queue's own summary masks an
+ * account number, which is not enough to agree to one, so the whole value is read for
+ * the request that is open and kept nowhere.
+ */
+export type ApprovalChange = {
+  field: string;
+  label: string;
+  before: string | null;
+  after: string | null;
+  changed: boolean;
 };
 
 type WireStatus = "PENDING" | "APPROVED" | "DECLINED" | "WITHDRAWN";
@@ -333,6 +347,17 @@ export const approvalsApi = {
     });
     return { rows: page.data.map(toRow), total: page.meta.total };
   },
+
+  /** What it changes, for whoever may decide it. Empty for everybody else. */
+  changes: async (
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ApprovalChange[]> =>
+    (
+      await request<{ changes?: ApprovalChange[] }>(`/approvals/${id}`, {
+        ...(signal ? { signal } : {}),
+      })
+    ).changes ?? [],
 
   summary: async (signal?: AbortSignal): Promise<ApprovalSummary> =>
     toSummary(

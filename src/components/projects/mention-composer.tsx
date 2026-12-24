@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui";
+import { registerPopup } from "@/lib/popups";
 import { cn } from "@/lib/cn";
 import {
   MAX_FILES,
@@ -19,7 +20,6 @@ import { encodeMentions, mentionQueryAt } from "@/lib/projects/mentions";
 import type { AttachmentRef } from "@/lib/projects/types";
 import type { People } from "@/lib/store/project-session";
 import { PersonAvatar } from "./person";
-import { registerPopup } from "./popups";
 import {
   AttachButton,
   StagedList,

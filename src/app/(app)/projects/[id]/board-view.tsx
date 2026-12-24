@@ -74,11 +74,17 @@ import { isDone, sortStatuses, wipState } from "@/lib/projects/workflow";
  * "Move to…" menu and the drawer has a Status field, so nothing needs a drag.
  */
 
-/* Columns share the page's width, and scroll sideways once they would be too
-   narrow to read a title in. */
-const columnsOf = (n: number): React.CSSProperties => ({
-  gridTemplateColumns: `repeat(${String(n)}, minmax(16rem, 1fr))`,
+/* Columns share the page's width, and scroll sideways only once they would be too
+   narrow to read a title in (`--column`, narrower on a computer so the last stage is
+   on screen). The width is worked out from the number of columns and never from what is
+   in them: sized by their content, one long title made every column as wide as itself
+   and Done was off screen (UAT 24 Dec 2026). */
+const boardOf = (n: number): React.CSSProperties => ({
+  minWidth: `calc(${String(n)} * var(--column) + ${String(n - 1)}rem)`,
   maxWidth: `${String(n * 25)}rem`,
+});
+const columnsOf = (n: number): React.CSSProperties => ({
+  gridTemplateColumns: `repeat(${String(n)}, minmax(0, 1fr))`,
 });
 
 export function BoardView() {
@@ -424,7 +430,11 @@ export function BoardView() {
       />
 
       <div className="scroll-x -mx-5 px-5 pb-2 sm:-mx-7 sm:px-7">
-        <div ref={gridRef} className="w-max min-w-full space-y-1">
+        <div
+          ref={gridRef}
+          className="space-y-1 [--column:16rem] lg:[--column:13rem]"
+          style={boardOf(statuses.length)}
+        >
           <div className="grid gap-4" style={columnsOf(statuses.length)}>
             {statuses.map((status) => {
               const count = columnCount(status.id);

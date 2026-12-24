@@ -17,6 +17,7 @@ import { useCan } from "@/lib/permissions";
 import { validateEmployee } from "@/lib/store/employees";
 import type { EmployeePatch } from "@/lib/store/employees-api";
 import { formatDay } from "@/lib/time";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import type { Employee } from "@/lib/types";
 
 /*
@@ -306,6 +307,20 @@ export function EditableSection({
      field would read as unset the instant it was chosen and the select would
      flip straight back to itself. */
   const [otherFields, setOtherFields] = useState<Record<string, boolean>>({});
+
+  /* Leaving the page, or the tab this section is on, asks before it is lost. */
+  useUnsavedGuard(
+    editing &&
+      fields.some((f) => {
+        if (f.locked) return false;
+        if (f.type !== "money")
+          return draft[f.key] !== undefined && draft[f.key] !== baseline[f.key];
+        const typed = (text[String(f.key)] ?? "").replace(/[^\d.]/g, "");
+        return typed === ""
+          ? baseline[f.key] !== null && baseline[f.key] !== undefined
+          : koboFromDecimal(typed) !== Number(baseline[f.key] ?? NaN);
+      }),
+  );
 
   /* A DOM side effect, not state: put the caret where the caller pointed. The
      empty dependency list is deliberate — this fires on arrival and never

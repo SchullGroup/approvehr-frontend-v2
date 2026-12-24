@@ -24,7 +24,9 @@ import {
   useWorkLocations,
   type RosterState,
 } from "@/lib/store/attendance";
+import { useFeatures } from "@/lib/store/features";
 import { useSession } from "@/lib/store/session";
+import { MyRota } from "../shifts";
 import { AfterHoursPanel } from "./after-hours-panel";
 import {
   AttendanceSettingsDialog,
@@ -99,6 +101,7 @@ export function AttendanceScreen() {
   const canImport = useCan("IMPORT_DATA");
   const maySet = useMaySetAttendance();
   const invite = useBulkInvite();
+  const features = useFeatures();
   const canSeeRoster = isManager || canEditRecords;
   const hasOwnRecord = session.employeeId !== null;
 
@@ -212,11 +215,15 @@ export function AttendanceScreen() {
               ) : view === "after-hours" ? (
                 <AfterHoursPanel />
               ) : (
-                <MyAttendanceHistoryPanel />
+                <>
+                  {features.shifts && <MyRota onlyWithShifts />}
+                  <MyAttendanceHistoryPanel />
+                </>
               )
             ) : (
               <>
                 <MyClockCard />
+                {features.shifts && <MyRota onlyWithShifts />}
                 <MyAttendanceHistoryPanel />
               </>
             )}

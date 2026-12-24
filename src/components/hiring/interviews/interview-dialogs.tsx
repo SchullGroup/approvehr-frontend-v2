@@ -246,8 +246,9 @@ export function ScheduleInterviewDialog({
     problemsOf(draft, timeZone, {
       tried: asked,
       linkTouched,
-      sendingAt: send ? Date.parse(now) : null,
-      message: "an invitation",
+      now: Date.parse(now),
+      booking: true,
+      message: null,
     });
   const shown = problems(tried);
 
@@ -484,8 +485,12 @@ export function RescheduleInterviewDialog({
     problemsOf(draft, timeZone, {
       tried: asked,
       linkTouched,
-      sendingAt: send ? Date.parse(now) : null,
-      message: "an updated invitation",
+      now: Date.parse(now),
+      booking:
+        !!interview &&
+        !!read.scheduledFor &&
+        Date.parse(read.scheduledFor) !== Date.parse(interview.scheduledFor),
+      message: send ? "an updated invitation" : null,
     });
   const shown = problems(tried);
   const first = firstName(interview?.candidateName ?? "");

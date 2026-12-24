@@ -17,6 +17,7 @@ import { ApiError } from "@/lib/api/client";
 import { mayDecideLeave } from "@/lib/api/approvals";
 import { cn } from "@/lib/cn";
 import { sourceNote } from "@/lib/demo";
+import { announceApprovalChange } from "@/lib/store/approval-bus";
 import {
   hasAnyPermission,
   useIsManager,
@@ -37,6 +38,7 @@ import { LoanDetail } from "./loan-detail";
 import { PayrollDetail, RowsLoading, type NextStep } from "./payroll-detail";
 import { DecidedHere, WaitingList } from "./queue-list";
 import { RequestDetail } from "./request-detail";
+import { DECLINE_EXAMPLE } from "./words";
 
 /** The list is a screen of its own there, so what it shows is out of sight. */
 const onPhone = (): boolean =>
@@ -190,9 +192,10 @@ export function ApprovalInbox() {
       const why = saidWhy(failure);
       const elsewhere = latest.current.current?.id !== item.id;
       /* No longer what the list says it is: decided by somebody else, or taken
-         back. Ask again so it leaves, instead of failing here a second time. */
+         back. Everything that counts it asks again, the badge in the menu too, so it
+         leaves instead of failing here a second time. */
       if (wentStale(failure)) {
-        queue.reload();
+        announceApprovalChange();
         moveOn(item);
       }
       if (wentStale(failure) || elsewhere) {
@@ -471,6 +474,7 @@ export function ApprovalInbox() {
         open={declining !== null}
         what={declining ? declining.title : ""}
         reader={declining?.kind === "holiday" ? "record" : "reject"}
+        example={declining ? DECLINE_EXAMPLE[declining.kind] : undefined}
         onClose={() => setDeclining(null)}
         /* A refusal is thrown back to the dialog, which stays open and shows it
            with what was typed still there. */
@@ -479,7 +483,7 @@ export function ApprovalInbox() {
           try {
             await decide(declining, "declined", note);
           } catch (failure) {
-            if (wentStale(failure)) queue.reload();
+            if (wentStale(failure)) announceApprovalChange();
             throw failure instanceof ApiError
               ? failure
               : new Error(saidWhy(failure));

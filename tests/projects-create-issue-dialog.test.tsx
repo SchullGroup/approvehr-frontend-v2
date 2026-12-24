@@ -117,7 +117,10 @@ describe("Escape", () => {
     expect(who).toHaveAttribute("aria-expanded", "false");
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/^Title/)).toHaveValue("Book the movers");
+    /* The next one is for the dialog, which asks before it drops the title. */
     await userEvent.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Leave" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

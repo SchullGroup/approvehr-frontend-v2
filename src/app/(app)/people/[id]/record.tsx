@@ -54,6 +54,7 @@ import type { EmployeePatch } from "@/lib/store/employees-api";
 import { usePayPreview } from "@/lib/store/pay-components";
 import { PayrollStatusCard } from "@/components/people/payroll-status-card";
 import { fullName, genderWord, type Employee } from "@/lib/types";
+import { leaveThen } from "@/lib/use-unsaved-guard";
 import { formatDay } from "@/lib/time";
 import { EditableSection } from "@/components/people/editable-section";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
@@ -293,10 +294,11 @@ export function EmployeeRecord({
     ...(params.get("field") ? { field: params.get("field")! } : {}),
     asked: 0,
   }));
-  const openTab = (id: string) => {
-    setTab(id);
-    setFocus((was) => ({ asked: was.asked }));
-  };
+  const openTab = (id: string) =>
+    leaveThen(() => {
+      setTab(id);
+      setFocus((was) => ({ asked: was.asked }));
+    });
   /* The page reads the record again after a save, and this comes back from
      scratch. So the address keeps the tab, and forgets the field a link named:
      it would open again, over what was just saved. */
@@ -391,11 +393,13 @@ export function EmployeeRecord({
             <button
               type="button"
               className="font-medium text-accent-text underline-offset-4 hover:underline"
-              onClick={() => {
-                const field = missing[0]!.field;
-                setTab(TAB_FOR_FIELD[field] ?? "pay");
-                setFocus((was) => ({ field, asked: was.asked + 1 }));
-              }}
+              onClick={() =>
+                leaveThen(() => {
+                  const field = missing[0]!.field;
+                  setTab(TAB_FOR_FIELD[field] ?? "pay");
+                  setFocus((was) => ({ field, asked: was.asked + 1 }));
+                })
+              }
             >
               Add {missing.length === 1 ? "it" : "them"}
             </button>

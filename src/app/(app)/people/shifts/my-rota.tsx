@@ -23,7 +23,8 @@ import { DeclineSwapModal } from "./swaps";
 const SHOWN = 6;
 
 /**
- * Your own shifts, for `/profile`.
+ * Your own shifts, for `/profile` and for Attendance, where a change to them is told
+ * (the notification opens it).
  *
  * Exported from the shifts directory rather than written again inside the
  * profile screen, so there is one component that knows what a rota looks like to
@@ -37,7 +38,14 @@ const SHOWN = 6;
  *
  * Nothing at all when this sign-in has no staff record.
  */
-export function MyRota({ className }: { className?: string }) {
+export function MyRota({
+  className,
+  onlyWithShifts = false,
+}: {
+  className?: string;
+  /** Nothing at all for somebody with no shift and nothing to answer. */
+  onlyWithShifts?: boolean;
+}) {
   const { employeeId, displayName } = useSession();
   const { myRota, loading, noRecord, reload } = useMyRota();
   const { acceptSwap, declineSwap } = useShiftMutations();
@@ -63,6 +71,14 @@ export function MyRota({ className }: { className?: string }) {
   );
 
   if (noRecord) return null;
+  if (
+    onlyWithShifts &&
+    !myRota?.next &&
+    !myRota?.days.length &&
+    !myRota?.awaitingMe.length
+  ) {
+    return null;
+  }
 
   const run = async (id: string, action: () => Promise<unknown>) => {
     setBusy(id);
@@ -148,7 +164,7 @@ export function MyRota({ className }: { className?: string }) {
 
             {!next && rest.length === 0 ? (
               <p className="border-t border-line py-4 text-body-sm text-muted">
-                You are not on a rota for the next four weeks.
+                You have no shifts coming up.
               </p>
             ) : (
               <ul className="divide-y divide-line border-y border-line">

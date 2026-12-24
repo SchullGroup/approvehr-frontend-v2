@@ -69,6 +69,7 @@ import {
   type Employee,
   type EmploymentType,
 } from "@/lib/types";
+import { leaveThen, useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { FirstPayslip } from "./first-payslip";
 import { inviteWarningFrom } from "./invite-outcome";
 import { titleForRole } from "./job-role";
@@ -252,6 +253,14 @@ export function NewEmployeeForm() {
   }
 
   const [draft, setDraft] = useState<EmployeeDraft>(BLANK_DRAFT);
+  /* What is typed, as it was last blank, saved or resumed: leaving with anything else
+     in the form asks first. */
+  const [kept, setKept] = useState<EmployeeDraft>(BLANK_DRAFT);
+  useUnsavedGuard(
+    (Object.keys(draft) as (keyof EmployeeDraft)[]).some(
+      (field) => draft[field] !== kept[field],
+    ),
+  );
   const [more, setMore] = useState(false);
   const [errors, setErrors] = useState<FormError[]>([]);
   const [busy, setBusy] = useState(false);
@@ -479,6 +488,7 @@ export function NewEmployeeForm() {
 
   function saveDraft() {
     drafts.save(draft, stepper.index);
+    setKept(draft);
     setResumeHidden(true);
     toast.push({ title: "Draft saved in this browser", tone: "success" });
   }
@@ -488,6 +498,7 @@ export function NewEmployeeForm() {
     setResumeHidden(true);
     if (!saved) return;
     setDraft(saved.draft);
+    setKept(saved.draft);
     setMore(UNDER_MORE.some((field) => saved.draft[field] !== ""));
     setErrors([]);
     /* Recomputed from the resumed value, not carried over from whatever this
@@ -536,6 +547,7 @@ export function NewEmployeeForm() {
         inviteWarning,
       });
       setDraft(BLANK_DRAFT);
+      setKept(BLANK_DRAFT);
       setMore(false);
       setErrors([]);
       /* A draft that has become a real record is not a draft. */
@@ -1521,7 +1533,7 @@ export function NewEmployeeForm() {
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => router.push("/people")}
+                  onClick={() => leaveThen(() => router.push("/people"))}
                 >
                   Cancel
                 </Button>

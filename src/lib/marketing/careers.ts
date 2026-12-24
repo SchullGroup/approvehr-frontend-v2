@@ -222,7 +222,19 @@ export type ReadResult<T> =
        * visitor, which says whether it is their connection or something else.
        */
       message: string | null;
+      /**
+       * Only for `missing`: the job this link was for, when the API says it was once
+       * advertised. A draft and a mistyped link say nothing.
+       */
+      was?: ClosedJob;
     };
+
+/** A job that was advertised and is not any more. */
+export type ClosedJob = {
+  filled: boolean;
+  title: string;
+  company: string;
+};
 
 /**
  * `Retry-After` as seconds.

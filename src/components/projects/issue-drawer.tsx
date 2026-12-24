@@ -74,7 +74,6 @@ import {
   QuietSelect,
 } from "./panel-parts";
 import { PersonAvatar, PersonName } from "./person";
-import { closeTopPopup } from "./popups";
 import { useProject } from "./project-context";
 import { SectionTabs } from "./section-tabs";
 import { SubtaskComposer } from "./subtask-composer";
@@ -130,11 +129,7 @@ export function IssueDrawer({
   return (
     <Drawer
       open={issue !== null}
-      onClose={() => {
-        /* A dropdown open inside the panel closes first, so Escape never throws
-           away a half-made choice along with the drawer. */
-        if (!closeTopPopup()) onClose();
-      }}
+      onClose={onClose}
       title={shown ? shown.key : "Task"}
       size="xl"
       /* The task's own title is what the panel is headed with; its number is

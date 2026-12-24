@@ -6,7 +6,9 @@ import {
   addDays,
   daysBetween,
   eachDay,
+  shortDay,
   weekStart,
+  type ApiRota,
   type ApiRotaCell,
 } from "@/lib/api/shifts";
 import { useShiftMutations } from "@/lib/store/shifts";
@@ -108,6 +110,25 @@ export function daysToMove(
   );
 }
 
+/** The last day shown that approved pay already counted, so it stays as it is. */
+export const lastPaidDay = (rota: ApiRota | null): string | null =>
+  rota?.lockedDays?.at(-1) ?? null;
+
+/** Where a new rota starts: never on a day that is already paid. */
+export function firstOpenDay(
+  wanted: string,
+  paidTo: string | null,
+  today: string,
+): string {
+  if (paidTo === null || wanted > paidTo) return wanted;
+  const next = addDays(paidTo, 1);
+  return next > today ? next : today;
+}
+
+/** Said before anything is filled in, not after it is refused. */
+export const paidLine = (paidTo: string): string =>
+  `Payroll is approved up to ${shortDay(paidTo)}, so those days stay as they are.`;
+
 const sentence = (caught: unknown): string =>
   caught instanceof ApiError
     ? caught.message
@@ -120,7 +141,8 @@ export function useRotaEdits() {
    * Takes some of a person's days off, then does the new writing.
    *
    * Two calls where the API has no single one, so a refusal halfway has to leave
-   * the rota as it was found: whatever came off goes back on.
+   * the rota as it was found: whatever came off goes back on. The person is told
+   * once, by the new writing, and not that they lost a day they are about to get back.
    */
   const replace = useCallback(
     async (
@@ -132,7 +154,7 @@ export function useRotaEdits() {
       try {
         const taken = await Promise.allSettled(
           cells.map(async (cell) => {
-            await removeAssignment(cell.assignmentId);
+            await removeAssignment(cell.assignmentId, true);
             gone.push(cell);
           }),
         );
@@ -146,6 +168,7 @@ export function useRotaEdits() {
               employeeId,
               shiftId: cell.shiftId,
               onDate: cell.date,
+              quiet: true,
               ...(cell.note ? { note: cell.note } : {}),
             }),
           ),

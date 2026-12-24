@@ -553,6 +553,7 @@ describe.each(PANELS)("%s", (_name, mount) => {
       expect(within(dialog).getByRole("textbox")).toHaveValue("Not mine");
       /* And once it has answered, it can be closed again. */
       await userEvent.keyboard("{Escape}");
+      await userEvent.click(screen.getByRole("button", { name: "Leave" }));
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
       );

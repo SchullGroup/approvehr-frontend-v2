@@ -32,6 +32,7 @@ let decide: Mock<(...args: unknown[]) => Promise<unknown>>;
 let reopen: Mock<(...args: unknown[]) => Promise<void>>;
 
 vi.mock("@/lib/store/approvals-api", () => ({
+  useRecordChanges: () => null,
   useApprovalQueue: () => ({
     items: queue.items,
     counts: { pending: 0, withDeadline: 0, ageing: 0, atStake: 0 },

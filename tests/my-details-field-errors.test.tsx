@@ -68,3 +68,40 @@ describe("a refused save on My profile", () => {
     expect(phone).toHaveAttribute("aria-invalid", "true");
   });
 });
+
+describe("a yearly rent declared on My profile", () => {
+  const edit = async () => {
+    const user = userEvent.setup();
+    renderInToasts(
+      <MyDetails
+        me={{ ...me, annualRentKobo: 60_000_000 } as unknown as Employee}
+        only="approval"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Edit rent relief" }));
+    return { user, rent: screen.getByLabelText("Yearly rent") };
+  };
+
+  it("is typed in naira and sent in kobo", async () => {
+    store.save.mockResolvedValue({ ok: true, applied: [], pending: [] });
+    const { user, rent } = await edit();
+    expect(rent).toHaveValue("600000");
+    await user.clear(rent);
+    await user.type(rent, "₦850,000");
+    await user.click(screen.getByRole("button", { name: /^Send|^Save/ }));
+    expect(store.save).toHaveBeenCalledWith(
+      expect.objectContaining({ annualRentKobo: 85_000_000 }),
+    );
+  });
+
+  it("says so under the box when it is not an amount, and sends nothing", async () => {
+    const { user, rent } = await edit();
+    await user.clear(rent);
+    await user.type(rent, "about 600k");
+    await user.click(screen.getByRole("button", { name: /^Send|^Save/ }));
+    expect(
+      screen.getByText("Type the amount in naira, like 600,000."),
+    ).toBeInTheDocument();
+    expect(store.save).not.toHaveBeenCalled();
+  });
+});

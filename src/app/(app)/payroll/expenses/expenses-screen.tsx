@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import {
   ApprovalMark,
@@ -27,6 +29,7 @@ import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { sourceNote } from "@/lib/demo";
 import { usePermissions } from "@/lib/permissions";
 import {
+  useExpenseClaim,
   useExpenseClaims,
   useExpenseSummary,
   useExpenseTypes,
@@ -130,6 +133,16 @@ function Claims() {
     order: list.order,
   });
   const queue = useExpenseClaims("pending", {}, canApprove);
+  /* `?claim=<id>` is where My approvals sends somebody. One still waiting leads
+     the page with its answers beside it; one already answered opens to be read. */
+  const linkedId = useSearchParams().get("claim");
+  const linked = useExpenseClaim(linkedId);
+  const [linkClosed, setLinkClosed] = useState(false);
+  const linkedWaits = linked?.status === "SUBMITTED" && canApprove;
+  const waiting =
+    linked && linkedWaits && !queue.claims.some(({ id }) => id === linked.id)
+      ? [linked, ...queue.claims]
+      : queue.claims;
   const owedList = useExpenseClaims(
     "all",
     { status: "APPROVED", pageSize: 50, sort: "incurredOn", order: "asc" },
@@ -202,10 +215,15 @@ function Claims() {
   );
 
   /* From reading a claim to doing something with it. */
-  const read = reading.about;
+  const fromLink = linked && !linkedWaits && !linkClosed ? linked : null;
+  const read = reading.about ?? fromLink;
+  const closeRead = () => {
+    setLinkClosed(true);
+    reading.close();
+  };
   const swap = (to: { show: (claim: Claim) => void }) => () => {
     if (!read) return;
-    reading.close();
+    closeRead();
     to.show(read);
   };
 
@@ -251,7 +269,8 @@ function Claims() {
               hasData={queue.claims.length > 0}
             >
               <Requests
-                claims={queue.claims}
+                claims={waiting}
+                firstId={linkedId}
                 myEmployeeId={queue.myEmployeeId}
                 needsReceipt={needsReceipt}
                 onApprove={(claim) => queue.approve(claim.id)}
@@ -411,11 +430,11 @@ function Claims() {
       {read && (
         <ClaimDrawer
           key={`claim-${String(reading.key)}`}
-          open={reading.open}
+          open={reading.about ? reading.open : true}
           claim={read}
           own={mine(read)}
           needsReceipt={needsReceipt(read)}
-          onClose={reading.close}
+          onClose={closeRead}
           onChange={read.editable && mine(read) ? swap(form) : undefined}
           onWithdraw={
             read.editable && mine(read) && canApprove

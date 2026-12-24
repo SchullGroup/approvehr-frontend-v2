@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   daysOfWeek,
   daysToMove,
+  firstOpenDay,
+  lastPaidDay,
   planWeek,
   runsOf,
 } from "@/app/(app)/people/shifts/rota-edits";
-import type { ApiRotaCell } from "@/lib/api/shifts";
+import type { ApiRota, ApiRotaCell } from "@/lib/api/shifts";
 
 const D = "day";
 const N = "night";
@@ -114,5 +116,24 @@ describe("daysToMove", () => {
         (c) => c.date,
       ),
     ).toEqual(["2026-12-21"]);
+  });
+});
+
+describe("a rota with days already paid", () => {
+  it("knows the last of them, and says nothing when there are none", () => {
+    const rota = { lockedDays: ["2026-12-21", "2026-12-22"] } as ApiRota;
+    expect(lastPaidDay(rota)).toBe("2026-12-22");
+    expect(lastPaidDay({} as ApiRota)).toBeNull();
+    expect(lastPaidDay(null)).toBeNull();
+  });
+
+  it("starts on the first day still open, and leaves a later start alone", () => {
+    expect(firstOpenDay("2026-12-21", "2026-12-22", "2026-12-23")).toBe(
+      "2026-12-23",
+    );
+    expect(firstOpenDay("2026-12-28", "2026-12-22", "2026-12-23")).toBe(
+      "2026-12-28",
+    );
+    expect(firstOpenDay("2026-12-21", null, "2026-12-23")).toBe("2026-12-21");
   });
 });

@@ -50,6 +50,7 @@ import { LeaveList } from "./leave-list";
 import { PublicHolidays } from "./public-holidays";
 import { RequestPanel } from "./request-panel";
 import { useOpensRecord } from "@/lib/opens-record";
+import { DECLINE_EXAMPLE } from "../../approvals/words";
 
 /** The API's limit on the note with a decision (`decideLeaveSchema`). */
 const NOTE_MAX = 500;
@@ -219,6 +220,7 @@ export function LeaveScreen() {
     search.get("request"),
   );
   const booking = useOpened<true>();
+  const changing = useOpened<LeaveRow>();
   const declining = useOpened<LeaveRow>();
   /** The request the panel is about to approve, asking for an optional note. */
   const approving = useOpened<LeaveRow>();
@@ -352,6 +354,10 @@ export function LeaveScreen() {
     (request.status === "pending" ||
       request.status === "awaitingHr" ||
       (request.status === "approved" && request.from > today));
+
+  /* Until somebody says yes to it. After that, what they said yes to stays put. */
+  const canChange = (request: LeaveRow) =>
+    request.employeeId === employeeId && request.status === "pending";
 
   /** What a request offers this reader. See `leave-actions.ts` for the rule. */
   const actionsFor = (request: LeaveRow): LeaveRowActions =>
@@ -527,6 +533,11 @@ export function LeaveScreen() {
                     onSelect: () => void undoFromRow(request),
                   },
                   {
+                    label: "Change",
+                    available: canChange(request),
+                    onSelect: () => changing.show(request),
+                  },
+                  {
                     label: "Withdraw",
                     available: canWithdraw(request),
                     onSelect: () => withdrawing.show(request),
@@ -558,6 +569,8 @@ export function LeaveScreen() {
         refused={detail.refused}
         actionsFor={actionsFor}
         canWithdraw={canWithdraw}
+        canChange={canChange}
+        onChange={changing.show}
         onApprove={approving.show}
         onSendBack={declining.show}
         onUndo={undo}
@@ -587,6 +600,7 @@ export function LeaveScreen() {
       <DeclineDialog
         open={declining.open}
         reader="reject"
+        example={DECLINE_EXAMPLE.leave}
         maxLength={NOTE_MAX}
         what={
           declining.value
@@ -640,6 +654,20 @@ export function LeaveScreen() {
           onCreated={reload}
           requests={requests}
           forSelf={view === "mine"}
+        />
+      )}
+      {changing.value && (
+        <BookLeaveDialog
+          key={`change-${String(changing.key)}`}
+          open={changing.open}
+          onClose={changing.hide}
+          onCreated={() => {
+            /* The one the panel was open on has been replaced. */
+            setOpenId(null);
+            reload();
+          }}
+          requests={requests}
+          changing={changing.value}
         />
       )}
     </LedgerPage>

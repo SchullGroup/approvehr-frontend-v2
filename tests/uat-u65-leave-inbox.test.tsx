@@ -12,6 +12,7 @@ import type { QueueItem } from "@/lib/workflows/queue";
 const items = vi.hoisted(() => [] as QueueItem[]);
 
 vi.mock("@/lib/store/approvals-api", () => ({
+  useRecordChanges: () => null,
   useApprovalQueue: () => ({
     items,
     counts: { pending: items.length, withDeadline: 0, ageing: 0, atStake: 0 },

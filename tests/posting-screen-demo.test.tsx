@@ -294,9 +294,7 @@ describe("leaving with unsaved work", () => {
 
     confirm.mockReturnValueOnce(false);
     await user.click(link);
-    expect(confirm).toHaveBeenCalledWith(
-      "You have unsaved changes. Leave without saving them?",
-    );
+    expect(confirm).toHaveBeenCalledWith("Leave without saving?");
     expect(navigated).toBe(0);
 
     confirm.mockReturnValueOnce(true);

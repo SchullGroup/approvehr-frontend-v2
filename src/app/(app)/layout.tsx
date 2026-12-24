@@ -1,4 +1,4 @@
-import { ToastProvider } from "@/components/ui";
+import { LeaveQuestionHost, ToastProvider } from "@/components/ui";
 import { AppOpenBeacon } from "@/components/portal/app-open-beacon";
 import { ErrorReporting } from "@/components/portal/error-reporting";
 import { ServiceWorker } from "@/components/portal/service-worker";
@@ -32,6 +32,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           only React's boundaries called `reportError`, and those see neither. */}
       <ErrorReporting />
       <ToastProvider>
+        <LeaveQuestionHost />
         <AuthGate>
           <SetupGate>
             {/* The once-a-day "opened the app" mark behind the pilot's weekly-active

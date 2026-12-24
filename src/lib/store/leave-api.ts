@@ -641,6 +641,11 @@ export type LeaveMutations = {
   create: (
     input: NewLeave,
   ) => Promise<{ request: LeaveRow; warnings: string[] }>;
+  /** Ask for something else instead, before anybody has decided. The old one goes. */
+  change: (
+    id: string,
+    input: NewLeave,
+  ) => Promise<{ request: LeaveRow; warnings: string[] }>;
   /**
    * The request as it stands after the decision, or null in demo mode.
    *
@@ -699,6 +704,29 @@ export function useLeaveMutations(): LeaveMutations {
     [isConnected, local],
   );
 
+  const change = useCallback(
+    async (id: string, input: NewLeave) => {
+      if (!isConnected) {
+        local.cancel(id);
+        return create(input);
+      }
+      if (!input.leaveTypeId) {
+        throw new ApiError(0, "no_leave_type", "Choose a leave type first.");
+      }
+      const changed = await leaveApi.change(id, {
+        leaveTypeId: input.leaveTypeId,
+        from: input.from,
+        to: input.to,
+        ...(input.reason ? { reason: input.reason } : {}),
+        ...(input.approverId ? { approverId: input.approverId } : {}),
+        ...(input.attachments ? { attachments: input.attachments } : {}),
+      });
+      announceApprovalChange();
+      return changed;
+    },
+    [isConnected, local, create],
+  );
+
   const decide = useCallback(
     async (id: string, decision: "approved" | "declined", note?: string) => {
       if (!isConnected) {
@@ -742,7 +770,7 @@ export function useLeaveMutations(): LeaveMutations {
     [isConnected, local],
   );
 
-  return { create, decide, reopen, cancel, connected: isConnected };
+  return { create, change, decide, reopen, cancel, connected: isConnected };
 }
 
 /* ------------------------------------------------- every balance, one person */

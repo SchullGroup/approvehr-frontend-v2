@@ -266,6 +266,47 @@ async function renewOrThrow(): Promise<void> {
   );
 }
 
+/* A refusal that is about the person is refused again, so it is not asked about on
+   every request. */
+const REFUSED_RENEWAL_GAP_MS = 60_000;
+let lastRefusedRenewal = -Infinity;
+
+/** What a sign-in lets its holder do, as one comparable line. Null when unreadable. */
+function heldBy(token: string | null): string | null {
+  try {
+    const body = token?.split(".")[1];
+    if (!body) return null;
+    const { perms } = JSON.parse(
+      atob(body.replace(/-/g, "+").replace(/_/g, "/")),
+    ) as { perms?: unknown };
+    return Array.isArray(perms) ? [...perms].sort().join() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether somebody just refused may now do more than when they asked.
+ *
+ * A sign-in carries what its holder may do and lasts fifteen minutes, so somebody
+ * given a permission was refused the page it opened until it renewed itself (UAT
+ * 24 Dec 2026). A refusal renews it early, and the request is sent again only when
+ * what they hold really changed: a refusal that is right is not asked twice.
+ */
+async function heldMoved(sentWith: string | null): Promise<boolean> {
+  const before = heldBy(sentWith);
+  if (before === null) return false;
+  if (refreshing) await refreshing;
+  else if (tokens.access() === sentWith) {
+    if (performance.now() - lastRefusedRenewal < REFUSED_RENEWAL_GAP_MS)
+      return false;
+    lastRefusedRenewal = performance.now();
+    await refreshTokens();
+  }
+  const after = heldBy(tokens.access());
+  return after !== null && after !== before;
+}
+
 /* ------------------------------------------------------------------ request */
 
 type RequestOptions = {
@@ -489,11 +530,13 @@ export async function request<T>(
 ): Promise<T> {
   const { method = "GET", body, query, signal, anonymous, codeCheck } = options;
 
+  let sentWith: string | null = null;
   const send = async (): Promise<Response> => {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
 
     const access = anonymous ? null : tokens.access();
+    sentWith = access;
     if (access) headers["Authorization"] = `Bearer ${access}`;
 
     return fetch(buildUrl(path, query), {
@@ -534,6 +577,10 @@ export async function request<T>(
       throw new SessionExpiredError();
     }
   }
+
+  /* A refusal did nothing, so a write is as safe to send again as a read. */
+  if (response.status === 403 && !codeCheck && (await heldMoved(sentWith)))
+    response = await readAfterThrottle(send, method, signal);
 
   if (!response.ok) throw await toApiError(response);
 
@@ -632,9 +679,11 @@ export async function requestPaged<T, Extra = unknown>(
 ): Promise<Paged<T, Extra>> {
   const { method = "GET", query, signal } = options;
 
+  let sentWith: string | null = null;
   const send = async () => {
     const headers: Record<string, string> = {};
     const access = tokens.access();
+    sentWith = access;
     if (access) headers["Authorization"] = `Bearer ${access}`;
     return fetch(buildUrl(path, query), {
       method,
@@ -665,6 +714,9 @@ export async function requestPaged<T, Extra = unknown>(
       throw new SessionExpiredError();
     }
   }
+
+  if (response.status === 403 && (await heldMoved(sentWith)))
+    response = await readAfterThrottle(send, method, signal);
 
   if (!response.ok) throw await toApiError(response);
   return (await response.json()) as Paged<T, Extra>;

@@ -16,6 +16,8 @@ import { cn } from "@/lib/cn";
  * `clean` normalises what was typed before it is compared and sent; returning
  * `null` rejects it and puts the saved value back (an empty title, for instance).
  *
+ * `data-saves-itself` tells the panel round it that closing loses nothing here.
+ *
  * `buttons` adds Save and Cancel under the field while it is being edited.
  * Leaving the field still saves; the buttons are there because a field that saves
  * itself with nothing on screen to say so reads as one that has not been saved at
@@ -109,6 +111,7 @@ export function DraftInput({
   return (
     <Input
       {...props}
+      data-saves-itself=""
       value={field.draft}
       onChange={(event) => field.setDraft(event.target.value)}
       onFocus={field.focus}
@@ -142,7 +145,7 @@ export function DraftTextarea({
   const field = useDraft(value, onCommit, clean);
   const ref = useRef<HTMLTextAreaElement>(null);
   return (
-    <div>
+    <div data-saves-itself="">
       <Textarea
         {...props}
         ref={ref}
@@ -257,7 +260,7 @@ export function DraftHeading({
   }
 
   return (
-    <div>
+    <div data-saves-itself="">
       <textarea
         ref={ref}
         rows={1}

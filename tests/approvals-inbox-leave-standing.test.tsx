@@ -44,6 +44,7 @@ let rows: QueueItem[];
 let held: Set<string>;
 
 vi.mock("@/lib/store/approvals-api", () => ({
+  useRecordChanges: () => null,
   useApprovalQueue: () => ({
     items: rows,
     counts: { pending: rows.length, withDeadline: 0, ageing: 0, atStake: 0 },

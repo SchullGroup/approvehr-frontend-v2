@@ -18,7 +18,7 @@ import {
   type ApiShift,
 } from "@/lib/api/shifts";
 import { useRota, useSwaps } from "@/lib/store/shifts";
-import { daysToMove, useRotaEdits } from "./rota-edits";
+import { daysToMove, lastPaidDay, paidLine, useRotaEdits } from "./rota-edits";
 
 /** As far ahead as one read of the rota goes. */
 const AHEAD = 91;
@@ -64,6 +64,7 @@ export function ChangeShift({
   const theirs = (
     ahead.rota?.rows.find((row) => row.employeeId === person.id)?.days ?? []
   ).filter((cell): cell is ApiRotaCell => cell !== null);
+  const paidTo = lastPaidDay(ahead.rota);
   const last = theirs.at(-1)?.date ?? "";
   const end = until || last;
   const inRange = theirs.filter((cell) => cell.date <= end);
@@ -140,7 +141,12 @@ export function ChangeShift({
             variant="accent"
             onClick={() => void save()}
             loading={busy}
-            disabled={ahead.loading || moving.length === 0 || end < from}
+            disabled={
+              ahead.loading ||
+              moving.length === 0 ||
+              end < from ||
+              paidTo !== null
+            }
           >
             {target ? `Move to ${target}` : "Move"}
           </Button>
@@ -170,7 +176,11 @@ export function ChangeShift({
           </Select>
         </Field>
         <FieldRow phone="pair">
-          <Field label="From" required>
+          <Field
+            label="From"
+            required
+            {...(paidTo ? { error: paidLine(paidTo) } : {})}
+          >
             <Input
               type="date"
               value={from}

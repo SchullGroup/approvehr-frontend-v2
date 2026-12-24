@@ -471,3 +471,36 @@ describe("one role", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("the link to a job that is no longer open", () => {
+  const gone = (reason: string) =>
+    json(404, {
+      error: {
+        code: "not_found",
+        message: "Not found.",
+        details: { reason, title: "Payroll Analyst", company: "Acme Ltd" },
+      },
+    });
+
+  it.each([
+    ["filled", "This job has been filled"],
+    ["closed", "This job has closed"],
+  ])("says it is %s, with a way to the others", async (reason, heading) => {
+    fetchMock.mockResolvedValue(gone(reason));
+    await openRole();
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "See what else is open" }),
+    ).toHaveAttribute("href", "/careers/acme");
+  });
+
+  it("stays a plain 404 when the API says nothing about it", async () => {
+    fetchMock.mockResolvedValue(
+      json(404, { error: { code: "not_found", message: "Not found." } }),
+    );
+    const { one } = await pages();
+    await expect(
+      one({ params: Promise.resolve({ org: "acme", role: "typo" }) }),
+    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+  });
+});
