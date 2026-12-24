@@ -59,6 +59,7 @@ export function AppraiserRows({
     <>
       <SettingRows>
         <SettingRow
+          stack
           label={PRECEDENCE_LABEL}
           note={view.precedence.sentence ?? undefined}
           value={precedenceLabel(view.appraiserRulePrecedence)}

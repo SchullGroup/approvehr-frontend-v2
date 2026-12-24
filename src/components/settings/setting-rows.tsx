@@ -30,6 +30,7 @@ export function SettingRow({
   value,
   href,
   onOpen,
+  stack = false,
 }: {
   label: string;
   /** Under the label, and only for what the answer cannot say. */
@@ -37,15 +38,21 @@ export function SettingRow({
   value?: React.ReactNode;
   href?: string;
   onOpen?: (() => void) | undefined;
+  /** On a phone the answer goes under the name, for a row whose note is a
+      sentence: side by side, each was a few words wide. */
+  stack?: boolean;
 }) {
   const inside = (
     <>
       <span className="min-w-0 flex-1 text-body-sm">
         <span className="block font-medium text-ink">{label}</span>
+        {stack && <span className="mt-0.5 block sm:hidden">{value}</span>}
         {note && <span className="mt-0.5 block text-muted">{note}</span>}
       </span>
       {value !== undefined && (
-        <span className="tabular max-w-[60%] text-right text-body-sm text-body">
+        <span
+          className={`tabular max-w-[60%] text-right text-body-sm text-body${stack ? " max-sm:hidden" : ""}`}
+        >
           {value}
         </span>
       )}

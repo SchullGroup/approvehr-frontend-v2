@@ -52,7 +52,12 @@ import { actionMessage } from "@/lib/use-action";
 import { FollowParentRow } from "./follow-parent-row";
 import { KeepStartingDepartmentRow } from "./keep-starting-department-row";
 import { EDITOR_BAR } from "./parts-page";
-import { NOT_ON_SERVER, NO_SERVER, READ_ONLY_MANY } from "./setting-copy";
+import {
+  NOT_ON_SERVER,
+  NO_SERVER,
+  READ_ONLY_MANY,
+  WEIGHTS_WHEN,
+} from "./setting-copy";
 import { DEPARTMENTS_HREF, SCORING_CRUMBS, departmentHref } from "./places";
 
 const TITLE = "Departments";
@@ -370,6 +375,7 @@ function Department({
         {own && state.sentence !== null && (
           <p className="text-body-sm text-body">{state.sentence}</p>
         )}
+        {editing && <p className="text-body-sm text-body">{WEIGHTS_WHEN}</p>}
         <div className={EDITOR_BAR}>
           <StructureEditor
             key={session}

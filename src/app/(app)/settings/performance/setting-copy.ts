@@ -23,3 +23,6 @@ export const NO_SERVER = "This setting is kept on the server.";
 
 /** When a change takes effect, for settings frozen onto a period. */
 export const NEXT_PERIOD = "Applies to the next period you start.";
+
+/** Over a form that changes weights, read before they are saved. */
+export const WEIGHTS_WHEN = `${NEXT_PERIOD} One that is running keeps the weights it started with.`;

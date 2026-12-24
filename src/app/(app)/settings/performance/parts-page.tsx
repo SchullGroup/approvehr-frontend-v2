@@ -12,7 +12,7 @@ import {
 } from "@/lib/store/performance";
 import { useHeld } from "@/lib/use-held";
 import { PartsList } from "./parts-list";
-import { NEXT_PERIOD, READ_ONLY_MANY } from "./setting-copy";
+import { READ_ONLY_MANY, WEIGHTS_WHEN } from "./setting-copy";
 import { SCORING_CRUMBS } from "./places";
 import { WhatCounts } from "./what-counts";
 
@@ -131,11 +131,8 @@ function Weights({
               </>
             ) : (
               <div className={EDITOR_BAR}>
-                {editing && (
-                  <p className="mb-4 text-body-sm text-body">
-                    {NEXT_PERIOD} One that is running keeps the weights it
-                    started with.
-                  </p>
+                {editable && (
+                  <p className="mb-4 text-body-sm text-body">{WEIGHTS_WHEN}</p>
                 )}
                 <StructureEditor
                   structure={shown}

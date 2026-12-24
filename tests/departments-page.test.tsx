@@ -433,6 +433,12 @@ describe("a department that follows the company", () => {
     expect(weight("Results, weight").value).toBe("40");
     expect(weight("Manager appraisal, weight").value).toBe("40");
     expect(weight("Self appraisal, weight").value).toBe("20");
+    /* Said before it is saved, not after. */
+    expect(
+      screen.getByText(
+        /One that is running keeps the weights it started with\./,
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Keep following the company" }),
     ).toBeInTheDocument();

@@ -429,7 +429,7 @@ function SectionRow({
   );
   return (
     <TR>
-      <TD className="text-ink">
+      <TD className="align-top text-ink">
         {onOpen ? (
           <button
             type="button"

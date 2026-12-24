@@ -49,7 +49,7 @@ import { useHeld } from "@/lib/use-held";
 import { actionMessage } from "@/lib/use-action";
 import { PageMenu, RowMenu } from "../../people/attendance/page-menu";
 import { SettingDialog } from "./setting-dialog";
-import { NEXT_PERIOD, READ_ONLY_MANY } from "./setting-copy";
+import { NEXT_PERIOD, READ_ONLY_MANY, WEIGHTS_WHEN } from "./setting-copy";
 import { SCORING_CRUMBS } from "./places";
 
 /** The source the appraisers' overall mark is scored from. */
@@ -585,7 +585,7 @@ function WeightsDialog({
       open={open}
       onClose={onClose}
       title="Change the weights"
-      applies={`${NEXT_PERIOD} One that is running keeps the weights it started with.`}
+      applies={WEIGHTS_WHEN}
       saveLabel="Save weights"
       check={() => totalBp === FULL_WEIGHT_BP}
       save={() => onSave(weightSetOf(view, typed))}
