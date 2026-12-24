@@ -6,7 +6,6 @@ import { ApiError } from "@/lib/api/client";
 import { passwordAccepted } from "@/lib/api/account";
 import { PasswordField } from "@/components/portal/password-field";
 import {
-  Avatar,
   Badge,
   Button,
   ButtonLink,
@@ -31,6 +30,7 @@ import { MyLoans } from "@/app/(app)/payroll/loans";
 import { MyRota } from "@/app/(app)/people/shifts";
 import { MyAssets } from "@/app/(app)/people/assets";
 import { Resign } from "@/app/(app)/people/offboarding";
+import { EditPhoto } from "@/components/people/edit-photo";
 import { LettersFromHr } from "@/app/(app)/people/queries/entries";
 import { ConductPanel } from "@/app/(app)/people/[id]/conduct";
 import { EmploymentHistoryPanel } from "@/app/(app)/people/[id]/employment-history";
@@ -208,7 +208,7 @@ export function ProfileScreen({ initialTab }: { initialTab: ProfileTab }) {
   return (
     <>
       <PageHeader
-        portrait={<Avatar name={name} src={employee.avatarUrl} size="lg" />}
+        portrait={<EditPhoto employeeId={employee.id} name={name} own />}
         title={name}
         meta={
           DEMO_ENABLED &&

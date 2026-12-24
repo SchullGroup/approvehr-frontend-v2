@@ -105,6 +105,7 @@ export function ProbationScreen() {
                       <TR key={row.employeeId}>
                         <TDPrimary
                           avatar={row.name}
+                          personId={row.employeeId}
                           title={
                             <TextLink href={`/people/${row.employeeId}`}>
                               {row.name}
@@ -161,6 +162,7 @@ export function ProbationScreen() {
                         <TR key={row.employeeId}>
                           <TDPrimary
                             avatar={row.name}
+                            personId={row.employeeId}
                             title={
                               <TextLink href={`/people/${row.employeeId}`}>
                                 {row.name}

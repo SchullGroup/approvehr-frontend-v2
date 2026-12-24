@@ -148,6 +148,7 @@ export function AfterHoursPanel() {
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar
                         name={scan.employeeName}
+                        employeeId={scan.employeeId}
                         size="sm"
                         tone="accent"
                       />

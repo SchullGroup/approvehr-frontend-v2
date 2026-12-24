@@ -799,7 +799,7 @@ export function EmployeeRecord({
                       href={`/people/${r.id}`}
                       className="group flex items-center gap-3 py-2.5"
                     >
-                      <Avatar name={fullName(r)} size="sm" />
+                      <Avatar name={fullName(r)} employeeId={r.id} size="sm" />
                       <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-ink underline-offset-4 group-hover:underline">
                         {fullName(r)}
                       </span>

@@ -373,7 +373,11 @@ function PersonStep({
 
         <div className="motion-swap-in flex flex-col gap-5">
           <div className="flex items-center gap-3">
-            <Avatar name={person.name} tone="accent" />
+            <Avatar
+              name={person.name}
+              employeeId={person.employeeId}
+              tone="accent"
+            />
             <div className="min-w-0">
               <p className="truncate text-body-md font-semibold text-ink">
                 {person.name}

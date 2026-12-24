@@ -60,6 +60,7 @@ export function PayChangesTable({
               <TR key={row.employeeId}>
                 <TDPrimary
                   avatar={row.name}
+                  personId={row.employeeId}
                   avatarTone="accent"
                   title={row.name}
                   className="whitespace-nowrap"
@@ -88,7 +89,12 @@ export function PayChangesTable({
       <ul className="divide-y divide-line border-y border-line sm:hidden">
         {rows.map((row) => (
           <li key={row.employeeId} className="flex items-center gap-3 py-3.5">
-            <Avatar name={row.name} size="sm" tone="accent" />
+            <Avatar
+              name={row.name}
+              employeeId={row.employeeId}
+              size="sm"
+              tone="accent"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-body-sm font-medium text-ink">
                 {row.name}

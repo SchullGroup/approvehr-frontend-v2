@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Generated from_ `src/**/*.{ts,tsx}` (tests and type declarations excluded)
 
-_Snapshot:_ commit `4c38b105` (2026-12-24) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `939a787e` (2026-12-24) · regenerate with `npm run docs`, never by hand
 
 Every exported symbol, grouped by what it is for. **Components** render; **hooks** start with `use` and
 hold state or data; **functions** are plain callables. Constants and types are counted rather than listed —
@@ -14,10 +14,10 @@ component, and so does a symbol exported through an `export { … }` list.
 
 | Group                                                                                              |    Files | Components |   Hooks | Functions |
 | -------------------------------------------------------------------------------------------------- | -------: | ---------: | ------: | --------: |
-| [Design system — `src/components/ui`](#design-system--srccomponentsui)                             |       51 |        119 |       7 |        17 |
+| [Design system — `src/components/ui`](#design-system--srccomponentsui)                             |       50 |        118 |       7 |        17 |
 | [App chrome — `src/components/portal`](#app-chrome--srccomponentsportal)                           |       48 |         50 |       3 |        21 |
 | [Marketing components — `src/components/marketing`](#marketing-components--srccomponentsmarketing) |       23 |         51 |       0 |         6 |
-| [Module components — `src/components/*`](#module-components--srccomponents)                        |      241 |        353 |      22 |        99 |
+| [Module components — `src/components/*`](#module-components--srccomponents)                        |      242 |        354 |      22 |        99 |
 | [API wrappers — `src/lib/api`](#api-wrappers--srclibapi)                                           |       86 |          0 |       0 |       350 |
 | [Data hooks — `src/lib/store`](#data-hooks--srclibstore)                                           |      116 |          0 |     425 |       103 |
 | [Seed data — `src/lib/mock`](#seed-data--srclibmock)                                               |       10 |          0 |       0 |        21 |
@@ -48,7 +48,6 @@ The signed-in app's component library. Import from the barrel `@/components/ui`;
 
 | File                                         | Components                                                                                             | Hooks                                | Functions                                                                                     | Also               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------ |
-| `src/components/ui/approval-mark.tsx`        | `ApprovalMark`                                                                                         | —                                    | —                                                                                             | 1 type             |
 | `src/components/ui/attention-mark.tsx`       | `AttentionMark`                                                                                        | —                                    | —                                                                                             | —                  |
 | `src/components/ui/badge.tsx`                | `Badge`, `Tag`, `TierBadge`                                                                            | —                                    | —                                                                                             | 1 const · 2 types  |
 | `src/components/ui/bubble-chart.tsx`         | `BubbleChart`                                                                                          | —                                    | `textWidth`, `heightFor`, `isPlottable`, `labelTextFor`, `accessibleNameFor`, `layoutBubbles` | 2 const · 10 types |
@@ -203,6 +202,7 @@ Shared pieces owned by one module but used from more than one screen.
 | `src/components/announcements/notice-image-field.tsx`      | `NoticeImageField`                                                                                            | —                                 | —                                                                                                                      | —                 |
 | `src/components/announcements/notice-image.tsx`            | `NoticeImage`                                                                                                 | —                                 | —                                                                                                                      | —                 |
 | `src/components/announcements/people-picker.tsx`           | `PeoplePicker`                                                                                                | —                                 | —                                                                                                                      | 1 type            |
+| `src/components/brand/approval-mark.tsx`                   | `ApprovalMark`                                                                                                | —                                 | —                                                                                                                      | 1 type            |
 | `src/components/brand/logo.tsx`                            | `LogoMark`, `Logo`                                                                                            | —                                 | —                                                                                                                      | —                 |
 | `src/components/bulk-create/bulk-create-dialog.tsx`        | `BulkCreateDialog`                                                                                            | —                                 | —                                                                                                                      | —                 |
 | `src/components/bulk-create/field-control.tsx`             | `CardField`, `FieldEditor`, `SuggestionLists`, `GridCell`                                                     | —                                 | `controlFor`, `optionsWith`, `displayValue`, `suggestionListId`                                                        | —                 |

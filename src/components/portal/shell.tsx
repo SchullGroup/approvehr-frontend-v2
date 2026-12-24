@@ -757,7 +757,7 @@ function UserMenu() {
         aria-haspopup="menu"
         className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 text-left hover:bg-canvas"
       >
-        <Avatar name={name} size="xl" tone="accent" />
+        <Avatar name={name} employeeId={employee?.id} size="xl" tone="accent" />
         {/* Name, subtitle and role badge from `lg`, not `sm`.
             ----------------------------------------------------
             The note further up this file records the same class of bug being

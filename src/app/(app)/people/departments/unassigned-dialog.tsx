@@ -64,7 +64,7 @@ export function UnassignedDialog({
         {rows.map(({ person, name }) => (
           <li key={person.id} className="flex flex-col gap-2 py-3 first:pt-0">
             <div className="flex flex-wrap items-center gap-3">
-              <Avatar name={person.name} size="sm" />
+              <Avatar name={person.name} employeeId={person.id} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block text-body-sm font-medium text-ink">
                   {person.name}

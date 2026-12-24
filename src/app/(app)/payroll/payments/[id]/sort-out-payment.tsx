@@ -221,7 +221,11 @@ function PersonStep({
         )}
         <div className="motion-swap-in flex flex-col gap-5">
           <div className="flex items-center gap-3">
-            <Avatar name={row.payeeName} tone="accent" />
+            <Avatar
+              name={row.payeeName}
+              employeeId={row.employeeId}
+              tone="accent"
+            />
             <p className="min-w-0 flex-1 truncate text-body-md font-semibold text-ink">
               {row.payeeName}
             </p>

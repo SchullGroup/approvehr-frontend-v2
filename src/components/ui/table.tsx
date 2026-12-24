@@ -257,11 +257,14 @@ export function TDPrimary({
   subtitle,
   mark,
   avatar,
+  personId,
   avatarTone,
   className,
 }: {
-  /** A person's name: draws their coloured initials before the title. */
+  /** A person's name: draws their initials before the title. */
   avatar?: string;
+  /** Whose row it is, so their photo shows when they have one. */
+  personId?: string | null | undefined;
   /** `accent` gives everybody the brand's tint, where the figures should lead. */
   avatarTone?: "auto" | "accent";
   title: React.ReactNode;
@@ -282,6 +285,7 @@ export function TDPrimary({
         {avatar && (
           <Avatar
             name={avatar}
+            employeeId={personId}
             size="sm"
             {...(avatarTone ? { tone: avatarTone } : {})}
           />

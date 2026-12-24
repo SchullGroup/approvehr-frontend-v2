@@ -75,6 +75,7 @@ export function MyTeamScreen() {
               <TR key={person.id} onClick={rowClick(() => setOpen(person))}>
                 <TDPrimary
                   avatar={person.name}
+                  personId={person.id}
                   title={
                     <button
                       type="button"

@@ -4,23 +4,31 @@ import { useCallback, useRef, useState } from "react";
 import { UploadCloud, FileText, X, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { nameTone } from "./name-tone";
+import { usePersonPhoto } from "./person-photo";
 
 /* Avatar, Timeline, FileDrop, DescriptionList and Tooltip. */
 
 export function Avatar({
   name,
+  employeeId,
   src,
   size = "md",
   tone = "accent",
   className,
 }: {
   name: string;
+  /** Whose it is, so their photo shows when they have added one. */
+  employeeId?: string | null | undefined;
   src?: string;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   /** `auto` is a light colour of the person's own, taken from their name. */
   tone?: "auto" | "neutral" | "accent" | "ink";
   className?: string;
 }) {
+  const photo = usePersonPhoto(employeeId);
+  const picture = src ?? photo;
+  /* One that will not load is initials again, not a broken picture. */
+  const [broken, setBroken] = useState<string | null>(null);
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -42,12 +50,13 @@ export function Avatar({
     ink: "bg-fill-strong text-white",
   } as const;
 
-  if (src) {
+  if (picture && picture !== broken) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={src}
+        src={picture}
         alt=""
+        onError={() => setBroken(picture)}
         className={cn(
           "shrink-0 rounded-full object-cover",
           sizes[size],

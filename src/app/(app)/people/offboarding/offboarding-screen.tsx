@@ -168,6 +168,7 @@ export function OffboardingScreen() {
                   >
                     <TDPrimary
                       avatar={row.employee.name}
+                      personId={row.employee.id}
                       title={
                         <TextLink href={`/people/offboarding/${row.id}`}>
                           {row.employee.name}

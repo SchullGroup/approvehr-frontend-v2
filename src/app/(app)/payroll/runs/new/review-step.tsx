@@ -641,6 +641,7 @@ function PayslipRow({
       <TDPrimary
         className="whitespace-nowrap"
         avatar={slip.name}
+        personId={slip.employeeId}
         avatarTone="accent"
         title={
           <span className="inline-flex items-center gap-2">
