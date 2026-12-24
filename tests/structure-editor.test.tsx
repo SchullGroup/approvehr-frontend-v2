@@ -70,7 +70,11 @@ const type = async (name: string, value: string) => {
   await userEvent.clear(box(name));
   if (value !== "") await userEvent.type(box(name), value);
 };
-const line = (text: string) => screen.getByText(text).closest("tr")!;
+const line = (text: string) =>
+  screen
+    .getAllByRole("rowheader")
+    .find((one) => one.textContent?.startsWith(text))!
+    .closest("tr")!;
 const button = (name: string) => screen.queryByRole("button", { name });
 const press = (name: string) =>
   userEvent.click(screen.getByRole("button", { name }));

@@ -47,6 +47,10 @@ const state = vi.hoisted(() => ({
   remove: vi.fn(),
   reload: vi.fn(),
   setUse: vi.fn(),
+  saveTiers: vi.fn(),
+  tiers: null as
+    | { sectionId: string; askedOfManager: boolean; split: object | null }[]
+    | null,
 }));
 
 vi.mock("@/lib/permissions", async (original) => ({
@@ -101,7 +105,13 @@ vi.mock("@/lib/store/departments", () => ({
   }),
 }));
 vi.mock("@/lib/store/appraiser-tiers", () => ({
-  useTierSplits: () => ({ view: null, sectionOf: () => null, save: vi.fn() }),
+  useTierSplits: () => ({
+    view:
+      state.tiers === null ? null : { editable: true, sections: state.tiers },
+    sectionOf: (id: string) =>
+      state.tiers?.find((one) => one.sectionId === id) ?? null,
+    save: state.saveTiers,
+  }),
 }));
 vi.mock("@/lib/store/features", async (original) => ({
   ...(await original<typeof import("@/lib/store/features")>()),
@@ -136,6 +146,7 @@ const save = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   state.can = true;
+  state.tiers = null;
   state.connected = true;
   state.loading = false;
   state.features = {
@@ -364,6 +375,49 @@ describe("adding, ordering and removing", () => {
       "A running period uses it.",
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("appraiser tiers", () => {
+  const items = async (name: string) => {
+    await userEvent.click(
+      screen.getByRole("button", { name: `More for ${name}` }),
+    );
+    return screen.getAllByRole("menuitem").map((one) => one.textContent);
+  };
+  beforeEach(() => {
+    state.tiers = [
+      {
+        sectionId: "s-core",
+        askedOfManager: true,
+        split: { MANAGER: 6000, MANAGEMENT: 4000 },
+      },
+      { sectionId: "s-kra", askedOfManager: false, split: null },
+    ];
+  });
+
+  it("are changed from the section's menu, in a window that says what a tier with nobody in it does", async () => {
+    mount();
+    await fromMenu("Core", "Appraiser tiers");
+    const dialog = screen.getByRole("dialog", {
+      name: "Appraiser tiers for Core",
+    });
+    expect(dialog).toHaveTextContent(
+      /nobody who has answered, counts for nothing and the others share its weight/,
+    );
+  });
+
+  it("are not offered on a section the manager is not asked, or one the server did not list", async () => {
+    mount();
+    expect(await items("Key results")).not.toContain("Appraiser tiers");
+    await userEvent.keyboard("{Escape}");
+    expect(await items("Leading people")).not.toContain("Appraiser tiers");
+  });
+
+  it("are not offered until they have been read", async () => {
+    state.tiers = null;
+    mount();
+    expect(await items("Core")).not.toContain("Appraiser tiers");
   });
 });
 

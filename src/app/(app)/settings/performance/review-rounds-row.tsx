@@ -72,7 +72,7 @@ function ReviewRoundsDialog({
       <p className="text-body-sm text-body">
         The person can add a comment or files, then it comes back to HR.
       </p>
-      <Field label="How many times for one appraisal" className="w-48">
+      <Field label="How many times for one appraisal" className="w-64">
         <Select
           value={String(next)}
           onChange={(event) => setNext(Number(event.target.value))}

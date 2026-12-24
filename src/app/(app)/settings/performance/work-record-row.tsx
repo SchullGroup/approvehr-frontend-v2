@@ -108,8 +108,8 @@ function WorkRecordDialog({
         />
       </Field>
       <p className="text-body-sm text-body">
-        Which tasks the person finished, when, and who set them. Never titles,
-        descriptions, comments or files, and it never changes a score.
+        It keeps which tasks the person finished, when, and who set them. Never
+        titles, descriptions, comments or files, and it never changes a score.
       </p>
       <p className="text-body-sm text-body">
         Check with your legal adviser how long to keep it.

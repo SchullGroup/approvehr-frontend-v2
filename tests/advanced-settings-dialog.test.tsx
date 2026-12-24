@@ -616,7 +616,8 @@ describe("Save opens only on an answer to the draft as it now stands", () => {
     expect(saveButton()).toBeDisabled();
     const row = screen.getByText(SAID).closest("li") as HTMLElement;
     expect(within(row).getByText("Core competencies")).toBeInTheDocument();
-    expect(screen.getByText(SAID).className).toMatch(/danger/);
+    /* One quiet line: red is for a box's own mistake. */
+    expect(screen.getByText(SAID).className).toMatch(/text-ink/);
     expect(
       screen
         .getByText(SAID)

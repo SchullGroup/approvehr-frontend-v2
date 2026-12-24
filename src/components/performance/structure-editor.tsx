@@ -278,12 +278,14 @@ export function StructureEditor({
     setPressed(false);
   };
 
-  const goTo = (key: string) =>
-    form.current
-      ?.querySelector<HTMLInputElement>(
-        `[data-weight="${CSS.escape(key)}"] input`,
-      )
-      ?.focus();
+  /* To the middle of the screen: the foot stays over the bottom of it. */
+  const goTo = (key: string) => {
+    const box = form.current?.querySelector<HTMLInputElement>(
+      `[data-weight="${CSS.escape(key)}"] input`,
+    );
+    box?.focus({ preventScroll: true });
+    box?.scrollIntoView?.({ block: "center" });
+  };
 
   const onSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -556,11 +558,15 @@ function Line({
                 onClick={onOpen}
                 className={`text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${words}`}
               >
-                {name}
-                <ChevronRight
-                  aria-hidden="true"
-                  className="ml-1 inline size-4 align-[-0.2em] text-muted"
-                />
+                {/* The arrow stays on the line of the last word. */}
+                {name.slice(0, name.lastIndexOf(" ") + 1)}
+                <span className="whitespace-nowrap">
+                  {name.slice(name.lastIndexOf(" ") + 1)}
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="ml-1 inline size-4 align-[-0.2em] text-muted"
+                  />
+                </span>
               </button>
             ) : (
               <span className={words}>{name}</span>

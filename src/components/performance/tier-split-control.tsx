@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { Badge, Button, Checkbox, Input, Modal } from "@/components/ui";
-import { evenWeights, weightLabel } from "@/lib/api/performance";
+import { useId, useState } from "react";
+import { Button, Checkbox, Input, Modal } from "@/components/ui";
+import { evenWeights } from "@/lib/api/performance";
+import { totalOffWords } from "@/lib/performance/structure-wording";
 import {
   TIER_LABEL,
   TIERS,
@@ -35,13 +36,16 @@ type DialogProps = {
  * tiers that count, give each a share, and save the whole.
  *
  * It decides nothing. What is saved, and every refusal, are the server's; the only rule
- * written here is the sum (`splitProblem`), in the server's own words, so a total is said
- * while somebody is typing. It starts again each time it opens (`useOpenSession`).
+ * written here is the sum (`splitProblem`). The total speaks only when it is off, as the
+ * weights' does, and Save can always be pressed: with something wrong it goes there, and says
+ * what where the total does not. It starts again each time it opens (`useOpenSession`).
  */
 export function TierSplitDialog(props: DialogProps) {
   const session = useOpenSession(props.open);
   return <TierSplitDialogForm key={session} {...props} />;
 }
+
+const WHOLE_BP = 10_000;
 
 type Ticked = Record<Tier, boolean>;
 type Typed = Record<Tier, string>;
@@ -66,6 +70,8 @@ function TierSplitDialogForm({
     MANAGEMENT:
       split?.MANAGEMENT !== undefined ? bpToText(split.MANAGEMENT) : "",
   }));
+  const id = useId();
+  const [marked, setMarked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -74,16 +80,19 @@ function TierSplitDialogForm({
   const badBox = kept.some((tier) => weightTextProblem(typed[tier]) !== null);
   const built: ApiTierSplit = {};
   if (!badBox) for (const tier of kept) built[tier] = toBp(typed[tier]);
-  const problem = kept.length === 0 || badBox ? null : splitProblem(built);
   const total = badBox
     ? null
     : kept.reduce((sum, tier) => sum + toBp(typed[tier]), 0);
+  const wrong = badBox
+    ? "Give each ticked tier a share from 0 to 100."
+    : splitProblem(built);
+  const left = total === null || kept.length === 0 ? 0 : WHOLE_BP - total;
+  /* What is wrong once Save was pressed, unless the total line says it already. */
+  const unsaid = marked && left === 0 ? wrong : null;
   const unchanged =
     split !== null &&
     kept.length === TIERS.filter((tier) => split[tier] !== undefined).length &&
     kept.every((tier) => !badBox && split[tier] === toBp(typed[tier]));
-  const canSave = kept.length > 0 && !badBox && problem === null && !unchanged;
-
   const spreadEvenly = () => {
     const shares = evenWeights(kept.length);
     setTyped((current) => {
@@ -95,7 +104,23 @@ function TierSplitDialogForm({
     });
   };
 
+  const press = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (unchanged) return onClose();
+    if (wrong === null) return void submit(built);
+    setMarked(true);
+    const form = event.currentTarget;
+    requestAnimationFrame(() =>
+      (
+        form.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+        form.querySelector<HTMLElement>('input[type="number"]') ??
+        form.querySelector<HTMLElement>("input")
+      )?.focus(),
+    );
+  };
+
   const submit = async (value: ApiTierSplit | null) => {
+    if (saving) return;
     setSaving(true);
     setRefusal(null);
     try {
@@ -123,31 +148,21 @@ function TierSplitDialogForm({
               {removeLabel}
             </Button>
           )}
-          <Button variant="outline" onClick={onClose} disabled={saving}>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            variant="accent"
-            loading={saving}
-            disabled={!canSave}
-            onClick={() => void submit(built)}
-          >
+          <Button variant="accent" type="submit" form={id} loading={saving}>
             Save split
           </Button>
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        {refusal && (
-          <p role="alert" className="text-body-sm text-ink">
-            {refusal}
-          </p>
-        )}
-        <ul className="flex flex-col gap-3">
+      <form id={id} noValidate onSubmit={press} className="flex flex-col gap-4">
+        <ul className="divide-y divide-line border-y border-line">
           {TIERS.map((tier) => (
             <li
               key={tier}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+              className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 py-1.5"
             >
               <Checkbox
                 label={TIER_LABEL[tier]}
@@ -160,7 +175,7 @@ function TierSplitDialogForm({
                 }
               />
               {ticked[tier] && (
-                <div className="w-32">
+                <div className="w-28">
                   <Input
                     type="number"
                     min={0}
@@ -169,7 +184,9 @@ function TierSplitDialogForm({
                     suffix="%"
                     aria-label={`Share for ${TIER_LABEL[tier]}`}
                     aria-invalid={
-                      weightTextProblem(typed[tier]) !== null ? true : undefined
+                      marked && weightTextProblem(typed[tier]) !== null
+                        ? true
+                        : undefined
                     }
                     value={typed[tier]}
                     onChange={(event) => {
@@ -182,32 +199,30 @@ function TierSplitDialogForm({
             </li>
           ))}
         </ul>
-        <div className="flex flex-wrap items-center gap-3">
-          {total !== null && kept.length > 0 && (
-            <Badge>Total {weightLabel(total)}</Badge>
-          )}
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p role="status" className="tabular text-body-sm font-medium">
+            {left !== 0 && (
+              <span className="text-ink">
+                {totalOffWords({ where: null, leftBp: left })}
+              </span>
+            )}
+          </p>
           {kept.length > 1 && (
-            <Button
+            <button
               type="button"
-              size="sm"
-              variant="outline"
               onClick={spreadEvenly}
+              className="cursor-pointer text-body-sm font-medium text-accent-text underline-offset-4 hover:underline"
             >
               Split evenly
-            </Button>
+            </button>
           )}
         </div>
-        {problem && (
-          <p role="status" className="text-body-sm text-danger-text">
-            {problem}
+        {(refusal ?? unsaid) !== null && (
+          <p role="alert" className="text-body-sm text-ink">
+            {refusal ?? unsaid}
           </p>
         )}
-        {kept.length === 0 && split === null && (
-          <p className="text-meta text-muted">
-            Choose at least one tier, or leave it as it is.
-          </p>
-        )}
-      </div>
+      </form>
     </Modal>
   );
 }

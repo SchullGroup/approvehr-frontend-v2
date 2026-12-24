@@ -55,7 +55,10 @@ export const TASKS_NOT_COUNTED =
   "Tasks done is not counted while Projects is switched off, so Objectives is all of Results.";
 
 /** What a total that is not 100% needs, said the way somebody would put it right. */
-export function totalOffWords({ where, leftBp }: TotalOff): string {
+export function totalOffWords({
+  where,
+  leftBp,
+}: Pick<TotalOff, "where" | "leftBp">): string {
   const words =
     leftBp > 0
       ? `${weightLabel(leftBp)} left to give out`

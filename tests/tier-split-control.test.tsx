@@ -13,7 +13,7 @@ import {
  * How one section's score is split across the tiers: the window it is changed in, opened from a section's menu
  * (what is offered there, and for which sections, is in sections-page.test).
  *
- * The sum is said in the server's own words while somebody types, the server's refusal is shown where the choice is made with what was
+ * What is left to give out is said while somebody types, Save goes to what is wrong, the server's refusal is shown where the choice is made with what was
  * typed still there, and the dialog is a new form every time it opens.
  */
 
@@ -84,37 +84,59 @@ describe("the dialog", () => {
     expect(
       within(dialog).getByRole("spinbutton", { name: "Share for Management" }),
     ).toHaveValue(40);
-    expect(within(dialog).getByText("Total 100%")).toBeInTheDocument();
-    /* Nothing has changed, so there is nothing to save. */
-    expect(
-      within(dialog).getByRole("button", { name: "Save split" }),
-    ).toBeDisabled();
+    /* It adds up, so there is nothing to say. */
+    expect(within(dialog).getByRole("status")).toBeEmptyDOMElement();
   });
 
-  it("says the total in the server's words while somebody types, and keeps Save shut until it makes 100%", async () => {
+  it("only closes when it is saved as it was", async () => {
+    mount();
+    const dialog = await open(/appraiser tiers for Behavioural/);
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Save split" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("says what is left to give out while somebody types, once, and Save goes to the shares and sends nothing", async () => {
     mount();
     const dialog = await open(/appraiser tiers for Behavioural/);
     const management = within(dialog).getByRole("spinbutton", {
       name: "Share for Management",
     });
     await userEvent.clear(management);
-    await userEvent.type(management, "30");
-    expect(within(dialog).getByText("Total 90%")).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(
-        "The tiers add up to 90%. They have to make 100% exactly, so a score can be explained. Add 10%.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "Save split" }),
-    ).toBeDisabled();
-    await userEvent.clear(management);
     await userEvent.type(management, "50");
-    expect(
-      within(dialog).getByText(
-        "The tiers add up to 110%. They have to make 100% exactly, so a score can be explained. Take off 10%.",
-      ),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "10% too much",
+    );
+    await userEvent.clear(management);
+    await userEvent.type(management, "30");
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "10% left to give out",
+    );
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Save split" }),
+    );
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("spinbutton", { name: "Share for Manager" }),
+      ).toHaveFocus(),
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("asks for a tier when none is ticked", async () => {
+    mount(IDS.core, "Core competency");
+    const dialog = await open(/appraiser tiers for Core/);
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Save split" }),
+    );
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Choose at least one tier for the split",
+    );
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("sends the whole split in basis points, and closes when it went in", async () => {
@@ -155,7 +177,7 @@ describe("the dialog", () => {
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Split evenly" }),
     );
-    expect(within(dialog).getByText("Total 100%")).toBeInTheDocument();
+    expect(within(dialog).getByRole("status")).toBeEmptyDOMElement();
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Save split" }),
     );
@@ -209,9 +231,6 @@ describe("the dialog", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Remove split" }),
     ).toBeNull();
-    expect(
-      within(dialog).getByRole("button", { name: "Save split" }),
-    ).toBeDisabled();
   });
 
   it("is a new form every time it opens: what was typed for one opening is gone the next", async () => {
@@ -233,15 +252,20 @@ describe("the dialog", () => {
     expect(THIRTY_THIRTY_FORTY.MANAGER).toBe(3000);
   });
 
-  it("will not accept a box that is not a share as a zero: Save stays shut until it is one", async () => {
+  it("will not accept a box that is not a share as a zero: Save marks it, goes to it and sends nothing", async () => {
     mount();
     const dialog = await open(/appraiser tiers for Behavioural/);
-    await userEvent.clear(
-      within(dialog).getByRole("spinbutton", { name: "Share for Manager" }),
-    );
-    expect(
+    const manager = within(dialog).getByRole("spinbutton", {
+      name: "Share for Manager",
+    });
+    await userEvent.clear(manager);
+    expect(manager).not.toBeInvalid();
+    await userEvent.click(
       within(dialog).getByRole("button", { name: "Save split" }),
-    ).toBeDisabled();
+    );
+    expect(manager).toBeInvalid();
+    await waitFor(() => expect(manager).toHaveFocus());
+    expect(save).not.toHaveBeenCalled();
     expect(within(dialog).queryByText(/The tiers add up to/)).toBeNull();
   });
 });
