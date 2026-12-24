@@ -556,7 +556,7 @@ export function PayslipDocument({
       </section>
 
       {/* Net */}
-      <section className="flex items-baseline justify-between gap-4 border-y-2 border-ink py-4">
+      <section className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y-2 border-ink py-4">
         <p className="text-h4 text-ink">Net pay</p>
         <p className="tabular text-h2 text-ink">{formatKobo(slip.netKobo)}</p>
       </section>

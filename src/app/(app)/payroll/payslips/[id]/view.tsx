@@ -147,12 +147,21 @@ export function PayslipView({ id }: { id: string }) {
   const identity: PayslipIdentity = {
     name: slip.name,
     employeeNo: slip.employeeNo,
-    jobTitle: person?.jobTitle ?? null,
-    department: person?.department ?? null,
+    /* From the payslip, which everybody who may read it is sent. The directory
+       row is HR's, so staff saw a dash for their own job. */
+    jobTitle: slip.jobTitle ?? person?.jobTitle ?? null,
+    department: slip.department ?? person?.department ?? null,
     taxState: onFile?.taxState ?? person?.taxState ?? null,
     pensionPin: onFile?.pensionPin ?? person?.pensionPin ?? null,
-    bankAccount: onFile?.bankAccount ?? person?.bankAccount ?? null,
-    bankName: onFile?.bankName ?? person?.bankName ?? null,
+    /* Where this money went, once it has gone. The record says where the next
+       pay goes, and reading it here rewrote every old payslip when somebody
+       changed banks. */
+    bankAccount: slip.paidTo
+      ? slip.paidTo.accountNumber
+      : (onFile?.bankAccount ?? person?.bankAccount ?? null),
+    bankName: slip.paidTo
+      ? slip.paidTo.bankName
+      : (onFile?.bankName ?? person?.bankName ?? null),
   };
 
   /* Projected, and labelled as projected, only where nothing better exists.

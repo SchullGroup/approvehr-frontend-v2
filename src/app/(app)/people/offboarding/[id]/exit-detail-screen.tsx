@@ -146,16 +146,17 @@ export function ExitDetailScreen({
     exit.status === "DECLINED" ||
     exit.status === "CANCELLED";
 
-  /* Who may tick a line off: HR anything, and otherwise your own, your report's,
-     or one assigned to you. The same rule the API applies — written here so the
-     interface never offers a control that would be refused. */
+  const leaving = employeeId != null && exit.employee.id === employeeId;
+  /* Who may tick a line off: HR anything, and otherwise your report's, one given to
+     you, or on your own way out your own lines and what you hand back. The same rule
+     the API applies, so nothing is offered that would be refused. */
   const canTick = (task: ApiExitTask): boolean => {
     if (isHr) return true;
     if (!employeeId) return false;
     return (
       task.assigneeId === employeeId ||
-      exit.employee.id === employeeId ||
-      exit.manager?.id === employeeId
+      exit.manager?.id === employeeId ||
+      (leaving && (task.kind === "EQUIPMENT" || /^employee$/i.test(task.owner)))
     );
   };
 
@@ -355,6 +356,7 @@ export function ExitDetailScreen({
                   groups={exit.groups}
                   closed={closed}
                   canTick={canTick}
+                  canWriteOff={isHr || !leaving}
                   canVerify={isHr}
                   completedByMe={completedByMe}
                   onUpdate={exitState.updateTask}

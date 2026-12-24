@@ -104,7 +104,7 @@ export function EditPhoto({
               ? "Add your photo"
               : `Add a photo of ${name}`
         }
-        className="group relative cursor-pointer rounded-full transition-transform duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+        className="group relative shrink-0 cursor-pointer rounded-full transition-transform duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
       >
         {face}
         <span

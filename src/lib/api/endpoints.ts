@@ -1448,6 +1448,7 @@ export function toEmployee(api: ApiEmployee): Employee {
     jobTitle: api.jobTitle,
     department: api.department ?? "—",
     managerId: api.managerId,
+    managerName: api.managerName,
     location: api.workLocation ?? api.taxState,
     employmentType: api.employmentType as Employee["employmentType"],
     startDate: api.startDate,

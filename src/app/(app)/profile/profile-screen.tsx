@@ -351,6 +351,7 @@ function Employment({ employee }: { employee: Employee }) {
   const rows: [string, string | null][] = [
     ["Job title", employee.jobTitle],
     ["Department", employee.department],
+    ["Reports to", employee.managerName ?? null],
     [
       "Employment type",
       TYPE_LABELS[enumKey(employee.employmentType)] ?? employee.employmentType,

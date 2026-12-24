@@ -72,6 +72,8 @@ export type Employee = {
   jobTitle: string;
   department: string;
   managerId: Uuid | null;
+  /** From the person's own record. Absent in the demo, which looks it up by id. */
+  managerName?: string | null;
   location: string;
   employmentType: EmploymentType;
   startDate: string;

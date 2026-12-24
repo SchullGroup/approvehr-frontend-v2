@@ -41,6 +41,7 @@ export function Checklist({
   groups,
   closed,
   canTick,
+  canWriteOff,
   canVerify,
   completedByMe,
   onUpdate,
@@ -50,6 +51,8 @@ export function Checklist({
   /** Nothing can change once the exit is closed or declined. */
   closed: boolean;
   canTick: (task: ApiExitTask) => boolean;
+  /** Not on your own way out: writing off a laptop is the company's to do. */
+  canWriteOff: boolean;
   /** `EDIT_RECORDS`. The second signature is not everybody's to give. */
   canVerify: boolean;
   /** A hint so the interface does not offer a refusal. The API is the control. */
@@ -105,6 +108,7 @@ export function Checklist({
                     closed={closed}
                     busy={busy === task.id}
                     canTick={canTick(task)}
+                    canWriteOff={canWriteOff}
                     canVerify={canVerify}
                     tickedByMe={completedByMe(task)}
                     onTick={(next) =>
@@ -130,6 +134,7 @@ export function Checklist({
              render. */
           key={recording.id}
           task={recording}
+          canWriteOff={canWriteOff}
           onClose={() => setRecording(null)}
           onSave={async (body) => {
             const ok = await run(recording.id, () =>
@@ -169,6 +174,7 @@ function TaskRow({
   closed,
   busy,
   canTick,
+  canWriteOff,
   canVerify,
   tickedByMe,
   onTick,
@@ -180,6 +186,7 @@ function TaskRow({
   closed: boolean;
   busy: boolean;
   canTick: boolean;
+  canWriteOff: boolean;
   canVerify: boolean;
   /** True when this account ticked it off, so it cannot also confirm it. */
   tickedByMe: boolean;
@@ -198,8 +205,8 @@ function TaskRow({
   /* Equipment gets the four answers. Everything else gets one — writing it off —
      because "came back damaged" is not a sentence about a reference letter, and
      a mandatory line nobody can finish still needs a way out. */
-  const choices = OUTCOME_CHOICES.filter(
-    (choice) => task.kind === "EQUIPMENT" || choice.value === "WAIVED",
+  const choices = OUTCOME_CHOICES.filter((choice) =>
+    choice.value === "WAIVED" ? canWriteOff : task.kind === "EQUIPMENT",
   );
 
   /* Once two people have signed a line off, correcting it means reopening it —
@@ -231,6 +238,9 @@ function TaskRow({
             who,
             task.outcome && task.outcome !== "DONE"
               ? OUTCOME_LABELS[task.outcome]
+              : null,
+            task.completed && task.completedByName
+              ? `ticked by ${task.completedByName}`
               : null,
             task.verified
               ? task.verifiedByName
@@ -309,15 +319,17 @@ function TaskRow({
  */
 function OutcomeDialog({
   task,
+  canWriteOff,
   onClose,
   onSave,
 }: {
   task: ApiExitTask;
+  canWriteOff: boolean;
   onClose: () => void;
   onSave: (body: UpdateTaskBody) => Promise<void>;
 }) {
-  const choices = OUTCOME_CHOICES.filter(
-    (choice) => task.kind === "EQUIPMENT" || choice.value === "WAIVED",
+  const choices = OUTCOME_CHOICES.filter((choice) =>
+    choice.value === "WAIVED" ? canWriteOff : task.kind === "EQUIPMENT",
   );
   const first = choices[0];
   const [outcome, setOutcome] = useState<ExitTaskOutcome>(

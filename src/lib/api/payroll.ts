@@ -315,6 +315,14 @@ export type Payslip = {
   employeeId: string;
   employeeNo: string;
   name: string;
+  /** Sent with one payslip and with a run's list. Absent means not sent. */
+  jobTitle?: string | null;
+  department?: string | null;
+  /**
+   * The account this payslip was paid to, from the payment itself. Null until it
+   * has been paid; the staff record then says where it is going.
+   */
+  paidTo?: { bankName: string | null; accountNumber: string | null } | null;
   grossKobo: number;
   basicKobo: number;
   housingKobo: number;
@@ -1207,7 +1215,14 @@ type ApiPayslip = {
   id: string;
   employeeId: string;
   loans?: PayslipLoan[];
-  employee: { employeeNo: string; firstName: string; lastName: string };
+  paidTo?: Payslip["paidTo"];
+  employee: {
+    employeeNo: string;
+    firstName: string;
+    lastName: string;
+    jobTitle?: string | null;
+    department?: { name: string } | null;
+  };
   gross: Decimalish;
   basic: Decimalish;
   housing: Decimalish;
@@ -1442,6 +1457,9 @@ function toPayslip(row: ApiPayslip): Payslip {
     employeeId: row.employeeId,
     employeeNo: row.employee.employeeNo,
     name: `${row.employee.firstName} ${row.employee.lastName}`,
+    jobTitle: row.employee.jobTitle ?? null,
+    department: row.employee.department?.name ?? null,
+    ...(row.paidTo ? { paidTo: row.paidTo } : {}),
     grossKobo: koboFromDecimal(row.gross),
     basicKobo: koboFromDecimal(row.basic),
     housingKobo: koboFromDecimal(row.housing),
