@@ -96,6 +96,9 @@ export function SentScreen({
                 href={`/performance/reviews/${next.id}/answer`}
                 variant="accent"
                 size="lg"
+                /* A person or a period can have a long name: it wraps, since
+                   on a phone one line ran off the edge. */
+                className="h-auto! min-h-12 max-w-full py-3 text-left whitespace-normal!"
               >
                 {next.kind !== "SELF"
                   ? `Next: ${next.subjectName}`

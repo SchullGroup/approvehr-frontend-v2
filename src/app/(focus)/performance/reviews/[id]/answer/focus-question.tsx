@@ -213,7 +213,15 @@ function NamedScale({
           </span>
         ))}
       </div>
-      <RatingScale legend={false} levels={levels} value={value} {...rest} />
+      {/* A hairline is too faint an edge for something to press, in dark most
+          of all, so these take the form-field line. */}
+      <RatingScale
+        legend={false}
+        levels={levels}
+        value={value}
+        className="[&_label]:border-control-line"
+        {...rest}
+      />
     </div>
   );
 }
@@ -255,7 +263,7 @@ export function PickList({
   return (
     <div
       role="radiogroup"
-      className={columns === 2 ? "grid gap-3 sm:grid-cols-2" : "grid gap-3"}
+      className={`grid gap-3 [&_label]:border-control-line${columns === 2 ? " sm:grid-cols-2" : ""}`}
     >
       {options.map((option) => (
         <RadioCard
@@ -322,7 +330,7 @@ export function WriteBox({
         aria-labelledby={labelledBy}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="block max-h-[60dvh] min-h-24 w-full resize-none overflow-y-auto border-0 border-b-2 border-line bg-transparent px-0 py-2 text-lead text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+        className="block max-h-[60dvh] min-h-24 w-full resize-none overflow-y-auto border-0 border-b-2 border-control-line bg-transparent px-0 py-2 text-lead text-ink placeholder:text-muted focus:border-accent focus:outline-none"
       />
       {nearLimit && (
         <p
