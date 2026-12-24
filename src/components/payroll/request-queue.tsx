@@ -18,6 +18,7 @@ export type QueuedRequest<T> = {
   /** What it is a request for, handed back when it is answered. */
   item: T;
   name: string;
+  employeeId?: string | null | undefined;
   /** Naira. */
   amount: number;
   /** "Chidi Nwosu's expense claim". */
@@ -172,7 +173,12 @@ export function RequestQueue<T>({
               <li key={request.id} className="flex flex-col gap-2 py-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar name={request.name} size="sm" tone="accent" />
+                    <Avatar
+                      name={request.name}
+                      employeeId={request.employeeId}
+                      size="sm"
+                      tone="accent"
+                    />
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
                         <button

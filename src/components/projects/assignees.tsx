@@ -48,7 +48,7 @@ export function AssigneeStack({
             index > 0 && "-ml-1",
           )}
         >
-          <Avatar name={people.nameOf(id)} size="xs" />
+          <Avatar name={people.nameOf(id)} employeeId={id} size="xs" />
         </span>
       ))}
       {more > 0 && (

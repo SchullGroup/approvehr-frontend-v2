@@ -39,6 +39,7 @@ export function Requests({
             id: claim.id,
             item: claim,
             name: claim.employeeName,
+            employeeId: claim.employeeId,
             amount: claim.amount,
             title: `${claim.employeeName}'s expense claim`,
             facts: [claimLine(claim), ...(receipt ? [receipt] : [])],

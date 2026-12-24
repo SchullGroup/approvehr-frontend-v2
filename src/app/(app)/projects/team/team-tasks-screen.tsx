@@ -500,7 +500,11 @@ function PersonRow({
           <span className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-center">
             <span className="flex min-w-0 flex-1 items-center gap-3">
               <span aria-hidden="true" className="hidden sm:block">
-                <Avatar name={employee.name} size="sm" />
+                <Avatar
+                  name={employee.name}
+                  employeeId={employee.id}
+                  size="sm"
+                />
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-body-sm font-medium text-ink">

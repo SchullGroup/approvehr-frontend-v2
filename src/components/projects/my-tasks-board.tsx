@@ -364,7 +364,7 @@ function TaskCard({
       note={cardNote(task)}
       /* On your own board every card is yours, so a face says nothing until
          somebody else is on it too. */
-      people={names.length > 1 ? <Faces names={names} /> : null}
+      people={names.length > 1 ? <Faces people={task.assignees} /> : null}
       {...(cannotMoveReason(task) === null
         ? {
             move: {
@@ -379,7 +379,12 @@ function TaskCard({
   );
 }
 
-function Faces({ names }: { names: readonly string[] }) {
+function Faces({
+  people,
+}: {
+  people: readonly { id: string; name: string }[];
+}) {
+  const names = people.map((one) => one.name);
   return (
     <span
       className="flex shrink-0 -space-x-1"
@@ -387,10 +392,11 @@ function Faces({ names }: { names: readonly string[] }) {
       aria-label={`On it: ${assigneeSummary(names)}`}
       role="img"
     >
-      {names.slice(0, 3).map((name, i) => (
+      {people.slice(0, 3).map(({ id, name }) => (
         <Avatar
-          key={`${name}-${String(i)}`}
+          key={id}
           name={name}
+          employeeId={id}
           size="xs"
           className="ring-2 ring-surface"
         />

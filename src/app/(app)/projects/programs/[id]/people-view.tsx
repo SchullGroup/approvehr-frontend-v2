@@ -149,11 +149,16 @@ export function PeopleView() {
               </THead>
               <TBody>
                 {!search.trim() && (
-                  <PersonRow name={data.lead.name} access={LEVEL_LABEL.LEAD} />
+                  <PersonRow
+                    employeeId={data.lead.id}
+                    name={data.lead.name}
+                    access={LEVEL_LABEL.LEAD}
+                  />
                 )}
                 {visible.map((person) => (
                   <PersonRow
                     key={person.employeeId}
+                    employeeId={person.employeeId}
                     name={person.name}
                     jobTitle={person.jobTitle}
                     department={person.departmentName}
@@ -225,7 +230,9 @@ function PersonRow({
   department,
   access,
   menu,
+  employeeId,
 }: {
+  employeeId: string;
   name: string;
   jobTitle?: string;
   department?: string | null;
@@ -237,7 +244,7 @@ function PersonRow({
     <TR>
       <TD className="w-full max-w-0">
         <span className="flex min-w-0 items-center gap-3">
-          <Avatar name={name} size="sm" />
+          <Avatar name={name} employeeId={employeeId} size="sm" />
           <span className="min-w-0">
             <span className="block truncate font-medium text-ink">{name}</span>
             {jobTitle && (
