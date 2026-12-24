@@ -1,6 +1,7 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CareersLink } from "@/components/marketing/careers-button";
 import { CareersNotice } from "@/components/marketing/careers-notice";
 import { JsonLd } from "@/components/marketing/json-ld";
 import { Closed, RoleView } from "@/components/marketing/role-view";
@@ -44,7 +45,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { org, role } = await params;
   const result = await readRole(org, role);
-  if (!result.ok) return { title: "Job" };
+  if (!result.ok)
+    return {
+      title: result.was ? `${result.was.title}, ${result.was.company}` : "Job",
+      ...(result.was ? { robots: { index: false, follow: true } } : {}),
+    };
   const detail = result.value;
   const title = detail.seo?.title ?? `${detail.title}, ${detail.company}`;
   const url = careersPageUrl(SITE_URL, org, detail.slug);
@@ -106,9 +111,33 @@ export default async function RolePage({
   };
   const result = await readRole(org, roleSlug);
 
-  /* A draft, a closed-and-unpublished advert and a typo are all the same 404 —
-     distinguishing them would confirm that a role exists but has not been
-     published, which is information about a company's hiring plans. */
+  /* Once advertised, and not any more: the link did what it should, so it says what
+     became of the job instead of blaming the address. */
+  if (!result.ok && result.was) {
+    const { filled, title, company } = result.was;
+    return (
+      <section className="px-4 pb-28 pt-16 sm:pt-24">
+        <div className="container-page max-w-2xl">
+          <h1 className="text-h2 text-slate">
+            {filled ? "This job has been filled" : "This job has closed"}
+          </h1>
+          <p className="mt-3 max-w-md">
+            {`${title} at ${company} is no longer taking applications.`}
+          </p>
+          <CareersLink
+            href={`/careers/${org}`}
+            look="solid"
+            className="mt-6 self-start"
+          >
+            See what else is open
+          </CareersLink>
+        </div>
+      </section>
+    );
+  }
+
+  /* A draft and a typo are the same 404: telling them apart would confirm that a
+     role exists but has not been published, which is a company's hiring plans. */
   if (!result.ok && result.reason === "missing") notFound();
 
   if (!result.ok) {

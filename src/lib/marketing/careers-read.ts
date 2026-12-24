@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import {
   API_URL,
   parseRetryAfter,
+  type ClosedJob,
   type PublicBranding,
   type PublicRole,
   type PublicRoleDetail,
@@ -89,6 +90,27 @@ async function readRefusal(
   };
 }
 
+/** The job a 404 was once for, when the API says there was one. */
+async function readClosed(response: Response): Promise<ClosedJob | null> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: {
+      details?: { reason?: unknown; title?: unknown; company?: unknown };
+    };
+  } | null;
+  const details = body?.error?.details;
+  if (
+    (details?.reason !== "filled" && details?.reason !== "closed") ||
+    typeof details.title !== "string" ||
+    typeof details.company !== "string"
+  )
+    return null;
+  return {
+    filled: details.reason === "filled",
+    title: details.title,
+    company: details.company,
+  };
+}
+
 async function read<T, M = undefined>(
   path: string,
 ): Promise<ReadResult<T> & { meta?: M }> {
@@ -124,7 +146,16 @@ async function read<T, M = undefined>(
       cache: "no-store",
       signal: controller.signal,
     });
-    if (response.status === 404) return fail("missing");
+    if (response.status === 404) {
+      const was = await readClosed(response);
+      return {
+        ok: false,
+        reason: "missing",
+        retryAfterSeconds: null,
+        message: null,
+        ...(was ? { was } : {}),
+      };
+    }
     if (response.status === 429) {
       const refusal = await readRefusal(response);
       return fail(
