@@ -268,7 +268,13 @@ export function PeriodWeights({
       <div
         key={component}
         data-weight-row
-        className="grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-start"
+        /* A figure that is only read stays on its label's line on a phone; one
+           that is typed gets the width. */
+        className={
+          readOnly
+            ? "grid grid-cols-[1fr_auto] items-start gap-3"
+            : "grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-start"
+        }
       >
         {readOnly ? (
           <>
@@ -276,7 +282,7 @@ export function PeriodWeights({
               {labelOf(component)}
               <Spread id={`spread-${component}`} note={spreadNote(component)} />
             </p>
-            <p className="tabular text-body-sm font-medium text-ink sm:text-right">
+            <p className="tabular text-right text-body-sm font-medium text-ink">
               {weightLabel(Math.round(Number(text) * 100))}
             </p>
           </>
