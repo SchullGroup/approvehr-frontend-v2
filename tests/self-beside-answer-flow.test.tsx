@@ -236,7 +236,9 @@ describe("what the person answered, read beside the question", () => {
   it("is a manager's form as it was when the self review has not been sent", async () => {
     const user = userEvent.setup();
     mount(detail(), null);
-    expect(screen.queryByRole("button", { name: /self-appraisal/i })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /self-appraisal/i }),
+    ).toBeNull();
     await toFirstQuestion(user);
     expect(
       screen.queryByRole("region", { name: "Their own answer" }),
