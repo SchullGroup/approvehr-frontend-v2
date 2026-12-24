@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   acceptedNotice,
+  withdrawnOffersLine,
   createEmployeeLines,
   whatAcceptingDoes,
   whyNoEmployee,
@@ -172,6 +173,51 @@ describe("the line shown after an acceptance was recorded", () => {
     expect(
       acceptedNotice("Chioma Aduba", { employeeId: null, rejectedOthers: 1 }),
     ).toMatch(/1 other candidate for this job was turned down/);
+  });
+});
+
+describe("offers taken back because the job is filled", () => {
+  const offer = (candidateName: string, wasSent: boolean) => ({
+    id: candidateName,
+    candidateName,
+    wasSent,
+  });
+
+  it("names everybody who had been sent one, because nobody has told them", () => {
+    expect(withdrawnOffersLine([offer("Zainab Bello", true)])).toBe(
+      "1 open offer was withdrawn. Let Zainab Bello know: their offer had been sent.",
+    );
+    expect(
+      withdrawnOffersLine([
+        offer("Zainab Bello", true),
+        offer("Kelechi Obi", true),
+        offer("Musa Sani", false),
+      ]),
+    ).toBe(
+      "3 open offers were withdrawn. Let Zainab Bello and Kelechi Obi know: their offer had been sent.",
+    );
+  });
+
+  it("asks nobody to be told about one that never went out, and says nothing when there were none", () => {
+    expect(withdrawnOffersLine([offer("Musa Sani", false)])).toBe(
+      "1 open offer was withdrawn.",
+    );
+    expect(withdrawnOffersLine([])).toBeNull();
+  });
+
+  it("follows the line about the hire, and is absent from an API that leaves offers open", () => {
+    const said = {
+      employeeId: null,
+      rejectedOthers: 1,
+      requisitionFilled: true,
+    };
+    expect(
+      acceptedNotice("Chioma Aduba", {
+        ...said,
+        withdrawnOffers: [offer("Zainab Bello", true)],
+      }),
+    ).toMatch(/because it is filled\. 1 open offer was withdrawn\. Let Zainab/);
+    expect(acceptedNotice("Chioma Aduba", said)).not.toMatch(/withdrawn/);
   });
 });
 

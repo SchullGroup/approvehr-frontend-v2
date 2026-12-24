@@ -284,6 +284,7 @@ export function OffersList() {
               employeeCreated: result.employeeCreated,
               note: result.onOfferAccepted?.note ?? null,
               rejectedOthers: result.rejectedOthers,
+              withdrawnOffers: result.withdrawnOffers,
               hiresSoFar: result.hiresSoFar,
               headcount: result.headcount,
               requisitionFilled: result.requisitionFilled,

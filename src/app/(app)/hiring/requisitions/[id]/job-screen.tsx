@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { FileQuestion, Lock } from "lucide-react";
 import {
+  ApprovedScene,
   Button,
   ButtonLink,
   ConfirmDialog,
@@ -10,6 +11,7 @@ import {
   RowActions,
   Skeleton,
   StatusLine,
+  SuccessDialog,
   useToast,
   type RowActionItem,
 } from "@/components/ui";
@@ -23,12 +25,14 @@ import {
   isAdvertPart,
   type AdvertPart,
 } from "@/components/hiring/advert/advert-panel";
+import { useOpened } from "@/components/payroll/use-opened";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { careersPath, liveOf, naira, type ApiPosting } from "@/lib/api/careers";
 import type {
   ApiRequisitionDetail,
   RequisitionStatus,
 } from "@/lib/api/recruitment";
+import { withdrawnOffersLine } from "@/lib/hiring/hired/copy";
 import { jobStatus } from "@/lib/hiring/jobs/jobs";
 import { useStageMail } from "@/lib/hiring/pipeline/use-comms";
 import { usePipelineGateway } from "@/lib/hiring/pipeline/use-pipeline";
@@ -194,6 +198,9 @@ function Connected({ id }: { id: string }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [filling, setFilling] = useState(false);
+  /** What marking it filled took back, held until somebody has read who to tell. */
+  const withdrawn = useOpened<string>();
   const [busy, setBusy] = useState(false);
 
   if (loading) return <Loading />;
@@ -233,6 +240,17 @@ function Connected({ id }: { id: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  /* Whoever already had an offer is named: the page cannot show it, and nobody has
+     told them. */
+  async function fill() {
+    await run(async () => {
+      const filled = await mutations.fill(id);
+      const line = withdrawnOffersLine(filled.withdrawnOffers ?? []);
+      if (line) withdrawn.show(line);
+    });
+    setFilling(false);
   }
 
   async function moveStage(stageId: string, delta: -1 | 1) {
@@ -297,7 +315,7 @@ function Connected({ id }: { id: string }) {
           {
             label: "Mark as filled",
             available: canManage && job.status === "OPEN",
-            onSelect: () => void run(() => mutations.fill(id)),
+            onSelect: () => setFilling(true),
           },
           "separator",
           {
@@ -339,6 +357,31 @@ function Connected({ id }: { id: string }) {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={filling}
+        onClose={() => setFilling(false)}
+        title={`Mark ${job.title} as filled?`}
+        body="Its advert comes down and any open offers are withdrawn."
+        confirmLabel="Mark as filled"
+        tone="primary"
+        loading={busy}
+        onConfirm={() => void fill()}
+      />
+
+      <SuccessDialog
+        open={withdrawn.open}
+        onClose={withdrawn.close}
+        scene={<ApprovedScene />}
+        tone="green"
+        title={`${job.title} is filled`}
+        line={withdrawn.about}
+        actions={
+          <Button variant="accent" onClick={withdrawn.close}>
+            Done
+          </Button>
+        }
+      />
 
       <ConfirmDialog
         open={cancelling}

@@ -54,8 +54,9 @@ export function AcceptOfferDialog({
         <p>{words.headline}</p>
         {words.detail && <p>{words.detail}</p>}
         <p>
-          If this takes the last place on the job, the job is marked filled and
-          everybody else still being considered for it is turned down.
+          If this takes the last place on the job, the job is marked filled, any
+          other open offers are withdrawn and everybody else still being
+          considered is turned down.
         </p>
         {!known && (
           <p>

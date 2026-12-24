@@ -504,6 +504,50 @@ describe("the menu", () => {
   });
 });
 
+describe("marking it filled", () => {
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    mount();
+    await button("Share job");
+    await menu(user);
+    await user.click(screen.getByRole("menuitem", { name: "Mark as filled" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Mark Payroll Analyst as filled?",
+    });
+    expect(dialog).toHaveTextContent("any open offers are withdrawn");
+    expect(mutations["fill"]).not.toHaveBeenCalled();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Mark as filled" }),
+    );
+    await waitFor(() =>
+      expect(mutations["fill"]).toHaveBeenCalledWith("job-1"),
+    );
+  };
+
+  it("asks first, then keeps on screen who had already been sent an offer", async () => {
+    mutations["fill"]!.mockResolvedValueOnce({
+      withdrawnOffers: [
+        { id: "o-1", candidateName: "Zainab Bello", wasSent: true },
+      ],
+    });
+    const user = userEvent.setup();
+    await fill(user);
+    const told = await screen.findByRole("dialog", {
+      name: "Payroll Analyst is filled",
+    });
+    expect(told).toHaveTextContent(
+      "Let Zainab Bello know: their offer had been sent.",
+    );
+    await user.click(within(told).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("says nothing more when no offer was open", async () => {
+    mutations["fill"]!.mockResolvedValueOnce({ withdrawnOffers: [] });
+    await fill(userEvent.setup());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
 describe("the tabs", () => {
   const selected = () =>
     screen.getByRole("tab", { selected: true }).textContent;

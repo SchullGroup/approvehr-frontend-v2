@@ -575,9 +575,18 @@ export type OfferListParams = {
 
 export type CreateOfferBody = { grossMonthlyKobo: number; startDate: string };
 export type UpdateOfferBody = Partial<CreateOfferBody>;
+/** An offer the API took back because its job has nobody left to hire. */
+export type WithdrawnOffer = {
+  id: string;
+  candidateName: string;
+  /** They already had it in hand, and the API tells nobody. */
+  wasSent: boolean;
+};
 export type ApiAcceptOfferResult = ApiOffer & {
   /** Zero until the role fills: others are rejected only with the last hire. */
   rejectedOthers: number;
+  /** Other offers taken back with the last hire. Absent from an API that leaves them open. */
+  withdrawnOffers?: WithdrawnOffer[];
   /** Absent from an API that predates headcount-aware acceptance. */
   hiresSoFar?: number;
   headcount?: number;
@@ -643,9 +652,12 @@ export const recruitmentApi = {
       method: "POST",
     }),
   fillRequisition: (id: string) =>
-    request<ApiRequisitionDetail>(`/recruitment/requisitions/${id}/fill`, {
-      method: "POST",
-    }),
+    request<ApiRequisitionDetail & { withdrawnOffers?: WithdrawnOffer[] }>(
+      `/recruitment/requisitions/${id}/fill`,
+      {
+        method: "POST",
+      },
+    ),
   cancelRequisition: (id: string, reason?: string) =>
     request<ApiRequisitionDetail>(`/recruitment/requisitions/${id}/cancel`, {
       method: "POST",

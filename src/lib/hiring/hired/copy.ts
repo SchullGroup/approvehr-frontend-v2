@@ -1,3 +1,4 @@
+import type { WithdrawnOffer } from "@/lib/api/recruitment";
 import { formatDateShort } from "@/lib/time";
 import type {
   CreateEmployeeCheck,
@@ -107,6 +108,7 @@ export type AcceptResult = {
   /** Why what was done is not what the company's setting asked for, when it is not. */
   note?: string | null | undefined;
   rejectedOthers: number;
+  withdrawnOffers?: readonly WithdrawnOffer[] | undefined;
   hiresSoFar?: number | undefined;
   headcount?: number | undefined;
   requisitionFilled?: boolean | undefined;
@@ -144,7 +146,32 @@ export function acceptedNotice(name: string, result: AcceptResult): string {
       `${String(result.rejectedOthers)} other ${others} for this job ${were} turned down, because it is filled.`,
     );
   }
+  const withdrawn = withdrawnOffersLine(result.withdrawnOffers ?? []);
+  if (withdrawn) parts.push(withdrawn);
   return parts.join(" ");
+}
+
+/**
+ * Which offers went with the last place, or nothing when none did.
+ *
+ * Whoever had already been sent one is named, because the API tells nobody: somebody
+ * here has to.
+ */
+export function withdrawnOffersLine(
+  offers: readonly WithdrawnOffer[],
+): string | null {
+  if (offers.length === 0) return null;
+  const sent = offers.filter((offer) => offer.wasSent);
+  const count = offers.length;
+  const were =
+    count === 1
+      ? "1 open offer was withdrawn."
+      : `${String(count)} open offers were withdrawn.`;
+  if (sent.length === 0) return were;
+  const names = new Intl.ListFormat("en-GB", { type: "conjunction" }).format(
+    sent.map((offer) => offer.candidateName),
+  );
+  return `${were} Let ${names} know: their offer had been sent.`;
 }
 
 /* --------------------------------------------------------- create employee */
