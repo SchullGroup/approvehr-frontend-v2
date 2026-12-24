@@ -76,4 +76,21 @@ describe("usePressToDrag", () => {
     result.current.onPointerMove(asEvent(ev({ pointerId: 9, clientX: 150 })));
     expect(start).not.toHaveBeenCalled();
   });
+
+  it("swallows the click a drop makes, and only that one", () => {
+    const { result } = renderHook(() => usePressToDrag(vi.fn()));
+    const click = () => {
+      const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      result.current.onClickCapture(
+        event as unknown as React.MouseEvent<HTMLElement>,
+      );
+      return event.stopPropagation.mock.calls.length;
+    };
+    result.current.onPointerDown(asEvent(ev()));
+    expect(click()).toBe(0);
+    result.current.onPointerDown(asEvent(ev()));
+    result.current.onPointerMove(asEvent(ev({ button: -1, clientX: 150 })));
+    expect(click()).toBe(1);
+    expect(click()).toBe(0);
+  });
 });

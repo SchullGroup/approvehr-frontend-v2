@@ -1,34 +1,24 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { FolderTree, Users } from "lucide-react";
-import {
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  LinkTabs,
-  LoadState,
-  Skeleton,
-} from "@/components/ui";
+import { FolderTree } from "lucide-react";
+import { EmptyState, LinkTabs, LoadState, Skeleton } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
+import { LedgerSection } from "@/components/ui/ledger";
 import { RequirePermission } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ProjectsOff } from "@/components/projects/module-off";
-import {
-  ProgramCard,
-  UnassignedCard,
-} from "@/components/projects/program-card";
-import { MetricTiles, WorkloadBars } from "@/components/projects/program-parts";
+import { WorkSummary, WorkloadBars } from "@/components/projects/program-parts";
+import { ProgramTable } from "@/components/projects/program-table";
 import { WorkTasks } from "@/components/projects/work-list";
 import { isModuleOff } from "@/lib/api/projects";
 import type { WorkloadPerson } from "@/lib/projects/programs";
 import {
-  MASTER_DESCRIPTION,
   MASTER_NAME,
   MASTER_TAB_LABEL,
   PROGRAM,
+  REPORT_TITLE,
   count,
-  nounFor,
   type MasterViewId,
 } from "@/lib/projects/terms";
 import {
@@ -50,7 +40,16 @@ import { useProjectsGate } from "@/lib/store/project-session";
  */
 export function MasterScreen() {
   const gate = useProjectsGate();
-  if (gate.loading) return <Skeleton className="m-5 h-64" />;
+  if (gate.loading) {
+    return (
+      <>
+        <PageHeader title={MASTER_NAME} />
+        <PageBody>
+          <OverviewSkeleton />
+        </PageBody>
+      </>
+    );
+  }
   if (!gate.enabled) return <ProjectsOff />;
   return (
     <RequirePermission
@@ -65,7 +64,6 @@ export function MasterScreen() {
 }
 
 const VIEWS: MasterViewId[] = ["overview", "tasks"];
-const CRUMBS = [{ href: "/projects", label: "Projects" }];
 
 function Master() {
   const params = useSearchParams();
@@ -82,8 +80,6 @@ function Master() {
     <>
       <PageHeader
         title={MASTER_NAME}
-        breadcrumb={CRUMBS}
-        description={MASTER_DESCRIPTION}
         tabs={
           <LinkTabs
             label="Overview sections"
@@ -92,15 +88,29 @@ function Master() {
               label: MASTER_TAB_LABEL[id],
             }))}
             activeHref={hrefFor(view)}
-            className="-mb-5 border-b-0"
+            look="plain"
+            className="-mb-5"
           />
         }
       />
-      <PageBody className="space-y-6">
+      <PageBody>
         {view === "overview" && <OverviewTab />}
         {view === "tasks" && <WorkTasks showProgram />}
       </PageBody>
     </>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div className="space-y-8" aria-busy="true">
+      <Skeleton className="h-8 w-40" />
+      <div className="space-y-2">
+        {[0, 1, 2].map((n) => (
+          <Skeleton key={n} className="h-11" />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -118,20 +128,11 @@ function OverviewTab() {
       error={rollup.status === "error" ? rollup.error : null}
       subject="the overview"
       onRetry={rollup.reload}
-      skeleton={
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((n) => (
-              <Skeleton key={n} className="h-24" />
-            ))}
-          </div>
-          <Skeleton className="h-48" />
-        </div>
-      }
+      skeleton={<OverviewSkeleton />}
     >
       {data && (
-        <div className="space-y-6">
-          <MetricTiles
+        <div className="space-y-10">
+          <WorkSummary
             metrics={data.totals}
             hrefFor={(bucket) => `/projects/master?view=tasks&bucket=${bucket}`}
           />
@@ -146,55 +147,34 @@ function OverviewTab() {
 /* ---------------------------------------------------------------- programs -- */
 
 function ProgramsSection() {
-  const list = useProgramList(true);
+  const list = useProgramList();
   const rollup = useWorkRollup();
   const programs = list.data?.programs ?? [];
-  const overdueOf = new Map(
-    (rollup.data?.programs ?? []).map((p) => [p.id, p.overdue]),
-  );
+  const loose = rollup.data?.unassigned;
   return (
-    <section className="space-y-3" aria-labelledby="by-program">
-      <h2 id="by-program" className="text-body-md font-semibold text-ink">
-        By {PROGRAM.one}
-      </h2>
-      <LoadState
-        loading={list.status === "loading"}
-        error={list.status === "error" ? list.error : null}
-        subject="the programs"
-        onRetry={list.reload}
-        skeleton={
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {[0, 1, 2].map((n) => (
-              <Skeleton key={n} className="h-44" />
-            ))}
-          </div>
-        }
-      >
-        {programs.length === 0 ? (
-          <EmptyState icon={<FolderTree />} title={`No ${PROGRAM.many} yet`} />
-        ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {programs.map((program) => (
-              <li key={program.id} className="min-w-0">
-                <ProgramCard
-                  program={program}
-                  overdue={overdueOf.get(program.id) ?? null}
-                />
-              </li>
-            ))}
-            {(rollup.data?.unassigned.projects ?? 0) > 0 && (
-              <li className="min-w-0">
-                <UnassignedCard
-                  projects={rollup.data!.unassigned.projects}
-                  open={rollup.data!.unassigned.open}
-                  overdue={rollup.data!.unassigned.overdue}
-                />
-              </li>
-            )}
-          </ul>
-        )}
-      </LoadState>
-    </section>
+    <LoadState
+      loading={list.status === "loading"}
+      error={list.status === "error" ? list.error : null}
+      subject="the programs"
+      onRetry={list.reload}
+      skeleton={<Skeleton className="h-40" />}
+    >
+      {programs.length === 0 && !loose?.projects ? (
+        <EmptyState
+          compact
+          icon={<FolderTree />}
+          title={`No ${PROGRAM.many} yet`}
+        />
+      ) : (
+        <ProgramTable
+          programs={programs}
+          lateOf={
+            new Map((rollup.data?.programs ?? []).map((p) => [p.id, p.overdue]))
+          }
+          loose={loose ?? null}
+        />
+      )}
+    </LoadState>
   );
 }
 
@@ -207,7 +187,7 @@ function ProgramsSection() {
  * in a large company.
  */
 const WORKLOAD_PROGRAMS = 20;
-/** People drawn as bars; the rest are summed in one line. */
+/** People the list can grow to; the rest are summed in one line. */
 const WORKLOAD_PEOPLE = 40;
 
 function WorkloadSection() {
@@ -246,13 +226,13 @@ function WorkloadSection() {
   const people = [...merged.values()].sort(
     (a, b) => b.open - a.open || a.name.localeCompare(b.name),
   );
-  /* Projects in no program have no per-person count on the API, so the bars
-     cannot include them; the Open figure above does. Said, rather than
-     "Nothing open" beside "Open 12" (UAT 23 Nov, U104 / PERF-32). */
-  const outside = rollup.data?.unassigned ?? null;
+  /* Projects in no program have no per-person count on the API, so the list
+     cannot include them; the figure at the top does. Said, rather than nothing
+     beside "12 tasks left" (UAT 23 Nov, U104 / PERF-32). */
+  const outside = rollup.data?.unassigned.open ?? 0;
   const outsideLine =
-    outside && outside.open > 0
-      ? `${outside.open} open ${nounFor(outside.open, "task")} ${outside.open === 1 ? "is" : "are"} in ${count(outside.projects, "project")} outside any program. This view counts tasks by person only inside programs; they are all under All tasks.`
+    outside > 0
+      ? `${count(outside, "task")} in projects outside a ${PROGRAM.one} ${outside === 1 ? "is" : "are"} not counted by person.`
       : null;
   const loading = list.status === "loading" || rollups.status === "loading";
   const error =
@@ -273,42 +253,38 @@ function WorkloadSection() {
       }}
       skeleton={<Skeleton className="h-64" />}
     >
-      <div className="space-y-6">
-        <Card>
-          <CardHeader title="Workload" />
-          <CardBody>
-            {people.length === 0 && outsideLine ? (
-              <p className="text-body-sm text-body">{outsideLine}</p>
-            ) : people.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<Users />}
-                title="Nothing open"
-                description="Nobody has open tasks in the programs you can see."
-              />
-            ) : (
-              <>
-                <WorkloadBars
-                  people={people}
-                  limit={WORKLOAD_PEOPLE}
-                  others={othersOf(people.slice(WORKLOAD_PEOPLE))}
-                  unassigned={unassigned}
-                  hrefFor={(id) => `/projects/master?view=tasks&assignee=${id}`}
-                />
-                <p className="mt-4 text-meta text-muted">
-                  Each program counts its ten busiest people, so somebody who is
-                  not among a program&apos;s ten busiest is left out of that
-                  program&apos;s share here. Their tasks are all in All tasks.
-                  {programsLeftOut > 0
-                    ? ` This reads the ${WORKLOAD_PROGRAMS} programs with the most open tasks; ${programsLeftOut} quieter ${programsLeftOut === 1 ? "program is" : "programs are"} not counted.`
-                    : ""}
-                  {outsideLine ? ` ${outsideLine}` : ""}
-                </p>
-              </>
-            )}
-          </CardBody>
-        </Card>
-      </div>
+      {people.length > 0 ? (
+        <section aria-labelledby="workload">
+          <div className="mb-2 flex min-h-9 items-center gap-2">
+            <h2 id="workload" className="text-body-md font-semibold text-ink">
+              {REPORT_TITLE.workload}
+            </h2>
+            <InfoTooltip
+              label="How this is counted"
+              text={[
+                `Each ${PROGRAM.one} counts its ten busiest people.`,
+                programsLeftOut > 0
+                  ? `The ${String(WORKLOAD_PROGRAMS)} busiest ${PROGRAM.many} are counted, ${String(programsLeftOut)} are not.`
+                  : null,
+                outsideLine,
+                `Everything is in ${MASTER_TAB_LABEL.tasks}.`,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            />
+          </div>
+          <WorkloadBars
+            people={people.slice(0, WORKLOAD_PEOPLE)}
+            others={othersOf(people.slice(WORKLOAD_PEOPLE))}
+            unassigned={unassigned}
+            hrefFor={(id) => `/projects/master?view=tasks&assignee=${id}`}
+          />
+        </section>
+      ) : outsideLine ? (
+        <LedgerSection title={REPORT_TITLE.workload}>
+          <p className="text-body-sm text-muted">{outsideLine}</p>
+        </LedgerSection>
+      ) : null}
     </LoadState>
   );
 }

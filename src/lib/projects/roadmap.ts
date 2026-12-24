@@ -36,7 +36,7 @@ export const AHEAD_MONTHS = 3;
 /** A bar is never narrower than this, so a one-day epic can still be seen and focused. */
 export const MIN_BAR_PX = 24;
 /** Below this width a bar's label does not fit inside it and is written beside it. */
-export const LABEL_INSIDE_PX = 112;
+export const LABEL_INSIDE_PX = 56;
 
 /** Today opens this far in from the left of the timeline, at the least. */
 const OPENING_LEAD_PX = 48;
@@ -262,9 +262,9 @@ export type RoadmapRow = {
   progress: { done: number; total: number; ratio: number | null };
   /** Whole per cent, or null when the epic has no issues to measure. */
   percent: number | null;
-  /** `CHK-1 · 45%`, or `CHK-1 · No issues`. */
+  /** `45%`, or nothing where there are no tasks to measure. */
   label: string;
-  /** `5 of 11 done`, or `No issues yet`. */
+  /** `5 of 11 done`, or `No tasks yet`. */
   summary: string;
   /** For a tooltip and for the bar's accessible name. */
   description: string;
@@ -284,8 +284,8 @@ export function epicSummary(progress: { done: number; total: number }): string {
   return `${progress.done} of ${progress.total} done`;
 }
 
-export function epicBarLabel(key: string, ratio: number | null): string {
-  return ratio === null ? `${key} · No tasks` : `${key} · ${percent(ratio)}%`;
+export function epicBarLabel(ratio: number | null): string {
+  return ratio === null ? "" : `${percent(ratio)}%`;
 }
 
 /**
@@ -318,7 +318,7 @@ export function roadmapModel(args: {
       labelInside: width >= LABEL_INSIDE_PX,
       progress,
       percent: progress.ratio === null ? null : percent(progress.ratio),
-      label: epicBarLabel(epic.key, progress.ratio),
+      label: epicBarLabel(progress.ratio),
       summary,
       description: `${epic.key} ${epic.title}, ${formatSpan(start, due)}, ${summary}`,
     };

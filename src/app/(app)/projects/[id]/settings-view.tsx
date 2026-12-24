@@ -2,484 +2,314 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  ConfirmDialog,
-  Disclosure,
-  Field,
-  Input,
-  Modal,
-  Select,
-  useToast,
-} from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
-import { cn } from "@/lib/cn";
-import { DraftInput, DraftTextarea } from "@/components/projects/draft-fields";
-import { BoardTypeChoice } from "@/components/projects/board-type-choice";
-import { ProjectKeyChip } from "@/components/projects/glyphs";
-import { ProjectObjectiveField } from "@/components/projects/objective-link";
+import { Button } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
+import { useProjectObjectives } from "@/components/projects/objective-link";
 import { PersonAvatar, PersonPicker } from "@/components/projects/person";
 import { useProject } from "@/components/projects/project-context";
 import { MANAGE_REASON } from "@/lib/projects/access";
+import { EMPTY_FILTER } from "@/lib/projects/filters";
 import { removalHolders, removalRefusal } from "@/lib/projects/members";
-import { PROJECT_COLORS, PROJECT_COLOR_NAMES } from "@/lib/projects/types";
 import {
-  CYCLE,
   LIMIT,
-  STAGE,
+  PROGRAM,
+  PROJECT_TYPE_LABEL,
   TASK,
+  boardSwitched,
   count as countNoun,
 } from "@/lib/projects/terms";
-import { boardTypeChangeBlocker } from "@/lib/projects/workflow";
+import { CATEGORY_LABEL } from "@/lib/projects/types";
+import { sortStatuses } from "@/lib/projects/workflow";
 import { useDepartments } from "@/lib/store/departments";
-import { useProgramActions, useProgramList } from "@/lib/store/programs";
-import { PROGRAM } from "@/lib/projects/terms";
-import { WorkflowEditor } from "./workflow-editor";
+import { formatDay } from "@/lib/time";
+import {
+  ArchiveProjectDialog,
+  DeleteProjectDialog,
+} from "./archive-delete-dialogs";
+import {
+  BoardTypeDialog,
+  DetailsDialog,
+  LeadDialog,
+  MoveProjectDialog,
+  ObjectiveDialog,
+  useProgramChoice,
+} from "./settings-dialogs";
+import { WorkflowDialog } from "./workflow-editor";
 
 /**
- * Project settings: details, the less-used choices, stages, members, and one danger zone.
+ * Project settings: one list of what is set, each line saying its own answer and
+ * opening its own small pop-up, then the people, the stages, and the two ways a
+ * project ends.
  *
- * Open to everyone on the project to read, and to the lead and people who manage
- * employee records to change. Everybody else sees the same page with every
- * control off and the reason at the top, rather than a page that is missing.
- * The API is the authority; this only stops offering what will be refused.
- *
- * ## What is closed, and what is never behind a click
- *
- * Advanced and Stages start closed: they are reference, set once. A refusal or a
- * problem that belongs to one of them (a board type that cannot change yet, a
- * stage list that cannot be saved) is drawn under the section's heading, which
- * shows open or closed, so closing a section never hides what it was saying.
+ * Read by anybody on the project who reaches it, changed by the lead and people
+ * who manage employee records. Everybody else sees the same answers with no
+ * buttons and one line saying why. The API is the authority; this only stops
+ * offering what will be refused.
  */
 export function SettingsView() {
-  const { canManage, project } = useProject();
-  const [typeNotice, setTypeNotice] = useState<string | null>(null);
-  const [stageProblem, setStageProblem] = useState<string | null>(null);
+  const { canManage } = useProject();
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-10">
       {!canManage && (
-        <Callout tone="neutral" title="You can read these, not change them">
+        <p className="text-body-sm text-muted" role="note">
           {MANAGE_REASON}
-        </Callout>
+        </p>
       )}
-      <DetailsCard editable={canManage} />
-      <Disclosure
-        title="Advanced"
-        meta={
-          <span className="text-meta font-normal text-muted">
-            {PROGRAM.One}, department, board type
-          </span>
-        }
-        keepMounted
-        below={
-          typeNotice && (
-            <p
-              role="alert"
-              className="px-4 pb-3 text-body-sm text-warning-text"
-            >
-              {typeNotice}
-            </p>
-          )
-        }
-        panelClassName="space-y-5"
-      >
-        <AdvancedFields editable={canManage} onNotice={setTypeNotice} />
-      </Disclosure>
-      <Disclosure
-        title="Stages"
-        meta={
-          <span className="text-meta font-normal text-muted">
-            {countNoun(project.statuses.length, "stage")}
-          </span>
-        }
-        keepMounted
-        aside={
-          <InfoTooltip
-            label="About stages"
-            text={`A ${STAGE.one}'s category decides whether a ${TASK.one} in it counts as done. A ${LIMIT.one} turns a column's count ochre when it has more than that many ${TASK.many}; nothing is blocked.`}
-          />
-        }
-        headerClassName="flex items-start pr-3 [&>h3]:min-w-0 [&>h3]:flex-1"
-        below={
-          stageProblem && (
-            <p role="alert" className="px-4 pb-3 text-body-sm text-danger-text">
-              {stageProblem}
-            </p>
-          )
-        }
-      >
-        <WorkflowEditor editable={canManage} onProblem={setStageProblem} />
-      </Disclosure>
-      <MembersCard editable={canManage} />
-      {canManage && <DangerZone />}
+      <Answers editable={canManage} />
+      <PeopleSection editable={canManage} />
+      <StagesSection editable={canManage} />
+      {canManage && <EndSection />}
     </div>
   );
 }
 
-/* ----------------------------------------------------------------- details -- */
+/* ------------------------------------------------------------ the answers -- */
 
-/**
- * Which program the project is in, and a way to move it.
- *
- * Only the people who manage the project see a picker, and only programs that
- * will take a new project are offered (the API says which: `canCreateProject`),
- * plus "No program" when the project's own program is one they manage. Moving
- * asks first and says what changes for who can see it: the project's members,
- * tasks and key do not change, but the people who reach it through its program do.
- */
-function ProgramField({ editable }: { editable: boolean }) {
-  const { project } = useProject();
-  const programs = useProgramList();
-  const actions = useProgramActions();
-  const toast = useToast();
-  const [target, setTarget] = useState<string | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
+type Question = "details" | "lead" | "program" | "board" | "objective";
 
-  const all = programs.data?.programs ?? [];
-  const current = all.find((p) => p.id === project.programId) ?? null;
-  const here = project.programName ?? current?.name ?? null;
-  const mayLeave = project.programId === null || current?.canManage === true;
-  const offers = all.filter(
-    (p) => p.canCreateProject && !p.archived && p.id !== project.programId,
-  );
-  if (!editable) return null;
-  if (!programs.data) return null;
-  /* Nothing to choose between: say where it is, and offer nothing. */
-  if (offers.length === 0 && !(project.programId && mayLeave)) {
-    return all.length === 0 && !project.programId ? null : (
-      <Field label={PROGRAM.One}>
-        <p className="text-body-sm text-ink">{here ?? "No program"}</p>
-      </Field>
-    );
-  }
-
-  const destination =
-    target === undefined
-      ? null
-      : target === null
-        ? null
-        : (all.find((p) => p.id === target) ?? null);
-
-  async function move() {
-    if (target === undefined) return;
-    setBusy(true);
-    const result = await actions.moveProject(project, target);
-    setBusy(false);
-    if (result.ok) {
-      toast.push({
-        tone: "success",
-        title: `${project.name} moved`,
-        detail: destination
-          ? `It is now in ${destination.name}.`
-          : `It is now in no ${PROGRAM.one}.`,
-      });
-    }
-    setTarget(undefined);
-  }
-
-  return (
-    <>
-      <Field
-        label={PROGRAM.One}
-        help={`People with access to the ${PROGRAM.one} can see this project. Moving it does not change its members, tasks or key.`}
-      >
-        <Select
-          value={project.programId ?? ""}
-          onChange={(event) => setTarget(event.target.value || null)}
-        >
-          {project.programId && (
-            <option value={project.programId}>{here ?? "Current"}</option>
-          )}
-          {mayLeave && <option value="">No {PROGRAM.one}</option>}
-          {offers.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <ConfirmDialog
-        open={target !== undefined}
-        onClose={() => setTarget(undefined)}
-        onConfirm={() => void move()}
-        title={`Move ${project.name} to ${destination?.name ?? `no ${PROGRAM.one}`}?`}
-        body={`${
-          destination
-            ? `People with access to ${destination.name} will be able to see it. `
-            : ""
-        }${
-          here
-            ? `People who see it only through ${here} will no longer see it, unless they are members. `
-            : ""
-        }Its members, tasks and key stay as they are.`}
-        confirmLabel="Move project"
-        tone="primary"
-        loading={busy}
-      />
-    </>
-  );
-}
-
-function DetailsCard({ editable }: { editable: boolean }) {
-  const { project, actions, people } = useProject();
-  const toast = useToast();
-
-  const patch = async (change: Parameters<typeof actions.updateProject>[0]) => {
-    const result = await actions.updateProject(change);
-    if (result.ok) {
-      toast.push({ tone: "success", title: "Project details saved" });
-    }
-  };
-
-  return (
-    <Card>
-      <CardHeader
-        title="Details"
-        description="Changes save as you leave a field."
-      />
-      <CardBody className="space-y-5">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Name">
-            <DraftInput
-              value={project.name}
-              disabled={!editable}
-              maxLength={80}
-              clean={(draft) => (draft.trim() ? draft.trim() : null)}
-              onCommit={(name) => void patch({ name })}
-            />
-          </Field>
-          <Field
-            label="Project lead"
-            help="The lead is always a member, and can change everything here."
-          >
-            <PersonPicker
-              people={people}
-              value={project.leadId}
-              disabled={!editable}
-              aria-label="Project lead"
-              onChange={(id) => {
-                if (id && id !== project.leadId) void patch({ leadId: id });
-              }}
-            />
-          </Field>
-        </div>
-
-        <Field label="Description" optional>
-          <DraftTextarea
-            value={project.description}
-            rows={3}
-            disabled={!editable}
-            placeholder="What is this project for?"
-            onCommit={(description) => void patch({ description })}
-          />
-        </Field>
-
-        <div className="space-y-1.5">
-          <p id="colour-label" className="text-body-sm font-medium text-ink">
-            Colour
-          </p>
-          <div
-            role="radiogroup"
-            aria-labelledby="colour-label"
-            className="flex flex-wrap gap-2"
-          >
-            {PROJECT_COLORS.map((color) => {
-              const on = project.color.toLowerCase() === color.toLowerCase();
-              return (
-                <button
-                  key={color}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-label={PROJECT_COLOR_NAMES[color] ?? color}
-                  title={PROJECT_COLOR_NAMES[color] ?? color}
-                  disabled={!editable}
-                  onClick={() => {
-                    if (!on) void patch({ color });
-                  }}
-                  style={{ backgroundColor: color }}
-                  className={cn(
-                    "size-8 rounded-md ring-2 ring-offset-2 ring-offset-surface transition-shadow",
-                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
-                    "disabled:cursor-not-allowed disabled:opacity-60",
-                    on ? "ring-ink" : "ring-transparent hover:ring-line-strong",
-                  )}
-                />
-              );
-            })}
-          </div>
-        </div>
-      </CardBody>
-    </Card>
-  );
-}
-
-/**
- * What is set once and rarely touched: the program, the department, the board
- * type, the objective, and the task number. A board type that cannot change yet
- * is refused in words, and the words are the section's to show (`onNotice`), not
- * this panel's, so they stay on screen when it is closed.
- */
-function AdvancedFields({
-  editable,
-  onNotice,
-}: {
-  editable: boolean;
-  onNotice: (text: string | null) => void;
-}) {
-  const { project, issues, sprints, actions } = useProject();
+function Answers({ editable }: { editable: boolean }) {
+  const { project, people, dayOf } = useProject();
   const departments = useDepartments();
-  const toast = useToast();
+  const objectives = useProjectObjectives();
+  const program = useProgramChoice();
+  /* `times` keys the pop-ups: each is drawn fresh when one opens, with what is
+     saved then, and is left alone while it closes. */
+  const [asked, setAsked] = useState<{ id: Question | null; times: number }>({
+    id: null,
+    times: 0,
+  });
 
-  const patch = async (change: Parameters<typeof actions.updateProject>[0]) => {
-    const result = await actions.updateProject(change);
-    if (result.ok) {
-      toast.push({ tone: "success", title: "Project details saved" });
-    }
-  };
+  const department = departments.flat.find(
+    (d) => d.id === project.departmentId,
+  )?.name;
 
-  const live = departments.flat.filter((d) => !d.archived);
+  const rows: {
+    id: Question;
+    label: string;
+    value: React.ReactNode;
+    fixed?: boolean;
+  }[] = [
+    {
+      id: "details",
+      label: "Name",
+      value: (
+        <>
+          <span className="flex items-center gap-2 text-ink">
+            <span
+              aria-hidden="true"
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: project.color }}
+            />
+            <span className="min-w-0 break-words">{project.name}</span>
+          </span>
+          {department && <span className="block">{department}</span>}
+          {project.description && (
+            <span className="mt-0.5 line-clamp-2 block">
+              {project.description}
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      id: "lead",
+      label: "Lead",
+      value: project.leadId ? people.nameOf(project.leadId) : "Nobody yet",
+    },
+    ...(program.worthSaying
+      ? [
+          {
+            id: "program" as const,
+            label: PROGRAM.One,
+            value: program.here ?? `No ${PROGRAM.one}`,
+            fixed: !program.canMove,
+          },
+        ]
+      : []),
+    {
+      id: "board",
+      label: "Board",
+      value: (
+        <>
+          {PROJECT_TYPE_LABEL[project.type]}
+          {project.type === "KANBAN" && project.boardSwitchedAt && (
+            <span className="block">
+              {boardSwitched(formatDay(dayOf(project.boardSwitchedAt)))}
+            </span>
+          )}
+        </>
+      ),
+    },
+    /* The lead's and HR's to set, and theirs alone to see here. */
+    ...(editable && !objectives.none
+      ? [
+          {
+            id: "objective" as const,
+            label: "Objective",
+            value: objectives.loading
+              ? ""
+              : (objectives.linked ?? "Not linked to one"),
+          },
+        ]
+      : []),
+  ];
+
+  const dialog = (id: Question) => ({
+    open: asked.id === id,
+    onClose: () => setAsked((a) => ({ ...a, id: null })),
+  });
 
   return (
     <>
-      <ProgramField editable={editable} />
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <BoardTypeChoice
-          value={project.type}
-          disabled={!editable}
-          error={null}
-          onChange={(next) => {
-            if (next === project.type) return;
-            const blocker = boardTypeChangeBlocker(
-              project,
-              next,
-              issues,
-              sprints,
-            );
-            if (blocker) {
-              onNotice(blocker);
-              return;
-            }
-            onNotice(null);
-            void patch({ type: next });
-          }}
-        />
-
-        <Field
-          label="Department"
-          required
-          help="For finding the project. It does not change who is on it."
-        >
-          <Select
-            value={project.departmentId ?? ""}
-            disabled={!editable}
-            onChange={(event) => {
-              /* A department can be changed, never cleared. */
-              if (event.target.value)
-                void patch({ departmentId: event.target.value });
-            }}
+      <ul className="divide-y divide-line border-y border-line">
+        {rows.map((row) => (
+          <li
+            key={row.id}
+            className="flex min-h-14 items-center gap-4 py-2.5 text-body-sm"
           >
-            {!project.departmentId && (
-              <option value="" disabled>
-                Choose a department
-              </option>
+            <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-6">
+              <span className="block shrink-0 font-medium text-ink sm:w-44">
+                {row.label}
+              </span>
+              <span className="block min-w-0 text-muted">{row.value}</span>
+            </div>
+            {editable && !row.fixed && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Change ${row.label.toLowerCase()}`}
+                onClick={() =>
+                  setAsked((a) => ({ id: row.id, times: a.times + 1 }))
+                }
+              >
+                Change
+              </Button>
             )}
-            {live.map((department) => (
-              <option key={department.id} value={department.id}>
-                {department.name}
-              </option>
-            ))}
-            {project.departmentId &&
-              !live.some((d) => d.id === project.departmentId) && (
-                <option value={project.departmentId}>
-                  {project.departmentName ?? "Current department"}
-                </option>
-              )}
-          </Select>
-        </Field>
-      </div>
-
-      {editable && <ProjectObjectiveField />}
-
-      <div className="space-y-1.5">
-        <p className="text-body-sm font-medium text-ink">Task number</p>
-        <p className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
-          <ProjectKeyChip project={project} />
-          <span>
-            Task numbers look like {project.key}-42. It cannot change.
-          </span>
-        </p>
-      </div>
+          </li>
+        ))}
+        <li className="flex min-h-14 items-center py-2.5 text-body-sm sm:gap-6">
+          <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-6">
+            <span className="block shrink-0 font-medium text-ink sm:w-44">
+              Task numbers
+            </span>
+            <span className="block min-w-0 text-muted">
+              {project.key}-1, {project.key}-2 and so on. This cannot change.
+            </span>
+          </div>
+        </li>
+      </ul>
+      {editable && (
+        <>
+          <DetailsDialog
+            key={`details-${asked.times}`}
+            {...dialog("details")}
+          />
+          <LeadDialog key={`lead-${asked.times}`} {...dialog("lead")} />
+          <MoveProjectDialog
+            key={`program-${asked.times}`}
+            {...dialog("program")}
+          />
+          <BoardTypeDialog key={`board-${asked.times}`} {...dialog("board")} />
+          <ObjectiveDialog
+            key={`objective-${asked.times}`}
+            {...dialog("objective")}
+          />
+        </>
+      )}
     </>
   );
 }
 
-/* ----------------------------------------------------------------- members -- */
+/* -------------------------------------------------------------- the people -- */
 
-function MembersCard({ editable }: { editable: boolean }) {
-  const { project, issues, people, actions } = useProject();
-  const toast = useToast();
+function PeopleSection({ editable }: { editable: boolean }) {
+  const { project, issues, people, actions, setFilter } = useProject();
+  const router = useRouter();
   const members = project.memberIds;
-  /* Who could not be removed, and why — said under their row on press, the way the
-     workflow editor says why a status will not go. */
-  const [refused, setRefused] = useState<{ id: string; text: string } | null>(
-    null,
-  );
+  const [busy, setBusy] = useState(false);
+  /* Why somebody could not be added or taken off, under the row it is about, or
+     under the picker when there is no row. `holds`: open tasks stand in the way. */
+  const [refused, setRefused] = useState<{
+    id: string;
+    text: string;
+    holds?: boolean;
+  } | null>(null);
 
-  async function set(next: string[], title: string) {
+  async function set(next: string[], about: string) {
     setRefused(null);
-    const result = await actions.setMembers(next, { nameOf: people.nameOf });
-    if (result.ok) toast.push({ tone: "success", title });
+    setBusy(true);
+    const result = await actions.setMembers(next, {
+      quiet: true,
+      nameOf: people.nameOf,
+    });
+    setBusy(false);
+    if (!result.ok) setRefused({ id: about, text: result.message });
   }
 
   function remove(id: string) {
-    /* The API will not take somebody off while they hold open issues. Worked
-       out here first from the same issues, so the reason arrives with names and
+    /* The API will not take somebody off while they hold open tasks. Worked out
+       here first from the same tasks, so the reason arrives with names and
        without a round trip. */
     const holders = removalHolders(project.statuses, issues, [id]);
     if (holders.length > 0) {
-      setRefused({ id, text: removalRefusal(holders, people.nameOf) });
+      setRefused({
+        id,
+        text: removalRefusal(holders, people.nameOf),
+        holds: true,
+      });
       return;
     }
     void set(
       members.filter((m) => m !== id),
-      `${people.nameOf(id)} removed`,
+      id,
     );
   }
 
   return (
-    <Card>
-      <CardHeader
-        title="Members"
-        description={`Only members can see it and be given ${TASK.many}.`}
-      />
-      <CardBody className="space-y-4">
-        <ul className="divide-y divide-line">
-          {members.map((id) => (
-            <li key={id} className="py-2.5">
-              <div className="flex items-center gap-3">
+    <LedgerSection
+      title="People"
+      action={
+        editable && (
+          <div className="w-full sm:w-60">
+            <PersonPicker
+              people={people}
+              value=""
+              exclude={members}
+              placeholder="Add a person"
+              aria-label="Add a person"
+              disabled={busy}
+              onChange={(id) => {
+                if (id) void set([...members, id], id);
+              }}
+            />
+          </div>
+        )
+      }
+    >
+      {refused && !members.includes(refused.id) && (
+        <p role="alert" className="mb-3 text-body-sm text-ink">
+          {refused.text}
+        </p>
+      )}
+      <ul className="divide-y divide-line border-y border-line">
+        {members.map((id) => {
+          const job = people.byId.get(id)?.jobTitle;
+          return (
+            <li key={id} className="py-2">
+              <div className="flex min-h-10 items-center gap-3">
                 <PersonAvatar people={people} id={id} size="sm" decorative />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body-sm font-medium text-ink">
                     {people.nameOf(id)}
                   </span>
-                  {people.byId.get(id)?.jobTitle && (
-                    <span className="block truncate text-meta text-muted">
-                      {people.byId.get(id)?.jobTitle}
+                  {job && (
+                    <span className="block truncate text-body-sm text-muted">
+                      {job}
                     </span>
                   )}
                 </span>
                 {id === project.leadId && (
-                  <Badge tone="accent" size="sm">
-                    Lead
-                  </Badge>
+                  <span className="pr-3 text-body-sm text-muted">Lead</span>
                 )}
                 {editable && id !== project.leadId && (
                   <Button
@@ -493,200 +323,179 @@ function MembersCard({ editable }: { editable: boolean }) {
                 )}
               </div>
               {refused?.id === id && (
-                <p
-                  role="status"
-                  className="mt-1.5 pl-11 text-meta text-warning-text"
-                >
+                <p role="alert" className="mt-1 pl-11 text-body-sm text-ink">
                   {refused.text}
+                  {refused.holds && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="font-medium text-accent-text underline underline-offset-2"
+                        onClick={() => {
+                          setFilter({ ...EMPTY_FILTER, assigneeIds: [id] });
+                          router.push(`/projects/${project.id}?view=issues`);
+                        }}
+                      >
+                        Show them
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
             </li>
-          ))}
-          {members.length === 0 && (
-            <li className="py-3 text-body-sm text-muted">No members yet.</li>
-          )}
-        </ul>
-        {editable && (
-          <div className="max-w-sm">
-            <PersonPicker
-              people={people}
-              value=""
-              exclude={members}
-              placeholder="Add a person"
-              aria-label="Add a member"
-              onChange={(id) => {
-                if (id) {
-                  void set([...members, id], `${people.nameOf(id)} added`);
-                }
-              }}
-            />
-          </div>
+          );
+        })}
+        {members.length === 0 && (
+          <li className="py-3 text-body-sm text-muted">Nobody yet.</li>
         )}
-      </CardBody>
-    </Card>
+      </ul>
+      <p className="mt-3 text-body-sm text-muted">
+        {project.programName
+          ? `Only they can be given ${TASK.many}. People with access to ${project.programName} can see it too.`
+          : `Only they can see it and be given ${TASK.many}.`}
+      </p>
+    </LedgerSection>
   );
 }
 
-/* ------------------------------------------------------------------ danger -- */
+/* -------------------------------------------------------------- the stages -- */
 
-/**
- * The one danger zone: archive, which can be undone, and delete, which cannot.
- *
- * Archiving is "stop showing this", never "take it away": the project and its
- * tasks leave the lists for the Archive, and it takes no new tasks. It is
- * reversible, so its button is a plain secondary one and restoring asks nothing;
- * archiving asks once. Delete is the only red button on the page.
- */
-function DangerZone() {
-  const { project, issues, sprints, actions } = useProject();
-  const toast = useToast();
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const archived = project.archived === true;
-
-  async function toggle() {
-    setBusy(true);
-    const result = await actions.archiveProject(!archived);
-    setBusy(false);
-    setAsking(false);
-    if (result.ok) {
-      toast.push({
-        tone: "success",
-        title: archived
-          ? `${project.name} restored`
-          : `${project.name} archived`,
-      });
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader title="Archive or delete" />
-      <CardBody className="divide-y divide-line">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <p className="min-w-0 flex-1 text-body-sm text-body">
-            {archived
-              ? `Restoring brings ${project.name} back into the lists.`
-              : "Archiving takes it out of the lists. You can restore it."}
-          </p>
-          <Button
-            variant="secondary"
-            onClick={() => (archived ? void toggle() : setAsking(true))}
-            loading={busy && archived}
-          >
-            {archived ? (
-              <ArchiveRestore aria-hidden="true" className="size-4" />
-            ) : (
-              <Archive aria-hidden="true" className="size-4" />
-            )}
-            {archived ? "Restore project" : "Archive project"}
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
-          <p className="min-w-0 flex-1 text-body-sm text-body">
-            {`Removes ${project.name} with all ${countNoun(issues.length, "task")} and ${countNoun(sprints.length, "cycle")}. This cannot be undone.`}
-          </p>
-          <Button variant="danger" onClick={() => setDeleting(true)}>
-            Delete project
-          </Button>
-        </div>
-      </CardBody>
-      <ConfirmDialog
-        open={asking}
-        onClose={() => setAsking(false)}
-        onConfirm={() => void toggle()}
-        title={`Archive ${project.name}?`}
-        body={`It will leave the lists, and its ${TASK.many} will be under the Archive. Nothing is deleted, and you can restore it from here.`}
-        confirmLabel="Archive project"
-        tone="primary"
-        loading={busy}
-      />
-      <DeleteProjectDialog open={deleting} onClose={() => setDeleting(false)} />
-    </Card>
-  );
-}
-
-/**
- * The typed-key confirmation for deleting a project. Shared by the Settings card
- * and the project header's menu, so both ask the same question the same way.
- * Reads the project from `useProject`, so it must sit inside `ProjectProvider`.
- */
-export function DeleteProjectDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const { project, actions } = useProject();
+function StagesSection({ editable }: { editable: boolean }) {
+  const { project, issues, setFilter } = useProject();
   const router = useRouter();
-  const toast = useToast();
-  const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [wasOpen, setWasOpen] = useState(open);
-
-  /* A fresh box every time it opens. */
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setTyped("");
-  }
-
-  const matches = typed.trim().toUpperCase() === project.key;
-
-  async function remove() {
-    if (!matches) return;
-    setBusy(true);
-    const name = project.name;
-    const result = await actions.deleteProject();
-    setBusy(false);
-    if (!result.ok) return;
-    toast.push({ tone: "success", title: `${name} deleted` });
-    onClose();
-    router.push("/projects");
-  }
-
+  const [editing, setEditing] = useState(false);
+  /* The editor starts from what is saved each time it opens. */
+  const [times, setTimes] = useState(0);
+  const stages = sortStatuses(project.statuses);
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={`Delete ${project.name}`}
-      size="sm"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+    <LedgerSection
+      title="Stages"
+      action={
+        editable && (
           <Button
-            variant="danger"
-            loading={busy}
-            disabled={!matches}
-            onClick={() => void remove()}
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setTimes((n) => n + 1);
+              setEditing(true);
+            }}
           >
-            Delete forever
+            Edit stages
           </Button>
-        </>
+        )
       }
     >
-      <div className="space-y-4">
-        <p className="text-body-sm leading-relaxed text-body">
-          Every {TASK.one}, comment and {CYCLE.one} in {project.name} goes with
-          it.
-        </p>
-        <Field label={`Type ${project.key} to confirm`}>
-          <Input
-            value={typed}
-            autoComplete="off"
-            onChange={(event) => setTyped(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void remove();
-              }
-            }}
-          />
-        </Field>
-      </div>
-    </Modal>
+      <ol className="divide-y divide-line border-y border-line">
+        {stages.map((stage) => {
+          const held = issues.filter((i) => i.statusId === stage.id).length;
+          return (
+            <li
+              key={stage.id}
+              className="flex min-h-11 items-center gap-4 py-2 text-body-sm"
+            >
+              <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-6">
+                <span className="block font-medium break-words text-ink sm:w-44 sm:shrink-0">
+                  {stage.name}
+                </span>
+                {/* Only where the name does not already say it. */}
+                {stage.name.trim().toLowerCase() !==
+                  CATEGORY_LABEL[stage.category].toLowerCase() && (
+                  <span className="block text-muted">
+                    Counts as {CATEGORY_LABEL[stage.category].toLowerCase()}
+                  </span>
+                )}
+              </span>
+              {stage.wipLimit !== null && (
+                <span className="text-muted">
+                  {LIMIT.One} {stage.wipLimit}
+                </span>
+              )}
+              <span className="tabular w-16 text-right text-muted">
+                {countNoun(held, "task")}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {editable && (
+        <WorkflowDialog
+          key={times}
+          open={editing}
+          onClose={() => setEditing(false)}
+          onShowTasks={(statusId) => {
+            setFilter({ ...EMPTY_FILTER, statusIds: [statusId] });
+            router.push(`/projects/${project.id}?view=issues`);
+          }}
+        />
+      )}
+    </LedgerSection>
+  );
+}
+
+/* ---------------------------------------------------------- the two endings -- */
+
+function EndSection() {
+  const { project, actions } = useProject();
+  const [asking, setAsking] = useState<"archive" | "delete" | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const archived = project.archived === true;
+
+  async function restore() {
+    setRestoring(true);
+    await actions.archiveProject(false);
+    setRestoring(false);
+  }
+
+  return (
+    <LedgerSection title="Archive or delete">
+      <ul className="divide-y divide-line border-y border-line text-body-sm">
+        <li className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5">
+          <span className="min-w-0 flex-1 basis-56 text-muted">
+            {archived
+              ? `It is in the Archive. Restore it to add ${TASK.many}.`
+              : "Put it away. You can restore it."}
+          </span>
+          {archived ? (
+            <Button
+              size="sm"
+              variant="outline"
+              loading={restoring}
+              onClick={() => void restore()}
+            >
+              Restore project
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAsking("archive")}
+            >
+              Archive project
+            </Button>
+          )}
+        </li>
+        <li className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5">
+          <span className="min-w-0 flex-1 basis-56 text-muted">
+            Delete it and everything in it, for good.
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-danger-text"
+            onClick={() => setAsking("delete")}
+          >
+            Delete project
+          </Button>
+        </li>
+      </ul>
+      <ArchiveProjectDialog
+        open={asking === "archive"}
+        onClose={() => setAsking(null)}
+      />
+      <DeleteProjectDialog
+        open={asking === "delete"}
+        onClose={() => setAsking(null)}
+      />
+    </LedgerSection>
   );
 }

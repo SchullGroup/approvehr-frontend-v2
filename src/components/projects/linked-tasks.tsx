@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { Link2, X } from "lucide-react";
 import { Button, IconButton, Input, Select } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -12,6 +12,7 @@ import {
   type LinkChoice,
 } from "@/lib/api/projects";
 import { StatusPill } from "./glyphs";
+import { PanelHeading, QUIET_ADD } from "./panel-parts";
 import { useProject } from "./project-context";
 
 /**
@@ -50,7 +51,8 @@ function explain(error: unknown, path: "add" | "remove" = "add"): string {
 }
 
 /**
- * The tasks this one is linked to, and a way to add or remove a link.
+ * The tasks this one is linked to, and a way to add or remove a link. With none
+ * it is only the way to add one, beside the panel's other "add" buttons.
  *
  * Loaded from the API on its own, not from the project's store: a link can reach
  * into another project, and the other task is only named when the reader may open
@@ -80,6 +82,7 @@ export function LinkedTasks({
   const [loadError, setLoadError] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
+  const [adding, setAdding] = useState(false);
   const [type, setType] = useState<LinkChoice>("RELATES");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<IssueSearchHit[]>([]);
@@ -137,6 +140,7 @@ export function LinkedTasks({
       setQuery("");
       setHits([]);
       setNote("");
+      setAdding(false);
       onChanged?.();
     } catch (error) {
       setAddError(explain(error));
@@ -161,31 +165,33 @@ export function LinkedTasks({
   }
 
   const rows = links ?? [];
+  const offerAdd = canWork && !adding && (
+    <button type="button" onClick={() => setAdding(true)} className={QUIET_ADD}>
+      <Link2 aria-hidden="true" className="size-4" />
+      Link a task
+    </button>
+  );
+
+  /* While they load nothing is said: there usually are none. */
+  if (rows.length === 0 && !adding && !loadError && !removeError) {
+    return offerAdd ? <div className="order-2">{offerAdd}</div> : null;
+  }
 
   return (
-    <section aria-labelledby={`${base}-links`}>
-      <h3
-        id={`${base}-links`}
-        className="mb-2 text-meta font-semibold text-muted"
-      >
+    <section aria-labelledby={`${base}-links`} className="order-1 w-full">
+      <PanelHeading id={`${base}-links`} action={offerAdd}>
         Linked tasks
-      </h3>
-      <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
-        {links === null && !loadError && (
-          <li className="px-3 py-3 text-body-sm text-muted">Loading</li>
-        )}
-        {loadError && (
-          <li className="px-3 py-3 text-body-sm text-danger-text">
-            Couldn&apos;t load linked tasks.
-          </li>
-        )}
-        {links !== null && rows.length === 0 && !canWork && (
-          <li className="px-3 py-3 text-body-sm text-muted">None</li>
-        )}
+      </PanelHeading>
+      {loadError && (
+        <p className="text-body-sm text-muted">
+          Couldn&apos;t load linked tasks.
+        </p>
+      )}
+      <ul className="divide-y divide-line">
         {rows.map((link) => {
           const other = link.other;
           return (
-            <li key={link.id} className="flex items-start gap-2.5 px-3 py-2">
+            <li key={link.id} className="flex items-center gap-2.5 py-2">
               <div className="min-w-0 flex-1 text-body-sm text-ink">
                 <span className="text-muted">{capital(link.label)}</span>{" "}
                 {other.hidden ? (
@@ -208,22 +214,21 @@ export function LinkedTasks({
                                 `/projects/${other.projectId}?issue=${encodeURIComponent(other.key)}`,
                               )
                       }
-                      className="tabular text-meta font-medium text-muted hover:underline"
+                      className="text-left font-medium text-ink underline-offset-4 hover:underline"
                     >
-                      {other.key}
-                    </button>{" "}
+                      <span className="sr-only">{other.key}: </span>
+                      {other.title}
+                    </button>
                     {other.projectId !== project.id && (
-                      <span className="text-meta text-faint">
-                        · {other.projectName}
+                      <span className="text-meta text-muted">
+                        {" "}
+                        in {other.projectName}
                       </span>
-                    )}{" "}
-                    <span>{other.title}</span>
+                    )}
                   </>
                 )}
                 {link.note && (
-                  <p className="mt-0.5 text-meta text-muted">
-                    <em>{link.note}</em>
-                  </p>
+                  <p className="mt-0.5 text-meta text-muted">{link.note}</p>
                 )}
               </div>
               {!other.hidden && (
@@ -251,8 +256,8 @@ export function LinkedTasks({
             </li>
           );
         })}
-        {canWork && (
-          <li className="space-y-2 bg-canvas px-3 py-2">
+        {adding && (
+          <li className="space-y-2 py-2">
             <div className="flex flex-wrap gap-2">
               <Select
                 aria-label="Link type"
@@ -287,7 +292,9 @@ export function LinkedTasks({
                   <Input
                     value={query}
                     onChange={(event) => search(event.target.value)}
-                    placeholder="Find a task by key or title"
+                    autoFocus
+                    className="h-9"
+                    placeholder="Find a task"
                     aria-label="Find a task"
                     autoComplete="off"
                   />
@@ -295,7 +302,7 @@ export function LinkedTasks({
               )}
             </div>
             {!picked && hits.length > 0 && (
-              <ul className="divide-y divide-line rounded-md border border-line bg-surface">
+              <ul className="rounded-md border border-line p-1">
                 {hits.map((hit) => (
                   <li key={hit.id}>
                     <button
@@ -304,7 +311,7 @@ export function LinkedTasks({
                         setPicked(hit);
                         setHits([]);
                       }}
-                      className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-body-sm hover:bg-sunken"
+                      className="flex min-h-9 w-full items-baseline gap-2 rounded-sm px-2 py-1.5 text-left text-body-sm hover:bg-canvas"
                     >
                       <span className="tabular text-meta font-medium text-muted">
                         {hit.key}
@@ -312,7 +319,7 @@ export function LinkedTasks({
                       <span className="min-w-0 flex-1 truncate">
                         {hit.title}
                       </span>
-                      <span className="text-meta text-faint">
+                      <span className="text-meta text-muted">
                         {hit.projectName}
                       </span>
                     </button>
@@ -320,33 +327,56 @@ export function LinkedTasks({
                 ))}
               </ul>
             )}
-            <div className="flex gap-2">
-              <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {picked && (
                 <Input
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
-                  placeholder="Reason (optional)"
+                  placeholder="Why (optional)"
                   aria-label="Reason"
                   autoComplete="off"
                   maxLength={300}
+                  className="h-9 min-w-40 flex-1"
                 />
-              </div>
+              )}
               <Button
                 size="sm"
-                disabled={!picked || busy}
-                onClick={() => void add()}
+                variant="ghost"
+                onClick={() => {
+                  setAdding(false);
+                  setPicked(null);
+                  setHits([]);
+                  setQuery("");
+                  setNote("");
+                  setAddError(null);
+                }}
               >
-                Link
+                Cancel
               </Button>
+              {picked && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={busy}
+                  onClick={() => void add()}
+                >
+                  Link
+                </Button>
+              )}
             </div>
-            {(addError ?? removeError) && (
-              <p role="alert" className="text-body-sm text-danger-text">
-                {addError ?? removeError}
+            {addError && (
+              <p role="alert" className="text-body-sm text-ink">
+                {addError}
               </p>
             )}
           </li>
         )}
       </ul>
+      {removeError && (
+        <p role="alert" className="text-body-sm text-ink">
+          {removeError}
+        </p>
+      )}
     </section>
   );
 }

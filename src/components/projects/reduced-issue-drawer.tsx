@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Badge, Drawer, useToast } from "@/components/ui";
+import { useEffect, useId, useState } from "react";
+import { Drawer, useToast } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
   projectsApi,
@@ -9,12 +9,17 @@ import {
   type ReducedIssueDetail,
 } from "@/lib/api/projects";
 import { FinishMarks } from "@/components/projects/finish-marks";
+import { StatusPill } from "@/components/projects/glyphs";
 import { ObjectiveLinkControl } from "@/components/projects/objective-link";
+import { PanelHeading, PanelRow } from "@/components/projects/panel-parts";
+import { DueText, TickFace } from "@/components/projects/task-parts";
+import { cn } from "@/lib/cn";
+import { isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { objectiveLine } from "@/lib/projects/objectives";
 import type { IssueObjective } from "@/lib/projects/types";
 import { STAGE, SUBTASK } from "@/lib/projects/terms";
 import { useOrgTimezone } from "@/lib/store/session";
-import { formatDateShort } from "@/lib/time";
+import { formatDateShort, todayIn } from "@/lib/time";
 
 /**
  * A board task read by somebody who leads its assignee but is not on its project.
@@ -37,6 +42,8 @@ export function ReducedIssueDrawer({
   onClose: () => void;
 }) {
   const timeZone = useOrgTimezone();
+  const today = todayIn(timeZone);
+  const base = useId();
   const toast = useToast();
   const [links, setLinks] = useState<{ id: string; rows: IssueLink[] } | null>(
     null,
@@ -81,35 +88,41 @@ export function ReducedIssueDrawer({
       description={issue ? `${issue.key} in ${detail?.projectName ?? ""}` : ""}
     >
       {detail && issue && (
-        <div className="space-y-5 p-5 sm:p-6">
-          <p className="text-body-sm text-muted">
-            You can see this because {assigneeName} is in your team.
-          </p>
-
-          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-body-sm">
-            <dt className="text-muted">{STAGE.One}</dt>
-            <dd className="text-ink">{detail.statusName}</dd>
-            <dt className="text-muted">Start date</dt>
-            <dd className="text-ink">
-              {issue.startDate
-                ? formatDateShort(issue.startDate, timeZone)
-                : "No date"}
-            </dd>
-            <dt className="text-muted">Due date</dt>
-            <dd className="text-ink">
-              {issue.dueDate
-                ? formatDateShort(issue.dueDate, timeZone)
-                : "No date"}
-            </dd>
-            <dt className="text-muted">Labels</dt>
-            <dd className="flex flex-wrap gap-1.5 text-ink">
-              {issue.labels.length === 0 ? (
-                <span className="text-muted">None</span>
+        <div className="space-y-6">
+          <div>
+            <PanelRow label={STAGE.One}>
+              <StatusPill
+                status={{
+                  name: detail.statusName,
+                  category: detail.statusCategory,
+                }}
+                className="text-ink"
+              />
+            </PanelRow>
+            {issue.startDate && (
+              <PanelRow label="Start">
+                {formatDateShort(issue.startDate, timeZone)}
+              </PanelRow>
+            )}
+            <PanelRow label="Due">
+              {issue.dueDate ? (
+                <DueText
+                  task={issue}
+                  today={today}
+                  late={
+                    detail.statusCategory !== "DONE" &&
+                    isPastDue(issue, today, nowHHMMIn(timeZone))
+                  }
+                  className="text-body-sm text-ink"
+                />
               ) : (
-                issue.labels.map((label) => <Badge key={label}>{label}</Badge>)
+                <span className="text-muted">No date</span>
               )}
-            </dd>
-          </dl>
+            </PanelRow>
+            {issue.labels.length > 0 && (
+              <PanelRow label="Labels">{issue.labels.join(", ")}</PanelRow>
+            )}
+          </div>
 
           {/* How it finished. A leader off the board may accept their report's finished task from
               here and read nothing else about it; the section draws only what the API says this
@@ -158,33 +171,39 @@ export function ReducedIssueDrawer({
             (() => {
               const line = objectiveLine(issue);
               return line ? (
-                <p className="text-meta leading-snug text-muted">{line}</p>
+                <p className="text-body-sm text-muted">{line}</p>
               ) : null;
             })()
           )}
 
           {detail.subtasks.length > 0 && (
-            <section aria-label={SUBTASK.Many}>
-              <h3 className="mb-2 text-body-sm font-semibold text-ink">
-                {SUBTASK.Many}
-              </h3>
-              <ul className="divide-y divide-line rounded-md border border-line">
+            <section aria-labelledby={`${base}-kids`}>
+              <PanelHeading id={`${base}-kids`}>{SUBTASK.Many}</PanelHeading>
+              <ul>
                 {detail.subtasks.map((s) => (
                   <li
                     key={s.id}
-                    className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 px-3 py-2 text-body-sm"
+                    className="flex min-h-9 items-center gap-3 text-body-sm"
                   >
-                    <span className="tabular text-meta text-muted">
-                      {s.key}
-                    </span>
-                    <span
-                      className={
+                    <TickFace
+                      state={
                         s.statusCategory === "DONE"
-                          ? "truncate text-muted line-through"
-                          : "truncate text-ink"
+                          ? "done"
+                          : s.statusCategory === "IN_PROGRESS"
+                            ? "moving"
+                            : "todo"
                       }
+                    />
+                    <span
+                      className={cn(
+                        "min-w-0 truncate",
+                        s.statusCategory === "DONE" ? "text-muted" : "text-ink",
+                      )}
                     >
                       {s.title}
+                      {s.statusCategory === "DONE" && (
+                        <span className="sr-only"> (done)</span>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -193,27 +212,32 @@ export function ReducedIssueDrawer({
           )}
 
           {shownLinks.length > 0 && (
-            <section aria-label="Linked tasks">
-              <h3 className="mb-2 text-body-sm font-semibold text-ink">
-                Linked tasks
-              </h3>
-              <ul className="divide-y divide-line rounded-md border border-line">
+            <section aria-labelledby={`${base}-links`}>
+              <PanelHeading id={`${base}-links`}>Linked tasks</PanelHeading>
+              <ul>
                 {shownLinks.map((link) => (
                   <li
                     key={link.id}
-                    className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 px-3 py-2 text-body-sm"
+                    className="flex min-h-9 items-center gap-2 text-body-sm"
                   >
-                    <span className="text-muted">{link.label}</span>
-                    <span className="truncate text-ink">
+                    <span className="shrink-0 text-muted first-letter:uppercase">
+                      {link.label}
+                    </span>
+                    <span className="min-w-0 truncate text-ink">
                       {"hidden" in link.other
                         ? "A task you can't open"
-                        : `${link.other.key} ${link.other.title}`}
+                        : link.other.title}
                     </span>
                   </li>
                 ))}
               </ul>
             </section>
           )}
+
+          {/* Why somebody who is not on the project can read this. */}
+          <p className="text-meta text-muted">
+            You can see this because {assigneeName} is in your team.
+          </p>
         </div>
       )}
     </Drawer>

@@ -239,11 +239,11 @@ export const PROJECT_TYPE_HELP: Record<ProjectType, string> = {
 export const BOARD_WITH_CYCLES_TIP = `New ${TASK.many} wait in ${LATER} until you add them to a ${CYCLE.one}`;
 
 /**
- * Shown in the header of a project that was switched to a simple board for its
- * people (it was on cycles and had never had one), for 30 days or until dismissed.
+ * Beside "Simple board" in the settings of a project that was moved off cycles
+ * for its people (it was on cycles and had never had one).
  */
-export const BOARD_SWITCHED_NOTE =
-  "This project now uses a simple board. You can switch back in Settings.";
+export const boardSwitched = (day: string) =>
+  `Moved off ${CYCLE.many} on ${day}`;
 
 /* -------------------------------------------- where a new task went -- */
 
@@ -267,6 +267,8 @@ export const START_CYCLE = `Start ${CYCLE.one}`;
 export const COMPLETE_CYCLE = `Complete ${CYCLE.one}`;
 export const EDIT_CYCLE = `Edit ${CYCLE.one}`;
 export const DELETE_CYCLE = `Delete ${CYCLE.one}`;
+/** Filling a cycle several tasks at a time. */
+export const ADD_FROM_LATER = `Add ${TASK.many} from ${LATER}`;
 export const CYCLE_NAME = `${CYCLE.One} name`;
 export const CYCLE_GOAL = `${CYCLE.One} goal`;
 
@@ -330,15 +332,13 @@ export const SWIMLANE_LABEL: Record<"none" | "assignee" | "epic", string> = {
 
 /**
  * A program's tabs. The keys are the `?view=` ids on `/projects/programs/[id]`.
- * Board, Tasks, Workload and Timeline read across every project in the program.
+ * All of them read across every project in the program.
  */
 export const PROGRAM_TAB_LABEL = {
   overview: "Overview",
-  projects: "Projects",
   tasks: "Tasks",
   timeline: "Timeline",
-  people: "People & access",
-  settings: "Settings",
+  people: "People",
 } as const;
 
 export type ProgramViewId = keyof typeof PROGRAM_TAB_LABEL;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import {
   acceptedLine,
   FINISH_TAG,
@@ -9,6 +9,8 @@ import {
 import type { AcceptedMark, WontDoMark } from "@/lib/projects/types";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
+
+const TAG = "whitespace-nowrap text-meta text-muted";
 
 /**
  * "Won't do" and "Accepted", as plain words beside a task's key or status.
@@ -36,24 +38,22 @@ export function FinishTag({
   return (
     <>
       {wontDo && (
-        <Badge
-          size="sm"
-          className={className}
+        <span
+          className={cn(TAG, className)}
           {...(typeof wontDo === "object"
             ? { title: wontDoLine(wontDo, day) }
             : {})}
         >
           {FINISH_TAG.wontDo}
-        </Badge>
+        </span>
       )}
       {accepted && (
-        <Badge
-          size="sm"
-          className={className}
+        <span
+          className={cn(TAG, className)}
           title={acceptedLine(accepted, day)}
         >
           {FINISH_TAG.accepted}
-        </Badge>
+        </span>
       )}
     </>
   );

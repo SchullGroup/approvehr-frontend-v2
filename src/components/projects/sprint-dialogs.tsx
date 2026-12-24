@@ -3,17 +3,17 @@
 import { useId, useState } from "react";
 import {
   Button,
-  Callout,
+  ButtonLink,
   ConfirmDialog,
   Field,
   Input,
   Modal,
   Select,
+  SuccessMoment,
   Textarea,
-  useToast,
 } from "@/components/ui";
 import {
-  completionLine,
+  completionFacts,
   sprintFigures,
   type CompletionDestination,
   type SprintFigures,
@@ -35,6 +35,7 @@ import {
   EFFORT,
   LATER,
   START_CYCLE,
+  TAB_LABEL,
   TASK,
   count as countNoun,
 } from "@/lib/projects/terms";
@@ -142,7 +143,6 @@ export function SprintFormDialog({
   onStarted?: () => void;
 }) {
   const { project, issues, sprints, actions, today } = useProject();
-  const toast = useToast();
   const formId = useId();
   const sprint = useHeld(given);
   /* Kept true after a save that worked: the dialog is on its way out, and what it
@@ -217,10 +217,6 @@ export function SprintFormDialog({
       setFailure(result.message);
       return;
     }
-    toast.push({
-      tone: "success",
-      title: starting ? `${name} started` : `${name} saved`,
-    });
     onClose();
     if (starting) onStarted?.();
   }
@@ -232,32 +228,27 @@ export function SprintFormDialog({
       title={starting ? START_CYCLE : EDIT_CYCLE}
       {...(starting
         ? {
-            description: `${countNoun(figures.issues, "task")} and ${figures.points} ${EFFORT.one} will be committed to this ${CYCLE.one}.`,
+            description:
+              figures.points > 0
+                ? `${countNoun(figures.issues, "task")}, ${String(figures.points)} ${EFFORT.one}`
+                : countNoun(figures.issues, "task"),
           }
         : {})}
       footer={
         <>
+          <Refusal>{blocker ?? failure}</Refusal>
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form={formId}
-            variant="primary"
-            loading={busy}
-            disabled={blocker !== null}
-          >
-            {starting ? START_CYCLE : "Save"}
-          </Button>
+          {!blocker && (
+            <Button type="submit" form={formId} variant="accent" loading={busy}>
+              {starting ? START_CYCLE : "Save"}
+            </Button>
+          )}
         </>
       }
     >
       <form id={formId} onSubmit={submit} noValidate className="space-y-4">
-        {blocker && (
-          <Callout tone="warning">
-            <span role="alert">{blocker}</span>
-          </Callout>
-        )}
         <Field
           label={CYCLE_NAME}
           required
@@ -276,7 +267,7 @@ export function SprintFormDialog({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="Start date"
-            {...(starting ? { required: true } : { optional: true })}
+            required={starting}
             {...(datesError ? { error: datesError } : {})}
           >
             <Input
@@ -288,10 +279,7 @@ export function SprintFormDialog({
               }}
             />
           </Field>
-          <Field
-            label="End date"
-            {...(starting ? { required: true } : { optional: true })}
-          >
+          <Field label="End date" required={starting}>
             <Input
               type="date"
               value={draft.endDate}
@@ -302,21 +290,25 @@ export function SprintFormDialog({
             />
           </Field>
         </div>
-        <Field label={CYCLE_GOAL} optional>
+        <Field label={CYCLE_GOAL}>
           <Textarea
-            rows={3}
+            rows={2}
             value={draft.goal}
-            placeholder={`What should this ${CYCLE.one} achieve?`}
             onChange={(event) => set("goal", event.target.value)}
           />
         </Field>
-        {failure && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {failure}
-          </p>
-        )}
       </form>
     </Modal>
+  );
+}
+
+/** Why it was refused, at the left of the buttons. */
+function Refusal({ children }: { children: string | null }) {
+  if (!children) return null;
+  return (
+    <p role="alert" className="mr-auto min-w-0 flex-1 text-body-sm text-ink">
+      {children}
+    </p>
   );
 }
 
@@ -328,7 +320,6 @@ function blankDraft(): Draft {
 
 export function CompleteSprintDialog({ sprint: given, open, onClose }: Props) {
   const { project, issues, sprints, actions, today } = useProject();
-  const toast = useToast();
   const formId = useId();
   const sprint = useHeld(given);
   /* Stays true after a completion that worked, so the exit plays over the figures
@@ -342,12 +333,15 @@ export function CompleteSprintDialog({ sprint: given, open, onClose }: Props) {
   const [dest, setDest] = useState("");
   const [wasOpen, setWasOpen] = useState(open);
   const [failure, setFailure] = useState<string | null>(null);
+  /** Where the unfinished work went, once it is done. */
+  const [finished, setFinished] = useState<CompletionDestination | null>(null);
 
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setDest("");
       setFailure(null);
+      setFinished(null);
       setBusy(false);
     }
   }
@@ -361,7 +355,6 @@ export function CompleteSprintDialog({ sprint: given, open, onClose }: Props) {
      deleted by someone else) falls back to Later rather than being sent. */
   const choice =
     dest === "new" || planned.some((s) => s.id === dest) ? dest : "";
-  const nothingOpen = figures.openIssues === 0;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -378,9 +371,6 @@ export function CompleteSprintDialog({ sprint: given, open, onClose }: Props) {
               name:
                 planned.find((s) => s.id === choice)?.name ?? `a ${CYCLE.one}`,
             };
-    /* The line is worked out from what the sprint held when it was asked to
-       close, before the store moves anything. */
-    const line = completionLine(sprint.name, figures, to);
     setBusy(true);
     setFailure(null);
     const result = await actions.completeSprint(
@@ -394,8 +384,41 @@ export function CompleteSprintDialog({ sprint: given, open, onClose }: Props) {
       setFailure(result.message);
       return;
     }
-    toast.push({ tone: "success", title: line });
-    onClose();
+    setFinished(to);
+  }
+
+  /* `figures` were frozen when the button was pressed, so both faces of the
+     dialog read what the cycle held then. */
+  if (finished) {
+    const { done, moved } = completionFacts(figures, finished);
+    return (
+      <Modal open={open} onClose={onClose} title={sprint.name}>
+        <SuccessMoment
+          headingLevel={3}
+          title={`${sprint.name} is complete`}
+          {...(done ? { lead: done } : {})}
+          {...(moved ? { details: [moved] } : {})}
+          actions={
+            <>
+              <ButtonLink
+                variant="accent"
+                href={`/projects/${project.id}?view=backlog`}
+                onClick={onClose}
+              >
+                Plan the next {CYCLE.one}
+              </ButtonLink>
+              <ButtonLink
+                variant="outline"
+                href={`/projects/${project.id}?view=reports`}
+                onClick={onClose}
+              >
+                See {TAB_LABEL.reports}
+              </ButtonLink>
+            </>
+          }
+        />
+      </Modal>
+    );
   }
 
   return (
@@ -405,36 +428,32 @@ export function CompleteSprintDialog({ sprint: given, open, onClose }: Props) {
       title={`Complete ${sprint.name}`}
       footer={
         <>
+          <Refusal>{failure}</Refusal>
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="primary" loading={busy}>
+          <Button type="submit" form={formId} variant="accent" loading={busy}>
             {COMPLETE_CYCLE}
           </Button>
         </>
       }
     >
-      <form id={formId} onSubmit={submit} noValidate className="space-y-4">
-        <dl className="grid grid-cols-2 gap-3">
-          <Tile
-            label="Completed"
-            value={figures.doneIssues}
-            detail={`${figures.donePoints} ${EFFORT.one}`}
-          />
-          <Tile
-            label="Open"
-            value={figures.openIssues}
-            detail={`${figures.openPoints} ${EFFORT.one}`}
-          />
-        </dl>
-        {nothingOpen ? (
-          <p className="text-body-sm text-muted">
-            {figures.issues === 0
-              ? `This ${CYCLE.one} has no ${TASK.many}.`
-              : `Every ${TASK.one} is done.`}
-          </p>
-        ) : (
-          <Field label={`Move open ${TASK.many} to`}>
+      <form id={formId} onSubmit={submit} noValidate className="space-y-5">
+        <p className="tabular text-body-md text-ink">
+          {figures.issues === 0
+            ? `This ${CYCLE.one} has no ${TASK.many}.`
+            : figures.openIssues === 0
+              ? `Every ${TASK.one} is done.`
+              : `${String(figures.doneIssues)} of ${countNoun(figures.issues, "task")} done, ${String(figures.openIssues)} left.`}
+        </p>
+        {figures.openIssues > 0 && (
+          <Field
+            label={
+              figures.openIssues === 1
+                ? `Move the unfinished ${TASK.one} to`
+                : `Move the ${String(figures.openIssues)} unfinished ${TASK.many} to`
+            }
+          >
             <Select
               value={choice}
               onChange={(event) => setDest(event.target.value)}
@@ -449,33 +468,8 @@ export function CompleteSprintDialog({ sprint: given, open, onClose }: Props) {
             </Select>
           </Field>
         )}
-        {failure && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {failure}
-          </p>
-        )}
       </form>
     </Modal>
-  );
-}
-
-function Tile({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: number;
-  detail: string;
-}) {
-  return (
-    <div className="rounded-lg border border-line bg-canvas px-4 py-3">
-      <dt className="text-meta text-muted">{label}</dt>
-      <dd className="mt-0.5">
-        <span className="tabular text-h4 text-ink">{value}</span>{" "}
-        <span className="tabular ml-1 text-body-sm text-muted">{detail}</span>
-      </dd>
-    </div>
   );
 }
 
@@ -483,7 +477,6 @@ function Tile({
 
 export function DeleteSprintDialog({ sprint: given, open, onClose }: Props) {
   const { project, issues, actions } = useProject();
-  const toast = useToast();
   const sprint = useHeld(given);
   const [busy, setBusy] = useState(false);
   const { issues: count } = useWhileLive(
@@ -505,7 +498,6 @@ export function DeleteSprintDialog({ sprint: given, open, onClose }: Props) {
       setBusy(false);
       return;
     }
-    toast.push({ tone: "success", title: `${sprint.name} deleted` });
     onClose();
   }
 
