@@ -236,8 +236,17 @@ export const auth = {
       { method: "POST" },
     ),
 
-  disableTwoFactor: () =>
-    request<{ enabled: false }>("/auth/two-factor", { method: "DELETE" }),
+  /**
+   * Turn it off, with the account's own password, so a computer left unlocked
+   * cannot do it in one press. A wrong password is a 401 about the password,
+   * not the session (`codeCheck`).
+   */
+  disableTwoFactor: (password: string) =>
+    request<{ enabled: false }>("/auth/two-factor", {
+      method: "DELETE",
+      body: { password },
+      codeCheck: true,
+    }),
 
   async signOut(): Promise<void> {
     const refreshToken = tokens.refresh();

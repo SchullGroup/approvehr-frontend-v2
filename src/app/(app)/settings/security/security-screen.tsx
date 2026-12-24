@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   Button,
   Checkbox,
-  ConfirmDialog,
   Field,
   Input,
   LoadState,
@@ -157,7 +156,7 @@ function YourTwoFactor({
   const [codeError, setCodeError] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [disabling, setDisabling] = useState(false);
+  const turnOff = useOpened<true>();
   const codes = useOpened<string[]>();
 
   const sendCode = async () => {
@@ -197,20 +196,6 @@ function YourTwoFactor({
     }
   };
 
-  const disable = async () => {
-    setBusy(true);
-    setRefused(null);
-    try {
-      await auth.disableTwoFactor();
-      setDisabling(false);
-      onChanged();
-    } catch (caught) {
-      setRefused(refusalText(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const left = status.recoveryCodesLeft;
 
   return (
@@ -231,7 +216,7 @@ function YourTwoFactor({
               variant="outline"
               onClick={() => {
                 setRefused(null);
-                setDisabling(true);
+                turnOff.show(true);
               }}
             >
               Turn off
@@ -307,7 +292,7 @@ function YourTwoFactor({
         </form>
       )}
 
-      {refused && !disabling && (
+      {refused && (
         <p role="alert" className="text-ink">
           {refused}
         </p>
@@ -322,18 +307,99 @@ function YourTwoFactor({
         />
       )}
 
-      <ConfirmDialog
-        open={disabling}
-        onClose={() => setDisabling(false)}
-        onConfirm={() => void disable()}
-        title="Turn two-factor off?"
-        confirmLabel="Turn it off"
-        tone="danger"
-        loading={busy}
-        body="Your remaining recovery codes are destroyed. You will sign in with your password alone."
-        {...(refused ? { notice: refused } : {})}
-      />
+      {turnOff.about && (
+        <TurnOffDialog
+          key={turnOff.key}
+          open={turnOff.open}
+          onClose={turnOff.close}
+          onDone={() => {
+            turnOff.close();
+            onChanged();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** The password, because a computer left unlocked is already signed in. */
+function TurnOffDialog({
+  open,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const turnOff = async () => {
+    if (password === "") {
+      setError("Enter your password.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await auth.disableTwoFactor(password);
+      onDone();
+    } catch (caught) {
+      setError(refusalText(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title="Turn two-factor off?"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="two-factor-off"
+            variant="danger"
+            loading={busy}
+          >
+            Turn it off
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="two-factor-off"
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void turnOff();
+        }}
+      >
+        <p className="text-body-md text-body">
+          You will sign in with your password alone, and your recovery codes
+          stop working.
+        </p>
+        <Field label="Your password" required error={error ?? undefined}>
+          <Input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError(null);
+            }}
+          />
+        </Field>
+      </form>
+    </Modal>
   );
 }
 
