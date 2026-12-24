@@ -31,7 +31,6 @@ import {
   COMMENT_LABEL,
   commentToSend,
 } from "@/lib/performance/answer-comments";
-import { questionLabel } from "@/lib/performance/section-answer";
 import {
   NOTHING_ATTACHED,
   evidenceOpenFailure,
@@ -506,44 +505,6 @@ export function SelfAnswerLine({
         </p>
       )}
     </>
-  );
-}
-
-/**
- * One answered question, read back: the question, then its answer.
- *
- * The answer is `ReadAnswerBody`, which a side-by-side comparison draws on its
- * own, once for each reader, under one question.
- */
-export function ReadAnswer({
-  question,
-  held,
-  reviewId,
-  pins,
-  pinnedBy,
-}: {
-  question: ApiFormQuestion;
-  held: Draft;
-  reviewId?: string;
-  /** The finished work the person pinned to this answer. See `ReadAnswerBody`. */
-  pins?: readonly ApiPin[];
-  pinnedBy?: string | null;
-}) {
-  return (
-    <div>
-      <p className="text-meta font-medium text-muted">
-        {questionLabel(question)}
-      </p>
-      <div className="mt-1">
-        <ReadAnswerBody
-          question={question}
-          held={held}
-          {...(reviewId ? { reviewId } : {})}
-          {...(pins ? { pins } : {})}
-          {...(pinnedBy !== undefined ? { pinnedBy } : {})}
-        />
-      </div>
-    </div>
   );
 }
 
