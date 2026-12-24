@@ -65,7 +65,7 @@ export function BeforeSending({
       {lines.length > 0 && (
         <section aria-labelledby="wording" className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
-            <h2 id="wording" className="text-body font-medium text-ink">
+            <h2 id="wording" className="text-body-md font-medium text-ink">
               {lines.length === 1
                 ? "One line to look at"
                 : `${String(lines.length)} lines to look at`}
@@ -134,7 +134,7 @@ function Evidence({
 
   return (
     <section aria-labelledby="evidence" className="flex flex-col gap-2">
-      <h2 id="evidence" className="text-body font-medium text-ink">
+      <h2 id="evidence" className="text-body-md font-medium text-ink">
         The evidence points to {either(evidence.suggests)} out of 5.{" "}
         {evidence.averaged
           ? `Your ratings average ${String(evidence.gave)}.`

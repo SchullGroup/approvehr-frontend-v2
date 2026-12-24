@@ -180,6 +180,10 @@ const EXEMPT: Record<string, string> = {
     "question nobody re-asked, charged for, under somebody who had merely " +
     "tabbed away. Worse here than there, because the turn is watched: a " +
     "stream would start writing into a screen the reader had walked away from",
+  "appraisal-check.ts":
+    "a reading of what the manager has just written, asked again when they change " +
+    "it. Asking on focus would send an unchanged appraisal to the model a second " +
+    "time, charged for, under somebody who had merely tabbed away",
   "payslip-quote.ts": "a computation over what the reader is typing",
   "schedule-preview.ts":
     "a computation over what the reader is typing — the sentence and the example dates for an allowance schedule being filled in, same class as the payslip quote above",

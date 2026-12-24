@@ -27,7 +27,7 @@ export function ObjectivesToMention({
       aria-labelledby="not-mentioned"
       className="flex flex-col gap-1.5 text-body-sm"
     >
-      <h2 id="not-mentioned" className="text-body font-medium text-ink">
+      <h2 id="not-mentioned" className="text-body-md font-medium text-ink">
         {missing.length === 1
           ? "You have not mentioned one of your objectives"
           : `You have not mentioned ${String(missing.length)} of your objectives`}
