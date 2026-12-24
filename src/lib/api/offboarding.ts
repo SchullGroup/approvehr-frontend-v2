@@ -289,6 +289,12 @@ export type ApiExitFinalPay = {
   outstandingLoanKobo: number;
   /** Days never taken, per type. Whether it is payable is company policy. */
   untakenLeave: { leaveType: string; days: number }[];
+  /** Annual leave left on the last day and what it is worth. Null when there is none, or no pay to price it at. */
+  annualLeave?: {
+    days: number;
+    dailyRateKobo: number;
+    valueKobo: number;
+  } | null;
   /** What the register values the kit they still hold at, in kobo. */
   heldValueKobo: number;
   /** True once a "Final pay" line has been ticked off. */

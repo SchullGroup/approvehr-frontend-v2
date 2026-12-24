@@ -677,7 +677,14 @@ function DeclineDialog({
  * reaches payroll" would be the worst possible place to make something up.
  */
 function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
-  const untaken = finalPay.untakenLeave.reduce((sum, row) => sum + row.days, 0);
+  /* Annual leave is the only kind anybody pays out. Naming the untaken sick and
+     maternity days beside it read as money owed. */
+  const annual =
+    finalPay.annualLeave?.days ??
+    finalPay.untakenLeave
+      .filter((row) => /annual/i.test(row.leaveType))
+      .reduce((sum, row) => sum + row.days, 0);
+  const worth = finalPay.annualLeave?.valueKobo ?? 0;
 
   const rows: { label: string; detail?: string }[] = [
     {
@@ -693,17 +700,10 @@ function FinalPayCard({ finalPay }: { finalPay: ApiExitFinalPay }) {
     });
   }
 
-  if (untaken > 0) {
+  if (annual > 0) {
     rows.push({
-      /* Deliberately **not** one summed figure. Adding annual, sick and
-         compassionate days together produces a headline number nobody would ever
-         pay out — untaken sick leave is not money owed — and a card that states
-         it as "29 days not taken" is teaching a non-HR owner something false on
-         the screen where they decide what to pay. */
-      label: `Leave not taken: ${finalPay.untakenLeave
-        .map((row) => `${row.days} ${row.leaveType.toLowerCase()}`)
-        .join(", ")}`,
-      detail: "Unused annual leave is normally paid out. Sick leave is not.",
+      label: `${String(annual)} ${annual === 1 ? "day" : "days"} of annual leave left${worth > 0 ? `, worth ${formatKobo(worth)}` : ""}`,
+      detail: "To pay it out, add it as a bonus on their last payslip.",
     });
   }
 
