@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useRef } from "react";
-import { Badge } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
 /**
@@ -52,7 +51,7 @@ export function SectionTabs<T extends string>({
         role="tablist"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className="flex gap-1 border-b border-line"
+        className="flex gap-5"
       >
         {items.map((item) => {
           const selected = item.id === value;
@@ -67,22 +66,16 @@ export function SectionTabs<T extends string>({
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(item.id)}
               className={cn(
-                "-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors duration-150",
-                "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-text",
-                selected
-                  ? "border-accent text-ink"
-                  : "border-transparent text-muted hover:border-line-strong hover:text-ink",
+                "flex min-h-9 items-center gap-2 whitespace-nowrap rounded-sm text-body-sm font-semibold transition-colors duration-150",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
+                selected ? "text-ink" : "text-muted hover:text-ink",
               )}
             >
               {item.label}
               {item.count !== undefined && (
-                <Badge
-                  tone={selected ? "accent" : "neutral"}
-                  size="sm"
-                  className="tabular font-semibold"
-                >
+                <span className="tabular font-normal text-muted">
                   {item.count}
-                </Badge>
+                </span>
               )}
             </button>
           );
@@ -92,7 +85,7 @@ export function SectionTabs<T extends string>({
         role="tabpanel"
         id={`${base}-panel-${value}`}
         aria-labelledby={`${base}-tab-${value}`}
-        className="pt-5"
+        className="pt-3"
       >
         {children}
       </div>

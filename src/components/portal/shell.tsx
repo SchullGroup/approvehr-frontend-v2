@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isValidElement,
   createContext,
   useContext,
   useEffect,
@@ -24,7 +25,13 @@ import {
 import { cn } from "@/lib/cn";
 import { useCanGoBack } from "@/lib/nav-history";
 import { Logo } from "@/components/brand/logo";
-import { Avatar, Badge, HeaderSlot, HeaderSlotProvider } from "@/components/ui";
+import {
+  Avatar,
+  Badge,
+  HeaderSlot,
+  HeaderSlotProvider,
+  RowActions,
+} from "@/components/ui";
 import { CommandPalette } from "./command-palette";
 import { GuidedTour, openTour } from "./tour/guided-tour";
 import {
@@ -1098,6 +1105,7 @@ export function PageHeader({
    *   both. Three or more name a place between them that nothing else does.
    */
   const showTrail = Boolean(breadcrumb && (canGoBack || breadcrumb.length > 2));
+  const menuOnly = isValidElement(action) && action.type === RowActions;
 
   return (
     <div
@@ -1191,8 +1199,12 @@ export function PageHeader({
 
           <div
             className={cn(
-              "flex flex-wrap justify-between gap-4",
-              figure ? "items-end pt-1 pb-1" : "items-start pb-5",
+              "flex justify-between gap-4",
+              /* One small menu button is never worth a line of its own. */
+              menuOnly ? "flex-nowrap" : "flex-wrap",
+              figure
+                ? cn("pt-1 pb-1", menuOnly ? "sm:items-end" : "items-end")
+                : "items-start pb-5",
             )}
           >
             <div

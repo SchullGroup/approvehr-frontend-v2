@@ -195,15 +195,16 @@ describe("which buttons are drawn", () => {
 });
 
 describe("accepting", () => {
-  it("sends one accept, says so, shows who accepted at once, and tells the screen to read it again", async () => {
+  it("sends one accept, shows who accepted at once, and tells the screen to read it again", async () => {
     api.acceptTask.mockResolvedValue(read({ accepted: ACCEPTED }));
     mount({ canAccept: true });
     await userEvent.click(screen.getByRole("button", { name: "Accept" }));
     expect(api.acceptTask).toHaveBeenCalledTimes(1);
     expect(api.acceptTask).toHaveBeenCalledWith("i1");
-    expect(await screen.findByText("PLT-12 accepted")).toBeInTheDocument();
     expect(
-      screen.getByText(`Accepted by Adaeze Okonkwo on ${day(ACCEPTED.at)}`),
+      await screen.findByText(
+        `Accepted by Adaeze Okonkwo on ${day(ACCEPTED.at)}`,
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Take back acceptance" }),
@@ -238,14 +239,14 @@ describe("accepting", () => {
     expect(api.withdrawAcceptance).toHaveBeenCalledWith("i1");
     expect(api.acceptTask).not.toHaveBeenCalled();
     expect(
-      await screen.findByText("The acceptance of PLT-12 is taken back"),
+      await screen.findByRole("button", { name: "Accept" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
+    expect(screen.queryByText(/Accepted by/)).not.toBeInTheDocument();
   });
 });
 
 describe("taking a won't-do back", () => {
-  it("sends the one call, says the task is finished work again, and shows no score", async () => {
+  it("sends the one call, and the task stops saying it was closed", async () => {
     api.takeBackWontDo.mockResolvedValue(read({}));
     mount({ issue: task({ wontDo: WONT_DO }), canMarkWontDo: true });
     await userEvent.click(
@@ -253,7 +254,7 @@ describe("taking a won't-do back", () => {
     );
     expect(api.takeBackWontDo).toHaveBeenCalledWith("i1");
     expect(
-      await screen.findByText("PLT-12 is finished work again"),
+      await screen.findByRole("button", { name: "Won't do…" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Closed as won't do/)).not.toBeInTheDocument();
     expect(onSettled).toHaveBeenCalledTimes(1);
@@ -302,38 +303,47 @@ describe("closing it as won't do", () => {
   const submit = () =>
     within(dialog()).getByRole("button", { name: "Close as won't do" });
 
-  it("asks why, and says the task stays in its column and is no longer counted as finished", async () => {
+  it("asks why, and says the task stays where it is and is not counted as finished", async () => {
     const body = await open();
     expect(
       body.getByText("Close as won't do", { selector: "h2" }),
     ).toBeInTheDocument();
     expect(
       body.getByText(
-        "PLT-12 stays in its column and is no longer counted as finished work.",
+        /It stays where it is and is not counted as finished work\./,
       ),
-    ).toBeInTheDocument();
+    ).toHaveTextContent("PLT-12");
   });
 
-  it("keeps the button off until the reason is long enough, counting the trimmed text", async () => {
+  it("sends nothing until the reason is long enough, counting the trimmed text, and says so on the press", async () => {
+    api.markWontDo.mockResolvedValue(read({ wontDo: WONT_DO }));
     await open();
-    expect(submit()).toBeDisabled();
-    await userEvent.type(field(), "ab");
-    expect(submit()).toBeDisabled();
-    await userEvent.clear(field());
-    await userEvent.type(field(), "   a  ");
-    expect(submit()).toBeDisabled();
+    for (const text of ["", "ab", "   a  "]) {
+      await userEvent.clear(field());
+      if (text) await userEvent.type(field(), text);
+      await userEvent.click(submit());
+      expect(
+        within(dialog()).getByText("Say why, in a few words."),
+      ).toBeInTheDocument();
+    }
+    expect(api.markWontDo).not.toHaveBeenCalled();
     await userEvent.clear(field());
     await userEvent.type(field(), "abc");
-    expect(submit()).toBeEnabled();
+    await userEvent.click(submit());
+    expect(api.markWontDo).toHaveBeenCalledWith("i1", "abc");
   });
 
-  it("keeps the button off past 280 characters, and does not cut a pasted reason", async () => {
+  it("sends nothing past 280 characters, and does not cut a pasted reason", async () => {
     await open();
     await userEvent.click(field());
     await userEvent.paste("x".repeat(281));
-    expect(submit()).toBeDisabled();
     expect((field() as HTMLTextAreaElement).value).toHaveLength(281);
     expect(within(dialog()).getByText("281 of 280")).toBeInTheDocument();
+    await userEvent.click(submit());
+    expect(api.markWontDo).not.toHaveBeenCalled();
+    expect(
+      within(dialog()).getByText("Keep it to 280 characters."),
+    ).toBeInTheDocument();
   });
 
   it("shows no counter on a short reason", async () => {
@@ -342,7 +352,7 @@ describe("closing it as won't do", () => {
     expect(within(dialog()).queryByText(/ of 280/)).not.toBeInTheDocument();
   });
 
-  it("sends the trimmed reason once, says it, closes, and shows the score at once", async () => {
+  it("sends the trimmed reason once, closes, and shows the mark at once", async () => {
     api.markWontDo.mockResolvedValue(read({ wontDo: WONT_DO }));
     await open();
     await userEvent.type(field(), "  The customer changed their mind  ");
@@ -352,9 +362,6 @@ describe("closing it as won't do", () => {
       "i1",
       "The customer changed their mind",
     );
-    expect(
-      await screen.findByText("PLT-12 closed as won't do"),
-    ).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -439,7 +446,6 @@ describe("closing it as won't do", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Won't do…" }));
     expect((field() as HTMLTextAreaElement).value).toBe("");
-    expect(submit()).toBeDisabled();
   });
 
   it("sends nothing when it is cancelled", async () => {
@@ -550,7 +556,7 @@ describe("taking an acceptance back", () => {
       screen.getByRole("button", { name: "Take back acceptance" }),
     );
     expect(
-      await screen.findByText("The acceptance of PLT-12 is taken back"),
+      await screen.findByRole("button", { name: "Accept" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Your acceptance/)).toBeNull();
   });

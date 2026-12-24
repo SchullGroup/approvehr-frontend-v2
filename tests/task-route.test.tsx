@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { TaskTarget } from "@/lib/api/projects";
@@ -13,11 +13,12 @@ import { people, sampleData } from "./projects-fixture";
 
 const openTask = vi.fn();
 const replace = vi.fn();
+const push = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/projects/tasks/x",
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn(), replace, back: vi.fn() }),
+  useRouter: () => ({ push, replace, back: vi.fn() }),
 }));
 
 vi.mock("@/lib/api/projects", async (original) => {
@@ -32,22 +33,36 @@ vi.mock("@/lib/api/projects", async (original) => {
 });
 
 vi.mock("@/components/projects/personal-issue-drawer", () => ({
-  PersonalIssueDrawer: ({ issueId }: { issueId: string | null }) =>
-    issueId ? <div role="dialog" aria-label={`Personal ${issueId}`} /> : null,
+  PersonalIssueDrawer: ({
+    issueId,
+    onClose,
+  }: {
+    issueId: string | null;
+    onClose: () => void;
+  }) =>
+    issueId ? (
+      <div role="dialog" aria-label={`Personal ${issueId}`}>
+        <button onClick={onClose}>Close</button>
+      </div>
+    ) : null,
 }));
 vi.mock("@/components/projects/reduced-issue-drawer", () => ({
   ReducedIssueDrawer: ({
     detail,
     assigneeName,
+    onClose,
   }: {
     detail: { issue: { key: string } } | null;
     assigneeName: string;
+    onClose: () => void;
   }) =>
     detail ? (
       <div
         role="dialog"
         aria-label={`Reduced ${detail.issue.key} for ${assigneeName}`}
-      />
+      >
+        <button onClick={onClose}>Close</button>
+      </div>
     ) : null,
 }));
 
@@ -106,6 +121,30 @@ describe("opening a task by id", () => {
         name: "Reduced CHK-10 for Chidi Nwosu",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("closes onto the list the task belongs on, never onto an empty page", async () => {
+    openTask.mockResolvedValue({
+      kind: "personal",
+      issue: { ...issue(), id: "t-1", key: "MY-4" },
+    } satisfies TaskTarget);
+    const own = render(<TaskScreen id="t-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    expect(push).toHaveBeenLastCalledWith("/projects/mine");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    own.unmount();
+
+    openTask.mockResolvedValue({
+      kind: "reduced",
+      issue: { ...issue(), assigneeId: "p-03" },
+      projectName: "Checkout",
+      statusName: "In progress",
+      statusCategory: "IN_PROGRESS",
+      subtasks: [],
+    } satisfies TaskTarget);
+    render(<TaskScreen id="t-3" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    expect(push).toHaveBeenLastCalledWith("/projects/team");
   });
 
   it("starts again when the id changes", async () => {

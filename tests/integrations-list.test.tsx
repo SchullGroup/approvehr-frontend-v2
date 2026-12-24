@@ -101,7 +101,7 @@ describe("the integrations list", () => {
     expect(screen.queryByText("Work trackers")).not.toBeInTheDocument();
   });
 
-  it("offers Connect only where connecting can work", async () => {
+  it("lists only the tools that can be connected", async () => {
     world.providers = [
       provider({}),
       provider({ slug: "trello", name: "Trello", configured: false }),
@@ -110,9 +110,16 @@ describe("the integrations list", () => {
     render(<IntegrationsList workTrackerReturn={nothing} />);
     expect(screen.getByRole("button", { name: "Connect Jira" })).toBeEnabled();
     expect(screen.getAllByRole("button", { name: /^Connect/ })).toHaveLength(1);
-    expect(screen.getByText("Not set up on this server")).toBeVisible();
-    expect(screen.getByText("Coming soon")).toBeVisible();
+    expect(screen.queryByText("Trello")).not.toBeInTheDocument();
+    expect(screen.queryByText("Another tool")).not.toBeInTheDocument();
     await screen.findByText("Sage");
+  });
+
+  it("leaves the group out when none can be", async () => {
+    world.providers = [provider({ configured: false })];
+    render(<IntegrationsList workTrackerReturn={nothing} />);
+    await screen.findByText("Sage");
+    expect(screen.queryByText("Work trackers")).not.toBeInTheDocument();
   });
 
   it("says what will happen first, and keeps a refusal beside the button", async () => {

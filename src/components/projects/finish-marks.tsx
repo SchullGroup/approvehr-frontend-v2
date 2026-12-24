@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Button,
   Field,
   Modal,
   Textarea,
-  useToast,
   type RowActionItem,
 } from "@/components/ui";
 import type { FinishRead } from "@/lib/api/projects";
@@ -14,6 +13,7 @@ import { projectsApi } from "@/lib/api/projects";
 import {
   ACCEPTANCE_MEANS,
   TAKE_BACK_WONT_DO_MEANS,
+  WONT_DO_REASON_MAX,
   acceptedLine,
   wontDoCounter,
   wontDoLine,
@@ -102,7 +102,6 @@ type FinishMarksProps = {
 export function useFinishMarks(props: FinishMarksProps, menu = false) {
   const { issue, canMarkWontDo, canAccept, onSettled } = props;
   const timeZone = useOrgTimezone();
-  const toast = useToast();
   const { run, pending } = useAction();
   const [asking, setAsking] = useState(false);
   const wontDoRef = useRef<HTMLButtonElement>(null);
@@ -164,19 +163,19 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
     !shown.canAccept;
   const day = (iso: string) => formatDateShort(iso, timeZone);
 
-  /** Run one of the four writes: its words, its refusal in the server's sentence, and the re-read. */
-  async function write(
-    kind: FinishKind,
-    action: () => Promise<FinishRead>,
-    success: string,
-    subject: string,
-  ) {
-    const outcome = await run(action, { success, subject });
+  /**
+   * Run one of the four writes, its refusal in the server's own sentence, and the re-read. Nothing is
+   * said when it works: the words under the title change, which is the answer.
+   */
+  async function write(kind: FinishKind, action: () => Promise<FinishRead>) {
+    if (pending) return;
+    const outcome = await run(action, { subject: "that" });
     if (outcome.ok) setAnswered({ base, read: outcome.value });
     bump(kind);
     onSettled?.(outcome.ok ? outcome.value : null);
   }
 
+  /* No row is ever greyed: a press while one is on its way does nothing (`write`). */
   const items: RowActionItem[] = [];
   if (shown.canMarkWontDo) {
     items.push(
@@ -184,19 +183,12 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
         ? {
             label: "Take back won't do",
             hint: TAKE_BACK_WONT_DO_MEANS,
-            disabled: pending,
             onSelect: () =>
-              void write(
-                "wontDo",
-                () => projectsApi.takeBackWontDo(issue.id),
-                `${issue.key} is finished work again`,
-                "that",
-              ),
+              void write("wontDo", () => projectsApi.takeBackWontDo(issue.id)),
           }
         : {
             label: "Won't do…",
-            hint: "Closes it without it having been done. It stays in its column and is no longer counted as finished work.",
-            disabled: pending,
+            hint: "Closes it without it having been done.",
             onSelect: () => setAsking(true),
           },
     );
@@ -207,28 +199,16 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
         ? {
             label: "Take back acceptance",
             hint: ACCEPTANCE_MEANS,
-            disabled: pending,
             onSelect: () =>
-              void write(
-                "accept",
-                () => projectsApi.withdrawAcceptance(issue.id),
-                /* Not "your": the server lets any leader of the person it is credited to take an
-                   acceptance back, whoever gave it. */
-                `The acceptance of ${issue.key} is taken back`,
-                "that",
+              void write("accept", () =>
+                projectsApi.withdrawAcceptance(issue.id),
               ),
           }
         : {
             label: "Accept",
             hint: ACCEPTANCE_MEANS,
-            disabled: pending,
             onSelect: () =>
-              void write(
-                "accept",
-                () => projectsApi.acceptTask(issue.id),
-                `${issue.key} accepted`,
-                "that",
-              ),
+              void write("accept", () => projectsApi.acceptTask(issue.id)),
           },
     );
   }
@@ -264,10 +244,6 @@ export function useFinishMarks(props: FinishMarksProps, menu = false) {
         try {
           const read = await projectsApi.markWontDo(issue.id, reason);
           setAnswered({ base, read });
-          toast.push({
-            tone: "success",
-            title: `${issue.key} closed as won't do`,
-          });
           bump("wontDo");
           onSettled?.(read);
         } catch (error) {
@@ -342,14 +318,11 @@ export function FinishMarks(props: FinishMarksProps) {
               <Button
                 ref={wontDoRef}
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 disabled={pending}
                 onClick={() =>
-                  void write(
-                    "wontDo",
-                    () => projectsApi.takeBackWontDo(issue.id),
-                    `${issue.key} is finished work again`,
-                    "that",
+                  void write("wontDo", () =>
+                    projectsApi.takeBackWontDo(issue.id),
                   )
                 }
               >
@@ -359,9 +332,8 @@ export function FinishMarks(props: FinishMarksProps) {
               <Button
                 ref={wontDoRef}
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 disabled={pending}
-                title="Closes it without it having been done. It stays in its column and is no longer counted as finished work."
                 onClick={() => setAsking(true)}
               >
                 Won&apos;t do…
@@ -372,16 +344,11 @@ export function FinishMarks(props: FinishMarksProps) {
               <Button
                 ref={acceptRef}
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 disabled={pending}
                 onClick={() =>
-                  void write(
-                    "accept",
-                    () => projectsApi.withdrawAcceptance(issue.id),
-                    /* Not "your": the server lets any leader of the person it is credited to take an
-                       acceptance back, whoever gave it. */
-                    `The acceptance of ${issue.key} is taken back`,
-                    "that",
+                  void write("accept", () =>
+                    projectsApi.withdrawAcceptance(issue.id),
                   )
                 }
               >
@@ -391,15 +358,10 @@ export function FinishMarks(props: FinishMarksProps) {
               <Button
                 ref={acceptRef}
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 disabled={pending}
                 onClick={() =>
-                  void write(
-                    "accept",
-                    () => projectsApi.acceptTask(issue.id),
-                    `${issue.key} accepted`,
-                    "that",
-                  )
+                  void write("accept", () => projectsApi.acceptTask(issue.id))
                 }
               >
                 Accept
@@ -409,11 +371,9 @@ export function FinishMarks(props: FinishMarksProps) {
       )}
       {/* What a single press does, said where it can be read first. */}
       {shown.canMarkWontDo && shown.wontDo && (
-        <p className="text-meta text-muted">{TAKE_BACK_WONT_DO_MEANS}</p>
+        <p className="text-muted">{TAKE_BACK_WONT_DO_MEANS}</p>
       )}
-      {shown.canAccept && (
-        <p className="text-meta text-muted">{ACCEPTANCE_MEANS}</p>
-      )}
+      {shown.canAccept && <p className="text-muted">{ACCEPTANCE_MEANS}</p>}
 
       {dialog}
     </section>
@@ -427,9 +387,9 @@ type FinishKind = "wontDo" | "accept";
  * Ask why a finished task is being closed as won't do.
  *
  * The server requires a reason of 3 to 280 characters in the person's own words, so the dialog asks
- * for it before sending, keeps the button off until it is long enough and not too long (a counter
- * near the limit, and no `maxLength`, which would cut a pasted reason without a word), and sends the
- * trimmed text. **A refusal is the server's sentence, shown in the dialog, and the dialog stays open
+ * for it before sending, says on the press when it is too short or too long (a counter near the
+ * limit, and no `maxLength`, which would cut a pasted reason without a word), and sends the trimmed
+ * text. **A refusal is the server's sentence, shown in the dialog, and the dialog stays open
  * with what was typed.** It cannot be closed while the request is out, so an answer is never lost
  * behind a dialog that has gone.
  *
@@ -476,6 +436,7 @@ function WontDoDialogBody({
   onClose: () => void;
   onConfirm: (reason: string) => Promise<void>;
 }) {
+  const formId = useId();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -486,8 +447,17 @@ function WontDoDialogBody({
     if (!busy) onClose();
   }
 
-  async function confirm() {
-    if (state !== "ok" || busy) return;
+  async function confirm(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (state !== "ok") {
+      setProblem(
+        state === "short"
+          ? "Say why, in a few words."
+          : `Keep it to ${WONT_DO_REASON_MAX} characters.`,
+      );
+      return;
+    }
     setBusy(true);
     setProblem(null);
     try {
@@ -505,40 +475,44 @@ function WontDoDialogBody({
       open={open}
       onClose={close}
       title="Close as won't do"
-      description={`${issueKey} stays in its column and is no longer counted as finished work.`}
       size="sm"
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={close} disabled={busy}>
+        <>
+          <Button type="button" variant="ghost" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            variant="accent"
-            onClick={() => void confirm()}
-            loading={busy}
-            disabled={state !== "ok"}
-          >
+          <Button type="submit" form={formId} variant="accent" loading={busy}>
             Close as won&apos;t do
           </Button>
-        </div>
+        </>
       }
     >
-      <Field
-        label="Why is it not being done?"
-        required
-        {...(counter ? { help: counter } : {})}
-        {...(problem ? { error: problem } : {})}
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => void confirm(event)}
+        className="space-y-4"
       >
-        <Textarea
-          rows={3}
-          value={reason}
-          aria-invalid={state === "long" ? true : undefined}
-          onChange={(event) => {
-            setReason(event.target.value);
-            setProblem(null);
-          }}
-        />
-      </Field>
+        <p className="text-body-sm text-muted">
+          <span className="sr-only">{issueKey}: </span>
+          It stays where it is and is not counted as finished work.
+        </p>
+        <Field
+          label="Why is it not being done?"
+          {...(counter ? { help: counter } : {})}
+          {...(problem ? { error: problem } : {})}
+        >
+          <Textarea
+            rows={3}
+            value={reason}
+            aria-invalid={state === "long" ? true : undefined}
+            onChange={(event) => {
+              setReason(event.target.value);
+              setProblem(null);
+            }}
+          />
+        </Field>
+      </form>
     </Modal>
   );
 }

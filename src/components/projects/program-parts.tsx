@@ -1,21 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Badge, Stat, StatGrid } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import {
-  LEVEL_LABEL,
-  READ_ONLY_PROGRAM,
-  TASK,
-  count,
-} from "@/lib/projects/terms";
+import { StatusLine } from "@/components/ui/ledger";
+import { READ_ONLY_PROGRAM, TASK, count } from "@/lib/projects/terms";
 import type { Metrics, Program, WorkBucket } from "@/lib/projects/programs";
 import { PROJECT_COLORS, PROJECT_COLOR_NAMES } from "@/lib/projects/types";
-import type { ProgramLevel } from "@/lib/projects/access";
 
 /**
- * The small pieces every program screen shares: the colour dot, the four tiles,
- * the colour choice, and the sentence that says what a person has here.
+ * The small pieces every program screen shares: the colour dot, how much is
+ * left, who has it, the colour choice, and the sentence that says what a person
+ * has here.
  */
 
 /** A program's colour, as a dot beside its name. Never the only thing that names it. */
@@ -35,77 +31,56 @@ export function ProgramDot({
   );
 }
 
+const QUIET_LINK =
+  "rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
+
 /**
- * Open, overdue, due this week and done this week, as four tiles.
- *
- * `hrefFor` makes each one a link to the list it counts (the same words the API
- * counts under), so a tile and the page it opens always agree.
+ * How much is left, said once and large, and under it what is late, due this
+ * week and finished this week. Each opens the list it counts, in the same words
+ * the API counts under, so a figure and its list always agree. A nought is not
+ * said.
  */
-export function MetricTiles({
+export function WorkSummary({
   metrics,
   hrefFor,
 }: {
   metrics: Metrics;
-  hrefFor?: (bucket: WorkBucket) => string;
+  hrefFor: (bucket: WorkBucket) => string;
 }) {
-  /* No tasks, nothing to add up: not a strip of zeros and "of 0 tasks". */
+  /* No tasks, nothing to add up. */
   if (metrics.total === 0) return null;
-  const tiles: {
-    bucket: WorkBucket;
-    label: string;
-    value: number;
-    hint?: string;
-  }[] = [
-    {
-      bucket: "open",
-      label: "Open",
-      value: metrics.open,
-      hint: `of ${count(metrics.total, "task")}`,
-    },
-    {
-      bucket: "overdue",
-      label: "Overdue",
-      value: metrics.overdue,
-    },
-    {
-      bucket: "dueThisWeek",
-      label: "Due this week",
-      value: metrics.dueThisWeek,
-      hint: "Not yet overdue",
-    },
-    {
-      bucket: "doneThisWeek",
-      label: "Done this week",
-      value: metrics.doneThisWeek,
-      hint: `${TASK.Many} finished since Monday`,
-    },
-  ];
+  const { open, overdue, dueThisWeek, doneThisWeek } = metrics;
   return (
-    <StatGrid>
-      {tiles.map((tile) => {
-        const stat = (
-          <Stat
-            label={tile.label}
-            value={<span className="tabular">{tile.value}</span>}
-            {...(tile.hint ? { hint: tile.hint } : {})}
-          />
-        );
-        const href = hrefFor?.(tile.bucket);
-        return href ? (
-          <Link
-            key={tile.bucket}
-            href={href}
-            className="block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text [&>div]:transition-[border-color] [&>div]:hover:border-line-strong"
-          >
-            {stat}
-          </Link>
+    <div>
+      <p className="tabular text-h3 font-semibold text-ink">
+        {open === 0 ? (
+          "All done"
         ) : (
-          <div key={tile.bucket} className="min-w-0">
-            {stat}
-          </div>
-        );
-      })}
-    </StatGrid>
+          <Link href={hrefFor("open")} className={QUIET_LINK}>
+            {count(open, "task")} left
+          </Link>
+        )}
+      </p>
+      {overdue + dueThisWeek + doneThisWeek > 0 && (
+        <p className="tabular mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-body-sm text-muted">
+          {overdue > 0 && (
+            <Link href={hrefFor("overdue")} className={QUIET_LINK}>
+              <StatusLine tone="waiting">{overdue} late</StatusLine>
+            </Link>
+          )}
+          {dueThisWeek > 0 && (
+            <Link href={hrefFor("dueThisWeek")} className={QUIET_LINK}>
+              {dueThisWeek} due this week
+            </Link>
+          )}
+          {doneThisWeek > 0 && (
+            <Link href={hrefFor("doneThisWeek")} className={QUIET_LINK}>
+              {doneThisWeek} finished this week
+            </Link>
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -125,7 +100,7 @@ export function ColorChoice({
     <div
       role="radiogroup"
       {...(labelledBy ? { "aria-labelledby": labelledBy } : {})}
-      className="flex flex-wrap gap-2"
+      className="flex flex-wrap gap-3"
     >
       {PROJECT_COLORS.map((color) => {
         const on = value.toLowerCase() === color.toLowerCase();
@@ -143,8 +118,8 @@ export function ColorChoice({
             }}
             style={{ backgroundColor: color }}
             className={cn(
-              "size-8 rounded-md ring-2 ring-offset-2 ring-offset-surface transition-shadow max-sm:size-10",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
+              "size-6 rounded-full ring-2 ring-offset-2 ring-offset-surface transition-shadow max-sm:size-10",
+              "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-text",
               "disabled:cursor-not-allowed disabled:opacity-60",
               on ? "ring-ink" : "ring-transparent hover:ring-line-strong",
             )}
@@ -152,15 +127,6 @@ export function ColorChoice({
         );
       })}
     </div>
-  );
-}
-
-/** "Read", "Read and write", "Lead" as a small badge. */
-export function LevelBadge({ level }: { level: ProgramLevel | "LEAD" }) {
-  return (
-    <Badge tone="neutral" size="sm">
-      {LEVEL_LABEL[level]}
-    </Badge>
   );
 }
 
@@ -179,16 +145,18 @@ export function programNote(program: Program): string | null {
   return null;
 }
 
+/** People drawn before "more". */
+const FIRST_PEOPLE = 8;
+
 /**
- * People by open tasks, as bars. The bar is the open count; the overdue count is
- * said in words beside it, never by colour alone. `href` makes a name a link to
- * that person's tasks.
+ * Who has the open work, the busiest first, a hair of a bar beside each so a
+ * long list can be scanned. The numbers are said in words; the bar only repeats
+ * them. `hrefFor` makes a name a link to that person's tasks.
  */
 export function WorkloadBars({
   people,
   unassigned,
   others,
-  limit,
   hrefFor,
 }: {
   people: readonly {
@@ -199,66 +167,79 @@ export function WorkloadBars({
   }[];
   unassigned?: number;
   others?: { people: number; open: number; overdue: number };
-  limit?: number;
   hrefFor?: (employeeId: string) => string;
 }) {
-  const shown = limit ? people.slice(0, limit) : people;
-  const top = Math.max(1, ...shown.map((p) => p.open), unassigned ?? 0);
+  const [all, setAll] = useState(false);
+  const shown = all ? people : people.slice(0, FIRST_PEOPLE);
+  const more = people.length - shown.length;
+  const top = Math.max(1, ...people.map((p) => p.open));
   return (
-    <ul className="space-y-3">
-      {shown.map((person) => {
-        const href = hrefFor?.(person.employeeId);
-        return (
-          <li key={person.employeeId} className="min-w-0">
-            <div className="flex items-baseline justify-between gap-3 text-body-sm">
+    <div>
+      <ul className="divide-y divide-line border-y border-line">
+        {shown.map((person) => {
+          const href = hrefFor?.(person.employeeId);
+          return (
+            <li
+              key={person.employeeId}
+              className="relative flex min-h-11 items-center gap-4 text-body-sm"
+            >
               {href ? (
                 <Link
                   href={href}
-                  className="-my-2.5 min-w-0 truncate py-2.5 font-medium text-ink underline-offset-2 hover:underline"
+                  className="min-w-0 flex-1 truncate py-2.5 font-medium text-ink after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text"
                 >
                   {person.name}
                 </Link>
               ) : (
-                <span className="min-w-0 truncate font-medium text-ink">
+                <span className="min-w-0 flex-1 truncate font-medium text-ink">
                   {person.name}
                 </span>
               )}
-              <span className="tabular shrink-0 text-muted">
-                {person.open} open
-                {person.overdue > 0 && (
-                  <span className="text-warning-text">
-                    {" "}
-                    · {person.overdue} overdue
-                  </span>
-                )}
+              {person.overdue > 0 && (
+                <StatusLine tone="waiting">{person.overdue} late</StatusLine>
+              )}
+              <span
+                aria-hidden="true"
+                className="hidden h-1 w-24 overflow-hidden rounded-full bg-sunken sm:block"
+              >
+                <span
+                  className="block h-full rounded-full bg-accent"
+                  style={{
+                    width: `${String(Math.round((person.open / top) * 100))}%`,
+                  }}
+                />
               </span>
-            </div>
-            <div
-              role="img"
-              aria-label={`${person.name}: ${person.open} open, ${person.overdue} overdue`}
-              className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sunken"
-            >
-              <div
-                className="h-full rounded-full bg-accent"
-                style={{ width: `${Math.round((person.open / top) * 100)}%` }}
-              />
-            </div>
-          </li>
-        );
-      })}
-      {others && others.people > 0 && (
-        <li className="text-body-sm text-muted">
-          {others.people} more {others.people === 1 ? "person" : "people"} with{" "}
-          {others.open} open
-          {others.overdue > 0 ? `, ${others.overdue} overdue` : ""}
-        </li>
+              <span className="tabular w-16 shrink-0 text-right text-muted">
+                {person.open} left
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {more > 0 ? (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="mt-3 rounded-sm text-body-sm text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent-text"
+        >
+          {more} more {more === 1 ? "person" : "people"}
+        </button>
+      ) : (
+        others &&
+        others.people > 0 && (
+          <p className="mt-3 text-body-sm text-muted">
+            {others.people} more {others.people === 1 ? "person" : "people"}{" "}
+            with {others.open} left
+            {others.overdue > 0 ? `, ${others.overdue} late` : ""}
+          </p>
+        )
       )}
       {unassigned !== undefined && unassigned > 0 && (
-        <li className="text-body-sm text-muted">
-          {count(unassigned, "task")} open with nobody on{" "}
+        <p className="mt-3 text-body-sm text-muted">
+          {count(unassigned, "task")} with nobody on{" "}
           {unassigned === 1 ? "it" : "them"}
-        </li>
+        </p>
       )}
-    </ul>
+    </div>
   );
 }

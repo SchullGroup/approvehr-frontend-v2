@@ -19,7 +19,7 @@ const WIRE_TO_LOCAL: Record<LeaveAccrualWire, Accrual> = {
   MONTHLY: "monthly",
   ON_COMPLETION: "on_completion",
 };
-const LOCAL_TO_WIRE: Record<Accrual, LeaveAccrualWire> = {
+export const LOCAL_TO_WIRE: Record<Accrual, LeaveAccrualWire> = {
   annual_upfront: "ANNUAL_UPFRONT",
   monthly: "MONTHLY",
   on_completion: "ON_COMPLETION",

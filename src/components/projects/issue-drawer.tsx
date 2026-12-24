@@ -1,25 +1,20 @@
 "use client";
 
-import { DueTimeInput } from "@/components/projects/due-time-input";
 import { useId, useMemo, useState } from "react";
-import { Link2 } from "lucide-react";
+import { Link2, Plus, Trash2 } from "lucide-react";
 import {
-  Button,
-  Checkbox,
   ConfirmDialog,
   Disclosure,
   Drawer,
-  IconButton,
-  Input,
-  ProgressMeter,
   RowActions,
-  Select,
   useToast,
   type RowActionItem,
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { canDeleteComment } from "@/lib/projects/access";
+import { assigneesOf, isOn } from "@/lib/projects/assignees";
 import { openSprints } from "@/lib/projects/board";
-import { dueLabel } from "@/lib/projects/due";
+import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { describeActivity, type HistoryLookup } from "@/lib/projects/history";
 import {
   childrenOf,
@@ -27,9 +22,8 @@ import {
   parsePoints,
   storiesOf,
 } from "@/lib/projects/mutations";
-import { canDeleteComment } from "@/lib/projects/access";
-import { byRank } from "@/lib/projects/rank";
 import { countProgress } from "@/lib/projects/progress";
+import { byRank } from "@/lib/projects/rank";
 import {
   CYCLE,
   EFFORT,
@@ -49,6 +43,7 @@ import {
   type Issue,
   type IssueAttachment,
   type IssueComment,
+  type NewIssueInput,
   type Priority,
   type Watcher,
 } from "@/lib/projects/types";
@@ -58,52 +53,66 @@ import {
   isDone,
   sortStatuses,
 } from "@/lib/projects/workflow";
-import { useIssueThread } from "@/lib/store/projects";
 import { useProjectActor } from "@/lib/store/project-session";
+import { useIssueThread } from "@/lib/store/projects";
 import { useSession } from "@/lib/store/session";
 import { formatDateTimeShort } from "@/lib/time";
+import { AssigneeMenu, AssigneeStack, Named } from "./assignees";
 import { CommentItem } from "./comment-item";
 import { DraftHeading, DraftInput, DraftTextarea } from "./draft-fields";
+import { useFinishMarks } from "./finish-marks";
+import { StatusPill } from "./glyphs";
 import { LinkedTasks } from "./linked-tasks";
-import { IssueKey, StatusPill, TypeIcon } from "./glyphs";
 import { MentionComposer } from "./mention-composer";
 import { IssueObjectiveLink } from "./objective-link";
+import {
+  PanelHeading,
+  PanelRow,
+  QUIET_ADD,
+  QUIET_FIELD,
+  QuietDate,
+  QuietSelect,
+} from "./panel-parts";
 import { PersonAvatar, PersonName } from "./person";
-import { SectionTabs } from "./section-tabs";
 import { closeTopPopup } from "./popups";
 import { useProject } from "./project-context";
-import { TaskFiles } from "./task-files";
-import { Watchers } from "./watchers";
-import { AssigneeList, AssigneeMenu, AssigneeStack } from "./assignees";
+import { SectionTabs } from "./section-tabs";
 import { SubtaskComposer } from "./subtask-composer";
-import { useFinishMarks } from "./finish-marks";
-import { assigneesOf, isOn } from "@/lib/projects/assignees";
-import type { NewIssueInput } from "@/lib/projects/types";
+import { TaskFiles } from "./task-files";
+import {
+  DueText,
+  TASK_ROW,
+  TaskTick,
+  TickFace,
+  isUrgent,
+  type TickState,
+} from "./task-parts";
+import { Watchers } from "./watchers";
 
 const NO_FILES: IssueAttachment[] = [];
 const NO_WATCHERS: Watcher[] = [];
 
 /**
- * One issue, in a panel beside the board.
+ * One task, in a panel beside the board.
  *
- * Everything the design's drawer has: an editable summary and description,
- * sub-tasks (or an epic's stories) with progress and a quick-add row, comments
- * with @mentions, the history, and every field — status, assignee, type,
- * priority, points, sprint, epic, labels, dates — plus delete with a count of
- * what goes with it.
+ * Read from the top: what it is (with the tick that finishes it), where it has
+ * got to, who is on it and when it is due. What is touched once in a while
+ * (priority, objective, type, effort, cycle, initiative, labels, who follows it)
+ * is one "More" line, which says what is set in there so nobody opens it to find
+ * out. Then the description, the subtasks, the files and what has been said.
  *
  * ## It stays mounted
  *
- * The drawer is always rendered and only its `open` flag moves, so `Drawer`'s own
- * exit animation can run; the issue it shows is frozen at the last one while it
- * closes. Its body is keyed by the issue's id, so switching issues starts every
- * draft fresh instead of carrying the last issue's half-typed text across.
+ * The panel is always rendered and only its `open` flag moves, so `Drawer`'s own
+ * exit animation can run; the task it shows is frozen at the last one while it
+ * closes. Its body is keyed by the task's id, so switching tasks starts every
+ * draft fresh instead of carrying the last task's half-typed text across.
  *
  * ## Changes are saved as they are made
  *
- * Selects and dates save on change; text saves when you leave it (`draft-fields`).
+ * Choices and dates save on change; text saves when you leave it (`draft-fields`).
  * Each goes through `actions.patchIssue`, which applies it at once and rolls it
- * back with a toast if the API refuses.
+ * back, saying why, if the API refuses. A change that shows says nothing more.
  */
 export function IssueDrawer({
   issue,
@@ -128,33 +137,12 @@ export function IssueDrawer({
       }}
       title={shown ? shown.key : "Task"}
       size="xl"
-      className="sm:max-w-4xl"
+      /* The task's own title is what the panel is headed with; its number is
+         small beside the close button. */
+      className="sm:max-w-2xl [&>div:first-child]:border-b-0 [&>div:first-child]:pb-1 [&>div:first-child_h2]:text-body-sm [&>div:first-child_h2]:font-normal [&>div:first-child_h2]:text-muted"
     >
       {shown && <DrawerBody key={shown.id} issue={shown} onClose={onClose} />}
     </Drawer>
-  );
-}
-
-function Row({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-      {htmlFor ? (
-        <label htmlFor={htmlFor} className="text-meta font-medium text-muted">
-          {label}
-        </label>
-      ) : (
-        <span className="text-meta font-medium text-muted">{label}</span>
-      )}
-      <div className="min-w-0">{children}</div>
-    </div>
   );
 }
 
@@ -171,12 +159,7 @@ function Value({ children }: { children?: React.ReactNode }) {
     children === false ||
     children === "";
   return (
-    <span
-      className={cn(
-        "block break-words text-body-sm",
-        empty ? "text-muted" : "text-ink",
-      )}
-    >
+    <span className={cn("block min-w-0 break-words", empty && "text-muted")}>
       {empty ? "None" : children}
     </span>
   );
@@ -211,6 +194,7 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
   const base = useId();
 
   const [confirming, setConfirming] = useState(false);
+  const [addingKid, setAddingKid] = useState(false);
   const [tab, setTab] = useState<"comments" | "history">("comments");
 
   const statuses = useMemo(
@@ -261,19 +245,13 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
   const history = [...thread.activity].reverse();
 
   async function addKid(
-    input: Pick<
-      NewIssueInput,
-      "title" | "assigneeIds" | "dueDate" | "priority"
-    >,
+    input: Pick<NewIssueInput, "title" | "assigneeIds" | "dueDate">,
   ): Promise<boolean> {
     const result = await actions.createIssue(
       isEpic
         ? { type: "TASK", epicId: issue.id, ...input }
         : { type: "SUBTASK", parentId: issue.id, ...input },
     );
-    if (result.ok) {
-      toast.push({ tone: "success", title: `${result.value.key} created` });
-    }
     return result.ok;
   }
 
@@ -348,11 +326,21 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
   );
   const menuItems: RowActionItem[] = [
     ...finish.items,
-    ...(finish.items.length > 0 && canWork ? (["separator"] as const) : []),
+    ...(personal
+      ? []
+      : [
+          {
+            label: "Copy link",
+            icon: <Link2 />,
+            onSelect: () => void copyLink(),
+          },
+        ]),
     ...(canWork
       ? [
+          "separator" as const,
           {
             label: "Delete this task",
+            icon: <Trash2 />,
             tone: "danger" as const,
             onSelect: () => setConfirming(true),
           },
@@ -360,54 +348,92 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
       : []),
   ];
 
+  const done = isDone(project.statuses, issue);
+  const tick: TickState = done
+    ? "done"
+    : status.category === "IN_PROGRESS"
+      ? "moving"
+      : "todo";
+  const late = !done && isPastDue(issue, today, nowHHMMIn(timeZone));
+  const due = issue.dueDate ? (
+    <DueText
+      task={{ dueDate: issue.dueDate }}
+      today={today}
+      late={late}
+      className="text-body-sm text-ink"
+    />
+  ) : null;
+  const finishedOrBack = (row: Issue, isDoneNow: boolean) =>
+    void actions.patchIssue(row, {
+      statusId: checkboxTarget(project.statuses, isDoneNow).id,
+    });
+
+  /* What is set under More, so nobody has to open it to know. */
+  const under = parent ?? epic;
+  const set = [
+    isUrgent(issue.priority)
+      ? `${PRIORITY_LABEL[issue.priority]} priority`
+      : null,
+    currentSprint && !isEpic && !isSubtask ? currentSprint.name : null,
+    parent ? null : (epic?.title ?? null),
+    ...issue.labels,
+  ].filter(Boolean);
+  const nothingSaid = comments.length === 0;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-        <nav
-          aria-label="Where this task sits"
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-meta text-muted"
-        >
-          {epic && (
-            <>
-              <button
-                type="button"
-                onClick={() => openIssue(epic)}
-                className="inline-flex items-center gap-1 rounded-sm hover:text-ink hover:underline"
-              >
-                <TypeIcon type="EPIC" />
-                {epic.key}
-              </button>
-              <span aria-hidden="true">/</span>
-            </>
-          )}
-          {parent && (
-            <>
-              <button
-                type="button"
-                onClick={() => openIssue(parent)}
-                className="inline-flex items-center gap-1 rounded-sm hover:text-ink hover:underline"
-              >
-                <TypeIcon type={parent.type} />
-                {parent.key}
-              </button>
-              <span aria-hidden="true">/</span>
-            </>
-          )}
-          <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-            <TypeIcon type={issue.type} />
-            {TYPE_LABEL[issue.type]}
-          </span>
-        </nav>
-        {!personal && (
-          <IconButton
-            label="Copy link to this task"
-            size="sm"
-            onClick={copyLink}
+    <div className="space-y-6">
+      <div>
+        {(under || isEpic || issue.type === "BUG") && (
+          <nav
+            aria-label="Where this task sits"
+            className="mb-1 flex min-w-0 items-center gap-1.5 text-body-sm text-muted"
           >
-            <Link2 className="size-4" />
-          </IconButton>
+            <span className="shrink-0">
+              {isSubtask
+                ? `${SUBTASK.One} of`
+                : isEpic
+                  ? INITIATIVE.One
+                  : issue.type === "BUG"
+                    ? `${TYPE_LABEL.BUG}${under ? " in" : ""}`
+                    : "In"}
+            </span>
+            {under && (
+              <button
+                type="button"
+                onClick={() => openIssue(under)}
+                title={under.key}
+                className="min-w-0 truncate rounded-sm text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent-text"
+              >
+                {under.title}
+              </button>
+            )}
+          </nav>
         )}
-        <RowActions label="More for this task" items={menuItems} />
+        <div className="flex items-start gap-1">
+          {canChangeStatus ? (
+            <TaskTick
+              state={tick}
+              title={issue.title}
+              onPress={() => finishedOrBack(issue, done)}
+              className="-ml-2 pointer-coarse:-ml-3 pointer-coarse:-mt-1"
+            />
+          ) : (
+            <span className="-ml-2 flex size-9 shrink-0 items-center justify-center">
+              <TickFace state={tick} />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <DraftHeading
+              value={issue.title}
+              aria-label="Summary"
+              disabled={!canEditDetails}
+              clean={(draft) => (draft.trim() ? draft.trim() : null)}
+              onCommit={(title) => save({ title })}
+              buttons
+            />
+          </div>
+          <RowActions label="More for this task" items={menuItems} />
+        </div>
       </div>
 
       <ConfirmDialog
@@ -429,166 +455,347 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
         } This cannot be undone.`.trim()}
       />
 
-      <DraftHeading
-        value={issue.title}
-        aria-label="Summary"
-        disabled={!canEditDetails}
-        clean={(draft) => (draft.trim() ? draft.trim() : null)}
-        onCommit={(title) => save({ title })}
-        buttons
-      />
-
       {finish.lines}
       {finish.dialog}
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="min-w-0 space-y-6">
-          <section aria-labelledby={`${base}-desc`}>
-            <h3
-              id={`${base}-desc`}
-              className="mb-2 text-meta font-semibold text-muted"
+      <aside aria-label="Details">
+        <PanelRow
+          label={STAGE.One}
+          htmlFor={canChangeStatus ? `${base}-status` : undefined}
+        >
+          {canChangeStatus ? (
+            <QuietSelect
+              id={`${base}-status`}
+              value={status.id}
+              onChange={(statusId) => save({ statusId })}
+              face={<StatusPill status={status} className="text-ink" />}
             >
-              Description
-            </h3>
-            {canEditDetails ? (
-              <DraftTextarea
-                value={issue.description}
-                rows={5}
-                placeholder="Add context, acceptance criteria, links"
-                aria-labelledby={`${base}-desc`}
-                onCommit={(description) => save({ description })}
-                buttons
-              />
-            ) : issue.description.trim() ? (
-              <p className="whitespace-pre-wrap break-words text-body-sm text-ink">
-                {issue.description}
-              </p>
-            ) : (
-              <p className="text-body-sm text-muted">No description</p>
-            )}
-          </section>
-
-          {connected && (
-            <TaskFiles
-              issueId={issue.id}
-              issueKey={issue.key}
-              attachments={thread.attachments ?? NO_FILES}
-              canAttach={canAttachToTask}
-              canRemove={(file) =>
-                !readOnly &&
-                (file.uploadedBy === meId || (personal ? isOwner : canManage))
-              }
-              onChanged={reloadThread}
-            />
+              {statuses.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </QuietSelect>
+          ) : (
+            <StatusPill status={status} className="text-ink" />
           )}
+        </PanelRow>
 
-          {!isSubtask && (
-            <section aria-labelledby={`${base}-kids`}>
-              <div className="mb-2 flex items-baseline justify-between gap-3">
-                <h3
-                  id={`${base}-kids`}
-                  className="text-meta font-semibold text-muted"
+        {(!personal || canWork) && (
+          <PanelRow label="Who">
+            {canWork ? (
+              <AssigneeMenu
+                look="words"
+                meId={meId}
+                people={people}
+                value={assigneesOf(issue)}
+                candidates={assignable}
+                locked={locked}
+                align="start"
+                onChange={(next) => save({ assigneeIds: next })}
+              />
+            ) : (
+              <Named people={people} ids={assigneesOf(issue)} everybody />
+            )}
+            {!personal &&
+              canWork &&
+              meId &&
+              !isOn(issue, meId) &&
+              project.memberIds.includes(meId) && (
+                <button
+                  type="button"
+                  className="text-body-sm text-accent-text underline-offset-4 hover:underline"
+                  onClick={() =>
+                    save({ assigneeIds: [...assigneesOf(issue), meId] })
+                  }
                 >
-                  {isEpic
-                    ? `${TASK.Many} in this ${INITIATIVE.one}`
-                    : SUBTASK.Many}
-                </h3>
-                {kids.length > 0 && (
-                  <span className="tabular text-meta text-muted">
-                    {progress.done} of {progress.total} done
-                  </span>
-                )}
-              </div>
-              {kids.length > 0 && (
-                <ProgressMeter
-                  value={progress.done}
-                  max={progress.total}
-                  size="sm"
-                  className="mb-3"
+                  Assign to me
+                </button>
+              )}
+          </PanelRow>
+        )}
+
+        <PanelRow
+          label="Due"
+          htmlFor={canEditDetails ? `${base}-due` : undefined}
+        >
+          {canEditDetails ? (
+            <>
+              <QuietDate
+                id={`${base}-due`}
+                value={issue.dueDate ?? ""}
+                onChange={(next) => save({ dueDate: next || null })}
+                face={due ?? <span className="text-muted">Add a date</span>}
+              />
+              {issue.dueDate && (
+                <QuietDate
+                  type="time"
+                  aria-label="Due time"
+                  value={issue.dueTime ?? ""}
+                  onChange={(next) => save({ dueTime: next || null })}
+                  face={
+                    issue.dueTime ?? (
+                      <span className="text-muted">Add a time</span>
+                    )
+                  }
                 />
               )}
-              {/* Not `overflow-hidden`: it would clip each row's people menu. */}
-              <ul className="divide-y divide-line rounded-md border border-line">
-                {kids.map((kid) => {
-                  const done = isDone(project.statuses, kid);
-                  return (
-                    <li
-                      key={kid.id}
-                      className="flex items-center gap-2.5 px-3 py-2"
-                    >
-                      {canChangeStatus ? (
-                        <Checkbox
-                          label={
-                            <span className="sr-only">
-                              {done ? "Reopen" : "Mark done"} {kid.key}
-                            </span>
-                          }
-                          checked={done}
-                          onChange={() =>
-                            void actions.patchIssue(kid, {
-                              statusId: checkboxTarget(project.statuses, done)
-                                .id,
-                            })
-                          }
-                        />
-                      ) : (
-                        <span className="sr-only">
-                          {done ? "Done" : "Not done"}: {kid.key}
-                        </span>
-                      )}
-                      <TypeIcon type={kid.type} />
-                      <IssueKey issueKey={kid.key} done={done} />
-                      <button
-                        type="button"
-                        onClick={() => openIssue(kid)}
-                        className="min-w-0 flex-1 truncate text-left text-body-sm text-ink hover:underline"
-                      >
-                        {kid.title}
-                      </button>
-                      <StatusPill
-                        status={effectiveStatus(project.statuses, kid.statusId)}
-                        className="hidden sm:inline-flex"
-                      />
-                      {canWork ? (
-                        <AssigneeMenu
-                          people={people}
-                          value={assigneesOf(kid)}
-                          candidates={assignable}
-                          locked={locked}
-                          label={`Assignees of ${kid.key}`}
-                          onChange={(next) =>
-                            void actions.patchIssue(kid, { assigneeIds: next })
-                          }
-                        />
-                      ) : (
-                        <AssigneeStack people={people} ids={assigneesOf(kid)} />
-                      )}
-                    </li>
-                  );
-                })}
-                {kids.length === 0 && !canWork && (
-                  <li className="px-3 py-3 text-body-sm text-muted">None</li>
-                )}
-                {canWork && (
-                  <li>
-                    <SubtaskComposer
-                      people={people}
-                      candidates={assignable}
-                      locked={locked}
-                      noun={isEpic ? TASK.one : SUBTASK.one}
-                      onCreate={addKid}
-                    />
-                  </li>
-                )}
-              </ul>
-            </section>
+            </>
+          ) : (
+            <Value>
+              {issue.dueDate ? (
+                <DueText
+                  task={issue}
+                  today={today}
+                  late={late}
+                  className="text-body-sm text-ink"
+                />
+              ) : null}
+            </Value>
+          )}
+        </PanelRow>
+
+        {personal?.setByName && (
+          <PanelRow label="Set by">{personal.setByName}</PanelRow>
+        )}
+
+        <Disclosure
+          title={<span className="font-normal text-muted">More</span>}
+          meta={
+            set.length > 0 ? (
+              <span className="min-w-0 truncate text-body-sm font-normal text-muted">
+                {set.join(", ")}
+              </span>
+            ) : null
+          }
+          level={3}
+          dense
+          keepMounted
+          region={false}
+          className="border-0"
+          buttonClassName="-mx-2 w-[calc(100%+1rem)] items-center rounded-md px-2 py-2 [&>svg]:mt-0 [&>span>span:first-child]:flex-nowrap"
+          panelClassName="border-t-0 px-0 pb-0 pt-1"
+        >
+          <PanelRow
+            label="Priority"
+            htmlFor={canWork ? `${base}-priority` : undefined}
+          >
+            {canWork ? (
+              <QuietSelect
+                id={`${base}-priority`}
+                value={issue.priority}
+                onChange={(next) => save({ priority: next as Priority })}
+                face={PRIORITY_LABEL[issue.priority]}
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {PRIORITY_LABEL[p]}
+                  </option>
+                ))}
+              </QuietSelect>
+            ) : (
+              <Value>{PRIORITY_LABEL[issue.priority]}</Value>
+            )}
+          </PanelRow>
+
+          <IssueObjectiveLink
+            issue={
+              thread.canLinkObjective === undefined
+                ? issue
+                : { ...issue, canLinkObjective: thread.canLinkObjective }
+            }
+          />
+
+          {/* A personal task is never an initiative: there is no timeline to put one on. */}
+          <PanelRow
+            label="Type"
+            htmlFor={
+              isEpic || isSubtask || personal || !canWork
+                ? undefined
+                : `${base}-type`
+            }
+          >
+            {isEpic || isSubtask || personal || !canWork ? (
+              <Value>{TYPE_LABEL[issue.type]}</Value>
+            ) : (
+              <QuietSelect
+                id={`${base}-type`}
+                value={displayType(issue.type)}
+                onChange={(next) => save({ type: next as Issue["type"] })}
+                face={TYPE_LABEL[issue.type]}
+              >
+                {WORK_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {TYPE_LABEL[type]}
+                  </option>
+                ))}
+              </QuietSelect>
+            )}
+          </PanelRow>
+
+          {project.type === "SCRUM" && !isEpic && !isSubtask && (
+            <PanelRow
+              label={CYCLE.One}
+              htmlFor={canWork ? `${base}-sprint` : undefined}
+            >
+              {canWork ? (
+                <QuietSelect
+                  id={`${base}-sprint`}
+                  value={issue.sprintId ?? ""}
+                  onChange={(next) => save({ sprintId: next || null })}
+                  face={currentSprint ? currentSprint.name : LATER}
+                >
+                  <option value="">{LATER}</option>
+                  {sprintChoices.map((sprint) => (
+                    <option key={sprint.id} value={sprint.id}>
+                      {sprint.name}
+                      {sprint.state === "ACTIVE"
+                        ? " (now)"
+                        : sprint.state === "CLOSED"
+                          ? " (finished)"
+                          : ""}
+                    </option>
+                  ))}
+                </QuietSelect>
+              ) : (
+                <Value>{currentSprint ? currentSprint.name : LATER}</Value>
+              )}
+            </PanelRow>
           )}
 
-          <LinkedTasks
-            key={issue.id}
-            issueId={issue.id}
-            onChanged={reloadThread}
+          {!personal && !isEpic && !isSubtask && (
+            <PanelRow
+              label={INITIATIVE.One}
+              htmlFor={canWork ? `${base}-epic` : undefined}
+            >
+              {canWork ? (
+                <QuietSelect
+                  id={`${base}-epic`}
+                  value={issue.epicId ?? ""}
+                  onChange={(next) => save({ epicId: next || null })}
+                  face={
+                    epic ? epic.title : <span className="text-muted">None</span>
+                  }
+                >
+                  <option value="">None</option>
+                  {epics.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.title}
+                    </option>
+                  ))}
+                </QuietSelect>
+              ) : (
+                <Value>{epic ? epic.title : null}</Value>
+              )}
+            </PanelRow>
+          )}
+
+          {/* A simple board has no effort (U104), but a figure a task already
+              carries is still shown and can be cleared. */}
+          {!isEpic &&
+            (!isSimpleBoard(project.type) || issue.points !== null) && (
+              <PanelRow
+                label={EFFORT.One}
+                htmlFor={canWork ? `${base}-points` : undefined}
+              >
+                {canWork ? (
+                  <DraftInput
+                    id={`${base}-points`}
+                    type="number"
+                    min={0}
+                    step={1}
+                    inputMode="numeric"
+                    placeholder="None"
+                    value={issue.points === null ? "" : String(issue.points)}
+                    clean={(draft) => {
+                      if (draft.trim() === "") return "";
+                      const points = parsePoints(draft);
+                      return points === null ? null : String(points);
+                    }}
+                    onCommit={(next) => save({ points: parsePoints(next) })}
+                    className={cn(QUIET_FIELD, "w-24")}
+                  />
+                ) : (
+                  <Value>{issue.points === null ? null : issue.points}</Value>
+                )}
+              </PanelRow>
+            )}
+
+          <PanelRow
+            label="Labels"
+            htmlFor={canWork ? `${base}-labels` : undefined}
+          >
+            {canWork ? (
+              <DraftInput
+                id={`${base}-labels`}
+                placeholder="None"
+                value={issue.labels.join(", ")}
+                clean={(draft) => parseLabels(draft).join(", ")}
+                onCommit={(next) => save({ labels: parseLabels(next) })}
+                className={cn(QUIET_FIELD, "w-[calc(100%+1rem)]")}
+              />
+            ) : (
+              <Value>{issue.labels.join(", ")}</Value>
+            )}
+          </PanelRow>
+
+          {isEpic && (
+            <PanelRow
+              label="Start"
+              htmlFor={canWork ? `${base}-start` : undefined}
+            >
+              {canWork ? (
+                <QuietDate
+                  id={`${base}-start`}
+                  value={issue.startDate ?? ""}
+                  onChange={(next) => save({ startDate: next || null })}
+                  face={
+                    issue.startDate ? (
+                      dueLabel({ dueDate: issue.startDate }, today, "card")
+                    ) : (
+                      <span className="text-muted">Add a date</span>
+                    )
+                  }
+                />
+              ) : (
+                <Value>
+                  {issue.startDate
+                    ? dueLabel({ dueDate: issue.startDate }, today, "card")
+                    : null}
+                </Value>
+              )}
+            </PanelRow>
+          )}
+
+          {!personal && (
+            <PanelRow label="Set by">
+              <PersonName people={people} id={issue.reporterId} />
+            </PanelRow>
+          )}
+
+          <When
+            label="Created"
+            at={formatDateTimeShort(issue.createdAt, timeZone)}
           />
+          <When
+            label="Updated"
+            at={formatDateTimeShort(issue.updatedAt, timeZone)}
+          />
+          {/* In a Done column and not finished: the row says what is true, and when
+              it was closed, and does not call it Done. */}
+          {issue.wontDo ? (
+            <When
+              label="Won't do"
+              at={formatDateTimeShort(issue.wontDo.at, timeZone)}
+            />
+          ) : (
+            issue.doneAt && (
+              <When
+                label="Done"
+                at={formatDateTimeShort(issue.doneAt, timeZone)}
+              />
+            )
+          )}
 
           {connected && (
             <Watchers
@@ -605,474 +812,277 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
               onChanged={reloadThread}
             />
           )}
+        </Disclosure>
+      </aside>
 
-          <SectionTabs
-            label="Comments and history"
-            items={[
-              {
-                id: "comments",
-                label: "Comments",
-                ...(comments.length > 0 ? { count: comments.length } : {}),
-              },
-              { id: "history", label: "History" },
-            ]}
-            value={tab}
-            onChange={setTab}
-          >
-            {tab === "comments" ? (
-              <div className="space-y-5">
-                {canComment && meId && (
-                  <MentionComposer
-                    people={people}
-                    memberIds={project.memberIds}
-                    meId={meId}
-                    attach={connected ? { issueId: issue.id } : undefined}
-                    onPost={async (body, attachments) => {
-                      const result =
-                        attachments.length > 0
-                          ? await actions.addComment(issue.id, body, {
-                              attachments,
-                            })
-                          : await actions.addComment(issue.id, body);
-                      return result.ok;
-                    }}
-                  />
-                )}
-                {comments.length === 0 ? (
-                  <p className="text-body-sm text-muted">No comments yet.</p>
-                ) : (
-                  <ul className="space-y-4">
-                    {comments.map((comment) => (
-                      <CommentItem
-                        key={comment.id}
-                        comment={comment}
-                        people={people}
-                        memberIds={project.memberIds}
-                        meId={meId}
-                        timeZone={timeZone}
-                        canEdit={
-                          !readOnly &&
-                          meId !== null &&
-                          comment.authorId === meId
-                        }
-                        canDelete={canDelete(comment)}
-                        onSave={async (body) =>
-                          (
-                            await actions.editComment(
-                              issue.id,
-                              comment.id,
-                              body,
-                            )
-                          ).ok
-                        }
-                        onDelete={() =>
-                          void actions.deleteComment(issue.id, comment.id)
-                        }
-                      />
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ) : history.length === 0 ? (
-              <p className="text-body-sm text-muted">No history yet.</p>
-            ) : (
-              <ul className="space-y-3">
-                {history.map((row) => {
-                  const text = describeActivity(row, lookup);
+      {canEditDetails ? (
+        <DraftTextarea
+          value={issue.description}
+          rows={2}
+          placeholder="Add a description"
+          aria-label="Description"
+          onCommit={(description) => save({ description })}
+          buttons
+          quiet
+        />
+      ) : (
+        issue.description.trim() && (
+          <p className="whitespace-pre-wrap break-words text-body-sm leading-relaxed text-ink">
+            {issue.description}
+          </p>
+        )
+      )}
+
+      {/* What the task has, each under its name; then, on one line, what can be
+          added to it. A part with nothing in it is only its "add". */}
+      <div className="flex flex-wrap gap-x-5 gap-y-6 empty:hidden">
+        {!isSubtask &&
+          (kids.length > 0 || addingKid ? (
+            <section
+              aria-labelledby={`${base}-kids`}
+              className="order-1 w-full"
+            >
+              <PanelHeading
+                id={`${base}-kids`}
+                {...(kids.length > 0
+                  ? { count: `${progress.done} of ${progress.total} done` }
+                  : {})}
+              >
+                {isEpic
+                  ? `${TASK.Many} in this ${INITIATIVE.one}`
+                  : SUBTASK.Many}
+              </PanelHeading>
+              {/* Not `overflow-hidden`: it would clip each row's people menu. */}
+              <ul>
+                {kids.map((kid) => {
+                  const kidDone = isDone(project.statuses, kid);
+                  const kidStatus = effectiveStatus(
+                    project.statuses,
+                    kid.statusId,
+                  );
+                  const face: TickState = kidDone
+                    ? "done"
+                    : kidStatus.category === "IN_PROGRESS"
+                      ? "moving"
+                      : "todo";
                   return (
-                    <li key={row.id} className="flex items-start gap-3">
-                      <PersonAvatar
-                        people={people}
-                        id={row.actorId}
-                        decorative
-                      />
-                      <p className="min-w-0 flex-1 text-body-sm text-ink">
-                        <strong className="font-semibold">
-                          {row.actorId ? people.nameOf(row.actorId) : "Someone"}
-                        </strong>{" "}
-                        {text.verb}
-                        {text.from !== null && text.to !== null && (
-                          <>
-                            {" "}
-                            <span className="text-faint line-through">
-                              {text.from}
-                            </span>{" "}
-                            to {text.to}
-                          </>
-                        )}{" "}
-                        <time
-                          dateTime={row.at}
-                          className="text-meta text-muted"
-                        >
-                          {formatDateTimeShort(row.at, timeZone)}
-                        </time>
-                      </p>
+                    <li key={kid.id} className={cn(TASK_ROW, "items-center")}>
+                      {canChangeStatus ? (
+                        <TaskTick
+                          state={face}
+                          title={kid.title}
+                          onPress={() => finishedOrBack(kid, kidDone)}
+                          className="-ml-2"
+                        />
+                      ) : (
+                        <span className="-ml-2 flex size-9 shrink-0 items-center justify-center">
+                          <TickFace state={face} />
+                          <span className="sr-only">
+                            {kidDone ? "Done" : "Not done"}
+                          </span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openIssue(kid)}
+                        className={cn(
+                          "min-w-0 flex-1 truncate rounded-sm py-2 text-left text-body-sm focus-visible:outline-2 focus-visible:outline-accent-text",
+                          kidDone ? "text-muted" : "text-ink",
+                        )}
+                      >
+                        {kid.title}
+                      </button>
+                      {kid.dueDate && !kidDone && (
+                        <DueText
+                          task={kid}
+                          today={today}
+                          late={isPastDue(kid, today, nowHHMMIn(timeZone))}
+                          className="hidden sm:inline-flex"
+                        />
+                      )}
+                      {canWork ? (
+                        <AssigneeMenu
+                          people={people}
+                          value={assigneesOf(kid)}
+                          candidates={assignable}
+                          locked={locked}
+                          label={`Assignees of ${kid.title}`}
+                          onChange={(next) =>
+                            void actions.patchIssue(kid, { assigneeIds: next })
+                          }
+                        />
+                      ) : (
+                        <AssigneeStack people={people} ids={assigneesOf(kid)} />
+                      )}
                     </li>
                   );
                 })}
               </ul>
-            )}
-          </SectionTabs>
-        </div>
-
-        <aside
-          aria-label="Details"
-          className="space-y-3.5 self-start rounded-lg border border-line bg-canvas p-4"
-        >
-          <Row
-            label={STAGE.One}
-            htmlFor={canChangeStatus ? `${base}-status` : undefined}
-          >
-            {canChangeStatus ? (
-              <Select
-                id={`${base}-status`}
-                value={status.id}
-                onChange={(event) => save({ statusId: event.target.value })}
-                className="h-9"
-              >
-                {statuses.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <Value>{status.name}</Value>
-            )}
-          </Row>
-
-          {(!personal || canWork) && (
-            <Row label="Assignees">
-              <AssigneeList
-                people={people}
-                value={assigneesOf(issue)}
-                candidates={assignable}
-                locked={locked}
-                disabled={!canWork}
-                onChange={(next) => save({ assigneeIds: next })}
-              />
-            </Row>
-          )}
-          {!personal &&
-            canWork &&
-            meId &&
-            !isOn(issue, meId) &&
-            project.memberIds.includes(meId) && (
-              <div className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-3">
-                <span />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="justify-self-start"
-                  onClick={() =>
-                    save({ assigneeIds: [...assigneesOf(issue), meId] })
-                  }
-                >
-                  Assign to me
-                </Button>
-              </div>
-            )}
-          <Row label="Due" htmlFor={canEditDetails ? `${base}-due` : undefined}>
-            {canEditDetails ? (
-              <Input
-                id={`${base}-due`}
-                type="date"
-                value={issue.dueDate ?? ""}
-                onChange={(event) =>
-                  save({ dueDate: event.target.value || null })
-                }
-                className="h-9"
-              />
-            ) : (
-              <Value>
-                {issue.dueDate
-                  ? dueLabel(
-                      { dueDate: issue.dueDate, dueTime: issue.dueTime },
-                      today,
-                      "card",
-                    )
-                  : null}
-              </Value>
-            )}
-          </Row>
-          <Row
-            label="Priority"
-            htmlFor={canWork ? `${base}-priority` : undefined}
-          >
-            {canWork ? (
-              <Select
-                id={`${base}-priority`}
-                value={issue.priority}
-                onChange={(event) =>
-                  save({ priority: event.target.value as Priority })
-                }
-                className="h-9"
-              >
-                {PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {PRIORITY_LABEL[p]}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <Value>{PRIORITY_LABEL[issue.priority]}</Value>
-            )}
-          </Row>
-
-          <IssueObjectiveLink
-            issue={
-              thread.canLinkObjective === undefined
-                ? issue
-                : { ...issue, canLinkObjective: thread.canLinkObjective }
-            }
-          />
-
-          <Disclosure
-            title="More details"
-            meta={
-              <span className="text-meta font-normal text-muted">
-                Type, labels, dates
-              </span>
-            }
-            level={4}
-            dense
-            keepMounted
-            className="bg-surface"
-            panelClassName="space-y-3.5"
-          >
-            {personal && (
-              <Row label="List">
-                <span className="text-body-sm text-ink">Personal</span>
-              </Row>
-            )}
-            {personal?.setByName && (
-              <Row label="Set by">
-                <span className="text-body-sm text-ink">
-                  {personal.setByName}
-                </span>
-              </Row>
-            )}
-
-            {!personal && (
-              <Row label="Set by">
-                <PersonName people={people} id={issue.reporterId} />
-              </Row>
-            )}
-
-            <Row
-              label="Type"
-              htmlFor={
-                isEpic || isSubtask || personal || !canWork
-                  ? undefined
-                  : `${base}-type`
-              }
-            >
-              {/* A personal task is never an initiative: there is no timeline to put one on. */}
-              {isEpic || isSubtask || personal || !canWork ? (
-                <span className="text-body-sm text-ink">
-                  {TYPE_LABEL[issue.type]}
-                </span>
-              ) : (
-                <Select
-                  id={`${base}-type`}
-                  value={displayType(issue.type)}
-                  onChange={(event) =>
-                    save({ type: event.target.value as Issue["type"] })
-                  }
-                  className="h-9"
-                >
-                  {WORK_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {TYPE_LABEL[type]}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Row>
-
-            {/* A simple board has no effort (U104), but a figure a task already
-                carries is still shown and can be cleared. */}
-            {!isEpic &&
-              (!isSimpleBoard(project.type) || issue.points !== null) && (
-                <Row
-                  label={EFFORT.One}
-                  htmlFor={canWork ? `${base}-points` : undefined}
-                >
-                  {canWork ? (
-                    <DraftInput
-                      id={`${base}-points`}
-                      type="number"
-                      min={0}
-                      step={1}
-                      inputMode="numeric"
-                      placeholder="None"
-                      value={issue.points === null ? "" : String(issue.points)}
-                      clean={(draft) => {
-                        if (draft.trim() === "") return "";
-                        const points = parsePoints(draft);
-                        return points === null ? null : String(points);
-                      }}
-                      onCommit={(next) => save({ points: parsePoints(next) })}
-                      className="h-9"
-                    />
-                  ) : (
-                    <Value>{issue.points === null ? null : issue.points}</Value>
-                  )}
-                </Row>
-              )}
-
-            {project.type === "SCRUM" && !isEpic && !isSubtask && (
-              <Row
-                label={CYCLE.One}
-                htmlFor={canWork ? `${base}-sprint` : undefined}
-              >
-                {canWork ? (
-                  <Select
-                    id={`${base}-sprint`}
-                    value={issue.sprintId ?? ""}
-                    onChange={(event) =>
-                      save({ sprintId: event.target.value || null })
-                    }
-                    className="h-9"
-                  >
-                    <option value="">{LATER}</option>
-                    {sprintChoices.map((sprint) => (
-                      <option key={sprint.id} value={sprint.id}>
-                        {sprint.name}
-                        {sprint.state === "ACTIVE"
-                          ? " (active)"
-                          : sprint.state === "CLOSED"
-                            ? " (closed)"
-                            : ""}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <Value>{currentSprint ? currentSprint.name : LATER}</Value>
-                )}
-              </Row>
-            )}
-
-            {!personal && !isEpic && !isSubtask && (
-              <Row
-                label={INITIATIVE.One}
-                htmlFor={canWork ? `${base}-epic` : undefined}
-              >
-                {canWork ? (
-                  <Select
-                    id={`${base}-epic`}
-                    value={issue.epicId ?? ""}
-                    onChange={(event) =>
-                      save({ epicId: event.target.value || null })
-                    }
-                    className="h-9"
-                  >
-                    <option value="">None</option>
-                    {epics.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.key} {e.title}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <Value>{epic ? `${epic.key} ${epic.title}` : null}</Value>
-                )}
-              </Row>
-            )}
-
-            <Row
-              label="Labels"
-              htmlFor={canWork ? `${base}-labels` : undefined}
-            >
-              {canWork ? (
-                <DraftInput
-                  id={`${base}-labels`}
-                  placeholder="Comma separated"
-                  value={issue.labels.join(", ")}
-                  clean={(draft) => parseLabels(draft).join(", ")}
-                  onCommit={(next) => save({ labels: parseLabels(next) })}
-                  className="h-9"
+              {addingKid ? (
+                <SubtaskComposer
+                  people={people}
+                  candidates={assignable}
+                  locked={locked}
+                  noun={isEpic ? TASK.one : SUBTASK.one}
+                  onCreate={addKid}
+                  onClose={() => setAddingKid(false)}
                 />
               ) : (
-                <Value>{issue.labels.join(", ")}</Value>
-              )}
-            </Row>
-
-            {isEpic && (
-              <Row
-                label="Start"
-                htmlFor={canWork ? `${base}-start` : undefined}
-              >
-                {canWork ? (
-                  <Input
-                    id={`${base}-start`}
-                    type="date"
-                    value={issue.startDate ?? ""}
-                    onChange={(event) =>
-                      save({ startDate: event.target.value || null })
-                    }
-                    className="h-9"
-                  />
-                ) : (
-                  <Value>
-                    {issue.startDate
-                      ? dueLabel({ dueDate: issue.startDate }, today, "card")
-                      : null}
-                  </Value>
-                )}
-              </Row>
-            )}
-            {canEditDetails && (
-              <Row label="Time" htmlFor={`${base}-due-time`}>
-                <DueTimeInput
-                  id={`${base}-due-time`}
-                  date={issue.dueDate}
-                  value={issue.dueTime}
-                  onChange={(next) => save({ dueTime: next })}
-                />
-              </Row>
-            )}
-
-            <dl
-              className={cn(
-                "space-y-1 border-t border-line pt-3 text-meta text-muted",
-              )}
-            >
-              <div className="flex justify-between gap-3">
-                <dt>Created</dt>
-                <dd className="tabular text-right">
-                  {formatDateTimeShort(issue.createdAt, timeZone)}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt>Updated</dt>
-                <dd className="tabular text-right">
-                  {formatDateTimeShort(issue.updatedAt, timeZone)}
-                </dd>
-              </div>
-              {issue.wontDo ? (
-                /* In a Done column and not finished: the row says what is true, and when it was closed,
-                   and does not call it Done. */
-                <div className="flex justify-between gap-3">
-                  <dt>Won&apos;t do</dt>
-                  <dd className="tabular text-right">
-                    {formatDateTimeShort(issue.wontDo.at, timeZone)}
-                  </dd>
-                </div>
-              ) : (
-                issue.doneAt && (
-                  <div className="flex justify-between gap-3">
-                    <dt>Done</dt>
-                    <dd className="tabular text-right">
-                      {formatDateTimeShort(issue.doneAt, timeZone)}
-                    </dd>
-                  </div>
+                canWork && (
+                  <button
+                    type="button"
+                    onClick={() => setAddingKid(true)}
+                    className={QUIET_ADD}
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    Add {isEpic ? TASK.one : SUBTASK.one}
+                  </button>
                 )
               )}
-            </dl>
-          </Disclosure>
-        </aside>
+            </section>
+          ) : (
+            canWork && (
+              <div className="order-2">
+                <button
+                  type="button"
+                  onClick={() => setAddingKid(true)}
+                  className={QUIET_ADD}
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                  Add {isEpic ? TASK.one : SUBTASK.one}
+                </button>
+              </div>
+            )
+          ))}
+
+        {connected && (
+          <TaskFiles
+            issueId={issue.id}
+            issueKey={issue.key}
+            attachments={thread.attachments ?? NO_FILES}
+            canAttach={canAttachToTask}
+            canRemove={(file) =>
+              !readOnly &&
+              (file.uploadedBy === meId || (personal ? isOwner : canManage))
+            }
+            onChanged={reloadThread}
+          />
+        )}
+
+        <LinkedTasks
+          key={issue.id}
+          issueId={issue.id}
+          onChanged={reloadThread}
+        />
+      </div>
+
+      <div className="border-t border-line pt-4">
+        <SectionTabs
+          label="Comments and history"
+          items={[
+            {
+              id: "comments",
+              label: "Comments",
+              ...(nothingSaid ? {} : { count: comments.length }),
+            },
+            { id: "history", label: "History" },
+          ]}
+          value={tab}
+          onChange={setTab}
+        >
+          {tab === "comments" ? (
+            <div className="space-y-5">
+              {canComment && meId && (
+                <MentionComposer
+                  people={people}
+                  memberIds={project.memberIds}
+                  meId={meId}
+                  attach={connected ? { issueId: issue.id } : undefined}
+                  onPost={async (body, attachments) => {
+                    const result =
+                      attachments.length > 0
+                        ? await actions.addComment(issue.id, body, {
+                            attachments,
+                          })
+                        : await actions.addComment(issue.id, body);
+                    return result.ok;
+                  }}
+                />
+              )}
+              {nothingSaid && !(canComment && meId) && (
+                <p className="text-body-sm text-muted">No comments</p>
+              )}
+              {!nothingSaid && (
+                <ul className="space-y-5">
+                  {comments.map((comment) => (
+                    <CommentItem
+                      key={comment.id}
+                      comment={comment}
+                      people={people}
+                      memberIds={project.memberIds}
+                      meId={meId}
+                      timeZone={timeZone}
+                      canEdit={
+                        !readOnly && meId !== null && comment.authorId === meId
+                      }
+                      canDelete={canDelete(comment)}
+                      onSave={async (body) =>
+                        (await actions.editComment(issue.id, comment.id, body))
+                          .ok
+                      }
+                      onDelete={() =>
+                        void actions.deleteComment(issue.id, comment.id)
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : history.length === 0 ? (
+            <p className="text-body-sm text-muted">Nothing yet</p>
+          ) : (
+            <ul className="space-y-3">
+              {history.map((row) => {
+                const text = describeActivity(row, lookup);
+                return (
+                  <li key={row.id} className="flex items-start gap-2.5">
+                    <PersonAvatar people={people} id={row.actorId} decorative />
+                    <p className="min-w-0 flex-1 pt-0.5 text-body-sm text-muted">
+                      <span className="font-medium text-ink">
+                        {row.actorId ? people.nameOf(row.actorId) : "Someone"}
+                      </span>{" "}
+                      {text.verb}
+                      {text.from !== null && text.to !== null && (
+                        <>
+                          {" "}
+                          <span className="line-through">
+                            {text.from}
+                          </span> to <span className="text-ink">{text.to}</span>
+                        </>
+                      )}{" "}
+                      <time
+                        dateTime={row.at}
+                        className="whitespace-nowrap text-meta"
+                      >
+                        {formatDateTimeShort(row.at, timeZone)}
+                      </time>
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </SectionTabs>
       </div>
     </div>
+  );
+}
+
+/** When something happened to the task, by the clock. */
+function When({ label, at }: { label: string; at: string }) {
+  return (
+    <PanelRow label={label}>
+      <span className="tabular">{at}</span>
+    </PanelRow>
   );
 }

@@ -164,6 +164,7 @@ export function AdvancesScreen() {
                   id: advance.id,
                   item: advance,
                   name: advance.employeeName,
+                  employeeId: advance.employeeId,
                   amount: advance.amountKobo / 100,
                   title: `${advance.employeeName} asked for pay early`,
                   facts: [

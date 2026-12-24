@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { Button, EmptyState, rowClick } from "@/components/ui";
-import { TypeIcon } from "@/components/projects/glyphs";
+import {
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  rowClick,
+} from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { useProject } from "@/components/projects/project-context";
 import { percent } from "@/lib/projects/progress";
+import { sprintDatesProblem } from "@/lib/projects/sprints";
 import {
   earliestRunningLeft,
   openingScroll,
@@ -17,29 +25,31 @@ import {
   INITIATIVE,
   NEW_INITIATIVE,
   TAB_LABEL,
-  TASK,
 } from "@/lib/projects/terms";
 import type { Issue } from "@/lib/projects/types";
 
 /**
- * The roadmap: epics on a timeline.
+ * Timeline: the project's initiatives, from their start to their due date.
  *
- * Each epic with a start and a due date is a bar from one to the other, filled
- * as far as its issues are done (points-weighted, an issue with no points
- * counting as one, sub-tasks left out). The month header, the line for today and
- * the whole-pixel positions all come from `lib/projects/roadmap.ts`.
+ * Each one with both dates is a bar, filled as far as its tasks are done
+ * (weighted by effort, a task with none counting as one, subtasks left out).
+ * The month header, the line for today and the whole-pixel positions all come
+ * from `lib/projects/roadmap.ts`. One missing a date is listed under it, with
+ * the two dates one press away.
  *
  * The timeline scrolls inside its own box, so the page never scrolls sideways,
- * and the epic names stay put on the left while it does. It opens with today in
- * view. Click anywhere on an epic's row, or focus its bar and press Enter, to
- * open the drawer; the bar is the one tab stop a row has, and the name column is
- * a mouse convenience that says the same thing.
+ * and the names stay put on the left while it does. It opens with today in
+ * view. Click anywhere on a row, or focus its bar and press Enter, to open it;
+ * the bar is the one tab stop a row has, and the name column is a mouse
+ * convenience that says the same thing.
  */
 
-const ROW = "h-14";
+const ROW = "h-16";
 const HEAD = "h-14";
-const LABEL_COLUMN = "w-40 sm:w-60";
-const LABEL_CHAR_PX = 8;
+const LABEL_COLUMN = "w-36 sm:w-64";
+/** The right edge of that column, which is where the timeline comes into view. */
+const LABEL_EDGE = "left-36 sm:left-64";
+const LABEL_CHAR_PX = 9;
 
 export function RoadmapView() {
   const { project, issues, epics, canWork, today, openIssue, openCreate } =
@@ -73,11 +83,11 @@ export function RoadmapView() {
     return (
       <EmptyState
         title={EMPTY.noInitiatives}
-        description={`Give an ${INITIATIVE.one} a start and due date to see it here.`}
+        description={`An ${INITIATIVE.one} is a piece of work with several tasks in it.`}
         {...(canWork
           ? {
               action: (
-                <Button variant="secondary" onClick={newEpic}>
+                <Button variant="outline" onClick={newEpic}>
                   <Plus aria-hidden="true" className="size-4" />
                   {NEW_INITIATIVE}
                 </Button>
@@ -90,26 +100,19 @@ export function RoadmapView() {
 
   const { range } = model;
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-h4 text-ink">{TAB_LABEL.roadmap}</h2>
-          <p className="mt-1 text-body-sm text-muted">
-            Bars fill as {TASK.many} get done.
-          </p>
-        </div>
-        {canWork && (
-          <Button variant="secondary" onClick={newEpic}>
-            <Plus aria-hidden="true" className="size-4" />
-            {NEW_INITIATIVE}
-          </Button>
-        )}
-      </div>
+  const add = canWork && (
+    <Button variant="outline" size="sm" onClick={newEpic}>
+      <Plus aria-hidden="true" className="size-4" />
+      {NEW_INITIATIVE}
+    </Button>
+  );
 
-      {drawn ? (
-        <div className="overflow-hidden rounded-lg border border-line bg-surface">
-          <div ref={scroller} className="scroll-x">
+  return (
+    <div className="space-y-9">
+      <h2 className="sr-only">{TAB_LABEL.roadmap}</h2>
+      {drawn && (
+        <LedgerSection title={INITIATIVE.Many} action={add}>
+          <div ref={scroller} className="scroll-x border-y border-line">
             <div className="flex min-w-max">
               {/* Names. Sticky so they stay while the timeline scrolls under
                   them; opaque so what scrolls under them is not visible. */}
@@ -117,29 +120,22 @@ export function RoadmapView() {
                 aria-hidden="true"
                 className={`sticky left-0 z-20 shrink-0 border-r border-line bg-surface ${LABEL_COLUMN}`}
               >
-                <div
-                  className={`flex items-end border-b border-line bg-sunken px-3 pb-2 text-meta font-semibold text-muted ${HEAD}`}
-                >
-                  {INITIATIVE.One}
-                </div>
+                <div className={`border-b border-line ${HEAD}`} />
                 {model.rows.map((row) => (
                   <div
                     key={row.epic.id}
                     onClick={rowClick<HTMLDivElement>(() =>
                       openIssue(row.epic),
                     )}
-                    className={`flex cursor-pointer flex-col justify-center border-b border-line px-3 last:border-b-0 hover:bg-sunken ${ROW}`}
+                    className={`flex cursor-pointer flex-col justify-center border-b border-line pr-3 last:border-b-0 hover:bg-canvas ${ROW}`}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <TypeIcon type="EPIC" />
-                      <span
-                        title={row.epic.title}
-                        className="truncate text-body-sm font-medium text-ink"
-                      >
-                        {row.epic.title}
-                      </span>
+                    <span
+                      title={row.epic.title}
+                      className="truncate text-body-sm font-medium text-ink"
+                    >
+                      {row.epic.title}
                     </span>
-                    <span className="tabular truncate pl-7 text-meta text-muted">
+                    <span className="tabular truncate text-meta text-muted">
                       {row.summary}
                     </span>
                   </div>
@@ -147,16 +143,17 @@ export function RoadmapView() {
               </div>
 
               <div className="relative shrink-0" style={{ width: range.width }}>
-                <div
-                  className={`relative border-b border-line bg-sunken ${HEAD}`}
-                >
+                <div className={`relative border-b border-line ${HEAD}`}>
                   {range.months.map((month) => (
                     <span
                       key={month.day}
-                      className="absolute top-2 whitespace-nowrap pl-2 text-meta font-medium text-muted"
-                      style={{ left: month.x }}
+                      className="absolute top-2 flex whitespace-nowrap text-meta text-muted"
+                      style={{ left: month.x, width: month.width }}
                     >
-                      {month.label}
+                      {/* Stays readable while its month is part-scrolled. */}
+                      <span className={`sticky pl-2 ${LABEL_EDGE}`}>
+                        {month.label}
+                      </span>
                     </span>
                   ))}
                 </div>
@@ -179,10 +176,10 @@ export function RoadmapView() {
                     className="absolute bottom-0 top-8 flex -translate-x-1/2 flex-col items-center"
                     style={{ left: model.todayX }}
                   >
-                    <span className="rounded-sm bg-accent px-1.5 text-meta font-semibold text-white">
+                    <span className="bg-surface px-1 text-meta font-semibold text-accent-text">
                       Today
                     </span>
-                    <span className="w-0.5 flex-1 bg-accent" />
+                    <span className="w-px flex-1 bg-accent-text" />
                   </span>
                 </div>
 
@@ -196,7 +193,7 @@ export function RoadmapView() {
                       className={`relative cursor-pointer border-b border-line last:border-b-0 ${ROW}`}
                     >
                       <Bar row={row} onOpen={() => openIssue(row.epic)} />
-                      {!row.labelInside && (
+                      {!row.labelInside && row.label && (
                         <OutsideLabel row={row} width={range.width} />
                       )}
                     </li>
@@ -205,15 +202,15 @@ export function RoadmapView() {
               </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <p className="text-body-sm text-muted">
-          No {INITIATIVE.one} has a start and due date yet.
-        </p>
+        </LedgerSection>
       )}
 
       {model.undated.length > 0 && (
-        <Undated epics={model.undated} onOpen={openIssue} />
+        <Undated
+          epics={model.undated}
+          onOpen={openIssue}
+          action={drawn ? null : add}
+        />
       )}
     </div>
   );
@@ -283,29 +280,161 @@ function OutsideLabel({ row, width }: { row: RoadmapRow; width: number }) {
   );
 }
 
+/** The initiatives that cannot be drawn yet, each one press from being drawn. */
 function Undated({
   epics,
   onOpen,
+  action,
 }: {
   epics: Issue[];
   onOpen: (epic: Issue) => void;
+  action: React.ReactNode;
 }) {
+  const { canWork } = useProject();
+  const [asking, setAsking] = useState<Issue | null>(null);
+  const [open, setOpen] = useState(false);
+  const name = `${INITIATIVE.Many} without dates`;
   return (
-    <section
-      aria-label={`${INITIATIVE.Many} that need dates`}
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-sunken px-4 py-3"
-    >
-      <h3 className="mr-1 text-body-sm font-semibold text-ink">
-        {INITIATIVE.Many} that need dates
-      </h3>
-      {epics.map((epic) => (
-        <Button key={epic.id} size="sm" onClick={() => onOpen(epic)}>
-          <TypeIcon type="EPIC" />
-          <span className="tabular">{epic.key}</span>
-          <span aria-hidden="true">·</span>
-          <span className="max-w-[14rem] truncate">{epic.title}</span>
-        </Button>
-      ))}
+    <section aria-label={name}>
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
+        <h2 className="text-body-md font-semibold text-ink">{name}</h2>
+        {action}
+      </div>
+      <ul className="mt-2 border-t border-line">
+        {epics.map((epic) => (
+          <li
+            key={epic.id}
+            className="flex min-h-13 items-center justify-between gap-3 border-b border-line py-2"
+          >
+            <button
+              type="button"
+              onClick={() => onOpen(epic)}
+              className="min-w-0 truncate rounded-sm text-left text-body-sm font-medium text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            >
+              <span className="sr-only">{epic.key}: </span>
+              {epic.title}
+            </button>
+            {canWork && (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={`Set dates for ${epic.title}`}
+                onClick={() => {
+                  setAsking(epic);
+                  setOpen(true);
+                }}
+              >
+                Set dates
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <DatesDialog epic={asking} open={open} onClose={() => setOpen(false)} />
     </section>
+  );
+}
+
+/** The two dates and nothing else: saving them puts the initiative on the timeline. */
+function DatesDialog({
+  epic,
+  open,
+  onClose,
+}: {
+  epic: Issue | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { actions } = useProject();
+  const formId = useId();
+  const [start, setStart] = useState("");
+  const [due, setDue] = useState("");
+  const [startError, setStartError] = useState("");
+  const [dueError, setDueError] = useState("");
+  const [refusal, setRefusal] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setStart(epic?.startDate ?? "");
+      setDue(epic?.dueDate ?? "");
+      setStartError("");
+      setDueError("");
+      setRefusal("");
+      setBusy(false);
+    }
+  }
+  if (!epic) return null;
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!epic) return;
+    const early = sprintDatesProblem(start || null, due || null);
+    setStartError(start ? "" : "Choose the day it starts.");
+    setDueError(due ? (early ?? "") : "Choose the day it is due.");
+    if (!start || !due || early) return;
+    setBusy(true);
+    setRefusal("");
+    const result = await actions.patchIssue(
+      epic,
+      { startDate: start, dueDate: due },
+      { quiet: true },
+    );
+    if (!result.ok) {
+      setBusy(false);
+      setRefusal(result.message);
+      return;
+    }
+    onClose();
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={epic.title}
+      size="sm"
+      footer={
+        <>
+          {refusal && (
+            <p role="alert" className="mr-auto text-body-sm text-ink">
+              {refusal}
+            </p>
+          )}
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} variant="accent" loading={busy}>
+            Save dates
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => void save(event)}
+        className="grid gap-4 sm:grid-cols-2"
+      >
+        <Field
+          label="Start date"
+          {...(startError ? { error: startError } : {})}
+        >
+          <Input
+            type="date"
+            value={start}
+            onChange={(event) => setStart(event.target.value)}
+          />
+        </Field>
+        <Field label="Due date" {...(dueError ? { error: dueError } : {})}>
+          <Input
+            type="date"
+            value={due}
+            onChange={(event) => setDue(event.target.value)}
+          />
+        </Field>
+      </form>
+    </Modal>
   );
 }

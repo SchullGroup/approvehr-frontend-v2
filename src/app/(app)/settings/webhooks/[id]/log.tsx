@@ -171,7 +171,6 @@ export function DeliveryLog({
           {log.rows.length === 0 ? (
             <EmptyState
               compact
-              plain
               title={filtered ? "Nothing matches that" : "Nothing sent yet"}
             />
           ) : (

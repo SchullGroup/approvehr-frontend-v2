@@ -1,17 +1,19 @@
 import { Check } from "lucide-react";
+import { InfoTooltip } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import type { Streak, WeekDot } from "@/lib/wellness/streak";
 import { WellnessArt } from "./art";
 
 /**
- * Your streak: a flame, the day count and the week as seven dots.
+ * Your streak, which leads the page: how many days in a row, and this week as
+ * seven dots.
  *
  * ## Yours alone, and never a debt
  *
  * A streak is derived from the person's own log and shown only to them: there
  * is no board of streaks, no share button and no comparison with anybody. The
  * words encourage and never threaten. A run that has ended is a run you had; the
- * card says a new one can start today, and nothing about what was lost. This is
+ * page says a new one can start today, and nothing about what was lost. This is
  * a health-adjacent feature, not a loyalty scheme.
  *
  * The week's dots are a calendar week, Monday to Sunday. A day after today is
@@ -32,7 +34,13 @@ export function WeekDots({
     >
       {dots.map((dot) => (
         <li key={dot.day} className="flex flex-1 flex-col items-center gap-1.5">
-          <span aria-hidden="true" className="text-meta text-muted">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "text-meta",
+              dot.isToday ? "font-semibold text-ink" : "text-muted",
+            )}
+          >
             {dot.initial}
           </span>
           <span
@@ -40,12 +48,12 @@ export function WeekDots({
             className={cn(
               "flex size-7 items-center justify-center rounded-full",
               dot.logged
-                ? "bg-well-green text-well-ink"
-                : dot.upcoming
-                  ? "border border-dashed border-line-strong"
-                  : "bg-sunken",
-              dot.isToday &&
-                "ring-2 ring-well-peri-text ring-offset-2 ring-offset-surface",
+                ? "bg-check text-well-ink"
+                : dot.isToday
+                  ? "border-[1.5px] border-accent-text"
+                  : dot.upcoming
+                    ? "border border-dashed border-line-strong"
+                    : "bg-sunken",
             )}
           >
             {dot.logged && <Check className="size-4" strokeWidth={3} />}
@@ -65,7 +73,7 @@ export function WeekDots({
   );
 }
 
-export function StreakCard({
+export function StreakLead({
   streak,
   last,
   dots,
@@ -96,34 +104,38 @@ export function StreakCard({
     <section
       aria-label="Your streak"
       className={cn(
-        "flex min-w-0 flex-col gap-4 rounded-3xl border border-line bg-surface p-5 sm:p-6",
+        "flex flex-wrap items-center justify-between gap-x-12 gap-y-6",
         className,
       )}
     >
-      <div className="flex items-center gap-4">
+      <div className="flex min-w-0 items-center gap-5">
         <WellnessArt
           name={streak.days >= 3 ? "avocado" : "flame"}
           mood={mood}
-          size={88}
+          size={92}
+          className="max-sm:size-18"
         />
         <div className="min-w-0">
           {running ? (
-            <p className="flex items-baseline gap-2">
+            <p className="flex flex-wrap items-baseline gap-x-2.5">
               <span className="tabular text-h1 text-ink">{count}</span>
-              <span className="text-body-md text-body">
+              <span className="inline-flex items-center gap-2 text-body-md text-body">
                 {streak.days === 1 ? "day in a row" : "days in a row"}
+                <InfoTooltip
+                  label="About your streak"
+                  text="A day counts when you log water or steps."
+                />
               </span>
             </p>
           ) : (
             <p className="text-h3 text-ink">A new run can start today</p>
           )}
-          <p className="mt-1 text-body-sm text-muted">{line}</p>
+          <p className="mt-1 text-body-sm text-muted">
+            {line} Only you can see this.
+          </p>
         </div>
       </div>
-      <WeekDots dots={dots} />
-      <p className="text-meta text-muted">
-        Only you can see this. A day counts when you log water or steps.
-      </p>
+      <WeekDots dots={dots} className="w-full max-w-sm sm:w-80" />
     </section>
   );
 }

@@ -103,7 +103,7 @@ describe("Objective on a new task", () => {
     const { createIssue } = renderDialog();
     await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
     setDue();
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
     expect(createIssue.mock.calls[0]![0]).not.toHaveProperty("goalId");
   });
 
@@ -112,7 +112,7 @@ describe("Objective on a new task", () => {
     await userEvent.selectOptions(screen.getByLabelText(/^Objective/), "g2");
     await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
     setDue();
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
     expect(createIssue.mock.calls[0]![0]).toMatchObject({ goalId: "g2" });
   });
 

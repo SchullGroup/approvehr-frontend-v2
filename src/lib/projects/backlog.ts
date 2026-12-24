@@ -327,33 +327,34 @@ export type CompletionDestination =
   { kind: "backlog" } | { kind: "sprint"; name: string } | { kind: "new" };
 
 /**
- * The line said after a sprint is completed, from real figures only:
- * "Cycle 3 completed, 22 of 26 effort done; 3 tasks moved to Later".
+ * What is said once a cycle is completed, from real figures only: how much of it
+ * was done, and where the rest went.
  *
- * Points when the sprint was estimated, issues when it was not (a sprint of
- * unpointed work would otherwise read "0 of 0 points"). Nothing is said about
- * moving when nothing moved.
+ * Effort when the cycle was estimated, tasks when it was not (a cycle nobody
+ * estimated would otherwise read "0 of 0 effort"). Null for either when there is
+ * nothing to say: an empty cycle did nothing, and nothing moved if all was done.
  */
-export function completionLine(
-  name: string,
+export function completionFacts(
   figures: SprintFigures,
   to: CompletionDestination,
-): string {
-  let line = `${name} completed`;
-  if (figures.issues > 0) {
-    line +=
-      figures.points > 0
-        ? `, ${figures.donePoints} of ${figures.points} ${EFFORT.one} done`
-        : `, ${figures.doneIssues} of ${count(figures.issues, "task")} done`;
-  }
-  if (figures.openIssues > 0) {
-    const where =
-      to.kind === "backlog"
-        ? LATER
-        : to.kind === "sprint"
-          ? to.name
-          : `a new ${CYCLE.one}`;
-    line += `; ${count(figures.openIssues, "task")} moved to ${where}`;
-  }
-  return line;
+): { done: string | null; moved: string | null } {
+  const done =
+    figures.issues === 0
+      ? null
+      : figures.points > 0
+        ? `${figures.donePoints} of ${figures.points} ${EFFORT.one} done.`
+        : `${figures.doneIssues} of ${count(figures.issues, "task")} done.`;
+  const where =
+    to.kind === "backlog"
+      ? LATER
+      : to.kind === "sprint"
+        ? to.name
+        : `a new ${CYCLE.one}`;
+  return {
+    done,
+    moved:
+      figures.openIssues > 0
+        ? `${count(figures.openIssues, "task")} moved to ${where}`
+        : null,
+  };
 }

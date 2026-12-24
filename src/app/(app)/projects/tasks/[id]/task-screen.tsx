@@ -3,13 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ListChecks } from "lucide-react";
-import {
-  Button,
-  ButtonLink,
-  EmptyState,
-  LoadState,
-  Skeleton,
-} from "@/components/ui";
+import { ButtonLink, EmptyState, LoadState, Skeleton } from "@/components/ui";
 import { NotFoundState } from "@/components/portal/not-found-state";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ProjectsOff } from "@/components/projects/module-off";
@@ -98,7 +92,18 @@ function Opened({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, version]);
 
-  if (state.status === "missing") {
+  /* A task opened by itself has no list behind it, so closing it goes to the one
+     it belongs on: your own, or your team's for somebody you lead. */
+  const target = state.status === "ready" ? state.target : null;
+  const close = () => {
+    setOpen(false);
+    router.push(
+      target?.kind === "reduced" ? "/projects/team" : "/projects/mine",
+    );
+  };
+
+  /* Not said on the way out: a task that was just deleted is meant to be gone. */
+  if (state.status === "missing" && open) {
     return (
       <>
         <PageHeader title="Page not found" />
@@ -108,9 +113,9 @@ function Opened({ id }: { id: string }) {
               plain
               icon={<ListChecks />}
               title="This task is not here any more"
-              description="This task was removed or you're no longer on its project."
+              description="It was deleted, or you are no longer on its project."
               action={
-                <ButtonLink href="/projects/mine" variant="secondary">
+                <ButtonLink href="/projects/mine" variant="outline">
                   Back to My tasks
                 </ButtonLink>
               }
@@ -126,11 +131,7 @@ function Opened({ id }: { id: string }) {
     return <ProjectsOff />;
   }
 
-  const target = state.status === "ready" ? state.target : null;
-  const title =
-    target && target.kind !== "board"
-      ? `${target.issue.key} ${target.issue.title}`
-      : "Task";
+  const title = target && target.kind !== "board" ? target.issue.title : "Task";
 
   return (
     <>
@@ -143,24 +144,7 @@ function Opened({ id }: { id: string }) {
           subject="this task"
           skeleton={<Skeleton className="h-40" aria-label="Opening the task" />}
         >
-          {target && target.kind !== "board" && !open && (
-            <EmptyState
-              plain
-              icon={<ListChecks />}
-              title="The task is closed"
-              description="Open it again, or go back to your tasks."
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  <Button variant="primary" onClick={() => setOpen(true)}>
-                    Open the task
-                  </Button>
-                  <ButtonLink href="/projects/mine" variant="secondary">
-                    My tasks
-                  </ButtonLink>
-                </div>
-              }
-            />
-          )}
+          {null}
         </LoadState>
       </PageBody>
 
@@ -168,7 +152,7 @@ function Opened({ id }: { id: string }) {
         <PersonalIssueDrawer
           issueId={open ? target.issue.id : null}
           issues={[]}
-          onClose={() => setOpen(false)}
+          onClose={close}
           onChanged={reload}
         />
       )}
@@ -176,7 +160,7 @@ function Opened({ id }: { id: string }) {
         <ReducedIssueDrawer
           detail={open ? target : null}
           assigneeName={people.nameOf(target.issue.assigneeId)}
-          onClose={() => setOpen(false)}
+          onClose={close}
         />
       )}
     </>
