@@ -97,16 +97,14 @@ export function usePreview(postingId: string) {
     status: "idle" | "loading" | "ready" | "failed";
     preview: CriteriaPreview | null;
     message: string | null;
-    /** The draft it answers, to say when the draft has moved on. */
-    asked: string;
-  }>({ status: "idle", preview: null, message: null, asked: "" });
+  }>({ status: "idle", preview: null, message: null });
   const latest = useRef(0);
 
   const run = useCallback(
-    async (criteria: Criteria, key: string) => {
+    async (criteria: Criteria) => {
       latest.current += 1;
       const mine = latest.current;
-      setState((now) => ({ ...now, status: "loading", asked: key }));
+      setState({ status: "loading", preview: null, message: null });
       try {
         const preview = await gateway.criteria.preview(
           postingId,
@@ -114,7 +112,7 @@ export function usePreview(postingId: string) {
           new AbortController().signal,
         );
         if (mine === latest.current)
-          setState({ status: "ready", preview, message: null, asked: key });
+          setState({ status: "ready", preview, message: null });
       } catch (error) {
         if (mine === latest.current)
           setState({
@@ -124,7 +122,6 @@ export function usePreview(postingId: string) {
               error instanceof ApiError
                 ? error.message
                 : "The preview could not be made. Try again.",
-            asked: key,
           });
       }
     },
@@ -203,25 +200,36 @@ export function useRescore(postingId: string) {
 
 /* ------------------------------------------------------------------ pass mark */
 
-export function usePassMark(postingId: string) {
+export function usePassMark(postingId: string, enabled = true) {
   const gateway = useScreeningGateway();
   const loaded = useLoaded<PassMark>(
     `passmark:${gateway.mode}:${postingId}`,
-    true,
+    enabled,
     (signal) => gateway.passMark.get(postingId, signal),
   );
+  /* As with the criteria: what was just saved, until the re-read of it arrives. */
+  const [justSaved, setJustSaved] = useState<{
+    mark: PassMark;
+    until: number;
+  } | null>(null);
+  const mark =
+    justSaved && loaded.settled < justSaved.until
+      ? justSaved.mark
+      : loaded.data;
+
   const save = useCallback(
     async (input: PassMarkInput) => {
       const next = await gateway.passMark.save(postingId, input);
+      setJustSaved({ mark: next, until: loaded.nextAttempt() });
       loaded.reload();
       return next;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gateway, postingId, loaded.reload],
+    [gateway, postingId, loaded.reload, loaded.nextAttempt],
   );
   return {
-    mark: loaded.data,
-    loading: loaded.loading,
+    mark,
+    loading: loaded.loading && mark === null,
     error: loaded.error,
     reload: loaded.reload,
     save,
@@ -234,8 +242,15 @@ export function usePassMark(postingId: string) {
  * Asked once the typing pauses. `current` says whether the count in hand answers
  * what is in the boxes this moment: debouncing the request must not leave an old
  * number on the screen as though it were the new one.
+ *
+ * `round` goes up when a re-score finishes, so the count is asked again of the new
+ * scores.
  */
-export function usePassMarkCount(postingId: string, input: PassMarkInput) {
+export function usePassMarkCount(
+  postingId: string,
+  input: PassMarkInput,
+  { enabled = true, round = 0 }: { enabled?: boolean; round?: number } = {},
+) {
   const gateway = useScreeningGateway();
   const live = JSON.stringify([
     input.fitMin,
@@ -245,8 +260,8 @@ export function usePassMarkCount(postingId: string, input: PassMarkInput) {
   ]);
   const settled = useDebounced(live, 500);
   const loaded = useLoaded<PassMarkCount>(
-    `count:${gateway.mode}:${postingId}:${settled}`,
-    true,
+    `count:${gateway.mode}:${postingId}:${String(round)}:${settled}`,
+    enabled,
     (signal) => {
       const [fitMin, assessmentMin, assessmentTest, flagKnockouts] = JSON.parse(
         settled,
@@ -355,11 +370,14 @@ export function useBelowList(postingId: string, filters: BelowFilters) {
   });
 }
 
-export function useBelowCount(postingId: string) {
+export function useBelowCount(
+  postingId: string,
+  { enabled = true, round = 0 }: { enabled?: boolean; round?: number } = {},
+) {
   const gateway = useScreeningGateway();
   const loaded = useLoaded<BelowCount>(
-    `below-count:${gateway.mode}:${postingId}`,
-    true,
+    `below-count:${gateway.mode}:${postingId}:${String(round)}`,
+    enabled,
     (signal) => gateway.below.count(postingId, signal),
   );
   return {
