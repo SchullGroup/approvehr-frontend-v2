@@ -301,7 +301,7 @@ function Reports() {
                API's own figure and day where it sends them. */
             {
               label: headcount.base
-                ? `Employed on ${formatDay(headcount.base.asOf)}`
+                ? `Staff on ${formatDay(headcount.base.asOf)}`
                 : "Employed",
               value: (headcount.base?.total ?? totalPeople).toLocaleString(),
             },

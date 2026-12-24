@@ -66,7 +66,19 @@ export function WorkTrackersSection({
       router.push(`/settings/integrations/work-trackers/${connectionId}`);
   }, [returnStatus, router]);
 
-  if (!connected) return null;
+  /* Only what can be connected here, or already is. A tool nobody can press
+     Connect on tells the reader nothing. */
+  const usable = providers.filter(
+    (provider) =>
+      (provider.available && provider.configured) ||
+      provider.connections.some((c) => c.status !== "DISCONNECTED"),
+  );
+  const nothingToShow =
+    !loading &&
+    !error &&
+    usable.length === 0 &&
+    returnStatus.status !== "error";
+  if (!connected || nothingToShow) return null;
 
   return (
     <LedgerSection title="Work trackers">
@@ -84,11 +96,11 @@ export function WorkTrackersSection({
         error={error}
         subject="the work trackers"
         onRetry={reload}
-        hasData={providers.length > 0}
+        hasData={usable.length > 0}
         skeleton="list"
       >
         <ul className="divide-y divide-line border-y border-line">
-          {providers.map((provider) => (
+          {usable.map((provider) => (
             <Provider
               key={provider.slug}
               provider={provider}
@@ -129,20 +141,14 @@ function Provider({
   return (
     <li className="flex min-h-14 items-center justify-between gap-4 py-3 text-body-sm">
       <span className="font-medium text-ink">{provider.name}</span>
-      {!provider.available ? (
-        <span className="text-muted">Coming soon</span>
-      ) : !provider.configured ? (
-        <span className="text-muted">Not set up on this server</span>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Connect ${provider.name}`}
-          onClick={onConnect}
-        >
-          Connect
-        </Button>
-      )}
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Connect ${provider.name}`}
+        onClick={onConnect}
+      >
+        Connect
+      </Button>
     </li>
   );
 }

@@ -34,6 +34,10 @@ const CATEGORY_ORDER: Integration["category"][] = [
   "Communication",
 ];
 
+/** Still in the API's list of things to ask for, and working since: clock-in
+ *  devices are added in Attendance settings. */
+const BUILT: ReadonlySet<string> = new Set(["biometric"]);
+
 /**
  * What can be connected, and whether it is.
  *
@@ -121,7 +125,7 @@ function NotReady() {
     ? (fetched?.rows ?? [])
     : settings.integrations;
   const rows = CATEGORY_ORDER.flatMap((category) =>
-    all.filter((row) => row.category === category),
+    all.filter((row) => row.category === category && !BUILT.has(row.id)),
   );
 
   async function ask(row: Row, status: "unavailable" | "requested") {
@@ -203,10 +207,6 @@ function NotReady() {
         </ul>
       </LoadState>
       <Refusal className="mt-3">{refused}</Refusal>
-      <p className="mt-3 text-body-sm text-muted">
-        Bank payment files and statutory schedules already come out of every
-        payroll. None of these is needed to pay anybody.
-      </p>
     </LedgerSection>
   );
 }
