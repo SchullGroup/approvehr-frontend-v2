@@ -177,7 +177,7 @@ function Drafting({ goalsLoading }: { goalsLoading: boolean }) {
   return (
     <ol
       role="status"
-      className="divide-y divide-line border-y border-line text-body text-ink"
+      className="divide-y divide-line border-y border-line text-body-md text-ink"
     >
       <li className="flex items-center gap-3 py-3">
         {goalsLoading ? (
@@ -206,7 +206,7 @@ function Drafting({ goalsLoading }: { goalsLoading: boolean }) {
 function Grounded({ grounding }: { grounding: ApiGrounding }) {
   return (
     <Disclosure title="What this was drafted from" level={3}>
-      <ul className="flex list-disc flex-col gap-1 pl-5 text-body-sm text-body">
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-body-sm text-body-md">
         {grounding.facts.map((fact) => (
           <li key={fact}>{fact}</li>
         ))}
@@ -599,9 +599,9 @@ export function DraftPeriodWizard() {
         {step === "goals" && (
           <>
             {goalOutcome?.available === false ? (
-              <p className="text-body text-ink">{goalOutcome.reason}</p>
+              <p className="text-body-md text-ink">{goalOutcome.reason}</p>
             ) : goals.length === 0 ? (
-              <p className="text-body text-muted">
+              <p className="text-body-md text-muted">
                 No objectives here. You can add them once the period is created.
               </p>
             ) : (
@@ -673,14 +673,14 @@ export function DraftPeriodWizard() {
         {step === "questions" && (
           <>
             {questionDraft.error ? (
-              <p role="alert" className="text-body text-ink">
+              <p role="alert" className="text-body-md text-ink">
                 {questionDraft.error}
               </p>
             ) : questionOutcome?.available === false ? (
-              <p className="text-body text-ink">{questionOutcome.reason}</p>
+              <p className="text-body-md text-ink">{questionOutcome.reason}</p>
             ) : null}
             {questions.length === 0 ? (
-              <p className="text-body text-muted">
+              <p className="text-body-md text-muted">
                 No questions here. You can write them once the period is
                 created. It needs at least one to start.
               </p>
@@ -747,7 +747,7 @@ export function DraftPeriodWizard() {
             {/* Named rather than dropped. A target that silently did not appear is
                 one somebody discovers is missing at the appraisal. */}
             {measuresWithout.length > 0 && (
-              <p className="text-body-sm text-body">
+              <p className="text-body-sm text-body-md">
                 Left out until{" "}
                 {measuresWithout.length === 1 ? "it has" : "they have"} a
                 figure:{" "}
@@ -755,7 +755,7 @@ export function DraftPeriodWizard() {
               </p>
             )}
             {questions.length === 0 && (
-              <p className="text-body-sm text-body">
+              <p className="text-body-sm text-body-md">
                 It needs at least one question before it can start.
               </p>
             )}

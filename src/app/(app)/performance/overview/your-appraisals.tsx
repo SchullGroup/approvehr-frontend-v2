@@ -24,6 +24,7 @@ import {
   ratingWordsFrom,
   type ApiPeerFeedback,
 } from "@/lib/api/performance";
+import { scoreHeadline } from "@/lib/performance/score-wording";
 import { useRatingScale } from "@/lib/store/performance";
 import { periodWords } from "../review-parts";
 import type { OwnPeriod } from "./steps";
@@ -97,7 +98,7 @@ export function YourAppraisals({ rows }: { rows: readonly OwnPeriod[] }) {
                 <TD align="right" className="text-ink">
                   {row.main.kind === "SELF"
                     ? null
-                    : ratingToRead(row.main, ratingWords)}
+                    : scoreHeadline(ratingToRead(row.main, ratingWords) ?? "")}
                 </TD>
                 {more && (
                   <TD align="right" className="w-px">

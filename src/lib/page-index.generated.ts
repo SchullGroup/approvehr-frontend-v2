@@ -353,8 +353,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/performance/periods/new",
-    "title": "Draft a period",
-    "description": "Describe an appraisal period in a sentence or two and edit the goals and questions that come back. Nothing is created until the last screen."
+    "title": "New appraisal period",
+    "description": "Describe an appraisal period in a sentence or two and edit the objectives and questions that come back. Nothing is created until the last screen."
   },
   {
     "href": "/performance/results",

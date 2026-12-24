@@ -264,7 +264,9 @@ export function BigChoice({
       )}
     >
       <span className="min-w-0">
-        <span className="block text-body font-medium text-ink">{children}</span>
+        <span className="block text-body-md font-medium text-ink">
+          {children}
+        </span>
         {description && (
           <span className="mt-0.5 block text-body-sm text-muted">
             {description}

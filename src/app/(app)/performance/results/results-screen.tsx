@@ -212,8 +212,9 @@ function Headline({
           <p className="tabular text-h1 font-semibold text-ink">
             {average}
             {/* An average of many ratings has no one word to read back in, so the
-                scale is named beside it. rating-scale-prose */}
+                scale is named beside it. */}
             <span className="ml-2 text-body-md font-normal tracking-normal text-muted">
+              {/* rating-scale-prose */}
               out of 5
             </span>
           </p>

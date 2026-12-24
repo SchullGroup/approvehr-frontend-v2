@@ -624,7 +624,7 @@ describe("what a department is never asked", () => {
     /* Its share has to go to the sections that are asked, and nothing is sent until it does. */
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(save).not.toHaveBeenCalled();
-    for (const appraisal of ["Manager appraisal", "Self appraisal"]) {
+    for (const appraisal of ["Manager appraisal", "Self-appraisal"]) {
       const core = weight(`Core competencies, weight under ${appraisal}`);
       const other = weight(
         `Behavioural competencies, weight under ${appraisal}`,
