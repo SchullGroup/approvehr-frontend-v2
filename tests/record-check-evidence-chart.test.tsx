@@ -116,3 +116,32 @@ it("leaves out peer feedback that exists but has too few answers to average", ()
   expect(screen.getByText("2 agreed, 1 measured")).toBeInTheDocument();
   expect(screen.queryByText(/Peer feedback/)).toBeNull();
 });
+
+describe("why a manager kept their mark", () => {
+  it("is on the page for HR, not folded away with what each side wrote", () => {
+    render(
+      <RecordCheck
+        cycleId="c1"
+        flag={flag()}
+        claims={{
+          manager: [
+            {
+              author: "Ada Obi",
+              rating: "2 out of 5",
+              summary: null,
+              markReason: "Two of the four releases were rolled back.",
+              answers: [],
+            },
+          ],
+          employee: null,
+        }}
+      />,
+    );
+    expect(
+      screen.getByText("Why Ada Obi kept their rating:"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Two of the four releases were rolled back\./),
+    ).toBeInTheDocument();
+  });
+});

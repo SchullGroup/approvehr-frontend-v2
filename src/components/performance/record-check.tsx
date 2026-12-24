@@ -64,6 +64,22 @@ export function RecordCheck({
         </section>
       )}
 
+      {/* The manager saw this gap before sending and said why it stands. */}
+      {claims?.manager.map(
+        ({ author, markReason }) =>
+          markReason && (
+            <p
+              key={author}
+              className="-mt-4 text-body-sm leading-relaxed text-body"
+            >
+              <span className="font-medium text-ink">
+                Why {author} kept their rating:
+              </span>{" "}
+              {markReason}
+            </p>
+          ),
+      )}
+
       {flagged && <Note cycleId={cycleId} employeeId={flag.employeeId} />}
 
       {flagged && flag.patterns.length > 0 && (
@@ -344,14 +360,6 @@ function Claim({ who, claim }: { who: string; claim: ApiClaim }) {
         <p className="mt-1.5 text-body-sm leading-relaxed text-body">
           {claim.summary}
         </p>
-      )}
-      {claim.markReason && (
-        <div className="mt-3">
-          <p className="text-body-sm text-muted">Why they kept their rating</p>
-          <p className="mt-0.5 text-body-sm leading-relaxed text-body">
-            {claim.markReason}
-          </p>
-        </div>
       )}
       {claim.answers.map((answer) => (
         <div key={answer.question} className="mt-3">
