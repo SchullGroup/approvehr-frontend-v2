@@ -253,7 +253,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () => ({
       assistantWired,
       earlyPay: features.earlyPay,
-      earlyPayHidden: features.earnedWage === false,
+      /* Whoever answers the requests keeps the page: there may be earlier ones on
+         it. For everybody else it opened on "not available here yet". */
+      earlyPayHidden:
+        features.earnedWage === false ||
+        (features.earnedWageOffered === false &&
+          !hasPermission(permissions, "APPROVE_LOANS")),
       lending: features.lending,
       lendingOn: features.lendingOn,
       rows: {
@@ -285,6 +290,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       assistantWired,
       features.earlyPay,
       features.earnedWage,
+      features.earnedWageOffered,
       features.lending,
       features.lendingOn,
       isManager,

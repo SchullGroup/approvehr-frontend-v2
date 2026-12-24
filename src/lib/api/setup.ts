@@ -429,6 +429,8 @@ export type ApiFeatures = {
    * behind sends it nowhere.
    */
   earnedWage?: boolean;
+  /** Whether anybody could be paid early as things stand: on, with money to pay it from. */
+  earnedWageOffered?: boolean;
   /**
    * Whether ApproveHR lets this company offer lender loans. Read-only: only
    * the admin console moves it, and `PATCH /setup/features` refuses it. Optional

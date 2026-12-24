@@ -58,10 +58,15 @@ beforeEach(() => {
 });
 
 describe("the assistant pages, with no assistant answering", () => {
-  it("are not there, rather than a page that says it is off", () => {
+  it("says it is not on for the company, and gives a way back", () => {
     render(<AssistantScreen />);
-    expect(screen.getByText(/We could not find/)).toBeTruthy();
-    expect(screen.queryByText(/not switched on/)).toBeNull();
+    expect(
+      screen.getByText("The assistant is not on for your company"),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to Home" })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
     expect(screen.queryByText(/GEMINI/)).toBeNull();
   });
 
