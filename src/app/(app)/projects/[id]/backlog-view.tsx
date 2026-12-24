@@ -427,30 +427,39 @@ function CycleSection({
               {canManage && isNext && blocker && count > 0 && (
                 <span className="text-body-sm text-muted">{blocker}</span>
               )}
-              <RowActions
-                label={`More for ${sprint.name}`}
-                items={[
-                  {
-                    label: ADD_FROM_LATER,
-                    icon: <ListPlus aria-hidden="true" />,
-                    onSelect: () => onDo("add"),
-                    available: canWork && hasLater,
-                  },
-                  {
-                    label: EDIT_CYCLE,
-                    icon: <Pencil aria-hidden="true" />,
-                    onSelect: () => onDo("edit"),
-                    available: canManage,
-                  },
-                  {
-                    label: DELETE_CYCLE,
-                    icon: <Trash2 aria-hidden="true" />,
-                    tone: "danger",
-                    onSelect: () => onDo("delete"),
-                    available: canManage && !running,
-                  },
-                ]}
-              />
+              {/* The one thing here for somebody who works the tasks and does
+                  not run the cycle: a button, not a menu of one. An empty cycle
+                  offers it in its own list. */}
+              {!canManage && canWork && hasLater && count > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => onDo("add")}>
+                  {ADD_FROM_LATER}
+                </Button>
+              )}
+              {canManage && (
+                <RowActions
+                  label={`More for ${sprint.name}`}
+                  items={[
+                    {
+                      label: ADD_FROM_LATER,
+                      icon: <ListPlus aria-hidden="true" />,
+                      onSelect: () => onDo("add"),
+                      available: canWork && hasLater,
+                    },
+                    {
+                      label: EDIT_CYCLE,
+                      icon: <Pencil aria-hidden="true" />,
+                      onSelect: () => onDo("edit"),
+                    },
+                    {
+                      label: DELETE_CYCLE,
+                      icon: <Trash2 aria-hidden="true" />,
+                      tone: "danger",
+                      onSelect: () => onDo("delete"),
+                      available: !running,
+                    },
+                  ]}
+                />
+              )}
             </>
           }
         >

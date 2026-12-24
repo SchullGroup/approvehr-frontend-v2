@@ -7,7 +7,6 @@ import {
   defaultBurndownSprint,
   niceStep,
   pointsAxis,
-  pointsOf,
   doneInWeek,
   sprintShortName,
   statusBreakdown,
@@ -41,7 +40,6 @@ const dayOf = (instant: string) => instant.slice(0, 10);
 const data = buildSample({ today: TODAY, now: NOW, people: PEOPLE });
 const statuses = data.project.statuses;
 const TODO = statuses.find((s) => s.name === "To Do")!.id;
-const PROG = statuses.find((s) => s.name === "In Progress")!.id;
 const DONE = statuses.find((s) => s.name === "Done")!.id;
 
 let counter = 0;

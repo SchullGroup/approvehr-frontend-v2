@@ -803,24 +803,20 @@ describe("editing and deleting a sprint", () => {
 });
 
 describe("who sees what", () => {
-  it("lets a member plan but gives them no sprint controls", async () => {
+  it("lets a member plan but gives them no sprint controls", () => {
     renderView(sampleData(), { canManage: false });
     expect(screen.queryByRole("button", { name: /Start cycle/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Complete cycle/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull();
-    /* Every cycle's menu holds filling it from Later and nothing else. */
-    for (const more of screen.getAllByRole("button", { name: /^More for / })) {
-      await userEvent.click(more);
-      expect(
-        (await screen.findAllByRole("menuitem")).map((i) => i.textContent),
-      ).toEqual(["Add tasks from Later"]);
-      await userEvent.keyboard("{Escape}");
-    }
+    expect(screen.queryByRole("button", { name: /^More for / })).toBeNull();
     /* Planning is theirs: the menu, the grip, the quick row, a new sprint. */
     expect(screen.getByLabelText("Move CHK-19 to…")).toBeInTheDocument();
     expect(screen.getByLabelText("Drag CHK-19")).toBeInTheDocument();
     expect(screen.getByLabelText("Add a task to Later")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Add tasks from Later" }).length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getByRole("button", { name: "New cycle" }),
     ).toBeInTheDocument();
