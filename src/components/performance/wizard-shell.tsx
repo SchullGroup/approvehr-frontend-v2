@@ -154,6 +154,9 @@ export function WizardShell({
         </div>
       ) : (
         <form
+          /* The page says what is missing itself. The browser's own check stopped the press before it
+             got here, and refused a saved weight of 33.33 for not being a whole number. */
+          noValidate
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
