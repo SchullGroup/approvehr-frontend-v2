@@ -222,6 +222,7 @@ export function StepperModal({
   canContinue = true,
   busy = false,
   secondaryAction,
+  unsaved,
   children,
 }: {
   open: boolean;
@@ -237,6 +238,8 @@ export function StepperModal({
   canContinue?: boolean;
   busy?: boolean;
   secondaryAction?: React.ReactNode;
+  /** Something is filled in, on this step or one before it: closing asks first. */
+  unsaved?: boolean | undefined;
   children: React.ReactNode;
 }) {
   const { index, steps, furthest, isFirst, isLast, back, next, goTo } = stepper;
@@ -248,6 +251,7 @@ export function StepperModal({
       title={title}
       description={description}
       size={size}
+      unsaved={unsaved}
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <div className="flex items-center gap-2">

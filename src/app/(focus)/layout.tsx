@@ -1,4 +1,4 @@
-import { ToastProvider } from "@/components/ui";
+import { LeaveQuestionHost, ToastProvider } from "@/components/ui";
 import { AuthGate } from "@/components/portal/auth-gate";
 import { ErrorReporting } from "@/components/portal/error-reporting";
 import { ThemeEffect } from "@/components/portal/theme-effect";
@@ -30,6 +30,7 @@ export default function FocusLayout({
       <ThemeEffect />
       <ErrorReporting />
       <ToastProvider>
+        <LeaveQuestionHost />
         <AuthGate>
           <main id="main" className="min-h-dvh bg-surface">
             {children}

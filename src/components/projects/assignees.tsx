@@ -3,10 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Search, UserPlus } from "lucide-react";
 import { Avatar } from "@/components/ui";
+import { registerPopup } from "@/lib/popups";
 import { cn } from "@/lib/cn";
 import type { People } from "@/lib/store/project-session";
 import { PersonAvatar } from "./person";
-import { registerPopup } from "./popups";
 
 /**
  * Several people on one task: who is on it, and choosing them.

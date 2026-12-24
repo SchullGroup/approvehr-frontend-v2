@@ -1,37 +1,59 @@
 "use client";
 
 import { useEffect } from "react";
+import { askToLeave } from "@/lib/leaving";
 
 /**
  * Stop somebody leaving a page with unsaved work, unless they mean to.
  *
- * Two doors out, and a guard on each:
+ * Three doors out, and a guard on each:
  *
- * - **The browser's own** — closing the tab, reloading, typing another address —
- *   asks through `beforeunload`, which is the only way a page is allowed to.
- * - **A link inside the app** — the sidebar, a breadcrumb, a "Back" button that is
- *   an anchor — is caught in the capture phase, before the router sees the click,
- *   and put to the person in a confirm. Cancelling the click cancels the move.
+ * - **The browser's own**: closing the tab, reloading, typing another address. Asked
+ *   through `beforeunload`, which is the only way a page is allowed to.
+ * - **A link inside the app**: the sidebar, a breadcrumb, a "Back" button that is an
+ *   anchor. Caught in the capture phase, before the router sees the click, and let
+ *   through again if the person says so.
+ * - **The browser's Back button**, where the browser lets a page hold it back (the
+ *   Navigation API). Where it does not, Back still leaves without asking.
  *
- * Only while `dirty`. It adds nothing when there is nothing to lose, which is
- * what keeps it from becoming a prompt people click through without reading.
+ * A tab or a button that swaps the editor for something else on the same page goes
+ * through `leaveThen`.
  *
- * It does not catch the browser's Back button, which gives a page no way to ask;
- * the "Unsaved changes" note on the screen is what covers that.
+ * Only while `dirty`. It adds nothing when there is nothing to lose, which is what
+ * keeps it from becoming a question people answer without reading.
  */
-export const UNSAVED_PROMPT =
-  "You have unsaved changes. Leave without saving them?";
 
 /** How many editors on the page hold unsaved work. */
 let holding = 0;
+/** The person has just said to leave, so the move they asked for goes through. */
+let letThrough = false;
 
-/**
- * For a way out that is neither: a button or a tab that swaps the editor for
- * something else on the same page. True when there is nothing to lose, or the
- * person said to lose it.
- */
-export const mayLeave = (): boolean =>
-  holding === 0 || window.confirm(UNSAVED_PROMPT);
+function pass(go: () => void): void {
+  letThrough = true;
+  try {
+    go();
+  } finally {
+    letThrough = false;
+  }
+}
+
+/** Do this now, or once the person has said they do not mind losing what they typed. */
+export function leaveThen(go: () => void): void {
+  if (holding === 0) {
+    go();
+    return;
+  }
+  askToLeave((leave) => {
+    if (leave) pass(go);
+  });
+}
+
+/* Only what is used of it: not every browser has it, nor every version of the DOM types. */
+type TraverseEvent = Event & {
+  navigationType: string;
+  destination: { key: string };
+};
+type Navigation = EventTarget & { traverseTo: (key: string) => unknown };
 
 export function useUnsavedGuard(dirty: boolean): void {
   useEffect(() => {
@@ -45,7 +67,7 @@ export function useUnsavedGuard(dirty: boolean): void {
     };
 
     const click = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0) return;
+      if (letThrough || event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
         return;
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
@@ -60,18 +82,35 @@ export function useUnsavedGuard(dirty: boolean): void {
         url.search === window.location.search
       )
         return;
-      if (!window.confirm(UNSAVED_PROMPT)) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      event.preventDefault();
+      event.stopPropagation();
+      askToLeave((leave) => {
+        if (leave) pass(() => anchor.click());
+      });
+    };
+
+    const navigation = (window as { navigation?: Navigation }).navigation;
+    let leaving = false;
+    const traverse = (event: Event) => {
+      const move = event as TraverseEvent;
+      if (leaving || move.navigationType !== "traverse" || !move.cancelable)
+        return;
+      move.preventDefault();
+      askToLeave((leave) => {
+        if (!leave) return;
+        leaving = true;
+        navigation?.traverseTo(move.destination.key);
+      });
     };
 
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", click, true);
+    navigation?.addEventListener("navigate", traverse);
     return () => {
       holding -= 1;
       window.removeEventListener("beforeunload", beforeUnload);
       document.removeEventListener("click", click, true);
+      navigation?.removeEventListener("navigate", traverse);
     };
   }, [dirty]);
 }

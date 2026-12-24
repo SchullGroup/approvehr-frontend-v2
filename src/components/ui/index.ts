@@ -53,6 +53,7 @@ export { HeroBackdrop } from "./hero-backdrop";
 export { ConnectionGlyph, NoConnectionCard } from "./no-connection";
 
 export { Modal, Drawer, DrawerSection, ConfirmDialog } from "./modal";
+export { LeaveQuestionHost } from "./leave-question-host";
 export { RowActions } from "./row-actions";
 export type { RowAction, RowActionItem } from "./row-actions";
 export { Sortable, SortableHandle } from "./sortable";

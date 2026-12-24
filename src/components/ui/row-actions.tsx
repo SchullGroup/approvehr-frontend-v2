@@ -355,6 +355,8 @@ export function RowActions({
             role="menu"
             aria-label={label}
             tabIndex={-1}
+            /* Escape is this menu's while it is open, not the dialog's it sits in. */
+            data-escape-to-popup="true"
             onKeyDown={onMenuKey}
             /* Hidden until `place` has measured it, so it never flashes in the
                corner. */

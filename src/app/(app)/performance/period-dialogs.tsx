@@ -825,6 +825,7 @@ export function QuestionsDialog({
     <Modal
       open={open}
       onClose={requestClose}
+      unsaved={false}
       title="Questions"
       size="lg"
       footer={
