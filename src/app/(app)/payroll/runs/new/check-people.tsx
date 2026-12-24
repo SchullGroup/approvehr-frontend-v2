@@ -14,6 +14,10 @@ import { useOpenSession } from "@/lib/use-open-session";
 const WORTH_CHECKING: Record<string, "gone" | "pay"> = {
   exit_last_day_passed: "gone",
   exit_final_pay: "pay",
+  exit_loan_outstanding: "pay",
+  exit_lender_loan_outstanding: "pay",
+  exit_equipment_outstanding: "pay",
+  exit_leave_untaken: "pay",
   paid_nothing: "pay",
   pay_ran_out: "pay",
   pay_changes_mid_period: "pay",

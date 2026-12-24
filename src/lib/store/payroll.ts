@@ -665,9 +665,7 @@ function demoExceptions(
         "WARNING",
         "exit_final_pay",
         person.id,
-        `${person.name} leaves this period. This is their last payslip. Check ` +
-          `the final figure and any loan balance before you approve, because ` +
-          `there is no next month to correct it in.`,
+        `${person.name} leaves this month. This is their last payslip.`,
       );
     }
   }
