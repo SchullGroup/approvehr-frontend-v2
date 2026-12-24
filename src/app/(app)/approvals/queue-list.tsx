@@ -79,17 +79,17 @@ export function WaitingList({
 }
 
 /**
- * Whether this one can be put back. Not an attendance correction or a change to
- * somebody's record: the record has already moved. Reopening a bank details
- * change only puts the row back in the queue, with the new account still on the
- * record and a request the server will not decide twice. Not a payroll or a
- * loan: each is undone in its own module.
+ * Whether this one can be put back: the server says, row by row. One too old to
+ * say can put back leave and holidays, and only pretended to with the rest: the
+ * request returned to the list with its change still made. The demo keeps its own
+ * rows, where a payroll, a loan and a corrected day are undone in their module.
  */
 const canUndo = (item: QueueItem): boolean =>
-  item.kind !== "attendance_correction" &&
-  !(item.kind === "record_change" && item.ref?.store === "approval") &&
-  item.kind !== "payroll_run" &&
-  item.kind !== "loan";
+  item.ref?.store === "approval"
+    ? (item.undoable ?? (item.kind === "leave" || item.kind === "holiday"))
+    : item.kind !== "attendance_correction" &&
+      item.kind !== "payroll_run" &&
+      item.kind !== "loan";
 
 export function DecidedHere({
   rows,

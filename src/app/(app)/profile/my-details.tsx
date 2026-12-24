@@ -328,7 +328,7 @@ export function MyDetails({
                       {change && (
                         <StatusLine
                           tone="moving"
-                          className="mt-1 whitespace-normal"
+                          className="mt-1 flex whitespace-normal"
                         >
                           With {HR_CHECKS.has(key) ? "HR" : "payroll"}:{" "}
                           {change.summary}

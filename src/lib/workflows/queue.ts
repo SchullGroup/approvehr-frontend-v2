@@ -200,6 +200,8 @@ export type QueueItem = {
    * their own module, so the inbox has to be able to open the record itself.
    */
   subjectId?: string;
+  /** What the server says about taking a decision back. Absent on an older one. */
+  undoable?: boolean;
 };
 
 export type QueueLeave = {
@@ -358,6 +360,7 @@ export function queueItemFromApproval(
     ...(label ? { deadline: label } : {}),
     ...(isPastDeadline(row.deadlineAt) ? { pastDeadline: true } : {}),
     ref: { store: "approval", id: row.id },
+    ...(row.undoable === undefined ? {} : { undoable: row.undoable }),
     ...(row.subjectType === "leave_requests"
       ? { leaveRequestId: row.subjectId }
       : {}),

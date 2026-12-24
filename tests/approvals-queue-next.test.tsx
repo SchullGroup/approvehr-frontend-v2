@@ -211,7 +211,21 @@ describe("deciding", () => {
     await waitFor(() => expect(open("Ada")).toHaveFocus());
   });
 
-  it("offers no Undo on a change to somebody's record, which has already been made", () => {
+  it("offers Undo where the server says it can put the change back", () => {
+    queue.items = [row("Bola")];
+    queue.decided = [
+      { item: row("Ada", { undoable: true }), decision: "approved" },
+      { item: row("Chidi", { undoable: false }), decision: "approved" },
+    ];
+    show();
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Undo/ })
+        .map((one) => one.ariaLabel),
+    ).toEqual(["Undo the decision on Bank details for Ada"]);
+  });
+
+  it("offers no Undo on a changed record from a server too old to say", () => {
     queue.items = [row("Bola")];
     queue.decided = [{ item: row("Ada"), decision: "approved" }];
     show();
