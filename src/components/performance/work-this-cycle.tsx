@@ -8,7 +8,7 @@ import { useProjectsGate } from "@/lib/store/project-session";
 import { useOrgTimezone } from "@/lib/store/session";
 import { CompletedItem } from "./completed-item";
 import { useFlagging } from "./work-flags";
-import { WORK_LEFT_OUT, WorkList } from "./work-list";
+import { PROJECTS_WORK_LABEL, WORK_LEFT_OUT, WorkList } from "./work-list";
 
 /**
  * The work done in a review's period, read inside the review and the answering form.
@@ -86,7 +86,7 @@ export function WorkThisCycle({
   /** The review is about the reader, so it speaks to "you". */
   own: boolean;
   enabled?: boolean;
-  /** In a card of its own, for a page. A drawer has its own surface. */
+  /** A named part of its own, for a page. A drawer has its own surface. */
   framed?: boolean;
   /** One more rule for the tooltip: why this list may differ from the one the appraiser read. */
   note?: string;
@@ -139,7 +139,8 @@ export function WorkThisCycle({
       : "the last 90 days";
   const flagged = flagging.countIn(work.items.map((item) => item.id));
   const lead = [
-    `${String(work.summary.finished)} finished`,
+    /* On a page it can sit under a list from another tool, so it says where it is from. */
+    `${String(work.summary.finished)} finished${framed ? " in Projects" : ""}`,
     work.capped ? `latest ${String(work.items.length)} shown` : null,
     flagged,
   ]
@@ -149,6 +150,7 @@ export function WorkThisCycle({
   return (
     <WorkList
       framed={framed}
+      label={PROJECTS_WORK_LABEL}
       lead={lead}
       note={[
         `Finished on the project boards, ${period}. For reading beside the answers; it does not change the score.`,

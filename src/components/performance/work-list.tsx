@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Card, CardBody } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+
+/** What a screen reader calls the list of tasks finished on the project boards. */
+export const PROJECTS_WORK_LABEL = "Work finished in Projects";
 
 /** How many rows show before "Show all". */
 export const WORK_SHOWN = 10;
@@ -24,7 +27,7 @@ export const WORK_LEFT_OUT =
  * flag is, how long it is kept) are the one tooltip. Nothing recorded is a quiet "Not recorded" and the
  * same tooltip, because a short list is not a short record of work.
  *
- * `framed` draws it in a card of its own, for a page; a drawer has its own surface and leaves it off.
+ * `framed` makes it a part of its own on a page, with a name to go to; a drawer has its own and leaves it off.
  */
 export function WorkList({
   lead,
@@ -42,7 +45,7 @@ export function WorkList({
   /** The rows, each a `WorkRow`, newest first. */
   rows: readonly React.ReactNode[];
   framed?: boolean;
-  /** What a screen reader calls the card, since it has no heading to read. */
+  /** What a screen reader calls it, since it has no heading to read. */
   label?: string;
   /** A change that failed, in the server's own words. */
   problem?: string | null;
@@ -76,9 +79,7 @@ export function WorkList({
   );
 
   return framed ? (
-    <Card {...(label ? { as: "section", "aria-label": label } : {})}>
-      <CardBody>{body}</CardBody>
-    </Card>
+    <section {...(label ? { "aria-label": label } : {})}>{body}</section>
   ) : (
     body
   );

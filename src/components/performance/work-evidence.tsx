@@ -42,7 +42,7 @@ export function WorkEvidence({
 }: {
   employeeId: string | null;
   range: EvidenceRange;
-  /** What a screen reader calls the card. It is not drawn: the page around it says what it is. */
+  /** What a screen reader calls the list. It is not drawn: the first line says where the work is from. */
   title?: string;
 }) {
   const { evidence, loading, error, reload } = useWorkEvidence(
@@ -77,8 +77,8 @@ export function WorkEvidence({
       label={title}
       lead={
         summary.completed > 0
-          ? `${String(summary.completed)} finished`
-          : "None finished"
+          ? `${String(summary.completed)} finished in ${providers.join(" and ")}`
+          : `None finished in ${providers.join(" and ")}`
       }
       note={`Tickets from ${providers.join(" and ")}, ${formatDateShort(evidence.from, timeZone)} to ${formatDateShort(evidence.to, timeZone)}. Only what was tracked there is here, so a short list is not a short record of work. They are for your conversation and are not part of the score.`}
       rows={evidence.tasks.map((task) => (

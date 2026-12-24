@@ -299,7 +299,7 @@ describe("the record", () => {
   it("leads with what was kept, says when it was taken and what it is for in its tooltip, and draws no live list", async () => {
     mount();
     expect(kept()).toBeInTheDocument();
-    expect(screen.getByText("3 finished")).toBeInTheDocument();
+    expect(screen.getByText("3 finished in Projects")).toBeInTheDocument();
     expect(live()).not.toBeInTheDocument();
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
     await readNote();
@@ -310,9 +310,10 @@ describe("the record", () => {
     ).toBeInTheDocument();
   });
 
-  it("is in a card of its own", () => {
+  it("is a named part of the page, with no box around it", () => {
     const { container } = mount();
-    expect(container.querySelector("[data-card]")).not.toBeNull();
+    expect(container.querySelector("section[aria-label]")).not.toBeNull();
+    expect(container.querySelector("[data-card]")).toBeNull();
   });
 
   it("says how many finished in one small line, with no fact grid", () => {
@@ -400,7 +401,7 @@ describe("the record", () => {
     );
     mount();
     expect(
-      screen.getByText("1432 finished · newest 3 kept"),
+      screen.getByText("1432 finished in Projects · newest 3 kept"),
     ).toBeInTheDocument();
   });
 
@@ -427,7 +428,9 @@ describe("the record", () => {
       );
       mount({ own });
       expect(screen.getByText("Not recorded")).toBeInTheDocument();
-      expect(screen.queryByText("0 finished")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("0 finished in Projects"),
+      ).not.toBeInTheDocument();
       expect(screen.queryByText(/No finished tasks/)).not.toBeInTheDocument();
       /* Said where it is read, so a short or empty list is never a short record of work. */
       await readNote();

@@ -582,7 +582,7 @@ function QuietLine({
  */
 function WorkTab({ review, own }: { review: ApiReviewDetail; own: boolean }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-10">
       <WorkEvidence
         employeeId={review.subjectId}
         range={review.cycleId ? { cycleId: review.cycleId } : {}}
