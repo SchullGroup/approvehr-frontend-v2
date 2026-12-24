@@ -2,63 +2,57 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChartColumn, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import {
-  BarChart,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   Disclosure,
   EmptyState,
   LoadState,
   Select,
-  Stat,
-  StatGrid,
+  TableWrap,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
-  TableWrap,
 } from "@/components/ui";
+import { LedgerHead, LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { sentenceOf } from "@/lib/api/department-weights";
-import type { ApiCycle } from "@/lib/api/performance";
-import {
-  NO_RESULTS_PERIOD,
-  RESULTS_PERIOD_RUNNING,
-  RESULTS_RESTRICTED,
-  chooseResultsPeriod,
-  resultsPeriods,
-} from "@/lib/performance/results-period";
+import type { ApiCycle, ApiCycleReport } from "@/lib/api/performance";
+import { useCan } from "@/lib/permissions";
 import {
   averageWords,
-  basisWords,
   companyAverage,
   departmentResults,
   headlineWords,
   listedParts,
+  type DepartmentResult,
+  type ListedPart,
 } from "@/lib/performance/results";
+import {
+  NO_RESULTS_PERIOD,
+  RESULTS_RESTRICTED,
+  chooseResultsPeriod,
+  resultsPeriods,
+} from "@/lib/performance/results-period";
 import { stageWords } from "@/lib/performance/stage-words";
-import { useCan } from "@/lib/permissions";
 import {
   useAppraisals,
   useCycleReport,
   useCycleScores,
 } from "@/lib/store/performance";
+import { AverageBar, DepartmentTable } from "./average-tables";
 
 /**
- * How the whole company came out in one appraisal period, on one screen.
+ * How the whole company came out in one appraisal period, on one screen: the
+ * company's average, then each department's, then each part of the score.
  *
- * The period's report has all of this and more, a tab at a time, behind the period's own page. This is
- * the same figures put side by side, with a door of its own: the company's average, the average of each
- * part of the score, and the average of each department, with the people each rests on beside it.
- *
- * It opens on the latest period whose results have been shared, or on the one in play when none has,
- * and a picker changes the period. Every figure is an average of a score the server already worked
- * out (`lib/performance/results`), and a department or a part nobody has a score for is drawn as having
- * none, never as a low average.
+ * It opens on the latest period whose results have been shared, or on the one in
+ * play when none has. Every figure is an average of a score the server already
+ * worked out (`lib/performance/results`), and one nobody has a score for is
+ * said to have none, never drawn as a low average.
  */
 export function ResultsHome() {
   const appraisals = useAppraisals();
@@ -73,10 +67,7 @@ export function ResultsHome() {
   if (appraisals.loading || appraisals.error || cycleId === null) {
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Results"
-        />
+        <PageHeader title="Results" />
         <PageBody>
           <LoadState
             loading={appraisals.loading}
@@ -85,13 +76,10 @@ export function ResultsHome() {
             onRetry={appraisals.reload}
             hasData={!appraisals.loading && appraisals.error === null}
           >
-            <Card>
-              <EmptyState
-                icon={<ChartColumn aria-hidden="true" />}
-                title={NO_RESULTS_PERIOD.title}
-                description={NO_RESULTS_PERIOD.description}
-              />
-            </Card>
+            <EmptyState
+              title={NO_RESULTS_PERIOD.title}
+              description={NO_RESULTS_PERIOD.description}
+            />
           </LoadState>
         </PageBody>
       </>
@@ -123,34 +111,29 @@ function ResultsScreen({
   const report = detail.report;
   const cycle = detail.cycle ?? choices.find((one) => one.id === cycleId);
 
-  const picker =
-    choices.length > 1 ? (
-      <Select
-        aria-label="Appraisal period"
-        value={cycleId}
-        onChange={(event) => onPick(event.target.value)}
-      >
-        {choices.map((one) => (
-          <option key={one.id} value={one.id}>
-            {one.name}
-          </option>
-        ))}
-      </Select>
-    ) : undefined;
-
   return (
     <>
       <PageHeader
-        breadcrumb={[{ href: "/performance", label: "Performance" }]}
         title="Results"
         action={
           <>
-            {picker}
+            {choices.length > 1 && (
+              <Select
+                aria-label="Appraisal period"
+                value={cycleId}
+                onChange={(event) => onPick(event.target.value)}
+              >
+                {choices.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}
+                  </option>
+                ))}
+              </Select>
+            )}
             {canSeeCompany && (
               <ButtonLink
                 href={`/performance/periods/${cycleId}/report`}
                 variant="outline"
-                size="sm"
               >
                 Full report
               </ButtonLink>
@@ -159,21 +142,19 @@ function ResultsScreen({
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
+      <PageBody>
         {!canSeeCompany ? (
-          <Card>
-            <EmptyState
-              plain
-              icon={<Users aria-hidden="true" />}
-              title={RESULTS_RESTRICTED.title}
-              description={RESULTS_RESTRICTED.description}
-              action={
-                <ButtonLink href="/performance" variant="outline">
-                  Your own rating
-                </ButtonLink>
-              }
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<Users aria-hidden="true" />}
+            title={RESULTS_RESTRICTED.title}
+            description={RESULTS_RESTRICTED.description}
+            action={
+              <ButtonLink href="/performance" variant="outline">
+                Your own rating
+              </ButtonLink>
+            }
+          />
         ) : (
           <LoadState
             loading={detail.loading}
@@ -184,34 +165,24 @@ function ResultsScreen({
             skeleton="page"
           >
             {report && report.marks.people === 0 && (
-              <Card>
-                <EmptyState
-                  compact
-                  icon={<Users aria-hidden="true" />}
-                  title="Nobody is in this period"
-                />
-              </Card>
+              <EmptyState title="Nobody is in this period" />
             )}
             {report && report.marks.people > 0 && (
-              <>
+              <div className="flex flex-col gap-10">
                 <Headline
                   report={report}
                   stage={cycle?.stageLabel ?? report.stage}
                 />
-                {report.stage !== "PUBLISHED" && (
-                  <p className="text-body-sm text-muted">
-                    {RESULTS_PERIOD_RUNNING}
-                  </p>
+                {report.marks.scored > 0 && (
+                  <Breakdown
+                    report={report}
+                    register={scores.register}
+                    loading={scores.loading}
+                    error={scores.error}
+                    onRetry={scores.reload}
+                  />
                 )}
-                <PartsAverages report={report} />
-                <DepartmentAverages
-                  report={report}
-                  register={scores.register}
-                  loading={scores.loading}
-                  error={scores.error}
-                  onRetry={scores.reload}
-                />
-              </>
+              </div>
             )}
           </LoadState>
         )}
@@ -220,86 +191,58 @@ function ResultsScreen({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-
-/** The three figures first: the company's average, who it rests on, and where the period stands. */
+/** The company's average, how many people it rests on, and whether it can still move. */
 function Headline({
   report,
   stage,
 }: {
-  report: NonNullable<ReturnType<typeof useCycleReport>["report"]>;
+  report: ApiCycleReport;
   stage: string;
 }) {
   const average = companyAverage(report);
-  const { scored, unscored, people } = report.marks;
-  /* An average of many ratings has no one word to read back in, so the figure is given with the
-     scale it is read on. It is prose about the scale, not a rating somebody gave. rating-scale-prose */
-  const averageBasis = `Out of 5, across ${String(scored)} ${scored === 1 ? "person" : "people"} with a score.`;
+  const { scored, people } = report.marks;
+  const published = report.stage === "PUBLISHED";
   return (
-    <StatGrid columns={3}>
-      <Stat
-        label="Company average"
-        value={average ?? "No score yet"}
-        {...(average === null ? {} : { hint: averageBasis })}
-      />
-      <Stat
-        label="People with a score"
-        value={basisWords(scored, people)}
-        {...(unscored === 0
-          ? {}
-          : {
-              hint: `${String(unscored)} ${unscored === 1 ? "has" : "have"} no score.`,
-            })}
-      />
-      <Stat
-        label="Where the period stands"
-        value={headlineWords(stageWords(stage))}
-        {...(report.stage === "PUBLISHED" ? {} : { hint: "Not shared yet." })}
-      />
-    </StatGrid>
+    <LedgerHead
+      title="Company average"
+      figure={
+        average === null ? (
+          <p className="text-h3 text-ink">No scores yet</p>
+        ) : (
+          <p className="tabular text-h1 font-semibold text-ink">
+            {average}
+            {/* An average of many ratings has no one word to read back in, so the
+                scale is named beside it. rating-scale-prose */}
+            <span className="ml-2 text-body-md font-normal tracking-normal text-muted">
+              out of 5
+            </span>
+          </p>
+        )
+      }
+      subline={
+        <>
+          <StatusLine tone={published ? "good" : "moving"}>
+            {headlineWords(stageWords(stage))}
+          </StatusLine>
+          <span>
+            {scored} of {people} people have a score
+          </span>
+          {!published && scored > 0 && <span>These can still change</span>}
+        </>
+      }
+    />
   );
 }
 
-/** Each part of the score: its average across the people it counted for, and how many that was. */
-function PartsAverages({
-  report,
-}: {
-  report: NonNullable<ReturnType<typeof useCycleReport>["report"]>;
-}) {
-  const parts = listedParts(report);
-  if (parts.length === 0) return null;
-  return (
-    <Card>
-      <CardHeader
-        title="By part of the score"
-        // An average is read on the scale, so the scale is named. rating-scale-prose
-        description="Each part's average across the people it counted for, out of 5. The count beside a part is how many people that is."
-      />
-      <CardBody>
-        <BarChart
-          points={parts.map((part) => ({
-            label: `${part.label} (${basisWords(part.includedPeople, report.marks.people)})`,
-            value: part.meanBp,
-          }))}
-          scaleMax={10_000}
-          format={(bp) => averageWords(bp) ?? ""}
-          // An average is read on the scale, so the scale is named. rating-scale-prose
-          caption="The average of each part of the score, out of 5, across the people it counted for."
-        />
-      </CardBody>
-    </Card>
-  );
-}
-
-/** Each department's average, and behind a disclosure every part of the score by department. */
-function DepartmentAverages({
+/** By department, then by part of the score, then the two together on request. */
+function Breakdown({
   report,
   register,
   loading,
   error,
   onRetry,
 }: {
-  report: NonNullable<ReturnType<typeof useCycleReport>["report"]>;
+  report: ApiCycleReport;
   register: ReturnType<typeof useCycleScores>["register"];
   loading: boolean;
   error: ReturnType<typeof useCycleScores>["error"];
@@ -312,103 +255,119 @@ function DepartmentAverages({
   const comparison = sentenceOf(
     report.departmentWeights?.sentence ?? register?.departmentWeights?.sentence,
   );
+  const counted = parts.filter((part) => part.meanBp !== null);
+  const scored = departments.filter((one) => one.meanBp !== null);
 
   return (
-    <LoadState
-      loading={loading}
-      error={error}
-      subject="the departments' scores"
-      onRetry={onRetry}
-      hasData={register !== null}
-      skeleton="list"
-    >
-      {departments.length > 0 && (
-        <>
-          <Card>
-            <CardHeader
-              title="By department"
-              // An average is read on the scale, so the scale is named. rating-scale-prose
-              description="Each department's average score, out of 5, A to Z. The count beside a department is how many of its people have a score."
-            />
-            <CardBody className="flex flex-col gap-4">
-              {comparison !== null && (
-                <p className="text-body-sm text-muted">{comparison}</p>
-              )}
-              <BarChart
-                points={departments.map((department) => ({
-                  label: `${department.name} (${basisWords(department.scored, department.people)})`,
-                  value: department.meanBp,
-                }))}
-                scaleMax={10_000}
-                format={(bp) => averageWords(bp) ?? ""}
-                // An average is read on the scale, so the scale is named. rating-scale-prose
-                caption="The average score of each department, out of 5, among the people in it who have one."
-              />
-            </CardBody>
-          </Card>
-
-          {parts.length > 0 && (
-            <Disclosure title="Each part of the score, by department">
-              {/* An average is read on the scale, so the scale is named. rating-scale-prose */}
-              <TableWrap caption="The average of each part of the score for each department, out of 5">
-                <THead>
-                  <TH>Department</TH>
-                  {parts.map((part) => (
-                    <TH key={part.key} align="right">
-                      {part.label}
-                    </TH>
-                  ))}
-                  <TH align="right">Overall</TH>
-                </THead>
-                <TBody>
-                  {departments.map((department) => (
-                    <TR key={department.name}>
-                      <TD>
-                        <span className="font-medium text-ink">
-                          {department.name}
-                        </span>
-                      </TD>
-                      {parts.map((part) => (
-                        <TD key={part.key} align="right">
-                          <Figure
-                            bp={department.parts[part.key]?.meanBp ?? null}
-                          />
-                        </TD>
-                      ))}
-                      <TD align="right">
-                        <Figure bp={department.meanBp} strong />
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </Disclosure>
-          )}
-        </>
+    <>
+      <LoadState
+        loading={loading}
+        error={error}
+        subject="the departments' scores"
+        onRetry={onRetry}
+        hasData={register !== null}
+        skeleton="list"
+      >
+        <DepartmentTable departments={departments} note={comparison} />
+      </LoadState>
+      <PartsAverages parts={parts} people={report.marks.people} />
+      {counted.length > 0 && scored.length > 0 && (
+        <PartsByDepartment parts={counted} departments={scored} />
       )}
-    </LoadState>
+    </>
   );
 }
 
-/** A figure out of 5, or the sign that there is none: never a 0 for an absence. */
-function Figure({
-  bp,
-  strong = false,
+/** Each part of the score: its average across the people it counted for, and how many that was. */
+function PartsAverages({
+  parts,
+  people,
 }: {
-  bp: number | null;
-  strong?: boolean;
+  parts: readonly ListedPart[];
+  people: number;
 }) {
-  if (bp === null) {
-    return (
-      <span className="text-muted">
-        <span aria-hidden="true">–</span>
-        <span className="sr-only">Nothing recorded</span>
-      </span>
-    );
-  }
+  const counted = parts.filter((part) => part.meanBp !== null);
+  const without = parts.filter((part) => part.meanBp === null);
+  if (counted.length === 0) return null;
   return (
-    <span className={strong ? "tabular font-medium text-ink" : "tabular"}>
-      {averageWords(bp)}
-    </span>
+    <LedgerSection title="By part of the score">
+      <TableWrap caption="Average of each part of the score">
+        <THead>
+          <TH>Part</TH>
+          <TH align="right" className="hidden sm:table-cell">
+            Counted for
+          </TH>
+          <TH align="right" className="w-1/2">
+            Average
+          </TH>
+        </THead>
+        <TBody>
+          {counted.map((part) => (
+            <TR key={part.key}>
+              <TDPrimary
+                title={part.label}
+                subtitle={
+                  <span className="sm:hidden">
+                    Counted for {part.includedPeople} of {people}
+                  </span>
+                }
+              />
+              <TD align="right" className="tabular hidden sm:table-cell">
+                {part.includedPeople} of {people}
+              </TD>
+              <TD align="right">
+                <AverageBar bp={part.meanBp ?? 0} />
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </TableWrap>
+      {without.length > 0 && (
+        <p className="mt-3 text-body-sm text-muted">
+          Counted for nobody: {without.map((part) => part.label).join(", ")}
+        </p>
+      )}
+    </LedgerSection>
+  );
+}
+
+/** Every part for every department: the detail behind the two tables above. */
+function PartsByDepartment({
+  parts,
+  departments,
+}: {
+  parts: readonly ListedPart[];
+  departments: readonly DepartmentResult[];
+}) {
+  return (
+    <Disclosure title="Each part, by department" dense>
+      <TableWrap caption="Average of each part of the score for each department">
+        <THead>
+          <TH>Department</TH>
+          {parts.map((part) => (
+            <TH key={part.key} align="right">
+              {part.label}
+            </TH>
+          ))}
+        </THead>
+        <TBody>
+          {departments.map((department) => (
+            <TR key={department.name}>
+              <TDPrimary title={department.name} />
+              {parts.map((part) => {
+                const words = averageWords(
+                  department.parts[part.key]?.meanBp ?? null,
+                );
+                return (
+                  <TD key={part.key} align="right" className="tabular">
+                    {words ?? <span className="sr-only">No scores</span>}
+                  </TD>
+                );
+              })}
+            </TR>
+          ))}
+        </TBody>
+      </TableWrap>
+    </Disclosure>
   );
 }

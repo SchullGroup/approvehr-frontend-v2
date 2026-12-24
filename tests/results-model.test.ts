@@ -7,7 +7,7 @@ import type {
 import {
   NO_DEPARTMENT,
   averageWords,
-  basisWords,
+  listOf,
   companyAverage,
   departmentResults,
   headlineWords,
@@ -265,8 +265,13 @@ describe("the company's figures", () => {
     expect(averageWords(null)).toBeNull();
   });
 
-  it("says how many of how many a figure rests on", () => {
-    expect(basisWords(12, 14)).toBe("12 of 14");
+  it("names a few departments as a sentence would", () => {
+    expect(listOf([])).toBe("");
+    expect(listOf(["Finance"])).toBe("Finance");
+    expect(listOf(["Finance", "Legal"])).toBe("Finance and Legal");
+    expect(listOf(["Finance", "Legal", "People"])).toBe(
+      "Finance, Legal and People",
+    );
   });
 });
 

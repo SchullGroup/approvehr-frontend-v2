@@ -150,17 +150,30 @@ const makeReport = (over: Partial<ApiCycleReport> = {}): ApiCycleReport =>
 const makeRegister = (rows: ApiScoreRow[]): ApiScoreRegister =>
   ({ rows }) as unknown as ApiScoreRegister;
 
-/* A headline figure, by its label: the card it sits in. */
-const stat = (label: string) =>
-  screen.getByText(label).closest("div.rounded-lg") as HTMLElement;
+/* The page's own lead: the average, under its small title. */
+const lead = () =>
+  screen.getByRole("heading", { name: "Company average" })
+    .parentElement as HTMLElement;
 
-/* A chart's table, which is what a screen reader gets and has each label once. */
-const chartTable = (caption: RegExp) =>
-  screen.getByRole("table", { name: caption });
-const partsTable = () => chartTable(/average of each part of the score/i);
-const departmentsTable = () => chartTable(/average score of each department/i);
-const rowOf = (table: HTMLElement, label: RegExp) =>
-  within(table).getByRole("row", { name: label });
+const partsTable = () =>
+  screen.getByRole("table", { name: "Average of each part of the score" });
+const departmentsTable = () =>
+  screen.getByRole("table", { name: "Average score of each department" });
+const rowOf = (table: HTMLElement, label: string) =>
+  within(table).getByText(label).closest("tr") as HTMLElement;
+const names = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map(
+      (row) =>
+        within(row).getByRole("rowheader").querySelector("span.text-ink")
+          ?.textContent,
+    );
+const widths = (table: HTMLElement) =>
+  [...table.querySelectorAll<HTMLElement>("[data-average-bar]")].map((bar) =>
+    Number.parseFloat(bar.style.width),
+  );
 
 beforeEach(() => {
   cycles = [
@@ -186,14 +199,9 @@ beforeEach(() => {
 describe("the headline", () => {
   it("shows the company average out of 5, and the people it rests on", () => {
     render(<ResultsHome />);
-    const average = stat("Company average");
-    expect(within(average).getByText("3.7")).toBeInTheDocument();
-    expect(
-      within(average).getByText(/across 3 people with a score/),
-    ).toBeInTheDocument();
-    const people = stat("People with a score");
-    expect(within(people).getByText("3 of 4")).toBeInTheDocument();
-    expect(within(people).getByText("1 has no score.")).toBeInTheDocument();
+    expect(lead()).toHaveTextContent("3.7");
+    expect(lead()).toHaveTextContent("out of 5");
+    expect(lead()).toHaveTextContent("3 of 4 people have a score");
   });
 
   it("says nobody has a score rather than showing an average of nothing", () => {
@@ -208,52 +216,47 @@ describe("the headline", () => {
       },
     } as unknown as Partial<ApiCycleReport>);
     render(<ResultsHome />);
-    expect(screen.getByText("No score yet")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Nobody has a score in this period yet/),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("No scores yet")).toBeInTheDocument();
     expect(screen.queryByText("0.0")).not.toBeInTheDocument();
     expect(screen.queryByText("1.0")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("says where the period stands, in the product's words", () => {
     render(<ResultsHome />);
-    expect(screen.getByText("Where the period stands")).toBeInTheDocument();
-    expect(screen.getByText("Published")).toBeInTheDocument();
-    expect(
-      screen.queryByText("The results have been shared."),
-    ).not.toBeInTheDocument();
+    expect(within(lead()).getByText("Published")).toBeInTheDocument();
   });
 
-  it("says a running period is provisional, and a published one nothing of the kind", () => {
+  it("says a running period can still change, and a published one nothing of the kind", () => {
     search = "period=p3";
     report = makeReport({ stage: "SELF", published: false });
     const running = render(<ResultsHome />);
-    expect(screen.getByText(/still running/)).toBeInTheDocument();
+    expect(screen.getByText("These can still change")).toBeInTheDocument();
     running.unmount();
 
     search = "";
     report = makeReport();
     render(<ResultsHome />);
-    expect(screen.queryByText(/still running/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/can still change/)).not.toBeInTheDocument();
   });
 });
 
 describe("by part", () => {
   it("lists each weighted part with how many people it counted for, and its average", () => {
     render(<ResultsHome />);
-    const table = partsTable();
-    expect(
-      within(rowOf(table, /Delivery \(3 of 4\)/)).getByText("3.7"),
-    ).toBeInTheDocument();
-    expect(rowOf(table, /Self assessment \(0 of 4\)/)).toBeInTheDocument();
+    const delivery = rowOf(partsTable(), "Delivery");
+    expect(within(delivery).getByText("3 of 4")).toBeInTheDocument();
+    expect(within(delivery).getByText("3.7")).toBeInTheDocument();
   });
 
-  it("draws a part that counted for nobody as nothing recorded, never as a bar at 0", () => {
+  it("names a part that counted for nobody, and never draws it as a bar at 0", () => {
     render(<ResultsHome />);
-    const row = rowOf(partsTable(), /Self assessment \(0 of 4\)/);
-    expect(within(row).getByText("Nothing recorded")).toBeInTheDocument();
-    expect(row.textContent).not.toMatch(/\b1\.0\b/);
+    expect(
+      screen.getByText("Counted for nobody: Self assessment"),
+    ).toBeInTheDocument();
+    expect(
+      within(partsTable()).queryByText("Self assessment"),
+    ).not.toBeInTheDocument();
   });
 
   it("does not list a part the company weights at nothing", () => {
@@ -283,27 +286,15 @@ describe("by part", () => {
 });
 
 describe("the bars", () => {
-  const widths = (figure: Element) =>
-    [...figure.querySelectorAll<HTMLElement>("span[style]")].map((bar) =>
-      Number.parseFloat(bar.style.width),
-    );
-
   it("are drawn against the whole scale, not against the largest bar: a 3.7 is not a full bar", () => {
-    const { container } = render(<ResultsHome />);
-    const [parts, departments] = [...container.querySelectorAll("figure")];
+    render(<ResultsHome />);
     /* Delivery's average is 6667 of 10000. A scale that followed the largest bar would fill it. */
-    expect(widths(parts!)[0]).toBeCloseTo(66.67, 1);
+    expect(widths(partsTable())[0]).toBeCloseTo(66.67, 1);
     /* Engineering 5000, Finance 7000. */
-    expect(widths(departments!)).toEqual([50, 70]);
+    expect(widths(departmentsTable())).toEqual([50, 70]);
   });
 
   it("stay short when every result is low: the largest bar is not stretched to fill the track", () => {
-    /*
-     * The case above cannot tell the two scales apart: a scale that follows the largest bar rounds
-     * 6667 and 7000 up to 10000, which is the whole scale already. Here the largest part is 3000
-     * and the largest department 2500, so a scale that followed the bars would draw 60%, 50% and
-     * 20% and read as a strong result.
-     */
     report = makeReport({
       components: [
         {
@@ -321,94 +312,105 @@ describe("the bars", () => {
       row("Bola", "Finance", 2000, 2000),
       row("Dayo", "Engineering", 1000, 1000),
     ]);
-    const { container } = render(<ResultsHome />);
-    const [parts, departments] = [...container.querySelectorAll("figure")];
-    expect(widths(parts!)).toEqual([30]);
-    expect(widths(departments!)).toEqual([10, 25]);
+    render(<ResultsHome />);
+    expect(widths(partsTable())).toEqual([30]);
+    expect(widths(departmentsTable())).toEqual([10, 25]);
   });
 
-  it("draw no bar at all where there is nothing recorded", () => {
-    const { container } = render(<ResultsHome />);
-    const [parts] = [...container.querySelectorAll("figure")];
-    /* Two parts, one with no figure: one filled bar, not two. */
-    expect(widths(parts!)).toHaveLength(1);
+  it("are not drawn at all where there is nothing recorded", () => {
+    render(<ResultsHome />);
+    /* Two parts, one with no figure: one bar, not two. */
+    expect(widths(partsTable())).toHaveLength(1);
   });
 });
 
 describe("by department", () => {
   it("lists each department with how many of its people have a score, and its average", () => {
     render(<ResultsHome />);
-    const table = departmentsTable();
-    expect(
-      within(rowOf(table, /Finance \(2 of 3\)/)).getByText("3.8"),
-    ).toBeInTheDocument();
-    expect(
-      within(rowOf(table, /Engineering \(1 of 1\)/)).getByText("3.0"),
-    ).toBeInTheDocument();
+    const finance = rowOf(departmentsTable(), "Finance");
+    expect(within(finance).getByText("2 of 3")).toBeInTheDocument();
+    expect(within(finance).getByText("3.8")).toBeInTheDocument();
+    const engineering = rowOf(departmentsTable(), "Engineering");
+    expect(within(engineering).getByText("1 of 1")).toBeInTheDocument();
+    expect(within(engineering).getByText("3.0")).toBeInTheDocument();
   });
 
-  it("lists them A to Z, ranking none above another", () => {
+  it("lists them A to Z, ranking none above another, until the reader sorts them", async () => {
+    const user = userEvent.setup();
     render(<ResultsHome />);
-    const labels = within(departmentsTable())
-      .getAllByRole("rowheader")
-      .map((cell) => cell.textContent);
-    expect(labels).toEqual(["Engineering (1 of 1)", "Finance (2 of 3)"]);
+    expect(names(departmentsTable())).toEqual(["Engineering", "Finance"]);
+    await user.click(
+      within(departmentsTable()).getByRole("button", { name: /Average/ }),
+    );
+    expect(names(departmentsTable())).toEqual(["Finance", "Engineering"]);
   });
 
-  it("draws a department where nobody has a score as having none: not a low bar", () => {
+  it("names a department where nobody has a score, and never draws it as a low bar", () => {
     register = makeRegister([
       row("Ada", "Finance", 8000, 8000),
       row("Fola", "Legal", null, null),
     ]);
     render(<ResultsHome />);
-    const legal = rowOf(departmentsTable(), /Legal \(0 of 1\)/);
-    expect(within(legal).getByText("Nothing recorded")).toBeInTheDocument();
-    expect(legal.textContent).not.toMatch(/\b1\.0\b/);
+    expect(screen.getByText("No scores yet: Legal")).toBeInTheDocument();
+    expect(
+      within(departmentsTable()).queryByText("Legal"),
+    ).not.toBeInTheDocument();
+    expect(widths(departmentsTable())).toEqual([80]);
   });
 
   it("groups the people with no department under the words for it, last", () => {
     register = makeRegister([
       row("Ada", "Finance", 8000, 8000),
       row("Gina", null, 6000, 6000),
+      row("Zed", "Sales", 6000, 6000),
     ]);
     render(<ResultsHome />);
-    const labels = within(departmentsTable())
-      .getAllByRole("rowheader")
-      .map((cell) => cell.textContent);
-    expect(labels).toEqual(["Finance (1 of 1)", "No department (1 of 1)"]);
+    expect(names(departmentsTable())).toEqual([
+      "Finance",
+      "Sales",
+      "No department",
+    ]);
   });
 
-  it("puts every part by department behind a closed disclosure, with a dash and not a zero where there is nothing", async () => {
+  it("puts every part by department behind a closed disclosure, with no zero where there is nothing", async () => {
     const user = userEvent.setup();
+    register = makeRegister([
+      row("Ada", "Finance", 6000, 6000),
+      row("Dayo", "Engineering", 5000, null),
+    ]);
     render(<ResultsHome />);
     const button = screen.getByRole("button", {
-      name: /Each part of the score, by department/,
+      name: /Each part, by department/,
     });
     expect(button).toHaveAttribute("aria-expanded", "false");
     await user.click(button);
     const table = screen.getByRole("table", {
-      name: /average of each part of the score for each department/i,
+      name: /each part of the score for each department/i,
     });
-    /* Finance's Self assessment counted for nobody. */
-    const finance = within(table).getByText("Finance").closest("tr")!;
-    expect(
-      within(finance).getAllByText("Nothing recorded").length,
-    ).toBeGreaterThan(0);
-    expect(finance.textContent).not.toMatch(/\b0\.0\b/);
+    /* Nobody in Engineering has a Delivery score. */
+    const engineering = rowOf(table, "Engineering");
+    expect(within(engineering).getByText("No scores")).toBeInTheDocument();
+    expect(engineering.textContent).not.toMatch(/\d/);
   });
 
   it("draws the server's own sentence where departments are on different weights, and none otherwise", () => {
-    render(<ResultsHome />);
+    const { unmount } = render(<ResultsHome />);
     expect(screen.queryByText(/less comparable/)).not.toBeInTheDocument();
+    unmount();
+    report = makeReport({
+      departmentWeights: {
+        sentence: "Scores are less comparable across departments here.",
+      },
+    } as unknown as Partial<ApiCycleReport>);
+    render(<ResultsHome />);
+    expect(screen.getByText(/less comparable/)).toBeInTheDocument();
   });
 
   it("keeps the headline when the departments could not be read, and says so", () => {
     register = null;
     scoresError = { message: "boom" };
     render(<ResultsHome />);
-    expect(
-      within(stat("Company average")).getByText("3.7"),
-    ).toBeInTheDocument();
+    expect(lead()).toHaveTextContent("3.7");
     expect(screen.queryByText("By department")).not.toBeInTheDocument();
     expect(
       screen.getAllByText(/the departments' scores/i).length,

@@ -57,10 +57,6 @@ export const NO_RESULTS_PERIOD = {
     "Results appear here once an appraisal period has started and people have scores.",
 } as const;
 
-/** Said once, under the figures, for a period whose results have not been shared. */
-export const RESULTS_PERIOD_RUNNING =
-  "This period is still running, so these averages move as reviews are sent and made final.";
-
 /** For a reader who may not see everybody's scores. Word for word the report's own. */
 export const RESULTS_RESTRICTED = {
   title: "This page covers the whole company",
