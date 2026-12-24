@@ -68,9 +68,7 @@ export function AddPeopleDialog({
         name: d.name,
         peopleIds: people.people
           .filter((p) =>
-            p.departmentId
-              ? p.departmentId === d.id
-              : p.department === d.name,
+            p.departmentId ? p.departmentId === d.id : p.department === d.name,
           )
           .map((p) => p.id)
           .filter((id) => !already.has(id)),
@@ -87,8 +85,7 @@ export function AddPeopleDialog({
   ]
     .filter((one) => !taken.has(keyOf(one)))
     .sort(
-      (a, b) =>
-        a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name),
+      (a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name),
     );
   const total = new Set(chosen.flatMap((one) => one.peopleIds)).size;
 
@@ -185,9 +182,7 @@ export function AddPeopleDialog({
           <Field
             label="Person or department"
             required
-            {...(missing
-              ? { error: "Choose a person or a department." }
-              : {})}
+            {...(missing ? { error: "Choose a person or a department." } : {})}
           >
             <Picker
               searchable

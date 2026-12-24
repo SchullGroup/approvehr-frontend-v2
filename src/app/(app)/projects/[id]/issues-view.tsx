@@ -60,7 +60,6 @@ import {
   TASK,
   TYPE_LABEL,
   displayType,
-  count as countNoun,
   isSimpleBoard,
 } from "@/lib/projects/terms";
 import { PRIORITY_LABEL, type Issue } from "@/lib/projects/types";

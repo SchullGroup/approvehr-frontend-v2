@@ -169,9 +169,7 @@ function ProgramsSection() {
         <ProgramTable
           programs={programs}
           lateOf={
-            new Map(
-              (rollup.data?.programs ?? []).map((p) => [p.id, p.overdue]),
-            )
+            new Map((rollup.data?.programs ?? []).map((p) => [p.id, p.overdue]))
           }
           loose={loose ?? null}
         />
@@ -258,10 +256,7 @@ function WorkloadSection() {
       {people.length > 0 ? (
         <section aria-labelledby="workload">
           <div className="mb-2 flex min-h-9 items-center gap-2">
-            <h2
-              id="workload"
-              className="text-body-md font-semibold text-ink"
-            >
+            <h2 id="workload" className="text-body-md font-semibold text-ink">
               {REPORT_TITLE.workload}
             </h2>
             <InfoTooltip
