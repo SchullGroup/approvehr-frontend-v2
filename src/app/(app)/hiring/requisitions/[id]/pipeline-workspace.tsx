@@ -282,7 +282,22 @@ export function PipelineWorkspace({
     if (!queue) return;
     setMoveBusy(true);
     try {
-      await queue.screenIn(row.id, { stageId });
+      const taken = await queue.screenIn(row.id, { stageId });
+      const to = moveTargets.find((column) => column.stageId === stageId);
+      /* Somebody who was in the pipeline already is left where they were. */
+      if (
+        to?.type === "INTERVIEW" &&
+        taken.pipelineId &&
+        taken.stageId === stageId
+      )
+        setScheduling({
+          applicationId: taken.pipelineId,
+          requisitionId,
+          candidateName: row.name,
+          role: jobTitle,
+          stageId,
+          stageName: to.label,
+        });
       board.reload();
     } catch (error) {
       toast.push({

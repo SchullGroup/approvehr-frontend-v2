@@ -159,7 +159,12 @@ export type RoleQueue = {
   screenIn: (
     applicationId: string,
     input?: ScreenInInput,
-  ) => Promise<{ note: string; candidateId: string }>;
+  ) => Promise<{
+    note: string;
+    candidateId: string;
+    pipelineId?: string;
+    stageId?: string | null;
+  }>;
   screenOut: (
     applicationId: string,
     reason?: string,
