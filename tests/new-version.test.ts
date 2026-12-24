@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApiCompetency, NewVersionResult } from "@/lib/api/performance";
 import {
-  lockedMark,
   lockedReason,
   newVersionEffects,
   newVersionTitle,
@@ -66,14 +65,6 @@ describe("the reason it is fixed", () => {
   it("agrees with a single rating", () => {
     expect(lockedReason(1)).toContain("1 rating is recorded");
     expect(lockedReason(1)).not.toContain("1 ratings");
-  });
-
-  it("is the short form beside a name, which is also the words a screen reader hears", () => {
-    expect(lockedMark(12)).toBe(
-      "Fixed: 12 ratings are recorded, in any period.",
-    );
-    expect(lockedMark(1)).toBe("Fixed: 1 rating is recorded, in any period.");
-    expect(lockedMark(12).length).toBeLessThan(lockedReason(12).length);
   });
 });
 

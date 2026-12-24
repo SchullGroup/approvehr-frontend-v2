@@ -875,6 +875,7 @@ export function FrameworkEditor({
         }}
         title={`Archive ${confirmArchive?.name ?? "this competency"}?`}
         confirmLabel="Archive"
+        tone="primary"
         loading={busy}
         body="Its ratings are kept."
       />

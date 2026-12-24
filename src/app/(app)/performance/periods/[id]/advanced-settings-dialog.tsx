@@ -561,6 +561,7 @@ function AdvancedSettingsForm({
         body="The changes you have made here and not saved will be lost."
         confirmLabel="Close without saving"
         cancelLabel="Keep editing"
+        tone="primary"
       />
     </>
   );

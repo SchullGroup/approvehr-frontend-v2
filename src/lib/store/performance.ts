@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import type { BadgeTone } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
   FULL_WEIGHT_BP,
@@ -61,7 +60,6 @@ import {
   type ApiTask,
   type ApiTaskGrade,
   type ApiTaskForGrading,
-  type ScoreBand,
   type ScoreComponent,
   type WeightSet,
   type AnswerBody,
@@ -4207,26 +4205,6 @@ export function outstandingIn(
 /* ==========================================================================
  * How much each part counts: the scoring weights
  * ======================================================================== */
-
-/**
- * Which tone a band carries. **A frontend-only mapping, on purpose.**
- *
- * The band itself, its label, its meaning and its edges all come from the API —
- * a screen must never decide where "meets expectations" starts. What the API
- * cannot send is a colour, so this is the one thing about a band that lives here,
- * and it is keyed by the union so `tsc` refuses to build if a sixth band appears.
- *
- * Neutral for the middle band deliberately. Delivering what was agreed is the
- * ordinary outcome and colouring most of a company amber or green teaches people
- * to read the colour as the verdict rather than the words beside it.
- */
-export const BAND_TONE: Record<ScoreBand, BadgeTone> = {
-  OUTSTANDING: "success",
-  EXCEEDS: "accent",
-  MEETS: "neutral",
-  PARTIALLY_MEETS: "warning",
-  BELOW: "danger",
-};
 
 const WEIGHTS_SAVE_OFFLINE =
   "Saving the weights needs the API. They decide how everybody's score is put " +
