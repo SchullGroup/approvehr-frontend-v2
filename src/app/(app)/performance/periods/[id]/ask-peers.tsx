@@ -111,6 +111,8 @@ export function AskPeersDialog({
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  /** Pressed with nobody ticked: say so, rather than a button that does nothing. */
+  const [early, setEarly] = useState(false);
 
   /* Everybody but the subject and the person asking: the API drops a self-review
      from the list anyway, and offering it would be offering something that
@@ -171,10 +173,15 @@ export function AskPeersDialog({
       size="lg"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-body-sm text-muted">
-            {picked.size === 0
-              ? "Nobody chosen yet"
-              : `${picked.size} ${picked.size === 1 ? "colleague" : "colleagues"} will be asked`}
+          <p
+            {...(early && picked.size === 0 ? { role: "alert" } : {})}
+            className="text-body-sm text-ink"
+          >
+            {picked.size > 0
+              ? `${picked.size} ${picked.size === 1 ? "colleague" : "colleagues"}`
+              : early
+                ? "Choose at least one person."
+                : null}
           </p>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose} disabled={busy}>
@@ -183,10 +190,9 @@ export function AskPeersDialog({
             <Button
               variant="accent"
               loading={busy}
-              disabled={busy || picked.size === 0}
-              onClick={() => void send()}
+              onClick={() => (picked.size === 0 ? setEarly(true) : void send())}
             >
-              Ask {picked.size > 0 ? picked.size : ""}
+              Ask them
             </Button>
           </div>
         </div>
@@ -194,7 +200,7 @@ export function AskPeersDialog({
     >
       <div className="flex flex-col gap-4">
         {failed && (
-          <p role="status" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {failed}
           </p>
         )}
@@ -225,7 +231,7 @@ export function AskPeersDialog({
           </p>
         ) : (
           <ul
-            className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line"
+            className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto border-y border-line"
             onPointerDownCapture={colleagues.hold}
             onKeyDownCapture={colleagues.hold}
           >
@@ -240,7 +246,7 @@ export function AskPeersDialog({
                 .filter(Boolean)
                 .join(" · ");
               return (
-                <li key={person.id} className="px-3 py-2.5">
+                <li key={person.id} className="py-2.5">
                   <Checkbox
                     label={person.fullName}
                     {...(detail ? { description: detail } : {})}

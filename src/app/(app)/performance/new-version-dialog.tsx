@@ -1,14 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  Callout,
-  Field,
-  Modal,
-  Select,
-  useToast,
-} from "@/components/ui";
+import { Button, Field, Modal, Select, useToast } from "@/components/ui";
 import { kindOf } from "@/lib/api/failure";
 import type {
   AnswerKind,
@@ -147,9 +140,9 @@ export function NewVersionDialog({
         </Field>
 
         {error && (
-          <Callout tone="danger" title="That did not go through">
+          <p role="alert" className="text-body-sm text-ink">
             {error}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>

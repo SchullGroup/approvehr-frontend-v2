@@ -434,7 +434,7 @@ function AdvancedSettingsForm({
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {/* Capped, so a long server sentence cannot take a phone's whole screen from the rows above it. */}
       <div className="mr-auto flex max-h-[30dvh] min-w-0 flex-col gap-1 overflow-y-auto">
-        {tab === "settings" && status && (
+        {tab === "settings" && dirty && status && (
           <p role="status" className="text-body-sm text-muted">
             {status}
           </p>
@@ -454,11 +454,12 @@ function AdvancedSettingsForm({
           </p>
         )}
       </div>
-      {editable && tab === "settings" && (
+      {/* Nothing to save and nothing to discard until something is changed, so neither is drawn. */}
+      {editable && tab === "settings" && dirty && (
         <>
           <Button
             variant="outline"
-            disabled={!dirty || busy}
+            disabled={busy}
             onClick={() => {
               setAdv(EMPTY_ADVANCED_DRAFT);
               setSaveError(null);

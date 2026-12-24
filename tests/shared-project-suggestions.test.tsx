@@ -316,7 +316,7 @@ describe("Ask colleagues", () => {
     for (const box of screen.getAllByRole("checkbox")) {
       expect(box).not.toBeChecked();
     }
-    expect(screen.getByText("Nobody chosen yet")).toBeInTheDocument();
+    expect(screen.queryByText(/^\d+ colleagues?$/)).toBeNull();
   });
 
   it.each([

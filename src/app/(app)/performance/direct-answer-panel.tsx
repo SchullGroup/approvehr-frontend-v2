@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import {
   Button,
-  Callout,
   Field,
   IconButton,
   Input,
@@ -163,9 +162,9 @@ export function DirectAnswerPanel({
   return (
     <div className="flex flex-col gap-4">
       {error && (
-        <Callout tone="danger" title="That did not go through">
+        <p role="alert" className="text-body-sm text-ink">
           {error}
-        </Callout>
+        </p>
       )}
 
       <Field label="How it is answered" help={help}>
@@ -383,9 +382,9 @@ function ScoredChoiceEditor({
       )}
 
       {error && (
-        <Callout tone="danger" title="That did not go through">
+        <p role="alert" className="text-body-sm text-ink">
           {error}
-        </Callout>
+        </p>
       )}
 
       <ul className="flex flex-col gap-2">

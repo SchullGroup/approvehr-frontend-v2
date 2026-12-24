@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import {
   Button,
-  Callout,
   Checkbox,
   Field,
   IconButton,
@@ -576,9 +575,9 @@ export function QuestionsDialog({
         {/* Belongs to the whole form, so it sits above it rather than
             accusing the first field. */}
         {formError && (
-          <Callout tone="danger" title="That did not go through">
+          <p role="alert" className="text-body-sm text-ink">
             {formError}
-          </Callout>
+          </p>
         )}
 
         <Field

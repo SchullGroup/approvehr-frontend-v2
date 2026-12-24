@@ -96,6 +96,10 @@ const mount = (
 const box = (name: string) =>
   screen.getByRole("spinbutton", { name }) as HTMLInputElement;
 const saveButton = () => screen.getByRole("button", { name: "Save" });
+const nothingChanged = () => {
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Discard changes" })).toBeNull();
+};
 const heading = (name: string) => screen.getByRole("heading", { name });
 
 const RESULTS_BOX = "Results, weight";
@@ -476,10 +480,10 @@ describe("a set is held and sent whole, with one Save", () => {
     expect(check).not.toHaveBeenCalled();
   });
 
-  it("shuts Save while nothing has changed, and says so", () => {
+  it("has nothing to save or discard until something has changed", () => {
     mount(wireRead());
-    expect(saveButton()).toBeDisabled();
-    expect(screen.getByText("Nothing has changed yet.")).toBeInTheDocument();
+    nothingChanged();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("keeps what was typed on screen after a Save until the period is read again", async () => {
@@ -499,7 +503,7 @@ describe("a set is held and sent whole, with one Save", () => {
       wireRead({ weights: { RESULTS: 3000, MANAGER: 5000, SELF: 2000 } }),
     );
     await waitFor(() => expect(box(RESULTS_BOX).value).toBe("30"));
-    expect(screen.getByText("Nothing has changed yet.")).toBeInTheDocument();
+    nothingChanged();
   });
 
   it("disables every control while a write is out, and keeps what was typed on screen", async () => {
@@ -898,7 +902,7 @@ describe("a new form on every open", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     view.again(true);
     await waitFor(() => expect(box(RESULTS_BOX).value).toBe("40"));
-    expect(screen.getByText("Nothing has changed yet.")).toBeInTheDocument();
+    nothingChanged();
   });
 
   it("keeps what is typed when the same period is handed over again as a new object", async () => {
