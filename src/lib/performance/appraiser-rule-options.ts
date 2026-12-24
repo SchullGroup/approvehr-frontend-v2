@@ -20,10 +20,6 @@ export const APPRAISERS_TAB = "Appraisers";
 export const MANAGE_ONLY =
   "Only people who manage settings can see and change these choices.";
 
-/** The card's one line above both settings, so a reader knows what they are about. */
-export const APPRAISERS_INTRO =
-  "Two choices about how an appraiser rule reaches people. A rule is written on Who appraises whom, for a team, a job role or a department.";
-
 /* ----------------------------------------------------------------- departments reach sub-departments */
 
 export const REACH_LABEL =
@@ -35,24 +31,17 @@ export const REACH_NOTE =
 export const REACH_ON_TITLE = "Let department rules reach sub-departments?";
 
 export const REACH_ON_BODY =
-  "A rule written for a department will also give an appraiser to everybody in the departments below it, unless one of those has a rule of its own. A period reads this when it starts. One that is running keeps the appraisers it was given.";
+  "A department's rule will also cover the departments below it that have no rule of their own. " +
+  "It starts with the next period; one that is running keeps its appraisers.";
 
 export const REACH_ON_CONFIRM = "Turn on";
-
-export const reachSavedTitle = (on: boolean): string =>
-  on
-    ? "Department rules now reach sub-departments"
-    : "Department rules stay with their own department";
 
 /* ----------------------------------------------------------------------- which rule wins */
 
 export const PRECEDENCE_LABEL =
   "When a team rule and a job role rule name different appraisers";
 
-export const PRECEDENCE_NOTE =
-  "A person can be covered by a team rule and a job role rule at once. If they name different appraisers, this decides what happens. Two team rules that disagree, or two job role rules, are always listed for you to resolve, whatever is chosen here.";
-
-/** What the select offers, in the order it is read. */
+/** What is offered, in the order it is read. */
 export const PRECEDENCE_OPTIONS: readonly {
   value: AppraiserRulePrecedence;
   label: string;
@@ -65,36 +54,11 @@ export const PRECEDENCE_OPTIONS: readonly {
 export const precedenceLabel = (value: AppraiserRulePrecedence): string =>
   PRECEDENCE_OPTIONS.find((one) => one.value === value)?.label ?? value;
 
-/**
- * Whether choosing this asks first. Letting a level win changes whose rule is used for people who were
- * listed for you to resolve, so it asks. Going back to "use neither" is what every company had: one press.
- */
-export const precedenceAsks = (value: AppraiserRulePrecedence): boolean =>
-  value !== "CONFLICT";
-
-export const precedenceConfirmTitle = (
-  value: AppraiserRulePrecedence,
-): string =>
-  value === "TEAM"
-    ? "Let the team's rule win?"
-    : "Let the job role's rule win?";
-
-export const precedenceConfirmBody = (
-  value: AppraiserRulePrecedence,
-): string => {
-  const winner = value === "TEAM" ? "team's" : "job role's";
-  const other = value === "TEAM" ? "job role's" : "team's";
-  return `For a person covered by a team rule and a job role rule that name different appraisers, the ${winner} rule will be used and the ${other} set aside. A period reads this when it starts. One that is running keeps the appraisers it was given.`;
-};
-
-export const PRECEDENCE_CONFIRM = "Choose";
-
-export const precedenceSavedTitle = (value: AppraiserRulePrecedence): string =>
-  value === "CONFLICT"
-    ? "Neither rule wins when they disagree"
-    : value === "TEAM"
-      ? "The team's rule wins when they disagree"
-      : "The job role's rule wins when they disagree";
+/** Who the choice is about today, or null when it is about nobody. */
+export const precedencePeopleWords = (people: number | null): string | null =>
+  people !== null && people > 0
+    ? `${people === 1 ? "1 person is" : `${String(people)} people are`} in that position today.`
+    : null;
 
 /* ------------------------------------------------------------------------ the pointer from the rules */
 

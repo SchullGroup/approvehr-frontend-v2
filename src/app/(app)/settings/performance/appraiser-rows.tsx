@@ -10,16 +10,14 @@ import type {
 } from "@/lib/api/appraiser-rule-options";
 import {
   PRECEDENCE_LABEL,
-  PRECEDENCE_NOTE,
   PRECEDENCE_OPTIONS,
   REACH_LABEL,
   REACH_NOTE,
   REACH_ON_BODY,
   REACH_ON_CONFIRM,
   REACH_ON_TITLE,
-  precedenceAsks,
-  precedenceConfirmBody,
   precedenceLabel,
+  precedencePeopleWords,
 } from "@/lib/performance/appraiser-rule-options";
 import type { useAppraiserRuleOptions } from "@/lib/store/appraiser-rule-options";
 import { AskingSwitchRow } from "./asking-switch-row";
@@ -42,10 +40,9 @@ type Save = ReturnType<typeof useAppraiserRuleOptions>["save"];
  * A period reads both when it starts, so a change moves nobody in one that is
  * running.
  *
- * What each does today, and how many people it changes, is the server's sentence,
- * drawn as it came. Nothing here works out who a rule reaches or who would win. A
- * refusal is the server's own too: it will not let somebody change who appraises
- * themselves, and says so.
+ * How many people each is about is the server's count. Nothing here works out who a
+ * rule reaches or who would win. A refusal is the server's own too: it will not let
+ * somebody change who appraises themselves, and says so.
  */
 export function AppraiserRows({
   view,
@@ -61,14 +58,14 @@ export function AppraiserRows({
         <SettingRow
           stack
           label={PRECEDENCE_LABEL}
-          note={view.precedence.sentence ?? undefined}
           value={precedenceLabel(view.appraiserRulePrecedence)}
           onOpen={() => choosing.show(true)}
         />
         <AskingSwitchRow
           label={REACH_LABEL}
-          help={REACH_NOTE}
-          description={view.reach.sentence ?? undefined}
+          help={[REACH_NOTE, view.reach.sentence]
+            .filter((one) => one !== null)
+            .join(" ")}
           checked={view.departmentRulesReachSubDepartments}
           asksWhen
           title={REACH_ON_TITLE}
@@ -85,6 +82,7 @@ export function AppraiserRows({
           key={choosing.key}
           open={choosing.open}
           chosen={view.appraiserRulePrecedence}
+          people={view.precedence.people}
           onClose={choosing.close}
           save={save}
         />
@@ -93,38 +91,33 @@ export function AppraiserRows({
   );
 }
 
-/**
- * Which rule wins. What letting one win does is written under it the moment it is
- * picked, so it is read before Save and there is no second question.
- */
+/** Which rule wins, and how many people it is about today. */
 function PrecedenceDialog({
   open,
   chosen,
+  people,
   onClose,
   save,
 }: {
   open: boolean;
   chosen: AppraiserRulePrecedence;
+  /** How many people it is about today: the server's count, or null where it sent none. */
+  people: number | null;
   onClose: () => void;
   save: Save;
 }) {
   const [next, setNext] = useState(chosen);
+  const about = precedencePeopleWords(people);
   return (
     <SettingDialog
       open={open}
       onClose={onClose}
       title="When two rules disagree"
-      applies={
-        precedenceAsks(next)
-          ? NEXT_PERIOD
-          : `${NEXT_PERIOD} One that is running keeps the appraisers it was given.`
-      }
-      size="md"
+      applies={`${NEXT_PERIOD} One that is running keeps the appraisers it was given.`}
       save={() =>
         next === chosen ? null : save({ appraiserRulePrecedence: next })
       }
     >
-      <p className="text-body-sm text-body">{PRECEDENCE_NOTE}</p>
       <FieldSet legend={PRECEDENCE_LABEL}>
         <div className="flex flex-col gap-3">
           {PRECEDENCE_OPTIONS.map((one) => (
@@ -132,13 +125,11 @@ function PrecedenceDialog({
               key={one.value}
               name="appraiser-precedence"
               label={one.label}
-              {...(next === one.value && precedenceAsks(one.value)
-                ? { description: precedenceConfirmBody(one.value) }
-                : {})}
               checked={next === one.value}
               onChange={() => setNext(one.value)}
             />
           ))}
+          {about && <p className="text-body-sm text-muted">{about}</p>}
         </div>
       </FieldSet>
     </SettingDialog>

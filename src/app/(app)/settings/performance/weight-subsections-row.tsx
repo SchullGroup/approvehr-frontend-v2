@@ -5,7 +5,6 @@ import {
   WEIGHT_NEEDS_SUBSECTIONS,
   WEIGHT_SUBSECTIONS_LABEL,
   WEIGHT_SUBSECTIONS_NOTE,
-  weightSubsectionsState,
 } from "@/lib/performance/subsections-wording";
 import { useFeatureSettings } from "@/lib/store/features";
 import { keepSetting } from "./asking-switch-row";
@@ -35,9 +34,7 @@ export function WeightSubsectionsRow({
     <SettingSwitchRow
       label={WEIGHT_SUBSECTIONS_LABEL}
       help={WEIGHT_SUBSECTIONS_NOTE}
-      description={
-        inUse ? weightSubsectionsState(on) : WEIGHT_NEEDS_SUBSECTIONS
-      }
+      description={inUse ? undefined : WEIGHT_NEEDS_SUBSECTIONS}
       checked={on && inUse}
       busy={
         !features.editable || !inUse || features.saving === "weightSubsections"

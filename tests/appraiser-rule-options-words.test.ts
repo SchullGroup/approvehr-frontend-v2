@@ -5,10 +5,9 @@ import * as words from "@/lib/performance/appraiser-rule-options";
 /**
  * The words on the two company settings for the appraiser rules.
  *
- * What is asserted: every control name and every confirmation is written once and says what pressing it
- * does; one word per idea (the Performance vocabulary the rest of the module follows); a choice that
- * changes whose rule is used asks first and going back to "use neither" does not; and the select offers
- * exactly the ways a rule can win the server holds, in the order they are read.
+ * What is asserted: one word per idea (the Performance vocabulary the rest of the module follows); a running
+ * period keeps its appraisers, said before the change; and the form offers exactly the ways a rule can win
+ * the server holds, in the order they are read.
  */
 
 const strings = (): string[] =>
@@ -28,21 +27,9 @@ const strings = (): string[] =>
 
 describe("one word per idea", () => {
   it("uses none of the words Performance retired", () => {
-    const all = [
-      ...strings(),
-      ...PRECEDENCES.flatMap((one) => [
-        words.precedenceLabel(one),
-        words.precedenceSavedTitle(one),
-        ...(words.precedenceAsks(one)
-          ? [
-              words.precedenceConfirmTitle(one),
-              words.precedenceConfirmBody(one),
-            ]
-          : []),
-      ]),
-      words.reachSavedTitle(true),
-      words.reachSavedTitle(false),
-    ].join("\n");
+    const all = [...strings(), ...PRECEDENCES.map(words.precedenceLabel)].join(
+      "\n",
+    );
     expect(all).not.toMatch(/\bKPI\b|\bgoal\b|\bmeasure\b|\bskill\b|\bmark\b/i);
     expect(all).not.toMatch(/\bperson\b.*\bappraised of\b/);
   });
@@ -60,57 +47,21 @@ describe("which rule wins", () => {
     );
   });
 
-  it("asks first when a level wins and not when it goes back to using neither", () => {
-    expect(words.precedenceAsks("TEAM")).toBe(true);
-    expect(words.precedenceAsks("JOB_ROLE")).toBe(true);
-    expect(words.precedenceAsks("CONFLICT")).toBe(false);
-  });
-
-  it("names the level that wins, and the one set aside, in the right order", () => {
-    expect(words.precedenceConfirmTitle("TEAM")).toBe(
-      "Let the team's rule win?",
+  it("says how many people it is about today, and nothing where it is nobody or not known", () => {
+    expect(words.precedencePeopleWords(1)).toBe(
+      "1 person is in that position today.",
     );
-    expect(words.precedenceConfirmBody("TEAM")).toContain(
-      "the team's rule will be used and the job role's set aside",
+    expect(words.precedencePeopleWords(4)).toBe(
+      "4 people are in that position today.",
     );
-    expect(words.precedenceConfirmTitle("JOB_ROLE")).toBe(
-      "Let the job role's rule win?",
-    );
-    expect(words.precedenceConfirmBody("JOB_ROLE")).toContain(
-      "the job role's rule will be used and the team's set aside",
-    );
-  });
-
-  it("says in the question that a period that is running keeps its appraisers", () => {
-    for (const value of ["TEAM", "JOB_ROLE"] as const) {
-      expect(words.precedenceConfirmBody(value)).toMatch(
-        /One that is running keeps/,
-      );
-    }
-    expect(words.REACH_ON_BODY).toMatch(/One that is running keeps/);
-  });
-
-  it("says what each choice did afterwards", () => {
-    expect(words.precedenceSavedTitle("CONFLICT")).toBe(
-      "Neither rule wins when they disagree",
-    );
-    expect(words.precedenceSavedTitle("TEAM")).toBe(
-      "The team's rule wins when they disagree",
-    );
-    expect(words.precedenceSavedTitle("JOB_ROLE")).toBe(
-      "The job role's rule wins when they disagree",
-    );
+    expect(words.precedencePeopleWords(0)).toBeNull();
+    expect(words.precedencePeopleWords(null)).toBeNull();
   });
 });
 
 describe("departments reaching sub-departments", () => {
-  it("says what it did afterwards, in both directions", () => {
-    expect(words.reachSavedTitle(true)).toBe(
-      "Department rules now reach sub-departments",
-    );
-    expect(words.reachSavedTitle(false)).toBe(
-      "Department rules stay with their own department",
-    );
+  it("says before it is turned on that a period that is running keeps its appraisers", () => {
+    expect(words.REACH_ON_BODY).toMatch(/one that is running keeps/);
   });
 
   it("explains the nearest-rule-decides rule behind the info icon", () => {

@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api/client";
  *
  * The cases are the states that are not simply "on" and "off": a server that does not say, no server at
  * all, settings still on their way, somebody who may look and not change, and that turning it **off**
- * asks first where turning it on does not. The sentence under it is the server's and is drawn as it came.
+ * asks first where turning it on does not. The server's sentence is said only where it sends that and not the setting.
  */
 
 const setKeep = vi.fn<(next: boolean) => Promise<object>>(async () => ({}));
@@ -103,22 +103,9 @@ describe("the switch", () => {
 });
 
 describe("the server's sentence", () => {
-  it("is drawn verbatim under the switch", () => {
+  it("is not said under the switch, whose name says it already", () => {
     mount();
-    expect(screen.getByText(SENTENCE)).toBeInTheDocument();
-  });
-
-  it("is the one the server sent for the rule in force, not one of ours, so it follows what the server says", () => {
-    const off =
-      "A person who changes department during a period is scored with the weights of the department they are in now. It is fixed for each period when the period starts.";
-    mount({ sentence: off }, { keepStartingDepartmentWeights: false });
-    expect(screen.getByText(off)).toBeInTheDocument();
     expect(screen.queryByText(SENTENCE)).toBeNull();
-  });
-
-  it("is not made up where the server sent none", () => {
-    mount({ sentence: null });
-    expect(screen.queryByText(/A person who changes department/)).toBeNull();
   });
 });
 
@@ -143,7 +130,7 @@ describe("turning it off", () => {
     });
     expect(
       within(dialog).getByText(
-        /A period that has already started keeps the rule it started with\./,
+        /one that is running keeps the rule it started with\./,
       ),
     ).toBeInTheDocument();
     expect(setKeep).not.toHaveBeenCalled();
