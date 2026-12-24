@@ -672,7 +672,15 @@ export function PayrollRunWizard() {
       : []),
   ];
 
-  const steps = railFor(shown, stage, { toFix, timeZone, canPrepare, paye });
+  /* One number for the button, the list of steps and the pop-up it opens, which goes on from
+     whoever holds the payroll up to anybody else with something missing. */
+  const toOpen = blockers.length > 0 ? toSort.length || toFix : toFix;
+  const steps = railFor(shown, stage, {
+    toFix: toOpen,
+    timeZone,
+    canPrepare,
+    paye,
+  });
   const status = statusFor(shown, stage, timeZone);
   const pension = shown.pensionEmployeeKobo + shown.pensionEmployerKobo;
 
@@ -695,7 +703,7 @@ export function PayrollRunWizard() {
       <NextAction
         stage={stage}
         approval={shown.approval}
-        people={new Set(blockers.map((row) => row.employeeId)).size}
+        people={toOpen}
         canPrepare={canPrepare}
         canSend={connected}
         busy={busy === "approve" || busy === "send" ? busy : null}
