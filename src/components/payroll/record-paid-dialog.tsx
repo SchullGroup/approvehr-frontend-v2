@@ -92,7 +92,13 @@ export function RecordPaidDialog({
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
+  /* `max` greys the days out in the picker and does nothing to one that is typed. */
+  const notYet = paidOn > today;
+  const [asked, setAsked] = useState(false);
+
   async function record() {
+    setAsked(true);
+    if (notYet) return;
     setSaving(true);
     setFailed(null);
     try {
@@ -155,7 +161,14 @@ export function RecordPaidDialog({
           </Callout>
         )}
 
-        <Field label="Date the bank paid">
+        <Field
+          label="Date the bank paid"
+          {...(asked && notYet
+            ? {
+                error: "That day has not come yet. Pick the day the bank paid.",
+              }
+            : {})}
+        >
           <Input
             type="date"
             value={paidOn}

@@ -12,8 +12,8 @@ import { DialogActions, refusalText } from "../setting-rows";
 /**
  * Invite somebody to sign in.
  *
- * The picker's candidates are `canLogin !== false` employees who are not
- * already in the pending list — a courtesy filter, not the real guard. The
+ * The picker's candidates are `canLogin !== false` employees with a work email and
+ * no account, who are not already in the pending list — a courtesy filter, not the real guard. The
  * real one is the API's: somebody who already holds an account, or is
  * recorded as not needing one, is refused there with a specific reason, and
  * that refusal is what surfaces if this filter ever falls out of date with
@@ -44,7 +44,11 @@ export function SendInviteDialog({
 
   const pendingIds = new Set(pending.map((p) => p.employeeId));
   const candidates = directory.employees.filter(
-    (e) => e.canLogin !== false && !pendingIds.has(e.id),
+    (e) =>
+      e.canLogin !== false &&
+      (e.access === undefined || e.access.state === "NONE") &&
+      Boolean(e.email?.trim()) &&
+      !pendingIds.has(e.id),
   );
 
   return (
@@ -74,7 +78,7 @@ export function SendInviteDialog({
         <Field
           label="Who"
           required
-          help="People who may not sign in are left out. That is on their record, under Login access."
+          help="Somebody missing? Their record needs a work email, and Login access switched on."
         >
           <Picker
             value={employeeId}
