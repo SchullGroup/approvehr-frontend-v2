@@ -272,7 +272,7 @@ export function PeriodWeights({
            that is typed gets the width. */
         className={
           readOnly
-            ? "grid grid-cols-[1fr_auto] items-start gap-3"
+            ? "flex items-start justify-between gap-3"
             : "grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-start"
         }
       >
@@ -282,7 +282,7 @@ export function PeriodWeights({
               {labelOf(component)}
               <Spread id={`spread-${component}`} note={spreadNote(component)} />
             </p>
-            <p className="tabular text-right text-body-sm font-medium text-ink">
+            <p className="tabular shrink-0 text-right text-body-sm font-medium text-ink">
               {weightLabel(Math.round(Number(text) * 100))}
             </p>
           </>
