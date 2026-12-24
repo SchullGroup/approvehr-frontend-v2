@@ -71,10 +71,12 @@ describe("StartExtraDialog", () => {
   });
 
   it("stays open and says why when it is refused", async () => {
-    const { onClose, user } = setup("Approve December first.");
+    const { onStart, onClose, user } = setup("Approve December first.");
     await user.click(screen.getByRole("checkbox", { name: /Person 1/ }));
     await user.click(next());
     await user.click(next());
+    /* Named even when nobody named it, so it is not a second "December 2026". */
+    expect(onStart.mock.calls[0]?.[0].label).toBe("Extra pay");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Approve December first.",
     );

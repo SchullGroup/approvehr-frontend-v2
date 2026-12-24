@@ -205,7 +205,10 @@ export function ReviewStep({
   const anyBonus = payslips.some(
     (slip) => (bonusOn(slip)?.amountKobo ?? 0) > 0,
   );
-  const anyUnpaid = payslips.some((slip) => slip.unpaidDays > 0);
+  /* On an extra payroll the month is already paid, so nought days is the rule
+     and not something to point at. */
+  const anyUnpaid =
+    (run.sequence ?? 1) === 1 && payslips.some((slip) => slip.unpaidDays > 0);
   const showLoans = payslips.some((slip) => loanTotal(slip) > 0);
 
   /* ---------------------------------------------------------- the toolbar */

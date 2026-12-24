@@ -18,8 +18,11 @@ describe("days worked", () => {
       <DaysForm
         name="Sade Danjuma"
         periodLabel="February 2027"
-        monthlyKobo={27_500_000}
-        workingDays={20}
+        rate={{
+          workingDays: 20,
+          partsKobo: [27_500_000, 4_750_000],
+          besidesKobo: 3_000_000,
+        }}
         currentDays={null}
         saving={false}
         error={null}
@@ -29,8 +32,9 @@ describe("days worked", () => {
       />,
     );
     await user.type(screen.getByLabelText(/Days worked/), "10");
-    /* ₦275,000 over 20 working days, not over February's 28. */
-    await user.click(screen.getByRole("button", { name: "Pay ₦137,500.00" }));
+    /* ₦275,000 and a ₦47,500 allowance over 20 working days, not over February's 28, and a
+       ₦30,000 bonus that is paid whatever the days. */
+    await user.click(screen.getByRole("button", { name: "Pay ₦191,250.00" }));
     expect(onSave).toHaveBeenCalledWith(10);
   });
 
@@ -40,8 +44,7 @@ describe("days worked", () => {
       <DaysForm
         name="Sade Danjuma"
         periodLabel="February 2027"
-        monthlyKobo={27_500_000}
-        workingDays={null}
+        rate={null}
         currentDays={null}
         saving={false}
         error={null}

@@ -6,6 +6,7 @@ import type { RecordedPayment } from "@/components/payroll/record-paid-dialog";
 import { monthName } from "@/components/payroll/run-changes";
 import {
   naira,
+  extraRunLabel,
   paidPeopleLabel,
   periodLabel,
   type PayrollRunDetail,
@@ -48,6 +49,8 @@ export function RunMomentPage({
 }) {
   if (!moment) return null;
   const month = periodLabel(run.period);
+  const extra = extraRunLabel(run);
+  const about = `${month} payroll${extra ? ` (${extra})` : ""}`;
   const people = paidPeopleLabel(run);
   const left = (from: number) =>
     steps
@@ -60,9 +63,11 @@ export function RunMomentPage({
       <FinishPage
         open={open}
         onClose={onClose}
-        about={`${month} payroll`}
-        working={working ? `Approving ${monthName(month)} payroll` : null}
-        title={`${monthName(month)} payroll is approved`}
+        about={about}
+        working={
+          working ? `Approving ${extra ?? `${monthName(month)} payroll`}` : null
+        }
+        title={`${extra ?? `${monthName(month)} payroll`} is approved`}
         figure={
           <Money amount={naira(run.netKobo)} decimals quietKobo size="xl" />
         }
@@ -99,7 +104,7 @@ export function RunMomentPage({
     <FinishPage
       open={open}
       onClose={onClose}
-      about={`${month} payroll`}
+      about={about}
       title={`${people} paid`}
       figure={
         <Money

@@ -59,7 +59,8 @@ export function StartExtraDialog({
     const problem = await onStart({
       employeeIds: chosen.map((person) => person.employeeId),
       payDate,
-      label: label.trim(),
+      /* Named either way: two payrolls called "January 2027" cannot be told apart. */
+      label: label.trim() || "Extra pay",
       amountKobo: amountKobo !== null && amountKobo > 0 ? amountKobo : null,
     });
     setSaving(false);

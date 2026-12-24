@@ -766,7 +766,7 @@ export function PayInstalmentModal({
           <Input
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Bank transfer"
+            placeholder={how === "direct" ? "Bank transfer" : undefined}
           />
         </Field>
       </div>

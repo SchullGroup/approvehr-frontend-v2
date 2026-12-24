@@ -421,8 +421,9 @@ function PastRuns({
   runs: readonly PayrollRun[];
   onOpen: (run: PayrollRun) => void;
 }) {
+  /* An extra payroll is for a few on purpose, so "of 68" says nothing there. */
   const people = (run: PayrollRun) =>
-    run.excludedCount > 0
+    run.excludedCount > 0 && (run.sequence ?? 1) === 1
       ? `${String(run.employeeCount)} of ${String(run.employeeCount + run.excludedCount)}`
       : String(run.employeeCount);
   return (

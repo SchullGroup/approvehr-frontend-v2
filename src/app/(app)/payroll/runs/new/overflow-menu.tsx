@@ -143,7 +143,7 @@ export function OverflowMenu({
                   {item.icon}
                 </span>
               )}
-              {item.label}
+              <span className="whitespace-nowrap">{item.label}</span>
             </button>
           ))}
         </div>

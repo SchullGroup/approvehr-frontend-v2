@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button, Callout, Field, Input } from "@/components/ui";
-import { formatKobo } from "@/lib/api/payroll";
+import { formatKobo, grossForDays, type DayRate } from "@/lib/api/payroll";
 import { BackToPayslip, FormFooter, TOUCH } from "./drawer-parts";
 import { nairaToKobo } from "./review-model";
 
@@ -185,15 +185,14 @@ export function HoursForm({
 /**
  * Paying somebody for the days they worked rather than the whole month.
  *
- * The working month and the monthly pay are the server's own (`dayRate`), so the figure on the
+ * The working month and what is in it are the server's own (`dayRate`), so the figure on the
  * button is the figure on the payslip. It used to divide by the calendar month here while the
  * payslip divided by the working month: ten days promised ₦98,214.29 and paid ₦137,500.
  */
 export function DaysForm({
   name,
   periodLabel,
-  monthlyKobo,
-  workingDays,
+  rate,
   currentDays,
   saving,
   error,
@@ -203,10 +202,8 @@ export function DaysForm({
 }: {
   name: string;
   periodLabel: string;
-  /** Contractual monthly pay. Zero when this viewer may not see it. */
-  monthlyKobo: number;
-  /** The working month the contract is divided by. Null until the server has said. */
-  workingDays: number | null;
+  /** What their month is made of. Null until the server has said. */
+  rate: DayRate | null;
   /** Days already entered by hand. Null when they are paid the whole month. */
   currentDays: number | null;
   saving: boolean;
@@ -218,17 +215,12 @@ export function DaysForm({
   const [text, setText] = useState(
     currentDays === null ? "" : String(currentDays),
   );
+  const workingDays = rate?.workingDays ?? null;
   const parsed = Number(text);
   const whole = text.trim() !== "" && Number.isInteger(parsed) && parsed >= 0;
   const tooMany = whole && workingDays !== null && parsed > workingDays;
-  const valid = whole && !tooMany && workingDays !== null;
-  /* Same rule as an hour's value: zero monthly pay means "not shown to you",
-     never "worth nothing". */
-  const priced = monthlyKobo > 0;
-  const amount =
-    valid && priced
-      ? Math.round((monthlyKobo * parsed) / Math.max(1, workingDays))
-      : null;
+  const valid = whole && !tooMany && rate !== null;
+  const amount = valid ? grossForDays(rate, parsed) : null;
 
   return (
     <form

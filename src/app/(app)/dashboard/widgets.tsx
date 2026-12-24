@@ -37,7 +37,7 @@ import { MyObjectivesCard } from "./my-objectives-card";
 import { QuickActions } from "./quick-actions";
 import { useDepartments } from "@/lib/store/departments";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
-import { formatKobo } from "@/lib/api/payroll";
+import { formatKobo, paidPeopleLabel } from "@/lib/api/payroll";
 import {
   employmentTypeLabel,
   naira,
@@ -306,8 +306,7 @@ const PayrollMonth: WidgetComponent = ({ dashboard }) => {
             </Badge>
           </div>
           <p className="text-body-sm text-muted">
-            Net pay for {payroll.employeeCount}{" "}
-            {payroll.employeeCount === 1 ? "person" : "people"}
+            Net pay for {paidPeopleLabel(payroll)}
           </p>
           <div
             role="progressbar"

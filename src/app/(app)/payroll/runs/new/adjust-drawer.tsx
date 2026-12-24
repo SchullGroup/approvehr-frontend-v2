@@ -18,6 +18,7 @@ import {
   formatKobo,
   overtimeOn,
   wasDeducted,
+  type DayRate,
   type DeductionKind,
   type LineSummary,
   type Payslip,
@@ -211,11 +212,7 @@ export function AdjustDrawer({
   }, [runId, shownId, shownNet, open]);
 
   /* Asked when the days form opens, so its button names the figure the payslip will carry. */
-  const [rate, setRate] = useState<{
-    forId: string;
-    workingDays: number;
-    monthlyKobo: number;
-  } | null>(null);
+  const [rate, setRate] = useState<(DayRate & { forId: string }) | null>(null);
   const dayRate = rate?.forId === shownId ? rate : null;
   const wantsRate = open && view === "days" && shownId !== undefined;
   useEffect(() => {
@@ -622,7 +619,7 @@ export function AdjustDrawer({
               variant="ghost"
               size="sm"
               disabled={refreshing}
-              className={`-ml-2 self-start ${TOUCH}`}
+              className={`-ml-2 mb-4 self-start ${TOUCH}`}
               onClick={() => go("off")}
             >
               Leave off this payroll
@@ -688,8 +685,7 @@ export function AdjustDrawer({
         <DaysForm
           name={person.name}
           periodLabel={periodLabel}
-          monthlyKobo={dayRate?.monthlyKobo ?? monthlyOf(person, employees)}
-          workingDays={dayRate?.workingDays ?? null}
+          rate={dayRate}
           currentDays={daysWorked}
           saving={busy}
           error={error}

@@ -223,6 +223,8 @@ export type PayrollRun = {
   sequence?: number;
   /** People with a payslip. Not the headcount — see `excludedCount`. */
   employeeCount: number;
+  /** How many of them are paid something. Absent from an older API. */
+  paidCount?: number;
   /**
    * People in the period deliberately left off it, with a reason recorded.
    *
@@ -442,6 +444,8 @@ export type Payslip = {
   otherDeductionsKobo: number;
   netKobo: number;
   unpaidDays: number;
+  /** "Not employed 14–30 Nov" for a joiner or a leaver, else null. */
+  notEmployed?: string | null;
   proratedDeductionKobo: number;
   /**
    * Days worked, when somebody entered them by hand so this person is paid by
@@ -527,6 +531,23 @@ export type OvertimeOverrideChange = {
   setAt: string;
   run: PreparedRun;
 };
+
+/** What somebody's month is made of, so a number of days can be priced as it is typed. */
+export type DayRate = {
+  workingDays: number;
+  /** The amounts that shrink with the days: the contract, then each monthly allowance. */
+  partsKobo: number[];
+  /** Paid whatever the days: a bonus, overtime. */
+  besidesKobo: number;
+};
+
+/** Gross pay for that many days, rounded part by part as the payslip rounds it. */
+export const grossForDays = (rate: DayRate, days: number): number =>
+  rate.partsKobo.reduce(
+    (total, part) =>
+      total + Math.round((part * days) / Math.max(1, rate.workingDays)),
+    rate.besidesKobo,
+  );
 
 export type DaysWorkedChange = {
   employeeId: string;
@@ -813,8 +834,6 @@ export type PayrollRunDetail = PayrollRun & {
   approval?: RunApproval | null;
   preparedByName?: string | null;
   approvedByName?: string | null;
-  /** How many of them are paid something. Absent from an older API. */
-  paidCount?: number;
   /** Whose records moved after the figures were worked out. Null when nobody's did. */
   changedSince?: { count: number; names: string[] } | null;
   payslips: Payslip[];
@@ -1208,6 +1227,7 @@ type ApiRun = {
   label: string | null;
   sequence?: number;
   employeeCount: number;
+  paidCount?: number;
   excludedCount: number;
   totalGross: Decimalish;
   totalNet: Decimalish;
@@ -1276,6 +1296,7 @@ type ApiPayslip = {
   otherDeductions: Decimalish;
   net: Decimalish;
   unpaidDays: number;
+  notEmployed?: string | null;
   proratedDeduction: Decimalish;
   /** Optional on the wire: an older API answers without them. */
   daysWorked?: number | null;
@@ -1294,7 +1315,6 @@ type ApiPayslip = {
 };
 
 type ApiRunDetail = ApiRun & {
-  paidCount?: number;
   changedSince?: { count: number; names: string[] } | null;
   payslips: ApiPayslip[];
   exceptions: {
@@ -1445,6 +1465,7 @@ function toRun(row: ApiRun): PayrollRun {
     label: row.label,
     sequence: row.sequence ?? 1,
     employeeCount: row.employeeCount,
+    ...(row.paidCount === undefined ? {} : { paidCount: row.paidCount }),
     excludedCount: row.excludedCount,
     grossKobo,
     netKobo: koboFromDecimal(row.totalNet),
@@ -1512,6 +1533,7 @@ function toPayslip(row: ApiPayslip): Payslip {
     otherDeductionsKobo: koboFromDecimal(row.otherDeductions),
     netKobo: koboFromDecimal(row.net),
     unpaidDays: row.unpaidDays,
+    notEmployed: row.notEmployed ?? null,
     proratedDeductionKobo: koboFromDecimal(row.proratedDeduction),
     daysWorked: row.daysWorked ?? null,
     workingDays: row.workingDays ?? null,
@@ -1654,7 +1676,6 @@ export const payrollApi = {
       ...(row.approval !== undefined ? { approval: row.approval } : {}),
       preparedByName: row.preparedByName ?? null,
       approvedByName: row.approvedByName ?? null,
-      ...(row.paidCount !== undefined ? { paidCount: row.paidCount } : {}),
       changedSince: row.changedSince ?? null,
     };
   },
@@ -1957,12 +1978,11 @@ export const payrollApi = {
       body,
     }),
 
-  /** What a day is worth to them on this payroll, before any day is typed. */
+  /** What their month is made of on this payroll, before any day is typed. */
   dayRate: (id: string, employeeId: string, signal?: AbortSignal) =>
-    request<{ workingDays: number; monthlyKobo: number }>(
-      `/payroll/runs/${id}/days-worked/${employeeId}`,
-      { ...(signal ? { signal } : {}) },
-    ),
+    request<DayRate>(`/payroll/runs/${id}/days-worked/${employeeId}`, {
+      ...(signal ? { signal } : {}),
+    }),
 
   /** Takes the typed days off, so the person is paid the whole month again. */
   clearDaysWorked: (id: string, employeeId: string) =>

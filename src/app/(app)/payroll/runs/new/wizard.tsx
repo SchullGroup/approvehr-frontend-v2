@@ -387,7 +387,7 @@ export function PayrollRunWizard() {
       started = await actions.prepare({
         period,
         payDate: input.payDate,
-        ...(input.label ? { label: input.label } : {}),
+        label: input.label,
         offCycle: true,
         employeeIds: input.employeeIds,
       });
@@ -400,7 +400,7 @@ export function PayrollRunWizard() {
       try {
         await payrollApi.setLineType(started.runId, {
           kind: "bonus",
-          name: input.label || "Extra pay",
+          name: input.label,
           amounts: paid.map((employeeId) => ({ employeeId, amountKobo })),
         });
       } catch (caught) {
@@ -1027,7 +1027,7 @@ export function PayrollRunWizard() {
           tone="primary"
           confirmLabel={`Approve ${formatKobo(shown.netKobo)}`}
           confirmDisabled={refreshing || busy === "approve"}
-          title={`Approve ${month} payroll?`}
+          title={`Approve ${extra ?? `${month} payroll`}?`}
           body={
             <ApproveSummary
               run={shown}
@@ -1048,8 +1048,14 @@ export function PayrollRunWizard() {
           confirmLabel="Cancel this payroll"
           cancelLabel="Keep it"
           loading={busy === "cancel"}
-          title={`Cancel ${month} payroll?`}
-          body={<p>You can run this month again from scratch.</p>}
+          title={`Cancel ${extra ?? `${month} payroll`}?`}
+          body={
+            <p>
+              {isExtra
+                ? `Nobody is paid from it. ${month} payroll stays as it is.`
+                : "You can run this month again from scratch."}
+            </p>
+          }
         />
       </PageBody>
     </LedgerPage>
