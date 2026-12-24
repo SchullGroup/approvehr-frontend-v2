@@ -204,6 +204,7 @@ function ReplyForm({
       <div ref={box} className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <Textarea
+            id="your-reply"
             aria-label="Your reply"
             rows={9}
             value={body}

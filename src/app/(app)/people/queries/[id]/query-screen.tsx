@@ -2,6 +2,7 @@
 
 import { GoHomeWhenOff } from "@/components/portal/go-home-when-off";
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import {
   Button,
   Callout,
@@ -238,7 +239,11 @@ export function QueryScreen({ id }: { id: string }) {
                     <Button
                       size="sm"
                       variant="accent"
-                      onClick={() => setChosen("reply")}
+                      onClick={() => {
+                        /* The button goes as the tab opens, so the box takes the cursor. */
+                        flushSync(() => setChosen("reply"));
+                        document.getElementById("your-reply")?.focus();
+                      }}
                     >
                       Write your reply
                     </Button>

@@ -229,6 +229,7 @@ describe("one primary button", () => {
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
       "Reply",
     );
+    expect(screen.getByRole("textbox", { name: "Your reply" })).toHaveFocus();
     expect(primaries().map((button) => button.textContent)).toEqual([
       "Send your reply",
     ]);
