@@ -5,6 +5,7 @@ import {
   ProjectProvider,
   type ProjectContextValue,
 } from "@/components/projects/project-context";
+import { GROUP_BY } from "@/lib/projects/terms";
 import type { Issue, ProjectData } from "@/lib/projects/types";
 import { contextFor, fakeActions, sampleData } from "./projects-fixture";
 
@@ -72,14 +73,14 @@ describe("the sprint board", () => {
     renderBoard();
     expect(
       screen.getByRole("heading", { name: "In Progress" }).parentElement,
-    ).toHaveTextContent("2/5");
+    ).toHaveTextContent("2 of 5");
     expect(
       screen.getByRole("heading", { name: "In Review" }).parentElement,
-    ).toHaveTextContent("1/3");
+    ).toHaveTextContent("1 of 3");
     /* No limit, no denominator. */
     expect(
       screen.getByRole("heading", { name: "To Do" }).parentElement,
-    ).not.toHaveTextContent("/");
+    ).not.toHaveTextContent(" of ");
   });
 
   it("counts a column's tasks in words that are right for one, and for the rest", () => {
@@ -139,7 +140,7 @@ describe("the sprint board", () => {
       name: "In Progress",
     }).parentElement!;
     expect(head).toHaveTextContent("2 tasks, over the limit of 1");
-    expect(within(head).getByText("2/1").parentElement).toHaveClass(
+    expect(within(head).getByText("2 of 1").parentElement).toHaveClass(
       "text-warning-text",
     );
   });
@@ -159,12 +160,10 @@ describe("the sprint board", () => {
     );
   });
 
-  it("offers swimlanes and writes the choice to the address", async () => {
+  it("offers grouping in the filters and writes the choice to the address", async () => {
     renderBoard();
-    await userEvent.selectOptions(
-      screen.getByLabelText("Swimlanes"),
-      "assignee",
-    );
+    await userEvent.click(screen.getByRole("button", { name: /filters/i }));
+    await userEvent.selectOptions(screen.getByLabelText(GROUP_BY), "assignee");
     expect(replace).toHaveBeenCalledWith("/projects/pj-chk?lanes=assignee", {
       scroll: false,
     });
@@ -229,7 +228,7 @@ describe("moving a card without dragging it", () => {
 
 describe("dragging a card", () => {
   function drag(key: string, target: HTMLElement) {
-    const grip = screen.getByLabelText(new RegExp(`^Move ${key}\\.`));
+    const grip = screen.getByLabelText(`Drag ${key}`);
     (
       grip as HTMLElement & { setPointerCapture: () => void }
     ).setPointerCapture = () => undefined;
@@ -271,6 +270,31 @@ describe("dragging a card", () => {
     expect(patch).toMatchObject({ statusId: status(data, "In Review").id });
   });
 
+  /* A move carries no button of its own: the browser says -1. Asking it for the
+     primary button meant a card could never be dragged by its body. */
+  it("drags by the card itself, once the mouse has gone a few pixels", () => {
+    const data = sampleData();
+    const { actions, ctx } = renderBoard(data);
+    const card = screen
+      .getByRole("button", { name: /Instrument payment error rates/ })
+      .closest("article")!;
+    Object.assign(card, { setPointerCapture: () => undefined });
+    const at = (type: string, x: number, button: number) =>
+      new MouseEvent(type, { bubbles: true, button, clientX: x, clientY: 9 });
+    act(() => void card.dispatchEvent(at("pointerdown", 10, 0)));
+    act(() => void card.dispatchEvent(at("pointermove", 40, -1)));
+    const doc = document as unknown as Record<string, unknown>;
+    doc["elementFromPoint"] = () => cell("In Review");
+    act(() => void window.dispatchEvent(at("pointermove", 400, -1)));
+    act(() => void window.dispatchEvent(at("pointerup", 400, 0)));
+    Reflect.deleteProperty(doc, "elementFromPoint");
+    expect(actions.patchIssue).toHaveBeenCalledTimes(1);
+    expect(actions.patchIssue.mock.calls[0]![1]).toMatchObject({
+      statusId: status(data, "In Review").id,
+    });
+    expect(ctx.openIssue).not.toHaveBeenCalled();
+  });
+
   it("writes nothing for a drop where the card already is", () => {
     const { actions } = renderBoard();
     /* CHK-14 is the last card in To Do; dropping it on its own column, at the
@@ -306,9 +330,6 @@ describe("a simple board", () => {
       issues: data.issues.map((i) => ({ ...i, sprintId: null })),
     };
     renderBoard(kanban);
-    expect(
-      screen.getByRole("heading", { name: "Simple board" }),
-    ).toBeInTheDocument();
     /* CHK-5 finished 25 days ago, CHK-13 two days ago. */
     expect(
       screen.queryByText(
@@ -319,10 +340,7 @@ describe("a simple board", () => {
       screen.getByText("Show line-item tax breakdown in the order summary"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/3 finished tasks older than 14 days are hidden\./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "View all done tasks" }),
+      screen.getByRole("link", { name: "3 finished earlier" }),
     ).toHaveAttribute(
       "href",
       `/projects/${kanban.project.id}?view=issues&status=DONE`,

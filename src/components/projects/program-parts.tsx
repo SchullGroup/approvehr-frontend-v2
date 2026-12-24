@@ -118,7 +118,7 @@ export function ColorChoice({
             }}
             style={{ backgroundColor: color }}
             className={cn(
-              "size-6 rounded-full ring-2 ring-offset-2 ring-offset-surface transition-shadow max-sm:size-9",
+              "size-6 rounded-full ring-2 ring-offset-2 ring-offset-surface transition-shadow max-sm:size-10",
               "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-text",
               "disabled:cursor-not-allowed disabled:opacity-60",
               on ? "ring-ink" : "ring-transparent hover:ring-line-strong",

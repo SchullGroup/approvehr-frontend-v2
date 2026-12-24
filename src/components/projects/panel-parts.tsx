@@ -49,7 +49,7 @@ export function PanelRow({
   htmlFor?: string | undefined;
   children: React.ReactNode;
 }) {
-  const name = "pt-2 text-body-sm text-muted pointer-coarse:pt-3";
+  const name = cn("pt-2 text-body-sm text-muted pointer-coarse:pt-3");
   return (
     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4">
       {htmlFor ? (

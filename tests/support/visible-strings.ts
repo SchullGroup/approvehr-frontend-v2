@@ -155,7 +155,12 @@ const MACHINE_CALLS = new Set([
 ]);
 
 function isMachineAttr(name: string): boolean {
-  return MACHINE_ATTRS.has(name) || name.startsWith("data-");
+  return (
+    MACHINE_ATTRS.has(name) ||
+    name.startsWith("data-") ||
+    /* `panelClassName`, `buttonClassName` and the like. */
+    name.endsWith("ClassName")
+  );
 }
 
 function callName(call: ts.CallExpression): string | null {

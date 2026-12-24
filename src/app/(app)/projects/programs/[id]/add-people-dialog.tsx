@@ -178,7 +178,8 @@ export function AddPeopleDialog({
         id="add-people-to-program"
         onSubmit={add}
         noValidate
-        className="space-y-4"
+        /* Room for the list of names to open in, so the dialog does not crop it. */
+        className="min-h-80 space-y-4"
       >
         <div>
           <Field

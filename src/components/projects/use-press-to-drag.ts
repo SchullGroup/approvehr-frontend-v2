@@ -21,9 +21,12 @@ export function usePressToDrag(
   start: (event: ReactPointerEvent<HTMLElement>) => void,
 ) {
   const pending = useRef<{ id: number; x: number; y: number } | null>(null);
+  /* True from the start of a drag until the click its release makes. */
+  const dragged = useRef(false);
 
   return {
     onPointerDown(event: ReactPointerEvent<HTMLElement>) {
+      dragged.current = false;
       if (event.button !== 0 || event.pointerType === "touch") return;
       const target = event.target as Element | null;
       if (target?.closest("input, select, textarea, [data-no-drag]")) return;
@@ -40,7 +43,15 @@ export function usePressToDrag(
         return;
       }
       pending.current = null;
+      dragged.current = true;
       start(event);
+    },
+    /* Letting go is not pressing: without this a row opens as it is dropped. */
+    onClickCapture(event: React.MouseEvent<HTMLElement>) {
+      if (!dragged.current) return;
+      dragged.current = false;
+      event.preventDefault();
+      event.stopPropagation();
     },
     onPointerUp() {
       pending.current = null;

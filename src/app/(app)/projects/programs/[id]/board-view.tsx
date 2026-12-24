@@ -1,23 +1,26 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
 import { Field, FilterBar, LoadState, Select, Skeleton } from "@/components/ui";
 import { LoadMore } from "@/components/portal/load-more";
-import { ProjectKeyChip, StatusPill } from "@/components/projects/glyphs";
+import { AssigneeStack } from "@/components/projects/assignees";
+import {
+  BoardCard,
+  ColumnHeading,
+  LANE,
+  LANE_REST,
+} from "@/components/projects/board-card";
 import { useProgram } from "@/components/projects/program-context";
 import { taskHref } from "@/components/projects/work-list";
 import { ApiError } from "@/lib/api/client";
-import { dueLabel } from "@/lib/projects/due";
+import { cn } from "@/lib/cn";
 import type { WorkQuery, WorkRow } from "@/lib/projects/programs";
+import { CATEGORY_COLUMN_LABEL, LIST_CAPPED, TASK } from "@/lib/projects/terms";
 import {
-  CATEGORY_COLUMN_LABEL,
-  LIST_CAPPED,
-  TASK,
-  count,
-} from "@/lib/projects/terms";
-import { STATUS_CATEGORIES, type StatusCategory } from "@/lib/projects/types";
+  CATEGORY_LABEL,
+  STATUS_CATEGORIES,
+  type StatusCategory,
+} from "@/lib/projects/types";
 import { withParam, type WorkParam } from "@/lib/projects/work-query";
 import { useProgramProjects, useWorkList } from "@/lib/store/programs";
 import { usePeople } from "@/lib/store/project-session";
@@ -30,10 +33,10 @@ import { todayIn } from "@/lib/time";
  *
  * Projects name their stages as they like ("Drafting", "In review", "Scheduled")
  * and only the *category* of a stage compares across them, so that is what the
- * columns are, and each card still says its project's own stage. The board is for
- * seeing, not moving: there is no drag, because a move here would have to pick a
- * stage in a project the card does not belong to. Open a task to change its
- * stage in its own project, or use "Open in project".
+ * columns are, and a card says its project, and its project's own stage where
+ * that says more. The board is for seeing, not moving: there is no drag, because
+ * a move here would have to pick a stage in a project the card does not belong
+ * to. Opening a card opens it in its own project, where its stage is changed.
  *
  * Each column is the API's page for that category, with its own count and its own
  * "Load more", so a column of thousands is never fetched at once.
@@ -41,7 +44,7 @@ import { todayIn } from "@/lib/time";
 /** Cards a column asks for at a time. */
 const COLUMN_PAGE = 25;
 
-export function WorkBoardView() {
+export function WorkBoardView({ actions }: { actions?: React.ReactNode }) {
   const { program, unassigned } = useProgram();
   const params = useSearchParams();
   const pathname = usePathname();
@@ -102,6 +105,7 @@ export function WorkBoardView() {
           set("assignee", null);
           set("q", null);
         }}
+        actions={actions}
       >
         <Field label="Project">
           <Select
@@ -134,7 +138,7 @@ export function WorkBoardView() {
         </Field>
       </FilterBar>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid items-start gap-6 lg:grid-cols-3 lg:gap-4">
         {STATUS_CATEGORIES.map((category) => (
           <Column
             key={category}
@@ -168,119 +172,103 @@ function Column({
   });
   const label = CATEGORY_COLUMN_LABEL[category];
   return (
-    <section
-      aria-label={label}
-      className="min-w-0 rounded-lg border border-line bg-canvas p-3"
-    >
-      <h2 className="mb-3 flex items-baseline justify-between gap-2 px-1 text-body-sm font-semibold text-ink">
-        <span>{label}</span>
-        <span className="tabular text-meta font-normal text-muted">
-          {list.total === null ? "" : count(list.total, "task")}
-        </span>
-      </h2>
-      <LoadState
-        loading={list.status === "loading"}
-        error={
-          list.status === "error" && list.rows.length === 0 ? list.error : null
-        }
-        subject={`the ${label.toLowerCase()} ${TASK.many}`}
-        onRetry={list.reload}
-        hasData={list.rows.length > 0}
-        skeleton={
-          <div className="space-y-2">
-            {[0, 1, 2].map((n) => (
-              <Skeleton key={n} className="h-20" />
-            ))}
-          </div>
-        }
-      >
-        {list.rows.length === 0 ? (
-          <p className="px-1 py-6 text-center text-body-sm text-muted">
-            {filtering ? `Nothing here matches` : `Nothing here yet`}
-          </p>
-        ) : (
-          <ul className="space-y-2" aria-label={`${label} ${TASK.many}`}>
-            {list.rows.map((row) => (
-              <li key={row.id}>
-                <Card row={row} today={today} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {/* The same footer as every other list: it says how many are shown (read
+    <section aria-label={label} className="min-w-0">
+      <ColumnHeading category={category} name={label} aside={list.total} />
+      <div className={cn(LANE, LANE_REST, "mt-1")}>
+        <LoadState
+          loading={list.status === "loading"}
+          error={
+            list.status === "error" && list.rows.length === 0
+              ? list.error
+              : null
+          }
+          subject={`the ${label.toLowerCase()} ${TASK.many}`}
+          onRetry={list.reload}
+          hasData={list.rows.length > 0}
+          skeleton={
+            <div className="space-y-2">
+              {[0, 1, 2].map((n) => (
+                <Skeleton key={n} className="h-20" />
+              ))}
+            </div>
+          }
+        >
+          {list.rows.length === 0 ? (
+            filtering && (
+              <p className="px-1.5 py-1 text-body-sm text-muted">
+                No {TASK.many} match.
+              </p>
+            )
+          ) : (
+            <ul className="space-y-2" aria-label={`${label} ${TASK.many}`}>
+              {list.rows.map((row) => (
+                <li key={row.id}>
+                  <Card row={row} today={today} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* The same footer as every other list: it says how many are shown (read
             out when it changes), says when a page did not arrive, and tries again. */}
-        {(list.hasMore ||
-          list.error !== null ||
-          list.rows.length > COLUMN_PAGE) && (
-          <div className="mt-3">
-            <LoadMore
-              shown={list.rows.length}
-              total={list.total}
-              noun={["task", "tasks"]}
-              hasMore={list.hasMore}
-              loading={list.loadingMore}
-              error={list.error instanceof ApiError ? list.error : null}
-              onLoadMore={list.loadMore}
-            />
-          </div>
-        )}
-        {list.capped && (
-          <p role="note" className="mt-2 text-meta text-muted">
-            {LIST_CAPPED(list.rows.length)}
-          </p>
-        )}
-      </LoadState>
+          {(list.hasMore ||
+            list.error !== null ||
+            list.rows.length > COLUMN_PAGE) && (
+            <div className="mt-3">
+              <LoadMore
+                shown={list.rows.length}
+                total={list.total}
+                noun={["task", "tasks"]}
+                hasMore={list.hasMore}
+                loading={list.loadingMore}
+                error={list.error instanceof ApiError ? list.error : null}
+                onLoadMore={list.loadMore}
+              />
+            </div>
+          )}
+          {list.capped && (
+            <p role="note" className="mt-2 text-meta text-muted">
+              {LIST_CAPPED(list.rows.length)}
+            </p>
+          )}
+        </LoadState>
+      </div>
     </section>
   );
 }
 
+/** Which project it is in, and that project's own stage where it says more than the column. */
+function cardNote(row: WorkRow): string {
+  const said = [
+    CATEGORY_COLUMN_LABEL[row.statusCategory],
+    CATEGORY_LABEL[row.statusCategory],
+  ].some((label) => label.toLowerCase() === row.statusName.toLowerCase());
+  return [row.projectName, said ? null : row.statusName]
+    .filter(Boolean)
+    .join(" \u00b7 ");
+}
+
 function Card({ row, today }: { row: WorkRow; today: string }) {
+  const people = usePeople();
+  /* The list names its own people, so a card never waits for the directory. */
+  const names = new Map(row.assignees.map((a) => [a.id, a.name]));
   return (
-    <article className="relative min-w-0 rounded-md border border-line bg-surface p-3 shadow-xs">
-      <div className="flex items-center gap-2">
-        <ProjectKeyChip
-          project={{ key: row.projectKey, color: row.projectColor }}
-        />
-        <span className="tabular truncate text-meta text-muted">{row.key}</span>
-      </div>
-      <Link
-        href={taskHref(row)}
-        className="mt-1.5 block break-words text-body-sm font-medium text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text after:absolute after:inset-0 after:content-['']"
-      >
-        {row.title}
-      </Link>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
-        <StatusPill
-          status={{
-            name: row.statusName || CATEGORY_COLUMN_LABEL[row.statusCategory],
-            category: row.statusCategory,
-          }}
-        />
-        <span className="truncate">
-          {row.assignees.length === 0
-            ? "Nobody"
-            : row.assignees.length === 1
-              ? row.assignees[0]!.name
-              : `${row.assignees[0]!.name} and ${row.assignees.length - 1} more`}
-        </span>
-        {row.dueDate && (
-          <span className={row.overdue ? "text-warning-text" : undefined}>
-            {dueLabel(
-              { dueDate: row.dueDate, dueTime: row.dueTime },
-              today,
-              "card",
-            )}
-            {row.overdue ? ", overdue" : ""}
-          </span>
-        )}
-      </div>
-      <Link
-        href={`/projects/${row.projectId}`}
-        className="relative z-10 -mb-2 mt-1 inline-flex min-h-10 items-center gap-1 text-meta font-medium text-accent-text underline-offset-2 hover:underline"
-      >
-        Open in project
-        <ArrowUpRight aria-hidden="true" className="size-3.5" />
-      </Link>
-    </article>
+    <BoardCard
+      id={row.id}
+      taskKey={row.key}
+      title={row.title}
+      opens={{ href: taskHref(row) }}
+      done={row.statusCategory === "DONE"}
+      task={row}
+      today={today}
+      late={row.overdue}
+      priority={row.priority}
+      wontDo={row.wontDo}
+      note={cardNote(row)}
+      people={
+        row.assignees.length > 0 ? (
+          <AssigneeStack people={people} ids={row.assignees.map((a) => a.id)} />
+        ) : null
+      }
+    />
   );
 }

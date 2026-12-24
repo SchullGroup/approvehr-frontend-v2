@@ -41,6 +41,7 @@ import {
 import { AssigneeMenu } from "./assignees";
 import { DueTimeInput } from "./due-time-input";
 import { ObjectiveField } from "./objective-field";
+import { closeTopPopup } from "./popups";
 import { useProject } from "./project-context";
 import {
   AttachButton,
@@ -295,7 +296,10 @@ export function CreateIssueDialog({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        /* Escape closes an open list first, and keeps what was typed. */
+        if (!closeTopPopup()) onClose();
+      }}
       title={isEpic ? NEW_INITIATIVE : NEW_TASK}
       size="md"
       footer={

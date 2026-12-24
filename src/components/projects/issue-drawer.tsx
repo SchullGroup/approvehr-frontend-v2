@@ -495,7 +495,7 @@ function DrawerBody({ issue, onClose }: { issue: Issue; onClose: () => void }) {
                 onChange={(next) => save({ assigneeIds: next })}
               />
             ) : (
-              <Named people={people} ids={assigneesOf(issue)} />
+              <Named people={people} ids={assigneesOf(issue)} everybody />
             )}
             {!personal &&
               canWork &&

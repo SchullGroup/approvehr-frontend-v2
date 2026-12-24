@@ -193,6 +193,19 @@ beforeEach(() => {
   moveTask.mockResolvedValue({});
 });
 
+/** Opens the dialog from the one personal task's menu. */
+async function startMove() {
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: "More for Draft the hiring plan",
+    }),
+  );
+  await userEvent.click(
+    screen.getByRole("menuitem", { name: "Give to somebody else" }),
+  );
+  return screen.findByRole("dialog", { name: "Give to somebody else" });
+}
+
 describe("team tasks", () => {
   it("shows a row per person with job title and counts", async () => {
     render(<TeamTasksScreen />);
@@ -200,19 +213,14 @@ describe("team tasks", () => {
       "[data-person-row]",
     ) as HTMLElement;
     expect(within(adaRow).getByText("Engineer")).toBeInTheDocument();
-    expect(within(adaRow).getByText("2 overdue")).toBeInTheDocument();
+    expect(within(adaRow).getByText("2 late")).toBeInTheDocument();
     expect(within(adaRow).getByText("3 this week")).toBeInTheDocument();
     expect(within(adaRow).getByText("6 open")).toBeInTheDocument();
-    expect(within(adaRow).getByText("4 done this week")).toBeInTheDocument();
-  });
-
-  it("gives the load strip a text equivalent", async () => {
-    render(<TeamTasksScreen />);
-    expect(
-      await screen.findByRole("img", {
-        name: "Ada Okafor: 2 overdue, 3 due this week, 6 open",
-      }),
-    ).toBeInTheDocument();
+    /* Nought is left out rather than written as "0 late". */
+    const bolaRow = screen
+      .getByText("Bola Ade")
+      .closest("[data-person-row]") as HTMLElement;
+    expect(within(bolaRow).queryByText(/late/)).toBeNull();
   });
 
   it("puts the most overdue first, then by name", async () => {
@@ -238,7 +246,7 @@ describe("team tasks", () => {
     render(<TeamTasksScreen />);
     expect(await screen.findByText("Payslip download")).toBeInTheDocument();
     expect(screen.queryByText("Design the slip")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Bola Ade/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Bola Ade/ }));
     expect(screen.getByText("Design the slip")).toBeInTheDocument();
   });
 
@@ -247,7 +255,9 @@ describe("team tasks", () => {
     const row = (await screen.findByText("Ada Okafor")).closest(
       "[data-person-row]",
     ) as HTMLElement;
-    const head = row.firstElementChild as HTMLElement;
+    const head = within(row)
+      .getByText("Ada Okafor")
+      .closest('span[class*="flex-col"]') as HTMLElement;
     expect(head.className).toContain("flex-col");
     expect(head.className).toContain("sm:flex-row");
   });
@@ -258,12 +268,12 @@ describe("team tasks", () => {
     teamTasks.mockResolvedValue([
       person("e-ada", "Ada Okafor", { open: 2 }, []),
     ]);
-    await userEvent.click(screen.getByRole("radio", { name: "Overdue" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Late" }));
     await waitFor(() =>
       expect(teamTasks).toHaveBeenLastCalledWith("overdue", expect.anything()),
     );
     expect(
-      await screen.findByText("Nothing overdue in your team."),
+      await screen.findByText("Nothing late in your team"),
     ).toBeInTheDocument();
   });
 
@@ -280,17 +290,13 @@ describe("team tasks", () => {
 
   it("gives a task and says who got it", async () => {
     render(<TeamTasksScreen />);
-    const adaRow = (await screen.findByText("Ada Okafor")).closest(
-      "[data-person-row]",
-    ) as HTMLElement;
     await userEvent.click(
-      within(adaRow).getByRole("button", { name: "Give a task" }),
+      await screen.findByRole("button", { name: "Give a task to Ada Okafor" }),
     );
-    const dialog = await screen.findByRole("dialog", {
-      name: "Give a task to Ada Okafor",
-    });
+    const dialog = await screen.findByRole("dialog", { name: "Give a task" });
+    expect(within(dialog).getByLabelText("Who")).toHaveValue("e-ada");
     await userEvent.type(
-      within(dialog).getByLabelText("Task title"),
+      within(dialog).getByLabelText("Task"),
       "Review the slip",
     );
     await userEvent.click(
@@ -307,36 +313,58 @@ describe("team tasks", () => {
     );
   });
 
+  it("asks who it is for when it was not started from somebody's row", async () => {
+    render(<TeamTasksScreen />);
+    await screen.findByText("Ada Okafor");
+    await userEvent.click(screen.getByRole("button", { name: "Give a task" }));
+    const dialog = await screen.findByRole("dialog", { name: "Give a task" });
+    await userEvent.type(within(dialog).getByLabelText("Task"), "Count stock");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Give task" }),
+    );
+    expect(
+      within(dialog).getByText("Choose who it is for."),
+    ).toBeInTheDocument();
+    expect(giveTask).not.toHaveBeenCalled();
+    await userEvent.selectOptions(
+      within(dialog).getByRole("combobox", { name: /^Who/ }),
+      "e-bola",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Give task" }),
+    );
+    await waitFor(() =>
+      expect(giveTask).toHaveBeenCalledWith({
+        employeeId: "e-bola",
+        title: "Count stock",
+      }),
+    );
+  });
+
   it("moves a personal task to somebody else and says so", async () => {
     render(<TeamTasksScreen />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Reassign…" }),
-    );
-    const dialog = await screen.findByRole("dialog", { name: "Reassign task" });
-    const select = within(dialog).getByLabelText("Reassign to");
+    const dialog = await startMove();
+    const select = within(dialog).getByLabelText("Who");
     expect(
       within(select).queryByRole("option", { name: "Ada Okafor" }),
     ).not.toBeInTheDocument();
     await userEvent.selectOptions(select, "e-bola");
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Reassign task" }),
+      within(dialog).getByRole("button", { name: "Give task" }),
     );
     await waitFor(() =>
       expect(moveTask).toHaveBeenCalledWith(expect.any(String), "e-bola"),
     );
     expect(pushToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Moved to Bola Ade" }),
+      expect.objectContaining({ title: "Given to Bola Ade" }),
     );
   });
 
   it("only offers people in the task owner's department", async () => {
     teamTasks.mockResolvedValue([ada(), bola(), chidi()]);
     render(<TeamTasksScreen />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Reassign…" }),
-    );
-    const dialog = await screen.findByRole("dialog", { name: "Reassign task" });
-    const select = within(dialog).getByLabelText("Reassign to");
+    const dialog = await startMove();
+    const select = within(dialog).getByLabelText("Who");
     expect(
       within(select).getByRole("option", { name: "Bola Ade" }),
     ).toBeInTheDocument();
@@ -345,18 +373,25 @@ describe("team tasks", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers Reassign on personal tasks only", async () => {
+  it("offers giving a task to somebody else on personal tasks only", async () => {
     render(<TeamTasksScreen />);
     await screen.findByText("Payslip download");
-    expect(screen.getAllByRole("button", { name: "Reassign…" })).toHaveLength(
+    expect(screen.getAllByRole("button", { name: /^More for / })).toHaveLength(
       1,
     );
+  });
+
+  it("does not offer it when nobody else is in their department", async () => {
+    teamTasks.mockResolvedValue([ada(), chidi()]);
+    render(<TeamTasksScreen />);
+    await screen.findByText("Draft the hiring plan");
+    expect(screen.queryByRole("button", { name: /^More for / })).toBeNull();
   });
 
   it("opens a personal task in the personal drawer", async () => {
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /Open MY-4/ }),
+      await screen.findByRole("button", { name: /^Draft the hiring plan/ }),
     );
     expect(
       await screen.findByRole("dialog", { name: /Personal/ }),
@@ -368,7 +403,7 @@ describe("team tasks", () => {
     leaderRead.mockResolvedValue({ reduced: false });
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /Open PAYV-12/ }),
+      await screen.findByRole("button", { name: /^Payslip download/ }),
     );
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/projects/proj-1?issue=PAYV-12"),
@@ -400,7 +435,7 @@ describe("team tasks", () => {
     });
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /Open PAYV-12/ }),
+      await screen.findByRole("button", { name: /^Payslip download/ }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Payslip download",
@@ -458,7 +493,7 @@ describe("fix round 1", () => {
     render(<TeamTasksScreen />);
     await screen.findByText("Ada Okafor");
     teamTasks.mockRejectedValue(new Error("down"));
-    await userEvent.click(screen.getByRole("radio", { name: "Overdue" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Late" }));
     expect(
       await screen.findByText("Team tasks did not load"),
     ).toBeInTheDocument();
@@ -469,7 +504,7 @@ describe("fix round 1", () => {
     render(<TeamTasksScreen />);
     await screen.findByText("Ada Okafor");
     teamTasks.mockReturnValue(new Promise(() => {}));
-    await userEvent.click(screen.getByRole("radio", { name: "Overdue" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Late" }));
     expect(screen.getByText("Loading team tasks")).toBeInTheDocument();
     expect(screen.queryByText("Ada Okafor")).not.toBeInTheDocument();
   });
@@ -480,9 +515,9 @@ describe("fix round 1", () => {
     teamTasks.mockResolvedValue([
       person("e-ada", "Ada Okafor", { open: 2 }, []),
     ]);
-    await userEvent.click(screen.getByRole("radio", { name: "Due this week" }));
+    await userEvent.click(screen.getByRole("radio", { name: "This week" }));
     expect(
-      await screen.findByText("Nothing due this week in your team."),
+      await screen.findByText("Nothing due this week in your team"),
     ).toBeInTheDocument();
   });
 
@@ -490,15 +525,10 @@ describe("fix round 1", () => {
     render(<TeamTasksScreen />);
     await screen.findByText("Ada Okafor");
     const giveFor = (name: string) =>
-      within(
-        screen.getByText(name).closest("[data-person-row]") as HTMLElement,
-      ).getByRole("button", { name: "Give a task" });
+      screen.getByRole("button", { name: `Give a task to ${name}` });
     await userEvent.click(giveFor("Ada Okafor"));
-    let dialog = await screen.findByRole("dialog", { name: /Give a task/ });
-    await userEvent.type(
-      within(dialog).getByLabelText("Task title"),
-      "Old draft",
-    );
+    let dialog = await screen.findByRole("dialog", { name: "Give a task" });
+    await userEvent.type(within(dialog).getByLabelText("Task"), "Old draft");
     await userEvent.type(
       within(dialog).getByLabelText("Description"),
       "Old notes",
@@ -507,10 +537,9 @@ describe("fix round 1", () => {
       within(dialog).getByRole("button", { name: "Cancel" }),
     );
     await userEvent.click(giveFor("Bola Ade"));
-    dialog = await screen.findByRole("dialog", {
-      name: "Give a task to Bola Ade",
-    });
-    expect(within(dialog).getByLabelText("Task title")).toHaveValue("");
+    dialog = await screen.findByRole("dialog", { name: "Give a task" });
+    expect(within(dialog).getByLabelText("Who")).toHaveValue("e-bola");
+    expect(within(dialog).getByLabelText("Task")).toHaveValue("");
     expect(within(dialog).getByLabelText("Description")).toHaveValue("");
   });
 
@@ -518,11 +547,11 @@ describe("fix round 1", () => {
     render(<TeamTasksScreen />);
     await screen.findByText("Ada Okafor");
     await userEvent.click(
-      screen.getAllByRole("button", { name: "Give a task" })[0]!,
+      screen.getByRole("button", { name: "Give a task to Ada Okafor" }),
     );
-    const dialog = await screen.findByRole("dialog", { name: /Give a task/ });
+    const dialog = await screen.findByRole("dialog", { name: "Give a task" });
     await userEvent.type(
-      within(dialog).getByLabelText("Task title"),
+      within(dialog).getByLabelText("Task"),
       "Quick one{Enter}",
     );
     await waitFor(() => expect(giveTask).toHaveBeenCalledTimes(1));
@@ -530,22 +559,18 @@ describe("fix round 1", () => {
 
   it("does not keep a stale target in the move dialog", async () => {
     render(<TeamTasksScreen />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Reassign…" }),
-    );
-    let dialog = await screen.findByRole("dialog", { name: "Reassign task" });
+    let dialog = await startMove();
     await userEvent.selectOptions(
-      within(dialog).getByLabelText("Reassign to"),
+      within(dialog).getByLabelText("Who"),
       "e-bola",
     );
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Cancel" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Reassign…" }));
-    dialog = await screen.findByRole("dialog", { name: "Reassign task" });
-    expect(within(dialog).getByLabelText("Reassign to")).toHaveValue("");
+    dialog = await startMove();
+    expect(within(dialog).getByLabelText("Who")).toHaveValue("");
     expect(
-      within(dialog).getByRole("button", { name: "Reassign task" }),
+      within(dialog).getByRole("button", { name: "Give task" }),
     ).toBeDisabled();
   });
 
@@ -553,7 +578,7 @@ describe("fix round 1", () => {
     leaderRead.mockRejectedValue(new Error("nope"));
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /Open PAYV-12/ }),
+      await screen.findByRole("button", { name: /^Payslip download/ }),
     );
     await waitFor(() =>
       expect(pushToast).toHaveBeenCalledWith(
@@ -572,7 +597,7 @@ describe("fix round 1", () => {
     leaderRead.mockResolvedValue({ reduced: false });
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /Open X-1/ }),
+      await screen.findByRole("button", { name: /^Orphan/ }),
     );
     await waitFor(() =>
       expect(pushToast).toHaveBeenCalledWith(
@@ -599,7 +624,7 @@ describe("fix round 1", () => {
     });
     render(<TeamTasksScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /Open PAYV-12/ }),
+      await screen.findByRole("button", { name: /^Payslip download/ }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Payslip download",

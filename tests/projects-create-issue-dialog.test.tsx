@@ -81,7 +81,7 @@ function setDue(date = "2026-12-20", time = "09:00") {
 async function create(title = "Book the movers") {
   await userEvent.type(screen.getByLabelText(/^Title/), title);
   setDue();
-  await userEvent.click(screen.getByRole("button", { name: "Create" }));
+  await userEvent.click(screen.getByRole("button", { name: "Create task" }));
 }
 
 const lastToast = () => pushToast.mock.calls.at(-1)![0];
@@ -95,9 +95,30 @@ describe("the form", () => {
     const { createIssue } = renderDialog();
     expect(screen.getByLabelText(/^Title/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Summary/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
     expect(screen.getByText("Add a title first.")).toBeInTheDocument();
     expect(createIssue).not.toHaveBeenCalled();
+  });
+});
+
+describe("Escape", () => {
+  it("closes the open list of people first, and keeps what was typed", async () => {
+    const data = sampleData();
+    const onClose = vi.fn();
+    render(
+      <ProjectProvider value={contextFor(data)}>
+        <CreateIssueDialog open onClose={onClose} defaults={{}} />
+      </ProjectProvider>,
+    );
+    await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
+    const who = screen.getByRole("button", { name: /^Assignees: / });
+    await userEvent.click(who);
+    await userEvent.keyboard("{Escape}");
+    expect(who).toHaveAttribute("aria-expanded", "false");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Title/)).toHaveValue("Book the movers");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -157,9 +178,10 @@ describe("the cycle it starts in", () => {
 
 describe("where the new task went", () => {
   it("says nothing more when the task is on the board behind the dialog", async () => {
-    renderDialog({}, { sprintId: ACTIVE });
+    const { createIssue } = renderDialog({}, { sprintId: ACTIVE });
     await create();
-    expect(lastToast()).toEqual({ tone: "success", title: "CHK-99 created" });
+    expect(createIssue).toHaveBeenCalledTimes(1);
+    expect(pushToast).not.toHaveBeenCalled();
   });
 
   it("says it went to Later when a board with cycles will not show it", async () => {
@@ -199,7 +221,7 @@ describe("where the new task went", () => {
   it("finds it on the Plan tab and the List, wherever it went", async () => {
     renderDialog({ view: "backlog" });
     await create();
-    expect(lastToast()).toEqual({ tone: "success", title: "CHK-99 created" });
+    expect(pushToast).not.toHaveBeenCalled();
   });
 
   it("is on a simple board straight away", async () => {
@@ -207,7 +229,7 @@ describe("where the new task went", () => {
     data.project = { ...data.project, type: "KANBAN" };
     renderDialog({}, {}, data);
     await create();
-    expect(lastToast()).toEqual({ tone: "success", title: "CHK-99 created" });
+    expect(pushToast).not.toHaveBeenCalled();
   });
 
   it("judges nothing outside a project screen", async () => {
@@ -228,7 +250,7 @@ describe("due date and time on a task", () => {
   it("refuses to create a task with no due date, and sends nothing", async () => {
     const { createIssue } = renderDialog();
     await userEvent.type(screen.getByLabelText(/^Title/), "Book the movers");
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
     expect(screen.getByText("Pick a due date.")).toBeInTheDocument();
     expect(createIssue).not.toHaveBeenCalled();
   });
@@ -239,7 +261,7 @@ describe("due date and time on a task", () => {
     fireEvent.change(screen.getByLabelText(/^Due date/), {
       target: { value: "2026-12-20" },
     });
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
     expect(screen.getByText("Pick a due time.")).toBeInTheDocument();
     expect(createIssue).not.toHaveBeenCalled();
   });

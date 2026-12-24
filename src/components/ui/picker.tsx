@@ -267,6 +267,8 @@ export function Picker({
     <div
       ref={wrapRef}
       className={cn("relative", className)}
+      /* The first Escape closes the list, not the dialog around it. */
+      {...(open ? { "data-escape-to-popup": "true" } : {})}
       onBlurCapture={onBlurCapture}
     >
       <button

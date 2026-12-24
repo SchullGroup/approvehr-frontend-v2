@@ -126,7 +126,9 @@ export function AssigneeMenu({
   }, [open]);
 
   const needle = query.trim().toLowerCase();
-  const options = candidates
+  /* Somebody who has left the project is still listed while they are on the task,
+     so they can be taken off it. */
+  const options = [...new Set([...candidates, ...value])]
     .map((id) => ({ id, name: people.nameOf(id) }))
     .sort(
       (a, b) =>
@@ -253,11 +255,17 @@ export function AssigneeMenu({
 export function Named({
   people,
   ids,
+  everybody = false,
 }: {
   people: People;
   ids: readonly string[];
+  /** Name each of them, where there is no list to open. */
+  everybody?: boolean;
 }) {
   if (ids.length === 0) return <span className="text-muted">Nobody yet</span>;
+  if (everybody && ids.length > 1) {
+    return <span>{ids.map((id) => people.nameOf(id)).join(", ")}</span>;
+  }
   const more = ids.length - 1;
   return (
     <span className="flex min-w-0 items-center gap-2">
