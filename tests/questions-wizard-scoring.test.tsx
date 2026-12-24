@@ -582,10 +582,8 @@ describe("a section with a weight and nothing counting towards it", () => {
 });
 
 describe("a question's row on a narrow screen", () => {
-  it("puts its controls under the words below sm, so four buttons do not squeeze the question into a third of the row", async () => {
-    /* Measured at 375px with a touch pointer: the four controls are 44px each and took about 200px of
-       the row's 311px, and the question was left a column some 90px wide. jsdom cannot lay a page out,
-       so what is held is the structure that fixes it: a column below `sm`, a row from `sm` up. */
+  it("has two controls and no more, so they do not squeeze the question into a third of the row", async () => {
+    /* Four of them, 44px each under a finger, took about 200px of the row's 311px at 375px wide. */
     const user = userEvent.setup();
     state.questions = [
       q({
@@ -600,15 +598,11 @@ describe("a question's row on a narrow screen", () => {
     const row = screen
       .getByText("How well did they work with others?")
       .closest("li") as HTMLElement;
-    expect(Array.from(row.classList)).toEqual(
-      expect.arrayContaining(["flex-col", "sm:flex-row", "sm:justify-between"]),
-    );
-    expect(Array.from(row.classList)).not.toContain("justify-between");
-    const controls = within(row).getByRole("button", { name: "Edit" })
-      .parentElement as HTMLElement;
-    expect(Array.from(controls.classList)).toEqual(
-      expect.arrayContaining(["self-end", "sm:self-auto", "shrink-0"]),
-    );
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((one) => one.getAttribute("aria-label") ?? one.textContent),
+    ).toEqual(["Edit", "More for: How well did they work with others?"]);
   });
 });
 

@@ -2,13 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import {
   Button,
   Checkbox,
   Field,
-  IconButton,
   Input,
+  RowActions,
   Select,
 } from "@/components/ui";
 
@@ -52,7 +51,6 @@ import type {
 } from "@/lib/api/performance";
 import {
   ANSWER_LABEL,
-  FILE_ANSWER_NOTE,
   WHO_LABEL,
   answerOf,
   audienceOf,
@@ -132,8 +130,8 @@ import {
   useSections,
 } from "@/lib/store/performance";
 
-/** The five questions before this (period, due date, scope, reminder, managers). */
-const BEFORE = 5;
+/** The questions before this: which period, when it is due, who it is for, and how it runs. */
+const BEFORE = 6;
 
 /**
  * Add questions: the step after a period is created, on its own full page like the steps before it.
@@ -194,6 +192,9 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
 
   const [step, setStep] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
+  /* A question is open to write. Its own buttons are then the only ones: Continue beside them left the
+     page and took what had been typed with it. */
+  const [writing, setWriting] = useState(false);
   /* The answer type of the last question added, so the next one starts on it. Every new question used to
      start on a written answer, which cannot count, so after a rating the next form opened with a shut
      switch. Held here and not in a page, which is made again for each section. */
@@ -229,14 +230,19 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
     <WizardShell
       open
       onClose={finish}
+      name={period?.name ?? "New appraisal period"}
       step={BEFORE + step}
       total={total}
       title={page ? page.title : "Review and finish"}
-      onBack={step > 0 ? () => setStep(step - 1) : undefined}
+      {...(page && pageLead(page.section)
+        ? { lead: pageLead(page.section) }
+        : {})}
+      onBack={step > 0 && !writing ? () => setStep(step - 1) : undefined}
+      hideNext={writing}
       onNext={last ? finish : () => setStep(step + 1)}
       nextLabel={last ? "Finish" : "Continue"}
       links={
-        !last ? (
+        !last && !writing ? (
           <WizardLink onClick={finish}>Use the defaults and finish</WizardLink>
         ) : undefined
       }
@@ -279,21 +285,26 @@ export function QuestionsWizard({ cycleId }: { cycleId: string }) {
             periodSays={period?.allowAnswerComments}
             reload={reload}
             onError={setFailed}
+            onWriting={setWriting}
             onMoved={(key) => {
               const at = pages.findIndex((one) => one.key === key);
               if (at >= 0) setStep(at);
             }}
           />
         ) : (
-          <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-            {pages.map((which) => (
+          <ul className="divide-y divide-line border-y border-line">
+            {pages.map((which, at) => (
               <li
                 key={which.key}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 text-body-sm"
+                className="flex items-center justify-between gap-3 py-3 text-body-sm"
               >
-                <span className="text-ink">{which.title}</span>
-                <span className="text-muted">
+                <span className="font-medium text-ink">{which.title}</span>
+                <span className="flex items-center gap-4 text-muted">
                   {countWords(onPage(which).length)}
+                  <WizardLink onClick={() => setStep(at)}>
+                    Change
+                    <span className="sr-only">: {which.title}</span>
+                  </WizardLink>
                 </span>
               </li>
             ))}
@@ -335,6 +346,7 @@ function PageStep({
   onAnswerAdded,
   reload,
   onError,
+  onWriting,
   onMoved,
 }: {
   page: QuestionPage;
@@ -359,13 +371,21 @@ function PageStep({
   onAnswerAdded: (answer: Answer) => void;
   reload: () => void;
   onError: (message: string | null) => void;
+  /** A question's form has opened or closed. */
+  onWriting: (writing: boolean) => void;
   onMoved: (pageKey: string) => void;
 }) {
   const mutations = useCycleMutations();
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<ApiQuestion | null>(null);
-  const lead = pageLead(page.section);
-
+  const [adding, setAddingHere] = useState(false);
+  const [editing, setEditingHere] = useState<ApiQuestion | null>(null);
+  const setAdding = (next: boolean) => {
+    setAddingHere(next);
+    onWriting(next);
+  };
+  const setEditing = (next: ApiQuestion | null) => {
+    setEditingHere(next);
+    onWriting(next !== null);
+  };
   const run = async (act: () => Promise<unknown>, what: string) => {
     onError(null);
     try {
@@ -376,8 +396,6 @@ function PageStep({
     }
   };
 
-  /* Every button in a row says `type="button"`: this page is inside the step's form, and a button with
-     no type submits it, which is Continue. Edit, Move and Remove each used to advance the page. */
   /* A question moves past its neighbour on this page, not past whatever the whole period holds next to
      it, which may be on another page and would change nothing the person can see. */
   const move = (question: ApiQuestion, by: -1 | 1) => {
@@ -413,8 +431,7 @@ function PageStep({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      {lead && <p className="text-body-sm text-muted">{lead}</p>}
+    <div className="flex flex-col gap-5">
       {nothingCounts !== undefined && nothingCounts.length > 0 && (
         /* One line for each appraisal that lists the section, then the way out, so a long sentence said twice
            reads as two short ones. */
@@ -426,23 +443,19 @@ function PageStep({
         </NoticeLine>
       )}
       {questions.length === 0 ? (
-        <p className="text-body-sm text-muted">No questions here yet.</p>
+        !adding && (
+          <p className="text-body-sm text-muted">No questions here yet.</p>
+        )
       ) : (
-        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-          {questions.map((question) => (
-            <li
-              key={question.id}
-              /* Under `sm` the controls go under the words. Side by side, the four of them are 44px each
-                 under a finger and took about two thirds of a 375px row, which left the question a column
-                 some 90px wide: three lines for seven words, and four for the line under it. */
-              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
-            >
-              <div className="min-w-0">
-                <p className="break-words text-body-sm text-ink">
+        <ul className="divide-y divide-line border-y border-line">
+          {questions.map((question, at) => (
+            <li key={question.id} className="flex items-start gap-3 py-3.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-body-sm font-medium break-words text-ink">
                   {question.prompt}
                 </p>
                 <ManagerWordingLine question={question} />
-                <p className="mt-0.5 text-meta text-muted">
+                <p className="mt-0.5 text-body-sm text-muted">
                   {[
                     ANSWER_LABEL[answerOf(question.kind)],
                     WHO_LABEL[whoOf(question.askedOf)],
@@ -469,27 +482,11 @@ function PageStep({
               {editable &&
                 !question.answersSubsection &&
                 !question.answersSection && (
-                  <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
-                    <IconButton
-                      label="Move up"
-                      type="button"
-                      variant="ghost"
-                      onClick={() => move(question, -1)}
-                    >
-                      <ArrowUp aria-hidden="true" className="size-4" />
-                    </IconButton>
-                    <IconButton
-                      label="Move down"
-                      type="button"
-                      variant="ghost"
-                      onClick={() => move(question, 1)}
-                    >
-                      <ArrowDown aria-hidden="true" className="size-4" />
-                    </IconButton>
+                  <div className="flex shrink-0 items-center gap-1">
                     <Button
                       type="button"
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       onClick={() => {
                         setAdding(false);
                         setEditing(question);
@@ -497,19 +494,30 @@ function PageStep({
                     >
                       Edit
                     </Button>
-                    <IconButton
-                      type="button"
-                      label={`Remove: ${question.prompt}`}
-                      variant="ghost"
-                      onClick={() =>
-                        void run(
-                          () => mutations.removeQuestion(question.id),
-                          "the question",
-                        )
-                      }
-                    >
-                      <Trash2 aria-hidden="true" className="size-4" />
-                    </IconButton>
+                    <RowActions
+                      label={`More for: ${question.prompt}`}
+                      items={[
+                        {
+                          label: "Move up",
+                          available: at > 0,
+                          onSelect: () => move(question, -1),
+                        },
+                        {
+                          label: "Move down",
+                          available: at < questions.length - 1,
+                          onSelect: () => move(question, 1),
+                        },
+                        {
+                          label: "Remove",
+                          tone: "danger",
+                          onSelect: () =>
+                            void run(
+                              () => mutations.removeQuestion(question.id),
+                              "the question",
+                            ),
+                        },
+                      ]}
+                    />
                   </div>
                 )}
             </li>
@@ -842,7 +850,11 @@ function QuestionForm({
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+    <div
+      role="group"
+      aria-label={initial ? "Edit the question" : "New question"}
+      className="flex flex-col gap-5 border-t border-line pt-5"
+    >
       {/* Section first, then the subsection that depends on it: what the question is filed under
           decides who may answer it and which departments it can be asked of, so it is chosen before
           the words. The cursor still starts in the Question box (autoFocus below), because the section is
@@ -1071,7 +1083,7 @@ function QuestionForm({
         >
           {submitLabel}
         </Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>
+        <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
       </div>

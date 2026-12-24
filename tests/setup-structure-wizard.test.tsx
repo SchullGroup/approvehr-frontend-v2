@@ -212,7 +212,9 @@ describe("how much each counts", () => {
     open();
     for (const name of [/Results/, /Manager appraisal/, /Self appraisal/])
       await user.click(await choice(name));
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await next(user);
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose at least one.");
+    expect(screen.getByRole("button", { name: /Results/ })).toBeInTheDocument();
   });
 
   it("says an appraisal with nothing to count for needs a share, and will not go on", async () => {
@@ -221,8 +223,9 @@ describe("how much each counts", () => {
     await choice(/Results/);
     await next(user);
     await setWeights(user, { Results: "100" });
-    expect(screen.getByText(/needs a share/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await next(user, "Save");
+    expect(screen.getByRole("alert")).toHaveTextContent(/needs a share/);
+    expect(api.putStructure).not.toHaveBeenCalled();
   });
 
   it("splits evenly on request", async () => {
@@ -245,7 +248,7 @@ describe("saving", () => {
     await next(user);
     await setWeights(user, { Results: "50", "Manager appraisal": "30" });
     await next(user, "Save");
-    await screen.findByText("All set");
+    await screen.findByText("Appraisals are set up");
     expect(api.putStructure).toHaveBeenCalledTimes(1);
     const body = api.putStructure.mock.calls[0]![0];
     expect(body.appraisals.RESULTS.weightBp).toBe(5000);
@@ -261,7 +264,7 @@ describe("saving", () => {
     await user.click(await choice(/Self appraisal/));
     await next(user);
     await next(user, "Save");
-    await screen.findByText("All set");
+    await screen.findByText("Appraisals are set up");
     const body = api.putStructure.mock.calls[0]![0];
     expect(body.appraisals.SELF.weightBp).toBe(0);
     expect(body.appraisals.MANAGER.weightBp).toBe(6000);
@@ -285,7 +288,7 @@ describe("saving", () => {
         /The three appraisals add up to 110%\. Take off 10%\. Nothing was changed\./,
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("All set")).toBeNull();
+    expect(screen.queryByText("Appraisals are set up")).toBeNull();
     expect(framework.updateCompetency).not.toHaveBeenCalled();
   });
 
@@ -328,6 +331,12 @@ describe("saving", () => {
     expect(
       screen.getByText(/Settings, under Appraisal scoring/),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Saved, with one thing to put right",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Appraisals are set up")).toBeNull();
   });
 
   it("says nothing about the saved set when the server had nothing to say", async () => {
@@ -336,7 +345,7 @@ describe("saving", () => {
     await choice(/Results/);
     await next(user);
     await next(user, "Save");
-    await screen.findByText("All set");
+    await screen.findByText("Appraisals are set up");
     expect(screen.queryByText(/Settings, under Appraisal scoring/)).toBeNull();
   });
 
@@ -443,7 +452,7 @@ describe("what is rated under each section, while subsections are in use", () =>
     await next(user);
     await next(user);
     await next(user, "Save");
-    await screen.findByText("All set");
+    await screen.findByText("Appraisals are set up");
     expect(api.putStructure).toHaveBeenCalledTimes(1);
     expect(framework.updateCompetency).toHaveBeenCalledWith("c1", {
       active: false,
@@ -479,7 +488,7 @@ describe("what is rated under each section, while subsections are in use", () =>
     ).toBeInTheDocument();
     framework.createCompetency.mockResolvedValue(undefined);
     await next(user, "Save");
-    await screen.findByText("All set");
+    await screen.findByText("Appraisals are set up");
     const created = framework.createCompetency.mock.calls.map(
       (call) => call[0].name,
     );

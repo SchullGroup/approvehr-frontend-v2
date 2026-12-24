@@ -308,6 +308,8 @@ export function RowActions({
           carry the menu's own aria and size. */}
       <Button
         ref={trigger}
+        /* Inside a form it opens the menu; it must not send the form. */
+        type="button"
         aria-label={label}
         title={label}
         variant={triggerText ? "secondary" : "ghost"}

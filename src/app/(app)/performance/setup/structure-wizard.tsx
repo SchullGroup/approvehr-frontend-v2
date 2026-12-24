@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Check, Plus } from "lucide-react";
-import { Button, Input } from "@/components/ui";
+import { Plus } from "lucide-react";
+import { ApprovalMark, Button, Input, SuccessMoment } from "@/components/ui";
 import { BigChoice, WizardShell } from "@/components/performance/wizard-shell";
 import { WeightsPie, sliceColour } from "@/components/performance/weights-pie";
 import { serverSentence } from "@/lib/api/failure";
@@ -51,9 +51,12 @@ import { Chip } from "./chip";
  * ## What the server says afterwards is said
  *
  * The saved structure's own sentences (an appraisal that counts for something and has nothing to be
- * worked out from, say) are shown on the last screen as they came, so a company is not told "All set"
- * about a set it would be refused at Start.
+ * worked out from, say) are shown on the last screen as they came, so a company is not told it is
+ * all done about a set it would be refused at Start.
  */
+
+/** What is being done, in the bar along the top of either wizard. */
+export const SETUP_NAME = "Set up appraisals";
 
 export function StructureWizardInner({
   open,
@@ -236,7 +239,7 @@ export function StructureWizardInner({
       : kind === "weights"
         ? "How much does each count?"
         : kind === "done"
-          ? "All set"
+          ? "Appraisals are set up"
           : `What do you rate under ${section?.name ?? "this section"}?`;
 
   const sentences = said?.problems ?? [];
@@ -245,6 +248,7 @@ export function StructureWizardInner({
     <WizardShell
       open={open}
       onClose={onClose}
+      name={SETUP_NAME}
       step={step}
       total={total}
       title={title}
@@ -257,38 +261,69 @@ export function StructureWizardInner({
             ? empty === undefined
             : true
       }
+      whyNot={
+        kind === "parts"
+          ? "Choose at least one."
+          : empty !== undefined
+            ? `${nameOf(empty)} needs a share. Give it at least 1%, or take it off on the first page.`
+            : null
+      }
       busy={saving}
       error={error}
       nextLabel={step === total - 2 ? "Save" : "Continue"}
-      hideNext={kind === "done"}
+      done={
+        kind === "done" ? (
+          <SuccessMoment
+            headingLevel={1}
+            focusHeading
+            {...(sentences.length > 0
+              ? {
+                  /* Not a moment to celebrate while the server has something to say. */
+                  title:
+                    sentences.length === 1
+                      ? "Saved, with one thing to put right"
+                      : `Saved, with ${String(sentences.length)} things to put right`,
+                  art: <ApprovalMark state="part" size={112} />,
+                }
+              : {
+                  title: "Appraisals are set up",
+                  art: <ApprovalMark state="done" size={112} />,
+                })}
+            {...(sentences.length > 0
+              ? {
+                  details: [
+                    ...sentences.map((problem) => problem.sentence),
+                    "Put that right in Settings, under Appraisal scoring.",
+                  ],
+                }
+              : {})}
+            actions={
+              <>
+                <Button variant="accent" size="lg" onClick={() => onDone(true)}>
+                  Start an appraisal
+                </Button>
+                <Button variant="ghost" size="lg" onClick={() => onDone(false)}>
+                  Later
+                </Button>
+              </>
+            }
+          />
+        ) : undefined
+      }
     >
       {kind === "parts" && (
-        <div className="grid gap-2">
+        <div className="grid gap-3">
           {choices.map((choice) => {
             const on = ticked.includes(choice.appraisal);
             return (
-              <button
+              <BigChoice
                 key={choice.appraisal}
-                type="button"
-                aria-pressed={on}
+                selected={on}
                 onClick={() => toggle(choice.appraisal)}
-                className={
-                  "flex min-h-14 items-start justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 " +
-                  (on
-                    ? "border-accent bg-accent-soft text-accent-text"
-                    : "border-line bg-surface text-ink hover:border-accent")
-                }
+                description={choice.description}
               >
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-body font-medium">{choice.name}</span>
-                  <span className="text-body-sm text-muted">
-                    {choice.description}
-                  </span>
-                </span>
-                {on && (
-                  <Check aria-hidden="true" className="mt-1 size-4 shrink-0" />
-                )}
-              </button>
+                {choice.name}
+              </BigChoice>
             );
           })}
         </div>
@@ -345,12 +380,6 @@ export function StructureWizardInner({
                 </span>
               </label>
             ))}
-            {empty !== undefined && (
-              <p role="status" className="text-body-sm text-warning-text">
-                {nameOf(empty)} needs a share. Give it at least 1%, or take it
-                off on the first page.
-              </p>
-            )}
             <button
               type="button"
               onClick={() => setWeights(evenly(ticked))}
@@ -409,38 +438,6 @@ export function StructureWizardInner({
             </Button>
           </div>
         </>
-      )}
-
-      {kind === "done" && (
-        <div className="flex flex-col gap-4">
-          {sentences.length > 0 && (
-            <div className="flex flex-col gap-1">
-              {sentences.map((problem) => (
-                <p
-                  key={problem.sentence}
-                  role="status"
-                  className={
-                    "text-body-sm " +
-                    (problem.severity === "BLOCKER"
-                      ? "text-danger-text"
-                      : "text-warning-text")
-                  }
-                >
-                  {problem.sentence}
-                </p>
-              ))}
-              <p className="text-body-sm text-muted">
-                Settings, under Appraisal scoring, is where to put that right.
-              </p>
-            </div>
-          )}
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <BigChoice selected onClick={() => onDone(true)}>
-              Start an appraisal
-            </BigChoice>
-            <BigChoice onClick={() => onDone(false)}>Later</BigChoice>
-          </div>
-        </div>
       )}
     </WizardShell>
   );

@@ -72,6 +72,9 @@ import { todayIn } from "@/lib/time";
  */
 const BASE_STEPS = 6;
 
+/** Roughly how many more pages writing your own questions takes, so the line along the top does not say it is done. */
+const PAGES_OF_QUESTIONS = 5;
+
 export function StartPeriodDialog({
   open,
   onClose,
@@ -161,16 +164,15 @@ export function StartPeriodDialog({
         ? wholeCompany || narrows
         : true;
 
-  /* Why Continue is off, in words. It is off until the page has what it needs,
-     and a disabled button is skipped by Tab and says nothing itself. */
+  /* What is missing, said when Continue is pressed before the page has it. */
   const whyNot =
     step === 0
       ? periodStart !== "" && periodEnd !== "" && periodStart > periodEnd
         ? "The end date has to be on or after the start date."
         : !datesOk
-          ? "Choose a quarter, or set both dates, to continue."
+          ? "Choose a period, or set both dates."
           : name.trim().length < 3
-            ? "Give the period a name of at least 3 characters to continue."
+            ? "Give it a name of at least 3 characters."
             : null
       : step === 2 && !wholeCompany && !narrows
         ? asksWho
@@ -245,7 +247,7 @@ export function StartPeriodDialog({
 
   const titles = [
     "Which period is this for?",
-    "When should reviews be in by?",
+    "When should appraisals be in by?",
     "Is this for the whole company?",
     "Remind people who haven't finished?",
     "Can managers add their own questions?",
@@ -258,8 +260,13 @@ export function StartPeriodDialog({
     <WizardShell
       open={open}
       onClose={onClose}
+      name="New appraisal period"
       step={step}
-      total={STEPS}
+      total={
+        step === STEPS - 1 && questionsFrom === "write"
+          ? STEPS + PAGES_OF_QUESTIONS
+          : STEPS
+      }
       title={titles[step] ?? ""}
       onBack={() => setStep(step - 1)}
       onNext={next}
@@ -268,7 +275,6 @@ export function StartPeriodDialog({
       busy={saving}
       error={error}
       nextLabel={step === STEPS - 1 ? "Create period" : "Continue"}
-      hideNext={step === 3 || (step === 2 && wholeCompany) || false}
     >
       {step === 0 && (
         <>
@@ -308,10 +314,10 @@ export function StartPeriodDialog({
                   pick(one.id, year);
                 }}
                 className={
-                  "rounded-full border px-4 py-2 text-body-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 " +
+                  "min-h-10 rounded-md border px-4 text-body-sm font-medium text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 " +
                   (!custom && preset === one.id
-                    ? "border-accent bg-accent-soft text-accent-text"
-                    : "border-line bg-surface text-ink hover:border-accent")
+                    ? "border-accent bg-accent-soft"
+                    : "border-control-line bg-surface hover:bg-canvas")
                 }
               >
                 {one.label}
@@ -335,8 +341,8 @@ export function StartPeriodDialog({
                 value={periodStart}
                 onChange={(event) => setPeriodStart(event.target.value)}
               />
-              <span aria-hidden="true" className="text-muted">
-                –
+              <span aria-hidden="true" className="text-body-sm text-muted">
+                to
               </span>
               <Input
                 type="date"
@@ -397,7 +403,7 @@ export function StartPeriodDialog({
 
       {step === 2 && (
         <>
-          <div className="flex gap-3">
+          <Choices>
             <BigChoice
               selected={wholeCompany}
               onClick={() => {
@@ -419,7 +425,7 @@ export function StartPeriodDialog({
             >
               {asksWho ? "No, only some people" : "No, some departments"}
             </BigChoice>
-          </div>
+          </Choices>
           {!wholeCompany && asksWho && (
             <p className="text-body-sm font-medium text-ink">Departments</p>
           )}
@@ -463,63 +469,31 @@ export function StartPeriodDialog({
       )}
 
       {step === 3 && (
-        <div className="flex gap-3">
-          <BigChoice
-            selected={remind}
-            onClick={() => answer(() => setRemind(true))}
-          >
-            Yes
-          </BigChoice>
-          <BigChoice
-            selected={!remind}
-            onClick={() => answer(() => setRemind(false))}
-          >
-            No
-          </BigChoice>
-        </div>
+        <YesNo
+          value={remind}
+          onAnswer={(yes) => answer(() => setRemind(yes))}
+        />
       )}
 
       {step === 4 && (
-        <div className="flex gap-3">
-          <BigChoice
-            selected={managersAdd}
-            onClick={() => setManagersAdd(true)}
-          >
-            Yes
-          </BigChoice>
-          <BigChoice
-            selected={!managersAdd}
-            onClick={() => setManagersAdd(false)}
-          >
-            No
-          </BigChoice>
-        </div>
+        <YesNo
+          value={managersAdd}
+          onAnswer={(yes) => answer(() => setManagersAdd(yes))}
+        />
       )}
 
       {asksComments && step === 5 && (
-        <div className="flex flex-col gap-3">
-          <div className="flex gap-3">
-            <BigChoice
-              selected={commenting}
-              onClick={() => setCommenting(true)}
-            >
-              Yes
-            </BigChoice>
-            <BigChoice
-              selected={!commenting}
-              onClick={() => setCommenting(false)}
-            >
-              No
-            </BigChoice>
-          </div>
-          <p className="text-center text-body-sm text-muted">
-            {COMMENT_NEVER_SCORED}
-          </p>
-        </div>
+        <>
+          <YesNo
+            value={commenting}
+            onAnswer={(yes) => answer(() => setCommenting(yes))}
+          />
+          <p className="text-body-sm text-muted">{COMMENT_NEVER_SCORED}</p>
+        </>
       )}
 
       {step === questionsStep && (
-        <div className="flex flex-col gap-3">
+        <Choices>
           {earlier && (
             <BigChoice
               selected={questionsFrom === "earlier"}
@@ -537,34 +511,38 @@ export function StartPeriodDialog({
           <BigChoice
             selected={questionsFrom === "write"}
             onClick={() => setSource("write")}
+            description="You write them next, once the period is created."
           >
             Write our own questions
           </BigChoice>
-          {questionsFrom === "write" && (
-            <p className="text-center text-body-sm text-muted">
-              You write them from the period&apos;s page, once it is created.
-            </p>
-          )}
-        </div>
+        </Choices>
       )}
     </WizardShell>
   );
 }
 
-/**
- * What the two settings add up to, in the words the checkboxes use.
- *
- * Read by the surfaces that show who is appraised, so the summary and the
- * controls under it cannot come to describe different states.
- */
-export function appraiserSummary(
-  owner: boolean,
-  hr: boolean,
-): string | undefined {
-  if (owner && hr) return "Both";
-  if (owner) return "Owner only";
-  if (hr) return "HR manager only";
-  return undefined;
+const Choices = ({ children }: { children: React.ReactNode }) => (
+  <div className="flex flex-col gap-3">{children}</div>
+);
+
+/** A yes or no that moves on once it is answered. The one that stands is marked, and Continue keeps it. */
+function YesNo({
+  value,
+  onAnswer,
+}: {
+  value: boolean;
+  onAnswer: (yes: boolean) => void;
+}) {
+  return (
+    <Choices>
+      <BigChoice selected={value} onClick={() => onAnswer(true)}>
+        Yes
+      </BigChoice>
+      <BigChoice selected={!value} onClick={() => onAnswer(false)}>
+        No
+      </BigChoice>
+    </Choices>
+  );
 }
 
 /**

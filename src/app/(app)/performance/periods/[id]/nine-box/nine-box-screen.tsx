@@ -1,20 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Lock, UserRound } from "lucide-react";
+import { Lock } from "lucide-react";
 import {
+  ApprovalMark,
+  Avatar,
   Button,
   Callout,
   Disclosure,
+  Drawer,
   EmptyState,
   Field,
-  Modal,
-  Textarea,
-  useToast,
   LoadState,
+  Modal,
+  SuccessMoment,
+  Textarea,
+  TextLink,
 } from "@/components/ui";
+import { LedgerHead, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { BigChoice, WizardShell } from "@/components/performance/wizard-shell";
+import {
+  BigChoice,
+  WizardLink,
+  WizardShell,
+} from "@/components/performance/wizard-shell";
 import { ApiError } from "@/lib/api/client";
 import {
   PERFORMANCE_AXIS_LABELS,
@@ -28,6 +37,7 @@ import {
 } from "@/lib/api/performance";
 import { useCan } from "@/lib/permissions";
 import { useCycleMutations, useNineBox } from "@/lib/store/performance";
+import { scoreHeadline } from "@/lib/performance/score-wording";
 import { cn } from "@/lib/cn";
 
 /**
@@ -39,8 +49,9 @@ import { cn } from "@/lib/cn";
  * Neither half is worked out from the other, and a person missing a half is not
  * placed at the bottom: they are listed as not on the map yet.
  *
- * The grid is the page. A cell shows its name, a count and the faces in it; a
- * click opens who they are and the one thing worth doing about it.
+ * The grid is the page: one frame, nine places. A place shows its name, a count
+ * and the faces in it, and opens who they are and the one thing worth doing
+ * about it. Placing the people who are not on it yet is the page's one button.
  */
 
 const AXES: readonly ApiPerformanceAxis[] = ["BELOW", "MEETS", "EXCEEDS"];
@@ -75,22 +86,6 @@ const CELL_NEXT: Record<string, string> = {
   LOW_BELOW: "Book the conversation",
 };
 
-/** Soft tint by corner: the top right is the strongest, the bottom left a warm neutral. */
-const TINT: Record<string, string> = {
-  HIGH_EXCEEDS: "bg-success-soft",
-  HIGH_MEETS: "bg-accent-soft",
-  MEDIUM_EXCEEDS: "bg-accent-soft",
-  LOW_BELOW: "bg-sand",
-};
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((part) => part.charAt(0))
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
 export function NineBoxScreen({ cycleId }: { cycleId: string }) {
   const canSeeCompany = useCan("EDIT_RECORDS");
   const detail = useNineBox(cycleId, canSeeCompany);
@@ -100,6 +95,7 @@ export function NineBoxScreen({ cycleId }: { cycleId: string }) {
 
   const cycle = detail.cycle;
   const grid = detail.grid;
+  const toPlace = grid?.unplaced.noPotential ?? [];
 
   return (
     <>
@@ -112,6 +108,17 @@ export function NineBoxScreen({ cycleId }: { cycleId: string }) {
           },
         ]}
         title="Talent map"
+        {...(canSeeCompany && toPlace.length > 0
+          ? {
+              action: (
+                <Button variant="accent" onClick={() => setFilling(true)}>
+                  {toPlace.length === 1
+                    ? "Place 1 person"
+                    : `Place ${String(toPlace.length)} people`}
+                </Button>
+              ),
+            }
+          : {})}
       />
       <PageBody>
         {!canSeeCompany ? (
@@ -136,72 +143,63 @@ export function NineBoxScreen({ cycleId }: { cycleId: string }) {
             {null}
           </LoadState>
         ) : (
-          <div className="flex flex-col gap-6">
-            {grid.unplaced.noPotential.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
-                <p className="text-body-sm text-ink">
-                  {grid.unplaced.noPotential.length === 1
-                    ? "1 person isn't on the map yet"
-                    : `${String(grid.unplaced.noPotential.length)} people aren't on the map yet`}
-                </p>
-                <Button size="sm" onClick={() => setFilling(true)}>
-                  Place them
-                </Button>
-              </div>
-            )}
+          <div className="flex flex-col gap-8">
+            <Lead grid={grid} />
             <Map grid={grid} onOpen={setOpen} />
-            <NotOnTheMap grid={grid} />
+            <NotOnTheMap grid={grid} cycleId={cycleId} />
           </div>
         )}
       </PageBody>
 
-      {open && (
-        <Modal
-          open
-          onClose={() => setOpen(null)}
-          title={open.label}
-          size="md"
-          footer={<Button onClick={() => setOpen(null)}>Close</Button>}
-        >
-          <div className="flex flex-col gap-4">
-            {CELL_NEXT[open.box] && (
-              <p className="text-body-sm text-muted">{CELL_NEXT[open.box]}</p>
-            )}
-            <ul className="flex flex-col gap-2">
-              {open.people.map((person) => (
-                <li
-                  key={person.employeeId}
-                  className="flex items-center justify-between gap-3 rounded-md border border-line p-3"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <Avatar name={person.employeeName} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-body-sm font-medium text-ink">
-                        {person.employeeName}
-                      </span>
-                      <span className="block truncate text-meta text-muted">
-                        {person.jobTitle}
-                        {person.scoreBp !== null &&
-                          ` · ${scoreWords(person) ?? ""}`}
-                      </span>
-                    </span>
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setOpen(null);
-                      setPlacing(person);
-                    }}
+      <Drawer
+        open={open !== null}
+        onClose={() => setOpen(null)}
+        title={open?.label ?? ""}
+        {...(open && CELL_NEXT[open.box]
+          ? { description: CELL_NEXT[open.box] }
+          : {})}
+      >
+        {open && (
+          <ul className="divide-y divide-line">
+            {open.people.map((person) => (
+              <li
+                key={person.employeeId}
+                className="flex items-center gap-3 py-3 first:pt-0"
+              >
+                <Avatar
+                  name={person.employeeName}
+                  employeeId={person.employeeId}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1 text-body-sm">
+                  <TextLink
+                    href={`/performance/periods/${cycleId}/people/${person.employeeId}`}
                   >
-                    Change
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Modal>
-      )}
+                    {person.employeeName}
+                  </TextLink>
+                  <p className="text-muted">{person.jobTitle}</p>
+                  {person.scoreBp !== null && (
+                    <p className="text-body">
+                      {scoreHeadline(scoreWords(person) ?? "")}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Move ${person.employeeName}`}
+                  onClick={() => {
+                    setOpen(null);
+                    setPlacing(person);
+                  }}
+                >
+                  Move
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Drawer>
 
       {placing && (
         <PlaceDialog
@@ -219,7 +217,7 @@ export function NineBoxScreen({ cycleId }: { cycleId: string }) {
       {filling && grid && (
         <PlaceThem
           cycleId={cycleId}
-          people={grid.unplaced.noPotential}
+          people={toPlace}
           onClose={() => {
             setFilling(false);
             detail.reload();
@@ -230,20 +228,30 @@ export function NineBoxScreen({ cycleId }: { cycleId: string }) {
   );
 }
 
-function Avatar({ name, className }: { name: string; className?: string }) {
+/** How many are on it, and what is left before it covers everybody. */
+function Lead({ grid }: { grid: ApiNineBox }) {
+  const placed = grid.cells.reduce((sum, cell) => sum + cell.people.length, 0);
+  const toPlace = grid.unplaced.noPotential.length;
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-sunken text-meta font-semibold text-body ring-2 ring-surface",
-        className,
-      )}
-    >
-      {initials(name) || <UserRound className="size-4" />}
-    </span>
+    <LedgerHead
+      title="On the map"
+      figure={
+        <p className="tabular text-h2 font-semibold text-ink">
+          {placed === 1 ? "1 person" : `${String(placed)} people`}
+        </p>
+      }
+      subline={
+        toPlace > 0 ? (
+          <StatusLine tone="waiting">{toPlace} still to place</StatusLine>
+        ) : (
+          <StatusLine tone="good">Everyone with a score is placed</StatusLine>
+        )
+      }
+    />
   );
 }
 
+/** One frame for all nine, with a line between them: nine boxes read as nine unrelated things. */
 function Map({
   grid,
   onOpen,
@@ -258,12 +266,12 @@ function Map({
   }, [grid.cells]);
 
   return (
-    <div className="grid grid-cols-[auto_repeat(3,minmax(0,1fr))] gap-2 sm:gap-3">
-      <div />
+    <div className="grid grid-cols-3 border-b border-line sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
+      <span aria-hidden="true" className="max-sm:hidden" />
       {AXES.map((axis) => (
         <p
           key={axis}
-          className="px-1 text-center text-meta font-medium text-muted"
+          className="pr-2 pb-3 text-body-sm text-muted sm:px-4"
           title={PERFORMANCE_AXIS_LABELS[axis]}
         >
           {AXIS_WORDS[axis]}
@@ -287,26 +295,25 @@ function Row({
 }) {
   return (
     <>
-      <p className="flex w-16 items-center text-meta font-medium text-muted sm:w-24">
+      {/* Above its row on a phone, where there is no room beside it. */}
+      <p className="border-t border-line text-body-sm text-muted max-sm:col-span-3 max-sm:py-3 sm:flex sm:w-32 sm:items-center sm:pr-4">
         {ROW_WORDS[level]}
       </p>
       {AXES.map((axis) => {
         const cell = cellFor.get(`${level}_${axis}`);
-        if (!cell) return <div key={axis} />;
-        const tint = TINT[cell.box] ?? "bg-surface";
-        /* An empty cell has nothing to open, so it is not a button. */
+        const box = cn(
+          "flex min-h-24 min-w-0 flex-col justify-between gap-3 border-t border-line p-3 text-left sm:min-h-32 sm:p-4",
+          axis === "BELOW" ? "sm:border-l" : "border-l",
+          axis === "EXCEEDS" && "sm:border-r",
+          /* The one place worth finding first: ready for more, and showing it. */
+          level === "HIGH" && axis === "EXCEEDS" && "bg-accent-soft",
+        );
+        if (!cell) return <div key={axis} className={box} />;
+        /* An empty place has nothing to open, so it is not a button. */
         if (cell.people.length === 0) {
           return (
-            <div
-              key={axis}
-              className={cn(
-                "flex min-h-28 flex-col justify-between gap-3 rounded-xl border border-line p-3",
-                tint,
-              )}
-            >
-              <span className="text-body-sm font-medium text-muted">
-                {cell.label}
-              </span>
+            <div key={axis} className={box}>
+              <span className="text-body-sm text-muted">{cell.label}</span>
             </div>
           );
         }
@@ -317,23 +324,27 @@ function Row({
             onClick={() => onOpen(cell)}
             aria-label={`${cell.label}, ${String(cell.people.length)} ${cell.people.length === 1 ? "person" : "people"}`}
             className={cn(
-              "flex min-h-28 flex-col justify-between gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2",
-              tint,
+              box,
+              "transition-colors hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2",
             )}
           >
             <span className="text-body-sm font-medium text-ink">
               {cell.label}
             </span>
             <span className="flex items-center justify-between gap-2">
-              <span className="flex -space-x-2">
-                {cell.people.slice(0, 5).map((person) => (
-                  <Avatar key={person.employeeId} name={person.employeeName} />
-                ))}
+              <span className="tabular text-h4 font-semibold text-ink">
+                {cell.people.length}
               </span>
-              <span className="tabular text-body-sm font-semibold text-ink">
-                {cell.people.length > 5
-                  ? `+${String(cell.people.length - 5)}`
-                  : String(cell.people.length)}
+              <span className="hidden -space-x-1 sm:flex">
+                {cell.people.slice(0, 4).map((person) => (
+                  <Avatar
+                    key={person.employeeId}
+                    name={person.employeeName}
+                    employeeId={person.employeeId}
+                    size="sm"
+                    className="ring-2 ring-surface"
+                  />
+                ))}
               </span>
             </span>
           </button>
@@ -343,19 +354,25 @@ function Row({
   );
 }
 
-/** People who cannot be placed yet because they have no mark, kept to one quiet line. */
-function NotOnTheMap({ grid }: { grid: ApiNineBox }) {
+/** People who cannot be placed yet because they have no score, kept to one quiet line. */
+function NotOnTheMap({ grid, cycleId }: { grid: ApiNineBox; cycleId: string }) {
   const waiting = [...grid.unplaced.noPerformance, ...grid.unplaced.neither];
   if (waiting.length === 0) return null;
   return (
     <Disclosure
-      title="No score yet"
-      meta={<span className="text-meta text-muted">{waiting.length}</span>}
+      title={`No score yet, so not on the map (${String(waiting.length)})`}
       level={2}
+      dense
     >
-      <ul className="flex flex-col gap-1 text-body-sm text-ink">
+      <ul className="grid gap-x-10 gap-y-2 text-body-sm sm:grid-cols-2 lg:grid-cols-3">
         {waiting.map((person) => (
-          <li key={person.employeeId}>{person.employeeName}</li>
+          <li key={person.employeeId}>
+            <TextLink
+              href={`/performance/periods/${cycleId}/people/${person.employeeId}`}
+            >
+              {person.employeeName}
+            </TextLink>
+          </li>
         ))}
       </ul>
     </Disclosure>
@@ -381,32 +398,22 @@ function PlaceThem({
   const mutations = useCycleMutations();
   const [queue] = useState(people);
   const [at, setAt] = useState(0);
+  const [skipped, setSkipped] = useState(0);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const person = queue[at];
-  if (!person) {
-    return (
-      <WizardShell
-        open
-        onClose={onClose}
-        step={queue.length - 1}
-        total={queue.length}
-        title="Everyone is on the map"
-        hideNext
-      >
-        <div>
-          <Button variant="accent" onClick={onClose}>
-            See the map
-          </Button>
-        </div>
-      </WizardShell>
-    );
-  }
+  const moveOn = () => {
+    setAsking(false);
+    setReason("");
+    setError(null);
+    setAt(at + 1);
+  };
 
   const place = async (level: ApiPotentialLevel, why?: string) => {
+    if (!person) return;
     setBusy(true);
     setError(null);
     try {
@@ -414,9 +421,7 @@ function PlaceThem({
         level,
         ...(why?.trim() ? { reason: why.trim() } : {}),
       });
-      setAsking(false);
-      setReason("");
-      setAt(at + 1);
+      moveOn();
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -428,62 +433,121 @@ function PlaceThem({
     }
   };
 
+  const placed = queue.length - skipped;
   return (
     <WizardShell
       open
       onClose={onClose}
-      step={at}
+      name="Talent map"
+      step={Math.min(at, queue.length - 1)}
       total={queue.length}
-      title={`How far could ${person.employeeName} go?`}
+      title={
+        person
+          ? `How far could ${person.employeeName} go?`
+          : "Everyone is on the map"
+      }
       error={error}
       busy={busy}
       hideNext={!asking}
       canNext={reason.trim().length >= POTENTIAL_REASON_MIN}
+      whyNot={REASON_SHORT}
       nextLabel="Place them"
       onNext={() => void place("HIGH", reason)}
-      {...(asking ? { onBack: () => setAsking(false) } : {})}
+      {...(person
+        ? {
+            lead: [
+              person.jobTitle,
+              person.bandLabel ? `${person.bandLabel} this period` : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            links: (
+              <WizardLink
+                onClick={() => {
+                  setSkipped(skipped + 1);
+                  moveOn();
+                }}
+              >
+                Skip for now
+              </WizardLink>
+            ),
+          }
+        : {
+            done: (
+              <SuccessMoment
+                headingLevel={1}
+                focusHeading
+                art={
+                  <ApprovalMark
+                    state={skipped === 0 ? "done" : "part"}
+                    size={112}
+                  />
+                }
+                title={
+                  skipped === 0
+                    ? "Everyone is on the map"
+                    : placed === 1
+                      ? "1 person placed"
+                      : `${String(placed)} people placed`
+                }
+                {...(skipped > 0
+                  ? { lead: `${String(skipped)} left for later.` }
+                  : {})}
+                actions={
+                  <Button variant="accent" size="lg" onClick={onClose}>
+                    See the map
+                  </Button>
+                }
+              />
+            ),
+          })}
     >
-      <p className="text-body-sm text-muted">
-        {person.jobTitle}
-        {person.bandLabel ? ` · ${person.bandLabel} this period` : ""}
-      </p>
-      {asking ? (
-        <Field label="Why">
-          <Textarea
-            rows={3}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="What you have seen that puts them here."
-          />
-        </Field>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {POTENTIAL_CHOICES.map((choice) => (
-            <BigChoice
-              key={choice.level}
-              onClick={() =>
-                choice.level === "HIGH"
-                  ? setAsking(true)
-                  : void place(choice.level)
-              }
-            >
-              {choice.label}
-            </BigChoice>
-          ))}
-          <button
-            type="button"
-            onClick={() => setAt(at + 1)}
-            className="self-start text-body-sm text-muted hover:text-ink"
+      <div className="flex flex-col gap-3">
+        {POTENTIAL_CHOICES.map((choice) => (
+          <BigChoice
+            key={choice.level}
+            selected={asking && choice.level === "HIGH"}
+            onClick={() =>
+              choice.level === "HIGH"
+                ? setAsking(true)
+                : void place(choice.level)
+            }
           >
-            Skip for now
-          </button>
-        </div>
-      )}
+            {choice.label}
+          </BigChoice>
+        ))}
+      </div>
+      {asking && <Reason value={reason} onChange={setReason} />}
     </WizardShell>
   );
 }
 
-/** Move or take off one person's placement, from the map. */
+const REASON_SHORT = "Say why, in a sentence.";
+
+/** "Ready for a bigger role" is what a promotion is decided from, so it says why. */
+function Reason({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  error?: string;
+}) {
+  return (
+    <Field label="Why" {...(error ? { error } : {})}>
+      <Textarea
+        rows={3}
+        value={value}
+        autoFocus
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="What you have seen that puts them here."
+      />
+    </Field>
+  );
+}
+
+/** Move one person on the map, or take them off it. */
 function PlaceDialog({
   cycleId,
   person,
@@ -496,23 +560,22 @@ function PlaceDialog({
   onDone: () => void;
 }) {
   const mutations = useCycleMutations();
-  const toast = useToast();
   const [level, setLevel] = useState<ApiPotentialLevel>(
     person.potential ?? "MEDIUM",
   );
   const [reason, setReason] = useState(person.potentialReason ?? "");
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   const needsReason =
     level === "HIGH" && reason.trim().length < POTENTIAL_REASON_MIN;
 
-  const run = async (work: () => Promise<unknown>, done: string) => {
+  const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setFailure(null);
     try {
       await work();
-      toast.push({ tone: "success", title: done });
       onDone();
     } catch (error) {
       setFailure(
@@ -529,72 +592,66 @@ function PlaceDialog({
     <Modal
       open
       onClose={onClose}
-      title={person.employeeName}
+      title={`How far could ${person.employeeName} go?`}
       footer={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={needsReason}
-            onClick={() =>
-              void run(
-                () =>
-                  mutations.setPotential(cycleId, person.employeeId, {
-                    level,
-                    ...(reason.trim() ? { reason: reason.trim() } : {}),
-                  }),
-                "Saved",
-              )
-            }
-          >
-            Save
-          </Button>
+        <>
           {person.potential && (
             <Button
               variant="ghost"
-              loading={busy}
+              className="mr-auto"
+              disabled={busy}
               onClick={() =>
-                void run(
-                  () => mutations.clearPotential(cycleId, person.employeeId),
-                  "Taken off the map",
+                void run(() =>
+                  mutations.clearPotential(cycleId, person.employeeId),
                 )
               }
             >
               Take off the map
             </Button>
           )}
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-        </div>
+          <Button
+            variant="accent"
+            loading={busy}
+            onClick={() => {
+              setTried(true);
+              if (needsReason) return;
+              void run(() =>
+                mutations.setPotential(cycleId, person.employeeId, {
+                  level,
+                  ...(reason.trim() ? { reason: reason.trim() } : {}),
+                }),
+              );
+            }}
+          >
+            Save
+          </Button>
+        </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          {POTENTIAL_CHOICES.map((choice) => (
-            <BigChoice
-              key={choice.level}
-              selected={level === choice.level}
-              onClick={() => setLevel(choice.level)}
-            >
-              {choice.label}
-            </BigChoice>
-          ))}
-        </div>
+      <div className="flex flex-col gap-3">
+        {POTENTIAL_CHOICES.map((choice) => (
+          <BigChoice
+            key={choice.level}
+            selected={level === choice.level}
+            onClick={() => setLevel(choice.level)}
+          >
+            {choice.label}
+          </BigChoice>
+        ))}
         {level === "HIGH" && (
-          <Field label="Why">
-            <Textarea
-              rows={3}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="What you have seen that puts them here."
-            />
-          </Field>
+          <Reason
+            value={reason}
+            onChange={setReason}
+            {...(tried && needsReason ? { error: REASON_SHORT } : {})}
+          />
         )}
         {failure && (
-          <Callout tone="danger" title="That was refused">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
-          </Callout>
+          </p>
         )}
       </div>
     </Modal>

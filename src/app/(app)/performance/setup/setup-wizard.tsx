@@ -1,8 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
-import { Button, Input, LoadState } from "@/components/ui";
+import { Plus } from "lucide-react";
+import {
+  ApprovalMark,
+  Button,
+  Input,
+  LoadState,
+  SuccessMoment,
+} from "@/components/ui";
 import { BigChoice, WizardShell } from "@/components/performance/wizard-shell";
 import { Chip } from "./chip";
 import { WeightsPie, sliceColour } from "@/components/performance/weights-pie";
@@ -18,7 +24,7 @@ import {
 } from "@/lib/store/performance";
 import { useFeatures } from "@/lib/store/features";
 import { useHeld } from "@/lib/use-held";
-import { StructureWizardInner } from "./structure-wizard";
+import { SETUP_NAME, StructureWizardInner } from "./structure-wizard";
 import { balanceWeights, splitEvenly } from "@/lib/performance/setup-weights";
 
 /**
@@ -276,44 +282,58 @@ function SetupWizardInner({
       : kind === "weights"
         ? "How much does each count?"
         : kind === "done"
-          ? "All set"
+          ? "Appraisals are set up"
           : `What do you rate under ${labelOf(compSource ?? "CORE_COMPETENCY")}?`;
 
   return (
     <WizardShell
       open={open}
       onClose={onClose}
+      name={SETUP_NAME}
       step={step}
       total={total}
       title={title}
       onBack={() => setStep(step - 1)}
       onNext={next}
       canNext={kind === "parts" ? ticked.length > 0 : true}
+      whyNot="Choose at least one."
       busy={saving}
       error={error}
       nextLabel={step === total - 2 ? "Save" : "Continue"}
-      hideNext={kind === "done"}
+      done={
+        kind === "done" ? (
+          <SuccessMoment
+            headingLevel={1}
+            focusHeading
+            art={<ApprovalMark state="done" size={112} />}
+            title="Appraisals are set up"
+
+            actions={
+              <>
+                <Button variant="accent" size="lg" onClick={() => onDone(true)}>
+                  Start an appraisal
+                </Button>
+                <Button variant="ghost" size="lg" onClick={() => onDone(false)}>
+                  Later
+                </Button>
+              </>
+            }
+          />
+        ) : undefined
+      }
     >
       {kind === "parts" && (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           {choices.map((choice) => {
             const on = ticked.includes(choice.source);
             return (
-              <button
+              <BigChoice
                 key={choice.source}
-                type="button"
-                aria-pressed={on}
+                selected={on}
                 onClick={() => toggle(choice.source)}
-                className={
-                  "flex min-h-14 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-body font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 " +
-                  (on
-                    ? "border-accent bg-accent-soft text-accent-text"
-                    : "border-line bg-surface text-ink hover:border-accent")
-                }
               >
                 {choice.label}
-                {on && <Check aria-hidden="true" className="size-4" />}
-              </button>
+              </BigChoice>
             );
           })}
         </div>
@@ -439,15 +459,6 @@ function SetupWizardInner({
           </div>
         </>
       )}
-
-      {kind === "done" && (
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <BigChoice selected onClick={() => onDone(true)}>
-            Start an appraisal
-          </BigChoice>
-          <BigChoice onClick={() => onDone(false)}>Later</BigChoice>
-        </div>
-      )}
     </WizardShell>
   );
 }
@@ -493,6 +504,7 @@ export function SetupWizard(props: {
       <WizardShell
         open={props.open}
         onClose={props.onClose}
+        name={SETUP_NAME}
         step={0}
         total={3}
         title="What counts towards someone's score?"

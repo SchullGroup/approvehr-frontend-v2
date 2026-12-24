@@ -1,43 +1,47 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, X } from "lucide-react";
-import { Button } from "@/components/ui";
+import { ArrowLeft, Check, X } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
+import { Button, IconButton } from "@/components/ui";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useIsClient } from "@/hooks/use-is-client";
+import { cn } from "@/lib/cn";
 
 /**
- * One question to a screen, full width, in large type.
+ * One question to a screen, over the whole window.
  *
- * The shell for the setup wizard and the new-period wizard: a progress bar on
- * top, the question in the middle, Back and Continue underneath. It knows
+ * The frame every wizard of this module is drawn in, and the same one as the
+ * page an appraisal is answered on: what this is and a way out along the top, a
+ * progress line under it, the question in the middle, and Back and Continue
+ * along the bottom, which stay where they are while the middle scrolls. It knows
  * nothing about what is asked. Enter continues, Escape closes, and focus moves
  * to the question each time it changes so a keyboard never has to hunt for it.
  *
  * ## Focus stays inside it
  *
- * It covers the page, so the keyboard has to stay on it: Tab and Shift+Tab
- * wrap at its ends (they used to run on into the page behind, the skip link,
- * the search and the bell), Escape closes it and gives focus back to what
- * opened it (it used to leave it on the page body), and the page behind does
- * not scroll. All of that is `useFocusTrap`, the same as every dialog; this
- * file only moves focus to the question when a step changes, which the trap
- * does not know about. `whyNot` says in words why Continue is off, because a
- * disabled button is skipped by Tab and says nothing to somebody using one.
+ * It covers the page, so the keyboard has to stay on it: Tab and Shift+Tab wrap
+ * at its ends, Escape closes it and gives focus back to what opened it, and the
+ * page behind does not scroll. All of that is `useFocusTrap`, the same as every
+ * dialog; this file only moves focus to the question when a step changes.
  *
- * The page scrolls and the question is centred with `m-auto`, not
- * `justify-center`: a long step on a phone (a target has five fields) would
- * otherwise be cut off at the top, where centring pushes what does not fit.
+ * ## Continue is always there
+ *
+ * Pressed before the page has what it needs, it says what is missing beside
+ * itself (`whyNot`). It used to be switched off instead, and a button that does
+ * nothing is skipped by Tab and explains itself to nobody.
  */
 const WHY_ID = "wizard-why-not";
 
 export function WizardShell({
   open,
   onClose,
+  name,
   step,
   total,
   title,
+  lead,
   children,
   onBack,
   onNext,
@@ -47,44 +51,47 @@ export function WizardShell({
   busy = false,
   error,
   hideNext = false,
-  extra,
   links,
   done,
 }: {
   open: boolean;
   onClose: () => void;
+  /** What is being done, in the bar along the top: "New appraisal period". */
+  name?: string;
   /** Zero-based. */
   step: number;
   total: number;
   title: string;
-  children: React.ReactNode;
-  onBack?: () => void;
+  /** One line under the question. */
+  lead?: React.ReactNode;
+  children?: React.ReactNode;
+  onBack?: (() => void) | undefined;
   onNext?: () => void;
   nextLabel?: string;
   canNext?: boolean;
-  /** Why Continue is off, shown beside it while it is. Nothing is said when it is on. */
+  /** What is missing, said when Continue is pressed too early. */
   whyNot?: string | null;
   busy?: boolean;
   error?: string | null;
-  /** The screen answers itself (a pair of large choices) and moves on when one is chosen. */
+  /** The screen answers itself and moves on when a choice is made. */
   hideNext?: boolean;
-  /** A second way on from the last screen, beside the main one ("Save as a draft"). */
-  extra?: React.ReactNode;
   /**
-   * Further actions as quiet text links below the buttons (`WizardLink`).
+   * Further actions as quiet text links under the question (`WizardLink`).
    * A step has two buttons at most; anything more is a link, never a third
    * button (owner, 24 Nov 2026).
    */
   links?: React.ReactNode;
   /**
    * What happened, in place of the questions, once the last one is answered.
-   * The bar shows the whole way done and the X still closes; there is no other
+   * The line shows the whole way done and the X still closes; there is no other
    * way out to draw.
    */
   done?: React.ReactNode;
 }) {
   const isClient = useIsClient();
   const heading = useRef<HTMLHeadingElement>(null);
+  /** The step Continue was pressed on before it was finished. */
+  const [early, setEarly] = useState<number | null>(null);
   /* First, so its focus on opening is overridden by the heading's below, and
      only once the dialog is on screen: before that there is nothing to trap. */
   const trap = useFocusTrap(open && isClient, onClose);
@@ -95,6 +102,10 @@ export function WizardShell({
 
   if (!isClient || !open) return null;
 
+  const reached = done ? total : step + 1;
+  const back = step > 0 ? onBack : undefined;
+  const missing = !canNext && early === step && whyNot ? whyNot : null;
+
   return createPortal(
     <div
       ref={trap}
@@ -102,88 +113,120 @@ export function WizardShell({
       aria-modal="true"
       aria-label={title}
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-canvas outline-none"
+      className="fixed inset-0 z-50 flex h-dvh flex-col bg-surface outline-none"
     >
-      <div className="sticky top-0 z-10 flex items-center gap-4 bg-canvas px-4 py-3 sm:px-8">
-        <div
-          role="progressbar"
-          aria-label="Progress"
-          aria-valuemin={1}
-          aria-valuemax={total}
-          aria-valuenow={done ? total : step + 1}
-          className="h-1 flex-1 overflow-hidden rounded-full bg-sunken"
-        >
-          <div
-            className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out motion-reduce:transition-none"
-            style={{
-              width: `${String(total > 0 ? ((done ? total : step + 1) / total) * 100 : 100)}%`,
-            }}
-          />
-        </div>
-        <button
-          type="button"
+      <header className="flex h-16 shrink-0 items-center gap-4 border-b border-line pr-3 pl-5 sm:h-18 sm:pr-5 sm:pl-7">
+        <Logo size={24} className="max-sm:hidden" />
+        {name && (
+          <p className="min-w-0 truncate text-body-sm font-semibold text-ink sm:border-l sm:border-line sm:pl-4">
+            {name}
+          </p>
+        )}
+        <IconButton
+          label="Close"
+          className="ml-auto bg-transparent"
           onClick={onClose}
-          aria-label="Close"
-          className="inline-flex size-9 items-center justify-center rounded-md text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <X aria-hidden="true" className="size-5" />
-        </button>
+          <X aria-hidden="true" className="size-4.5" />
+        </IconButton>
+      </header>
+      <div
+        role="progressbar"
+        aria-label="Progress"
+        aria-valuemin={1}
+        aria-valuemax={total}
+        aria-valuenow={reached}
+        className="-mt-px h-0.5 shrink-0"
+      >
+        <div
+          className="h-full bg-accent transition-[width] duration-300 ease-out motion-reduce:transition-none"
+          style={{
+            width: `${String(total > 0 ? (reached / total) * 100 : 100)}%`,
+          }}
+        />
       </div>
 
       {done ? (
-        <div className="m-auto flex w-full max-w-2xl flex-col px-4 py-8 sm:px-8">
-          {done}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="m-auto flex w-full max-w-2xl flex-col px-5 py-10">
+            {done}
+          </div>
         </div>
       ) : (
         <form
-          className="m-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-8 sm:px-8"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            if (canNext && !busy && onNext) onNext();
+            if (busy || hideNext || !onNext) return;
+            if (canNext) onNext();
+            else setEarly(step);
           }}
         >
-          <h1
-            ref={heading}
-            tabIndex={-1}
-            className="text-h2 font-semibold text-ink outline-none"
-          >
-            {title}
-          </h1>
-          <div className="flex flex-col gap-4">{children}</div>
-          {error && (
-            <p role="alert" className="text-body-sm text-ink">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            {onBack && step > 0 && (
-              <Button type="button" variant="ghost" onClick={onBack}>
-                <ArrowLeft aria-hidden="true" className="size-4" />
-                Back
-              </Button>
-            )}
-            {!hideNext && (
-              <Button
-                type="submit"
-                variant="accent"
-                disabled={!canNext}
-                loading={busy}
-                {...(!canNext && whyNot ? { "aria-describedby": WHY_ID } : {})}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            {/* Keyed so each question arrives fresh. */}
+            <div
+              key={step}
+              className="mx-auto flex w-full max-w-2xl flex-1 animate-rise flex-col px-5 py-8 sm:justify-center sm:py-12"
+            >
+              <h1
+                ref={heading}
+                tabIndex={-1}
+                className="text-h3 text-balance text-ink outline-none sm:text-h2"
               >
-                {nextLabel}
-              </Button>
-            )}
-            {!hideNext && !canNext && whyNot && (
-              <p id={WHY_ID} className="text-body-sm text-muted">
-                {whyNot}
-              </p>
-            )}
-            {extra}
-          </div>
-          {links && (
-            <div className="-mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-              {links}
+                {title}
+              </h1>
+              {lead && <p className="mt-3 text-body-md text-muted">{lead}</p>}
+              <div className="mt-8 flex flex-col gap-5">{children}</div>
+              {links && (
+                <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {links}
+                </div>
+              )}
             </div>
+          </div>
+
+          {(back || error || !hideNext) && (
+            <footer className="shrink-0 border-t border-line">
+              <div className="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+                {error && (
+                  <p role="alert" className="basis-full text-body-sm text-ink">
+                    {error}
+                  </p>
+                )}
+                {back && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={back}
+                  >
+                    <ArrowLeft aria-hidden="true" className="size-4" />
+                    Back
+                  </Button>
+                )}
+                {missing && (
+                  <p
+                    id={WHY_ID}
+                    role="alert"
+                    className="text-body-sm text-ink max-sm:order-first max-sm:basis-full sm:ml-auto sm:max-w-80 sm:text-right"
+                  >
+                    {missing}
+                  </p>
+                )}
+                {!hideNext && (
+                  <Button
+                    type="submit"
+                    variant="accent"
+                    size="lg"
+                    loading={busy}
+                    className={missing ? "max-sm:ml-auto" : "ml-auto"}
+                    {...(missing ? { "aria-describedby": WHY_ID } : {})}
+                  >
+                    {nextLabel}
+                  </Button>
+                )}
+              </div>
+            </footer>
           )}
         </form>
       )}
@@ -192,14 +235,17 @@ export function WizardShell({
   );
 }
 
-/** A large tappable answer, for yes/no and pick-one screens. */
+/** One answer to pick, the width of the question: a yes or no, one of a few, or several of them. */
 export function BigChoice({
-  selected,
+  selected = false,
   onClick,
+  description,
   children,
 }: {
   selected?: boolean;
   onClick: () => void;
+  /** What picking it means, in one line. */
+  description?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -207,14 +253,28 @@ export function BigChoice({
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={
-        "flex min-h-16 flex-1 items-center justify-center rounded-xl border px-6 py-4 text-h4 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 " +
-        (selected
-          ? "border-accent bg-accent-soft text-accent-text"
-          : "border-line bg-surface text-ink hover:border-accent")
-      }
+      className={cn(
+        "flex min-h-14 w-full items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+        selected
+          ? "border-accent bg-accent-soft"
+          : "border-control-line bg-surface hover:bg-canvas",
+      )}
     >
-      {children}
+      <span className="min-w-0">
+        <span className="block text-body font-medium text-ink">{children}</span>
+        {description && (
+          <span className="mt-0.5 block text-body-sm text-muted">
+            {description}
+          </span>
+        )}
+      </span>
+      <Check
+        aria-hidden="true"
+        className={cn(
+          "size-4 shrink-0 text-accent-text",
+          !selected && "invisible",
+        )}
+      />
     </button>
   );
 }

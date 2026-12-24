@@ -68,8 +68,7 @@ const toTheStepAfterManagers = async () => {
   await press("Continue"); // to the scope
   await press("Yes"); // the whole company, which moves on by itself
   await press("No"); // remind, moves on
-  await press("No"); // managers add questions
-  await press("Continue");
+  await press("No"); // managers add questions, moves on
 };
 
 beforeEach(() => {
@@ -104,7 +103,6 @@ describe("where the server says it has the setting", () => {
     mount();
     await toTheStepAfterManagers();
     await press("Yes");
-    await press("Continue");
     expect(title()).toBe("What should people be asked?");
     await press("Create period");
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
@@ -119,7 +117,6 @@ describe("where the server says it has the setting", () => {
     mount();
     await toTheStepAfterManagers();
     await press("No");
-    await press("Continue");
     await press("Create period");
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
     const options = (createCycle.mock.calls[0] as unknown[])[2] as Record<

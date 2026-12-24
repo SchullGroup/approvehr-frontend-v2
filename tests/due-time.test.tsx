@@ -164,7 +164,6 @@ describe("making a period", () => {
     await press("Yes"); // the whole company
     await press("No"); // remind
     await press("No"); // managers add questions
-    await press("Continue");
     await press("Create period");
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
     return (createCycle.mock.calls[0] as unknown[])[2] as Record<
