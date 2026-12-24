@@ -824,6 +824,38 @@ describe("a program's people", () => {
 
 /* ------------------------------------------------- its details, archiving -- */
 
+describe("an archived program", () => {
+  const program = scene.programs["pg-ops"]!;
+  beforeEach(() => {
+    Object.assign(program, { archivedAt: NOW });
+    return () => void Object.assign(program, { archivedAt: null });
+  });
+
+  it("offers its lead Restore, and neither a new project nor archiving it again", async () => {
+    who = WHO.lead;
+    render(<ProgramScreen id="pg-ops" />);
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New project" })).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Restore program" }),
+    );
+    expect(actions.archiveProgram).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "pg-ops" }),
+      false,
+    );
+  });
+
+  it("offers a reader neither", () => {
+    who = WHO.read;
+    render(<ProgramScreen id="pg-ops" />);
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Restore program" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "New project" })).toBeNull();
+  });
+});
+
 describe("Edit program", () => {
   const open = () => {
     who = WHO.lead;

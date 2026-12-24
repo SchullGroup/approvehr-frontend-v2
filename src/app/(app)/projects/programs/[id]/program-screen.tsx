@@ -257,7 +257,7 @@ function Shell({
         {...(program.description ? { description: program.description } : {})}
         action={
           <>
-            {program.canCreateProject && (
+            {program.canCreateProject && !program.archived && (
               <Button variant="accent" onClick={() => setCreating(true)}>
                 <Plus aria-hidden="true" className="size-4" />
                 {NEW_PROJECT}
