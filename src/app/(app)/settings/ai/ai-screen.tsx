@@ -151,7 +151,7 @@ export function AiScreen() {
               Whoever runs your server sets{" "}
               <code className="text-ink">GEMINI_API_KEY</code> or{" "}
               <code className="text-ink">ANTHROPIC_API_KEY</code> on the API.
-              With both set, Gemini answers.
+              With both set, Claude answers.
             </li>
             <li>
               They restart the API. The switches then appear here, all off.
@@ -177,9 +177,10 @@ function WhatIsSent() {
       </Part>
       <Part title="Assistant">
         <p>
-          Your question, the last few messages, and the records it looks up to
-          answer. Those can include names, contact details, dates of birth, pay,
-          leave and loans, but only what the person asking may already see.
+          Your question, the last few messages, your published policies and help
+          articles, and the records it looks up to answer. Those can include
+          names, contact details, dates of birth, pay, leave and loans, but only
+          what the person asking may already see.
         </p>
         <p>
           Never sent: account numbers, pension PINs, TINs, the reason somebody

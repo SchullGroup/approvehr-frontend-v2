@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `55d3eecb` (2026-12-24) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `1f7309f8` (2026-12-24) · regenerate with `npm run docs`, never by hand
 
 **185 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
@@ -51,9 +51,9 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 
 `/assistant` — 1 page
 
-| Route        | Title     | What it is                                                                                                        | File                               |
-| ------------ | --------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `/assistant` | Assistant | Ask about your own records, and confirm any change it offers to make. Nothing is written until you press confirm. | `src/app/(app)/assistant/page.tsx` |
+| Route        | Title     | What it is                                                          | File                               |
+| ------------ | --------- | ------------------------------------------------------------------- | ---------------------------------- |
+| `/assistant` | Assistant | Ask about your company's records and how to do things in ApproveHR. | `src/app/(app)/assistant/page.tsx` |
 
 ### Billing
 
@@ -165,7 +165,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/payroll/payslips`         | Payslips          | Every payslip for the period, and whether it reached the person.                                                      | `src/app/(app)/payroll/payslips/page.tsx`         |
 | `/payroll/payslips/[id]`    | Payslip           | One month, itemised, with what was taken and what it was for.                                                         | `src/app/(app)/payroll/payslips/[id]/page.tsx`    |
 | `/payroll/runs/new`         | Run payroll       | Calculate a month's pay, fix what it flags, then approve it. Nothing is paid until you approve.                       | `src/app/(app)/payroll/runs/new/page.tsx`         |
-| `/payroll/statutory`        | Statutory filings | What August owes, to whom, and by when.                                                                               | `src/app/(app)/payroll/statutory/page.tsx`        |
+| `/payroll/statutory`        | Statutory filings | What is owed, to whom, and by when.                                                                                   | `src/app/(app)/payroll/statutory/page.tsx`        |
 
 ### People
 

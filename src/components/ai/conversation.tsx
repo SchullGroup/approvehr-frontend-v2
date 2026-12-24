@@ -5,6 +5,7 @@ import { ArrowUp, Square } from "lucide-react";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { AssistantOrb } from "@/components/portal/assistant-orb";
+import { AnswerText } from "@/components/ai/answer-text";
 import { LiveTurn } from "@/components/ai/turn-progress";
 import { UsageLine } from "@/components/ai/usage-gauge";
 import type { Live } from "@/lib/store/ai2-turn";
@@ -244,10 +245,10 @@ export function Asked({ children }: { children: React.ReactNode }) {
 }
 
 /** What came back: text on the page, not another box. */
-export function Answered({ children }: { children: React.ReactNode }) {
+export function Answered({ children }: { children: string }) {
   return (
     <p className="text-body-sm leading-relaxed whitespace-pre-wrap text-ink">
-      {children}
+      <AnswerText>{children}</AnswerText>
     </p>
   );
 }

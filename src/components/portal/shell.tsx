@@ -878,7 +878,7 @@ function UserMenu() {
               onClick={() => setOpen(false)}
               className="block rounded-md px-2.5 py-2 text-body-sm text-body hover:bg-canvas hover:text-ink"
             >
-              {ownSettingsOnly ? "Password and security" : "Settings"}
+              {ownSettingsOnly ? "Sign-in security" : "Settings"}
             </Link>
             {ownSettingsOnly && !collaborator && (
               <Link

@@ -54,7 +54,7 @@ export function AssistantChat() {
       intro={suggested.intro}
       questions={questions}
       label="Your message"
-      placeholder="Ask a question, or ask for something to be done"
+      placeholder="Ask a question"
       maxChars={MAX_CHAT_MESSAGE_CHARS}
       turn={(turn) => (
         <Turn

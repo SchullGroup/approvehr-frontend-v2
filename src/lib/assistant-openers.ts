@@ -96,8 +96,13 @@ export type Opener = {
   topics: readonly string[];
   /** The API lookups that answer it, by the `name` each has in `reads.ts`. */
   reads: readonly string[];
+  /**
+   * The figure the app has already worked out that answers it, by its `name` in the API's
+   * `modules/ai2/figures.ts`. Everybody may ask these about themselves.
+   */
+  figure?: string;
   /** For `leave_requests`: whose requests the answer is made of. */
-  leave?: "all" | "own";
+  leave?: "all";
   /** Who is offered it. */
   offeredTo: (who: Standing) => boolean;
 };
@@ -142,12 +147,11 @@ export const OPENERS: readonly Opener[] = [
     offeredTo: () => true,
   },
   {
-    /* For somebody who is given everybody's requests, `leave_requests` is not
-       "mine", so this is only offered to those who are given their own. */
-    ask: "What leave have I asked for?",
+    /* Not for somebody who runs everybody's leave: their button is the one above. */
+    ask: "How many leave days do I have left?",
     topics: ["your leave"],
-    reads: ["leave_requests"],
-    leave: "own",
+    reads: [],
+    figure: "leave_balance",
     offeredTo: (who) => !seesAllLeave(who),
   },
   {

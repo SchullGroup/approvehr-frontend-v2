@@ -69,7 +69,7 @@ describe("the assistant page's suggested questions", () => {
     render(<AssistantChat />);
     expect(buttons()).toEqual([
       "What was my last net pay?",
-      "What leave have I asked for?",
+      "How many leave days do I have left?",
       "Which review periods are running?",
       "What can you do for me?",
     ]);
@@ -86,7 +86,7 @@ describe("the assistant page's suggested questions", () => {
     const shown = buttons();
     expect(shown).not.toContain("Whose leave requests are waiting for me?");
     expect(shown).not.toContain("Who on my team is on leave?");
-    expect(shown).toContain("What leave have I asked for?");
+    expect(shown).toContain("How many leave days do I have left?");
   });
 
   it("shows the Payroll analyst a payroll question, though they cannot edit records", () => {

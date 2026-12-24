@@ -14,7 +14,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/assistant",
     "title": "Assistant",
-    "description": "Ask about your own records, and confirm any change it offers to make. Nothing is written until you press confirm."
+    "description": "Ask about your company's records and how to do things in ApproveHR."
   },
   {
     "href": "/billing/pay",
@@ -184,7 +184,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/payroll/statutory",
     "title": "Statutory filings",
-    "description": "What August owes, to whom, and by when."
+    "description": "What is owed, to whom, and by when."
   },
   {
     "href": "/people",
