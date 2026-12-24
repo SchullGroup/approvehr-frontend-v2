@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PermissionKey } from "@/lib/permission-keys";
+import { ApiError } from "@/lib/api/client";
 import type { PayrollRunDetail } from "@/lib/api/payroll";
 import type { ApiPaymentsSummary } from "@/lib/api/payments";
 import { PayPanel } from "@/app/(app)/payroll/runs/new/pay-panel";
@@ -48,6 +49,7 @@ const actions = {
   check: vi.fn(),
   approve: vi.fn(),
   release: vi.fn(),
+  sendAgain: vi.fn(),
   cancel: vi.fn(),
   downloadFile: vi.fn(),
   markPaid: vi.fn(),
@@ -350,6 +352,64 @@ describe("a company that pays from the wallet", () => {
       screen.getByRole("button", { name: /^Pay ₦18,420,000\.00/ }),
     ).toBeInTheDocument();
   });
+
+  const pay = () =>
+    fireEvent.click(screen.getByRole("button", { name: /^Pay ₦18,420,000/ }));
+  const answer = { submitted: true, id: "batch-1", status: "SUBMITTED" };
+
+  /* It used to say "Nothing was sent" over a payroll that had just gone out. */
+  it("does not call a payment that went out a failure", async () => {
+    actions.release.mockResolvedValue({ ...answer, accepted: 42, rejected: 0 });
+    renderPanel("APPROVED");
+    pay();
+    await waitFor(() =>
+      expect(actions.release).toHaveBeenCalledWith("batch-1"),
+    );
+    expect(screen.queryByText("Nothing was sent")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Sort it out" })).toBeNull();
+  });
+
+  it("says how many were turned down, and leads to the page that sorts them out", async () => {
+    actions.release.mockResolvedValue({ ...answer, accepted: 40, rejected: 2 });
+    const { rerender } = renderPanel("APPROVED");
+    pay();
+    await waitFor(() => expect(actions.release).toHaveBeenCalled());
+    rerender(
+      <PayPanel
+        run={run("SUBMITTED")}
+        onChanged={vi.fn()}
+        onRecorded={onRecorded}
+      />,
+    );
+    expect(
+      await screen.findByText(/The bank turned down 2 people/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sort it out" })).toHaveAttribute(
+      "href",
+      "/payroll/payments/batch-1",
+    );
+  });
+
+  it("still says nothing was sent when it was refused", async () => {
+    actions.release.mockRejectedValue(
+      new ApiError(422, "unprocessable", "The wallet is short."),
+    );
+    renderPanel("APPROVED");
+    pay();
+    expect(await screen.findByText("Nothing was sent")).toBeInTheDocument();
+    expect(screen.getByText("The wallet is short.")).toBeInTheDocument();
+  });
+
+  it.each(["PARTIALLY_SETTLED", "FAILED"])(
+    "never offers to pay everybody again after %s",
+    (status) => {
+      renderPanel(status);
+      expect(screen.queryByRole("button", { name: /^Pay ₦/ })).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Sort it out" }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("says the bank paid, not that the wallet came down", () => {
     renderPanel("COMPLETED");

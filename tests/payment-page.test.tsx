@@ -11,6 +11,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { ApiError } from "@/lib/api/client";
 import type { ApiBatchDetail, ApiPaymentInstruction } from "@/lib/api/payments";
 
 const state = vi.hoisted(() => ({
@@ -22,6 +23,7 @@ const acts = vi.hoisted(() => ({
   check: vi.fn(),
   approve: vi.fn(),
   release: vi.fn(),
+  sendAgain: vi.fn(),
   cancel: vi.fn(),
   downloadFile: vi.fn(),
   markPaid: vi.fn(),
@@ -166,7 +168,8 @@ const inDialog = () => within(screen.getByRole("dialog"));
 
 const partPaid: Partial<ApiBatchDetail> = {
   status: "PARTIALLY_SETTLED",
-  can: { ...NOTHING, downloadFile: true },
+  can: { ...NOTHING, downloadFile: true, markPaid: true },
+  canSendAgain: ["2"],
   instructions: [
     person("1", "Ada Obi"),
     person("2", "Bola Ade", {
@@ -365,8 +368,22 @@ describe("only buttons that can work", () => {
 });
 
 describe("sorting out a payment that failed", () => {
-  it("corrects their record, then asks for it to be sent and not paid twice", async () => {
+  const look = async () => {
+    press("Sort out 1 payment");
+    fireEvent.click(
+      inDialog().getByRole("button", { name: "These are right" }),
+    );
+    await screen.findByRole("button", { name: /^(Send|Done)/ });
+  };
+
+  it("corrects their record, then sends only them again, naming the amount and the account", async () => {
     update.mockResolvedValue(undefined);
+    acts.sendAgain.mockResolvedValue({
+      id: "b1",
+      reference: "PAY-202612-1",
+      accepted: 1,
+      refused: 0,
+    });
     draw(partPaid);
     press("Sort out 1 payment");
     fireEvent.change(inDialog().getByLabelText("Account number"), {
@@ -381,18 +398,75 @@ describe("sorting out a payment that failed", () => {
         bankAccount: "0123456789",
       }),
     );
-    expect(
-      await screen.findByText(/Do not pay them from your bank as well/),
-    ).toBeInTheDocument();
-    const ask = inDialog().getByRole("link", {
-      name: "Ask ApproveHR to send again",
+    const send = await screen.findByRole("button", {
+      name: "Send ₦500,000.50 again",
     });
-    const href = decodeURIComponent(ask.getAttribute("href") ?? "");
-    expect(href).toContain("PAY-202612-1");
-    /* Nobody's name or account goes in the address of a link. */
-    expect(href).not.toMatch(/Bola|0123456789/);
+    expect(
+      screen.getByText(/leaves Guaranty Trust Bank \*+6789 for 1 person/),
+    ).toBeInTheDocument();
+    expect(acts.sendAgain).not.toHaveBeenCalled();
+    fireEvent.click(send);
+    expect(
+      await screen.findByText("Sent again to 1 person"),
+    ).toBeInTheDocument();
+    expect(acts.sendAgain).toHaveBeenCalledTimes(1);
+    expect(acts.sendAgain).toHaveBeenCalledWith("b1", ["2"]);
     expect(acts.cancel).not.toHaveBeenCalled();
     expect(acts.createBatch).not.toHaveBeenCalled();
+  });
+
+  it("does not send somebody the bank may already have paid", async () => {
+    draw({ ...partPaid, canSendAgain: [] });
+    await look();
+    expect(
+      screen.getByText(/The bank may already have paid Bola Ade/),
+    ).toBeInTheDocument();
+    expect(button(/^Send/)).toBeNull();
+  });
+
+  it("does not send somebody who was skipped", async () => {
+    draw(partPaid);
+    press("Sort out 1 payment");
+    fireEvent.click(inDialog().getByRole("button", { name: "Skip" }));
+    expect(await screen.findByText("Nothing changed")).toBeInTheDocument();
+    expect(button(/^Send/)).toBeNull();
+  });
+
+  it("says so when the bank turns them down a second time", async () => {
+    acts.sendAgain.mockResolvedValue({
+      id: "b1",
+      reference: "PAY-202612-1",
+      accepted: 0,
+      refused: 1,
+    });
+    draw(partPaid);
+    await look();
+    press(/^Send/);
+    expect(await screen.findByText("Turned down again")).toBeInTheDocument();
+    expect(screen.queryByText(/^Sent again/)).toBeNull();
+  });
+
+  it("says the server's own reason and leaves the button there", async () => {
+    acts.sendAgain.mockRejectedValue(
+      new ApiError(422, "unprocessable", "The wallet is short ₦500,000.50."),
+    );
+    draw(partPaid);
+    await look();
+    press(/^Send/);
+    expect(
+      await screen.findByText("The wallet is short ₦500,000.50."),
+    ).toBeInTheDocument();
+    expect(button(/^Send/)).toBeInTheDocument();
+  });
+
+  it("asks somebody who approves payroll, when this reader does not", async () => {
+    state.permissions = new Set(["RUN_PAYROLL", "EDIT_RECORDS"]);
+    draw(partPaid);
+    await look();
+    expect(
+      screen.getByText(/Ask somebody who approves payroll to send this again/),
+    ).toBeInTheDocument();
+    expect(button(/^Send/)).toBeNull();
   });
 
   it("stops one nobody was paid from and prepares it again, in that order", async () => {
@@ -426,5 +500,32 @@ describe("sorting out a payment that failed", () => {
     expect(
       screen.getByText(/has to correct their bank details/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("paying the rest from a bank", () => {
+  const more = (name: string | RegExp) => {
+    press("More for this payment");
+    return screen.getByRole("menuitem", { name });
+  };
+
+  it("offers a file of only the unpaid, then marks only them as paid", async () => {
+    acts.downloadFile.mockResolvedValue({ filename: "rest.csv", csv: "" });
+    draw(partPaid);
+    fireEvent.click(more("Payment file for 1 person"));
+    await waitFor(() => expect(acts.downloadFile).toHaveBeenCalledWith("b1"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Mark as paid" }),
+    );
+    expect(inDialog().getByText("₦500,000.50 to 1 person")).toBeInTheDocument();
+  });
+
+  it("cannot be marked as paid by somebody who only runs payroll", () => {
+    state.permissions = new Set(["RUN_PAYROLL", "EDIT_RECORDS"]);
+    draw(partPaid);
+    press("More for this payment");
+    expect(
+      screen.queryByRole("menuitem", { name: "Mark the rest as paid" }),
+    ).toBeNull();
   });
 });

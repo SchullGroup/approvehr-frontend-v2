@@ -6,7 +6,6 @@ import {
   ApprovalMark,
   Avatar,
   Button,
-  ButtonLink,
   Field,
   Input,
   Modal,
@@ -17,12 +16,16 @@ import {
 } from "@/components/ui";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
 import { ApiError } from "@/lib/api/client";
-import { naira, type ApiBatchDetail } from "@/lib/api/payments";
-import { COMPANY } from "@/lib/marketing/legal";
+import {
+  naira,
+  type ApiBatchDetail,
+  type ApiBatchSentAgain,
+} from "@/lib/api/payments";
 import { NIGERIAN_BANKS } from "@/lib/reference/banks";
 import { useEmployee, useEmployeeMutations } from "@/lib/store/employees-api";
 import { usePaymentActions } from "@/lib/store/payments";
-import type { PersonToFix } from "./payment-copy";
+import { people as peopleOf } from "../format";
+import { cash, type PersonToFix } from "./payment-copy";
 
 const BANKS = NIGERIAN_BANKS.map((bank) => ({
   value: bank.label,
@@ -41,17 +44,18 @@ const said = (caught: unknown) =>
  *
  * - **Nothing has gone out** (`can.cancel`): this one is stopped and a new one is
  *   prepared from the same payroll, which reads each person's details again.
- * - **Some of it has gone**: it cannot be stopped, and paying the rest by hand
- *   while it is open is how somebody is paid twice. ApproveHR sends those few
- *   again, from the same records, so that is who is asked.
+ * - **Some of it has gone**: it cannot be stopped, so only the people who were
+ *   turned down are sent again. Anybody the bank was actually asked to pay is
+ *   left out (`canSendAgain`), because they may have the money already.
  */
 export function SortOutPayment({
   open,
   batch,
-  people,
+  people: everybody,
   problem,
   canStop,
   canPrepare,
+  onSend,
   onClose,
 }: {
   open: boolean;
@@ -63,10 +67,15 @@ export function SortOutPayment({
   canStop: boolean;
   /** May prepare one (`RUN_PAYROLL`). */
   canPrepare: boolean;
+  /** Send these payments again. Throws with the reason when it was refused. */
+  onSend: (instructionIds: string[]) => Promise<ApiBatchSentAgain>;
   onClose: () => void;
 }) {
+  /* As it was when this opened: sending reads the payment again, and the people who
+     were just sent must not vanish from under the answer. */
+  const [people] = useState(everybody);
   const [at, setAt] = useState(0);
-  const [skipped, setSkipped] = useState(0);
+  const [checked, setChecked] = useState<PersonToFix[]>([]);
   const person = people[at];
   const title =
     people.length === 0
@@ -85,11 +94,25 @@ export function SortOutPayment({
         of={people.length}
         person={person}
         onClose={onClose}
-        onSkip={() => {
-          setSkipped(skipped + 1);
+        onSkip={() => setAt(at + 1)}
+        onNext={() => {
+          setChecked([...checked, person]);
           setAt(at + 1);
         }}
-        onNext={() => setAt(at + 1)}
+      />
+    );
+  }
+  /* Part of it has gone, so it cannot be stopped and made again. */
+  if (checked.length > 0 && !batch.can.cancel) {
+    return (
+      <SendAgainStep
+        open={open}
+        title={title}
+        batch={batch}
+        checked={checked}
+        canSend={canStop}
+        onSend={onSend}
+        onClose={onClose}
       />
     );
   }
@@ -99,7 +122,7 @@ export function SortOutPayment({
       title={title}
       batch={batch}
       count={people.length}
-      skipped={skipped}
+      skipped={people.length - checked.length}
       problem={problem}
       canStop={canStop}
       canPrepare={canPrepare}
@@ -283,6 +306,132 @@ function PersonStep({
   );
 }
 
+/**
+ * Sending the people who were turned down again, and nobody else.
+ *
+ * Money leaves here, so the button repeats the amount and the line above it names the
+ * account it comes from. Somebody the bank was already asked to pay is never sent from
+ * here: they may have been paid, and only a bank statement can say.
+ */
+function SendAgainStep({
+  open,
+  title,
+  batch,
+  checked,
+  canSend,
+  onSend,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  batch: ApiBatchDetail;
+  /** The people whose bank details somebody has just looked at. */
+  checked: readonly PersonToFix[];
+  /** May release money (`APPROVE_PAYROLL`). */
+  canSend: boolean;
+  onSend: (instructionIds: string[]) => Promise<ApiBatchSentAgain>;
+  onClose: () => void;
+}) {
+  /* Held as it was, for the reason `SortOutPayment` holds the people. */
+  const [able] = useState(() =>
+    checked.filter(({ row }) => batch.canSendAgain?.includes(row.id) ?? true),
+  );
+  const asked = checked.filter((person) => !able.includes(person));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<ApiBatchSentAgain | null>(null);
+  const amount = cash(able.reduce((sum, { row }) => sum + row.amountKobo, 0));
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      setSent(await onSend(able.map(({ row }) => row.id)));
+    } catch (caught) {
+      setError(said(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const mayHaveIt = asked.length > 0 && (
+    <span className="mt-2 block first:mt-0">
+      The bank may already have paid{" "}
+      {asked.length === 1 ? asked[0]!.row.payeeName : peopleOf(asked.length)}.
+      Check your bank statement. If the money did not leave, pay them from your
+      bank, then mark this as paid.
+    </span>
+  );
+  const ready = sent === null && able.length > 0 && canSend;
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title={title}
+      size="md"
+      footer={
+        busy ? undefined : ready ? (
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Not now
+            </Button>
+            <Button variant="accent" onClick={() => void send()}>
+              Send {amount} again
+            </Button>
+          </>
+        ) : (
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        )
+      }
+    >
+      {busy ? (
+        <div className="flex min-h-56 flex-col items-center justify-center">
+          <Working title="Sending the payment" size={104} />
+        </div>
+      ) : sent ? (
+        <Said
+          done={sent.refused === 0 && asked.length === 0}
+          title={
+            sent.refused === 0
+              ? `Sent again to ${peopleOf(sent.accepted)}`
+              : sent.accepted === 0
+                ? "Turned down again"
+                : `${String(sent.accepted)} sent, ${String(sent.refused)} turned down`
+          }
+          text={
+            <>
+              {sent.refused > 0
+                ? "Why is written beside each name."
+                : "They show as paid once the bank confirms it."}
+              {mayHaveIt}
+            </>
+          }
+        />
+      ) : able.length === 0 ? (
+        <Said title="Check your bank first" text={mayHaveIt} />
+      ) : (
+        <Said
+          title="Bank details checked"
+          text={
+            <>
+              {canSend
+                ? `${amount} leaves ${batch.sourceBankName} ${batch.sourceAccountMasked} for ${peopleOf(able.length)}. This cannot be undone once the bank has taken it.`
+                : "Ask somebody who approves payroll to send this again."}
+              {mayHaveIt}
+            </>
+          }
+          error={error}
+        />
+      )}
+    </Modal>
+  );
+}
+
 function SendStep({
   open,
   title,
@@ -310,7 +459,6 @@ function SendStep({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const checked = count - skipped;
-  const payments = `${String(checked)} ${checked === 1 ? "payment" : "payments"}`;
   const heading =
     skipped === 0
       ? "Bank details checked"
@@ -333,44 +481,6 @@ function SendStep({
         <Said
           title="Nothing changed"
           text="They stay unpaid until their bank details are checked."
-        />
-      </Modal>
-    );
-  }
-
-  /* Part of it has gone, so it cannot be stopped from here. */
-  if (!batch.can.cancel) {
-    const subject = `Send payments again: ${batch.reference}`;
-    const body = `Please send the payments that did not go through in ${batch.reference} again. We have checked the bank details on ${skipped === 0 ? "all" : String(checked)} of the ${String(count)} records.`;
-    return (
-      <Modal
-        open={open}
-        onClose={onClose}
-        title={title}
-        size="md"
-        footer={
-          <>
-            <Button variant="ghost" onClick={onClose}>
-              Close
-            </Button>
-            <ButtonLink
-              variant="accent"
-              href={`mailto:${COMPANY.supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}
-            >
-              Ask ApproveHR to send again
-            </ButtonLink>
-          </>
-        }
-      >
-        <Said
-          title={heading}
-          text={
-            <>
-              ApproveHR sends the {payments} again, to the details now on
-              record. Do not pay them from your bank as well, or they are paid
-              twice.
-            </>
-          }
         />
       </Modal>
     );
@@ -450,14 +560,17 @@ function Said({
   title,
   text,
   error,
+  done = false,
 }: {
   title: string;
   text: React.ReactNode;
   error?: string | null;
+  /** It is finished, with nothing left over. */
+  done?: boolean;
 }) {
   return (
     <div className="flex min-h-56 flex-col items-center justify-center text-center">
-      <ApprovalMark state="part" size={104} />
+      <ApprovalMark state={done ? "done" : "part"} size={104} />
       <p className="mt-6 text-h4 text-ink">{title}</p>
       <p className="mt-1.5 max-w-sm text-body-sm text-body">{text}</p>
       {error && (

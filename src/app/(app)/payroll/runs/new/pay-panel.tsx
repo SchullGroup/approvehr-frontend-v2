@@ -26,6 +26,7 @@ import type { PayrollRunDetail } from "@/lib/api/payroll";
 import { availableFigure } from "@/lib/api/payments";
 import type { PaymentDiscrepancy } from "@/lib/api/payments";
 import { useCan } from "@/lib/permissions";
+import { useStepUp } from "@/components/portal/step-up";
 import { usePaymentActions, usePaymentsSummary } from "@/lib/store/payments";
 import { usePayrollSettings } from "@/lib/payroll/use-settings";
 import {
@@ -105,7 +106,11 @@ export function PayPanel({
   onRecorded: (recorded: RecordedPayment) => void;
 }) {
   const actions = usePaymentActions();
+  /* A company can ask for a code each time money leaves. */
+  const stepUp = useStepUp();
   const { push } = useToast();
+  /** How many the bank turned down, from the payment made on this visit. */
+  const [turnedDown, setTurnedDown] = useState(0);
   /* A company that pays from its own bank account is offered the bank file and
      nothing else: no wallet button, no explanation of a wallet it does not use. */
   const { settings: paySettings } = usePayrollSettings();
@@ -172,13 +177,16 @@ export function PayPanel({
     setBusy("pay");
     try {
       if (!(await ready(batch.id))) return;
-      await actions.release(batch.id);
-      /* Unreachable while no provider is wired — `release` throws. If one is
-         ever registered this is where success lands. */
-      push({
-        tone: "success",
-        title: `${formatKobo(run.netKobo)} sent`,
+      const sent = await stepUp.run(() => actions.release(batch.id), {
+        action: "PAYMENT_SUBMIT",
+        subjectId: batch.id,
       });
+      setTurnedDown(sent.rejected);
+      if (sent.rejected === 0)
+        push({
+          tone: "success",
+          title: `${formatKobo(run.netKobo)} sent`,
+        });
     } catch (error) {
       setRefused(
         error instanceof ApiError
@@ -296,6 +304,16 @@ export function PayPanel({
      place and got there differently, and the sentence a reader needs is
      different for each. */
   const recorded = batch.status === "COMPLETED";
+  /* Paying everybody again is not the way out of this one: some have their money.
+     The payment's own page names who was missed and sends only them. */
+  const missed =
+    batch.status === "FAILED"
+      ? "Nobody was paid."
+      : batch.status === "PARTIALLY_SETTLED"
+        ? "Some people were not paid."
+        : batch.status === "SUBMITTED" && turnedDown > 0
+          ? `The bank turned down ${turnedDown === 1 ? "1 person" : `${String(turnedDown)} people`}. The rest are on their way.`
+          : null;
 
   return (
     <Card>
@@ -308,6 +326,13 @@ export function PayPanel({
           <Callout tone="warning" title="This payment was cancelled">
             Prepare a new payment if these people still need paying.
           </Callout>
+        ) : missed ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-body-sm text-body">{missed}</p>
+            <ButtonLink variant="accent" href={`/payroll/payments/${batch.id}`}>
+              Sort it out
+            </ButtonLink>
+          </div>
         ) : recorded ? (
           <p className="text-body-sm text-body">
             Recorded as paid by your bank: {formatKobo(run.netKobo)} to{" "}
@@ -425,6 +450,7 @@ export function PayPanel({
           onChanged();
         }}
       />
+      {stepUp.dialog}
     </Card>
   );
 }

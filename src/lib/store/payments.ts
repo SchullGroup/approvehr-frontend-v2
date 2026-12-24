@@ -17,6 +17,8 @@ import {
   paymentsApi,
   type ApiBankAccount,
   type ApiBatchDetail,
+  type ApiBatchSentAgain,
+  type ApiBatchSubmitted,
   type ApiLedgerEntry,
   type ApiLedgerPage,
   type ApiPayableRun,
@@ -2046,8 +2048,16 @@ export type PaymentActions = {
     id: string,
   ) => Promise<{ ok: boolean; discrepancies: PaymentDiscrepancy[] }>;
   approve: (id: string) => Promise<void>;
-  /** Always refuses today. Throws `ApiError` carrying the reason. */
-  release: (id: string) => Promise<never>;
+  /**
+   * Hand the payment to the bank. Throws `ApiError` with the reason when it was
+   * refused, so anything returned is money that is on its way.
+   */
+  release: (id: string) => Promise<ApiBatchSubmitted>;
+  /** Send refused payments again, to the bank details now on record. */
+  sendAgain: (
+    id: string,
+    instructionIds: readonly string[],
+  ) => Promise<ApiBatchSentAgain>;
   cancel: (id: string, reason?: string) => Promise<void>;
   /** The bank file. This is the one that works. */
   downloadFile: (id: string) => Promise<BankFileDownload>;
@@ -2162,18 +2172,23 @@ export function usePaymentActions(): PaymentActions {
    * a perfectly good bank file behind it.
    */
   const release = useCallback(
-    async (id: string): Promise<never> => {
+    async (id: string) => {
       if (isConnected) {
-        await paymentsApi.release(id);
-        /* Unreachable while no provider is wired: the call above throws 422. If
-           an adapter is ever registered this is where success lands, and the
-           screen will need a branch for it. */
+        const sent = await paymentsApi.release(id);
         bumpRevision();
-        throw new ApiError(
-          500,
-          "unexpected",
-          "That batch reported a result nothing here can render yet.",
-        );
+        return sent;
+      }
+      throw new ApiError(422, "no_payment_provider", NO_PROVIDER_REASON);
+    },
+    [isConnected],
+  );
+
+  const sendAgain = useCallback(
+    async (id: string, instructionIds: readonly string[]) => {
+      if (isConnected) {
+        const sent = await paymentsApi.sendAgain(id, instructionIds);
+        bumpRevision();
+        return sent;
       }
       throw new ApiError(422, "no_payment_provider", NO_PROVIDER_REASON);
     },
@@ -2332,6 +2347,7 @@ export function usePaymentActions(): PaymentActions {
     check,
     approve,
     release,
+    sendAgain,
     cancel,
     downloadFile,
     markPaid,

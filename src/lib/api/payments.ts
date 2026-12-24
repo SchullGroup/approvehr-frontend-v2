@@ -141,6 +141,8 @@ export type BatchAffordances = {
   check: boolean;
   approve: boolean;
   submit: boolean;
+  /** Say the bank paid it, or the rest of it. Missing from an older API. */
+  markPaid?: boolean;
   cancel: boolean;
   downloadFile: boolean;
 };
@@ -245,6 +247,19 @@ export type ApiBatchDetail = ApiPaymentBatch & {
     /** What the rows add up to, summed independently of `computedTotalKobo`. */
     instructionTotalKobo: number;
   };
+  /**
+   * The refused payments that are safe to send again, by id: the bank was never
+   * asked for them. The rest may already have paid. Missing from an older API.
+   */
+  canSendAgain?: string[];
+};
+
+/** `POST /batches/:id/resend`. Counts of what the bank took on, not of who was paid. */
+export type ApiBatchSentAgain = {
+  id: string;
+  reference: string;
+  accepted: number;
+  refused: number;
 };
 
 /**
@@ -1003,6 +1018,13 @@ export const paymentsApi = {
   release: (id: string) =>
     request<ApiBatchSubmitted>(`/payments/batches/${id}/submit`, {
       method: "POST",
+    }),
+
+  /** Send these refused payments again, to the bank details now on record. */
+  sendAgain: (id: string, instructionIds: readonly string[]) =>
+    request<ApiBatchSentAgain>(`/payments/batches/${id}/resend`, {
+      method: "POST",
+      body: { instructionIds },
     }),
 
   /**

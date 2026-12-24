@@ -20,6 +20,7 @@ import {
   type RowActionItem,
 } from "@/components/ui";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { useStepUp } from "@/components/portal/step-up";
 import { PaymentRecordedMoment } from "@/components/payroll/payment-recorded";
 import {
   RecordPaidDialog,
@@ -163,6 +164,8 @@ function Payment({
   const { can } = usePermissions();
   const summary = usePaymentsSummary().summary;
   const actions = usePaymentActions();
+  /* A company can ask for a code each time money leaves. */
+  const stepUp = useStepUp();
   const toast = useToast();
   const timeZone = useOrgTimezone();
 
@@ -184,7 +187,10 @@ function Payment({
   const status = PAYMENT_STATUS[batch.status];
   const toFix = peopleToFix(batch);
   const problem = wholeProblem(batch);
-  const unpaid = batch.instructions.filter(notReceived).length;
+  const missed = batch.instructions.filter(notReceived);
+  const unpaid = missed.length;
+  /* Some have their money, so what is left to pay from a bank is only the rest. */
+  const partly = batch.status === "PARTIALLY_SETTLED" && batch.can.markPaid;
   const blocked = batch.can.approve && !batch.check.ok;
   const canSort =
     toFix.length > 0 ? canEdit : problem !== null && live && canApprove;
@@ -230,61 +236,67 @@ function Payment({
       Download payment file
     </Button>
   );
-  const primary = canSort ? (
-    <Button variant="accent" onClick={show(sorting)}>
-      {toFix.length === 0
-        ? "Prepare it again"
-        : toFix.length === 1
-          ? "Sort out 1 payment"
-          : `Sort out ${String(toFix.length)} payments`}
-    </Button>
-  ) : batch.can.approve && !blocked ? (
-    canApprove ? (
-      <Button variant="accent" onClick={show(approving)}>
-        Approve payment
+  const primary =
+    partly && taken && canApprove ? (
+      mark("accent")
+    ) : canSort ? (
+      <Button variant="accent" onClick={show(sorting)}>
+        {toFix.length === 0
+          ? "Prepare it again"
+          : toFix.length === 1
+            ? "Sort out 1 payment"
+            : `Sort out ${String(toFix.length)} payments`}
       </Button>
-    ) : batch.status === "DRAFT" && canRun ? (
-      /* The check is what moves it to an approver and tells them. */
-      <Button
-        variant="accent"
-        loading={busy}
-        onClick={() => void run(() => actions.check(batch.id))}
-      >
-        Send for approval
-      </Button>
-    ) : null
-  ) : batch.can.submit ? (
-    connected && canApprove ? (
-      <Button variant="accent" onClick={show(releasing)}>
-        Pay {people(batch.itemCount)}
-      </Button>
-    ) : (
-      /* The one to press now is on the right, and it moves on once the file has
+    ) : batch.can.approve && !blocked ? (
+      canApprove ? (
+        <Button variant="accent" onClick={show(approving)}>
+          Approve payment
+        </Button>
+      ) : batch.status === "DRAFT" && canRun ? (
+        /* The check is what moves it to an approver and tells them. */
+        <Button
+          variant="accent"
+          loading={busy}
+          onClick={() => void run(() => actions.check(batch.id))}
+        >
+          Send for approval
+        </Button>
+      ) : null
+    ) : batch.can.submit ? (
+      connected && canApprove ? (
+        <Button variant="accent" onClick={show(releasing)}>
+          Pay {people(batch.itemCount)}
+        </Button>
+      ) : (
+        /* The one to press now is on the right, and it moves on once the file has
          been taken. */
-      <>
-        {taken ? (
-          <>
-            {file("outline")}
-            {canApprove && mark("accent")}
-          </>
-        ) : (
-          <>
-            {canApprove && mark(canRun ? "outline" : "accent")}
-            {canRun && file("accent")}
-          </>
-        )}
-      </>
-    )
-  ) : null;
+        <>
+          {taken ? (
+            <>
+              {file("outline")}
+              {canApprove && mark("accent")}
+            </>
+          ) : (
+            <>
+              {canApprove && mark(canRun ? "outline" : "accent")}
+              {canRun && file("accent")}
+            </>
+          )}
+        </>
+      )
+    ) : null;
 
   const more: RowActionItem[] = [
     {
-      label: "Mark as paid",
+      label: partly ? "Mark the rest as paid" : "Mark as paid",
       onSelect: show(marking),
-      available: batch.can.submit && canApprove && connected,
+      available:
+        canApprove && ((batch.can.submit && connected) || partly === true),
     },
     {
-      label: "Download payment file",
+      label: partly
+        ? `Payment file for ${people(unpaid)}`
+        : "Download payment file",
       onSelect: download,
       available:
         batch.can.downloadFile && canRun && (!batch.can.submit || connected),
@@ -327,7 +339,7 @@ function Payment({
     blocked,
     unpaid,
     problem,
-    taken: taken && batch.can.submit && !connected,
+    taken: taken && (partly === true || (batch.can.submit && !connected)),
   });
   const agree =
     batch.expectedTotalKobo === batch.computedTotalKobo &&
@@ -492,7 +504,14 @@ function Payment({
           error={refused}
           onClose={releasing.close}
           onConfirm={() =>
-            void run(() => actions.release(batch.id), releasing.close)
+            void run(
+              () =>
+                stepUp.run(() => actions.release(batch.id), {
+                  action: "PAYMENT_SUBMIT",
+                  subjectId: batch.id,
+                }),
+              releasing.close,
+            )
           }
         />
       )}
@@ -513,8 +532,12 @@ function Payment({
           key={`mark-${String(marking.key)}`}
           open={marking.open}
           batchId={batch.id}
-          amountKobo={batch.computedTotalKobo}
-          people={people(batch.itemCount)}
+          amountKobo={
+            partly
+              ? missed.reduce((sum, row) => sum + row.amountKobo, 0)
+              : batch.computedTotalKobo
+          }
+          people={people(partly ? unpaid : batch.itemCount)}
           onClose={marking.close}
           onRecorded={(result) => {
             marking.close();
@@ -531,9 +554,16 @@ function Payment({
           problem={problem}
           canStop={canApprove}
           canPrepare={canRun}
+          onSend={(instructionIds) =>
+            stepUp.run(() => actions.sendAgain(batch.id, instructionIds), {
+              action: "PAYMENT_SUBMIT",
+              subjectId: batch.id,
+            })
+          }
           onClose={sorting.close}
         />
       )}
+      {stepUp.dialog}
     </LedgerPage>
   );
 }
