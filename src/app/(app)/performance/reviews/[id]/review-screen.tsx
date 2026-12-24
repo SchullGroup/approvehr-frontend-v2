@@ -485,7 +485,14 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
               {panel}
             </LedgerSection>
           ) : (
-            panel
+            (panel ??
+            (review.unsent && (
+              <EmptyState
+                plain
+                title={`${first} has not sent this yet`}
+                description="You can read it once they do."
+              />
+            )))
           )}
         </div>
       </PageBody>

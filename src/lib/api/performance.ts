@@ -1185,6 +1185,11 @@ export type ApiReview = {
   submittedAt: string | null;
   answerCount: number;
   /**
+   * A self-appraisal its author is still writing, read by somebody else: the answers,
+   * the mark and the summary are held back until they send it. Absent otherwise.
+   */
+  unsent?: boolean;
+  /**
    * Sign-off. **Presence, never a falsy stand-in.**
    *
    * `finalised` is a one-way door: after it the rating is what the employee was

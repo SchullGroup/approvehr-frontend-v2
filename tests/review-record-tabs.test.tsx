@@ -524,3 +524,22 @@ describe("acknowledging", () => {
     ).toBeNull();
   });
 });
+
+describe("a self-appraisal somebody has not sent", () => {
+  it("says so and shows none of it, with no tab to go looking in", () => {
+    state.review = review({
+      kind: "SELF",
+      kindLabel: "Self-appraisal",
+      authorId: "emp-subject",
+      authorName: "Femi Balogun",
+      submitted: false,
+      submittedAt: null,
+      answerCount: 3,
+      unsent: true,
+      questions: [],
+    });
+    mount();
+    expect(screen.getByText("Femi has not sent this yet")).toBeInTheDocument();
+    expect(tabNames()).toEqual([]);
+  });
+});
