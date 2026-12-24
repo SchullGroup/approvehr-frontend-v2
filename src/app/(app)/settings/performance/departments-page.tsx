@@ -70,6 +70,7 @@ const TITLE = "Departments";
  * company".
  */
 export function DepartmentsPage({ openId }: { openId: string | null }) {
+  const canManage = useCan("MANAGE_SETTINGS");
   const departments = useDepartmentWeights();
   const features = useFeatureSettings();
   const { view } = departments;
@@ -105,6 +106,9 @@ export function DepartmentsPage({ openId }: { openId: string | null }) {
             onRetry={departments.reload}
             skeleton="table"
           >
+            {!canManage && (
+              <p className="text-body-sm text-muted">{READ_ONLY_MANY}</p>
+            )}
             {view && openId !== null && (
               <p className="text-body-sm text-ink">
                 That department is no longer here. These are the ones there are.

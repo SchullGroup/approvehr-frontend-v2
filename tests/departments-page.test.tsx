@@ -21,7 +21,7 @@ import {
 } from "./department-weights-fixtures";
 
 /**
- * The Departments tab: the list, and one department's weights.
+ * Departments, in Appraisal scoring: the list, and one department's own page.
  *
  * What is asserted is what a person can see and do, and where the words come from. Every sentence is
  * the server's and is drawn as it came; a state is a state the server said (a department is never
@@ -78,7 +78,31 @@ vi.mock("@/lib/permissions", async (original) => ({
   useCan: () => state.can,
 }));
 
-import { DepartmentsPanel } from "@/app/(app)/settings/performance/departments-panel";
+vi.mock("@/components/portal/shell", () => ({
+  PageHeader: ({
+    title,
+    subline,
+    action,
+    breadcrumb,
+  }: {
+    title: string;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
+    breadcrumb: { href: string; label: string }[];
+  }) => (
+    <header>
+      <a href={breadcrumb.at(-1)!.href}>Back to {breadcrumb.at(-1)!.label}</a>
+      <h1>{title}</h1>
+      {subline}
+      {action}
+    </header>
+  ),
+  PageBody: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+}));
+
+import { DepartmentsPage } from "@/app/(app)/settings/performance/departments-page";
 
 const check = vi.fn<Hook["check"]>();
 const save = vi.fn<Hook["save"]>();
@@ -101,17 +125,31 @@ const hookOf = (over: Partial<Hook> = {}): Hook => ({
   ...over,
 });
 
+const LIST = "/settings/performance/departments";
+/** The page at an address: the list, or one department's own page. */
+const at = (path: string) => (
+  <ToastProvider>
+    <DepartmentsPage
+      openId={
+        path === LIST ? null : decodeURIComponent(path.slice(LIST.length + 1))
+      }
+    />
+  </ToastProvider>
+);
+let shown: ReturnType<typeof render>;
 const mount = (view: ApiDepartmentWeights, over: Partial<Hook> = {}) => {
   state.hook = hookOf({ view, ...over });
-  return render(
-    <ToastProvider>
-      <DepartmentsPanel connected />
-    </ToastProvider>,
-  );
+  shown = render(at(LIST));
+  return shown;
 };
 
-const open = (name: string) =>
-  userEvent.click(screen.getByRole("button", { name: `Open, ${name}` }));
+/** Follow a link, which is what opens a department and what goes back. */
+const follow = async (name: string) =>
+  shown.rerender(
+    at(screen.getByRole("link", { name }).getAttribute("href") as string),
+  );
+const open = follow;
+const back = () => follow("Back to Departments");
 const weight = (name: string) =>
   screen.getByRole("spinbutton", { name }) as HTMLInputElement;
 
@@ -140,14 +178,13 @@ describe("the list", () => {
         owns(DEPT_IDS.sales, "Sales", { people: 1 }),
       ]),
     );
-    const ops = screen.getByText("Operations").closest("li")!;
-    expect(within(ops).getByText("12 people")).toBeInTheDocument();
+    const ops = screen.getByText("Operations").closest("tr")!;
+    expect(within(ops).getAllByText("12 people").length).toBeGreaterThan(0);
+    /* Said once: the server's sentence for it says no more than this. */
     expect(within(ops).getByText("Follows the company")).toBeInTheDocument();
-    expect(
-      within(ops).getByText("Operations follows the company's weights."),
-    ).toBeInTheDocument();
-    const sales = screen.getByText("Sales").closest("li")!;
-    expect(within(sales).getByText("1 person")).toBeInTheDocument();
+    expect(within(ops).queryByText(/follows the company's weights/)).toBeNull();
+    const sales = screen.getByText("Sales").closest("tr")!;
+    expect(within(sales).getAllByText("1 person").length).toBeGreaterThan(0);
     expect(
       within(sales).getByText(/Own weights · Differs from the company/),
     ).toBeInTheDocument();
@@ -201,9 +238,9 @@ describe("the list", () => {
         }),
       ]),
     );
-    const names = screen
-      .getAllByRole("listitem")
-      .map((row) => row.querySelector("p")?.firstChild?.textContent);
+    const names = within(screen.getByRole("table"))
+      .getAllByRole("link")
+      .map((one) => one.textContent);
     expect(names).toEqual(["Operations", "Support"]);
     expect(screen.queryByText(/inherit/i)).toBe(
       screen.getByText(/do not inherit them/),
@@ -215,7 +252,7 @@ describe("the list", () => {
       viewOf([owns(DEPT_IDS.old, "Old unit", { archived: true, people: 0 })]),
     );
     expect(screen.getByText(/Archived/)).toBeInTheDocument();
-    expect(screen.getByText("Nobody in it")).toBeInTheDocument();
+    expect(screen.getAllByText("Nobody in it").length).toBeGreaterThan(0);
   });
 
   it("shows what the server found wrong with a set of its own, in its own words", () => {
@@ -269,13 +306,26 @@ describe("the list", () => {
     ).toHaveAttribute("href", "/people/departments");
   });
 
-  it("names each Open button by what it opens, starting with the word on it", () => {
+  it("opens a department on a page of its own, at its own address", () => {
     mount(viewOf([follows(DEPT_IDS.ops, "Operations")]));
-    const button = screen.getByRole("button", { name: "Open, Operations" });
-    expect(button).toHaveTextContent("Open");
+    expect(screen.getByRole("link", { name: "Operations" })).toHaveAttribute(
+      "href",
+      `${LIST}/${DEPT_IDS.ops}`,
+    );
   });
 
-  it("puts the mover switch's sentence, the server's, above the departments", () => {
+  it("says so, and lists the ones there are, for the address of one that has gone", () => {
+    state.hook = hookOf({
+      view: viewOf([follows(DEPT_IDS.ops, "Operations")]),
+    });
+    render(at(`${LIST}/gone`));
+    expect(
+      screen.getByText(/That department is no longer here/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Operations" })).toBeVisible();
+  });
+
+  it("puts the mover switch's sentence, the server's, under the departments", () => {
     mount(viewOf([follows(DEPT_IDS.ops, "Operations")]));
     expect(
       screen.getByText(/^A person who changes department during a period/),
@@ -285,6 +335,16 @@ describe("the list", () => {
         name: "Keep people on the weights of the department they started the period in",
       }),
     ).toBeChecked();
+  });
+
+  it("says once, over the list, why somebody who may not change settings cannot press the switches", () => {
+    state.can = false;
+    state.features.editable = false;
+    mount(viewOf([follows(DEPT_IDS.ops, "Operations")], { editable: false }));
+    for (const one of screen.getAllByRole("switch")) expect(one).toBeDisabled();
+    expect(
+      screen.getAllByText("Only people who manage settings can change these."),
+    ).toHaveLength(1);
   });
 });
 
@@ -315,11 +375,7 @@ describe("three states that are not every department following the company", () 
       view: null,
       error: new ApiError(500, "server", "Boom"),
     });
-    render(
-      <ToastProvider>
-        <DepartmentsPanel connected />
-      </ToastProvider>,
-    );
+    render(at(LIST));
     expect(screen.queryByText("No departments yet")).toBeNull();
     expect(screen.queryByText("Operations")).toBeNull();
     expect(
@@ -329,11 +385,7 @@ describe("three states that are not every department following the company", () 
 
   it("draws skeletons and no empty state while the read is on its way", () => {
     state.hook = hookOf({ view: null, loading: true });
-    render(
-      <ToastProvider>
-        <DepartmentsPanel connected />
-      </ToastProvider>,
-    );
+    render(at(LIST));
     expect(screen.queryByText("No departments yet")).toBeNull();
   });
 });
@@ -342,14 +394,11 @@ describe("a department that follows the company", () => {
   const view = () =>
     viewOf([follows(DEPT_IDS.ops, "Operations")], { company: companyOf() });
 
-  it("opens to the company's weights, read only, with the reason and the server's sentence", async () => {
+  it("opens to the company's weights, read only, with the reason", async () => {
     mount(view());
     await open("Operations");
     expect(
       screen.getByRole("heading", { name: "Operations" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Operations follows the company's weights."),
     ).toBeInTheDocument();
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
     expect(
@@ -371,12 +420,8 @@ describe("a department that follows the company", () => {
   it("goes back to the list", async () => {
     mount(view());
     await open("Operations");
-    await userEvent.click(
-      screen.getByRole("button", { name: "All departments" }),
-    );
-    expect(
-      screen.getByRole("button", { name: "Open, Operations" }),
-    ).toBeInTheDocument();
+    await back();
+    expect(screen.getByRole("link", { name: "Operations" })).toBeVisible();
   });
 
   it("starts a set from what it is scored on today when it is given one", async () => {
@@ -684,9 +729,7 @@ describe("a department with weights of its own", () => {
       within(dialog).getByRole("button", { name: "Use the company's weights" }),
     );
     await waitFor(() => expect(reset).toHaveBeenCalledWith(DEPT_IDS.ops));
-    expect(
-      await screen.findByText("Operations follows the company again"),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("changes nothing when the reset is not confirmed", async () => {
@@ -755,9 +798,7 @@ describe("a department with weights of its own", () => {
     const box = weight("Results, weight");
     await userEvent.clear(box);
     await userEvent.type(box, "45");
-    await userEvent.click(
-      screen.getByRole("button", { name: "All departments" }),
-    );
+    await back();
     await open("Operations");
     expect(weight("Results, weight").value).toBe("50");
   });
@@ -814,7 +855,7 @@ describe("an archived department", () => {
   });
 });
 
-describe("the mover switch beside the list", () => {
+describe("the mover switch under the list", () => {
   it("is offered only where the server says it, and says nothing else where it does not", () => {
     state.features.keepStartingDepartmentWeights = null;
     state.features.subDepartmentsFollowParent = null;
@@ -829,12 +870,12 @@ describe("the mover switch beside the list", () => {
   });
 });
 
-describe("the sub-department switch beside the list", () => {
+describe("the sub-department switch under the list", () => {
   it("sits under the mover switch with the server's sentence, off until the company chooses", () => {
     mount(viewOf([follows(DEPT_IDS.ops, "Operations")]));
     const names = screen
       .getAllByRole("switch")
-      .map((one) => one.getAttribute("aria-label"));
+      .map((one) => one.closest("li")?.querySelector("label")?.textContent);
     expect(names).toEqual([
       "Keep people on the weights of the department they started the period in",
       "Sub-departments follow the weights of the department above them",
@@ -871,7 +912,7 @@ describe("a sub-department that follows the department above it", () => {
 
   it("is listed as following that department, with the server's sentence, and not as following the company", () => {
     mount(view());
-    const row = screen.getByText("Support").closest("li")!;
+    const row = screen.getByText("Support").closest("tr")!;
     expect(
       within(row).getByText("Follows Sales · Differs from the company"),
     ).toBeInTheDocument();

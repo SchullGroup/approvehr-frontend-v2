@@ -108,7 +108,18 @@ const save = vi.fn();
 vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/demo", () => ({ sourceNote: () => null }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -138,33 +149,26 @@ vi.mock("@/lib/store/performance", async (original) => ({
     reload: vi.fn(),
   }),
 }));
-vi.mock("@/lib/store/features", async (original) => ({
-  ...(await original<typeof import("@/lib/store/features")>()),
-  useFeatureSettings: () => ({
-    overallMark: false,
-    workEvidenceMonths: null,
-    workInAnswers: false,
-    workAssists: false,
-    flags: { projects: true },
-    editable: true,
-    loading: false,
-    saving: null,
-    error: null,
-    setOverallMark: vi.fn(),
-    setWorkEvidenceMonths: vi.fn(),
-    setWorkInAnswers: vi.fn(),
-    setWorkAssists: vi.fn(),
-  }),
-}));
 
-import { ScoringWeightsForm } from "@/app/(app)/settings/performance/weights-form";
+import { PartsList } from "@/app/(app)/settings/performance/parts-list";
 
 const mount = () =>
   render(
     <ToastProvider>
-      <ScoringWeightsForm scale={null} />
+      <PartsList />
     </ToastProvider>,
   );
+
+/** What is in a row's menu, or the page's. */
+const fromMenu = async (
+  user: { click: (element: Element) => Promise<void> },
+  about: string,
+  item: string,
+) => {
+  await user.click(screen.getByRole("button", { name: `More for ${about}` }));
+  await user.click(screen.getByRole("menuitem", { name: item }));
+};
+const PAGE = "the parts of the score";
 
 const NOT_100 = /They have to add up to 100%/;
 
@@ -180,10 +184,10 @@ beforeEach(() => {
   update.mockResolvedValue({});
   remove.mockResolvedValue(undefined);
   save.mockResolvedValue({ frozenCycles: [] });
-  window.history.replaceState(null, "", "/settings/performance");
+  window.history.replaceState(null, "", "/settings/performance/parts");
 });
 
-describe("the company's parts card", () => {
+describe("the company's parts", () => {
   it("has no heading, no rule sentence, no chart and no footer sentence", () => {
     view = twoParts(6000, 4000);
     mount();
@@ -201,14 +205,13 @@ describe("the company's parts card", () => {
     view = twoParts(6000, 4000);
     mount();
     expect(screen.queryByText(NOT_100)).toBeNull();
-    expect(screen.queryByText("Total")).toBeNull();
+    expect(screen.queryByText(/^Total/)).toBeNull();
   });
 
   it("says the Total only when it is not 100%", () => {
     view = twoParts(6000, 5000);
     mount();
-    expect(screen.getByText("Total")).toBeInTheDocument();
-    expect(screen.getAllByText("110%").length).toBeGreaterThan(0);
+    expect(screen.getByText("Total 110%")).toBeInTheDocument();
   });
 
   it("says a set saved at 110% has to come down, and what it means until then", () => {
@@ -226,7 +229,7 @@ describe("the company's parts card", () => {
   });
 });
 
-describe("a part's own dialog has no weight", () => {
+describe("a part's own form has no weight", () => {
   beforeEach(() => {
     view = twoParts(6000, 4000);
   });
@@ -234,7 +237,7 @@ describe("a part's own dialog has no weight", () => {
   it("adds a part at 0% and then opens the weights", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Add part" }));
+    await fromMenu(user, PAGE, "Add a part");
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByLabelText("Weight")).toBeNull();
     await user.type(within(dialog).getByLabelText("Name"), "Customer focus");
@@ -247,14 +250,14 @@ describe("a part's own dialog has no weight", () => {
       expect.objectContaining({ name: "Customer focus", weightBp: 0 }),
     );
     expect(
-      await screen.findByRole("dialog", { name: "Edit weights" }),
+      await screen.findByRole("dialog", { name: "Change the weights" }),
     ).toBeInTheDocument();
   });
 
   it("edits a part without touching its weight", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Edit Delivery" }));
+    await fromMenu(user, "Delivery", "Edit");
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByLabelText("Weight")).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -269,8 +272,10 @@ describe("the weights editor", () => {
   });
 
   const open = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole("button", { name: "Edit weights" }));
-    return screen.getByRole("dialog", { name: "Edit weights" });
+    await user.click(
+      screen.getByRole("button", { name: "Change the weights" }),
+    );
+    return screen.getByRole("dialog", { name: "Change the weights" });
   };
 
   it("will not save a set that is not 100%, and says by how much", async () => {
@@ -286,13 +291,16 @@ describe("the weights editor", () => {
     const saveButton = within(dialog).getByRole("button", {
       name: "Save weights",
     });
-    expect(saveButton).toBeDisabled();
+    await user.click(saveButton);
+    expect(save).not.toHaveBeenCalled();
     await user.clear(delivery);
     await user.type(delivery, "50");
     expect(
       within(dialog).getByText("These add up to 90%. Add 10%."),
     ).toBeInTheDocument();
-    expect(saveButton).toBeDisabled();
+    await user.click(saveButton);
+    expect(save).not.toHaveBeenCalled();
+    expect(dialog).toBeInTheDocument();
   });
 
   it("saves the whole set in one write once it is 100%", async () => {
@@ -308,7 +316,6 @@ describe("the weights editor", () => {
     const saveButton = within(dialog).getByRole("button", {
       name: "Save weights",
     });
-    expect(saveButton).toBeEnabled();
     await user.click(saveButton);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]![0]).toEqual({
@@ -330,11 +337,13 @@ describe("the weights editor", () => {
     const saveButton = within(dialog).getByRole("button", {
       name: "Save weights",
     });
-    expect(saveButton).toBeDisabled();
+    await user.click(saveButton);
+    expect(save).not.toHaveBeenCalled();
     const leading = within(dialog).getByLabelText("Leading people");
     await user.clear(leading);
     await user.type(leading, "40");
-    expect(saveButton).toBeEnabled();
+    await user.click(saveButton);
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -343,17 +352,15 @@ describe("deleting a part", () => {
     view = twoParts(6000, 4000);
     const user = userEvent.setup();
     mount();
-    await user.click(
-      screen.getByRole("button", { name: "Delete Leading people" }),
-    );
+    await fromMenu(user, "Leading people", "Delete");
     const confirm = screen.getByRole("dialog");
     expect(confirm).toHaveTextContent("Leading people counts for 40%");
     await user.click(
-      within(confirm).getByRole("button", { name: "Edit weights" }),
+      within(confirm).getByRole("button", { name: "Change the weights" }),
     );
     expect(remove).not.toHaveBeenCalled();
     const editor = await screen.findByRole("dialog", {
-      name: "Edit weights",
+      name: "Change the weights",
     });
     expect(within(editor).getByLabelText("Leading people")).toHaveValue(0);
   });
@@ -365,9 +372,7 @@ describe("deleting a part", () => {
     ]);
     const user = userEvent.setup();
     mount();
-    await user.click(
-      screen.getByRole("button", { name: "Delete Leading people" }),
-    );
+    await fromMenu(user, "Leading people", "Delete");
     await user.click(screen.getByRole("button", { name: "Delete part" }));
     expect(remove).toHaveBeenCalledWith("p-2");
   });

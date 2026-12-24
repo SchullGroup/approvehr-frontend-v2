@@ -32,7 +32,7 @@ describe("words a person reads", () => {
     ["app/(app)/wellness/overview-screen.tsx", "Wording ${version}"],
     ["app/(app)/payroll/expenses/requests.tsx", "{claim.receiptKey}"],
     ["app/(app)/payroll/expenses/claim-drawer.tsx", "{claim.receiptKey}"],
-    ["app/(app)/settings/performance/weights-form.tsx", "settings snapshot"],
+    ["app/(app)/settings/performance/parts-list.tsx", "settings snapshot"],
     ["app/(app)/performance/reviews/[id]/review-screen.tsx", "whole numbers"],
     ["app/(app)/people/onboarding/onboarding-screen.tsx", "Add a new staff"],
     ["app/(app)/people/new/form.tsx", "Add a new staff"],

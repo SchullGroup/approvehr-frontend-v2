@@ -2,15 +2,14 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
+import { ApiError } from "@/lib/api/client";
 import {
   WEIGHT_NEEDS_SUBSECTIONS,
   weighsSubsections,
-  weightSavedDetail,
-  weightSavedTitle,
 } from "@/lib/performance/subsections-wording";
 
 /**
- * The Weight subsections switch, beside Use subsections on the Sections tab.
+ * The Weight subsections switch, beside Use subsections on the Sections page.
  *
  * It is offered only where the server has the setting (`null` is "the server did not say" and draws
  * nothing, not a switch and not a line), and only while subsections are in use: with Use subsections
@@ -28,31 +27,29 @@ const features = vi.hoisted(() => ({
     saving: null as string | null,
   },
   setWeightSubsections: vi.fn(),
-  setUseSubsections: vi.fn(),
 }));
 
 vi.mock("@/lib/store/features", () => ({
   useFeatureSettings: () => ({
     ...features.state,
     setWeightSubsections: features.setWeightSubsections,
-    setUseSubsections: features.setUseSubsections,
   }),
 }));
-vi.mock("@/app/(app)/performance/framework-editor", () => ({
-  FrameworkEditor: () => <p>THE EDITOR</p>,
-}));
 
-const { WeightSubsectionsCard } =
-  await import("@/app/(app)/settings/performance/weight-subsections-card");
-const { SectionsPanel } =
-  await import("@/app/(app)/settings/performance/sections-panel");
+const { WeightSubsectionsRow } =
+  await import("@/app/(app)/settings/performance/weight-subsections-row");
 
-const card = (connected = true) =>
+const card = () =>
   render(
     <ToastProvider>
-      <WeightSubsectionsCard connected={connected} />
+      <WeightSubsectionsRow />
     </ToastProvider>,
   );
+/** What is behind the info icon beside its name. */
+const info = () =>
+  screen
+    .getByRole("button", { name: /^More about this/ })
+    .getAttribute("aria-label")!;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -83,49 +80,40 @@ describe("the switch", () => {
     ).not.toBeChecked();
   });
 
-  it("writes only that, and says the typed weights are kept when it is turned off", async () => {
+  it("writes only that, and says behind the icon that the typed weights are kept", async () => {
     const user = userEvent.setup();
     features.state.weightSubsections = true;
     card();
     await user.click(
       screen.getByRole("switch", { name: "Weight subsections" }),
     );
+    expect(features.setWeightSubsections).toHaveBeenCalledTimes(1);
     expect(features.setWeightSubsections).toHaveBeenCalledWith(false);
-    expect(
-      await screen.findByText("Subsections count equally"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("The weights you typed are kept."),
-    ).toBeInTheDocument();
+    expect(info()).toMatch(/Turning it off keeps the weights you typed/);
   });
 
-  it("says where to give the weights when it is turned on", async () => {
+  it("is one press to turn on", async () => {
     const user = userEvent.setup();
     card();
     await user.click(
       screen.getByRole("switch", { name: "Weight subsections" }),
     );
     expect(features.setWeightSubsections).toHaveBeenCalledWith(true);
-    expect(
-      await screen.findByText("Subsections are weighted"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Give each subsection its weight under Parts of the score.",
-      ),
-    ).toBeInTheDocument();
   });
 
   it("says the server's refusal and does not claim it was saved", async () => {
     const user = userEvent.setup();
-    features.setWeightSubsections.mockRejectedValue(new Error("Not allowed."));
+    features.setWeightSubsections.mockRejectedValue(
+      new ApiError(403, "forbidden", "Not allowed."),
+    );
     card();
     await user.click(
       screen.getByRole("switch", { name: "Weight subsections" }),
     );
-    expect(await screen.findByText("That was refused")).toBeInTheDocument();
-    expect(screen.getByText("Not allowed.")).toBeInTheDocument();
-    expect(screen.queryByText("Subsections are weighted")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not allowed.");
+    expect(
+      screen.getByRole("switch", { name: "Weight subsections" }),
+    ).not.toBeChecked();
   });
 
   it("is greyed while Use subsections is off, with the reason beside it", () => {
@@ -147,14 +135,10 @@ describe("the switch", () => {
     ).toBeDisabled();
   });
 
-  it("draws nothing where the server did not say, while loading, or offline", () => {
+  it("draws nothing where the server did not say", () => {
     features.state.weightSubsections = null;
-    const { container, unmount } = card();
+    const { container } = card();
     expect(container).toBeEmptyDOMElement();
-    unmount();
-    features.state.weightSubsections = false;
-    const offline = card(false);
-    expect(offline.container).toBeEmptyDOMElement();
   });
 
   it("treats a hook that does not carry the field as the server not saying", () => {
@@ -170,7 +154,7 @@ describe("telling the screen it changed", () => {
     const onChanged = vi.fn();
     render(
       <ToastProvider>
-        <WeightSubsectionsCard connected onChanged={onChanged} />
+        <WeightSubsectionsRow onChanged={onChanged} />
       </ToastProvider>,
     );
     await user.click(
@@ -185,74 +169,18 @@ describe("telling the screen it changed", () => {
     features.setWeightSubsections.mockRejectedValue(new Error("No."));
     render(
       <ToastProvider>
-        <WeightSubsectionsCard connected onChanged={onChanged} />
+        <WeightSubsectionsRow onChanged={onChanged} />
       </ToastProvider>,
     );
     await user.click(
       screen.getByRole("switch", { name: "Weight subsections" }),
     );
-    await screen.findByText("That was refused");
+    await screen.findByRole("alert");
     expect(onChanged).not.toHaveBeenCalled();
-  });
-
-  it("is forwarded from the Sections tab to both switches", async () => {
-    const user = userEvent.setup();
-    const onChanged = vi.fn();
-    features.setUseSubsections.mockResolvedValue(undefined);
-    render(
-      <ToastProvider>
-        <SectionsPanel connected onChanged={onChanged} />
-      </ToastProvider>,
-    );
-    /* Turning Use subsections off asks first, so the change is forwarded once it is confirmed. */
-    await user.click(screen.getByRole("switch", { name: "Use subsections" }));
-    expect(onChanged).not.toHaveBeenCalled();
-    await user.click(await screen.findByRole("button", { name: "Turn off" }));
-    await screen.findByText("Subsections are off");
-    expect(onChanged).toHaveBeenCalledTimes(1);
-    await user.click(
-      screen.getByRole("switch", { name: "Weight subsections" }),
-    );
-    expect(onChanged).toHaveBeenCalledTimes(2);
   });
 });
 
-describe("the Sections tab", () => {
-  const panel = () =>
-    render(
-      <ToastProvider>
-        <SectionsPanel connected />
-      </ToastProvider>,
-    );
-
-  it("puts the switch under Use subsections and above the editor", () => {
-    features.state.useSubsections = true;
-    panel();
-    const order = screen
-      .getAllByText(/Use subsections|Weight subsections|THE EDITOR/)
-      .map((node) => node.textContent);
-    const weight = order.findIndex((text) => /Weight subsections/.test(text!));
-    const editor = order.findIndex((text) => /THE EDITOR/.test(text!));
-    expect(weight).toBeGreaterThanOrEqual(0);
-    expect(weight).toBeLessThan(editor);
-  });
-
-  it("shows an older server exactly what it showed before", () => {
-    features.state.weightSubsections = null;
-    panel();
-    expect(
-      screen.queryByRole("switch", { name: "Weight subsections" }),
-    ).toBeNull();
-  });
-});
-
-describe("the words and the rule", () => {
-  it("names each state of the switch", () => {
-    expect(weightSavedTitle(true)).toBe("Subsections are weighted");
-    expect(weightSavedTitle(false)).toBe("Subsections count equally");
-    expect(weightSavedDetail(false)).toMatch(/kept/);
-  });
-
+describe("the rule", () => {
   it("weighs subsections only for a server that said yes, while they are in use", () => {
     expect(weighsSubsections(true, true)).toBe(true);
     expect(weighsSubsections(true, false)).toBe(false);

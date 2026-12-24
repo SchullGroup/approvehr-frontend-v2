@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import {
   Badge,
   Button,
@@ -252,7 +252,7 @@ export function PartsList() {
           )
         }
         action={
-          manage && view && view.parts.length > 0 ? (
+          manage && !scoring.error && view && view.parts.length > 0 ? (
             <>
               <Button variant="accent" onClick={() => weighing.show({})}>
                 Change the weights
@@ -321,25 +321,32 @@ export function PartsList() {
                   <TH align="right">Weight</TH>
                   {manage && <TH />}
                 </THead>
-                <TBody>
-                  {groups
-                    ? groups.map((group) => (
-                        <Fragment key={group.appraisal}>
-                          <TR>
-                            <TD colSpan={manage ? 4 : 3} className="pt-6">
-                              <AppraisalHeading
-                                id={`parts-appraisal-${group.appraisal.toLowerCase()}`}
-                                label={group.label}
-                                figure={groupFigure(group)}
-                                level={3}
-                              />
-                            </TD>
-                          </TR>
-                          {group.items.map(row)}
-                        </Fragment>
-                      ))
-                    : view.parts.map(row)}
-                </TBody>
+                {groups ? (
+                  groups.map((group) => {
+                    const id = `parts-appraisal-${group.appraisal.toLowerCase()}`;
+                    return (
+                      <tbody
+                        key={group.appraisal}
+                        aria-labelledby={id}
+                        className="divide-y divide-line"
+                      >
+                        <TR>
+                          <TD colSpan={manage ? 4 : 3} className="pt-6">
+                            <AppraisalHeading
+                              id={id}
+                              label={group.label}
+                              figure={groupFigure(group)}
+                              level={3}
+                            />
+                          </TD>
+                        </TR>
+                        {group.items.map(row)}
+                      </tbody>
+                    );
+                  })
+                ) : (
+                  <TBody>{view.parts.map(row)}</TBody>
+                )}
               </TableWrap>
             </>
           )}

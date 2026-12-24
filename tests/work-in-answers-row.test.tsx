@@ -37,23 +37,24 @@ vi.mock("@/lib/store/features", async (original) => ({
   useFeatureSettings: () => ({ ...features, setWorkInAnswers }),
 }));
 
-import { WorkInAnswersCard } from "@/app/(app)/settings/performance/work-in-answers-card";
+import { WorkInAnswersRow } from "@/app/(app)/settings/performance/work-in-answers-row";
 
-const mount = (connected = true, over: Partial<FeatureState> = {}) => {
+const mount = (over: Partial<FeatureState> = {}) => {
   features = { ...features, ...over };
   render(
     <ToastProvider>
-      <WorkInAnswersCard connected={connected} />
+      <WorkInAnswersRow />
     </ToastProvider>,
   );
 };
 
 const THE_SWITCH = /Let people add their finished work/;
 const dialog = () => screen.getByRole("dialog");
-const openInfo = () =>
-  userEvent.click(
-    screen.getByRole("button", { name: "About work in review answers" }),
-  );
+/** What is behind the info icon beside its name. */
+const info = () =>
+  screen
+    .getByRole("button", { name: /^More about this/ })
+    .getAttribute("aria-label")!;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -79,16 +80,15 @@ describe("a company that has not chosen", () => {
     expect(screen.queryByRole("heading")).toBeNull();
   });
 
-  it("says behind the info icon what it does, that no title is saved, what turning it off keeps, and what to do before switching it on", async () => {
+  it("says behind the info icon what it does, that no title is saved, what turning it off keeps, and what to do before switching it on", () => {
     mount();
-    await openInfo();
-    const said = screen.getByText(/attach up to five finished tasks/);
-    expect(said).toHaveTextContent(/Task titles aren't saved/);
-    expect(said).toHaveTextContent(/never changes a score/);
-    expect(said).toHaveTextContent(
+    expect(info()).toMatch(/attach up to five finished tasks/);
+    expect(info()).toMatch(/Task titles aren't saved/);
+    expect(info()).toMatch(/never changes a score/);
+    expect(info()).toMatch(
       /Turning it off stops anything new and keeps what's there/,
     );
-    expect(said).toHaveTextContent(
+    expect(info()).toMatch(
       /tell your staff and check with whoever handles data protection whether an assessment is needed/,
     );
   });
@@ -136,7 +136,7 @@ describe("turning it on", () => {
     expect(setWorkInAnswers).not.toHaveBeenCalled();
   });
 
-  it("is switched on, once, by confirming, and says what it applies to", async () => {
+  it("is switched on, once, by confirming, and the question goes", async () => {
     mount();
     await userEvent.click(screen.getByRole("switch", { name: THE_SWITCH }));
     await userEvent.click(
@@ -144,14 +144,9 @@ describe("turning it on", () => {
     );
     await waitFor(() => expect(setWorkInAnswers).toHaveBeenCalledTimes(1));
     expect(setWorkInAnswers).toHaveBeenCalledWith(true);
-    expect(
-      await screen.findByText("Work in review answers switched on"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "People can add their finished work to their answers from now on.",
-      ),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 });
 
@@ -172,20 +167,11 @@ describe("turning it off", () => {
     await waitFor(() => expect(setWorkInAnswers).toHaveBeenCalledWith(false));
     expect(setWorkInAnswers).toHaveBeenCalledTimes(1);
   });
-
-  it("says that what was written stays, and can still be read", async () => {
-    mount();
-    await userEvent.click(screen.getByRole("switch", { name: THE_SWITCH }));
-    expect(
-      await screen.findByText("Work in review answers switched off"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Work already added stays.")).toBeInTheDocument();
-  });
 });
 
 describe("somebody who may look and not change", () => {
-  it("gets a switch that is off, and no sentence of its own: the months field says why, once for the card", () => {
-    mount(true, { editable: false });
+  it("gets a switch that is off, and no sentence of its own: the page says why, once", () => {
+    mount({ editable: false });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeDisabled();
     expect(
       screen.queryByText(/Only people who manage settings/),
@@ -193,19 +179,19 @@ describe("somebody who may look and not change", () => {
   });
 
   it("cannot press the switch while a save is running", () => {
-    mount(true, { saving: "workInAnswers" });
+    mount({ saving: "workInAnswers" });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeDisabled();
   });
 
   it("is not held by a save of something else", () => {
-    mount(true, { saving: "overallMark" });
+    mount({ saving: "overallMark" });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeEnabled();
   });
 });
 
 describe("Projects", () => {
   it("being off leaves the switch out, with no sentence about it", () => {
-    mount(true, { flags: { projects: false } });
+    mount({ flags: { projects: false } });
     expect(
       screen.queryByRole("switch", { name: THE_SWITCH }),
     ).not.toBeInTheDocument();
@@ -214,7 +200,7 @@ describe("Projects", () => {
   });
 
   it("being off still shows a switch that is already on, so it can be turned off", () => {
-    mount(true, { flags: { projects: false }, workInAnswers: true });
+    mount({ flags: { projects: false }, workInAnswers: true });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeChecked();
   });
 
@@ -225,8 +211,8 @@ describe("Projects", () => {
   });
 });
 
-describe("what the card says when it cannot say", () => {
-  /* Nothing: the months field above is the one place that says which of the four it is. */
+describe("when the setting is not known, which is not off", () => {
+  /* Nothing: the group it stands in says which of these it is, once (scoring-overview.test). */
   const NOTHING = () => {
     expect(
       screen.queryByRole("switch", { name: THE_SWITCH }),
@@ -235,33 +221,23 @@ describe("what the card says when it cannot say", () => {
   };
 
   it("is reading, while the setting is on its way", () => {
-    mount(true, { workInAnswers: null, loading: true });
+    mount({ workInAnswers: null, loading: true });
     NOTHING();
   });
 
   it("is a failed read, and offers no switch rather than a guess", () => {
-    mount(true, { workInAnswers: null, error: new Error("boom") });
+    mount({ workInAnswers: null, error: new Error("boom") });
     NOTHING();
   });
 
   it("is a server a deploy behind: not off", () => {
-    mount(true, { workInAnswers: null });
-    NOTHING();
-  });
-
-  it("is no server at all", () => {
-    mount(false, { workInAnswers: null });
-    NOTHING();
-  });
-
-  it("offers no switch offline even where a value is somehow held", () => {
-    mount(false, { workInAnswers: true });
+    mount({ workInAnswers: null });
     NOTHING();
   });
 });
 
 describe("a refusal", () => {
-  it("is the server's own sentence, shown where it can be read, and the dialog is gone", async () => {
+  it("is the server's own sentence, said in the question, which stays so it can be tried again", async () => {
     setWorkInAnswers.mockRejectedValueOnce(
       new ApiError(
         403,
@@ -282,11 +258,11 @@ describe("a refusal", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "You need the Manage settings permission",
     );
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
+    expect(dialog()).toBeInTheDocument();
     /* And it is still off: nothing was written. */
-    expect(screen.getByRole("switch", { name: THE_SWITCH })).not.toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: THE_SWITCH, hidden: true }),
+    ).not.toBeChecked();
   });
 
   it("does not show a status code for a server that fell over", async () => {

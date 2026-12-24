@@ -36,21 +36,20 @@ vi.mock("@/lib/store/features", async (original) => ({
   }),
 }));
 
-import { KeepStartingDepartmentCard } from "@/app/(app)/settings/performance/keep-starting-department-card";
+import { KeepStartingDepartmentRow } from "@/app/(app)/settings/performance/keep-starting-department-row";
 
 const SENTENCE =
   "A person who changes department during a period is scored with the weights of the department they were in when the period started. It is fixed for each period when the period starts.";
 
 const mount = (
-  props: Partial<Parameters<typeof KeepStartingDepartmentCard>[0]> = {},
+  props: Partial<Parameters<typeof KeepStartingDepartmentRow>[0]> = {},
   over: Partial<FeatureState> = {},
 ) => {
   features = { ...features, ...over };
   const onChanged = vi.fn();
   const view = render(
     <ToastProvider>
-      <KeepStartingDepartmentCard
-        connected
+      <KeepStartingDepartmentRow
         sentence={SENTENCE}
         onChanged={onChanged}
         {...props}
@@ -93,15 +92,12 @@ describe("the switch", () => {
     ).toBeInTheDocument();
   });
 
-  it("says what the rule is and what it decides, behind the info icon", async () => {
+  it("says what the rule is and what it decides, behind the info icon", () => {
     mount();
-    await userEvent.click(
-      screen.getByRole("button", { name: "About changing department" }),
-    );
     expect(
-      screen.getByText(
-        /It is fixed for each period when the period starts, and it decides nothing for a company whose departments all follow its weights\./,
-      ),
+      screen.getByRole("button", {
+        name: /It is fixed for each period when the period starts, and it decides nothing for a company whose departments all follow its weights\./,
+      }),
     ).toBeInTheDocument();
   });
 });
@@ -200,11 +196,6 @@ describe("three states that are not off", () => {
     expect(screen.getByText(SENTENCE)).toBeInTheDocument();
   });
 
-  it("offers no switch with no server", () => {
-    mount({ connected: false, sentence: null });
-    expect(screen.queryByRole("switch")).toBeNull();
-  });
-
   it("draws nothing while the company's settings are on their way", () => {
     const { container } = mount(
       { sentence: null },
@@ -215,11 +206,8 @@ describe("three states that are not off", () => {
 });
 
 describe("a reader who may not change it", () => {
-  it("sees the switch greyed, with the reason beside it", () => {
+  it("sees the switch greyed: the page says why, once, over the list", () => {
     mount({}, { editable: false });
     expect(the()).toBeDisabled();
-    expect(
-      screen.getByText("Only people who manage settings can change this."),
-    ).toBeInTheDocument();
   });
 });

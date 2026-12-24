@@ -35,26 +35,24 @@ vi.mock("@/lib/store/features", async (original) => ({
   useFeatureSettings: () => ({ ...features, setWorkAssists }),
 }));
 
-import { WorkAssistsCard } from "@/app/(app)/settings/performance/work-assists-card";
+import { WorkAssistsRow } from "@/app/(app)/settings/performance/work-assists-row";
 
-const mount = (connected = true, over: Partial<FeatureState> = {}) => {
+const mount = (over: Partial<FeatureState> = {}) => {
   features = { ...features, ...over };
   render(
     <ToastProvider>
-      <WorkAssistsCard connected={connected} />
+      <WorkAssistsRow />
     </ToastProvider>,
   );
 };
 
 const THE_SWITCH = /Show linked tasks next to Confirm/;
 const dialog = () => screen.getByRole("dialog");
-const openInfo = () =>
-  userEvent.click(
-    screen.getByRole("button", { name: "About task suggestions" }),
-  );
+/** What is behind the info icon beside its name. */
 const info = () =>
-  screen.getByText(/A manager confirming a done-or-not target/).textContent ??
-  "";
+  screen
+    .getByRole("button", { name: /^More about this/ })
+    .getAttribute("aria-label")!;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -80,9 +78,8 @@ describe("a company that has not chosen", () => {
     expect(screen.queryByRole("heading")).toBeNull();
   });
 
-  it("says behind the info icon that won't do and acceptance are not behind the switch, and that nothing is filed", async () => {
+  it("says behind the info icon that won't do and acceptance are not behind the switch, and that nothing is filed", () => {
     mount();
-    await openInfo();
     expect(info()).toMatch(
       /Closing a task as won't do, and accepting one, aren't affected by this switch/,
     );
@@ -117,7 +114,7 @@ describe("turning it on", () => {
     );
   });
 
-  it("sends true only when confirmed, then says what was done and closes", async () => {
+  it("sends true only when confirmed, then closes", async () => {
     mount();
     await userEvent.click(screen.getByRole("switch", { name: THE_SWITCH }));
     await userEvent.click(
@@ -125,9 +122,6 @@ describe("turning it on", () => {
     );
     expect(setWorkAssists).toHaveBeenCalledTimes(1);
     expect(setWorkAssists).toHaveBeenCalledWith(true);
-    expect(
-      await screen.findByText("Task suggestions switched on"),
-    ).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -142,22 +136,18 @@ describe("turning it on", () => {
 });
 
 describe("turning it off", () => {
-  it("is one press with no question, sends false, and says nothing is deleted", async () => {
-    mount(true, { workAssists: true });
+  it("is one press with no question, and sends false", async () => {
+    mount({ workAssists: true });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeChecked();
     await userEvent.click(screen.getByRole("switch", { name: THE_SWITCH }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(setWorkAssists).toHaveBeenCalledWith(false);
-    expect(
-      await screen.findByText("Task suggestions switched off"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Nothing is deleted.")).toBeInTheDocument();
   });
 });
 
 describe("who may change it", () => {
-  it("cannot be pressed without the permission, and has no sentence of its own: the months field says why, once for the card", () => {
-    mount(true, { editable: false });
+  it("cannot be pressed without the permission, and has no sentence of its own: the page says why, once", () => {
+    mount({ editable: false });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeDisabled();
     expect(
       screen.queryByText(/Only people who manage settings/),
@@ -165,54 +155,44 @@ describe("who may change it", () => {
   });
 
   it("cannot be pressed while a save is out", () => {
-    mount(true, { saving: "workAssists" });
+    mount({ saving: "workAssists" });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeDisabled();
   });
 });
 
 describe("when the setting is not known, which is not off", () => {
-  /* Nothing: the months field above is the one place that says which of the four it is. */
+  /* Nothing: the group it stands in says which of these it is, once (scoring-overview.test). */
   const NOTHING = () => {
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(document.body.textContent).toBe("");
   };
 
   it("draws nothing while the store loads", () => {
-    mount(true, { workAssists: null, loading: true });
+    mount({ workAssists: null, loading: true });
     NOTHING();
   });
 
   it("draws nothing when it could not be read", () => {
-    mount(true, { workAssists: null, error: new Error("boom") });
+    mount({ workAssists: null, error: new Error("boom") });
     NOTHING();
   });
 
   it("draws nothing for a server that predates it", () => {
-    mount(true, { workAssists: null });
-    NOTHING();
-  });
-
-  it("draws nothing when there is no server", () => {
-    mount(false, { workAssists: null });
-    NOTHING();
-  });
-
-  it("offers no switch with no server even when a value is somehow present", () => {
-    mount(false, { workAssists: false });
+    mount({ workAssists: null });
     NOTHING();
   });
 });
 
 describe("Projects", () => {
   it("being off leaves the switch out, with no sentence about it", () => {
-    mount(true, { flags: { projects: false } });
+    mount({ flags: { projects: false } });
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.queryByText(/Needs Projects/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Features" })).toBeNull();
   });
 
   it("being off still shows a switch that is already on, so it can be turned off", () => {
-    mount(true, { flags: { projects: false }, workAssists: true });
+    mount({ flags: { projects: false }, workAssists: true });
     expect(screen.getByRole("switch", { name: THE_SWITCH })).toBeChecked();
   });
 
@@ -224,7 +204,7 @@ describe("Projects", () => {
 });
 
 describe("a refusal", () => {
-  it("is the server's own sentence, shown beside the switch, and the question closes", async () => {
+  it("is the server's own sentence, said in the question, which stays so it can be tried again", async () => {
     setWorkAssists.mockRejectedValueOnce(
       new ApiError(
         403,
@@ -240,32 +220,29 @@ describe("a refusal", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "You do not have permission to change that.",
     );
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    expect(screen.getByRole("switch", { name: THE_SWITCH })).not.toBeChecked();
+    expect(dialog()).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: THE_SWITCH, hidden: true }),
+    ).not.toBeChecked();
   });
 });
 
 describe("who is shown what", () => {
-  it("says the list beside Confirm is shown only to the people who may confirm, not to the person whose objective it is", async () => {
+  it("says the list beside Confirm is shown only to the people who may confirm, not to the person whose objective it is", () => {
     mount();
-    await openInfo();
     expect(info()).toMatch(
       /Only people who may confirm see that list, not the person whose objective it is/,
     );
   });
 
-  it("does not say the objective's owner reads the list: the screen never shows it to them", async () => {
+  it("does not say the objective's owner reads the list: the screen never shows it to them", () => {
     mount();
-    await openInfo();
     expect(info()).not.toMatch(/and by the objective's owner/);
     expect(info()).not.toMatch(/read by the people who may confirm/);
   });
 
-  it("says nothing about weekly lines: they are gone", async () => {
+  it("says nothing about weekly lines: they are gone", () => {
     mount();
-    await openInfo();
     expect(info()).not.toMatch(/weekly line/i);
   });
 });
@@ -274,51 +251,41 @@ describe("the question, while its save is out", () => {
   /* A dialog that has been told to close stays in the page for its exit animation (250 ms). */
   const settle = () =>
     act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
-  /* A new element each time: React skips a re-render for the very same element, and the card reads
-     the store's answer from the mock on every render. */
-  const ui = () => (
-    <ToastProvider>
-      <WorkAssistsCard connected />
-    </ToastProvider>
-  );
+  const confirm = () =>
+    within(dialog()).getByRole("button", { name: /Switch it on/ });
 
   it("cannot be closed by Escape or Cancel, so the answer is never lost behind a dialog that has gone", async () => {
-    const view = render(ui());
+    let answer: (value: object) => void = () => undefined;
+    setWorkAssists.mockReturnValueOnce(
+      new Promise<object>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    mount();
     await userEvent.click(screen.getByRole("switch", { name: THE_SWITCH }));
-    expect(dialog()).toBeInTheDocument();
-    /* The store says a save is out. */
-    features = { ...features, saving: "workAssists" };
-    view.rerender(ui());
+    expect(confirm()).toBeEnabled();
+    await userEvent.click(confirm());
+    expect(confirm()).toBeDisabled();
     await userEvent.keyboard("{Escape}");
     await settle();
-    expect(dialog()).toBeInTheDocument();
-    const cancel = within(dialog()).getByRole("button", { name: "Cancel" });
-    expect(cancel).toBeDisabled();
-    await userEvent.click(cancel);
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Cancel" }),
+    );
     await settle();
     expect(dialog()).toBeInTheDocument();
-    expect(setWorkAssists).not.toHaveBeenCalled();
-  });
-
-  it("can be closed again once the save is over", async () => {
-    const view = render(ui());
-    await userEvent.click(screen.getByRole("switch", { name: THE_SWITCH }));
-    features = { ...features, saving: "workAssists" };
-    view.rerender(ui());
-    features = { ...features, saving: null };
-    view.rerender(ui());
-    await userEvent.keyboard("{Escape}");
+    /* Pressed once, sent once. */
+    expect(setWorkAssists).toHaveBeenCalledTimes(1);
+    await act(async () => answer({}));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("shows the confirm button as busy while it is out, and not before", async () => {
-    const view = render(ui());
+  it("can be closed again once the save is over", async () => {
+    setWorkAssists.mockRejectedValueOnce(new ApiError(422, "no", "Not now."));
+    mount();
     await userEvent.click(screen.getByRole("switch", { name: THE_SWITCH }));
-    const confirm = () =>
-      within(dialog()).getByRole("button", { name: /Switch it on/ });
-    expect(confirm()).not.toHaveAttribute("aria-busy", "true");
-    features = { ...features, saving: "workAssists" };
-    view.rerender(ui());
-    expect(confirm()).toBeDisabled();
+    await userEvent.click(confirm());
+    await screen.findByRole("alert");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

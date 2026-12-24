@@ -16,8 +16,8 @@ import ts from "typescript";
  */
 
 const FILES = [
-  "src/app/(app)/settings/performance/departments-panel.tsx",
-  "src/app/(app)/settings/performance/keep-starting-department-card.tsx",
+  "src/app/(app)/settings/performance/departments-page.tsx",
+  "src/app/(app)/settings/performance/keep-starting-department-row.tsx",
   "src/lib/performance/department-weights.ts",
   "src/lib/api/department-weights.ts",
 ];

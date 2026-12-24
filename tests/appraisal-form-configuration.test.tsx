@@ -6,7 +6,7 @@ import {
   type ApiFormQuestion,
 } from "@/lib/api/performance";
 import { filled, periodWords } from "@/app/(app)/performance/review-parts";
-import { scaleProblem } from "@/app/(app)/settings/performance/scale-form";
+import { scaleProblem } from "@/app/(app)/settings/performance/rating-names";
 
 /**
  * The three configurable pieces of an appraisal form, as pure functions.
