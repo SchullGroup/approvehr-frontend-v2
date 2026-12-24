@@ -14,9 +14,10 @@ import { fromWire, type Structure } from "@/lib/performance/structure";
 import { wireStructure } from "./structure-fixtures";
 
 /**
- * The Parts of the score tab chooses what to show by what the server has.
+ * Parts of the score chooses what to show by what the server has.
  *
- * - A scoring structure: the editor.
+ * - A scoring structure: what counts, to read, and Change the weights, which opens the editor.
+ * - A structure and no preview of what counts: the editor itself.
  * - A server that predates it (its read is a 404), and no server at all (demo): the parts list, which
  *   says what it always said.
  * - The read on its way, or failed: that is said, and **no weight is drawn**, because a weight that is
@@ -53,7 +54,18 @@ vi.mock("@/lib/permissions", () => ({
 }));
 vi.mock("@/lib/demo", () => ({ sourceNote: () => null }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -113,7 +125,7 @@ vi.mock("@/lib/store/performance", async (original) => ({
     add: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
-    reload: scoringReload,
+    reload: vi.fn(),
   }),
   useScoringWeights: () => ({
     weights: null,
@@ -126,31 +138,18 @@ vi.mock("@/lib/store/performance", async (original) => ({
     reload: vi.fn(),
   }),
 }));
-vi.mock("@/lib/store/features", async (original) => ({
-  ...(await original<typeof import("@/lib/store/features")>()),
-  useFeatureSettings: () => ({
-    overallMark: false,
-    useSubsections: true,
-    weightSubsections: false,
-    editable: true,
-    loading: false,
-    saving: null,
-    error: null,
-    setOverallMark: vi.fn(),
-    workInAnswers: null,
-    flags: { projects: true },
-  }),
-}));
-const scoringReload = vi.fn();
 
-import { ScoringWeightsForm } from "@/app/(app)/settings/performance/weights-form";
+import { PartsPage } from "@/app/(app)/settings/performance/parts-page";
 
 const mount = () =>
   render(
     <ToastProvider>
-      <ScoringWeightsForm scale={<p>THE SCALE FORM</p>} initialTab="weights" />
+      <PartsPage />
     </ToastProvider>,
   );
+
+const change = () =>
+  userEvent.click(screen.getByRole("button", { name: "Change the weights" }));
 
 const loaded = (over: Partial<Hook> = {}): Hook => ({
   structure: fromWire(wireStructure()),
@@ -190,22 +189,46 @@ beforeEach(() => {
     ],
   };
   can.manage = true;
-  window.history.replaceState(null, "", "/settings/performance");
+  window.history.replaceState(null, "", "/settings/performance/parts");
   hook = loaded();
 });
 
-describe("what the tab shows", () => {
-  it("shows the structure editor where the server has one", () => {
+describe("what the page shows", () => {
+  it("opens on what counts, to read, with no box, where the server has a structure", () => {
     mount();
-    /* The editor's own heading: what counts, below it, names the appraisals too, one level down. */
+    expect(
+      screen.getByRole("heading", { name: "Manager appraisal" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("40%")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(screen.queryByText("No parts yet")).toBeNull();
+  });
+
+  it("opens the structure editor on Change the weights, says a running period keeps its own, and Cancel goes back with nothing sent", async () => {
+    mount();
+    await change();
+    expect(
+      screen.getByText(
+        /One that is running keeps the weights it started with\./,
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 3, name: "Manager appraisal" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
     ).toHaveValue(20);
-    /* Not the parts list. */
-    expect(screen.queryByText("No parts yet")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(hook.save).not.toHaveBeenCalled();
+  });
+
+  it("is the editor itself where there is no preview to read", () => {
+    preview.data = null;
+    mount();
+    expect(
+      screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
+    ).toHaveValue(20);
   });
 
   it("shows the parts list on a server that predates the structure", () => {
@@ -258,10 +281,18 @@ describe("who may change it", () => {
     hook = loaded({ structure: fromWire(wireStructure({ editable: false })) });
     mount();
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(
+      screen.queryByRole("button", { name: "Change the weights" }),
+    ).toBeNull();
   });
 });
 
 describe("after a save", () => {
+  /* With no preview the editor is the page, so it is still there to look at. */
+  beforeEach(() => {
+    preview.data = null;
+  });
+
   const typeAndSave = async (user: ReturnType<typeof userEvent.setup>) => {
     const self = screen.getByRole("spinbutton", {
       name: "Self appraisal, weight",
@@ -302,7 +333,6 @@ describe("after a save", () => {
       screen.getByRole("spinbutton", { name: "Manager appraisal, weight" }),
     ).toHaveValue(30);
     expect(screen.queryByText(/didn't load|Loading/)).toBeNull();
-    expect(scoringReload).toHaveBeenCalled();
   });
 
   it("lets a fresh read supersede that answer the moment it arrives", async () => {
@@ -376,13 +406,10 @@ describe("after a save", () => {
   });
 });
 
-describe("what counts, beside the weights", () => {
-  it("is drawn under the editor for somebody who may manage settings, with the server's warning", () => {
+describe("what counts", () => {
+  it("says the server's warning beside what it is about", () => {
     mount();
     expect(preview.asked.at(-1)).toBe(true);
-    expect(
-      screen.getByText("What counts towards the score"),
-    ).toBeInTheDocument();
     expect(
       screen.getByText(
         "Manager appraisal is 40% of the score and nothing counts towards it.",
@@ -394,13 +421,13 @@ describe("what counts, beside the weights", () => {
     can.manage = false;
     mount();
     expect(preview.asked.every((asked) => asked === false)).toBe(true);
-    expect(screen.queryByText("What counts towards the score")).toBeNull();
+    expect(screen.queryByText(/nothing counts towards it/)).toBeNull();
   });
 
   it("is not drawn on a server that has no structure to preview", () => {
     hook = loaded({ structure: null, predates: true });
     mount();
-    expect(screen.queryByText("What counts towards the score")).toBeNull();
+    expect(screen.queryByText(/nothing counts towards it/)).toBeNull();
   });
 
   it("is read again after a save, because a save moves what counts", async () => {
@@ -413,6 +440,7 @@ describe("what counts, beside the weights", () => {
       }),
     );
     mount();
+    await change();
     expect(preview.reload).not.toHaveBeenCalled();
     const self = screen.getByRole("spinbutton", {
       name: "Self appraisal, weight",
@@ -430,6 +458,8 @@ describe("what counts, beside the weights", () => {
     );
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(preview.reload).toHaveBeenCalledTimes(1));
+    /* And the page is back on the answer. */
+    expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 });
 
@@ -437,7 +467,7 @@ describe("the same sentence is not said twice", () => {
   const SENTENCE =
     "Manager appraisal is 40% of the score and nothing counts towards it.";
 
-  it("says a saved warning once, in the card below, while the card is showing it", () => {
+  it("says a saved warning once, where what counts is read", () => {
     hook = loaded({
       structure: fromWire(
         wireStructure({
@@ -456,7 +486,7 @@ describe("the same sentence is not said twice", () => {
     expect(screen.getAllByText(SENTENCE)).toHaveLength(1);
   });
 
-  it("still says it under the row when the card cannot (no preview read)", () => {
+  it("still says it under the row when there is no preview to read", () => {
     preview.data = null;
     hook = loaded({
       structure: fromWire(
@@ -476,7 +506,7 @@ describe("the same sentence is not said twice", () => {
     expect(screen.getAllByText(SENTENCE)).toHaveLength(1);
   });
 
-  it("always says a blocker under its row, even with the card showing", () => {
+  it("says a blocker on the reading page too, once", () => {
     const BLOCKER = "The three appraisals add up to 110%.";
     hook = loaded({
       structure: fromWire(
@@ -493,6 +523,6 @@ describe("the same sentence is not said twice", () => {
       ),
     });
     mount();
-    expect(screen.getByText(BLOCKER)).toBeInTheDocument();
+    expect(screen.getAllByText(BLOCKER)).toHaveLength(1);
   });
 });

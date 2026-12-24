@@ -326,7 +326,7 @@ describe("their whole self review", () => {
       ]),
     );
     expect(
-      screen.getByRole("button", { name: "Chidi's self review" }),
+      screen.getByRole("button", { name: "Chidi's self-review" }),
     ).toBeInTheDocument();
   });
 
@@ -348,7 +348,7 @@ describe("their whole self review", () => {
     );
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Chidi's self review" }));
+      .click(screen.getByRole("button", { name: "Chidi's self-review" }));
     const drawer = await screen.findByRole("dialog");
     expect(within(drawer).getByText("A year of shipping.")).toBeInTheDocument();
     expect(within(drawer).getByText("Hiring.")).toBeInTheDocument();
@@ -368,7 +368,7 @@ describe("their whole self review", () => {
       ]),
     );
     await user.click(
-      screen.getByRole("button", { name: "Chidi's self review" }),
+      screen.getByRole("button", { name: "Chidi's self-review" }),
     );
     await screen.findByRole("dialog");
     await user.keyboard("{Escape}");

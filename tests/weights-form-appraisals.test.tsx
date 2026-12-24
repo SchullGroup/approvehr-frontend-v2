@@ -121,7 +121,18 @@ const saveWeights = vi.fn();
 vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/demo", () => ({ sourceNote: () => null }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -151,35 +162,22 @@ vi.mock("@/lib/store/performance", async (original) => ({
     reload: vi.fn(),
   }),
 }));
-vi.mock("@/lib/store/features", async (original) => ({
-  ...(await original<typeof import("@/lib/store/features")>()),
-  useFeatureSettings: () => ({
-    overallMark: false,
-    editable: true,
-    loading: false,
-    saving: null,
-    error: null,
-    setOverallMark: vi.fn(),
-    workInAnswers: null,
-    flags: { projects: true },
-  }),
-}));
 
-import { ScoringWeightsForm } from "@/app/(app)/settings/performance/weights-form";
+import { PartsList } from "@/app/(app)/settings/performance/parts-list";
 
 const mount = () =>
   render(
     <ToastProvider>
-      <ScoringWeightsForm scale={<p>THE SCALE FORM</p>} initialTab="weights" />
+      <PartsList />
     </ToastProvider>,
   );
 
-const group = (name: string) => screen.getByRole("region", { name });
+const group = (name: string) => screen.getByRole("rowgroup", { name });
 
 beforeEach(() => {
   vi.clearAllMocks();
   view = viewOf([delivery, core, line, self]);
-  window.history.replaceState(null, "", "/settings/performance");
+  window.history.replaceState(null, "", "/settings/performance/parts");
 });
 
 describe("the company's parts, under the three appraisals", () => {
@@ -198,8 +196,9 @@ describe("the company's parts, under the three appraisals", () => {
       within(group("Self appraisal")).getByText("Their own rating"),
     ).toBeInTheDocument();
     const order = screen
-      .getAllByRole("region")
-      .map((one) => one.getAttribute("aria-labelledby"));
+      .getAllByRole("rowgroup")
+      .map((one) => one.getAttribute("aria-labelledby"))
+      .filter((one) => one !== null);
     expect(order).toEqual([
       "parts-appraisal-results",
       "parts-appraisal-manager",
@@ -249,9 +248,11 @@ describe("the company's parts, under the three appraisals", () => {
   it("leaves out an appraisal with no part, and says nothing about it", () => {
     view = viewOf([delivery]);
     mount();
-    expect(screen.queryByRole("region", { name: "Self appraisal" })).toBeNull();
     expect(
-      screen.queryByRole("region", { name: "Manager appraisal" }),
+      screen.queryByRole("rowgroup", { name: "Self appraisal" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("rowgroup", { name: "Manager appraisal" }),
     ).toBeNull();
     expect(group("Results")).toBeInTheDocument();
   });
@@ -259,7 +260,8 @@ describe("the company's parts, under the three appraisals", () => {
   it("is the flat list it always was from a server that sent no groups", () => {
     view = viewOf([delivery, core, line, self], { withGroups: false });
     mount();
-    expect(screen.queryAllByRole("region")).toHaveLength(0);
+    expect(document.querySelector("tbody[aria-labelledby]")).toBeNull();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
     expect(screen.getByText("Delivery")).toBeInTheDocument();
     expect(screen.getByText("Their own rating")).toBeInTheDocument();
   });
@@ -281,28 +283,33 @@ describe("the company's parts, under the three appraisals", () => {
       }),
     };
     mount();
-    expect(screen.queryAllByRole("region")).toHaveLength(0);
+    expect(document.querySelector("tbody[aria-labelledby]")).toBeNull();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
     expect(screen.getByText("Their own rating")).toBeInTheDocument();
   });
 
-  it("keeps a part's edit and delete beside it under its appraisal", () => {
+  it("keeps a part's menu beside it under its appraisal", () => {
     mount();
     expect(
-      within(group("Results")).getByRole("button", { name: "Edit Delivery" }),
+      within(group("Results")).getByRole("button", {
+        name: "More for Delivery",
+      }),
     ).toBeInTheDocument();
     expect(
       within(group("Self appraisal")).getByRole("button", {
-        name: "Delete Their own rating",
+        name: "More for Their own rating",
       }),
     ).toBeInTheDocument();
   });
 });
 
-describe("Edit weights, under the three appraisals", () => {
+describe("Change the weights, under the three appraisals", () => {
   const open = async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Edit weights" }));
+    await user.click(
+      screen.getByRole("button", { name: "Change the weights" }),
+    );
     return { user, dialog: screen.getByRole("dialog") };
   };
 
@@ -336,7 +343,7 @@ describe("Edit weights, under the three appraisals", () => {
       ).getByText("30% as typed"),
     ).toBeInTheDocument();
     // The total still says what is wrong with the whole.
-    expect(within(dialog).getByText("90%")).toBeInTheDocument();
+    expect(within(dialog).getByText("Total 90%")).toBeInTheDocument();
   });
 
   it("claims no sum over a half-typed field", async () => {

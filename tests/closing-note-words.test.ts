@@ -26,14 +26,14 @@ describe("closingNoteWords", () => {
       const words = closingNoteWords(kind);
       expect(words.title).toBe("Anything to add?");
       expect(words.row).toBe("Anything to add");
-      expect(words.lead).toBe("Optional. A line or two in your own words.");
+      expect(words.lead).toBe("A line or two in your own words.");
       expect(words.placeholder).toBe("Type here if there is more to say");
     },
   );
 
-  it("stays optional on every form, and says so", () => {
+  it("never says it is needed: the page's button says Skip while it is empty", () => {
     for (const kind of ["MANAGER", "SELF", "PEER"] as const) {
-      expect(closingNoteWords(kind).lead.startsWith("Optional.")).toBe(true);
+      expect(closingNoteWords(kind).lead).not.toMatch(/needed|must|required/i);
     }
   });
 });

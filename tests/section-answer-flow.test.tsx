@@ -159,7 +159,9 @@ describe("what a person meets on the page", () => {
       screen.getByRole("heading", { name: "Overall rating" }),
     ).toBeInTheDocument();
     /* The section's name sits above it, once, and the title is not the same words again. */
-    expect(screen.getAllByText("Behavioural competency")).toHaveLength(1);
+    expect(
+      screen.getByText("Question 1 of 1 · Behavioural competency"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Behavioural competency" }),
     ).toBeNull();
@@ -183,11 +185,13 @@ describe("what a person meets on the page", () => {
     expect(radio("Unsatisfactory")).toBeInTheDocument();
   });
 
-  it("says it is needed, because the server says it is required", async () => {
+  it("asks for it when Next is pressed without one, because the server says it is required", async () => {
     mount({ questions: [overall()] });
     await toTheQuestion();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    await next("Next");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pick an answer to go on.",
+    );
   });
 
   it("shows no target, no score and no figure for what the rating is worth", async () => {
@@ -205,7 +209,7 @@ describe("holding and sending it", () => {
     await userEvent.click(radio("Meets Expectations"));
     await next("Next");
     await next("Skip");
-    await next("Send it");
+    await next(/^Send your/);
 
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(save).toHaveBeenCalledWith("r1", [
@@ -232,10 +236,11 @@ describe("holding and sending it", () => {
     expect(radio("Exceptional")).toBeChecked();
   });
 
-  it("is held to like any other required question: no answer, no Next", async () => {
+  it("is held to like any other required question: no answer, no going on", async () => {
     mount({ questions: [overall()] });
     await toTheQuestion();
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    await next("Next");
+    expect(screen.getAllByRole("radio")).toHaveLength(5);
     expect(save).not.toHaveBeenCalled();
   });
 });
@@ -249,13 +254,13 @@ describe("the preview", () => {
     await next("Skip");
 
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Overall rating")).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
   });
 
-  it("says Not answered, and that it is needed, for one nobody answered, and never a nought", async () => {
+  it("says it needs an answer, for one nobody answered, and never a nought", async () => {
     window.localStorage.setItem(
       "ahr:review-draft:r1",
       JSON.stringify({ mark: "", summary: "", step: 99 }),
@@ -263,10 +268,9 @@ describe("the preview", () => {
     mount({ questions: [overall()] });
 
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Not answered")).toBeInTheDocument();
-    expect(screen.getByText("Needed")).toBeInTheDocument();
+    expect(screen.getByText("Needs an answer")).toBeInTheDocument();
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
 });
@@ -352,7 +356,7 @@ describe("a server that sends none of the new fields", () => {
     await userEvent.click(radio("Meets Expectations"));
     await next("Next");
     await next("Skip");
-    await next("Send it");
+    await next(/^Send your/);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(save).toHaveBeenCalledWith("r1", [
       { questionId: "q-r", ratingValue: 3 },

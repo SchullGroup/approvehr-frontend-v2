@@ -100,7 +100,7 @@ describe("the page-by-page flow", () => {
     render(
       <steps.QuestionStep
         question={text("q", "What did you deliver?", 1, placement)}
-        position={2}
+        progress="Question 2 of 4"
         held={{}}
         reviewId="r-1"
         scale={scale}
@@ -114,12 +114,14 @@ describe("the page-by-page flow", () => {
   it("names the section above a question, and the subsection after it", () => {
     step(place(core, teamwork));
     expect(
-      screen.getByText("Core competencies · Teamwork"),
+      screen.getByText("Question 2 of 4 · Core competencies · Teamwork"),
     ).toBeInTheDocument();
   });
   it("names only the section where the question sits directly under it", () => {
     step(place(core));
-    expect(screen.getByText("Core competencies")).toBeInTheDocument();
+    expect(
+      screen.getByText("Question 2 of 4 · Core competencies"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Teamwork/)).toBeNull();
   });
   it("says nothing above a question that sits in no section, or whose server sends no placement", () => {
@@ -155,7 +157,7 @@ describe("the preview", () => {
     ]);
     const headings = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(headings).toEqual([
-      "Preview",
+      "Check your answers",
       "Core competencies",
       "Teamwork",
       "Leadership",
@@ -164,7 +166,7 @@ describe("the preview", () => {
   it("has no heading for a form with no placement, and the same list as ever", () => {
     preview([text("a", "First?", 1), text("b", "Second?", 2)]);
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
-      "Preview",
+      "Check your answers",
     ]);
   });
 });
