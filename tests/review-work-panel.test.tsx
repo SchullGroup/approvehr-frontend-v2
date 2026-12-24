@@ -40,7 +40,9 @@ vi.mock("@/lib/store/performance", () => ({
   useAppraisals: () => ({ loading: false, mine: { toComplete: [] } }),
 }));
 vi.mock("@/app/(app)/performance/self-evidence", () => ({
-  SelfEvidence: () => <div data-testid="self-evidence" />,
+  SelfEvidence: ({ subjectId }: { subjectId?: string }) => (
+    <div data-testid="self-evidence" data-subject={subjectId ?? "me"} />
+  ),
 }));
 vi.mock("@/components/performance/work-this-cycle", () => ({
   WorkThisCycle: (props: Record<string, unknown>) => (
@@ -157,7 +159,11 @@ describe("the manager's review", () => {
     await userEvent.click(
       screen.getAllByRole("button", { name: "Ngozi's work" })[0]!,
     );
-    expect(screen.queryByTestId("self-evidence")).toBeNull();
+    /* The person's objectives, asked for by who they are, and never the writer's. */
+    expect(screen.getByTestId("self-evidence")).toHaveAttribute(
+      "data-subject",
+      "e9",
+    );
   });
 
   it("offers it once, in the same place on every page, the introduction included", async () => {

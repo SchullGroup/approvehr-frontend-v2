@@ -3,9 +3,14 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { NavGroup } from "@/components/portal/nav";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+let people: { id: string; fullName: string; jobTitle: string }[] = [];
 vi.mock("@/lib/store/employees-api", () => ({
-  useEmployeeDirectory: () => ({ employees: [], loading: false }),
+  useEmployeeDirectory: () => ({ employees: [], people, loading: false }),
+}));
+vi.mock("@/lib/store/session", () => ({
+  useSession: () => ({ employeeId: "me" }),
 }));
 vi.mock("@/lib/store/permissions", () => ({
   useRoles: () => ({ roles: [], loading: false }),
@@ -13,6 +18,7 @@ vi.mock("@/lib/store/permissions", () => ({
 let held = new Set<string>();
 vi.mock("@/lib/permissions", () => ({
   usePermissions: () => ({ permissions: held }),
+  useCan: (key: string) => held.has(key),
 }));
 
 import { CommandPalette } from "@/components/portal/command-palette";
@@ -51,6 +57,50 @@ const none = () => screen.findByText(/No page, person or role matches/);
 
 beforeEach(() => {
   held = new Set();
+  people = [];
+  push.mockClear();
+});
+
+/* A member of staff and a line manager are sent the narrow list of names, which
+   this search used to read as nobody. */
+describe("finding a person", () => {
+  const BOLA = { id: "p1", fullName: "Bola Ade", jobTitle: "Welder" };
+
+  it("starts in the box, so typing works at once", () => {
+    render(<CommandPalette nav={EMPLOYEE} onClose={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+  });
+
+  it("opens the org chart at them for somebody who may not open records", async () => {
+    people = [BOLA];
+    await search(EMPLOYEE, "bola");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("option", { name: /Bola Ade/ }));
+    expect(push).toHaveBeenCalledWith("/people/org-chart?q=Bola%20Ade");
+  });
+
+  it("opens their record for somebody who may", async () => {
+    people = [BOLA];
+    held = new Set(["VIEW_SALARIES"]);
+    await search(ADMIN, "bola");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("option", { name: /Bola Ade/ }));
+    expect(push).toHaveBeenCalledWith("/people/p1");
+  });
+
+  it("does not send Enter to a directory they do not have", async () => {
+    await search(EMPLOYEE, "nobody");
+    await none();
+    await userEvent.setup().keyboard("{Enter}");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("sends Enter to the directory for somebody who has it", async () => {
+    await search(ADMIN, "nobody");
+    await none();
+    await userEvent.setup().keyboard("{Enter}");
+    expect(push).toHaveBeenCalledWith("/people?q=nobody");
+  });
 });
 
 describe("command palette pages", () => {

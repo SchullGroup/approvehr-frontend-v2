@@ -23,7 +23,7 @@ import {
 import type { ApiTeamMember } from "@/lib/api/team";
 import { leaveLabel } from "@/lib/leave-label";
 import { useMyTeam } from "@/lib/store/team";
-import { formatDay } from "@/lib/time";
+import { formatDay, formatDayRange } from "@/lib/time";
 
 /**
  * My team (U22, SELF-6, HR-13).
@@ -68,6 +68,7 @@ export function MyTeamScreen() {
           <THead>
             <TH>Name</TH>
             <TH className="hidden md:table-cell">Department</TH>
+            <TH>Away</TH>
             <TH align="right">Annual leave left</TH>
           </THead>
           <TBody>
@@ -89,6 +90,9 @@ export function MyTeamScreen() {
                 />
                 <TD className="hidden md:table-cell">
                   {person.department?.name ?? "—"}
+                </TD>
+                <TD>
+                  <Away person={person} />
                 </TD>
                 <TD align="right">
                   <LeaveLeft person={person} />
@@ -118,15 +122,31 @@ const left = (balance: ApiTeamMember["leaveBalances"][number]) =>
     ? days(balance.remaining)
     : `${String(balance.remaining)} of ${days(balance.entitled)}`;
 
+/** Off now, or the next approved days off. Blank for somebody with none booked. */
+function Away({ person }: { person: ApiTeamMember }) {
+  const next = person.upcomingLeave[0];
+  if (person.onLeaveToday)
+    return (
+      <StatusLine tone="waiting">
+        {next
+          ? `Until ${formatDay(next.endDate.slice(0, 10))}`
+          : "On leave today"}
+      </StatusLine>
+    );
+  if (!next) return null;
+  return (
+    <span className="text-body-sm text-muted">
+      {formatDayRange(next.startDate.slice(0, 10), next.endDate.slice(0, 10))}
+    </span>
+  );
+}
+
 function LeaveLeft({ person }: { person: ApiTeamMember }) {
   const annual = person.leaveBalances.find((b) => /annual/i.test(b.leaveType));
   return (
     <span className="tabular flex flex-col items-end gap-0.5">
       {annual && <span className="text-ink">{left(annual)}</span>}
-      {person.onLeaveToday && (
-        <StatusLine tone="waiting">On leave today</StatusLine>
-      )}
-      {!annual && !person.onLeaveToday && "—"}
+      {!annual && "—"}
     </span>
   );
 }

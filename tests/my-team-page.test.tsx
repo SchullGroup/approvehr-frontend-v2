@@ -69,6 +69,28 @@ describe("My team", () => {
     expect(screen.queryByText(/₦/)).toBeNull();
   });
 
+  it("says who will be away, and when", () => {
+    const off = (startDate: string, endDate: string) => ({
+      id: "l1",
+      leaveType: "Annual",
+      startDate,
+      endDate,
+      days: 3,
+    });
+    read.data = [
+      member({ upcomingLeave: [off("2027-01-11", "2027-01-13")] }),
+      member({
+        id: "e2",
+        name: "Emeka Anyanwu",
+        onLeaveToday: true,
+        upcomingLeave: [off("2026-12-21", "2026-12-28")],
+      }),
+    ];
+    render(<MyTeamScreen />);
+    expect(screen.getByText(/11.*13 Jan/)).toBeInTheDocument();
+    expect(screen.getByText("Until 28 Dec 2026")).toBeInTheDocument();
+  });
+
   it("draws one table, not a table inside a table", () => {
     read.data = [member()];
     const { container } = render(<MyTeamScreen />);

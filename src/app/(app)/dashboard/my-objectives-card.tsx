@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Card, CardBody, CardHeader } from "@/components/ui";
 import { useKpis } from "@/lib/store/performance";
 
+const RUNG = { personal: 0, department: 1, company: 2 } as const;
+
 /**
  * The reader's own objectives, each as a name and one progress line.
  *
@@ -12,8 +14,11 @@ import { useKpis } from "@/lib/store/performance";
  */
 export function MyObjectivesCard() {
   const mine = useKpis("mine");
+  /* Their own first. The list opens with the company's and the department's, and
+     four of those left somebody's own objective off their own Home. */
   const goals = mine.goals
     .filter((goal) => goal.status !== "DONE" && goal.approval === "AGREED")
+    .sort((a, b) => RUNG[a.level] - RUNG[b.level])
     .slice(0, 4);
   if (mine.loading || mine.error || goals.length === 0) return null;
   return (
@@ -25,7 +30,7 @@ export function MyObjectivesCard() {
             <li key={goal.id} className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-3">
                 <Link
-                  href="/performance/kpis?scope=mine"
+                  href={`/performance/kpis/${goal.id}`}
                   className="min-w-0 truncate text-body-sm font-medium text-ink hover:underline"
                 >
                   {goal.title}

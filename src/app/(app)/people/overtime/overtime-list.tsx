@@ -28,6 +28,7 @@ import { useCan } from "@/lib/permissions";
 import type { OvertimeRow } from "@/lib/store/overtime";
 import { RowMenu } from "../attendance/page-menu";
 import { STATUS_TONE } from "./tone";
+import { useOpensRecord } from "@/lib/opens-record";
 
 /**
  * Everybody's overtime for a month: who, the hours, what they come to, and the
@@ -60,6 +61,7 @@ export function OvertimeList({
   onApprove: (row: OvertimeRow) => void;
   onDecline: (row: OvertimeRow) => void;
 }) {
+  const opens = useOpensRecord();
   const own = (row: OvertimeRow) => row.employeeId === ownEmployeeId;
   /* The API refuses a decision on your own and on anything already on a
      payslip, so neither is offered. */
@@ -94,7 +96,11 @@ export function OvertimeList({
         disabled: busy === row.id,
         onSelect: () => onDecline(row),
       },
-      { label: "See their record", href: `/people/${row.employeeId}` },
+      {
+        label: "See their record",
+        available: opens(row.employeeId),
+        href: `/people/${row.employeeId}`,
+      },
     ];
     return (
       <RowMenu

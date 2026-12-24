@@ -157,6 +157,22 @@ const SEES_COMPANY: readonly PermissionKey[] = [
   "VIEW_SALARIES",
 ];
 
+/**
+ * Whose Home this is.
+ *
+ * A role the company made starts from the administrator's arrangement, because it
+ * was made to add something. That is only true of one that sees the company: a line
+ * manager's does not, every company card is refused to them, and what was left was
+ * a page with nothing on it. They are staff who also approve things, so they start
+ * from the staff page: clock, pay, leave and objectives, with "Needs you" above.
+ */
+export function homeTier(
+  tier: RoleTier,
+  has: (permission: PermissionKey) => boolean,
+): RoleTier {
+  return tier === "custom" && !SEES_COMPANY.some(has) ? "staff" : tier;
+}
+
 const EVERYONE: readonly RoleTier[] = ["owner", "admin", "custom", "staff"];
 
 export const WIDGETS: readonly WidgetSpec[] = [

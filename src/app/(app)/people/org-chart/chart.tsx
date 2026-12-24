@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Building2, Search } from "lucide-react";
 import {
@@ -35,6 +36,7 @@ import {
 } from "./model";
 import { ReportingChart } from "./reporting-chart";
 import { personMatches } from "./tree-layout";
+import { useOpensRecord } from "@/lib/opens-record";
 
 type View = "reporting" | "departments";
 
@@ -80,7 +82,7 @@ const SMALL_COMPANY = 40;
  * exists, on `/people/departments`, which is a screen somebody opens to look at cost.
  */
 export function OrgChartScreen() {
-  const { isConnected, employeeId } = useSession();
+  const { isConnected } = useSession();
   const toast = useToast();
 
   /* The same split the API makes: changing the shape of the company is
@@ -90,19 +92,14 @@ export function OrgChartScreen() {
   const canStructure = useCan("MANAGE_SETTINGS");
   const canMovePeople = useCan("EDIT_RECORDS");
   const canArrange = canStructure || canMovePeople;
-  /* The API's own rule for reading one record: this permission, or it is yours. A colleague's name
-     is a name on this chart for everybody else, and not a link to a page that refuses them. */
-  const canOpenRecords = useCan("VIEW_SALARIES");
-  const opens = useCallback(
-    (id: string) => canOpenRecords || id === employeeId,
-    [canOpenRecords, employeeId],
-  );
+  const opens = useOpensRecord();
 
   const [arranging, setArranging] = useState(false);
   /* Null until somebody chooses, so the default can follow the data once it
      arrives instead of being fixed before anything is known. */
   const [view, setView] = useState<View | null>(null);
-  const [query, setQuery] = useState("");
+  /* A name found in the top search opens the chart already narrowed to it. */
+  const [query, setQuery] = useState(useSearchParams().get("q") ?? "");
   /* The groups somebody has opened or closed: each is the other way round from how it started. */
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());

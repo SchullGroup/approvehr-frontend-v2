@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Search } from "lucide-react";
 import {
   AttentionMark,
@@ -25,6 +24,7 @@ import {
   type DayRota,
 } from "./day-groups";
 import { RowMenu } from "./page-menu";
+import { PersonName } from "@/components/people/person-name";
 
 /** "Wednesday, 23 Dec 2026". */
 export function dayTitle(date: string): string {
@@ -234,12 +234,11 @@ function Person({
       />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1">
-          <Link
-            href={`/people/${row.employeeId}`}
-            className="truncate text-body-sm font-medium text-ink underline-offset-4 hover:underline"
-          >
-            {row.employeeName}
-          </Link>
+          <PersonName
+            id={row.employeeId}
+            name={row.employeeName}
+            className="truncate text-body-sm font-medium text-ink"
+          />
           <AttentionMark text={marks} />
         </p>
         <p className="truncate text-meta text-muted">{children}</p>

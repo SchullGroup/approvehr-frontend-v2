@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   WIDGETS,
   defaultLayout,
+  homeTier,
   resolveLayout,
   type WidgetContext,
 } from "@/app/(app)/dashboard/catalogue";
@@ -131,5 +132,29 @@ describe("a figure that does not fit the row", () => {
     expect(
       rows.find((row) => row.key === "cards")?.widgets.length,
     ).toBeGreaterThan(0);
+  });
+});
+
+/* A line manager approves leave and hires, and sees none of the company's figures.
+   Their Home came from the administrator's list with every card refused. */
+describe("a role the company made", () => {
+  const manager = context(["MANAGE_HIRING"]);
+
+  it("starts from the staff page when it does not see the company", () => {
+    const tier = homeTier("custom", manager.has);
+    expect(tier).toBe("staff");
+    const ids = defaultLayout(tier, manager);
+    for (const id of ["my-clock", "my-pay", "my-leave", "my-objectives"])
+      expect(ids).toContain(id);
+  });
+
+  it("keeps the company page when it does", () => {
+    expect(homeTier("custom", context(["EDIT_RECORDS"]).has)).toBe("custom");
+    expect(homeTier("custom", context(["VIEW_SALARIES"]).has)).toBe("custom");
+  });
+
+  it("leaves the roles that ship with the product alone", () => {
+    for (const tier of ["owner", "admin", "staff"] as const)
+      expect(homeTier(tier, manager.has)).toBe(tier);
   });
 });

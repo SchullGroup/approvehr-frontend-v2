@@ -17,12 +17,12 @@ import { readCount } from "@/lib/api/performance";
  * It sits above the finished work in the same drawer, with no heading of its own: the drawer says what
  * it is. The log of logged tasks that used to sit beside it, with its grades and its rate, is gone.
  *
- * ## Only ever the caller's own
+ * ## Whose they are
  *
- * `useKpis("mine")` is scoped to the signed-in person. Rendering it on a review **about somebody else**
- * would put the manager's own objectives under the subject's name: a wrong claim, in the one place a wrong
- * claim is least recoverable. The caller gates on `kind === "SELF" && mine`; this component takes no
- * employee id precisely so it cannot be pointed elsewhere.
+ * The reader's own, or the ones owned by the `subjectId` a manager is writing about. Their form asked how
+ * much of what was agreed was delivered beside "Not recorded", while the person had six objectives on file.
+ * Matched on the owner and never on the list they came in, so a manager's own objectives cannot appear
+ * under somebody else's name. Somebody outside the reader's team draws nothing.
  *
  * ## Absent is not zero
  *
@@ -30,13 +30,21 @@ import { readCount } from "@/lib/api/performance";
  * somebody's name for their own period is a claim they are about to rate themselves against. It says
  * "Not recorded" and draws no bar. Nothing at all is drawn for nobody with objectives.
  */
-export function SelfEvidence() {
-  const { goals } = useKpis("mine");
+export function SelfEvidence({
+  subjectId,
+}: {
+  /** Somebody who reports to the reader. Absent is the reader themselves. */
+  subjectId?: string;
+}) {
+  const { goals } = useKpis(subjectId ? "team" : "mine");
 
   /* Company-wide goals are not this person's objectives. They arrive in the
      same list because the KPI screen shows both; counting them here would
-     credit somebody with a target nobody set them. */
-  const mine = goals.filter((goal) => !goal.companyWide);
+     credit somebody with a target nobody set them. A team's list holds the
+     manager's own as well, so another person's is only ever the ones they own. */
+  const mine = goals.filter((goal) =>
+    subjectId ? goal.ownerId === subjectId : !goal.companyWide,
+  );
   if (mine.length === 0) return null;
 
   return (

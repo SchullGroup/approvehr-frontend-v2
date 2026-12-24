@@ -1048,7 +1048,11 @@ export function FocusForm({
           title={workWords}
         >
           <div className="flex flex-col gap-6">
-            {ownReview && <SelfEvidence />}
+            {ownReview ? (
+              <SelfEvidence />
+            ) : (
+              <SelfEvidence subjectId={review.subjectId} />
+            )}
             <WorkThisCycle
               subjectId={review.subjectId}
               cycleId={review.cycleId}

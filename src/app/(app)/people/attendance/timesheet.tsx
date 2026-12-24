@@ -23,6 +23,8 @@ import { attendanceCsv } from "@/lib/api/exports";
 import { useCan } from "@/lib/permissions";
 import { useRotaContext, type TimesheetState } from "@/lib/store/attendance";
 import { shortDate } from "@/lib/today";
+import { PersonName } from "@/components/people/person-name";
+import { useOpensRecord } from "@/lib/opens-record";
 
 /**
  * The window the table and its download both ask for.
@@ -45,6 +47,7 @@ export const TIMESHEET_DAYS = 15;
  */
 export function TimesheetView({ sheet }: { sheet: TimesheetState }) {
   const router = useRouter();
+  const opens = useOpensRecord();
   const rota = useRotaContext(sheet.from, sheet.to);
   const mayExport = useCan("EXPORT_DATA");
   const { busy, run } = useDownload();
@@ -126,22 +129,25 @@ export function TimesheetView({ sheet }: { sheet: TimesheetState }) {
               return (
                 <TR
                   key={row.employeeId}
-                  interactive
-                  onClick={rowClick(() =>
-                    router.push(`/people/${row.employeeId}`),
-                  )}
+                  {...(opens(row.employeeId)
+                    ? {
+                        interactive: true,
+                        onClick: rowClick(() =>
+                          router.push(`/people/${row.employeeId}`),
+                        ),
+                      }
+                    : {})}
                 >
                   <TDPrimary
                     avatar={row.employeeName}
                     personId={row.employeeId}
                     avatarTone="accent"
                     title={
-                      <TextLink
-                        href={`/people/${row.employeeId}`}
+                      <PersonName
+                        id={row.employeeId}
+                        name={row.employeeName}
                         className="text-ink"
-                      >
-                        {row.employeeName}
-                      </TextLink>
+                      />
                     }
                   />
                   <TD align="right" className="tabular text-ink">
@@ -179,12 +185,11 @@ export function TimesheetView({ sheet }: { sheet: TimesheetState }) {
           return (
             <li key={row.employeeId} className="flex flex-col gap-1 py-3.5">
               <div className="flex items-start justify-between gap-3">
-                <TextLink
-                  href={`/people/${row.employeeId}`}
-                  className="text-ink"
-                >
-                  {row.employeeName}
-                </TextLink>
+                <PersonName
+                  id={row.employeeId}
+                  name={row.employeeName}
+                  className="font-medium text-ink"
+                />
                 <OffTheirPay row={row} onRota={onRota} loading={rota.loading} />
               </div>
               <p className="text-body-sm text-muted">
