@@ -1,95 +1,62 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ArrowLeft,
-  CalendarDays,
-  ChartColumn,
-  DoorOpen,
-  Droplets,
-  Footprints,
-  User,
-  Users,
-} from "lucide-react";
-import {
-  Button,
-  ButtonLink,
-  Card,
-  CardBody,
-  ConfirmDialog,
-  LoadState,
-  useToast,
-} from "@/components/ui";
-import {
-  Chip,
-  MascotPromoCard,
-  StatTile,
-  TONE_WASH,
-  WellnessArt,
-  artFor,
-  moodFor,
-} from "@/components/wellness";
-import { ApiError } from "@/lib/api/client";
+import { Button, LoadState, RowActions, StatusLine } from "@/components/ui";
+import { PageBody, PageHeader } from "@/components/portal/shell";
+import { WellnessArt, artFor } from "@/components/wellness";
 import {
   METRIC_LABEL,
   MODE_LABEL,
   type ApiChallengeDetail,
 } from "@/lib/api/wellness";
-import { cn } from "@/lib/cn";
 import { useCan } from "@/lib/permissions";
-import {
-  useChallengeBoard,
-  useChallengeDetail,
-  useWellnessActions,
-} from "@/lib/store/wellness";
-import { shortDate } from "@/lib/today";
+import { useChallengeBoard, useChallengeDetail } from "@/lib/store/wellness";
 import { useToday } from "@/lib/use-today";
+import { statusText, windowText } from "@/lib/wellness/format";
+import { BoardView } from "./board";
 import {
-  STATUS_LABEL,
-  daysText,
-  durationDays,
-  statusText,
-  windowText,
-} from "@/lib/wellness/format";
-import { IndividualBoardView, TeamBoardView } from "./board";
-import { JoinDialog, ResultsDialog } from "./challenge-dialogs";
+  CancelChallengeDialog,
+  EditChallengeDialog,
+  JoinDialog,
+  LeaveDialog,
+} from "./challenge-dialogs";
+import { challengeActions } from "./challenges-screen";
+import { Results } from "./results";
 
 /**
  * One challenge: what it is, joining it, and (for people who joined) its board.
  *
- * ## The trio, and the one door to the board
+ * ## The one door to the board
  *
- * What is measured, how long it runs and who it is for are the whole definition,
- * so they sit first, in three tiles. Under them is the description and then the
- * join flow, which is the API's own statement in full. The board is on this page
- * only for somebody who joined: the page never asks for it otherwise, so a
- * refusal is not a state anybody sees, and an administrator who has not joined
- * is offered results instead, which are counts and never a person.
+ * The board is on this page only for somebody who joined: the page never asks
+ * for it otherwise, so a refusal is not a state anybody sees. Whoever runs the
+ * programme sees Results under it, which are counts and never a person, whether
+ * or not they joined.
  */
+
+const CRUMBS = [{ href: "/wellness/challenges", label: "Challenges" }];
 
 export function ChallengeScreen({ id }: { id: string }) {
   const detail = useChallengeDetail(id);
   const d = detail.data;
 
+  if (d) return <Challenge challenge={d} onChanged={detail.reload} />;
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <ButtonLink href="/wellness/challenges" variant="ghost" size="sm">
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          All challenges
-        </ButtonLink>
-      </div>
-      <LoadState
-        loading={detail.loading}
-        error={detail.error}
-        onRetry={detail.reload}
-        hasData={d !== null}
-        subject="this challenge"
-        skeleton="detail"
-      >
-        {d && <Challenge challenge={d} onChanged={detail.reload} />}
-      </LoadState>
-    </div>
+    <>
+      <PageHeader title="Challenge" breadcrumb={CRUMBS} />
+      <PageBody>
+        <LoadState
+          loading={detail.loading}
+          error={detail.error}
+          onRetry={detail.reload}
+          hasData={false}
+          subject="this challenge"
+          skeleton="detail"
+        >
+          {null}
+        </LoadState>
+      </PageBody>
+    </>
   );
 }
 
@@ -102,209 +69,143 @@ function Challenge({
 }) {
   const today = useToday();
   const canManage = useCan("MANAGE_SETTINGS");
-  const actions = useWellnessActions();
-  const toast = useToast();
-  const [dialog, setDialog] = useState<"join" | "leave" | "results" | null>(
-    null,
-  );
-  const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<
+    "join" | "leave" | "edit" | "cancel" | null
+  >(null);
 
-  const art = artFor(challenge);
   const open = challenge.status === "UPCOMING" || challenge.status === "ACTIVE";
   const cancelled = challenge.status === "CANCELLED";
-  const team = challenge.mode === "TEAM";
-  const days = durationDays(challenge.startsOn, challenge.endsOn);
+  const items = challengeActions(challenge, canManage, setDialog);
+  const canJoin = open && !challenge.joined;
 
-  const leave = async () => {
-    setBusy(true);
-    try {
-      await actions.leaveChallenge(challenge.id);
-      toast.push({ tone: "info", title: `You left ${challenge.title}` });
-      setDialog(null);
-      onChanged();
-    } catch (error) {
-      toast.push({
-        tone: "warning",
-        title: "That did not work",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
-    } finally {
-      setBusy(false);
-    }
+  const close = () => setDialog(null);
+  const done = () => {
+    setDialog(null);
+    onChanged();
   };
 
   return (
     <>
-      <Card className="overflow-hidden">
-        <div
-          className={cn(
-            "flex items-center gap-4 p-5 sm:gap-6 sm:p-6",
-            TONE_WASH[art.tone],
-          )}
-        >
-          <WellnessArt
-            name={art.name}
-            mood={moodFor(challenge.status, challenge.joined)}
-            size={104}
-          />
-          <div className="min-w-0">
-            <h2 className="text-h3 text-ink [overflow-wrap:anywhere]">
-              {challenge.title}
-            </h2>
-            <p className="mt-1 text-body-sm text-body">
+      <PageHeader
+        title={challenge.title}
+        breadcrumb={CRUMBS}
+        subline={
+          /* Narrow on a phone, so the menu keeps its place beside the name. */
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:max-w-60">
+            <StatusLine
+              tone={challenge.status === "ACTIVE" ? "moving" : "quiet"}
+              className="text-meta text-muted"
+            >
               {statusText(challenge, today)}
-              {" · "}
-              {windowText(challenge.startsOn, challenge.endsOn)}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {challenge.status !== "ACTIVE" && (
-                <Chip tone="peri">{STATUS_LABEL[challenge.status]}</Chip>
+            </StatusLine>
+            <span>{windowText(challenge.startsOn, challenge.endsOn)}</span>
+            <span>
+              {METRIC_LABEL[challenge.metric]},{" "}
+              {MODE_LABEL[challenge.mode].toLowerCase()}
+            </span>
+          </span>
+        }
+        action={
+          canJoin || items.length > 0 ? (
+            <>
+              {canJoin && (
+                <Button variant="accent" onClick={() => setDialog("join")}>
+                  Join challenge
+                </Button>
               )}
-              {challenge.joined && <Chip tone="green">Joined</Chip>}
-              {challenge.team && (
-                <Chip tone="green">{challenge.team.name}</Chip>
+              {items.length > 0 && (
+                <RowActions
+                  label={`Actions for ${challenge.title}`}
+                  items={items}
+                />
               )}
-            </div>
-          </div>
-        </div>
+            </>
+          ) : undefined
+        }
+      />
+      <PageBody className="flex flex-col gap-10">
+        {challenge.description && (
+          <p className="max-w-prose text-body-md whitespace-pre-line text-body">
+            {challenge.description}
+          </p>
+        )}
 
-        <CardBody className="flex flex-col gap-5">
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <StatTile
-              compact
-              labelFirst
-              tone="green"
-              icon={
-                challenge.metric === "STEPS" ? <Footprints /> : <Droplets />
-              }
-              value={METRIC_LABEL[challenge.metric]}
-              label="Measures"
-            />
-            <StatTile
-              compact
-              labelFirst
-              tone="peri"
-              icon={<CalendarDays />}
-              value={daysText(days)}
-              label="Duration"
-            />
-            <StatTile
-              compact
-              labelFirst
-              tone="pink"
-              icon={team ? <Users /> : <User />}
-              value={MODE_LABEL[challenge.mode]}
-              label="Mode"
-            />
-          </div>
+        {cancelled ? (
+          <p className="text-body-sm text-muted">
+            This challenge was cancelled.
+          </p>
+        ) : challenge.joined ? (
+          <Board challenge={challenge} />
+        ) : open ? (
+          <NotIn challenge={challenge} />
+        ) : (
+          <p className="text-body-sm text-muted">
+            This challenge has ended, so it can no longer be joined.
+          </p>
+        )}
 
-          {challenge.description && (
-            <p className="max-w-prose whitespace-pre-line text-body-md text-body">
-              {challenge.description}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            {open && !challenge.joined && (
-              <Button variant="accent" onClick={() => setDialog("join")}>
-                Join challenge
-              </Button>
-            )}
-            {challenge.joined && !cancelled && (
-              <Button variant="secondary" onClick={() => setDialog("leave")}>
-                <DoorOpen aria-hidden="true" className="size-4" />
-                Leave challenge
-              </Button>
-            )}
-            {canManage && (
-              <Button variant="ghost" onClick={() => setDialog("results")}>
-                <ChartColumn aria-hidden="true" className="size-4" />
-                Results
-              </Button>
-            )}
-            {!open && !challenge.joined && (
-              <p className="text-body-sm text-muted">
-                {cancelled
-                  ? "This challenge was cancelled."
-                  : "This challenge has ended, so it can no longer be joined."}
-              </p>
-            )}
-          </div>
-        </CardBody>
-      </Card>
-
-      {challenge.joined && !cancelled && <Board challenge={challenge} />}
-
-      {!challenge.joined && open && (
-        <MascotPromoCard
-          tone="peri"
-          title="The board is for people taking part"
-          text={
-            team
-              ? "Join for a team of yours and you will see how the teams are doing. Nobody sees anyone else's own number."
-              : "Join and you will see who else is in and where you stand. They see you too."
-          }
-          art={<WellnessArt name="apple" mood="happy" size={96} />}
-        />
-      )}
+        {canManage && <Results challenge={challenge} />}
+      </PageBody>
 
       {dialog === "join" && (
         <JoinDialog
           challenge={challenge}
-          onClose={() => setDialog(null)}
+          onClose={close}
           onJoined={onChanged}
-          boardHref={`/wellness/challenges/${challenge.id}`}
         />
       )}
-      {dialog === "results" && (
-        <ResultsDialog challenge={challenge} onClose={() => setDialog(null)} />
-      )}
       {dialog === "leave" && (
-        <ConfirmDialog
-          open
-          onClose={() => setDialog(null)}
-          loading={busy}
-          tone="primary"
-          title={`Leave ${challenge.title}?`}
-          body="You disappear from its board at once. What you logged stays yours, and you can join again later."
-          confirmLabel="Leave"
-          onConfirm={() => void leave()}
+        <LeaveDialog challenge={challenge} onClose={close} onLeft={done} />
+      )}
+      {dialog === "edit" && (
+        <EditChallengeDialog
+          challenge={challenge}
+          onClose={close}
+          onSaved={done}
+        />
+      )}
+      {dialog === "cancel" && (
+        <CancelChallengeDialog
+          challenge={challenge}
+          onClose={close}
+          onCancelled={done}
         />
       )}
     </>
   );
 }
 
+/** What somebody who has not joined is told, before anything about joining. */
+function NotIn({ challenge }: { challenge: ApiChallengeDetail }) {
+  return (
+    <div className="flex items-center gap-5">
+      <WellnessArt name={artFor(challenge)} mood="happy" size={92} />
+      <div className="min-w-0 max-w-prose">
+        <h2 className="text-body-md font-semibold text-ink">
+          The board is for people taking part
+        </h2>
+        <p className="mt-1 text-body-sm text-body">
+          {challenge.mode === "TEAM"
+            ? "Join for a team of yours and you will see how the teams are doing. Nobody sees anyone else's own number."
+            : "Join and you will see who else is in and where you stand. They see you too."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Board({ challenge }: { challenge: ApiChallengeDetail }) {
   const board = useChallengeBoard(challenge.id);
-  const b = board.data;
   return (
-    <section aria-labelledby="board-heading" className="flex flex-col gap-3">
-      <h2 id="board-heading" className="text-h4 text-ink">
-        The board
-      </h2>
-      <LoadState
-        loading={board.loading}
-        error={board.error}
-        onRetry={board.reload}
-        hasData={b !== null}
-        subject="the board"
-        skeleton="list"
-      >
-        {b &&
-          (b.mode === "INDIVIDUAL" ? (
-            <IndividualBoardView
-              board={b}
-              status={challenge.status}
-              endsOn={shortDate(challenge.endsOn)}
-            />
-          ) : (
-            <TeamBoardView board={b} />
-          ))}
-      </LoadState>
-    </section>
+    <LoadState
+      loading={board.loading}
+      error={board.error}
+      onRetry={board.reload}
+      hasData={board.data !== null}
+      subject="the board"
+      skeleton="list"
+    >
+      {board.data && <BoardView board={board.data} challenge={challenge} />}
+    </LoadState>
   );
 }

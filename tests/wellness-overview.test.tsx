@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
@@ -88,8 +94,12 @@ describe("before the person has agreed", () => {
     expect(
       screen.getByText(/totals only once at least 3 people take part/),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("Add water")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Add steps")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add an entry" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^\+/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("does not ask for a single entry or total until they agree", async () => {
@@ -181,26 +191,61 @@ describe("while tracking", () => {
     );
     render(<OverviewScreen />);
 
-    expect(await screen.findByText("Today, 4,000 steps")).toBeInTheDocument();
-    expect(screen.getByText("Nothing logged today")).toBeInTheDocument();
-    expect(
-      screen.getByText("Last 7 days, 12,000 steps over 2 days"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Nothing logged in the last 7 days"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("4,000 steps")).toBeInTheDocument();
+    expect(screen.getByText("No water logged today")).toBeInTheDocument();
+    expect(screen.getByText("12,000 steps over 2 days")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Water" }));
+    expect(screen.getByText("No water logged")).toBeInTheDocument();
     expect(screen.queryByText(/\b0 ml/)).not.toBeInTheDocument();
   });
 
+  const openEntry = async (metric: "Steps" | "Water") => {
+    render(<OverviewScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add an entry" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: metric }));
+    return dialog;
+  };
+
   it("adds an entry for today and asks again", async () => {
     api.addLog.mockResolvedValue(entry());
-    render(<OverviewScreen />);
-    const water = await screen.findByLabelText("Add water");
+    const dialog = await openEntry("Water");
 
-    await userEvent.type(water, "250{Enter}");
+    await userEvent.type(
+      within(dialog).getByLabelText("How much water"),
+      "250{Enter}",
+    );
 
+    /* No day is sent for today: the server says which day it is. */
     expect(api.addLog).toHaveBeenCalledWith({ metric: "WATER_ML", value: 250 });
     await waitFor(() => expect(api.summary).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("adds one for an earlier day, and none for a day it cannot take", async () => {
+    api.addLog.mockResolvedValue(entry());
+    const dialog = await openEntry("Steps");
+    await userEvent.type(
+      within(dialog).getByLabelText("How many steps"),
+      "6200",
+    );
+    const day = within(dialog).getByLabelText("Day");
+    fireEvent.change(day, { target: { value: "2026-10-01" } });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    expect(day).toHaveAttribute("aria-invalid", "true");
+    expect(api.addLog).not.toHaveBeenCalled();
+
+    fireEvent.change(day, { target: { value: "2026-10-19" } });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    expect(api.addLog).toHaveBeenCalledWith({
+      metric: "STEPS",
+      value: 6200,
+      day: "2026-10-19",
+    });
   });
 
   it("adds the quick amount without typing", async () => {
@@ -215,9 +260,11 @@ describe("while tracking", () => {
   });
 
   it("says what is wrong with an entry and sends nothing", async () => {
-    render(<OverviewScreen />);
-    const steps = await screen.findByLabelText("Add steps");
+    const dialog = await openEntry("Steps");
 
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    const steps = within(dialog).getByLabelText("How many steps");
+    expect(steps).toHaveAttribute("aria-invalid", "true");
     await userEvent.type(steps, "lots{Enter}");
 
     expect(await screen.findByText("Use a whole number.")).toBeInTheDocument();
@@ -232,16 +279,28 @@ describe("while tracking", () => {
         "That would take the day's water past 10,000 ml, the most one day can hold.",
       ),
     );
-    render(<OverviewScreen />);
-
+    const dialog = await openEntry("Water");
     await userEvent.type(
-      await screen.findByLabelText("Add water"),
+      within(dialog).getByLabelText("How much water"),
       "3000{Enter}",
     );
 
-    expect(
-      await screen.findByText(/the most one day can hold/),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      /the most one day can hold/,
+    );
+  });
+
+  it("says a refused quick amount beside the button that asked", async () => {
+    api.addLog.mockRejectedValue(
+      new ApiError(422, "unprocessable", "That is the most one day can hold."),
+    );
+    render(<OverviewScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "+500 ml" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /the most one day can hold/,
+    );
   });
 
   it("goes back to asking for consent if it was taken away elsewhere", async () => {
@@ -254,9 +313,8 @@ describe("while tracking", () => {
     );
     render(<OverviewScreen />);
 
-    await userEvent.type(
-      await screen.findByLabelText("Add water"),
-      "250{Enter}",
+    await userEvent.click(
+      await screen.findByRole("button", { name: "+250 ml" }),
     );
 
     await waitFor(() => expect(api.consents).toHaveBeenCalledTimes(2));
@@ -288,7 +346,7 @@ describe("while tracking", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /Your entries/ }),
     );
-    expect(screen.getByText("From phone")).toBeInTheDocument();
+    expect(screen.getByText("Today, from your phone")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "About steps from your phone" }),
     ).toBeInTheDocument();
@@ -299,57 +357,76 @@ describe("stopping", () => {
   const openStop = async () => {
     render(<OverviewScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Your data" }),
+      await screen.findByRole("button", { name: "Stop tracking" }),
     );
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: "Stop tracking" }),
-    );
+    const dialog = await screen.findByRole("dialog");
+    return {
+      dialog,
+      stop: () =>
+        userEvent.click(
+          within(dialog).getByRole("button", { name: "Stop tracking" }),
+        ),
+    };
   };
 
   it("makes them choose whether the log goes, and chooses nothing for them", async () => {
-    await openStop();
+    const { dialog, stop } = await openStop();
 
-    const confirm = await screen.findByRole("button", {
-      name: "Stop tracking",
-    });
-    expect(confirm).toBeDisabled();
-    expect(screen.getByLabelText(/Keep it/)).not.toBeChecked();
-    expect(screen.getByLabelText(/Delete it/)).not.toBeChecked();
+    expect(within(dialog).getByLabelText(/Keep it/)).not.toBeChecked();
+    expect(within(dialog).getByLabelText(/Delete it/)).not.toBeChecked();
+    /* It takes them out of their challenges too, and says so first. */
+    expect(
+      within(dialog).getByText(/out of every challenge you joined/),
+    ).toBeInTheDocument();
+    await stop();
+    expect(within(dialog).getByText("Choose one.")).toBeInTheDocument();
     expect(api.withdrawConsent).not.toHaveBeenCalled();
   });
 
   it("keeps the log when they say keep it", async () => {
     api.withdrawConsent.mockResolvedValue(consents(false));
-    await openStop();
+    const { dialog, stop } = await openStop();
 
-    await userEvent.click(await screen.findByLabelText(/Keep it/));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Stop tracking" }),
-    );
+    await userEvent.click(within(dialog).getByLabelText(/Keep it/));
+    await stop();
 
     expect(api.withdrawConsent).toHaveBeenCalledWith("SELF_TRACKING", false);
   });
 
   it("deletes the log when they say delete it", async () => {
     api.withdrawConsent.mockResolvedValue(consents(false));
-    await openStop();
+    const { dialog, stop } = await openStop();
 
-    await userEvent.click(await screen.findByLabelText(/Delete it/));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Stop tracking" }),
-    );
+    await userEvent.click(within(dialog).getByLabelText(/Delete it/));
+    await stop();
 
     expect(api.withdrawConsent).toHaveBeenCalledWith("SELF_TRACKING", true);
+  });
+
+  it("still lets somebody who stopped and kept their log delete it", async () => {
+    api.consents.mockResolvedValue(
+      consents(false, { withdrawnAt: "2026-10-10T08:00:00.000Z" }),
+    );
+    api.eraseLogs.mockResolvedValue({ deleted: 4 });
+    render(<OverviewScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete everything I logged" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete everything" }),
+    );
+    expect(api.eraseLogs).toHaveBeenCalledTimes(1);
+    /* There is nothing left to stop. */
+    expect(
+      screen.queryByRole("button", { name: "Stop tracking" }),
+    ).not.toBeInTheDocument();
   });
 
   it("asks before deleting everything, and then deletes it", async () => {
     api.eraseLogs.mockResolvedValue({ deleted: 4 });
     render(<OverviewScreen />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Your data" }),
-    );
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: "Delete everything I logged" }),
+      await screen.findByRole("button", { name: "Delete everything I logged" }),
     );
 
     expect(api.eraseLogs).not.toHaveBeenCalled();
@@ -361,13 +438,18 @@ describe("stopping", () => {
 
   it("offers to stop syncing from the phone only when that is on", async () => {
     api.consents.mockResolvedValue(consents(true, { deviceSync: true }));
-    render(<OverviewScreen />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Your data" }),
-    );
+    const { unmount } = render(<OverviewScreen />);
     expect(
-      screen.getByRole("menuitem", { name: "Stop syncing from my phone" }),
+      await screen.findByRole("button", { name: "Stop syncing from my phone" }),
     ).toBeInTheDocument();
+    unmount();
+
+    api.consents.mockResolvedValue(consents(true));
+    render(<OverviewScreen />);
+    await screen.findByRole("button", { name: "Stop tracking" });
+    expect(
+      screen.queryByRole("button", { name: "Stop syncing from my phone" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -381,8 +463,7 @@ describe("when it cannot load", () => {
     expect(
       await screen.findByText("Your week did not load"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Nothing logged today")).not.toBeInTheDocument();
-    expect(screen.queryByText("Nothing logged yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/logged today/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Try again/ }),
     ).toBeInTheDocument();
@@ -410,7 +491,7 @@ describe("your own shape", () => {
     total,
   });
 
-  it("draws the arc against the person's own best day, and says it is not a target", async () => {
+  it("draws today against the person's own best day, and says it is not a target", async () => {
     api.summary.mockResolvedValue(
       summary([
         steps("2026-10-21", 6200),
@@ -440,25 +521,24 @@ describe("your own shape", () => {
     );
     render(<OverviewScreen />);
 
-    expect(
-      await screen.findByText(/Today, 15,000 steps\. A new best for you\./),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("A new best for you")).toBeInTheDocument();
+    expect(screen.getByText("15,000 steps")).toBeInTheDocument();
   });
 
-  it("has no mark, and says the first days set one, when there is no earlier day", async () => {
+  it("draws no bar when there is no earlier day to draw it against", async () => {
     api.summary.mockResolvedValue(summary([steps("2026-10-21", 3000)]));
     render(<OverviewScreen />);
 
-    expect(
-      await screen.findAllByText("Your first days set the mark."),
-    ).toHaveLength(2);
+    expect(await screen.findByText("3,000 steps")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /today/ })).toBeNull();
+    expect(screen.queryByText(/best/)).toBeNull();
   });
 
   it("asks the API for thirteen weeks and a few days, once, and keeps nothing in the browser", async () => {
     const before = window.localStorage.length;
     api.summary.mockResolvedValue(summary([steps("2026-10-21", 3000)]));
     render(<OverviewScreen />);
-    await screen.findByText("Today, 3,000 steps");
+    await screen.findByText("3,000 steps");
 
     expect(api.summary).toHaveBeenCalledTimes(1);
     expect(api.summary).toHaveBeenCalledWith(

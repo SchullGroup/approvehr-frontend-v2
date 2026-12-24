@@ -1,9 +1,8 @@
 import { Avatar } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { WellnessArt } from "./art";
 
 /**
- * Ranks: the starburst number, the podium, a ranked row and your pinned row.
+ * Ranks: the starburst number and the top three.
  *
  * ## Only ever inside one challenge
  *
@@ -25,15 +24,17 @@ import { WellnessArt } from "./art";
  * in rank order, so a screen reader and a keyboard meet them winner first.
  */
 
-export type RankTone = "gold" | "peri" | "pink" | "green" | "plain";
+type RankTone = "gold" | "peri" | "pink";
 
 const TONE_FILL: Record<RankTone, string> = {
   gold: "var(--color-well-sun)",
   peri: "var(--color-well-peri)",
   pink: "var(--color-well-pink)",
-  green: "var(--color-well-green)",
-  plain: "var(--color-well-peri)",
 };
+
+/** The colour of a place: gold for first, pink for third, periwinkle otherwise. */
+const toneOf = (rank: number): RankTone =>
+  rank === 1 ? "gold" : rank === 3 ? "pink" : "peri";
 
 /** `1st`, `22nd`, `13th`. */
 export function ordinal(n: number): string {
@@ -91,16 +92,15 @@ const BURST_SIZE = { sm: 36, md: 44, lg: 54 } as const;
 export function RankBadge({
   rank,
   size = "md",
-  tone = "plain",
   className,
 }: {
-  rank: number | null;
+  rank: number;
   size?: keyof typeof BURST_SIZE;
-  tone?: RankTone;
   className?: string;
 }) {
   const px = BURST_SIZE[size];
-  const long = rank !== null && String(rank).length >= 3;
+  const long = String(rank).length >= 3;
+  const fill = TONE_FILL[toneOf(rank)];
   return (
     <span
       aria-hidden="true"
@@ -122,14 +122,14 @@ export function RankBadge({
         <path
           d={burstPath(px)}
           style={{
-            fill: TONE_FILL[tone],
-            stroke: TONE_FILL[tone],
+            fill,
+            stroke: fill,
             strokeWidth: 3,
             strokeLinejoin: "round",
           }}
         />
       </svg>
-      <span className="relative">{rank === null ? "–" : rank}</span>
+      <span className="relative">{rank}</span>
     </span>
   );
 }
@@ -146,34 +146,10 @@ export type RankedPerson = {
   mine?: boolean;
 };
 
-const RING: Record<
-  number,
-  { ring: string; pill: string; face: string; tone: RankTone }
-> = {
-  1: {
-    ring: "ring-well-sun",
-    pill: "bg-well-sun-soft text-well-sun-text",
-    face: "bg-well-sun-soft text-well-sun-text",
-    tone: "gold",
-  },
-  2: {
-    ring: "ring-well-peri",
-    pill: "bg-well-peri-soft text-well-peri-text",
-    face: "bg-well-peri-soft text-well-peri-text",
-    tone: "peri",
-  },
-  3: {
-    ring: "ring-well-pink",
-    pill: "bg-well-pink-soft text-well-pink-text",
-    face: "bg-well-pink-soft text-well-pink-text",
-    tone: "pink",
-  },
-};
-
-const BLOCK: Record<number, { height: string; fill: string }> = {
-  1: { height: "h-24", fill: "bg-well-sun" },
-  2: { height: "h-16", fill: "bg-well-peri" },
-  3: { height: "h-12", fill: "bg-well-pink" },
+const RING: Record<RankTone, string> = {
+  gold: "ring-well-sun",
+  peri: "ring-well-peri",
+  pink: "ring-well-pink",
 };
 
 /** A person's name as the board gives it, without a stray trailing space. */
@@ -193,8 +169,6 @@ function Slot({
   tied: boolean;
   mineLabel: string;
 }) {
-  const place = Math.min(person.rank, 3);
-  const look = RING[place] ?? RING[3]!;
   const winner = position === 0;
   const name = cleanName(person.name);
   return (
@@ -202,70 +176,42 @@ function Slot({
       className={cn(
         "flex min-w-0 flex-1 flex-col items-center text-center",
         position === 0 ? "order-2" : position === 1 ? "order-1" : "order-3",
-        winner ? "-mt-1 sm:-mt-3" : "mt-5 sm:mt-6",
+        !winner && "mt-6",
       )}
     >
       <span className="sr-only">
         {rankWords(person.rank, tied)}: {name}, {person.total}
-        {person.mine ? `, ${mineLabel.toLowerCase()}` : ""}.
+        {person.mine ? `, ${mineLabel}` : ""}.
       </span>
       <div aria-hidden="true" className="flex min-w-0 flex-col items-center">
         <div className="relative">
-          {winner && (
-            <>
-              <span className="well-twinkle absolute -left-3 top-1 text-well-sun-text">
-                <Sparkle />
-              </span>
-              <span
-                className="well-twinkle absolute -right-3 top-6 text-well-sun-text"
-                style={{ animationDelay: "1.2s" }}
-              >
-                <Sparkle small />
-              </span>
-            </>
-          )}
           <Avatar
             name={name}
-            tone="accent"
             className={cn(
-              "ring-4 ring-offset-2 ring-offset-surface",
-              look.ring,
-              look.face,
-              winner
-                ? "size-20 text-h4 sm:size-24"
-                : "size-16 text-body-md sm:size-[4.5rem]",
-              person.mine && "bg-well-green-soft text-well-green-text",
+              "ring-[3px] ring-offset-2 ring-offset-surface",
+              RING[toneOf(person.rank)],
+              winner ? "size-18 text-h4" : "size-14 text-body-md",
             )}
           />
           <RankBadge
             rank={person.rank}
-            tone={look.tone}
             size={winner ? "md" : "sm"}
-            className="absolute -right-2 -top-2"
+            className="absolute -top-2 -right-3"
           />
         </div>
         <p
           className={cn(
-            "mt-3 line-clamp-2 w-full max-w-[8.5rem] text-balance break-words font-medium text-ink [overflow-wrap:anywhere]",
-            winner ? "text-body-md" : "text-body-sm",
+            "mt-3 line-clamp-2 w-full max-w-[8.5rem] text-body-sm text-balance break-words text-ink [overflow-wrap:anywhere]",
+            person.mine ? "font-semibold" : "font-medium",
           )}
           title={name}
         >
           {name}
         </p>
-        <p
-          className={cn(
-            "tabular mt-1.5 rounded-full px-2.5 py-0.5 text-meta font-semibold leading-tight",
-            look.pill,
-          )}
-        >
+        <p className="tabular text-body-sm text-muted">
           {person.total}
+          {person.mine && `, ${mineLabel}`}
         </p>
-        {person.mine && (
-          <span className="mt-1.5 rounded-full bg-well-green px-2 py-0.5 text-meta font-semibold text-well-ink">
-            {mineLabel}
-          </span>
-        )}
       </div>
     </li>
   );
@@ -276,32 +222,13 @@ function GhostSlot({ position }: { position: 1 | 2 }) {
     <li
       aria-hidden="true"
       className={cn(
-        "mt-5 flex min-w-0 flex-1 flex-col items-center text-center sm:mt-6",
+        "mt-6 flex min-w-0 flex-1 flex-col items-center text-center",
         position === 1 ? "order-1" : "order-3",
       )}
     >
-      <span className="flex size-16 items-center justify-center rounded-full border-2 border-dashed border-line-strong text-well-peri-text sm:size-[4.5rem]">
-        <span className="text-h4 font-medium">?</span>
-      </span>
+      <span className="size-14 rounded-full border-2 border-dashed border-line-strong" />
       <p className="mt-3 text-body-sm text-muted">Room for you</p>
     </li>
-  );
-}
-
-function Sparkle({ small = false }: { small?: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={small ? 12 : 18}
-      height={small ? 12 : 18}
-      aria-hidden="true"
-      focusable={false}
-    >
-      <path
-        d="M12 1 Q13.6 10.4 23 12 Q13.6 13.6 12 23 Q10.4 13.6 1 12 Q10.4 10.4 12 1Z"
-        fill="currentColor"
-      />
-    </svg>
   );
 }
 
@@ -309,15 +236,12 @@ function Sparkle({ small = false }: { small?: boolean }) {
  * The top three. The winner is drawn in the middle and larger. With fewer than
  * three people the empty places are drawn as open seats, not as an error: it is
  * only that nobody else has joined yet.
- *
- * From `sm` up, a block for each place rises beneath them (the 1-2-3 steps), a
- * wide-screen flourish that carries nothing the avatars do not already say.
  */
 export function Podium({
   people,
   tied,
   label = "Top three",
-  mineLabel = "You",
+  mineLabel = "you",
   className,
 }: {
   /** In rank order, at most three. */
@@ -325,171 +249,47 @@ export function Podium({
   /** Ranks that more than one person holds. */
   tied: ReadonlySet<number>;
   label?: string;
-  /** What to call the viewer's own seat: `You`, or `Your team`. */
+  /** What to call the viewer's own seat: `you`, or `your team`. */
   mineLabel?: string;
   className?: string;
 }) {
-  const top = people.slice(0, 3);
-  const [first, second, third] = top;
+  const [first, second, third] = people;
   return (
-    <div className={cn("flex flex-col items-center", className)}>
-      <ol
-        aria-label={label}
-        className="flex w-full max-w-xl items-start justify-center gap-2 sm:gap-6"
-      >
-        {first && (
-          <Slot
-            person={first}
-            position={0}
-            tied={tied.has(first.rank)}
-            mineLabel={mineLabel}
-          />
-        )}
-        {second ? (
-          <Slot
-            person={second}
-            position={1}
-            tied={tied.has(second.rank)}
-            mineLabel={mineLabel}
-          />
-        ) : (
-          <GhostSlot position={1} />
-        )}
-        {third ? (
-          <Slot
-            person={third}
-            position={2}
-            tied={tied.has(third.rank)}
-            mineLabel={mineLabel}
-          />
-        ) : (
-          <GhostSlot position={2} />
-        )}
-      </ol>
-      <div
-        aria-hidden="true"
-        className="mt-2 hidden w-full max-w-xl items-end justify-center gap-2 sm:flex sm:gap-6"
-      >
-        {([1, 0, 2] as const).map((index) => {
-          const person = top[index];
-          const place = Math.min(person?.rank ?? index + 1, 3);
-          const block = BLOCK[place] ?? BLOCK[3]!;
-          return (
-            <div key={index} className="flex min-w-0 flex-1 flex-col">
-              <div
-                className={cn(
-                  "well-rise flex items-start justify-center rounded-t-xl pt-2 text-h3 font-semibold text-well-ink",
-                  block.height,
-                  person ? block.fill : "bg-sunken",
-                )}
-                style={{ animationDelay: `${String(index * 0.08)}s` }}
-              >
-                {person ? (index === 0 ? top[0]?.rank : person.rank) : ""}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------- the rows */
-
-export function RankRow({
-  person,
-  tied,
-  className,
-}: {
-  person: RankedPerson;
-  tied: boolean;
-  className?: string;
-}) {
-  const name = cleanName(person.name);
-  return (
-    <li
+    <ol
+      aria-label={label}
       className={cn(
-        "flex items-center gap-3 rounded-2xl border px-3 py-2.5 sm:gap-4 sm:px-4",
-        person.mine
-          ? "border-well-peri bg-well-peri-soft"
-          : "border-line bg-surface",
+        "mx-auto flex w-full max-w-lg items-start justify-center gap-2 pt-3 sm:gap-6",
         className,
       )}
     >
-      <span className="sr-only">
-        {rankWords(person.rank, tied)}: {name}, {person.total}
-        {person.mine ? ", you" : ""}.
-      </span>
-      <RankBadge rank={person.rank} tone={person.mine ? "green" : "plain"} />
-      <div aria-hidden="true" className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-2 text-body-md font-medium text-ink">
-          <span className="truncate" title={name}>
-            {name}
-          </span>
-          {person.mine && (
-            <span className="shrink-0 rounded-full bg-well-green px-2 py-0.5 text-meta font-semibold text-well-ink">
-              You
-            </span>
-          )}
-        </p>
-        <p className="tabular text-body-sm text-muted">
-          {person.total}
-          {tied && <span> · shared place</span>}
-        </p>
-      </div>
-      <Avatar
-        name={name}
-        tone="accent"
-        size="md"
-        className={cn(
-          "hidden min-[23rem]:inline-flex",
-          person.mine && "bg-well-green-soft text-well-green-text",
-        )}
-      />
-    </li>
-  );
-}
-
-/**
- * Your own row, pinned to the bottom of the board while you scroll, so you are
- * never lost in a long list. It reads the API's `me` block, which is there even
- * when your row is not in the entries it listed.
- */
-export function YouRow({
-  rank,
-  tied,
-  total,
-  className,
-}: {
-  rank: number;
-  tied: boolean;
-  total: string;
-  className?: string;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={`Your place: ${rankWords(rank, tied)}, ${total}`}
-      className={cn(
-        "sticky bottom-3 z-10 flex items-center gap-3 rounded-2xl bg-well-peri px-4 py-3 text-well-ink shadow-lg ring-1 ring-well-ink/10",
-        className,
+      {first && (
+        <Slot
+          person={first}
+          position={0}
+          tied={tied.has(first.rank)}
+          mineLabel={mineLabel}
+        />
       )}
-    >
-      <RankBadge rank={rank} tone="green" />
-      <div aria-hidden="true" className="min-w-0 flex-1">
-        <p className="text-body-md font-semibold">Your place</p>
-        <p className="tabular text-body-sm">
-          {total}
-          {tied && <span> · shared place</span>}
-        </p>
-      </div>
-      <WellnessArt
-        name="apple"
-        mood="happy"
-        size={40}
-        animate={false}
-        className="hidden min-[23rem]:block"
-      />
-    </div>
+      {second ? (
+        <Slot
+          person={second}
+          position={1}
+          tied={tied.has(second.rank)}
+          mineLabel={mineLabel}
+        />
+      ) : (
+        <GhostSlot position={1} />
+      )}
+      {third ? (
+        <Slot
+          person={third}
+          position={2}
+          tied={tied.has(third.rank)}
+          mineLabel={mineLabel}
+        />
+      ) : (
+        <GhostSlot position={2} />
+      )}
+    </ol>
   );
 }

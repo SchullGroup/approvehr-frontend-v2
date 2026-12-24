@@ -1,61 +1,75 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, ChartColumn, DoorOpen, PencilLine, Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Ban, DoorOpen, PencilLine } from "lucide-react";
 import {
   Button,
-  ButtonLink,
-  Card,
-  ConfirmDialog,
   EmptyState,
+  LEDGER_TABLE,
   LoadState,
   RowActions,
-  useToast,
+  SegmentedControl,
+  StatusLine,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
   type RowActionItem,
 } from "@/components/ui";
-import { ChallengeCard, PillTabs, WellnessArt } from "@/components/wellness";
-import { ApiError } from "@/lib/api/client";
-import type { ApiChallenge, ChallengeStatus } from "@/lib/api/wellness";
-import { useCan } from "@/lib/permissions";
-import { useChallenges, useWellnessActions } from "@/lib/store/wellness";
-import { useToday } from "@/lib/use-today";
-import { STATUS_LABEL } from "@/lib/wellness/format";
+import { WellnessArt } from "@/components/wellness";
 import {
+  METRIC_LABEL,
+  MODE_LABEL,
+  type ApiChallenge,
+  type ChallengeStatus,
+} from "@/lib/api/wellness";
+import { useCan } from "@/lib/permissions";
+import { useChallenges } from "@/lib/store/wellness";
+import { useToday } from "@/lib/use-today";
+import { statusText, windowText } from "@/lib/wellness/format";
+import {
+  CancelChallengeDialog,
   CreateChallengeDialog,
   EditChallengeDialog,
   JoinDialog,
-  ResultsDialog,
+  LeaveDialog,
 } from "./challenge-dialogs";
+import { WellnessAction } from "./wellness-shell";
 
 /**
- * Challenges: what is running, joining one, and (for whoever runs the
- * programme) starting and ending them.
+ * Challenges: what is open, and joining one.
  *
- * ## One list, narrowed by role
+ * Nothing on a row counts anybody. The list is open to the whole company and a
+ * participant count is the first thing the privacy floor exists to withhold, so
+ * a row says whether *you* joined and nothing about how many others did.
  *
- * Everybody sees the same list: a title, a window, a measure and whether *they*
- * joined. Nothing on a card counts anybody, because the list is open to the
- * whole company and a count is the first thing a floor exists to withhold. A
- * person who joined opens the board, which lives on the challenge's own page. An
- * administrator opens the results, which are counts and totals above a floor and
- * never a person. Those are separate doors on purpose, and an administrator who
- * wants the board has to join like anybody else (the join statement says so).
- *
- * `MANAGE_SETTINGS` gates creating, editing and cancelling here as it does in
- * the API. It decides what is worth showing; the API decides what is allowed.
- *
- * ## The filters are pills, and "mine" is only yours
- *
- * "Joined" narrows to challenges the caller is in, which is the one thing the
- * list already tells them about themselves. There is no "popular" filter and no
- * "recommended" one: both would need a count of other people, or a guess.
+ * Creating, editing and cancelling are for whoever holds `MANAGE_SETTINGS`. The
+ * numbers an employer may see are on the challenge's own page.
  */
 
-type Filter = "all" | "joined" | ChallengeStatus;
+type View = "open" | "joined" | "over";
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "joined", label: "Joined" },
+  { value: "over", label: "Over" },
+];
+
+const NOTHING: Record<View, string> = {
+  open: "No open challenges",
+  joined: "You have not joined one yet",
+  over: "None have finished yet",
+};
 
 type Dialog =
   | {
-      kind: "join" | "results" | "edit" | "cancel" | "leave";
+      kind: "join" | "edit" | "cancel" | "leave";
       challenge: ApiChallenge;
     }
   | { kind: "create" }
@@ -69,18 +83,25 @@ const ORDER: Record<ChallengeStatus, number> = {
   CANCELLED: 3,
 };
 
+const isOpen = (challenge: ApiChallenge) =>
+  challenge.status === "ACTIVE" || challenge.status === "UPCOMING";
+
+const inView = (challenge: ApiChallenge, view: View) =>
+  view === "joined"
+    ? challenge.joined
+    : view === "open"
+      ? isOpen(challenge)
+      : !isOpen(challenge);
+
 const challengeHref = (challenge: ApiChallenge) =>
   `/wellness/challenges/${challenge.id}`;
 
 export function ChallengesScreen() {
   const list = useChallenges();
   const canManage = useCan("MANAGE_SETTINGS");
-  const actions = useWellnessActions();
-  const toast = useToast();
   const today = useToday();
-  const [filter, setFilter] = useState<Filter>("all");
+  const [view, setView] = useState<View>("open");
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [busy, setBusy] = useState(false);
 
   const close = () => setDialog(null);
   const done = () => {
@@ -89,80 +110,30 @@ export function ChallengesScreen() {
   };
 
   const all = list.data ?? [];
-  const matches = (challenge: ApiChallenge, wanted: Filter) =>
-    wanted === "all"
-      ? true
-      : wanted === "joined"
-        ? challenge.joined
-        : challenge.status === wanted;
   const rows = all
-    .filter((challenge) => matches(challenge, filter))
+    .filter((challenge) => inView(challenge, view))
     .sort(
       (a, b) =>
         ORDER[a.status] - ORDER[b.status] ||
         Number(b.joined) - Number(a.joined) ||
-        a.startsOn.localeCompare(b.startsOn),
+        /* What is over reads latest first, the rest soonest first. */
+        (isOpen(a)
+          ? a.startsOn.localeCompare(b.startsOn)
+          : b.endsOn.localeCompare(a.endsOn)),
     );
-  const count = (wanted: Filter) =>
-    all.filter((challenge) => matches(challenge, wanted)).length;
-
-  const run = async (act: () => Promise<unknown>, success: string) => {
-    setBusy(true);
-    try {
-      await act();
-      toast.push({ tone: "info", title: success });
-      done();
-    } catch (error) {
-      toast.push({
-        tone: "warning",
-        title: "That did not work",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PillTabs
-          label="Show challenges"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            {
-              value: "all",
-              label: "All",
-              ...(list.data ? { count: count("all") } : {}),
-            },
-            {
-              value: "joined",
-              label: "Joined",
-              ...(list.data ? { count: count("joined") } : {}),
-            },
-            ...(["ACTIVE", "UPCOMING", "ENDED", "CANCELLED"] as const).map(
-              (status) => ({
-                value: status,
-                label: STATUS_LABEL[status],
-                ...(list.data ? { count: count(status) } : {}),
-              }),
-            ),
-          ]}
-        />
-        {canManage && (
+    <>
+      {canManage && (
+        <WellnessAction>
           <Button
             variant="accent"
             onClick={() => setDialog({ kind: "create" })}
           >
-            <Plus aria-hidden="true" className="size-4" />
             New challenge
           </Button>
-        )}
-      </div>
+        </WellnessAction>
+      )}
 
       <LoadState
         loading={list.loading}
@@ -170,44 +141,50 @@ export function ChallengesScreen() {
         onRetry={list.reload}
         hasData={list.data !== null}
         subject="the challenges"
-        skeleton="list"
+        skeleton="table"
       >
-        {rows.length === 0 ? (
-          <Card>
-            <EmptyState
-              art={<WellnessArt name="cherries" mood="sleepy" size={104} />}
-              title={
-                list.data && list.data.length > 0
-                  ? "No challenge matches"
-                  : "No challenges yet"
-              }
-              description={
-                list.data && list.data.length > 0
-                  ? undefined
-                  : canManage
-                    ? "Start one and people can join it."
-                    : undefined
-              }
-              compact
-            />
-          </Card>
+        {all.length === 0 ? (
+          <EmptyState
+            art={<WellnessArt name="cherries" mood="happy" size={112} />}
+            title="No challenges yet"
+            {...(canManage
+              ? { description: "Start one and people can join it." }
+              : {})}
+          />
         ) : (
-          <ul className="grid gap-4 md:grid-cols-2">
-            {rows.map((challenge) => (
-              <Row
-                key={challenge.id}
-                challenge={challenge}
+          <div className="flex flex-col gap-5">
+            <SegmentedControl
+              label="Show challenges"
+              value={view}
+              onChange={setView}
+              options={VIEWS}
+              className="self-start"
+            />
+            {rows.length === 0 ? (
+              <p className="border-t border-line py-6 text-body-sm text-muted">
+                {NOTHING[view]}
+              </p>
+            ) : (
+              <ChallengeTable
+                rows={rows}
                 today={today}
                 canManage={canManage}
-                onOpen={(kind) => setDialog({ kind, challenge })}
+                onOpen={(kind, challenge) => setDialog({ kind, challenge })}
               />
-            ))}
-          </ul>
+            )}
+          </div>
         )}
       </LoadState>
 
       {dialog?.kind === "create" && (
-        <CreateChallengeDialog onClose={close} onCreated={done} />
+        <CreateChallengeDialog
+          onClose={close}
+          onCreated={() => {
+            /* Where the new one is. */
+            setView("open");
+            done();
+          }}
+        />
       )}
       {dialog?.kind === "join" && (
         <JoinDialog
@@ -217,9 +194,6 @@ export function ChallengesScreen() {
           boardHref={challengeHref(dialog.challenge)}
         />
       )}
-      {dialog?.kind === "results" && (
-        <ResultsDialog challenge={dialog.challenge} onClose={close} />
-      )}
       {dialog?.kind === "edit" && (
         <EditChallengeDialog
           challenge={dialog.challenge}
@@ -228,133 +202,155 @@ export function ChallengesScreen() {
         />
       )}
       {dialog?.kind === "leave" && (
-        <ConfirmDialog
-          open
+        <LeaveDialog
+          challenge={dialog.challenge}
           onClose={close}
-          loading={busy}
-          tone="primary"
-          title={`Leave ${dialog.challenge.title}?`}
-          body="You disappear from its board at once. What you logged stays yours, and you can join again later."
-          confirmLabel="Leave"
-          onConfirm={() => {
-            const target = dialog.challenge;
-            void run(
-              () => actions.leaveChallenge(target.id),
-              `You left ${target.title}`,
-            );
-          }}
+          onLeft={done}
         />
       )}
       {dialog?.kind === "cancel" && (
-        <ConfirmDialog
-          open
+        <CancelChallengeDialog
+          challenge={dialog.challenge}
           onClose={close}
-          loading={busy}
-          title={`Cancel ${dialog.challenge.title}?`}
-          body="It stops for everybody and no totals are ever released. This cannot be undone."
-          confirmLabel="Cancel challenge"
-          onConfirm={() => {
-            const target = dialog.challenge;
-            void run(
-              () => actions.cancelChallenge(target.id),
-              `${target.title} was cancelled`,
-            );
-          }}
+          onCancelled={done}
         />
       )}
-    </div>
+    </>
   );
 }
 
-function Row({
-  challenge,
+function ChallengeTable({
+  rows,
   today,
   canManage,
   onOpen,
 }: {
-  challenge: ApiChallenge;
+  rows: readonly ApiChallenge[];
   today: string;
   canManage: boolean;
-  onOpen: (kind: "join" | "results" | "edit" | "cancel" | "leave") => void;
+  onOpen: (
+    kind: "join" | "edit" | "cancel" | "leave",
+    challenge: ApiChallenge,
+  ) => void;
 }) {
-  const open = challenge.status === "UPCOMING" || challenge.status === "ACTIVE";
-  const cancelled = challenge.status === "CANCELLED";
+  const router = useRouter();
+  return (
+    <TableWrap className={LEDGER_TABLE} caption="Challenges">
+      <THead>
+        <TH>Challenge</TH>
+        <TH className="hidden sm:table-cell">When</TH>
+        <TH align="right">
+          <span className="sr-only">Joining</span>
+        </TH>
+      </THead>
+      <TBody>
+        {rows.map((challenge) => {
+          const items = challengeActions(challenge, canManage, (kind) =>
+            onOpen(kind, challenge),
+          );
+          const when = (
+            <StatusLine
+              tone={challenge.status === "ACTIVE" ? "moving" : "quiet"}
+            >
+              {statusText(challenge, today)}
+            </StatusLine>
+          );
+          return (
+            <TR
+              key={challenge.id}
+              interactive
+              onClick={rowClick(() => router.push(challengeHref(challenge)))}
+            >
+              <TDPrimary
+                title={
+                  <Link
+                    href={challengeHref(challenge)}
+                    className="underline-offset-4 [overflow-wrap:anywhere] hover:underline"
+                  >
+                    {challenge.title}
+                  </Link>
+                }
+                subtitle={
+                  <>
+                    <span className="block">
+                      {METRIC_LABEL[challenge.metric]},{" "}
+                      {MODE_LABEL[challenge.mode].toLowerCase()},{" "}
+                      {windowText(challenge.startsOn, challenge.endsOn)}
+                    </span>
+                    <span className="mt-1 block sm:hidden">{when}</span>
+                  </>
+                }
+              />
+              <TD className="hidden sm:table-cell">{when}</TD>
+              <TD align="right">
+                <span className="inline-flex items-center justify-end gap-2">
+                  {challenge.joined ? (
+                    <span className="text-body-sm text-muted">Joined</span>
+                  ) : (
+                    isOpen(challenge) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onOpen("join", challenge)}
+                        aria-label={`Join ${challenge.title}`}
+                      >
+                        Join
+                      </Button>
+                    )
+                  )}
+                  {items.length > 0 && (
+                    <RowActions
+                      label={`Actions for ${challenge.title}`}
+                      items={items}
+                    />
+                  )}
+                </span>
+              </TD>
+            </TR>
+          );
+        })}
+      </TBody>
+    </TableWrap>
+  );
+}
 
-  const items: RowActionItem[] = [
+/**
+ * What the menu offers: leaving, for somebody who joined, and what whoever runs
+ * challenges may do to this one. The same on the list and on its own page.
+ */
+export function challengeActions(
+  challenge: ApiChallenge,
+  canManage: boolean,
+  onPick: (kind: "leave" | "edit" | "cancel") => void,
+): RowActionItem[] {
+  const runs = canManage && challenge.status !== "CANCELLED";
+  return [
     ...(challenge.joined
       ? [
           {
             key: "leave",
             label: "Leave challenge",
             icon: <DoorOpen aria-hidden="true" className="size-4" />,
-            onSelect: () => onOpen("leave"),
+            onSelect: () => onPick("leave"),
           },
         ]
       : []),
-    ...(canManage
+    ...(runs
       ? [
-          ...(challenge.joined ? (["separator"] as const) : []),
           {
-            key: "results",
-            label: "Results",
-            icon: <ChartColumn aria-hidden="true" className="size-4" />,
-            onSelect: () => onOpen("results"),
+            key: "edit",
+            label: "Edit",
+            icon: <PencilLine aria-hidden="true" className="size-4" />,
+            onSelect: () => onPick("edit"),
           },
-          ...(!cancelled
-            ? [
-                {
-                  key: "edit",
-                  label: "Edit",
-                  icon: <PencilLine aria-hidden="true" className="size-4" />,
-                  onSelect: () => onOpen("edit"),
-                },
-                {
-                  key: "cancel",
-                  label: "Cancel challenge",
-                  icon: <Ban aria-hidden="true" className="size-4" />,
-                  tone: "danger" as const,
-                  onSelect: () => onOpen("cancel"),
-                },
-              ]
-            : []),
+          {
+            key: "cancel",
+            label: "Cancel challenge",
+            icon: <Ban aria-hidden="true" className="size-4" />,
+            tone: "danger" as const,
+            onSelect: () => onPick("cancel"),
+          },
         ]
       : []),
   ];
-
-  return (
-    <ChallengeCard
-      challenge={challenge}
-      today={today}
-      href={challengeHref(challenge)}
-      menu={
-        items.length > 0 ? (
-          <RowActions label={`Actions for ${challenge.title}`} items={items} />
-        ) : undefined
-      }
-      actions={
-        <>
-          {open && !challenge.joined && (
-            <Button
-              size="sm"
-              variant="accent"
-              onClick={() => onOpen("join")}
-              aria-label={`Join ${challenge.title}`}
-            >
-              Join
-            </Button>
-          )}
-          {challenge.joined && !cancelled && (
-            <ButtonLink
-              size="sm"
-              variant="secondary"
-              href={challengeHref(challenge)}
-              aria-label={`Board for ${challenge.title}`}
-            >
-              Board
-            </ButtonLink>
-          )}
-        </>
-      }
-    />
-  );
 }

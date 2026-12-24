@@ -128,45 +128,41 @@ describe("asking", () => {
 });
 
 describe("your week", () => {
+  const week = async () => {
+    const heading = await screen.findByRole("heading", { name: "Your week" });
+    return within(heading.closest("section") as HTMLElement);
+  };
+  /** The answer beside a label in the strip of facts. */
+  const fact = (scope: ReturnType<typeof within>, label: string) =>
+    scope.getByText(label).nextElementSibling as HTMLElement;
+
   it("keeps what was logged apart from what was graded, and says what is waiting", async () => {
     api.report.mockResolvedValue(
       answer([], { me: counts({ ...BOLA, logged: 5, ungraded: 1 }) }),
     );
     render(<DeliveryScreen />);
-    await screen.findByText("Your week");
+    const mine = await week();
 
-    const logged = screen
-      .getByText("Logged")
-      .closest(".rounded-2xl") as HTMLElement;
-    expect(within(logged).getByText("5")).toBeInTheDocument();
+    expect(mine.getByText("5 tasks logged")).toBeInTheDocument();
     expect(
-      within(logged).getByText("1 waiting for review"),
+      mine.getByText("4 graded, 1 waiting for review"),
     ).toBeInTheDocument();
-    const graded = screen
-      .getByText("Graded")
-      .closest(".rounded-2xl") as HTMLElement;
-    expect(within(graded).getByText("4")).toBeInTheDocument();
-    const rate = screen
-      .getByText("Delivery rate")
-      .closest(".rounded-2xl") as HTMLElement;
-    expect(within(rate).getByText("63%")).toBeInTheDocument();
+    expect(fact(mine, "Delivery rate")).toHaveTextContent("63%");
+    /* What it is taken over is behind the icon. */
     expect(
-      within(rate).getByText(/Over the 4 graded\. Done counts as one/),
+      mine.getByText(/Taken over what has been graded\. Done counts as one/),
     ).toBeInTheDocument();
   });
 
   it("lists the four outcomes in the grades' own words, once something is graded", async () => {
     render(<DeliveryScreen />);
-    await screen.findByText("Your week");
+    const mine = await week();
 
-    const outcomes = screen.getByRole("list", {
-      name: "How the graded tasks came out",
-    });
     expect(
-      within(outcomes)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["Done 2", "Partly done 1", "Not done 0", "Rejected 1"]);
+      ["Done", "Partly done", "Not done", "Rejected"].map(
+        (label) => fact(mine, label).textContent,
+      ),
+    ).toEqual(["2", "1", "0", "1"]);
   });
 
   it("says nothing graded yet, never 0%, and shows no row of noughts", async () => {
@@ -174,14 +170,14 @@ describe("your week", () => {
       answer([], { me: counts({ logged: 3, ungraded: 3 }) }),
     );
     render(<DeliveryScreen />);
-    await screen.findByText("Your week");
+    await week();
 
-    expect(screen.getByText("Nothing graded yet")).toBeInTheDocument();
-    expect(screen.queryByText(/0%/)).toBeNull();
     expect(
-      screen.queryByRole("list", { name: "How the graded tasks came out" }),
-    ).toBeNull();
-    expect(screen.getByText("3 waiting for review")).toBeInTheDocument();
+      screen.getByText("Nothing graded yet, 3 waiting for review"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/0%/)).toBeNull();
+    expect(screen.queryByText("Delivery rate")).toBeNull();
+    expect(screen.queryByText("Rejected")).toBeNull();
   });
 
   it("prints a real 0% when something was graded and not done", async () => {
@@ -189,19 +185,17 @@ describe("your week", () => {
       answer([], { me: counts({ logged: 1, notCompleted: 1, rate: 0 }) }),
     );
     render(<DeliveryScreen />);
-    await screen.findByText("Your week");
+    await week();
 
     expect(screen.getByText("0%")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing graded yet")).toBeNull();
+    expect(screen.queryByText(/Nothing graded yet/)).toBeNull();
   });
 
-  it("is an empty state, not an error, for a week with nothing logged", async () => {
+  it("is a plain answer, not an error, for a week with nothing logged", async () => {
     api.report.mockResolvedValue(answer([], { me: counts() }));
     render(<DeliveryScreen />);
 
-    expect(
-      await screen.findByText("Nothing logged this week"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Nothing logged")).toBeInTheDocument();
     expect(screen.queryByText(/did not load/)).toBeNull();
     expect(screen.queryByText("Delivery rate")).toBeNull();
   });
@@ -213,6 +207,71 @@ describe("your week", () => {
     expect(
       await screen.findByText("No week of your own to show"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("a week read from Projects", () => {
+  /* What the API sends for one: the same number twice, and no rate. */
+  const finished = (n: number) => counts({ logged: n, completed: n });
+  const week = {
+    start: THIS_WEEK,
+    end: "2026-11-08",
+    closed: false,
+    source: "PROJECT_TASKS" as const,
+  };
+  const GRADE_WORDS =
+    /graded|waiting for review|Delivery rate|Rejected|Partly done|%|logged/i;
+
+  it("says how many were finished, and nothing about grades", async () => {
+    api.report.mockResolvedValue(
+      answer([row("Aisha Bello", finished(3)), row("Bola Eze", finished(1))], {
+        week,
+        me: finished(6),
+        scope: "REPORTS",
+        summary: { people: 2, logged: 4, graded: 4, rate: null },
+        silent: 2,
+      }),
+    );
+    const { container } = render(<DeliveryScreen />);
+
+    expect(await screen.findByText("6 tasks finished")).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Person", "Tasks finished"]);
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => r.textContent),
+    ).toEqual(["Aisha Bello3", "Bola Eze1"]);
+    expect(
+      screen.getByText("2 other people finished nothing this week."),
+    ).toBeInTheDocument();
+    /* It said "Graded 6" beside "Nothing graded yet". */
+    expect(container.textContent).not.toMatch(GRADE_WORDS);
+  });
+
+  it("is a plain answer when nothing was finished", async () => {
+    api.report.mockResolvedValue(
+      answer([], {
+        week,
+        me: finished(0),
+        scope: "ALL",
+        summary: { people: 0, logged: 0, graded: 0, rate: null },
+        silent: 40,
+      }),
+    );
+    const { container } = render(<DeliveryScreen />);
+
+    expect(await screen.findByText("No tasks finished")).toBeInTheDocument();
+    expect(
+      screen.getByText("Nobody finished tasks this week."),
+    ).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(GRADE_WORDS);
+    expect(container.textContent).not.toMatch(/40/);
   });
 });
 
@@ -255,7 +314,11 @@ describe("the team", () => {
     const names = within(table)
       .getAllByRole("row")
       .slice(1)
-      .map((r) => within(r).getAllByRole("cell")[0]?.textContent);
+      .map(
+        (r) =>
+          within(r).getByRole("rowheader").querySelector("span span span")
+            ?.textContent ?? "",
+      );
     expect(names).toEqual(["Aisha Bello", "Bola Eze", "Chidi Obi"]);
     /* Headers are text, not controls that sort. */
     expect(within(table).queryAllByRole("button")).toHaveLength(0);
@@ -279,11 +342,8 @@ describe("the team", () => {
     ).toEqual([
       "Person",
       "Logged",
-      "Done",
-      "Partly done",
-      "Not done",
-      "Rejected",
-      "Not graded yet",
+      "Waiting for review",
+      "Grades",
       "Delivery rate",
     ]);
     const aisha = within(table)
@@ -297,8 +357,7 @@ describe("the team", () => {
     const cells = within(aisha)
       .getAllByRole("cell")
       .map((c) => c.textContent);
-    expect(cells[1]).toBe("2");
-    expect(cells[6]).toBe("2");
+    expect(cells).toEqual(["2", "2", "", "Nothing graded yet"]);
 
     const bola = within(table)
       .getByText("Bola Eze")
@@ -307,10 +366,10 @@ describe("the team", () => {
       within(bola)
         .getAllByRole("cell")
         .map((c) => c.textContent),
-    ).toEqual(["Bola Eze", "4", "2", "1", "0", "1", "0", "63%"]);
+    ).toEqual(["4", "0", "2 done, 1 partly done, 1 rejected", "63%"]);
   });
 
-  it("has the summary, the waiting count and a way to the queue, and says how many logged nothing", async () => {
+  it("has the summary and the waiting count, and says how many logged nothing", async () => {
     api.report.mockResolvedValue(
       answer(team, { me: BOLA, scope: "REPORTS", summary, silent: 2 }),
     );
@@ -318,7 +377,9 @@ describe("the team", () => {
     await screen.findByText("Your team");
 
     expect(screen.getByText("People who logged")).toBeInTheDocument();
-    expect(screen.getByText("Tasks graded")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Waiting for review")[0]?.nextElementSibling,
+    ).toHaveTextContent("2");
     expect(screen.getByText("83%")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Review tasks" })).toBeNull();
     expect(
@@ -362,11 +423,8 @@ describe("the team", () => {
     render(<DeliveryScreen />);
 
     expect(
-      await screen.findByText("Nobody logged tasks this week"),
+      await screen.findByText("Nobody logged tasks this week."),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("There is nothing to show for this week."),
-    ).toBeNull();
     expect(screen.queryByText(/have not logged any yet/)).toBeNull();
     expect(screen.queryByText(/391/)).toBeNull();
   });
@@ -383,30 +441,24 @@ describe("the team", () => {
     render(<DeliveryScreen />);
 
     expect(
-      await screen.findByText("Nobody logged tasks this week"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("3 people have not logged any yet."),
+      await screen.findByText(
+        "Nobody logged tasks this week. 3 people have not logged any yet.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByText(/did not load/)).toBeNull();
   });
 
-  it("draws the same people as cards for a phone, with the same numbers", async () => {
+  it("draws each person once, with what is waiting under the name on a phone", async () => {
     api.report.mockResolvedValue(
       answer(team, { me: BOLA, scope: "REPORTS", summary, silent: 0 }),
     );
     render(<DeliveryScreen />);
     await screen.findByText("Your team");
 
-    /* Once in the table and once as a card; CSS shows one of them. */
-    expect(screen.getAllByText("Bola Eze")).toHaveLength(2);
-    const card = screen
-      .getAllByText("Bola Eze")
-      .map((el) => el.closest("li"))
-      .find(Boolean) as HTMLElement;
-    expect(within(card).getByText("Not graded yet")).toBeInTheDocument();
-    expect(within(card).getByText("63%")).toBeInTheDocument();
+    expect(screen.getAllByText("Bola Eze")).toHaveLength(1);
+    const aisha = screen.getByRole("rowheader", { name: /Aisha Bello/ });
+    expect(within(aisha).getByText("2 waiting for review")).toBeInTheDocument();
   });
 
   it("turns the page with the API's own page, and keeps what was on screen while it comes", async () => {
@@ -523,7 +575,7 @@ describe("when it does not load", () => {
     expect(
       await screen.findByText("The weekly delivery report did not load"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Nothing logged this week")).toBeNull();
+    expect(screen.queryByText("Nothing logged")).toBeNull();
     expect(screen.queryByText("Your week")).toBeNull();
 
     api.report.mockResolvedValue(answer([], { me: BOLA }));
