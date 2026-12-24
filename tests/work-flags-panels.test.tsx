@@ -381,7 +381,7 @@ describe.each(PANELS)("%s", (_name, mount) => {
       });
       const view = mount({ own: true });
       expect(
-        screen.getByText(/3 finished · 2 flagged as wrong/),
+        screen.getByText(/3 finished( in Projects)? · 2 flagged as wrong/),
       ).toBeInTheDocument();
       view.unmount();
       hook.flags = flagsState();
