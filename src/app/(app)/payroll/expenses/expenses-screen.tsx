@@ -484,7 +484,12 @@ function Owed({
             key={claim.id}
             className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3"
           >
-            <Avatar name={claim.employeeName} size="sm" tone="accent" />
+            <Avatar
+              name={claim.employeeName}
+              employeeId={claim.employeeId}
+              size="sm"
+              tone="accent"
+            />
             <div className="min-w-0 flex-1">
               <button
                 type="button"

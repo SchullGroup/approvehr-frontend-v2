@@ -653,6 +653,7 @@ export function Directory({
                           )}
                           <TDPrimary
                             avatar={fullName(e)}
+                            personId={e.id}
                             title={
                               <TextLink href={`/people/${e.id}`}>
                                 {fullName(e)}

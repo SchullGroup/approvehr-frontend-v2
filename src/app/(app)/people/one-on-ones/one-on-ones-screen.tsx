@@ -368,6 +368,7 @@ function CoverageRow({ row }: { row: ApiCoverageRow }) {
     <TR>
       <TDPrimary
         avatar={row.employeeName}
+        personId={row.employeeId}
         title={row.employeeName}
         subtitle={row.jobTitle}
       />

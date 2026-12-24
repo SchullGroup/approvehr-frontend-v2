@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ApiBoard } from "@/lib/api/announcements";
@@ -46,7 +46,8 @@ describe("an instant renders in the company's zone, not UTC's", () => {
 
     render(<AnnouncementsPanel board={board} />);
 
-    /* The day it was posted is on the row, before anything is opened. */
+    /* One closed line on Home. The day it was posted is on the row inside. */
+    fireEvent.click(screen.getByRole("button", { name: /Noticeboard/ }));
     expect(screen.getByText(/24 Jul/)).toBeInTheDocument();
     expect(screen.queryByText(/23 Jul/)).not.toBeInTheDocument();
   });

@@ -169,6 +169,7 @@ function PersonRow({
       <TDPrimary
         className="w-full max-w-0 sm:w-1/2"
         avatar={row.payeeName}
+        personId={row.employeeId}
         avatarTone="accent"
         title={
           href ? (

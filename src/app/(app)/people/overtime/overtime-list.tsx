@@ -152,6 +152,7 @@ export function OvertimeList({
               <TR key={row.id}>
                 <TDPrimary
                   avatar={row.name}
+                  personId={row.employeeId}
                   avatarTone="accent"
                   title={row.name}
                   subtitle={detail(row)}

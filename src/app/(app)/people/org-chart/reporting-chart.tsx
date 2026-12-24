@@ -491,6 +491,7 @@ const ChartCard = memo(function ChartCard({
     >
       <Avatar
         name={person.name}
+        employeeId={person.id}
         size="sm"
         tone={matched ? "accent" : "neutral"}
       />

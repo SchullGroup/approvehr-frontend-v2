@@ -206,6 +206,7 @@ function ChangeTable({
               <TDPrimary
                 className="whitespace-nowrap"
                 avatar={row.name}
+                personId={row.employeeId}
                 title={
                   <TextLink href={`/people/${row.employeeId}`}>
                     {row.name}

@@ -270,7 +270,7 @@ export const WIDGETS: readonly WidgetSpec[] = [
     blurb:
       "Committed and not yet paid out: staff loans, approved expenses, overtime awaiting approval.",
     group: "pay",
-    span: "quarter",
+    span: "half",
     source: "dashboard",
     permission: "VIEW_SALARIES",
     defaultFor: ["owner", "admin", "custom"],
@@ -392,7 +392,7 @@ export const WIDGETS: readonly WidgetSpec[] = [
     title: "Your last payslip",
     blurb: "What you took home, and whether the money has actually left.",
     group: "you",
-    span: "half",
+    span: "quarter",
     source: "dashboard",
     defaultFor: ["staff"],
   },

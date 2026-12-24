@@ -230,7 +230,12 @@ export function OvertimeSheet({
                   className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:gap-4"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar name={person.name} size="sm" tone="accent" />
+                    <Avatar
+                      name={person.name}
+                      employeeId={person.employeeId}
+                      size="sm"
+                      tone="accent"
+                    />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
                         <span className="truncate font-medium text-ink">

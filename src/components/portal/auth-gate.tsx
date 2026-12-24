@@ -280,7 +280,11 @@ function SignIn() {
                         : "border-line bg-surface hover:border-line-strong hover:bg-canvas",
                     )}
                   >
-                    <Avatar name={fullName(employee)} size="sm" />
+                    <Avatar
+                      name={fullName(employee)}
+                      employeeId={employee.id}
+                      size="sm"
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-body-sm font-medium text-ink">
                         {fullName(employee)}

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CaptchaSlot } from "@/components/marketing/captcha-slot";
-import { ApprovalMark, Button } from "@/components/ui";
+import { ApprovalMark } from "@/components/brand/approval-mark";
+import { careersButton } from "@/components/marketing/careers-button";
 import {
   FieldError,
   RequiredMark,
@@ -712,9 +714,20 @@ export function ApplyForm({
           </p>
         )}
 
-        <Button type="submit" variant="accent" loading={busy} block>
+        <button
+          type="submit"
+          disabled={busy}
+          aria-busy={busy || undefined}
+          className={careersButton("solid", "w-full")}
+        >
+          {busy && (
+            <Loader2
+              aria-hidden="true"
+              className="size-4 animate-spin motion-reduce:animate-none"
+            />
+          )}
           Send application
-        </Button>
+        </button>
 
         {anyUploading && (
           <p className="text-body-sm text-slate-muted" role="status">

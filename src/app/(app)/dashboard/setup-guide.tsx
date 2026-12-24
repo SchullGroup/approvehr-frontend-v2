@@ -1,10 +1,12 @@
 "use client";
 
-import { X } from "lucide-react";
-import { ButtonLink, IconButton } from "@/components/ui";
+import Link from "next/link";
+import { ArrowRight, Check, X } from "lucide-react";
+import { Button, Card, CardHeader } from "@/components/ui";
 import { useCan } from "@/lib/permissions";
 import { useSetupChecklist } from "@/lib/store/setup-checklist";
 import { checklistProgress, checklistRows } from "../settings/checklist";
+import { STATUS } from "../settings/setup-row";
 import { dismissGuide, useSetupGuideState } from "@/lib/store/setup-guide";
 
 /**
@@ -43,42 +45,65 @@ export function SetupCard() {
   const progress = checklistProgress(rows);
   if (progress.outstanding.length === 0) return null;
 
-  const next = progress.outstanding[0];
-  if (!next) return null;
-
   return (
-    <section
-      aria-labelledby="setup-card-title"
-      className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
-    >
-      <div className="min-w-0 max-sm:basis-full">
-        <div className="flex flex-wrap items-baseline gap-x-3">
-          <h2 id="setup-card-title" className="font-semibold text-ink">
-            Setting up your company
-          </h2>
-          <span className="tabular text-body-sm text-muted">
-            {progress.done} of {progress.total} done
-          </span>
-        </div>
-        <p className="mt-0.5 text-body-sm text-body">{next.detail}</p>
-      </div>
-      <div className="flex items-center gap-2">
-        <ButtonLink
-          href={next.href}
-          variant="outline"
-          size="sm"
-          aria-label={`Continue: ${next.title}`}
-        >
-          Continue
-        </ButtonLink>
-        <IconButton
-          label="Hide setting up your company"
-          size="sm"
-          onClick={dismissGuide}
-        >
-          <X aria-hidden="true" className="size-4" />
-        </IconButton>
-      </div>
-    </section>
+    <Card as="section" className="mb-4" aria-labelledby="setup-card-title">
+      <CardHeader
+        level={2}
+        title={<span id="setup-card-title">Setting up your company</span>}
+        description={`${progress.done} of ${progress.total} done`}
+        action={
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={dismissGuide}
+            aria-label="Hide setting up your company"
+          >
+            <X aria-hidden="true" className="size-4" />
+            Hide
+          </Button>
+        }
+      />
+      {/* What is left, not the whole list: the count above says how much is
+          done, and Settings shows each step beside its own page. */}
+      <ul className="divide-y divide-line border-t border-line">
+        {progress.outstanding.map((row) => {
+          const done = row.status === "done";
+          return (
+            <li key={row.id}>
+              <Link
+                href={row.href}
+                className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+              >
+                <span
+                  aria-hidden="true"
+                  className={
+                    done
+                      ? "flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text"
+                      : "flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong"
+                  }
+                >
+                  {done && <Check className="size-3.5" />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium text-ink">{row.title}</span>
+                  {!done && (
+                    <span className="truncate text-body-sm text-muted">
+                      {row.detail}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-meta text-muted">
+                  {STATUS[row.status].label}
+                </span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted"
+                />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }

@@ -243,6 +243,7 @@ export function RotaGrid({
               >
                 <Avatar
                   name={row.name}
+                  employeeId={row.employeeId}
                   size="sm"
                   tone="accent"
                   {...(wide ? { className: "max-lg:hidden" } : {})}

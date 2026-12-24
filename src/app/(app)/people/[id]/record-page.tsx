@@ -44,6 +44,7 @@ import {
 import { useCan } from "@/lib/permissions";
 import { isUuid } from "@/lib/api/audit";
 import { useDepartments } from "@/lib/store/departments";
+import { EditPhoto } from "@/components/people/edit-photo";
 import { useQueriesSwitch, useQueryRegister } from "@/lib/store/queries";
 import { useSession } from "@/lib/store/session";
 import { formatDay } from "@/lib/time";
@@ -416,7 +417,13 @@ function EmployeeRecordReader({ id }: { id: string }) {
     <>
       <PageHeader
         breadcrumb={[{ href: "/people", label: "Employees" }]}
-        portrait={<Avatar name={name} src={employee.avatarUrl} size="lg" />}
+        portrait={
+          canEditRecords ? (
+            <EditPhoto employeeId={employee.id} name={name} />
+          ) : (
+            <Avatar name={name} employeeId={employee.id} size="lg" />
+          )
+        }
         title={name}
         meta={
           archived ? (

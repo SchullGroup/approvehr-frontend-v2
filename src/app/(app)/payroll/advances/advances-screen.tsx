@@ -217,7 +217,12 @@ export function AdvancesScreen() {
                   key={advance.id}
                   className="flex items-center gap-x-5 gap-y-2 py-3"
                 >
-                  <Avatar name={advance.employeeName} size="sm" tone="accent" />
+                  <Avatar
+                    name={advance.employeeName}
+                    employeeId={advance.employeeId}
+                    size="sm"
+                    tone="accent"
+                  />
                   <div className="flex min-w-0 flex-1 gap-x-5 max-sm:flex-col sm:items-center">
                     <button
                       type="button"

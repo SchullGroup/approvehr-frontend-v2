@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { ApprovalMark } from "./approval-mark";
+import { ApprovalMark } from "@/components/brand/approval-mark";
 
 /**
  * Something is being worked out, and the page is waiting for it.

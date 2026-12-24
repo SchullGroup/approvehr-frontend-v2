@@ -226,7 +226,12 @@ function Person({
 }) {
   return (
     <li className="flex min-w-0 items-center gap-3 py-2">
-      <Avatar name={row.employeeName} size="sm" tone="accent" />
+      <Avatar
+        name={row.employeeName}
+        employeeId={row.employeeId}
+        size="sm"
+        tone="accent"
+      />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1">
           <Link
