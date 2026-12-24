@@ -2,15 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  TableWrap,
-  rowClick,
-} from "@/components/ui";
+import { TBody, TD, TH, THead, TR, TableWrap, rowClick } from "@/components/ui";
 import { StatusLine } from "@/components/ui/ledger";
 import { ProgramDot } from "@/components/projects/program-parts";
 import type { Program } from "@/lib/projects/programs";
