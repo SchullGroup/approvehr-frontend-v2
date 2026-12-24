@@ -78,7 +78,6 @@ export function AdvertPanel({
   onPart: (part: AdvertPart | null) => void;
 }) {
   const settings = useCareersSettings();
-  const live = liveOf(posting).state === "LIVE";
   /* Not `editable`, which is also false in a demo, where the form can be changed.
      Somebody who only approves may read both, and every save would be refused. */
   const canManage = useCan("MANAGE_HIRING");
@@ -101,7 +100,6 @@ export function AdvertPanel({
             company={
               settings.settings?.branding.name ?? DEMO_SETTINGS.branding.name
             }
-            live={live}
           />
         ) : (
           <ScreeningWorkbench postingId={posting.id} />

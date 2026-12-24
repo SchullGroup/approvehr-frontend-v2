@@ -506,13 +506,6 @@ export function isDefinitionValid(definition: FormDefinition): boolean {
  * what a button does is a function with a test rather than a handler with a
  * closure.
  */
-export function addQuestion(
-  questions: readonly FormQuestion[],
-  kind: QuestionKind,
-): FormQuestion[] {
-  return [...questions, blankQuestion(kind)];
-}
-
 export function updateQuestion(
   questions: readonly FormQuestion[],
   id: string,
