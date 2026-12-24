@@ -1,16 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Button,
-  LedgerSection,
-  LoadState,
-  Skeleton,
-  StatusLine,
-} from "@/components/ui";
+import { Button, LoadState, Skeleton, StatusLine, Tabs } from "@/components/ui";
 import { NoAccess } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { Refusal, reasonOf } from "@/components/settings/setting-rows";
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { ApiError } from "@/lib/api/client";
 import { company } from "@/lib/api/endpoints";
 import { usePermissions } from "@/lib/permissions";
@@ -20,6 +15,12 @@ import {
   WorkTrackersSection,
   type WorkTrackerReturn,
 } from "./work-trackers-section";
+import { INTEGRATION_TABS, type IntegrationTab } from "./tabs";
+
+const TAB_LABEL: Record<IntegrationTab, string> = {
+  trackers: "Work trackers",
+  upcoming: "Not ready yet",
+};
 
 const HEADING = {
   title: "Integrations",
@@ -47,22 +48,41 @@ const BUILT: ReadonlySet<string> = new Set(["biometric"]);
  */
 export function IntegrationsList({
   workTrackerReturn,
+  initialTab = "trackers",
 }: {
   workTrackerReturn: WorkTrackerReturn;
+  initialTab?: IntegrationTab;
 }) {
+  const [tab, changeTab] = useUrlTab(initialTab, INTEGRATION_TABS);
   const { can, loading } = usePermissions();
   const allowed = !loading && can("MANAGE_SETTINGS");
   return (
     <>
-      <PageHeader {...HEADING} />
-      <PageBody className="flex flex-col gap-10">
+      <PageHeader
+        {...HEADING}
+        tabs={
+          allowed && (
+            <Tabs
+              look="plain"
+              items={INTEGRATION_TABS.map((id) => ({
+                id,
+                label: TAB_LABEL[id],
+              }))}
+              value={tab}
+              onChange={changeTab}
+            />
+          )
+        }
+      />
+      <PageBody>
         {loading ? (
           <Skeleton className="h-40 w-full" />
         ) : allowed ? (
-          <>
+          tab === "trackers" ? (
             <WorkTrackersSection returnStatus={workTrackerReturn} />
+          ) : (
             <NotReady />
-          </>
+          )
         ) : (
           <NoAccess
             title="You cannot manage integrations"
@@ -154,7 +174,7 @@ function NotReady() {
   }
 
   return (
-    <LedgerSection title="Not ready yet">
+    <div>
       <p className="mb-3 text-body-sm text-muted">
         Ask for the ones you want. It decides which we build next.
       </p>
@@ -207,6 +227,6 @@ function NotReady() {
         </ul>
       </LoadState>
       <Refusal className="mt-3">{refused}</Refusal>
-    </LedgerSection>
+    </div>
   );
 }

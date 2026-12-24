@@ -5,7 +5,7 @@
  * pages shared a name. Pay setup also showed internal component codes
  * (LEAVE_ALLOWANCE, THIRTEENTH_MONTH) under every name.
  *
- * Now there is one home: the first page of Pay setup. /settings/payroll leads
+ * Now there is one home: Pay setup's Settings tab. /settings/payroll leads
  * there, overtime keeps its own page instead of being repeated, and the codes
  * are not shown.
  */
@@ -17,18 +17,25 @@ const redirect = vi.fn(() => {
 });
 vi.mock("next/navigation", () => ({ redirect }));
 
-import { paySetupViewFrom } from "@/app/(app)/payroll/pay-setup/tabs";
+import { paySetupTabFrom } from "@/app/(app)/payroll/pay-setup/tabs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("one home for payroll settings", () => {
-  it("opens every old link to a tab on the first page, which holds them all now", () => {
-    for (const old of ["allowances", "deductions", "settings", "extras"])
-      expect(paySetupViewFrom(old)).toBe("home");
-    expect(paySetupViewFrom("nonsense")).toBe("home");
-    expect(paySetupViewFrom(undefined)).toBe("home");
-    expect(paySetupViewFrom("grades")).toBe("grades");
-    expect(paySetupViewFrom("benefits")).toBe("benefits");
+  it("opens every tab from its own link, and old names on Settings", () => {
+    for (const tab of [
+      "allowances",
+      "bonuses",
+      "deductions",
+      "settings",
+      "grades",
+      "benefits",
+    ])
+      expect(paySetupTabFrom(tab)).toBe(tab);
+    expect(paySetupTabFrom("extras")).toBe("settings");
+    expect(paySetupTabFrom("pension")).toBe("settings");
+    expect(paySetupTabFrom("nonsense")).toBe("allowances");
+    expect(paySetupTabFrom(undefined)).toBe("allowances");
   });
 
   it("is where Settings › Payroll leads", async () => {
@@ -38,7 +45,7 @@ describe("one home for payroll settings", () => {
   });
 
   it("does not repeat the overtime form or say there are two doors", () => {
-    const page = read("src/app/(app)/payroll/pay-setup/pay-home.tsx");
+    const page = read("src/app/(app)/payroll/pay-setup/settings-panel.tsx");
     expect(page).not.toContain("<OvertimePolicyFields");
     expect(page).not.toMatch(/here or there/);
     expect(page).toContain('href="/settings/overtime"');

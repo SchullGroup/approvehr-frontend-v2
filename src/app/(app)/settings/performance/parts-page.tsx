@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { Button, LoadState, StatusLine } from "@/components/ui";
 import { StructureEditor } from "@/components/performance/structure-editor";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { PageBody } from "@/components/portal/shell";
 import { fromWire, type Structure } from "@/lib/performance/structure";
 import { useCan } from "@/lib/permissions";
 import {
@@ -13,10 +13,8 @@ import {
 import { useHeld } from "@/lib/use-held";
 import { PartsList } from "./parts-list";
 import { READ_ONLY_MANY } from "./setting-copy";
-import { SCORING_CRUMBS } from "./places";
+import { ScoringHeader } from "./scoring-header";
 import { WhatCounts } from "./what-counts";
-
-export const PARTS_TITLE = "Parts of the score";
 
 /**
  * What the score is made of, and the one place its weights are changed.
@@ -81,9 +79,8 @@ function Weights({
 
   return (
     <>
-      <PageHeader
-        title={PARTS_TITLE}
-        breadcrumb={SCORING_CRUMBS}
+      <ScoringHeader
+        tab="weights"
         action={
           reading && editable ? (
             <Button variant="accent" onClick={() => setEditing(true)}>

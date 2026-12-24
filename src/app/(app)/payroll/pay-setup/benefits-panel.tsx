@@ -5,6 +5,8 @@ import { Building2, Plus, Power, PowerOff, UserPlus } from "lucide-react";
 import {
   ApprovalMark,
   Button,
+  Card,
+  CardBody,
   ConfirmDialog,
   DescriptionList,
   Drawer,
@@ -14,6 +16,9 @@ import {
   LoadState,
   Money,
   RowActions,
+  SegmentedControl,
+  Stat,
+  StatGrid,
   StatusLine,
   TBody,
   TD,
@@ -26,7 +31,6 @@ import {
   useToast,
   type RowActionItem,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
 import type { ApiBenefitEnrolment, ApiBenefitPlan } from "@/lib/api/benefits";
@@ -42,7 +46,6 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { formatDay, todayIn } from "@/lib/time";
 import { EnrolDialog, PlanDialog } from "./benefit-dialogs";
 import { PlanProviderDialog } from "./plan-provider-dialog";
-import { VIEW_TITLE, type Back } from "./tabs";
 
 const failure = (caught: unknown) =>
   caught instanceof ApiError
@@ -69,7 +72,8 @@ const amount = (kobo: number) => <Money amount={kobo / 100} decimals />;
  * qualify understates PAYE, with the shortfall landing on the employer. The
  * API's sentence is read in full beside the switch, and again on the plan.
  */
-export function BenefitsPanel({ back }: { back?: Back }) {
+export function BenefitsPanel() {
+  const [view, setView] = useState<"plans" | "people">("plans");
   const canPrice = useCan("MANAGE_PAY_STRUCTURE");
   const canEnrol = useCan("EDIT_RECORDS");
   const canSeeMoney = useCan("VIEW_SALARIES");
@@ -160,75 +164,91 @@ export function BenefitsPanel({ back }: { back?: Back }) {
 
   return (
     <>
-      <PageHeader
-        title={VIEW_TITLE.benefits}
-        {...(back ? { breadcrumb: back } : {})}
-        {...(canSeeMoney && cost.data && cost.data.people > 0
-          ? {
-              figure: (
-                <Money
-                  amount={cost.data.employerKobo / 100}
-                  decimals
-                  quietKobo
-                  size="figure"
+      {!plans.available ? (
+        <p className="text-body-sm text-muted">{plans.refusal}</p>
+      ) : (
+        <LoadState
+          loading={plans.loading || (!plans.data && !plans.error)}
+          error={plans.error}
+          subject="the benefits"
+          onRetry={plans.reload}
+          skeleton="table"
+          hasData={list.length > 0}
+        >
+          {list.length === 0 ? (
+            <EmptyState
+              art={<ApprovalMark state="resting" size={104} />}
+              title="No benefits yet"
+              {...(canPrice
+                ? {
+                    action: (
+                      <Button
+                        variant="accent"
+                        onClick={() => adding.show(true)}
+                      >
+                        Add a benefit
+                      </Button>
+                    ),
+                  }
+                : {})}
+            />
+          ) : (
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <SegmentedControl
+                  label="Benefits"
+                  value={view}
+                  onChange={(next) =>
+                    setView(next === "people" ? "people" : "plans")
+                  }
+                  options={[
+                    { value: "plans", label: "Plans" },
+                    { value: "people", label: "Who is on what" },
+                  ]}
                 />
-              ),
-              subline: (
-                <>
-                  <span>
-                    The company pays a month for {people(cost.data.people)}
-                  </span>
-                  <span>Staff pay {amount(cost.data.employeeKobo)}</span>
-                </>
-              ),
-            }
-          : {})}
-        action={
-          canPrice &&
-          plans.available &&
-          list.length > 0 && (
-            <Button variant="accent" onClick={() => adding.show(true)}>
-              <Plus aria-hidden="true" className="size-4" />
-              Add a benefit
-            </Button>
-          )
-        }
-      />
-      <PageBody className="flex flex-col gap-10">
-        {!plans.available ? (
-          <p className="text-body-sm text-muted">{plans.refusal}</p>
-        ) : (
-          <LoadState
-            loading={plans.loading || (!plans.data && !plans.error)}
-            error={plans.error}
-            subject="the benefits"
-            onRetry={plans.reload}
-            skeleton="table"
-            hasData={list.length > 0}
-          >
-            {list.length === 0 ? (
-              <EmptyState
-                art={<ApprovalMark state="resting" size={104} />}
-                title="No benefits yet"
-                {...(canPrice
-                  ? {
-                      action: (
-                        <Button
-                          variant="accent"
-                          onClick={() => adding.show(true)}
-                        >
-                          Add a benefit
-                        </Button>
-                      ),
+                {canPrice && (
+                  <Button
+                    variant="accent"
+                    size="sm"
+                    onClick={() => adding.show(true)}
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    Add a benefit
+                  </Button>
+                )}
+              </div>
+              {canSeeMoney && cost.data && (
+                <StatGrid columns={3}>
+                  <Stat
+                    label="Company pays a month"
+                    value={
+                      <Money
+                        amount={cost.data.employerKobo / 100}
+                        decimals
+                        size="inherit"
+                        className="max-sm:text-body-md"
+                      />
                     }
-                  : {})}
-              />
-            ) : (
-              <>
-                <TableWrap
-                  caption="Benefits, with what the company and staff pay for each"
-                  className={LEDGER_TABLE}
-                >
+                  />
+                  <Stat
+                    label="Staff pay a month"
+                    value={
+                      <Money
+                        amount={cost.data.employeeKobo / 100}
+                        decimals
+                        size="inherit"
+                        className="max-sm:text-body-md"
+                      />
+                    }
+                  />
+                  <Stat
+                    label="People covered"
+                    value={String(cost.data.people)}
+                  />
+                </StatGrid>
+              )}
+              {view === "plans" ? (
+                <TableWrap caption="Benefits, with what the company and staff pay for each">
                   <THead>
                     <TH>Benefit</TH>
                     <TH align="right" className="max-sm:hidden">
@@ -253,42 +273,44 @@ export function BenefitsPanel({ back }: { back?: Back }) {
                     ))}
                   </TBody>
                 </TableWrap>
-
-                <LedgerSection title="Who is covered">
-                  <LoadState
-                    loading={
-                      enrolments.loading ||
-                      (!enrolments.data && !enrolments.error)
-                    }
-                    error={enrolments.error}
-                    subject="who is covered"
-                    onRetry={enrolments.reload}
-                    skeleton="table"
-                    hasData={covered.length > 0}
-                  >
-                    <Covered
-                      rows={covered.filter((row) => showEnded || row.active)}
-                      withPlan
-                      canEnd={canEnrol}
-                      onEnd={endCover}
-                    />
-                    {ended.length > 0 && !showEnded && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="mt-2"
-                        onClick={() => setShowEnded(true)}
-                      >
-                        Show {ended.length} ended
-                      </Button>
-                    )}
-                  </LoadState>
-                </LedgerSection>
-              </>
-            )}
-          </LoadState>
-        )}
-      </PageBody>
+              ) : (
+                <Card>
+                  <CardBody>
+                    <LoadState
+                      loading={
+                        enrolments.loading ||
+                        (!enrolments.data && !enrolments.error)
+                      }
+                      error={enrolments.error}
+                      subject="who is covered"
+                      onRetry={enrolments.reload}
+                      skeleton="table"
+                      hasData={covered.length > 0}
+                    >
+                      <Covered
+                        rows={covered.filter((row) => showEnded || row.active)}
+                        withPlan
+                        canEnd={canEnrol}
+                        onEnd={endCover}
+                      />
+                      {ended.length > 0 && !showEnded && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="mt-2"
+                          onClick={() => setShowEnded(true)}
+                        >
+                          Show {ended.length} ended
+                        </Button>
+                      )}
+                    </LoadState>
+                  </CardBody>
+                </Card>
+              )}
+            </div>
+          )}
+        </LoadState>
+      )}
 
       {adding.about && (
         <PlanDialog

@@ -1,28 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Gift, Pencil, Plus, Scissors, Trash2 } from "lucide-react";
 import {
   Button,
-  Callout,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
   Field,
   Input,
-  LEDGER_TABLE,
-  LedgerSection,
   LoadState,
   Modal,
   RowActions,
   Switch,
-  TBody,
-  TD,
-  TDPrimary,
-  TH,
-  THead,
-  TR,
-  TableWrap,
-  rowClick,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
 import { formatKobo } from "@/lib/api/payroll";
@@ -36,17 +28,18 @@ import {
 } from "@/lib/payroll/line-types";
 import { usePayrollSettings } from "@/lib/payroll/use-settings";
 import { useCan } from "@/lib/permissions";
-import { VIEW_TITLE, type Back } from "./tabs";
 
 const COPY = {
   bonus: {
     title: "Bonuses",
+    empty: "No bonuses yet",
     add: "Add a bonus",
     edit: "Edit bonus",
     example: "Production bonus",
   },
   deduction: {
     title: "One-off deductions",
+    empty: "No one-off deductions yet",
     add: "Add a one-off deduction",
     edit: "Edit deduction",
     example: "Staff purchase",
@@ -65,81 +58,31 @@ const failure = (caught: unknown) =>
  * An amount is optional: a production bonus differs by person, so it is entered
  * when the payroll is worked out.
  */
-export function LineTypesPanel({ back }: { back?: Back }) {
-  const canEdit = useCan("MANAGE_PAY_STRUCTURE");
-  const { settings, loading, error, available, reload, saveDeduction } =
-    usePayrollSettings();
-  const editable = canEdit && available;
-  const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-
-  async function offer(next: boolean) {
-    setBusy(true);
-    setRefused(null);
-    try {
-      await saveDeduction("bonusEnabled", next);
-    } catch (caught) {
-      setRefused(failure(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <PageHeader
-        title={VIEW_TITLE.bonuses}
-        {...(back ? { breadcrumb: back } : {})}
-      />
-      <PageBody>
-        <div className="flex max-w-3xl flex-col gap-10">
-          <LoadState
-            loading={loading}
-            error={error}
-            subject="bonuses and one-off deductions"
-            onRetry={reload}
-            skeleton="list"
-          >
-            <div>
-              <Switch
-                label="Pay bonuses through payroll"
-                checked={settings.bonus.enabled}
-                disabled={!editable || busy}
-                onChange={(event) => void offer(event.target.checked)}
-              />
-              {refused && (
-                <p role="alert" className="mt-2 text-body-sm text-ink">
-                  {refused}
-                </p>
-              )}
-            </div>
-            {settings.bonus.enabled && (
-              <LineTypes kind="bonus" editable={editable} />
-            )}
-            <LineTypes kind="deduction" editable={editable} />
-          </LoadState>
-        </div>
-      </PageBody>
-    </>
-  );
-}
-
-function LineTypes({ kind, editable }: { kind: LineKind; editable: boolean }) {
+export function LineTypesPanel({ kind }: { kind: LineKind }) {
   const copy = COPY[kind];
-  const { lineTypes, saveLineTypes } = usePayrollSettings();
+  const canEdit = useCan("MANAGE_PAY_STRUCTURE");
+  const {
+    settings,
+    lineTypes,
+    loading,
+    error,
+    available,
+    reload,
+    saveDeduction,
+    saveLineTypes,
+  } = usePayrollSettings();
+  const editable = canEdit && available;
   const list = lineTypes[kind];
+  const off = kind === "bonus" && !settings.bonus.enabled;
   const editing = useOpened<LineType | "new">();
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
-  async function remove(type: LineType) {
+  async function attempt(work: () => Promise<void>) {
     setBusy(true);
     setRefused(null);
     try {
-      await saveLineTypes(
-        kind,
-        list.filter((other) => other !== type),
-      );
+      await work();
     } catch (caught) {
       setRefused(failure(caught));
     } finally {
@@ -147,78 +90,88 @@ function LineTypes({ kind, editable }: { kind: LineKind; editable: boolean }) {
     }
   }
 
-  return (
-    <LedgerSection
-      title={copy.title}
-      action={
-        editable && (
-          <Button
-            variant={kind === "bonus" ? "accent" : "outline"}
-            size="sm"
-            onClick={() => editing.show("new")}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            {copy.add}
-          </Button>
-        )
-      }
+  const add = editable && !off && (
+    <Button
+      /* The Deductions tab has its own main button on the card above. */
+      variant={kind === "bonus" ? "accent" : "outline"}
+      size="sm"
+      onClick={() => editing.show("new")}
     >
-      {refused && (
-        <Callout tone="danger" className="mb-3">
-          {refused}
-        </Callout>
-      )}
-      {list.length === 0 ? (
-        <p className="border-t border-line py-4 text-body-sm text-muted">
-          None yet. One named while running payroll is kept here too.
-        </p>
-      ) : (
-        <TableWrap caption={copy.title} className={LEDGER_TABLE}>
-          <THead>
-            <TH>Name</TH>
-            <TH align="right">Usual amount</TH>
-            {editable && (
-              <TH>
-                <span className="sr-only">More</span>
-              </TH>
-            )}
-          </THead>
-          <TBody>
-            {list.map((type) => (
-              <TR
-                key={type.name}
-                {...(editable
-                  ? {
-                      interactive: true,
-                      onClick: rowClick(() => editing.show(type)),
-                    }
-                  : {})}
-              >
-                <TDPrimary
-                  className="w-full"
-                  title={
-                    editable ? (
-                      <button
-                        type="button"
-                        onClick={() => editing.show(type)}
-                        className="text-left font-medium text-ink underline-offset-4 hover:underline"
-                      >
-                        {type.name}
-                      </button>
-                    ) : (
-                      type.name
-                    )
-                  }
-                />
-                <TD align="right" className="tabular whitespace-nowrap">
-                  {type.amountKobo === null ? (
-                    <span className="text-muted">Set each time</span>
-                  ) : (
-                    formatKobo(type.amountKobo)
-                  )}
-                </TD>
-                {editable && (
-                  <TD align="right" className="w-px">
+      <Plus aria-hidden="true" className="size-4" />
+      {copy.add}
+    </Button>
+  );
+
+  return (
+    <Card>
+      <CardHeader
+        level={2}
+        title={copy.title}
+        action={list.length > 0 && add}
+      />
+      <CardBody>
+        <LoadState
+          loading={loading}
+          error={error}
+          subject={copy.title.toLowerCase()}
+          onRetry={reload}
+          skeleton="list"
+          hasData={list.length > 0}
+        >
+          {kind === "bonus" && (
+            <div className={off ? undefined : "border-b border-line pb-4"}>
+              <Switch
+                label="Pay bonuses through payroll"
+                checked={settings.bonus.enabled}
+                disabled={!editable || busy}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  void attempt(() => saveDeduction("bonusEnabled", next));
+                }}
+              />
+            </div>
+          )}
+          {refused && (
+            <p role="alert" className="py-3 text-body-sm text-ink">
+              {refused}
+            </p>
+          )}
+          {off ? null : list.length === 0 ? (
+            <EmptyState
+              compact
+              icon={
+                kind === "bonus" ? (
+                  <Gift aria-hidden="true" />
+                ) : (
+                  <Scissors aria-hidden="true" />
+                )
+              }
+              title={copy.empty}
+              action={add}
+            />
+          ) : (
+            <ul
+              aria-label={copy.title}
+              className={
+                kind === "bonus"
+                  ? "divide-y divide-line [&>li:last-child]:pb-0"
+                  : "-my-2 divide-y divide-line"
+              }
+            >
+              {list.map((type) => (
+                <li
+                  key={type.name}
+                  className="flex min-h-14 items-center gap-4 py-2"
+                >
+                  <span className="min-w-0 flex-1 text-body-sm font-medium text-ink">
+                    {type.name}
+                  </span>
+                  <span className="tabular text-right text-body-sm text-muted">
+                    {type.amountKobo === null
+                      ? "Set on each payroll"
+                      : `Usually ${formatKobo(type.amountKobo)}`}
+                  </span>
+                  {editable && (
                     <RowActions
                       label={`More for ${type.name}`}
                       disabled={busy}
@@ -232,17 +185,23 @@ function LineTypes({ kind, editable }: { kind: LineKind; editable: boolean }) {
                           label: "Remove",
                           icon: <Trash2 aria-hidden="true" />,
                           tone: "danger",
-                          onSelect: () => void remove(type),
+                          onSelect: () =>
+                            void attempt(() =>
+                              saveLineTypes(
+                                kind,
+                                list.filter((other) => other !== type),
+                              ),
+                            ),
                         },
                       ]}
                     />
-                  </TD>
-                )}
-              </TR>
-            ))}
-          </TBody>
-        </TableWrap>
-      )}
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </LoadState>
+      </CardBody>
 
       {editing.about && (
         <LineTypeDialog
@@ -265,7 +224,7 @@ function LineTypes({ kind, editable }: { kind: LineKind; editable: boolean }) {
           }
         />
       )}
-    </LedgerSection>
+    </Card>
   );
 }
 
@@ -355,7 +314,7 @@ function LineTypeDialog({
             inputMode="decimal"
             autoComplete="off"
             value={amount}
-            placeholder="Set each time"
+            placeholder="Set on each payroll"
             className="tabular"
             onChange={(event) => setAmount(amountText(event.target.value))}
           />

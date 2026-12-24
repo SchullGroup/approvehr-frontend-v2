@@ -235,14 +235,13 @@ describe("when it is paid, in the list", () => {
       .map((cell) => cell.textContent)
       .join(" | ");
 
-  it("prints the API's sentence for a scheduled one, and nothing extra for every month", () => {
+  it("prints the API's sentence for a scheduled one, and Monthly for the rest", () => {
     mount();
     expect(cells("Long-service")).toContain(
       "After 3 years of service, then every 3 years",
     );
-    /* "a month" beside the amount has already said it. */
     expect(cells("Transport")).toContain("₦50,000.00 a\u00a0month");
-    expect(cells("Transport")).not.toMatch(/Monthly|Every month/);
+    expect(cells("Transport")).toContain("Monthly");
     expect(cells("Meal")).toContain("₦25,000.00 a\u00a0month");
   });
 
@@ -258,7 +257,9 @@ describe("when it is paid, in the list", () => {
   it("is not there for a deduction, which has no schedule", () => {
     mocks.rows = [union];
     mount("DEDUCTION");
-    expect(cells("Union dues")).toBe("Nobody yet | ₦1,000.00 a\u00a0month | ");
+    expect(cells("Union dues")).toContain("₦1,000.00 a\u00a0month");
+    expect(cells("Union dues")).not.toMatch(/Monthly|payment/);
+    expect(screen.queryByRole("columnheader", { name: "Paid" })).toBeNull();
   });
 
   it("says per payment for a scheduled allowance, and a month otherwise", () => {

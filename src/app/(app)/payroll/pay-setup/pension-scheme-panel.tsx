@@ -3,6 +3,9 @@
 import { useState } from "react";
 import {
   Callout,
+  Card,
+  CardBody,
+  CardHeader,
   EmptyState,
   Input,
   LoadState,
@@ -11,7 +14,6 @@ import {
   Switch,
 } from "@/components/ui";
 import { Search } from "lucide-react";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import { employees as employeesApi } from "@/lib/api/endpoints";
 import { usePayrollSettings } from "@/lib/payroll/use-settings";
@@ -20,9 +22,8 @@ import {
   useEmployeeDirectory,
   useEmployeeMutations,
 } from "@/lib/store/employees-api";
-import { VIEW_TITLE, type Back } from "./tabs";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 /**
  * Who is in the pension scheme: a switch per person, in one place.
@@ -31,7 +32,7 @@ const PAGE_SIZE = 25;
  * them, and payroll stops asking for their pension PIN. The same switch sits on
  * each person's record.
  */
-export function PensionSchemePanel({ back }: { back?: Back }) {
+export function PensionSchemePanel() {
   const canEdit = useCan("MANAGE_PAY_STRUCTURE");
   const { settings, loading: settingsLoading } = usePayrollSettings();
   const [query, setQuery] = useState("");
@@ -80,15 +81,15 @@ export function PensionSchemePanel({ back }: { back?: Back }) {
     );
 
   return (
-    <>
-      <PageHeader
-        title={VIEW_TITLE.pension}
-        {...(back ? { breadcrumb: back } : {})}
-        {...(people.length > 0
-          ? {
-              subline: `${String(people.length - out)} in, ${String(out)} out`,
-            }
-          : {})}
+    <Card>
+      <CardHeader
+        level={2}
+        title="Who is in the pension scheme"
+        description={
+          people.length > 0
+            ? `${String(people.length - out)} in, ${String(out)} out`
+            : undefined
+        }
         action={
           canEdit &&
           people.length > 0 && (
@@ -103,8 +104,8 @@ export function PensionSchemePanel({ back }: { back?: Back }) {
           )
         }
       />
-      <PageBody>
-        <div className="flex max-w-3xl flex-col gap-5">
+      <CardBody>
+        <div className="flex flex-col gap-4">
           {!settingsLoading && !settings.pension.enabled && (
             <p className="text-body-sm text-muted">
               Pension is not deducted for anybody, so this list changes nothing
@@ -146,7 +147,7 @@ export function PensionSchemePanel({ back }: { back?: Back }) {
                   </p>
                 ) : (
                   <>
-                    <ul className="divide-y divide-line border-y border-line">
+                    <ul className="divide-y divide-line">
                       {onPage.map((person) => (
                         <li key={person.id} className="py-3">
                           <Switch
@@ -178,7 +179,7 @@ export function PensionSchemePanel({ back }: { back?: Back }) {
             </>
           )}
         </div>
-      </PageBody>
-    </>
+      </CardBody>
+    </Card>
   );
 }

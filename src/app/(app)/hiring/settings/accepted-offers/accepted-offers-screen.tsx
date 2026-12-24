@@ -37,7 +37,7 @@ const OPTIONS: {
 
 export function AcceptedOffersScreen() {
   return (
-    <HiringSettingsShell title="When an offer is accepted">
+    <HiringSettingsShell>
       <Choice />
     </HiringSettingsShell>
   );

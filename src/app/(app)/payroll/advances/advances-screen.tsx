@@ -12,6 +12,7 @@ import {
   LoadState,
   Money,
   RowActions,
+  Skeleton,
   StatusLine,
   TBody,
   TD,
@@ -20,6 +21,7 @@ import {
   THead,
   TR,
   TableWrap,
+  Tabs,
   rowClick,
   useToast,
 } from "@/components/ui";
@@ -34,6 +36,7 @@ import {
   useMyAdvance,
   type Read,
 } from "@/lib/store/advances";
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { useCan } from "@/lib/permissions";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { dayIn, formatDay } from "@/lib/time";
@@ -47,14 +50,17 @@ import { AskForm } from "./ask-form";
 import { ConfirmAdvance, DeclineAdvanceModal } from "./decisions";
 import { OwnPay, isOpen } from "./own-pay";
 import { PayEarlySettings } from "./settings-dialog";
+import { PAY_EARLY_TABS, type PayEarlyTab } from "./tabs";
 
 /**
  * Drawing pay already earned, before payday.
  *
- * - **Everybody** gets one figure: what they can draw, or where the last one
- *   they asked for has got to.
- * - **An approver** (`APPROVE_LOANS`) gets the request that has waited longest
- *   first, then what is approved and still to be sent, then every request.
+ * - **Earned**: one figure, what they can draw, or where the last one they
+ *   asked for has got to.
+ * - **Waiting on you**, for an approver (`APPROVE_LOANS`): the request that has
+ *   waited longest, then what is approved and still to be sent. It opens first
+ *   when something is there.
+ * - **All requests**, or your own.
  *
  * ## Approved is not paid
  *
@@ -62,7 +68,12 @@ import { PayEarlySettings } from "./settings-dialog";
  * press, for once somebody has sent it, and payroll takes back only what has
  * been marked as paid.
  */
-export function AdvancesScreen() {
+export function AdvancesScreen({
+  asked = null,
+}: {
+  /** The tab a link asked for. */
+  asked?: PayEarlyTab | null;
+}) {
   const canDecide = useCan("APPROVE_LOANS");
   const canSetPolicy = useCan("MANAGE_PAY_STRUCTURE");
   const { employeeId } = useSession();
@@ -73,6 +84,12 @@ export function AdvancesScreen() {
   const policy = useAdvancePolicy();
   const mutations = useAdvanceMutations();
   const toast = useToast();
+
+  const [tab, changeTab] = useUrlTab<PayEarlyTab | "auto">(
+    asked ?? "auto",
+    PAY_EARLY_TABS,
+  );
+  const [opensOn, setOpensOn] = useState<PayEarlyTab | null>(null);
 
   const asking = useOpened<true>();
   const settings = useOpened<{ switchOn: boolean }>();
@@ -120,6 +137,37 @@ export function AdvancesScreen() {
     (advance) => canDecide || !cannotDraw || advance !== current,
   );
 
+  /* Opened with no tab asked for, an approver lands on what waits for them. It
+     is settled once, so answering the last one does not move them away. */
+  const settled =
+    !canDecide ||
+    ((waiting.data !== null || waiting.error !== null) &&
+      (all.data !== null || all.error !== null));
+  if (opensOn === null && settled)
+    setOpensOn(leads || toSend.length > 0 ? "waiting" : "earned");
+  const items = [
+    { id: "earned", label: "Earned" },
+    ...(canDecide
+      ? [
+          {
+            id: "waiting",
+            label: "Waiting on you",
+            ...(requests.length + toSend.length > 0
+              ? { count: requests.length + toSend.length }
+              : {}),
+          },
+        ]
+      : []),
+    ...(canDecide || listed.length > 0
+      ? [{ id: "all", label: canDecide ? "All requests" : "Your requests" }]
+      : []),
+  ];
+  const wanted = tab === "auto" ? opensOn : tab;
+  const shown =
+    wanted === null || items.some((item) => item.id === wanted)
+      ? wanted
+      : "earned";
+
   const read = reading.about;
   const swap = (to: { show: (advance: ApiAdvance) => void }) => () => {
     if (!read) return;
@@ -145,9 +193,20 @@ export function AdvancesScreen() {
             />
           )
         }
+        tabs={
+          items.length > 1 && (
+            <Tabs
+              look="plain"
+              items={items}
+              value={shown ?? "earned"}
+              onChange={changeTab}
+            />
+          )
+        }
       />
       <PageBody className="flex flex-col gap-10">
-        {canDecide && (
+        {shown === null && <Skeleton className="h-40 w-full" />}
+        {shown === "waiting" && (
           <LoadState
             loading={waiting.loading}
             error={waiting.error}
@@ -156,6 +215,12 @@ export function AdvancesScreen() {
             hasData={waiting.data !== null}
             skeleton="list"
           >
+            {requests.length === 0 && toSend.length === 0 && (
+              <EmptyState
+                art={<ApprovalMark state="resting" size={104} />}
+                title="Nothing is waiting for you"
+              />
+            )}
             <RequestQueue
               approveLabel="Approve request"
               requests={[...requests]
@@ -210,7 +275,7 @@ export function AdvancesScreen() {
           </LoadState>
         )}
 
-        {toSend.length > 0 && (
+        {shown === "waiting" && toSend.length > 0 && (
           <LedgerSection title="Approved, not sent yet">
             <ul className="divide-y divide-line border-y border-line">
               {toSend.map((advance) => (
@@ -247,65 +312,61 @@ export function AdvancesScreen() {
           </LedgerSection>
         )}
 
-        <LoadState
-          loading={mine.loading}
-          error={mine.error}
-          subject="what you have earned"
-          onRetry={mine.reload}
-          hasData={mine.data !== null}
-          skeleton="detail"
-        >
-          {mine.data && (
-            <OwnPay
-              earned={mine.data.earned}
-              eligibility={mine.data.eligibility}
-              current={current}
-              compact={leads || toSend.length > 0}
-              onAsk={() => asking.show(true)}
-              onSwitchOn={
-                canSetPolicy &&
-                !mine.data.eligibility.enabled &&
-                policy.data?.allowedByPlatform !== false
-                  ? () => settings.show({ switchOn: true })
-                  : undefined
-              }
-              onWithdraw={withdrawing.show}
-            />
-          )}
-        </LoadState>
-
-        <LoadState
-          loading={all.loading}
-          error={all.error}
-          subject="the requests"
-          onRetry={all.reload}
-          hasData={all.data !== null}
-          skeleton="table"
-        >
-          {listed.length > 0 ? (
-            <Register
-              title={
-                canDecide
-                  ? "All requests"
-                  : cannotDraw && current
-                    ? "Earlier requests"
-                    : "Your requests"
-              }
-              rows={listed}
-              showWho={canDecide}
-              onOpen={reading.show}
-            />
-          ) : (
-            canDecide &&
-            requests.length === 0 && (
-              <EmptyState
-                compact
-                art={<ApprovalMark state="resting" size={104} />}
-                title="Nobody has asked for pay early"
+        {shown === "earned" && (
+          <LoadState
+            loading={mine.loading}
+            error={mine.error}
+            subject="what you have earned"
+            onRetry={mine.reload}
+            hasData={mine.data !== null}
+            skeleton="detail"
+          >
+            {mine.data && (
+              <OwnPay
+                earned={mine.data.earned}
+                eligibility={mine.data.eligibility}
+                current={current}
+                compact={false}
+                onAsk={() => asking.show(true)}
+                onSwitchOn={
+                  canSetPolicy &&
+                  !mine.data.eligibility.enabled &&
+                  policy.data?.allowedByPlatform !== false
+                    ? () => settings.show({ switchOn: true })
+                    : undefined
+                }
+                onWithdraw={withdrawing.show}
               />
-            )
-          )}
-        </LoadState>
+            )}
+          </LoadState>
+        )}
+
+        {shown === "all" && (
+          <LoadState
+            loading={all.loading}
+            error={all.error}
+            subject="the requests"
+            onRetry={all.reload}
+            hasData={all.data !== null}
+            skeleton="table"
+          >
+            {listed.length > 0 ? (
+              <Register
+                title={canDecide ? "All requests" : "Your requests"}
+                rows={listed}
+                showWho={canDecide}
+                onOpen={reading.show}
+              />
+            ) : (
+              canDecide && (
+                <EmptyState
+                  art={<ApprovalMark state="resting" size={104} />}
+                  title="Nobody has asked for pay early"
+                />
+              )
+            )}
+          </LoadState>
+        )}
       </PageBody>
 
       {asking.about && mine.data && (
@@ -422,58 +483,56 @@ function Register({
 }) {
   const timeZone = useOrgTimezone();
   return (
-    <LedgerSection title={title}>
-      <TableWrap caption={title} className={LEDGER_TABLE}>
-        <THead>
-          <TH>{showWho ? "Person" : "Asked"}</TH>
-          {showWho && <TH className="max-sm:hidden">Asked</TH>}
-          <TH align="right" className="max-sm:pr-0">
-            Amount
-          </TH>
-          <TH className="max-sm:hidden">Status</TH>
-        </THead>
-        <TBody>
-          {rows.map((advance) => {
-            const asked = formatDay(dayIn(advance.requestedAt, timeZone));
-            const [tone, label] = ADVANCE_STATUS[advance.status];
-            return (
-              <TR
-                key={advance.id}
-                interactive
-                onClick={rowClick(() => onOpen(advance))}
-              >
-                <TDPrimary
-                  {...(showWho
-                    ? {
-                        avatar: advance.employeeName,
-                        avatarTone: "accent" as const,
-                      }
-                    : {})}
-                  title={
-                    <button
-                      type="button"
-                      onClick={() => onOpen(advance)}
-                      className="text-left font-medium text-ink underline-offset-4 hover:underline"
-                    >
-                      {showWho ? advance.employeeName : asked}
-                    </button>
-                  }
-                />
-                {showWho && <TD className="max-sm:hidden">{asked}</TD>}
-                <TD align="right" className="max-sm:pr-0">
-                  <Money amount={advance.amountKobo / 100} decimals />
-                  <span className="block sm:hidden">
-                    <StatusLine tone={tone}>{label}</StatusLine>
-                  </span>
-                </TD>
-                <TD className="max-sm:hidden">
+    <TableWrap caption={title} className={LEDGER_TABLE}>
+      <THead>
+        <TH>{showWho ? "Person" : "Asked"}</TH>
+        {showWho && <TH className="max-sm:hidden">Asked</TH>}
+        <TH align="right" className="max-sm:pr-0">
+          Amount
+        </TH>
+        <TH className="max-sm:hidden">Status</TH>
+      </THead>
+      <TBody>
+        {rows.map((advance) => {
+          const asked = formatDay(dayIn(advance.requestedAt, timeZone));
+          const [tone, label] = ADVANCE_STATUS[advance.status];
+          return (
+            <TR
+              key={advance.id}
+              interactive
+              onClick={rowClick(() => onOpen(advance))}
+            >
+              <TDPrimary
+                {...(showWho
+                  ? {
+                      avatar: advance.employeeName,
+                      avatarTone: "accent" as const,
+                    }
+                  : {})}
+                title={
+                  <button
+                    type="button"
+                    onClick={() => onOpen(advance)}
+                    className="text-left font-medium text-ink underline-offset-4 hover:underline"
+                  >
+                    {showWho ? advance.employeeName : asked}
+                  </button>
+                }
+              />
+              {showWho && <TD className="max-sm:hidden">{asked}</TD>}
+              <TD align="right" className="max-sm:pr-0">
+                <Money amount={advance.amountKobo / 100} decimals />
+                <span className="block sm:hidden">
                   <StatusLine tone={tone}>{label}</StatusLine>
-                </TD>
-              </TR>
-            );
-          })}
-        </TBody>
-      </TableWrap>
-    </LedgerSection>
+                </span>
+              </TD>
+              <TD className="max-sm:hidden">
+                <StatusLine tone={tone}>{label}</StatusLine>
+              </TD>
+            </TR>
+          );
+        })}
+      </TBody>
+    </TableWrap>
   );
 }

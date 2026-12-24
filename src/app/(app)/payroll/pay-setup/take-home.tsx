@@ -1,6 +1,13 @@
 "use client";
 
-import { DescriptionList, Modal, Money, Skeleton } from "@/components/ui";
+import {
+  Card,
+  CardBody,
+  CardHeader,
+  DescriptionList,
+  Money,
+  Skeleton,
+} from "@/components/ui";
 import { naira, wasDeducted, type StatutoryOperation } from "@/lib/api/payroll";
 import type { PayrollSettings } from "@/lib/payroll/settings";
 import { quoteSettingsFrom, usePayslipQuote } from "@/lib/store/payslip-quote";
@@ -64,17 +71,9 @@ function notDeducted(operates: StatutoryOperation | undefined): string[] {
     .map(([, label]) => label);
 }
 
-/** The whole example payslip behind the figure at the top of Pay setup. */
-export function ExamplePayslip({
-  open,
-  settings,
-  onClose,
-}: {
-  open: boolean;
-  settings: PayrollSettings;
-  onClose: () => void;
-}) {
-  const { quote, slip } = useTakeHome(settings, open);
+/** What the settings beside it do to one round salary, on the page while they are changed. */
+export function PayslipPreview({ settings }: { settings: PayrollSettings }) {
+  const { quote, slip, available, error } = useTakeHome(settings);
   const amount = (kobo: number) => <Money amount={naira(kobo)} decimals />;
   /* A deduction this employer does not operate is left out, not ₦0.00.
      `operates` is the API's own statement of which of the three ran, and the
@@ -91,80 +90,89 @@ export function ExamplePayslip({
         ] as const
       ).filter(([, kobo]) => kobo > 0)
     : [];
+  if (!available || error) return null;
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      size="sm"
-      title="How the take-home is worked out"
-    >
-      {slip ? (
-        <div className="flex flex-col gap-5">
-          <DescriptionList
-            layout="rows"
-            items={[
-              ...(parts.length > 1
-                ? parts.map(([term, kobo]) => ({ term, value: amount(kobo) }))
-                : []),
-              {
-                term: "Gross pay",
-                value: (
-                  <span className="font-semibold">
-                    {amount(slip.grossKobo)}
-                  </span>
-                ),
-              },
-              ...(wasDeducted(slip.operates, "pension")
-                ? [
-                    {
-                      term: "Pension",
-                      value: amount(-slip.pensionEmployeeKobo),
-                    },
-                  ]
-                : []),
-              ...(wasDeducted(slip.operates, "nhf")
-                ? [
-                    {
-                      term: "National Housing Fund",
-                      value: amount(-slip.nhfKobo),
-                    },
-                  ]
-                : []),
-              ...(wasDeducted(slip.operates, "paye")
-                ? [{ term: "PAYE", value: amount(-slip.payeKobo) }]
-                : []),
-              {
-                term: "Take-home",
-                value: (
-                  <span className="font-semibold">{amount(slip.netKobo)}</span>
-                ),
-              },
-            ]}
-          />
-          <div className="flex flex-col gap-1.5 text-body-sm text-muted">
-            <p>Your own allowances and deductions are not in this.</p>
-            {off.length > 0 && <p>Not deducted: {off.join(", ")}.</p>}
-            {wasDeducted(slip.operates, "pension") && (
-              <p>
-                The company also pays {amount(slip.pensionEmployerKobo)} pension
-                on top.
-              </p>
-            )}
-            {/* Named rather than implied: the bands are statute and not a
+    <Card>
+      <CardHeader
+        level={2}
+        title="Preview"
+        description={
+          <>
+            <Money amount={naira(EXAMPLE_GROSS_KOBO)} /> a month
+          </>
+        }
+      />
+      <CardBody>
+        {slip ? (
+          <div className="flex flex-col gap-5">
+            <DescriptionList
+              layout="rows"
+              items={[
+                ...(parts.length > 1
+                  ? parts.map(([term, kobo]) => ({ term, value: amount(kobo) }))
+                  : []),
+                {
+                  term: "Gross pay",
+                  value: (
+                    <span className="font-semibold">
+                      {amount(slip.grossKobo)}
+                    </span>
+                  ),
+                },
+                ...(wasDeducted(slip.operates, "pension")
+                  ? [
+                      {
+                        term: "Pension",
+                        value: amount(-slip.pensionEmployeeKobo),
+                      },
+                    ]
+                  : []),
+                ...(wasDeducted(slip.operates, "nhf")
+                  ? [
+                      {
+                        term: "National Housing Fund",
+                        value: amount(-slip.nhfKobo),
+                      },
+                    ]
+                  : []),
+                ...(wasDeducted(slip.operates, "paye")
+                  ? [{ term: "PAYE", value: amount(-slip.payeKobo) }]
+                  : []),
+                {
+                  term: "Take-home",
+                  value: (
+                    <span className="font-semibold">
+                      {amount(slip.netKobo)}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            <div className="flex flex-col gap-1.5 text-body-sm text-muted">
+              <p>Your own allowances and deductions are not in this.</p>
+              {off.length > 0 && <p>Not deducted: {off.join(", ")}.</p>}
+              {wasDeducted(slip.operates, "pension") && (
+                <p>
+                  The company also pays {amount(slip.pensionEmployerKobo)}{" "}
+                  pension on top.
+                </p>
+              )}
+              {/* Named rather than implied: the bands are statute and not a
                 setting, so the reader can see which law answered. */}
-            {wasDeducted(slip.operates, "paye") && (
-              <p>
-                PAYE on {quote?.taxSchedule.citation.split("(")[0]?.trim()}
-                {quote?.taxSchedule.stale
-                  ? ". Nobody has confirmed these bands cover this period."
-                  : "."}
-              </p>
-            )}
+              {wasDeducted(slip.operates, "paye") && (
+                <p>
+                  PAYE on {quote?.taxSchedule.citation.split("(")[0]?.trim()}
+                  {quote?.taxSchedule.stale
+                    ? ". Nobody has confirmed these bands cover this period."
+                    : "."}
+                </p>
+              )}
+            </div>
           </div>
-        </div>
-      ) : (
-        <Skeleton className="h-64 w-full" />
-      )}
-    </Modal>
+        ) : (
+          <Skeleton className="h-64 w-full" />
+        )}
+      </CardBody>
+    </Card>
   );
 }

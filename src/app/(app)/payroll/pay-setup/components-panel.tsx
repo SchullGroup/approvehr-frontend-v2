@@ -1,22 +1,29 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Archive,
   CalendarClock,
+  Coins,
   Pencil,
   Plus,
   Power,
   PowerOff,
+  Scissors,
 } from "lucide-react";
 import {
   Button,
+  Card,
+  CardBody,
+  CardHeader,
   ConfirmDialog,
+  EmptyState,
+  FilterBar,
   LEDGER_TABLE,
-  LedgerSection,
   LoadState,
   RowActions,
   StatusLine,
+  Switch,
   TBody,
   TD,
   TDPrimary,
@@ -28,7 +35,6 @@ import {
   useToast,
   type RowActionItem,
 } from "@/components/ui";
-import { useState } from "react";
 import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
 import type {
@@ -36,22 +42,18 @@ import type {
   PayComponentKind,
   UpdatePayComponentBody,
 } from "@/lib/api/pay-components";
-import { amountLine } from "@/lib/pay/flags";
-import {
-  isScheduled,
-  openRunsSentence,
-  scheduleText,
-} from "@/lib/pay/schedule";
+import { amountLine, flagChips } from "@/lib/pay/flags";
+import { openRunsSentence, scheduleText } from "@/lib/pay/schedule";
 import { usePayrollSettings } from "@/lib/payroll/use-settings";
 import { usePayComponents } from "@/lib/store/pay-components";
 import { ComponentDialog, ScheduleDialog } from "./component-form";
 import { ComponentDrawer } from "./component-drawer";
 
 /**
- * What people are paid beside salary, or what comes off it: one list.
+ * One kind of pay component: the Allowances card or the Deductions card.
  *
- * A row is a name, who is on it and how much. How it is taxed is said on the
- * row only when it is not the usual way, and in full in the drawer it opens.
+ * What decides whether a payroll is right is how each one is taxed, so "What it
+ * does" is a column of its own, in words. The row opens who is on it.
  *
  * ## Off, not gone
  *
@@ -63,14 +65,18 @@ import { ComponentDrawer } from "./component-drawer";
  */
 const COPY = {
   ALLOWANCE: {
-    title: "What people are paid",
+    title: "Allowances",
     subject: "the allowances",
+    find: "Search allowances",
     add: "Add an allowance",
+    empty: "No allowances yet",
   },
   DEDUCTION: {
-    title: "What comes off pay",
+    title: "Deductions",
     subject: "the deductions",
+    find: "Search deductions",
     add: "Add a deduction",
+    empty: "No deductions yet",
   },
 } as const;
 
@@ -79,19 +85,6 @@ const failure = (caught: unknown) =>
     ? caught.message
     : "Something went wrong. Try again.";
 
-/** Said on the row only when it is not the way most of them are. */
-function unusual(row: ApiPayComponent): string | null {
-  const said =
-    row.kind === "ALLOWANCE"
-      ? [
-          row.taxable ? null : "Tax-free",
-          row.pensionable ? "Counts for pension" : null,
-        ]
-      : [row.preTax ? "Comes off before tax" : null];
-  const line = said.filter(Boolean).join(", ");
-  return line || null;
-}
-
 const whoText = (row: ApiPayComponent): string =>
   row.applyMode === "PERMANENT"
     ? "Everyone"
@@ -99,17 +92,10 @@ const whoText = (row: ApiPayComponent): string =>
       ? "Nobody yet"
       : `${String(row.assignmentCount)} ${row.assignmentCount === 1 ? "person" : "people"}`;
 
-export function ComponentsPanel({
-  kind,
-  lead,
-  showArchived = false,
-}: {
-  kind: PayComponentKind;
-  /** Rows that come before the company's own: salary, or PAYE and pension. */
-  lead?: React.ReactNode;
-  showArchived?: boolean;
-}) {
+export function ComponentsPanel({ kind }: { kind: PayComponentKind }) {
   const copy = COPY[kind];
+  const [query, setQuery] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const components = usePayComponents({
     kind,
     ...(showArchived ? { includeArchived: true } : {}),
@@ -131,8 +117,11 @@ export function ComponentsPanel({
   const ordered = useMemo(() => {
     const rank = (row: ApiPayComponent) =>
       row.archived ? 2 : row.active ? 0 : 1;
-    return [...components.rows].sort((a, b) => rank(a) - rank(b));
-  }, [components.rows]);
+    const asked = query.trim().toLowerCase();
+    return components.rows
+      .filter((row) => row.name.toLowerCase().includes(asked))
+      .sort((a, b) => rank(a) - rank(b));
+  }, [components.rows, query]);
 
   /* The row as it is now: a change made in the drawer shows in the drawer. */
   const viewed = viewing.about
@@ -200,7 +189,7 @@ export function ComponentsPanel({
             onSelect: () => scheduling.show(row),
           },
           {
-            label: row.active ? "Switch off" : "Switch on",
+            label: row.active ? "Turn off" : "Turn on",
             icon: row.active ? (
               <PowerOff aria-hidden="true" />
             ) : (
@@ -219,63 +208,116 @@ export function ComponentsPanel({
           },
         ];
 
-  const loaded = !components.loading && !components.error;
+  const on = components.rows.filter((row) => row.active && !row.archived);
+  const add = components.editable && (
+    <Button variant="accent" size="sm" onClick={() => editing.show("new")}>
+      <Plus aria-hidden="true" className="size-4" />
+      {copy.add}
+    </Button>
+  );
 
   return (
-    <LedgerSection
-      title={copy.title}
-      action={
-        components.editable && (
-          <Button
-            variant={kind === "ALLOWANCE" ? "accent" : "outline"}
-            size="sm"
-            onClick={() => editing.show("new")}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            {copy.add}
-          </Button>
-        )
-      }
-    >
-      {(lead || ordered.length > 0) && (
-        <TableWrap caption={copy.title} className={LEDGER_TABLE}>
-          <THead>
-            <TH>Name</TH>
-            <TH className="max-sm:hidden">
-              {kind === "ALLOWANCE" ? "Who gets it" : "Who pays it"}
-            </TH>
-            <TH align="right">How much</TH>
-            <TH>
-              <span className="sr-only">More</span>
-            </TH>
-          </THead>
-          <TBody>
-            {lead}
-            {ordered.map((row) => (
-              <ComponentRow
-                key={row.id}
-                row={row}
-                actions={actionsFor(row)}
-                onView={() => viewing.show({ row, start: false })}
-              />
-            ))}
-          </TBody>
-        </TableWrap>
-      )}
-      <LoadState
-        loading={components.loading}
-        error={components.error}
-        subject={copy.subject}
-        onRetry={components.reload}
-        hasData={components.rows.length > 0}
-        skeleton="list"
-      >
-        {loaded && ordered.length === 0 && !lead && (
-          <p className="py-2 text-body-sm text-muted">
-            {kind === "ALLOWANCE" ? "No allowances yet" : "No deductions yet"}
-          </p>
-        )}
-      </LoadState>
+    <Card>
+      <CardHeader
+        level={2}
+        title={copy.title}
+        action={components.rows.length > 0 && add}
+      />
+      <CardBody className="flex flex-col gap-4">
+        <LoadState
+          loading={components.loading}
+          error={components.error}
+          subject={copy.subject}
+          onRetry={components.reload}
+          hasData={components.rows.length > 0}
+          skeleton="table"
+        >
+          {components.rows.length === 0 && !showArchived ? (
+            <EmptyState
+              compact
+              icon={
+                kind === "ALLOWANCE" ? (
+                  <Coins aria-hidden="true" />
+                ) : (
+                  <Scissors aria-hidden="true" />
+                )
+              }
+              title={copy.empty}
+              action={add}
+            />
+          ) : (
+            <>
+              <FilterBar
+                search={query}
+                onSearchChange={setQuery}
+                searchPlaceholder={copy.find}
+                searchLabel={copy.find}
+                actions={
+                  <span className="tabular text-body-sm text-muted">
+                    {on.length} switched on
+                  </span>
+                }
+                applied={
+                  showArchived
+                    ? [
+                        {
+                          label: "Filter",
+                          value: "Show archived",
+                          onClear: () => setShowArchived(false),
+                        },
+                      ]
+                    : []
+                }
+              >
+                <Switch
+                  label="Show archived"
+                  checked={showArchived}
+                  onChange={(event) => setShowArchived(event.target.checked)}
+                />
+              </FilterBar>
+              {ordered.length === 0 ? (
+                <p className="py-2 text-body-sm text-muted">
+                  Nothing by that name.
+                </p>
+              ) : (
+                <TableWrap
+                  caption={`${copy.title}, with what each one does to tax`}
+                  className={LEDGER_TABLE}
+                >
+                  <THead>
+                    <TH>Name</TH>
+                    <TH align="right">How much</TH>
+                    <TH className="max-lg:hidden">What it does</TH>
+                    {kind === "ALLOWANCE" && (
+                      <TH className="max-lg:hidden">Paid</TH>
+                    )}
+                    <TH className="max-sm:hidden">People</TH>
+                    <TH className="max-sm:hidden">Status</TH>
+                    {components.editable && (
+                      <TH>
+                        <span className="sr-only">Actions</span>
+                      </TH>
+                    )}
+                  </THead>
+                  <TBody>
+                    {ordered.map((row) => (
+                      <ComponentRow
+                        key={row.id}
+                        row={row}
+                        rates={rates}
+                        editable={components.editable}
+                        actions={actionsFor(row)}
+                        onToggle={() => void toggle(row)}
+                        onView={() => viewing.show({ row, start: false })}
+                      />
+                    ))}
+                  </TBody>
+                </TableWrap>
+              )}
+            </>
+          )}
+        </LoadState>
+      </CardBody>
 
       {editing.about && (
         <ComponentDialog
@@ -341,79 +383,94 @@ export function ComponentsPanel({
         onConfirm={() => void archive()}
         body="It leaves this list. Payslips that already show it do not change. Take anybody still on it off first."
       />
-    </LedgerSection>
+    </Card>
   );
 }
 
 /** "50,000.00 a month" breaks before the "a" on a phone, never after it. */
-export const keepUnit = (text: string): string =>
+const keepUnit = (text: string): string =>
   text.replace(/ (\S+) (\S+)$/, " $1\u00a0$2");
 
 function ComponentRow({
   row,
+  rates,
+  editable,
   actions,
+  onToggle,
   onView,
 }: {
   row: ApiPayComponent;
+  rates: { employeeRate: number; employerRate: number };
+  editable: boolean;
   actions: RowActionItem[];
+  onToggle: () => void;
   onView: () => void;
 }) {
-  const off = row.archived ? "Archived" : row.active ? null : "Off";
-  const note = unusual(row);
-  const schedule =
-    row.kind === "ALLOWANCE" && isScheduled(row.schedule)
-      ? scheduleText(row.schedule)
-      : null;
+  const does = flagChips(
+    {
+      kind: row.kind,
+      taxable: row.taxable,
+      pensionable: row.pensionable,
+      preTax: row.preTax,
+    },
+    rates,
+  )
+    .map((chip) => chip.label)
+    .join(", ");
+  const paid = row.kind === "ALLOWANCE" ? scheduleText(row.schedule) : null;
+  const status = (
+    <StatusLine tone={row.archived || !row.active ? "quiet" : "good"}>
+      {row.archived ? "Archived" : row.active ? "On" : "Off"}
+    </StatusLine>
+  );
   return (
     <TR interactive onClick={rowClick(onView)}>
       <TDPrimary
-        className="w-full max-w-0 sm:w-1/2"
+        className="w-full sm:w-auto"
         title={
-          <span className="flex flex-wrap items-center gap-x-3">
-            {/* A button as well as a row that opens: a row on its own cannot be
-                reached with a keyboard. */}
-            <button
-              type="button"
-              onClick={onView}
-              className="text-left font-medium text-ink underline-offset-4 hover:underline"
-            >
-              {row.name}
-            </button>
-            {off && <StatusLine tone="quiet">{off}</StatusLine>}
-          </span>
+          /* A button as well as a row that opens: a row on its own cannot be
+             reached with a keyboard. */
+          <button
+            type="button"
+            onClick={onView}
+            className="text-left font-medium text-ink underline-offset-4 hover:underline"
+          >
+            {row.name}
+          </button>
         }
         subtitle={
           <>
-            {note}
+            <span className="block lg:hidden">{does}</span>
+            {paid && <span className="block lg:hidden">{paid}</span>}
             <span className="block sm:hidden">{whoText(row)}</span>
-            {schedule && <span className="block sm:hidden">{schedule}</span>}
+            <span className="mt-1 block sm:hidden">{status}</span>
           </>
         }
       />
-      <TD
-        className={
-          row.applyMode !== "PERMANENT" && row.assignmentCount === 0
-            ? "whitespace-nowrap text-muted max-sm:hidden"
-            : "whitespace-nowrap max-sm:hidden"
-        }
-      >
-        {whoText(row)}
+      <TD align="right" className="tabular text-ink">
+        {keepUnit(amountLine(row))}
       </TD>
-      <TD align="right">
-        <span className="tabular block text-ink">
-          {keepUnit(amountLine(row))}
-        </span>
-        {schedule && (
-          <span className="block text-meta text-muted max-sm:hidden">
-            {schedule}
-          </span>
-        )}
-      </TD>
-      <TD align="right" className="w-px">
-        {actions.length > 0 && (
-          <RowActions label={`More for ${row.name}`} items={actions} />
-        )}
-      </TD>
+      <TD className="max-lg:hidden">{does}</TD>
+      {row.kind === "ALLOWANCE" && <TD className="max-lg:hidden">{paid}</TD>}
+      <TD className="whitespace-nowrap max-sm:hidden">{whoText(row)}</TD>
+      <TD className="max-sm:hidden">{status}</TD>
+      {editable && (
+        <TD align="right" className="w-px">
+          {!row.archived && (
+            <span className="flex items-center justify-end gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="max-md:hidden"
+                onClick={onToggle}
+              >
+                {row.active ? "Turn off" : "Turn on"}
+              </Button>
+              <RowActions label={`More for ${row.name}`} items={actions} />
+            </span>
+          )}
+        </TD>
+      )}
     </TR>
   );
 }

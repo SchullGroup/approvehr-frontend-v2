@@ -190,11 +190,11 @@ describe("Self-assessment reads the same whatever forms ask for", () => {
   });
 });
 
-describe("the overall rating switch, on the first page", () => {
+describe("the overall rating switch, with the rating names", () => {
   it("asks the parts to be read again after it moves, so the API's note follows it", async () => {
     render(
       <ToastProvider>
-        <ScoringOverview at="marks" />
+        <ScoringOverview tab="marks" />
       </ToastProvider>,
     );
     await userEvent.click(

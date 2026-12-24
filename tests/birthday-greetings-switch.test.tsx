@@ -175,7 +175,7 @@ describe("the row on Features", () => {
       await import("@/app/(app)/settings/features/features-screen");
     return render(
       <ToastProvider>
-        <FeaturesScreen />
+        <FeaturesScreen initialTab="advanced" />
       </ToastProvider>,
     );
   }

@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { isCardPage } from "@/components/portal/card-pages";
 
 /**
- * Which pages are white cards on the grey ground. Home and Performance's card
- * pages are the owner's own design; everything else is one white sheet.
+ * Which pages are white cards on the grey ground. Home, Performance's card
+ * pages and Pay setup are the owner's own design; everything else is one white sheet.
  */
 describe("pages drawn as cards", () => {
   it.each([
     "/dashboard",
+    "/payroll/pay-setup",
     "/performance",
     "/performance/kpis",
     "/performance/periods/01a20d6a",

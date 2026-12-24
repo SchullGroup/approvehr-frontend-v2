@@ -1,13 +1,7 @@
-import type { Metadata } from "next";
-import { SettingsScreen } from "./settings-screen";
+import { redirect } from "next/navigation";
+import { HIRING_SETTINGS_HOME } from "./home";
 
-export const metadata: Metadata = {
-  title: "Hiring settings",
-  description:
-    "Your careers page, the stages of a job, and what candidates are sent.",
-};
-
-/** `/hiring/settings`: every hiring setting, with what it is set to now. */
+/** `/hiring/settings` is its first tab. */
 export default function HiringSettingsPage() {
-  return <SettingsScreen />;
+  redirect(HIRING_SETTINGS_HOME);
 }

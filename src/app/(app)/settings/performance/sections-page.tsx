@@ -19,7 +19,7 @@ import { Refusal, SettingRows } from "@/components/settings/setting-rows";
 import { AddSectionDialog } from "@/components/performance/add-section-dialog";
 import { TierSplitDialog } from "@/components/performance/tier-split-control";
 import { useOpened } from "@/components/payroll/use-opened";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { PageBody } from "@/components/portal/shell";
 import type { ApiCompetency, ApiSection } from "@/lib/api/performance";
 import { splitWords } from "@/lib/api/appraiser-tiers";
 import {
@@ -42,7 +42,8 @@ import { actionMessage } from "@/lib/use-action";
 import { RowMenu } from "../../people/attendance/page-menu";
 import { SectionDialog } from "./section-dialog";
 import { NO_SERVER, READ_ONLY_MANY } from "./setting-copy";
-import { COMPETENCIES_HREF, SCORING_CRUMBS, competenciesOf } from "./places";
+import { COMPETENCIES_HREF, competenciesOf } from "./places";
+import { ScoringHeader } from "./scoring-header";
 import { UseSubsectionsRow } from "./use-subsections-row";
 import { WeightSubsectionsRow } from "./weight-subsections-row";
 
@@ -151,9 +152,8 @@ export function SectionsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Sections"
-        breadcrumb={SCORING_CRUMBS}
+      <ScoringHeader
+        tab="sections"
         action={
           editable && ready && !none ? (
             <>

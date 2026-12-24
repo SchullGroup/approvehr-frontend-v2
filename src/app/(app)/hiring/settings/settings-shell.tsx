@@ -1,36 +1,54 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Skeleton } from "@/components/ui";
+import { usePathname } from "next/navigation";
+import { LinkTabs, Skeleton } from "@/components/ui";
 export { SaveBar } from "@/components/hiring/save-bar";
 import { NoAccess } from "@/components/portal/require-permission";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { usePermissions } from "@/lib/permissions";
+import { HIRING_SETTINGS_HOME } from "./home";
 
 /**
- * The frame every hiring setting sits in, and the one gate.
- *
- * `/hiring/settings` lists the settings with what each is set to, and each opens at its
- * own address, so a link to one keeps working. They decide what strangers are told in the
- * company's name, so all of them are kept to whoever manages hiring.
+ * Every hiring setting, a tab each at its own address, so a link to one keeps
+ * working. The careers page keeps its own address because the advert, the emails
+ * and the invitations all link to it.
  */
-export function HiringSettingsShell({
-  title,
-  children,
-}: {
-  /** Left out on the list itself. */
-  title?: string;
-  children: ReactNode;
-}) {
+export const HIRING_SETTINGS_TABS = [
+  { href: HIRING_SETTINGS_HOME, label: "Careers page" },
+  { href: "/hiring/settings/pipelines", label: "Hiring stages" },
+  { href: "/hiring/settings/rejection-reasons", label: "Rejection reasons" },
+  { href: "/hiring/settings/tags", label: "Tags" },
+  { href: "/hiring/settings/accepted-offers", label: "Accepted offers" },
+  { href: "/hiring/settings/emails", label: "Emails" },
+  { href: "/hiring/settings/interviews", label: "Interview reminders" },
+  { href: "/hiring/settings/retention", label: "Data retention" },
+] as const;
+
+/**
+ * The frame every hiring setting sits in: the same heading, the same tabs and
+ * the one gate. They decide what strangers are told in the company's name, so
+ * all of them are kept to whoever manages hiring.
+ */
+export function HiringSettingsShell({ children }: { children: ReactNode }) {
   const { can, loading } = usePermissions();
+  const pathname = usePathname();
   const allowed = can("MANAGE_HIRING");
   return (
     <LedgerPage>
       <PageHeader
-        title={title ?? "Settings"}
-        {...(title
-          ? { breadcrumb: [{ href: "/hiring/settings", label: "Settings" }] }
-          : {})}
+        title="Settings"
+        tabs={
+          !loading &&
+          allowed && (
+            <LinkTabs
+              look="plain"
+              label="Hiring settings"
+              items={[...HIRING_SETTINGS_TABS]}
+              activeHref={pathname}
+            />
+          )
+        }
       />
       <PageBody>
         {loading ? (

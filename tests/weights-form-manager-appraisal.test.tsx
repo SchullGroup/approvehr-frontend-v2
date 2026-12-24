@@ -167,7 +167,7 @@ const mount = () =>
 const overview = () =>
   render(
     <ToastProvider>
-      <ScoringOverview at="marks" />
+      <ScoringOverview tab="marks" />
     </ToastProvider>,
   );
 

@@ -37,20 +37,20 @@ vi.mock("@/components/portal/shell", () => ({
 
 import { ToastProvider } from "@/components/ui";
 import { PaySetupScreen } from "@/app/(app)/payroll/pay-setup/pay-setup-screen";
-import type { PaySetupView } from "@/app/(app)/payroll/pay-setup/tabs";
+import type { PaySetupTab } from "@/app/(app)/payroll/pay-setup/tabs";
 
-const page = (view: PaySetupView) =>
+const page = (tab: PaySetupTab) =>
   render(
     <ToastProvider>
-      <PaySetupScreen view={view} />
+      <PaySetupScreen initialTab={tab} />
     </ToastProvider>,
   );
-const wayIn = () => screen.queryByRole("link", { name: "Benefits" });
+const wayIn = () => screen.queryByRole("tab", { name: "Benefits" });
 
 describe("Benefits", () => {
   it("is not offered to somebody who can see salaries but not read plans", () => {
     held = new Set<PermissionKey>(["VIEW_SALARIES"]);
-    page("home");
+    page("allowances");
     expect(screen.getByRole("heading", { name: "Pay setup" })).toBeVisible();
     expect(wayIn()).toBeNull();
   });
@@ -64,28 +64,35 @@ describe("Benefits", () => {
 
   it("is offered to somebody who sets up pay", () => {
     held = new Set<PermissionKey>(["VIEW_SALARIES", "MANAGE_PAY_STRUCTURE"]);
-    page("home");
-    expect(wayIn()).toHaveAttribute("href", "/payroll/pay-setup?tab=benefits");
+    page("allowances");
+    expect(wayIn()).toBeVisible();
   });
 
   it("is all that somebody who only edits people is given, with no way to the rest", () => {
     held = new Set<PermissionKey>(["EDIT_RECORDS"]);
-    page("home");
+    page("allowances");
     expect(screen.getByText("benefits")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
   });
 });
 
 describe("somebody who may see salaries and not change them", () => {
   it("reads every rule and is offered no way to change one", () => {
     held = new Set<PermissionKey>(["VIEW_SALARIES"]);
-    page("home");
-    for (const rule of ["Salary", "PAYE", "Pension", "National Housing Fund"]) {
+    page("settings");
+    for (const rule of [
+      "Salary structure",
+      "PAYE",
+      "Pension",
+      "National Housing Fund",
+    ]) {
       expect(screen.getByText(rule)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: rule })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: new RegExp(`^${rule}`) }),
+      ).toBeNull();
     }
     expect(
-      screen.queryByRole("button", { name: /Working days|Checks before/ }),
+      screen.queryByRole("button", { name: /Working month|Checks before/ }),
     ).toBeNull();
     expect(
       screen.getByRole("switch", { name: "Pay payroll from the wallet" }),
@@ -94,7 +101,7 @@ describe("somebody who may see salaries and not change them", () => {
 
   it("is told so in one line when they may not see salaries either", () => {
     held = new Set<PermissionKey>();
-    page("home");
+    page("allowances");
     expect(
       screen.getByText("Pay setup is not part of your access"),
     ).toBeInTheDocument();

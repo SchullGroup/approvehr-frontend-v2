@@ -127,7 +127,7 @@ export function EmailsScreen({
       : null;
 
   return (
-    <HiringSettingsShell title="Emails to candidates">
+    <HiringSettingsShell>
       {catalog.loading ? (
         <>
           <Skeleton className="h-40 w-full" />

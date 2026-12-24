@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { tabFromQuery } from "@/lib/url-tab";
 import { ScoringOverview } from "./overview";
-import { PAGE_OF_TAB, SCORING_TABS } from "./places";
+import { SCORING_TABS, scoringTabHref } from "./places";
 
 export const metadata: Metadata = {
   title: "Appraisal scoring",
@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * One list of what is set now. What does not fit in a pop-up is a page of its own
- * behind it: the parts of the score, the sections and the departments.
+ * The first tab, or the one a link asked for. Parts of the score, Sections and
+ * Departments are pages of their own behind their tab.
  */
 export default async function PerformanceSettingsPage({
   searchParams,
@@ -20,8 +20,8 @@ export default async function PerformanceSettingsPage({
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { tab } = await searchParams;
-  const at = tabFromQuery(tab, SCORING_TABS, "marks");
-  const page = PAGE_OF_TAB[at];
-  if (page) redirect(page);
-  return <ScoringOverview at={at} />;
+  const at = tabFromQuery(tab, SCORING_TABS, "weights");
+  if (at === "weights" || at === "sections" || at === "departments")
+    redirect(scoringTabHref(at));
+  return <ScoringOverview tab={at} />;
 }

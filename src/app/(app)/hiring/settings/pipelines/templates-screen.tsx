@@ -58,7 +58,7 @@ export function TemplatesScreen() {
   }
 
   return (
-    <HiringSettingsShell title="Hiring stages">
+    <HiringSettingsShell>
       <LoadState
         loading={templates.loading}
         subject="the stages"

@@ -53,7 +53,7 @@ const MODE_NOTE: Record<RetentionReport["mode"], string | null> = {
 
 export function RetentionScreen() {
   return (
-    <HiringSettingsShell title="How long candidates are kept">
+    <HiringSettingsShell>
       <Retention />
     </HiringSettingsShell>
   );

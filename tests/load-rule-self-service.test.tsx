@@ -162,7 +162,7 @@ const SCREENS = [
     draw: async () => {
       const { ExpensesScreen } =
         await import("@/app/(app)/payroll/expenses/expenses-screen");
-      return <ExpensesScreen view="claims" />;
+      return <ExpensesScreen asked="claims" />;
     },
     set: (patch: { loading?: boolean; error?: unknown }) =>
       Object.assign(state.claims, patch),

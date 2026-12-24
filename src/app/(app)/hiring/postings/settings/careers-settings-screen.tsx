@@ -141,7 +141,7 @@ export function problemsWith(
 
 export function CareersSettingsScreen() {
   return (
-    <HiringSettingsShell title="Careers page">
+    <HiringSettingsShell>
       <Settings />
     </HiringSettingsShell>
   );

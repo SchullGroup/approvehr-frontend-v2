@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plug } from "lucide-react";
 import {
   Button,
-  LedgerSection,
+  EmptyState,
   LoadState,
   Modal,
   StatusLine,
@@ -78,10 +78,17 @@ export function WorkTrackersSection({
     !error &&
     usable.length === 0 &&
     returnStatus.status !== "error";
-  if (!connected || nothingToShow) return null;
+  if (!connected || nothingToShow)
+    return (
+      <EmptyState
+        icon={<Plug aria-hidden="true" />}
+        title="No work tracker can be connected yet"
+        description="Jira, Asana, ClickUp, Monday.com and Trello are ready on our side. Ask us to switch one on for you."
+      />
+    );
 
   return (
-    <LedgerSection title="Work trackers">
+    <div>
       <p className="mb-3 text-body-sm text-muted">
         Finished tickets come in as evidence. A manager confirms them before
         they count.
@@ -117,7 +124,7 @@ export function WorkTrackersSection({
           onClose={connecting.close}
         />
       )}
-    </LedgerSection>
+    </div>
   );
 }
 

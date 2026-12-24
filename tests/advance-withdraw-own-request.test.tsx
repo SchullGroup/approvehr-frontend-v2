@@ -62,7 +62,12 @@ vi.mock("@/lib/store/session", async (original) => ({
   useOrgTimezone: () => "Africa/Lagos",
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({ title, tabs }: { title: string; tabs?: React.ReactNode }) => (
+    <>
+      <h1>{title}</h1>
+      {tabs}
+    </>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   LedgerPage: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -77,7 +82,7 @@ beforeEach(() => {
 
 /** A plain list names each request by the day it was asked for. */
 async function openRequest() {
-  render(<AdvancesScreen />);
+  render(<AdvancesScreen asked="all" />);
   await userEvent.click(screen.getByRole("button", { name: "20 Nov 2026" }));
 }
 

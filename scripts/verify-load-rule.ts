@@ -124,7 +124,6 @@ const ADOPTED = [
   "src/app/(app)/settings/leave/holidays-panel.tsx",
   "src/app/(app)/settings/locations/locations-screen.tsx",
   "src/app/(app)/settings/notifications/settings.tsx",
-  "src/app/(app)/payroll/pay-setup/pay-home.tsx",
   "src/app/(app)/settings/policies/policies-screen.tsx",
   "src/app/(app)/settings/required-details/required-details-screen.tsx",
   "src/app/(app)/settings/roles/roles-screen.tsx",

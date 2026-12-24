@@ -36,15 +36,18 @@ vi.mock("@/components/portal/shell", () => ({
     subline,
     action,
     breadcrumb,
+    tabs,
   }: {
     title: string;
     subline?: React.ReactNode;
     action?: React.ReactNode;
     breadcrumb?: { href: string; label: string }[];
+    tabs?: React.ReactNode;
   }) => (
     <>
       <h1>{title}</h1>
       {subline}
+      {tabs}
       {action}
       {breadcrumb?.map((crumb) => (
         <a key={crumb.href} href={crumb.href} data-crumb>
@@ -148,8 +151,9 @@ describe("the person the letter is addressed to", () => {
     ).toBeInTheDocument();
   });
 
-  it("has one box for the reply, and says before the button that it cannot be changed", () => {
+  it("has one box for the reply, and says before the button that it cannot be changed", async () => {
     mount(detail({ can: can({ reply: true }) }));
+    await userEvent.click(screen.getByRole("tab", { name: "Reply" }));
     expect(screen.getAllByRole("textbox").length).toBe(1);
     const sentence = screen.getByText(
       "Once sent, a reply cannot be changed. Read it through first.",
@@ -179,6 +183,7 @@ describe("the person the letter is addressed to", () => {
     actions.sendReply.mockResolvedValue(next);
     mount(detail({ can: can({ reply: true }) }));
 
+    await user.click(screen.getByRole("tab", { name: "Reply" }));
     await user.type(screen.getByRole("textbox"), "I was ill.");
     await user.click(screen.getByRole("button", { name: "Send your reply" }));
     const dialog = screen.getByRole("dialog");
@@ -197,7 +202,7 @@ describe("the person the letter is addressed to", () => {
     expect(publish).toHaveBeenLastCalledWith(next);
   });
 
-  it("reads a sent reply back frozen, with no box to change it", () => {
+  it("reads a sent reply back frozen, with no box to change it", async () => {
     mount(
       detail({
         status: "REPLIED",
@@ -215,6 +220,7 @@ describe("the person the letter is addressed to", () => {
         can: can(),
       }),
     );
+    await userEvent.click(screen.getByRole("tab", { name: "Reply" }));
     expect(screen.getByText("I was ill.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(

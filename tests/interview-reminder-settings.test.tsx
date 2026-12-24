@@ -472,11 +472,10 @@ describe("changing them", () => {
     ).toBeNull();
   });
 
-  it("leads back to the list of settings", async () => {
+  it("is one of the hiring settings tabs", async () => {
     await open();
-    expect(screen.getByRole("link", { name: /Settings/ })).toHaveAttribute(
-      "href",
-      "/hiring/settings",
-    );
+    expect(
+      screen.getByRole("link", { name: "Interview reminders" }),
+    ).toHaveAttribute("aria-current", "page");
   });
 });

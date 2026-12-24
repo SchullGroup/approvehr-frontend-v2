@@ -24,7 +24,7 @@ import { InfoTooltip } from "@/components/ui/field";
 import { useOpened } from "@/components/payroll/use-opened";
 import { AppraisalHeading } from "@/components/performance/appraisal-heading";
 import { SavedWeightsNote } from "@/components/performance/saved-weights-note";
-import { PageBody, PageHeader } from "@/components/portal/shell";
+import { PageBody } from "@/components/portal/shell";
 import {
   FULL_WEIGHT_BP,
   SCORE_COMPONENT_ORDER,
@@ -50,7 +50,7 @@ import { actionMessage } from "@/lib/use-action";
 import { PageMenu, RowMenu } from "../../people/attendance/page-menu";
 import { SettingDialog } from "./setting-dialog";
 import { NEXT_PERIOD, READ_ONLY_MANY, WEIGHTS_WHEN } from "./setting-copy";
-import { SCORING_CRUMBS } from "./places";
+import { ScoringHeader } from "./scoring-header";
 
 /** The source the appraisers' overall mark is scored from. */
 const MANAGER_SOURCE: ScoreComponent = "MANAGER_APPRAISAL";
@@ -241,9 +241,8 @@ export function PartsList() {
 
   return (
     <>
-      <PageHeader
-        title="Parts of the score"
-        breadcrumb={SCORING_CRUMBS}
+      <ScoringHeader
+        tab="weights"
         meta={
           demo && (
             <Badge tone="warning" size="sm" dot>

@@ -30,15 +30,18 @@ vi.mock("@/components/portal/shell", () => ({
     title,
     subline,
     action,
+    tabs,
   }: {
     title: string;
     subline?: React.ReactNode;
     action?: React.ReactNode;
+    tabs?: React.ReactNode;
   }) => (
     <header>
       <h1>{title}</h1>
       {subline}
       {action}
+      {tabs}
     </header>
   ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
@@ -84,6 +87,12 @@ const mount = (read: ApiQueryDetail) => {
     </ToastProvider>,
   );
 };
+
+/** Opens one of the tabs in the title row. */
+const tab = (name: string) =>
+  userEvent.click(screen.getByRole("tab", { name }));
+const tabs = () =>
+  screen.queryAllByRole("tab").map((one) => one.textContent ?? "");
 
 /** The filled buttons and links on the page that can be seen: the primaries. */
 const primaries = () =>
@@ -205,15 +214,24 @@ describe("one primary button", () => {
     ).toBeInTheDocument();
   });
 
-  it("the person, who has not replied: Send your reply, and receipt stays a quiet button", () => {
+  it("the person, who has not replied: the way to their reply and then Send, and receipt stays a quiet button", async () => {
     mount(detail({ can: can({ reply: true, confirmReceipt: true }) }));
     expect(primaries().map((button) => button.textContent)).toEqual([
-      "Send your reply",
+      "Write your reply",
     ]);
     const receipt = screen.getByRole("button", {
       name: "I received this query",
     });
     expect(receipt.className).not.toContain("bg-accent text-white");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Write your reply" }),
+    );
+    expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
+      "Reply",
+    );
+    expect(primaries().map((button) => button.textContent)).toEqual([
+      "Send your reply",
+    ]);
   });
 
   it("a draft the issuer is writing: Issue the query is the one primary, Save the draft is quiet", () => {
@@ -309,13 +327,12 @@ describe("More for this query", () => {
 
 describe("one page, with nothing empty on it", () => {
   it("is the letter and where it is, while there is nothing else", () => {
-    employeeId = "e-9";
-    mount(detail({ issuedById: "u-other", can: can(), events: [] }));
-    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    mount(detail({ can: can(), events: [] }));
+    expect(tabs()).toEqual([]);
     expect(sections()).toEqual(["Where this is", detail().subjectLine]);
   });
 
-  it("adds the references and the history when there is something to show, the reply after the letter", () => {
+  it("adds a tab for the reply, the references and the history when there is something in each", async () => {
     employeeId = "e-9";
     mount(
       detail({
@@ -326,24 +343,28 @@ describe("one page, with nothing empty on it", () => {
         events: [{ kind: "ISSUED", at: "2026-11-18T09:00:00.000Z" }],
       }),
     );
-    expect(sections()).toEqual([
-      "Where this is",
-      detail().subjectLine,
-      "References",
-      "Their reply",
+    expect(tabs()).toEqual([
+      "Letter",
+      "Reply and outcome",
+      "References and documents",
       "History",
     ]);
+    expect(sections()).toEqual(["Where this is", detail().subjectLine]);
+    await tab("Reply and outcome");
+    expect(sections()).toEqual(["Where this is", "Their reply"]);
+    await tab("References and documents");
+    expect(sections()).toEqual(["Where this is", "References"]);
+    await tab("History");
+    expect(screen.getByRole("list", { name: "History" })).toBeVisible();
   });
 
-  it("shows the person the letter and the box for their reply, and no box when they cannot reply", () => {
+  it("shows the person the letter and the box for their reply, and no box when they cannot reply", async () => {
     const { unmount } = mount(
       detail({ can: can({ reply: true }), events: [] }),
     );
-    expect(sections()).toEqual([
-      "Where this is",
-      detail().subjectLine,
-      "Your reply",
-    ]);
+    expect(tabs()).toEqual(["Letter", "Reply"]);
+    await tab("Reply");
+    expect(sections()).toEqual(["Where this is", "Your reply"]);
     unmount();
     mount(detail({ can: can(), events: [] }));
     expect(sections()).toEqual(["Where this is", detail().subjectLine]);
@@ -362,6 +383,7 @@ describe("one page, with nothing empty on it", () => {
     waiting.unmount();
     const replied = mount(closed());
     expect(document.getElementById("reply")?.tagName).toBe("SECTION");
+    expect(document.getElementById("reply")?.closest("[hidden]")).toBeNull();
     expect(scroll).toHaveBeenCalledTimes(1);
     replied.unmount();
     window.history.replaceState(null, "", "/people/queries/q-1");
@@ -484,6 +506,7 @@ describe("a sentence said once", () => {
     expect(
       screen.getAllByText(/Once sent, a reply cannot be changed/),
     ).toHaveLength(1);
+    await tab("Reply");
     await user.type(screen.getByRole("textbox"), "I was ill.");
     await user.click(screen.getByRole("button", { name: "Send your reply" }));
     expect(
@@ -497,6 +520,7 @@ describe("the references", () => {
     const user = userEvent.setup();
     employeeId = "e-9";
     mount(detail({ issuedById: "u-other", citations: [citation()] }));
+    await tab("References and documents");
     await user.click(
       screen.getByRole("button", { name: /What the record said/ }),
     );

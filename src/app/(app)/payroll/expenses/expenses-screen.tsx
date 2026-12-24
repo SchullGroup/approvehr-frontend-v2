@@ -13,20 +13,20 @@ import {
   FilterBar,
   Input,
   LedgerHead,
-  LedgerSection,
   LoadState,
   Money,
-  RowActions,
   Select,
   Skeleton,
   loadPhase,
   StatusLine,
+  Tabs,
   type AppliedFilter,
 } from "@/components/ui";
 import { useOpened } from "@/components/payroll/use-opened";
 import { FeatureOffLine } from "@/components/portal/feature-off-line";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { sourceNote } from "@/lib/demo";
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { usePermissions } from "@/lib/permissions";
 import {
   useExpenseClaim,
@@ -44,6 +44,7 @@ import { ClaimForm } from "./claim-form";
 import { ClaimsRegister } from "./claims-register";
 import { DeclineClaimModal, MarkPaidModal } from "./decisions";
 import { ExpenseTypes } from "./expense-types";
+import { EXPENSE_TABS, type ExpenseTab } from "./tabs";
 import { claimCount, claimLine } from "./expense-moments-copy";
 import { OwnFigure } from "./own-figure";
 import { Requests } from "./requests";
@@ -51,8 +52,8 @@ import { Requests } from "./requests";
 /**
  * Expenses: one address, and what is on it depends on who is looking.
  *
- * - **An approver** gets the claim that has waited longest, then what the
- *   company owes staff, then every claim.
+ * - **An approver** gets a tab each for the claims waiting for them, what the
+ *   company owes staff, and every claim.
  * - **Everybody else** gets what they are owed and their own claims. HR, who can
  *   see everybody's without deciding them, gets the whole list.
  *
@@ -75,7 +76,12 @@ const SEARCH_FROM = 9;
 /** Owed claims shown before the rest are only counted. */
 const OWED_SHOWN = 5;
 
-export function ExpensesScreen({ view }: { view: "claims" | "types" }) {
+export function ExpensesScreen({
+  asked = null,
+}: {
+  /** The tab a link asked for. */
+  asked?: ExpenseTab | null;
+}) {
   const { loading } = usePermissions();
   if (loading) {
     return (
@@ -87,15 +93,21 @@ export function ExpensesScreen({ view }: { view: "claims" | "types" }) {
       </LedgerPage>
     );
   }
-  return view === "types" ? <ExpenseTypes /> : <Claims />;
+  return <Claims asked={asked} />;
 }
 
-function Claims() {
+function Claims({ asked }: { asked: ExpenseTab | null }) {
   const { isConnected } = useSession();
   const { can } = usePermissions();
   const canApprove = can("APPROVE_EXPENSES");
   const canFileForOthers = can("EDIT_RECORDS");
   const seesEverybody = canApprove || canFileForOthers || can("VIEW_SALARIES");
+
+  const [tab, changeTab] = useUrlTab<ExpenseTab | "auto">(
+    asked ?? "auto",
+    EXPENSE_TABS,
+  );
+  const [opensOn, setOpensOn] = useState<ExpenseTab | null>(null);
 
   const form = useOpened<Claim | "new">();
   const reading = useOpened<Claim>();
@@ -151,6 +163,42 @@ function Claims() {
   const summary = useExpenseSummary(canApprove);
   /* Unfiltered, so what somebody is owed does not move when they search. */
   const own = useExpenseClaims("mine", {}, !canApprove);
+
+  const owedCount = summary.outstanding.claimCount;
+  /* Opened with no tab asked for, an approver lands on the claims waiting for
+     them, and on the list when there are none. It is settled once, so answering
+     the last one does not move them away. */
+  const queued = loadPhase({ loading: queue.loading, error: queue.error });
+  const others = waiting.some(
+    (claim) => claim.employeeId !== queue.myEmployeeId,
+  );
+  if (opensOn === null && (!canApprove || queued !== "loading"))
+    setOpensOn(canApprove && others ? "waiting" : "claims");
+  const items = [
+    ...(canApprove
+      ? [
+          {
+            id: "waiting",
+            label: "Waiting on you",
+            ...(waiting.length > 0 ? { count: waiting.length } : {}),
+          },
+          {
+            id: "owed",
+            label: "Owed to staff",
+            ...(owedCount > 0 ? { count: owedCount } : {}),
+          },
+        ]
+      : []),
+    { id: "claims", label: seesEverybody ? "All claims" : "Your claims" },
+    {
+      id: "types",
+      label: can("MANAGE_SETTINGS") ? "Kinds of expense" : "What you can claim",
+    },
+  ];
+  const wanted = linkedWaits && tab === "auto" ? "waiting" : tab;
+  const at = wanted === "auto" ? opensOn : wanted;
+  const shown =
+    at === null || items.some((item) => item.id === at) ? at : "claims";
 
   const mine = (claim: Claim) => claim.employeeId === register.myEmployeeId;
   const needsReceipt = (claim: Claim) =>
@@ -239,35 +287,38 @@ function Claims() {
           )
         }
         action={
-          <div className="flex items-center gap-2">
-            {/* An empty list says it in the middle instead. */}
-            {!nothingAtAll && claimButton(canApprove ? "outline" : "accent")}
-            <RowActions
-              label="More for expenses"
-              items={[
-                {
-                  label: can("MANAGE_SETTINGS")
-                    ? "Kinds of expense"
-                    : "What you can claim",
-                  href: "/payroll/expenses?view=types",
-                },
-              ]}
-            />
-          </div>
+          /* An empty list says it in the middle instead. */
+          !(nothingAtAll && shown === "claims") &&
+          claimButton(shown === "claims" && !canApprove ? "accent" : "outline")
+        }
+        tabs={
+          <Tabs
+            look="plain"
+            items={items}
+            value={shown ?? "claims"}
+            onChange={changeTab}
+          />
         }
       />
       <PageBody className="flex flex-col gap-10">
         <FeatureOffLine feature="expenses" />
 
-        {canApprove ? (
-          <>
-            <LoadState
-              loading={queue.loading}
-              error={queue.error}
-              subject="the claims waiting for you"
-              onRetry={queue.reload}
-              hasData={queue.claims.length > 0}
-            >
+        {shown === null && <Skeleton className="h-40 w-full" />}
+        {shown === "types" && <ExpenseTypes />}
+        {shown === "waiting" && (
+          <LoadState
+            loading={queue.loading}
+            error={queue.error}
+            subject="the claims waiting for you"
+            onRetry={queue.reload}
+            hasData={queue.claims.length > 0}
+          >
+            {waiting.length === 0 ? (
+              <EmptyState
+                art={<ApprovalMark state="resting" size={104} />}
+                title="No claims are waiting for you"
+              />
+            ) : (
               <Requests
                 claims={waiting}
                 firstId={linkedId}
@@ -277,28 +328,33 @@ function Claims() {
                 onDecline={(claim, reason) => queue.decline(claim.id, reason)}
                 onOpen={reading.show}
               />
-            </LoadState>
+            )}
+          </LoadState>
+        )}
+        {shown === "owed" && (
+          <LoadState
+            loading={owedList.loading}
+            error={owedList.error}
+            subject="what is owed to staff"
+            onRetry={owedList.reload}
+            hasData={owedList.claims.length > 0}
+          >
             <Owed
               claims={owedList.claims}
               total={summary.outstanding}
-              leads={
-                !queue.loading &&
-                !queue.claims.some((claim) => !mine(claim)) &&
-                !queue.error
-              }
               onPay={paying.show}
               onOpen={reading.show}
               onSeeAll={() => {
                 list.clearFilters();
                 list.setFilter("status", "APPROVED");
+                changeTab("claims");
               }}
             />
-          </>
-        ) : (
-          <OwnFigure own={own} />
+          </LoadState>
         )}
+        {shown === "claims" && !canApprove && <OwnFigure own={own} />}
 
-        {nothingAtAll ? (
+        {shown !== "claims" ? null : nothingAtAll ? (
           <EmptyState
             art={<ApprovalMark state="resting" size={104} />}
             title={
@@ -307,107 +363,105 @@ function Claims() {
             action={claimButton("accent")}
           />
         ) : (
-          <LedgerSection title={seesEverybody ? "All claims" : "Your claims"}>
-            <div className="flex flex-col gap-4">
-              {searchable && (
-                <FilterBar
-                  search={list.search}
-                  onSearchChange={list.setSearch}
-                  searchPlaceholder="Search what it was for"
-                  searchLabel="Search claims by what they were for"
-                  applied={applied}
-                  onClearAll={list.clearFilters}
-                >
-                  <Field label="Status">
-                    <Select
-                      value={status}
-                      onChange={(event) =>
-                        list.setFilter(
-                          "status",
-                          event.target.value as StatusFilter,
-                        )
-                      }
-                    >
-                      <option value="ALL">Any</option>
-                      {Object.entries(STATE_LABEL).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Kind of expense">
-                    <Select
-                      value={typeId}
-                      onChange={(event) =>
-                        list.setFilter("typeId", event.target.value)
-                      }
-                    >
-                      <option value="">Every kind</option>
-                      {types.map((type) => (
-                        <option key={type.id} value={type.id}>
-                          {type.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Spent from">
-                    <Input
-                      type="date"
-                      value={from}
-                      max={to || undefined}
-                      onChange={(event) =>
-                        list.setFilter("from", event.target.value)
-                      }
-                    />
-                  </Field>
-                  <Field label="Spent to">
-                    <Input
-                      type="date"
-                      value={to}
-                      min={from || undefined}
-                      onChange={(event) =>
-                        list.setFilter("to", event.target.value)
-                      }
-                    />
-                  </Field>
-                </FilterBar>
-              )}
-              <ClaimsRegister
-                claims={register.claims}
-                loading={register.loading}
-                error={register.error}
-                onRetry={register.reload}
-                showWho={seesEverybody}
-                onOpen={reading.show}
-                paging={{
-                  sort: list.sort,
-                  order: list.order,
-                  onSort: list.toggleSort,
-                  page: list.page,
-                  pageSize: list.pageSize,
-                  total: register.total,
-                  onPageChange: list.setPage,
-                }}
-                empty={
-                  <EmptyState
-                    compact
-                    title="Nothing matches that"
-                    action={
-                      <Button
-                        onClick={() => {
-                          list.clearFilters();
-                          list.setSearch("");
-                        }}
-                      >
-                        Clear search
-                      </Button>
+          <div className="flex flex-col gap-4">
+            {searchable && (
+              <FilterBar
+                search={list.search}
+                onSearchChange={list.setSearch}
+                searchPlaceholder="Search what it was for"
+                searchLabel="Search claims by what they were for"
+                applied={applied}
+                onClearAll={list.clearFilters}
+              >
+                <Field label="Status">
+                  <Select
+                    value={status}
+                    onChange={(event) =>
+                      list.setFilter(
+                        "status",
+                        event.target.value as StatusFilter,
+                      )
+                    }
+                  >
+                    <option value="ALL">Any</option>
+                    {Object.entries(STATE_LABEL).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Kind of expense">
+                  <Select
+                    value={typeId}
+                    onChange={(event) =>
+                      list.setFilter("typeId", event.target.value)
+                    }
+                  >
+                    <option value="">Every kind</option>
+                    {types.map((type) => (
+                      <option key={type.id} value={type.id}>
+                        {type.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Spent from">
+                  <Input
+                    type="date"
+                    value={from}
+                    max={to || undefined}
+                    onChange={(event) =>
+                      list.setFilter("from", event.target.value)
                     }
                   />
-                }
-              />
-            </div>
-          </LedgerSection>
+                </Field>
+                <Field label="Spent to">
+                  <Input
+                    type="date"
+                    value={to}
+                    min={from || undefined}
+                    onChange={(event) =>
+                      list.setFilter("to", event.target.value)
+                    }
+                  />
+                </Field>
+              </FilterBar>
+            )}
+            <ClaimsRegister
+              claims={register.claims}
+              loading={register.loading}
+              error={register.error}
+              onRetry={register.reload}
+              showWho={seesEverybody}
+              onOpen={reading.show}
+              paging={{
+                sort: list.sort,
+                order: list.order,
+                onSort: list.toggleSort,
+                page: list.page,
+                pageSize: list.pageSize,
+                total: register.total,
+                onPageChange: list.setPage,
+              }}
+              empty={
+                <EmptyState
+                  compact
+                  title="Nothing matches that"
+                  action={
+                    <Button
+                      onClick={() => {
+                        list.clearFilters();
+                        list.setSearch("");
+                      }}
+                    >
+                      Clear search
+                    </Button>
+                  }
+                />
+              }
+            />
+          </div>
         )}
       </PageBody>
 
@@ -479,7 +533,6 @@ function Claims() {
 function Owed({
   claims,
   total,
-  leads,
   onPay,
   onOpen,
   onSeeAll,
@@ -487,13 +540,17 @@ function Owed({
   claims: readonly Claim[];
   /** The API's own total, which is not added up from the rows here. */
   total: { claimCount: number; amount: number };
-  /** Nothing is waiting for a decision, so this is what the page is about. */
-  leads: boolean;
   onPay: (claim: Claim) => void;
   onOpen: (claim: Claim) => void;
   onSeeAll: () => void;
 }) {
-  if (total.claimCount === 0 || claims.length === 0) return null;
+  if (total.claimCount === 0 || claims.length === 0)
+    return (
+      <EmptyState
+        art={<ApprovalMark state="resting" size={104} />}
+        title="Nothing is owed to staff"
+      />
+    );
   const shown = claims.slice(0, OWED_SHOWN);
   const rows = (
     <>
@@ -540,40 +597,23 @@ function Owed({
       )}
     </>
   );
-  const when = <span>Goes out with the next payroll</span>;
-
-  if (leads) {
-    return (
-      <div className="flex flex-col gap-6">
-        <LedgerHead
-          title="Owed to staff"
-          figure={
-            <Money amount={total.amount} decimals quietKobo size="figure" />
-          }
-          subline={
-            <>
-              <StatusLine tone="moving" strong>
-                {claimCount(total.claimCount)} approved
-              </StatusLine>
-              {when}
-            </>
-          }
-        />
-        {rows}
-      </div>
-    );
-  }
   return (
-    <LedgerSection
-      title="Owed to staff"
-      action={
-        <p className="flex flex-wrap items-baseline gap-x-3 text-body-sm text-muted">
-          {when}
-          <Money amount={total.amount} decimals size="inherit" />
-        </p>
-      }
-    >
+    <div className="flex flex-col gap-6">
+      <LedgerHead
+        title="Owed to staff"
+        figure={
+          <Money amount={total.amount} decimals quietKobo size="figure" />
+        }
+        subline={
+          <>
+            <StatusLine tone="moving" strong>
+              {claimCount(total.claimCount)} approved
+            </StatusLine>
+            <span>Goes out with the next payroll</span>
+          </>
+        }
+      />
       {rows}
-    </LedgerSection>
+    </div>
   );
 }

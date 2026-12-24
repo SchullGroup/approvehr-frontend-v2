@@ -1,7 +1,7 @@
 "use client";
 
 import { GoHomeWhenOff } from "@/components/portal/go-home-when-off";
-import { useCallback, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import {
   Button,
   Callout,
@@ -9,6 +9,7 @@ import {
   LoadState,
   StatusLine,
   StepRail,
+  Tabs,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { QuerySection } from "@/components/queries/section";
@@ -31,7 +32,7 @@ import { queryStanding } from "../words";
 import { CitedRecords } from "./cited-records";
 import { DocumentsAsked } from "./documents-asked";
 import { DraftEditor } from "./draft-editor";
-import { Receipt, Timeline, useNow } from "./facts";
+import { Receipt, Timeline, historyEvents, useNow } from "./facts";
 import { LetterDocument } from "./letter-document";
 import { LetterView } from "./letter-view";
 import { LinkedRecords } from "./linked-records";
@@ -40,9 +41,48 @@ import { querySteps } from "./rail";
 import { PaperReplyDialog, ReplyCard } from "./reply-card";
 import { StaffActions } from "./staff-actions";
 
+type QueryTab = "letter" | "reply" | "refs" | "history";
+
+/** The tabs this reader has something behind. The letter is always there. */
+function queryTabs(
+  detail: ApiQueryDetail,
+  isSubject: boolean,
+): { id: QueryTab; label: string }[] {
+  const draft = detail.status === "DRAFT";
+  const documents =
+    detail.documentRequests.length > 0 ||
+    (!isSubject && (detail.leads ?? []).length > 0);
+  return [
+    { id: "letter", label: "Letter" },
+    ...(!draft &&
+    (!isSubject ||
+      detail.reply?.sent === true ||
+      detail.can.reply ||
+      detail.outcome !== null)
+      ? [
+          {
+            id: "reply" as const,
+            label:
+              isSubject && detail.outcome === null
+                ? "Reply"
+                : "Reply and outcome",
+          },
+        ]
+      : []),
+    /* What a draft cites is written with it, on the letter. */
+    ...(documents ||
+    (!draft && (detail.citations.length > 0 || detail.can.cite))
+      ? [{ id: "refs" as const, label: "References and documents" }]
+      : []),
+    ...(historyEvents(detail, isSubject).length > 0
+      ? [{ id: "history" as const, label: "History" }]
+      : []),
+  ];
+}
+
 /**
- * One query, for whoever the API says may read it: the letter, the reply under it, the outcome
- * under that, and where it has got to down the side.
+ * One query, for whoever the API says may read it: the letter, the reply and its outcome, what
+ * it refers to and its history, a tab each, and where it has got to down the side.
  *
  * ## One route, narrowed by the API and not by the address
  *
@@ -87,6 +127,13 @@ export function QueryScreen({ id }: { id: string }) {
   const canSettings = useCan("MANAGE_SETTINGS");
   const [deciding, setDeciding] = useState(false);
   const [entering, setEntering] = useState(false);
+  const [chosen, setChosen] = useState<QueryTab | null>(null);
+  /* The notice about a reply links to `#reply`, so it opens on that tab. */
+  const toReply = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.hash === "#reply",
+    () => false,
+  );
 
   /* A file write answers with the file, not the query, so the page reads the query again and
      shows the server's own answer with no loading flash. */
@@ -102,6 +149,9 @@ export function QueryScreen({ id }: { id: string }) {
   const isSubject =
     detail !== null && employeeId !== null && detail.subject.id === employeeId;
   const isStaff = detail !== null && !isSubject;
+  const tabs = detail ? queryTabs(detail, isSubject) : [];
+  const wanted = chosen ?? (toReply ? "reply" : "letter");
+  const tab = tabs.find((one) => one.id === wanted)?.id ?? "letter";
   const mayDecide = isStaff && detail.can.decide && detail.outcome === null;
   const mayEnter =
     isStaff && detail.can.enterPaperReply && detail.reply?.sent !== true;
@@ -180,7 +230,31 @@ export function QueryScreen({ id }: { id: string }) {
                   </>
                 ),
               }
-            : {})}
+            : detail?.can.reply &&
+                detail.reply?.sent !== true &&
+                tab !== "reply"
+              ? {
+                  action: (
+                    <Button
+                      size="sm"
+                      variant="accent"
+                      onClick={() => setChosen("reply")}
+                    >
+                      Write your reply
+                    </Button>
+                  ),
+                }
+              : {})}
+          tabs={
+            tabs.length > 1 && (
+              <Tabs
+                look="plain"
+                items={tabs}
+                value={tab}
+                onChange={(next) => setChosen(next as QueryTab)}
+              />
+            )
+          }
         />
       </div>
       <PageBody>
@@ -197,6 +271,7 @@ export function QueryScreen({ id }: { id: string }) {
               <QueryBody
                 detail={detail}
                 isSubject={isSubject}
+                tab={tab}
                 publish={publish}
                 refresh={refresh}
                 reread={reread}
@@ -261,6 +336,7 @@ function Subline({
 function QueryBody({
   detail,
   isSubject,
+  tab,
   publish,
   refresh,
   reread,
@@ -271,6 +347,7 @@ function QueryBody({
 }: {
   detail: ApiQueryDetail;
   isSubject: boolean;
+  tab: QueryTab;
   publish: (detail: ApiQueryDetail) => void;
   refresh: () => Promise<void>;
   reread: () => Promise<ApiQueryDetail>;
@@ -299,45 +376,72 @@ function QueryBody({
         />
       }
     >
-      <div className="flex max-w-3xl flex-col gap-10">
-        {detail.withdrawn?.reason && (
-          <QuerySection title="Why it was withdrawn">
-            <p className="text-body-sm text-body">{detail.withdrawn.reason}</p>
-          </QuerySection>
-        )}
-        {detail.can.edit ? (
-          <DraftEditor
-            key={detail.id}
+      <div className="max-w-3xl">
+        {/* Every tab stays mounted and the others are hidden, so what was typed
+            into a reply survives a look at the letter. */}
+        <Panel open={tab === "letter"}>
+          {detail.withdrawn?.reason && (
+            <QuerySection title="Why it was withdrawn">
+              <p className="text-body-sm text-body">
+                {detail.withdrawn.reason}
+              </p>
+            </QuerySection>
+          )}
+          {detail.can.edit ? (
+            <DraftEditor
+              key={detail.id}
+              detail={detail}
+              publish={publish}
+              refresh={refresh}
+              reread={reread}
+              onIssued={onIssued}
+            >
+              {references}
+            </DraftEditor>
+          ) : (
+            <LetterView detail={detail} refresh={refresh} />
+          )}
+          {isSubject && <Receipt detail={detail} publish={publish} />}
+        </Panel>
+        <Panel open={tab === "reply"}>
+          {!isSubject && detail.reply?.sent !== true && (
+            <p className="text-body-sm text-muted">No reply yet.</p>
+          )}
+          <ReplyCard
             detail={detail}
+            isSubject={isSubject}
             publish={publish}
             refresh={refresh}
-            reread={reread}
-            onIssued={onIssued}
-          >
-            {references}
-          </DraftEditor>
-        ) : (
-          <>
-            <LetterView detail={detail} refresh={refresh} />
-            {references}
-          </>
-        )}
-        {isSubject && <Receipt detail={detail} publish={publish} />}
-        <DocumentsAsked detail={detail} isSubject={isSubject} />
-        <ReplyCard
-          detail={detail}
-          isSubject={isSubject}
-          publish={publish}
-          refresh={refresh}
-        />
-        <OutcomeCard
-          detail={detail}
-          holdsDecide={holdsDecide}
-          issuedByMe={issuedByMe}
-        />
-        {!isSubject && <LinkedRecords detail={detail} />}
-        <Timeline detail={detail} isSubject={isSubject} />
+          />
+          <OutcomeCard
+            detail={detail}
+            holdsDecide={holdsDecide}
+            issuedByMe={issuedByMe}
+          />
+        </Panel>
+        <Panel open={tab === "refs"}>
+          {!detail.can.edit && references}
+          <DocumentsAsked detail={detail} isSubject={isSubject} />
+          {!isSubject && <LinkedRecords detail={detail} />}
+        </Panel>
+        <Panel open={tab === "history"}>
+          <Timeline detail={detail} isSubject={isSubject} />
+        </Panel>
       </div>
     </LedgerColumns>
+  );
+}
+
+function Panel({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div hidden={!open}>
+      <div className="flex flex-col gap-10">{children}</div>
+    </div>
   );
 }

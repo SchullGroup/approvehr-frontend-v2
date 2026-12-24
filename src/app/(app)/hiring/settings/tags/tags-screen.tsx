@@ -52,7 +52,7 @@ export function TagsScreen() {
   }
 
   return (
-    <HiringSettingsShell title="Tags">
+    <HiringSettingsShell>
       <div className="flex flex-col gap-2">
         <AddName
           label="New tag"

@@ -86,7 +86,7 @@ export function Receipt({
 }
 
 /**
- * What happened to the query, oldest first, behind a closed line.
+ * What happened to the query, oldest first.
  *
  * The server's list carries ids and counts and never a word of the letter, so there is nothing
  * here that could. A kind this build does not know is left out (a server a deploy ahead may add
@@ -103,21 +103,22 @@ export function Timeline({
   const events = historyEvents(detail, isSubject);
   if (events.length === 0) return null;
   return (
-    <Disclosure title="History" level={2}>
-      <ol className="flex flex-col gap-2">
-        {events.map((event, index) => (
-          <li
-            key={`${event.kind}-${event.at}-${String(index)}`}
-            className="flex flex-wrap items-baseline justify-between gap-x-6 text-body-sm"
-          >
-            <span className="text-ink">{EVENT_LABEL[event.kind]}</span>
-            <span className="tabular-nums text-muted">
-              {formatDateTime(event.at, timeZone)}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Disclosure>
+    <ol
+      aria-label="History"
+      className="divide-y divide-line border-y border-line"
+    >
+      {events.map((event, index) => (
+        <li
+          key={`${event.kind}-${event.at}-${String(index)}`}
+          className="flex flex-wrap items-baseline justify-between gap-x-6 py-3 text-body-sm"
+        >
+          <span className="text-ink">{EVENT_LABEL[event.kind]}</span>
+          <span className="tabular-nums text-muted">
+            {formatDateTime(event.at, timeZone)}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

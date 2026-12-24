@@ -1,10 +1,11 @@
 /**
  * Pages drawn as white cards on the grey ground, as the owner designed them:
- * Home, and the parts of Performance somebody picks a card from. Every other
- * page is one white sheet (`LedgerPage`).
+ * Home, the parts of Performance somebody picks a card from, and Pay setup.
+ * Every other page is one white sheet (`LedgerPage`).
  */
 const CARD_PAGES = [
   /^\/dashboard$/,
+  /^\/payroll\/pay-setup$/,
   /^\/performance$/,
   /^\/performance\/kpis$/,
   /^\/performance\/periods\/(?!new$)[^/]+$/,

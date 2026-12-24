@@ -46,7 +46,7 @@ export function ReasonsScreen() {
   const switchedOn = reasons.items.filter((reason) => reason.active).length;
 
   return (
-    <HiringSettingsShell title="Rejection reasons">
+    <HiringSettingsShell>
       <div className="flex flex-col gap-2">
         <AddName
           label="New reason"

@@ -5,14 +5,21 @@ import { Archive, Pencil, Plus, RotateCcw, TrendingUp } from "lucide-react";
 import {
   ApprovalMark,
   Button,
+  Card,
+  CardBody,
+  CardHeader,
   ConfirmDialog,
   Drawer,
   EmptyState,
+  FilterBar,
   LEDGER_TABLE,
   LoadState,
   Money,
   RowActions,
+  Stat,
+  StatGrid,
   StatusLine,
+  Switch,
   TBody,
   TD,
   TDPrimary,
@@ -24,7 +31,6 @@ import {
   useToast,
   type RowActionItem,
 } from "@/components/ui";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
 import { naira, type ApiGrade } from "@/lib/api/grades";
@@ -36,7 +42,6 @@ import {
 } from "@/lib/store/grades";
 import { BandMeter } from "./band-position";
 import { GradeDialog, RaiseDialog } from "./grade-dialogs";
-import { VIEW_TITLE, type Back } from "./tabs";
 
 const failure = (caught: unknown) =>
   caught instanceof ApiError
@@ -56,7 +61,8 @@ const people = (count: number) =>
  * puts a person above the top, a new joiner starts below the bottom, so it is
  * said quietly and the drawer shows who.
  */
-export function GradesPanel({ back }: { back?: Back }) {
+export function GradesPanel() {
+  const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const grades = useGrades({
     ...(showArchived ? { includeArchived: true } : {}),
@@ -83,6 +89,11 @@ export function GradesPanel({ back }: { back?: Back }) {
         0,
       ) + 1,
     [grades.rows],
+  );
+
+  const asked = query.trim().toLowerCase();
+  const rows = grades.rows.filter((row) =>
+    `${row.code} ${row.name}`.toLowerCase().includes(asked),
   );
 
   /* Nothing is totalled before the read answers, or after it fails. */
@@ -143,111 +154,132 @@ export function GradesPanel({ back }: { back?: Back }) {
         ];
 
   return (
-    <>
-      <PageHeader
-        title={VIEW_TITLE.grades}
-        {...(back ? { breadcrumb: back } : {})}
-        {...(ready && totals.employees > 0
-          ? {
-              figure: (
-                <Money
-                  amount={naira(totals.monthlyPayrollKobo)}
-                  decimals
-                  quietKobo
-                  size="figure"
-                />
-              ),
-              subline: (
-                <>
-                  <span>
-                    Gross pay a month for {people(totals.employees)} on a grade
-                  </span>
-                  {totals.outsideBand > 0 && (
-                    <StatusLine tone="waiting">
-                      {totals.outsideBand} outside their band
-                    </StatusLine>
-                  )}
-                </>
-              ),
+    <div className="flex flex-col gap-5">
+      {ready && (
+        <StatGrid>
+          <Stat label="Salary grades" value={String(totals.grades)} />
+          <Stat label="People on a grade" value={String(totals.employees)} />
+          <Stat
+            label="Cost a month"
+            value={
+              <Money
+                amount={naira(totals.monthlyPayrollKobo)}
+                decimals
+                size="inherit"
+                className="max-sm:text-body-md"
+              />
             }
-          : {})}
-        action={
-          <div className="flex items-center gap-2">
-            {grades.editable && grades.rows.length > 0 && (
-              <Button variant="accent" onClick={() => editing.show("new")}>
+          />
+          <Stat label="Outside their band" value={String(totals.outsideBand)} />
+        </StatGrid>
+      )}
+      <Card>
+        <CardHeader
+          level={2}
+          title="Salary grades"
+          action={
+            grades.editable &&
+            grades.rows.length > 0 && (
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => editing.show("new")}
+              >
                 <Plus aria-hidden="true" className="size-4" />
                 Add a grade
               </Button>
-            )}
-            <RowActions
-              label="More for salary grades"
-              items={[
-                {
-                  label: showArchived ? "Hide archived" : "Show archived",
-                  icon: <Archive aria-hidden="true" />,
-                  onSelect: () => setShowArchived((was) => !was),
-                },
-              ]}
-            />
-          </div>
-        }
-      />
-      <PageBody>
-        <LoadState
-          loading={grades.loading}
-          error={grades.error}
-          subject="the salary bands"
-          onRetry={grades.reload}
-          hasData={grades.rows.length > 0}
-          skeleton="table"
-        >
-          {grades.rows.length === 0 ? (
-            <EmptyState
-              art={<ApprovalMark state="resting" size={104} />}
-              title="No grades yet"
-              {...(grades.editable
-                ? {
-                    action: (
-                      <Button
-                        variant="accent"
-                        onClick={() => editing.show("new")}
-                      >
-                        Add the first grade
-                      </Button>
-                    ),
+            )
+          }
+        />
+        <CardBody className="flex flex-col gap-4">
+          <LoadState
+            loading={grades.loading}
+            error={grades.error}
+            subject="the salary bands"
+            onRetry={grades.reload}
+            hasData={grades.rows.length > 0}
+            skeleton="table"
+          >
+            {grades.rows.length === 0 && !showArchived ? (
+              <EmptyState
+                art={<ApprovalMark state="resting" size={104} />}
+                title="No grades yet"
+                {...(grades.editable
+                  ? {
+                      action: (
+                        <Button
+                          variant="accent"
+                          onClick={() => editing.show("new")}
+                        >
+                          Add the first grade
+                        </Button>
+                      ),
+                    }
+                  : {})}
+              />
+            ) : (
+              <>
+                <FilterBar
+                  search={query}
+                  onSearchChange={setQuery}
+                  searchPlaceholder="Search code or name"
+                  searchLabel="Search grades"
+                  applied={
+                    showArchived
+                      ? [
+                          {
+                            label: "Filter",
+                            value: "Show archived",
+                            onClear: () => setShowArchived(false),
+                          },
+                        ]
+                      : []
                   }
-                : {})}
-            />
-          ) : (
-            <TableWrap
-              caption="Salary grades, ordered by level"
-              className={LEDGER_TABLE}
-            >
-              <THead>
-                <TH>Grade</TH>
-                <TH className="max-md:hidden">Band a month</TH>
-                <TH align="right" className="max-sm:hidden">
-                  People
-                </TH>
-                <TH align="right">Cost a month</TH>
-                <TH>
-                  <span className="sr-only">More</span>
-                </TH>
-              </THead>
-              <TBody>
-                {grades.rows.map((row) => (
-                  <GradeRow
-                    key={row.id}
-                    row={row}
-                    actions={actionsFor(row)}
-                    onView={() => viewing.show(row)}
+                >
+                  <Switch
+                    label="Show archived"
+                    checked={showArchived}
+                    onChange={(event) => setShowArchived(event.target.checked)}
                   />
-                ))}
-              </TBody>
-            </TableWrap>
-          )}
-        </LoadState>
-      </PageBody>
+                </FilterBar>
+                {rows.length === 0 ? (
+                  <p className="py-2 text-body-sm text-muted">
+                    No grade by that code or name.
+                  </p>
+                ) : (
+                  <TableWrap
+                    caption="Salary grades, ordered by level"
+                    className={LEDGER_TABLE}
+                  >
+                    <THead>
+                      <TH className="max-sm:hidden">Level</TH>
+                      <TH className="max-sm:pl-0">Grade</TH>
+                      <TH className="max-md:hidden">Band a month</TH>
+                      <TH align="right" className="max-sm:hidden">
+                        People
+                      </TH>
+                      <TH align="right">Cost a month</TH>
+                      <TH>
+                        <span className="sr-only">More</span>
+                      </TH>
+                    </THead>
+                    <TBody>
+                      {rows.map((row) => (
+                        <GradeRow
+                          key={row.id}
+                          row={row}
+                          actions={actionsFor(row)}
+                          onView={() => viewing.show(row)}
+                        />
+                      ))}
+                    </TBody>
+                  </TableWrap>
+                )}
+              </>
+            )}
+          </LoadState>
+        </CardBody>
+      </Card>
 
       {editing.about && (
         <GradeDialog
@@ -302,7 +334,7 @@ export function GradesPanel({ back }: { back?: Back }) {
         body="It is hidden, not deleted, and its level is free for another grade. Move anybody still on it first."
         onConfirm={() => void archive()}
       />
-    </>
+    </div>
   );
 }
 
@@ -326,7 +358,9 @@ function GradeRow({
 }) {
   return (
     <TR interactive onClick={rowClick(onView)}>
+      <TD className="tabular w-px max-sm:hidden">{row.level}</TD>
       <TDPrimary
+        className="w-full max-sm:pl-0 sm:w-auto"
         title={
           <span className="flex flex-wrap items-center gap-x-3">
             <button
@@ -341,9 +375,9 @@ function GradeRow({
         }
         subtitle={
           <>
-            {`Level ${String(row.level)}`}
             <span className="block sm:hidden">
-              {row.employees === 0 ? "Nobody" : people(row.employees)}
+              {`Level ${String(row.level)}, `}
+              {row.employees === 0 ? "nobody on it" : people(row.employees)}
             </span>
             {row.outsideBand > 0 && (
               <StatusLine tone="waiting" className="mt-1 flex">

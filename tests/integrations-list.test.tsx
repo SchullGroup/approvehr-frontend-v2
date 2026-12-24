@@ -23,7 +23,12 @@ vi.mock("@/lib/permissions", () => ({
   useCan: () => world.can,
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({ title, tabs }: { title: string; tabs?: React.ReactNode }) => (
+    <>
+      <h1>{title}</h1>
+      {tabs}
+    </>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -112,14 +117,23 @@ describe("the integrations list", () => {
     expect(screen.getAllByRole("button", { name: /^Connect/ })).toHaveLength(1);
     expect(screen.queryByText("Trello")).not.toBeInTheDocument();
     expect(screen.queryByText("Another tool")).not.toBeInTheDocument();
-    await screen.findByText("Sage");
+    expect(screen.queryByText("Sage")).not.toBeInTheDocument();
   });
 
-  it("leaves the group out when none can be", async () => {
+  it("says so when none can be, with nothing to press that would refuse", () => {
     world.providers = [provider({ configured: false })];
     render(<IntegrationsList workTrackerReturn={nothing} />);
-    await screen.findByText("Sage");
-    expect(screen.queryByText("Work trackers")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("No work tracker can be connected yet"),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Connect/ })).toBeNull();
+  });
+
+  it("keeps the ones that are not built on their own tab", async () => {
+    render(<IntegrationsList workTrackerReturn={nothing} />);
+    await userEvent.click(screen.getByRole("tab", { name: "Not ready yet" }));
+    expect(await screen.findByText("Sage")).toBeVisible();
+    expect(screen.queryByText(/No work tracker/)).toBeNull();
   });
 
   it("says what will happen first, and keeps a refusal beside the button", async () => {
@@ -147,7 +161,9 @@ describe("the integrations list", () => {
       new ApiError(500, "internal", "That could not be saved."),
     );
     const user = userEvent.setup();
-    render(<IntegrationsList workTrackerReturn={nothing} />);
+    render(
+      <IntegrationsList workTrackerReturn={nothing} initialTab="upcoming" />,
+    );
     await user.click(await screen.findByRole("button", { name: /for Sage/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "That could not be saved.",

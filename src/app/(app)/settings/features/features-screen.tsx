@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ButtonLink, LoadState, Select } from "@/components/ui";
-import { LedgerSection } from "@/components/ui/ledger";
+import { ButtonLink, LoadState, Select, Tabs } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
   ADVANCED_FEATURE_KEYS,
@@ -18,7 +17,9 @@ import {
   HEADCOUNT_LABELS,
   useFeatureSettings,
 } from "@/lib/store/features";
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { SettingRows, SwitchRow, refusalText } from "../setting-rows";
+import { FEATURE_TABS, type FeatureTab } from "./tabs";
 
 /**
  * What a switch depends on, and the sentence for when it is not met. A lookup
@@ -46,8 +47,25 @@ const SAID_IN_FULL: readonly FeatureKey[] = [
   "birthdayGreetings",
 ];
 
+const TABS: Record<
+  FeatureTab,
+  { label: string; keys: readonly FeatureKey[]; note?: string }
+> = {
+  modules: {
+    label: "Modules",
+    keys: MODULE_FEATURE_KEYS,
+    note: "Switching one off hides it. Nothing in it is deleted.",
+  },
+  record: {
+    label: "Staff record",
+    keys: RECORD_FIELD_KEYS,
+    note: "Off only stops asking on new records. What is already there stays, and nobody\u2019s pay changes.",
+  },
+  advanced: { label: "More detail", keys: ADVANCED_FEATURE_KEYS },
+};
+
 /**
- * Every part of the product that can be switched on, on one page.
+ * Every part of the product that can be switched on, in one place.
  *
  * Setup hides most of the product on day one, which is only defensible if there
  * is one obvious place that shows everything hidden and turns it on in a click.
@@ -58,7 +76,7 @@ const SAID_IN_FULL: readonly FeatureKey[] = [
  * applies that rule, and this page **reports what actually changed** rather than
  * predicting it, because two copies of a rule is how a page starts lying.
  *
- * ## Three groups, because three different things are being switched
+ * ## Three tabs, because three different things are being switched
  *
  * The first decides which **screens** exist. The second decides which **fields** a
  * staff record asks for, and the headcount rule deliberately does not touch it:
@@ -67,7 +85,12 @@ const SAID_IN_FULL: readonly FeatureKey[] = [
  * be unavailable rather than merely off; the row says why, because hiding it would
  * make it impossible to discover.
  */
-export function FeaturesScreen() {
+export function FeaturesScreen({
+  initialTab = "modules",
+}: {
+  initialTab?: FeatureTab;
+}) {
+  const [tab, changeTab] = useUrlTab(initialTab, FEATURE_TABS);
   const features = useFeatureSettings();
   const connected = features.source === "api";
   const [savingBand, setSavingBand] = useState(false);
@@ -126,6 +149,14 @@ export function FeaturesScreen() {
         title="Features"
         breadcrumb={[{ href: "/settings", label: "Settings" }]}
         {...(sourceNote(connected) ? { subline: sourceNote(connected) } : {})}
+        tabs={
+          <Tabs
+            look="plain"
+            items={FEATURE_TABS.map((id) => ({ id, label: TABS[id].label }))}
+            value={tab}
+            onChange={changeTab}
+          />
+        }
       />
 
       <PageBody>
@@ -135,7 +166,7 @@ export function FeaturesScreen() {
           subject="your features"
           skeleton="list"
         >
-          <div className="flex max-w-3xl flex-col gap-10">
+          <div className="flex max-w-3xl flex-col gap-6">
             {!features.editable && (
               <p className="text-body-sm text-muted">
                 Ask whoever manages settings if one of these should change.
@@ -150,51 +181,41 @@ export function FeaturesScreen() {
               </p>
             )}
 
-            <div className="flex flex-col gap-2 border-y border-line py-3">
-              <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-body-sm font-medium text-ink">
-                How many people do you pay?
-                <Select
-                  value={features.headcountBand}
-                  disabled={!features.editable || savingBand}
-                  onChange={(event) =>
-                    void changeBand(event.target.value as HeadcountBand)
-                  }
-                  className="w-auto min-w-44 font-normal"
-                >
-                  {(Object.keys(HEADCOUNT_LABELS) as HeadcountBand[]).map(
-                    (band) => (
-                      <option key={band} value={band}>
-                        {HEADCOUNT_LABELS[band]}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </label>
-              {bandSaid && (
-                <p role="status" className="text-body-sm text-ink">
-                  {bandSaid}
-                </p>
+            {tab === "modules" && (
+              <div className="flex flex-col gap-2 border-y border-line py-3">
+                <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-body-sm font-medium text-ink">
+                  How many people do you pay?
+                  <Select
+                    value={features.headcountBand}
+                    disabled={!features.editable || savingBand}
+                    onChange={(event) =>
+                      void changeBand(event.target.value as HeadcountBand)
+                    }
+                    className="w-auto min-w-44 font-normal"
+                  >
+                    {(Object.keys(HEADCOUNT_LABELS) as HeadcountBand[]).map(
+                      (band) => (
+                        <option key={band} value={band}>
+                          {HEADCOUNT_LABELS[band]}
+                        </option>
+                      ),
+                    )}
+                  </Select>
+                </label>
+                {bandSaid && (
+                  <p role="status" className="text-body-sm text-ink">
+                    {bandSaid}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div>
+              <SettingRows>{TABS[tab].keys.map(row)}</SettingRows>
+              {TABS[tab].note && (
+                <p className="mt-3 text-body-sm text-muted">{TABS[tab].note}</p>
               )}
             </div>
-
-            <LedgerSection title="Modules">
-              <SettingRows>{MODULE_FEATURE_KEYS.map(row)}</SettingRows>
-              <p className="mt-3 text-body-sm text-muted">
-                Switching one off hides it. Nothing in it is deleted.
-              </p>
-            </LedgerSection>
-
-            <LedgerSection title="What a staff record asks for">
-              <SettingRows>{RECORD_FIELD_KEYS.map(row)}</SettingRows>
-              <p className="mt-3 text-body-sm text-muted">
-                Off only stops asking on new records. What is already there
-                stays, and nobody&rsquo;s pay changes.
-              </p>
-            </LedgerSection>
-
-            <LedgerSection title="More detail">
-              <SettingRows>{ADVANCED_FEATURE_KEYS.map(row)}</SettingRows>
-            </LedgerSection>
           </div>
         </LoadState>
       </PageBody>

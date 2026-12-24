@@ -21,9 +21,8 @@ export const SCORING_CRUMBS = [
 ];
 
 /**
- * What `?tab=` may ask for. Appraisal scoring was six tabs on one address, and other
- * screens and saved links still point at them: three are pages now, and the rest are
- * places on the first one.
+ * The tabs of Appraisal scoring. The three that need the width are pages of
+ * their own behind their tab; the rest are on the first address.
  */
 export const SCORING_TABS = [
   "weights",
@@ -41,3 +40,6 @@ export const PAGE_OF_TAB: Partial<Record<ScoringTabId, string>> = {
   sections: SECTIONS_HREF,
   departments: DEPARTMENTS_HREF,
 };
+
+export const scoringTabHref = (tab: ScoringTabId): string =>
+  PAGE_OF_TAB[tab] ?? `${SCORING_HREF}?tab=${tab}`;

@@ -52,7 +52,12 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/permissions", () => ({ useCan: () => state.canManage }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({ title, tabs }: { title: string; tabs?: React.ReactNode }) => (
+    <>
+      <h1>{title}</h1>
+      {tabs}
+    </>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -118,21 +123,13 @@ vi.mock("next/navigation", async (original) => ({
 import PerformanceSettingsPage from "@/app/(app)/settings/performance/page";
 import { ScoringOverview } from "@/app/(app)/settings/performance/overview";
 
-const mount = () =>
+type Shown = React.ComponentProps<typeof ScoringOverview>["tab"];
+const mount = (tab: Shown) =>
   render(
     <ToastProvider>
-      <ScoringOverview at="marks" />
+      <ScoringOverview tab={tab} />
     </ToastProvider>,
   );
-/** A row, by its name, wherever it leads. */
-const row = (name: string) =>
-  screen.getByText(name, { selector: "span" }).closest("li") as HTMLElement;
-/** One titled group. */
-const group = (title: string) =>
-  screen
-    .getByRole("heading", { name: title })
-    .closest("section") as HTMLElement;
-
 beforeEach(() => {
   vi.clearAllMocks();
   state.canManage = true;
@@ -168,77 +165,61 @@ beforeEach(() => {
   };
 });
 
-describe("the answers", () => {
-  it("say what each thing is now, and lead to where it is changed", () => {
-    mount();
-    expect(row("Parts of the score")).toHaveTextContent(
-      "Results 37.5%, Manager appraisal 62.5%",
+describe("the tabs", () => {
+  it("are the same six on every part of it, and the open one is marked", () => {
+    mount("marks");
+    const tabs = within(
+      screen.getByRole("navigation", { name: "Appraisal scoring" }),
     );
-    expect(row("Sections")).toHaveTextContent("2 sections");
-    expect(row("Departments")).toHaveTextContent("1 with its own weights");
-    expect(row("Rating names")).toHaveTextContent("Behind to Ahead");
     expect(
-      screen.getAllByRole("link").map((one) => one.getAttribute("href")),
+      tabs.getAllByRole("link").map((one) => one.getAttribute("href")),
     ).toEqual([
       "/settings/performance/parts",
       "/settings/performance/sections",
       "/settings/performance/departments",
+      "/settings/performance?tab=appraisers",
+      "/settings/performance?tab=marks",
+      "/settings/performance?tab=records",
     ]);
-  });
-
-  it("read the parts themselves on a server without the structure", () => {
-    state.structure = { structure: null, error: null, predates: true };
-    mount();
-    expect(row("Parts of the score")).toHaveTextContent(
-      "Delivery 60%, Conduct 40%",
+    expect(tabs.getByRole("link", { current: "page" })).toHaveTextContent(
+      "Rating names",
     );
-  });
-
-  it("say a read did not load, and never that nothing counts", () => {
-    state.structure = {
-      structure: null,
-      error: new Error("down"),
-      predates: false,
-      source: "api",
-    };
-    state.departments = { view: null, error: new Error("x"), predates: false };
-    mount();
-    expect(row("Parts of the score")).toHaveTextContent("Didn't load");
-    expect(row("Departments")).toHaveTextContent("Didn't load");
-    expect(screen.queryByText("Nothing counts yet")).toBeNull();
-  });
-
-  it("have no Departments row on a server that has no department weights", () => {
-    state.departments = { view: null, error: null, predates: true };
-    mount();
-    expect(screen.queryByText("Departments")).toBeNull();
   });
 });
 
-describe("the choices that stand on the page", () => {
-  it("are what is on the form, the appraisers, and the work done in the period", () => {
-    mount();
-    const form = within(group("On the form"));
-    expect(form.getByRole("switch", { name: /overall rating/ })).toBeVisible();
+describe("what is behind them", () => {
+  it("is the names and the overall rating, under Rating names", () => {
+    mount("marks");
+    expect(screen.getByText("Ahead")).toBeVisible();
+    expect(screen.getByText("Behind")).toBeVisible();
     expect(
-      form.getByRole("switch", { name: /add their finished work/ }),
+      screen.getByRole("switch", { name: /overall rating/ }),
     ).toBeVisible();
-    expect(form.getByRole("button", { name: /^Times HR/ })).toBeVisible();
+    expect(screen.queryByRole("switch", { name: /linked tasks/ })).toBeNull();
+  });
+
+  it("is who a rule reaches, under Appraisers", () => {
+    mount("appraisers");
     expect(
-      within(group("Appraisers")).getByRole("switch", {
-        name: /department's rule/,
-      }),
-    ).toBeVisible();
-    const work = within(group("Work done in the period"));
-    expect(work.getByRole("button", { name: /^Work kept/ })).toBeVisible();
-    expect(
-      work.getByRole("switch", { name: /linked tasks next to Confirm/ }),
+      screen.getByRole("switch", { name: /department's rule/ }),
     ).toBeVisible();
   });
 
-  it("leave out the two that need Projects when it is off, with no line about it", () => {
+  it("is the work kept and what may be sent back, under Records", () => {
+    mount("records");
+    expect(screen.getByRole("button", { name: /^Work kept/ })).toBeVisible();
+    expect(
+      screen.getByRole("switch", { name: /add their finished work/ }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("switch", { name: /linked tasks next to Confirm/ }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Times HR/ })).toBeVisible();
+  });
+
+  it("leaves out the two that need Projects when it is off, with no line about it", () => {
     state.features = { ...KNOWN, flags: { projects: false } };
-    mount();
+    mount("records");
     expect(
       screen.queryByRole("switch", { name: /finished work|linked tasks/ }),
     ).toBeNull();
@@ -251,54 +232,57 @@ describe("the choices that stand on the page", () => {
 
 describe("what is not known is not off", () => {
   const none = () => {
-    for (const title of ["On the form", "Work done in the period"])
-      expect(within(group(title)).queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByText("Not kept")).toBeNull();
   };
 
-  it("says nothing but that it is on its way while it is read", () => {
-    state.features = { ...UNKNOWN, loading: true };
-    mount();
-    none();
-    expect(
-      screen.getAllByRole("status", { name: "Loading these settings" }),
-    ).toHaveLength(2);
-    expect(screen.queryByText(/doesn't offer/)).toBeNull();
-  });
+  it.each(["marks", "records"] as const)(
+    "says nothing but that it is on its way while %s are read",
+    (tab) => {
+      state.features = { ...UNKNOWN, loading: true };
+      mount(tab);
+      none();
+      expect(
+        screen.getByRole("status", { name: "Loading these settings" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/doesn't offer/)).toBeNull();
+    },
+  );
 
-  it("says a read did not load, and not that the server is behind", () => {
-    state.features = { ...UNKNOWN, error: new Error("boom") };
-    mount();
-    none();
-    expect(
-      screen.getAllByText(
-        "This setting didn't load. Reload the page to try again.",
-      ),
-    ).toHaveLength(2);
-    expect(screen.queryByText(/doesn't offer/)).toBeNull();
-  });
+  it.each(["marks", "records"] as const)(
+    "says a read of %s did not load, and not that the server is behind",
+    (tab) => {
+      state.features = { ...UNKNOWN, error: new Error("boom") };
+      mount(tab);
+      none();
+      expect(
+        screen.getByText(
+          "This setting didn't load. Reload the page to try again.",
+        ),
+      ).toBeVisible();
+      expect(screen.queryByText(/doesn't offer/)).toBeNull();
+    },
+  );
 
-  it("says a server does not have them yet, once for each group", () => {
+  it("says a server does not have them yet", () => {
     state.features = { ...UNKNOWN };
-    mount();
+    mount("records");
     none();
     expect(
-      screen.getAllByText("This server doesn't offer this setting yet."),
-    ).toHaveLength(2);
+      screen.getByText("This server doesn't offer this setting yet."),
+    ).toBeVisible();
   });
 
   it("says once that they are kept on the server when there is none", () => {
     state.source = "demo";
     state.features = { ...UNKNOWN };
-    state.structure = { structure: null, error: null, source: "demo" };
-    mount();
+    mount("marks");
     expect(screen.queryByRole("switch")).toBeNull();
     expect(
       screen.getAllByText("This setting is kept on the server."),
     ).toHaveLength(1);
     /* What it can show without one is still shown. */
-    expect(row("Parts of the score")).toHaveTextContent("Delivery 60%");
-    expect(row("Rating names")).toHaveTextContent("Behind to Ahead");
+    expect(screen.getByText("Ahead")).toBeVisible();
   });
 
   it.each([
@@ -318,11 +302,10 @@ describe("what is not known is not off", () => {
     "draws no appraiser choice, and no default, when they are %s",
     (_name, over, said) => {
       state.rules = { ...state.rules, ...over };
-      mount();
-      const rules = within(group("Appraisers"));
-      expect(rules.queryByRole("switch")).toBeNull();
-      expect(rules.queryByText(/Use neither/)).toBeNull();
-      if (said) expect(rules.getByText(said)).toBeVisible();
+      mount("appraisers");
+      expect(screen.queryByRole("switch")).toBeNull();
+      expect(screen.queryByText(/Use neither/)).toBeNull();
+      if (said) expect(screen.getByText(said)).toBeVisible();
     },
   );
 });
@@ -331,19 +314,25 @@ describe("somebody who may look and not change", () => {
   it("is told so once, and has no form to open and no switch to press", () => {
     state.canManage = false;
     state.features = { ...KNOWN, editable: false };
-    state.rules = { ...state.rules, view: null, editable: false };
-    mount();
-    expect(
-      screen.getAllByText("Only people who manage settings can change these."),
-    ).toHaveLength(1);
-    for (const one of screen.getAllByRole("switch")) expect(one).toBeDisabled();
-    for (const name of [/^Rating names/, /^Times HR/, /^Work kept/])
+    for (const [tab, name] of [
+      ["marks", "Change the names"],
+      ["records", /^(Times HR|Work kept)/],
+    ] as const) {
+      const view = mount(tab);
+      expect(
+        screen.getAllByText(
+          "Only people who manage settings can change these.",
+        ),
+      ).toHaveLength(1);
+      for (const one of screen.getAllByRole("switch"))
+        expect(one).toBeDisabled();
       expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(screen.getByText("Behind to Ahead")).toBeVisible();
+      view.unmount();
+    }
   });
 });
 
-describe("the links made when this was six tabs", () => {
+describe("a link to a tab", () => {
   const open = (tab?: string) =>
     PerformanceSettingsPage({
       searchParams: Promise.resolve(tab ? { tab } : {}),
@@ -357,27 +346,17 @@ describe("the links made when this was six tabs", () => {
     await expect(open(tab)).rejects.toThrow(`redirect ${to}`);
   });
 
-  it.each([undefined, "appraisers", "marks", "records", "nonsense"])(
+  it.each([undefined, "nonsense"])("?tab=%s goes to the first", async (tab) => {
+    await expect(open(tab)).rejects.toThrow(
+      "redirect /settings/performance/parts",
+    );
+  });
+
+  it.each(["appraisers", "marks", "records"])(
     "?tab=%s stays here",
     async (tab) => {
       await open(tab);
       expect(redirect).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(["appraisers", "records"] as const)(
-    "?tab=%s lands on its place",
-    (at) => {
-      const seen = vi.fn();
-      Element.prototype.scrollIntoView = function (this: Element) {
-        seen(this.id);
-      };
-      render(
-        <ToastProvider>
-          <ScoringOverview at={at} />
-        </ToastProvider>,
-      );
-      expect(seen).toHaveBeenCalledWith(at);
     },
   );
 });

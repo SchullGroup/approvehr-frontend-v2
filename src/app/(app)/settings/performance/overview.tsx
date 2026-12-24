@@ -1,28 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
-import { Badge, LedgerSection, LoadState, Skeleton } from "@/components/ui";
-import { SettingRow, SettingRows } from "@/components/settings/setting-rows";
-import { PageBody, PageHeader } from "@/components/portal/shell";
-import { weightLabel, type ScoreComponent } from "@/lib/api/performance";
+import { Badge, LoadState, Skeleton } from "@/components/ui";
+import { SettingRows } from "@/components/settings/setting-rows";
+import { PageBody } from "@/components/portal/shell";
+import type { ScoreComponent } from "@/lib/api/performance";
 import { sourceNote } from "@/lib/demo";
-import {
-  APPRAISERS_TAB,
-  MANAGE_ONLY,
-} from "@/lib/performance/appraiser-rule-options";
+import { MANAGE_ONLY } from "@/lib/performance/appraiser-rule-options";
 import type { ManagerAppraisalPart } from "@/lib/performance/overall-mark-wording";
 import { useCan } from "@/lib/permissions";
 import { useAppraiserRuleOptions } from "@/lib/store/appraiser-rule-options";
-import { useDepartmentWeights } from "@/lib/store/department-weights";
 import { useFeatureSettings } from "@/lib/store/features";
-import {
-  useScoringParts,
-  useScoringStructure,
-  useSections,
-} from "@/lib/store/performance";
+import { useScoringParts } from "@/lib/store/performance";
 import { AppraiserRows } from "./appraiser-rows";
 import { OverallMarkRow } from "./overall-mark-row";
-import { RatingNamesRow } from "./rating-names";
+import { RatingNames } from "./rating-names";
 import { ReviewRoundsRow } from "./review-rounds-row";
 import {
   LOAD_FAILED,
@@ -30,12 +21,8 @@ import {
   NO_SERVER,
   READ_ONLY_MANY,
 } from "./setting-copy";
-import {
-  DEPARTMENTS_HREF,
-  PARTS_HREF,
-  SECTIONS_HREF,
-  type ScoringTabId,
-} from "./places";
+import type { ScoringTabId } from "./places";
+import { ScoringHeader } from "./scoring-header";
 import { WorkAssistsRow } from "./work-assists-row";
 import { WorkInAnswersRow } from "./work-in-answers-row";
 import { WorkRecordRow } from "./work-record-row";
@@ -44,8 +31,8 @@ import { WorkRecordRow } from "./work-record-row";
 const MANAGER_SOURCE: ScoreComponent = "MANAGER_APPRAISAL";
 
 /**
- * How a score is made, as answers: what each thing is set to now, and one press to
- * change it.
+ * Three of the tabs of Appraisal scoring: the appraisers, the rating names and what
+ * is kept with a final rating. Each choice says what it is now, and one press changes it.
  *
  * ## What is unknown is not "off"
  *
@@ -54,23 +41,20 @@ const MANAGER_SOURCE: ScoreComponent = "MANAGER_APPRAISAL";
  * says why once: it is loading, it did not load, the server does not have it yet, or
  * there is no server.
  */
-export function ScoringOverview({ at }: { at: ScoringTabId }) {
+export function ScoringOverview({
+  tab,
+}: {
+  tab: Exclude<ScoringTabId, "weights" | "sections" | "departments">;
+}) {
   const canManage = useCan("MANAGE_SETTINGS");
   const scoring = useScoringParts();
   const connected = scoring.source === "api";
   const demo = sourceNote(connected);
 
-  /* A link to a place on this page lands on it. */
-  useEffect(() => {
-    if (at === "appraisers" || at === "records")
-      document.getElementById(at)?.scrollIntoView({ block: "start" });
-  }, [at]);
-
   return (
     <>
-      <PageHeader
-        title="Appraisal scoring"
-        breadcrumb={[{ href: "/settings", label: "Settings" }]}
+      <ScoringHeader
+        tab={tab}
         meta={
           demo && (
             <Badge tone="warning" size="sm" dot>
@@ -79,48 +63,33 @@ export function ScoringOverview({ at }: { at: ScoringTabId }) {
           )
         }
       />
-      <PageBody className="flex flex-col gap-10">
-        <div className="flex flex-col gap-3">
-          {!canManage && (
-            <p className="text-body-sm text-muted">{READ_ONLY_MANY}</p>
-          )}
-          <SettingRows>
-            <PartsRow scoring={scoring} />
-            {connected && <SectionsRow />}
-            {connected && <DepartmentsRow />}
-            <RatingNamesRow />
-          </SettingRows>
-        </div>
-
-        {connected ? (
+      <PageBody className="flex flex-col gap-6">
+        {!canManage && (
+          <p className="text-body-sm text-muted">{READ_ONLY_MANY}</p>
+        )}
+        {tab === "marks" && (
           <>
-            <LedgerSection title="On the form">
+            <RatingNames />
+            {connected && (
               <FeatureRows>
                 <OverallMarkRow
                   onChanged={scoring.reload}
                   managerAppraisal={managerPart(scoring.parts)}
                 />
-                <WorkInAnswersRow />
-                <ReviewRoundsRow />
               </FeatureRows>
-            </LedgerSection>
-            <div id="appraisers" className="scroll-mt-6">
-              <LedgerSection title={APPRAISERS_TAB}>
-                <AppraiserSettings />
-              </LedgerSection>
-            </div>
-            <div id="records" className="scroll-mt-6">
-              <LedgerSection title="Work done in the period">
-                <FeatureRows>
-                  <WorkRecordRow />
-                  <WorkAssistsRow />
-                </FeatureRows>
-              </LedgerSection>
-            </div>
+            )}
           </>
-        ) : (
-          <p className="text-body-sm text-muted">{NO_SERVER}</p>
         )}
+        {tab === "appraisers" && connected && <AppraiserSettings />}
+        {tab === "records" && connected && (
+          <FeatureRows>
+            <WorkRecordRow />
+            <WorkInAnswersRow />
+            <WorkAssistsRow />
+            <ReviewRoundsRow />
+          </FeatureRows>
+        )}
+        {!connected && <p className="text-body-sm text-muted">{NO_SERVER}</p>}
       </PageBody>
     </>
   );
@@ -143,80 +112,6 @@ function managerPart(
 }
 
 const waiting = (width: string) => <Skeleton className={`h-4 ${width}`} />;
-
-function PartsRow({
-  scoring,
-}: {
-  scoring: ReturnType<typeof useScoringParts>;
-}) {
-  const structure = useScoringStructure();
-  const older = structure.predates || structure.source === "demo";
-  const named = older
-    ? scoring.parts?.parts.map((part) => ({
-        label: part.name,
-        weightBp: part.weightBp,
-      }))
-    : structure.structure?.appraisals;
-  const failed = older ? scoring.error : structure.error;
-  const counted = named?.filter((one) => one.weightBp > 0);
-  return (
-    <SettingRow
-      label="Parts of the score"
-      value={
-        counted
-          ? counted.length === 0
-            ? "Nothing counts yet"
-            : counted
-                .map((one) => `${one.label} ${weightLabel(one.weightBp)}`)
-                .join(", ")
-          : failed
-            ? "Didn't load"
-            : waiting("w-48")
-      }
-      href={PARTS_HREF}
-    />
-  );
-}
-
-function SectionsRow() {
-  const { sections, loading } = useSections();
-  const count = sections.length;
-  return (
-    <SettingRow
-      label="Sections"
-      value={
-        loading
-          ? waiting("w-20")
-          : count === 0
-            ? "None yet"
-            : `${String(count)} ${count === 1 ? "section" : "sections"}`
-      }
-      href={SECTIONS_HREF}
-    />
-  );
-}
-
-function DepartmentsRow() {
-  const { view, error, predates } = useDepartmentWeights();
-  /* A server without department weights has nothing behind the row. */
-  if (predates) return null;
-  const own = view?.departments.filter((one) => one.state === "OWN").length;
-  return (
-    <SettingRow
-      label="Departments"
-      value={
-        own === undefined
-          ? error
-            ? "Didn't load"
-            : waiting("w-32")
-          : own === 0
-            ? "All follow the company"
-            : `${String(own)} with ${own === 1 ? "its" : "their"} own weights`
-      }
-      href={DEPARTMENTS_HREF}
-    />
-  );
-}
 
 /** Rows read from the company's settings, or the one line that says why there are none. */
 function FeatureRows({ children }: { children: React.ReactNode }) {

@@ -46,7 +46,7 @@ const SLOW = { timeout: 4000 };
 
 const open = async () => {
   renderInToasts(<EmailsScreen />);
-  await screen.findByText("Emails to candidates", { selector: "h1" });
+  await screen.findByRole("link", { name: "Emails", current: "page" });
   await screen.findByText("Kind decline");
 };
 

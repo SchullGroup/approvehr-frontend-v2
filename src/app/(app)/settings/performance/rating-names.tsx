@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, Skeleton, Textarea } from "@/components/ui";
-import { SettingRow } from "@/components/settings/setting-rows";
+import {
+  Button,
+  Field,
+  Input,
+  LedgerSection,
+  Skeleton,
+  Textarea,
+} from "@/components/ui";
 import { useOpened } from "@/components/payroll/use-opened";
 import {
   RATING_LABELS,
@@ -12,7 +18,7 @@ import {
 import { useCan } from "@/lib/permissions";
 import { useRatingScale } from "@/lib/store/performance";
 import { SettingDialog } from "./setting-dialog";
-import { NEXT_PERIOD } from "./setting-copy";
+import { LOAD_FAILED, NEXT_PERIOD } from "./setting-copy";
 
 /**
  * What each rating is called, in this company's own words.
@@ -86,33 +92,56 @@ function boxProblem(
     : null;
 }
 
-export function RatingNamesRow() {
+/** The names as they are now, lowest first, and one button that changes them. */
+export function RatingNames() {
   const canManage = useCan("MANAGE_SETTINGS");
   const { scale, loading, error, editable, save } = useRatingScale();
   const editing = useOpened<true>();
   const names = [...scale.levels].sort((a, b) => a.level - b.level);
 
   return (
-    <>
-      <SettingRow
-        label="Rating names"
-        value={
-          loading ? (
-            <Skeleton className="h-4 w-40" />
-          ) : error ? (
-            "Didn't load"
-          ) : (
-            `${names[0]?.label ?? ""} to ${names.at(-1)?.label ?? ""}`
-          )
-        }
+    <LedgerSection
+      title="Rating names"
+      action={
         /* With the read failed the boxes would hold the built-in names, and
            saving them would write over the company's own. */
-        onOpen={
-          loading || error || !editable || !canManage
-            ? undefined
-            : () => editing.show(true)
-        }
-      />
+        !loading &&
+        !error &&
+        editable &&
+        canManage && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => editing.show(true)}
+          >
+            Change the names
+          </Button>
+        )
+      }
+    >
+      {loading ? (
+        <Skeleton className="h-40 w-full" />
+      ) : error ? (
+        <p className="text-body-sm text-muted">{LOAD_FAILED}</p>
+      ) : (
+        <ol className="divide-y divide-line border-y border-line">
+          {names.map((entry) => (
+            <li key={entry.level} className="flex gap-4 py-3 text-body-sm">
+              <span className="tabular w-4 shrink-0 text-muted">
+                {entry.level}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-medium text-ink">
+                  {entry.label}
+                </span>
+                {entry.meaning && (
+                  <span className="block text-muted">{entry.meaning}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
       {editing.about && (
         <RatingNamesDialog
           key={editing.key}
@@ -123,7 +152,7 @@ export function RatingNamesRow() {
           onSave={save}
         />
       )}
-    </>
+    </LedgerSection>
   );
 }
 

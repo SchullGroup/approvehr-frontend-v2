@@ -97,14 +97,14 @@ beforeEach(() => {
 });
 
 describe("one hiring settings area", () => {
-  it("leads back to the list of settings", async () => {
+  it("is the first of its tabs", async () => {
     mount();
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Careers page" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Settings/ })).toHaveAttribute(
+      await screen.findByRole("link", { name: "Careers page" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Hiring stages" })).toHaveAttribute(
       "href",
-      "/hiring/settings",
+      "/hiring/settings/pipelines",
     );
   });
 });

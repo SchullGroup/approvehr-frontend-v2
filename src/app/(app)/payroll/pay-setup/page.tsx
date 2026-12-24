@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PaySetupScreen } from "./pay-setup-screen";
-import { paySetupViewFrom } from "./tabs";
+import { paySetupTabFrom } from "./tabs";
 
 export const metadata: Metadata = {
   title: "Pay setup",
@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * Which part is open is read here, on the server, and handed down as a prop, so
- * a link to one opens it and Back leaves it.
+ * Which tab is open is read here, on the server, and handed down as a prop, so
+ * a link to one opens it.
  */
 export default async function PaySetupPage({
   searchParams,
@@ -19,5 +19,5 @@ export default async function PaySetupPage({
 }) {
   const { tab } = await searchParams;
   const single = Array.isArray(tab) ? tab[0] : tab;
-  return <PaySetupScreen view={paySetupViewFrom(single)} />;
+  return <PaySetupScreen initialTab={paySetupTabFrom(single)} />;
 }

@@ -38,10 +38,10 @@ import { useGrades } from "@/lib/store/grades";
 import { useOfferBands } from "@/lib/store/hiring";
 import { ToastProvider } from "@/components/ui";
 
-const paySetup = (view: "home" | "grades") =>
+const paySetup = (tab: "allowances" | "grades") =>
   render(
     <ToastProvider>
-      <PaySetupScreen view={view} />
+      <PaySetupScreen initialTab={tab} />
     </ToastProvider>,
   );
 
@@ -51,8 +51,8 @@ describe("salary grades switched off", () => {
   });
 
   it("is not on Pay setup", () => {
-    paySetup("home");
-    expect(screen.queryByText("Salary grades")).toBeNull();
+    paySetup("allowances");
+    expect(screen.queryByRole("tab", { name: "Grades" })).toBeNull();
   });
 
   it("does not open from a link to it", () => {
@@ -87,11 +87,8 @@ describe("a change somebody is asked to approve", () => {
 describe("salary grades switched on", () => {
   it("is on Pay setup, and opens", () => {
     flags.grades = true;
-    const view = paySetup("home");
-    expect(screen.getByRole("link", { name: "Salary grades" })).toHaveAttribute(
-      "href",
-      "/payroll/pay-setup?tab=grades",
-    );
+    const view = paySetup("allowances");
+    expect(screen.getByRole("tab", { name: "Grades" })).toBeVisible();
     view.unmount();
     paySetup("grades");
     expect(screen.getByText("the ladder")).toBeInTheDocument();

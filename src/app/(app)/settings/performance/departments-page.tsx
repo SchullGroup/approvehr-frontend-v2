@@ -50,6 +50,7 @@ import { FollowParentRow } from "./follow-parent-row";
 import { KeepStartingDepartmentRow } from "./keep-starting-department-row";
 import { NOT_ON_SERVER, NO_SERVER, READ_ONLY_MANY } from "./setting-copy";
 import { DEPARTMENTS_HREF, SCORING_CRUMBS, departmentHref } from "./places";
+import { ScoringHeader } from "./scoring-header";
 
 const TITLE = "Departments";
 
@@ -87,7 +88,7 @@ export function DepartmentsPage({ openId }: { openId: string | null }) {
 
   return (
     <>
-      <PageHeader title={TITLE} breadcrumb={SCORING_CRUMBS} />
+      <ScoringHeader tab="departments" />
       <PageBody className="flex flex-col gap-10">
         {!departments.connected || departments.predates ? (
           <p className="text-body-sm text-muted">

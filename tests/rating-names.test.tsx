@@ -52,15 +52,15 @@ vi.mock("@/lib/store/performance", () => ({
   }),
 }));
 
-import { RatingNamesRow } from "@/app/(app)/settings/performance/rating-names";
+import { RatingNames } from "@/app/(app)/settings/performance/rating-names";
 
 const drawn = () =>
   render(
     <ToastProvider>
-      <RatingNamesRow />
+      <RatingNames />
     </ToastProvider>,
   );
-const row = () => screen.getByRole("button", { name: /^Rating names/ });
+const row = () => screen.getByRole("button", { name: "Change the names" });
 const name = (level: number) => screen.getByLabelText(`Name for ${level}`);
 const meaning = (level: number) =>
   screen.getByLabelText(new RegExp(`^What ${level} means`));
@@ -82,9 +82,13 @@ beforeEach(() => {
 });
 
 describe("the form", () => {
-  it("is behind a row that says the lowest and the highest", () => {
+  it("is behind one button, under the names as they are, lowest first", () => {
     drawn();
-    expect(row()).toHaveTextContent("Below to Outstanding");
+    expect(row()).toBeVisible();
+    const names = screen.getAllByRole("listitem");
+    expect(names).toHaveLength(5);
+    expect(names[0]).toHaveTextContent("Below");
+    expect(names[4]).toHaveTextContent("Outstanding");
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
@@ -230,7 +234,7 @@ describe("who and when it does not open", () => {
   ])("reads the answer with nothing to press: %s", (_name, over) => {
     Object.assign(state, over);
     drawn();
-    expect(screen.getByText("Below to Outstanding")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -239,7 +243,8 @@ describe("who and when it does not open", () => {
   it("does not open over a read that failed", () => {
     state.error = new Error("down");
     drawn();
-    expect(screen.getByText("Didn't load")).toBeInTheDocument();
+    expect(screen.getByText(/didn't load/)).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

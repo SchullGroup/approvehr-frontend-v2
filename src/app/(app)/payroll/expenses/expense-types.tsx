@@ -11,6 +11,7 @@ import {
   Field,
   Input,
   LEDGER_TABLE,
+  LedgerSection,
   LoadState,
   Modal,
   Money,
@@ -27,7 +28,6 @@ import {
   rowClick,
   useToast,
 } from "@/components/ui";
-import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
 import { groupAmount } from "@/lib/loans/amount-text";
@@ -94,10 +94,9 @@ export function ExpenseTypes() {
   }
 
   return (
-    <LedgerPage>
-      <PageHeader
+    <>
+      <LedgerSection
         title={title}
-        breadcrumb={[{ href: "/payroll/expenses", label: "Expenses" }]}
         action={
           canManage && (
             <div className="flex items-center gap-2">
@@ -122,8 +121,7 @@ export function ExpenseTypes() {
             </div>
           )
         }
-      />
-      <PageBody>
+      >
         <LoadState
           loading={loading}
           error={error}
@@ -268,7 +266,7 @@ export function ExpenseTypes() {
             </TableWrap>
           )}
         </LoadState>
-      </PageBody>
+      </LedgerSection>
 
       {editing.about && (
         <TypeModal
@@ -293,7 +291,7 @@ export function ExpenseTypes() {
         notice={refused}
         body="Nobody can claim it again. Past claims stay, and approved ones still get paid."
       />
-    </LedgerPage>
+    </>
   );
 }
 

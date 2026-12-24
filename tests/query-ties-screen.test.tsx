@@ -36,15 +36,18 @@ vi.mock("@/components/portal/shell", () => ({
     title,
     subline,
     action,
+    tabs,
   }: {
     title: string;
     subline?: React.ReactNode;
     action?: React.ReactNode;
+    tabs?: React.ReactNode;
   }) => (
     <header>
       <h1>{title}</h1>
       {subline}
       {action}
+      {tabs}
     </header>
   ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
@@ -159,6 +162,9 @@ describe("references", () => {
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
     mount(detail({ can: can(), citations: [citation()] }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     expect(screen.getByText("References")).toBeInTheDocument();
     /* Once on the page and once in the print-only letter, which carries the one-line titles. */
     expect(screen.getAllByText("Leave policy, version 1")).toHaveLength(2);
@@ -312,8 +318,11 @@ describe("documents asked for", () => {
     );
   };
 
-  it("are listed for the person, who is sent to My documents, and who is not offered a button", () => {
+  it("are listed for the person, who is sent to My documents, and who is not offered a button", async () => {
     mount(detail({ documentRequests: [asked] }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     expect(screen.getByText("Medical certificate")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open My documents" }),
@@ -426,10 +435,13 @@ describe("linked records", () => {
     },
   ];
 
-  it("are links built from ids, and say a query makes none of them", () => {
+  it("are links built from ids, and say a query makes none of them", async () => {
     held = new Set(["ISSUE_QUERIES"]);
     employeeId = "e-9";
     mount(detail({ can: can(), leads }));
+    await userEvent.click(
+      screen.getByRole("tab", { name: "References and documents" }),
+    );
     expect(screen.getByText("Linked records")).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: "Open it" });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([

@@ -297,7 +297,7 @@ export function InterviewRemindersScreen() {
       : null;
 
   return (
-    <HiringSettingsShell title="Interview reminders">
+    <HiringSettingsShell>
       {loaded.loading ? (
         <>
           <Skeleton className="h-40 w-full" />
