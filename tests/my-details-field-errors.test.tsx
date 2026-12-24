@@ -83,7 +83,10 @@ describe("a yearly rent declared on My profile", () => {
   };
 
   it("is typed in naira and sent in kobo", async () => {
-    store.save.mockResolvedValue({ ok: true, applied: [], pending: [] });
+    store.save.mockResolvedValue({
+      ok: true,
+      outcome: { applied: [], pending: [], refused: [] },
+    });
     const { user, rent } = await edit();
     expect(rent).toHaveValue("600000");
     await user.clear(rent);
