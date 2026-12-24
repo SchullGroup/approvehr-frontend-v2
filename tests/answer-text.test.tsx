@@ -35,6 +35,15 @@ describe("an answer's links", () => {
     ).toBe("See this now");
   });
 
+  it("is still a link when the model leaves a space inside the brackets", () => {
+    expect(piecesOf("Open [Leave]( /people/leave ) now")).toEqual([
+      { text: "Open " },
+      { text: "Leave", href: "/people/leave" },
+      { text: " now" },
+    ]);
+    expect(settled("Open [Leave]( /peo")).toBe("Open ");
+  });
+
   it("shows no stars where the model wrote bold", () => {
     expect(piecesOf("You have **8 days** left")).toEqual([
       { text: "You have 8 days left" },

@@ -10,7 +10,8 @@ import { TextLink } from "@/components/ui";
 
 type Piece = { text: string; href?: string };
 
-const LINK = /\[([^\][\n]+)\]\(([^)\s]*)\)/g;
+/** A stray space inside the brackets is the model's slip, not part of the address. */
+const LINK = /\[([^\][\n]+)\]\([ \t]*([^)\s]*)[ \t]*\)/g;
 
 /** One slash and then a page of ours: not `//elsewhere.com`, not `https:`. */
 const OURS = /^\/[a-z0-9][\w\-/]*(\?[\w\-=&%.]*)?(#[\w-]*)?$/i;
@@ -32,7 +33,7 @@ export function piecesOf(answer: string): Piece[] {
 
 /** Holds back a link that is still being written, so its address never flashes past. */
 export const settled = (streaming: string): string =>
-  streaming.replace(/\[[^\][\n]*(\]\([^)\s]*|\])?$/, "");
+  streaming.replace(/\[[^\][\n]*(\]\([^)\n]*|\])?$/, "");
 
 export function AnswerText({ children }: { children: string }) {
   return piecesOf(children).map((piece, at) =>
