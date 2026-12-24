@@ -256,6 +256,11 @@ const listQuery = (params: OvertimeListParams) => ({
   skip: params.skip ?? 0,
 });
 
+/** The most the API gives at once, how many of those to ask for together, and where to stop. */
+const PAGE = 100;
+const AT_ONCE = 4;
+const MOST = 5_000;
+
 /* ------------------------------------------------------------------- the api */
 
 export const overtimeApi = {
@@ -279,6 +284,49 @@ export const overtimeApi = {
         signal,
       }),
     ),
+
+  /**
+   * Every row of one month. The API gives a hundred at a time and a month for forty
+   * people is several hundred, so the money at the top and "approve the month" would
+   * both speak for the first page alone.
+   */
+  month: async (
+    params: Omit<OvertimeListParams, "take" | "skip">,
+    signal?: AbortSignal,
+  ): Promise<OvertimeList> => {
+    const first = await overtimeApi.list(
+      { ...params, take: PAGE, skip: 0 },
+      signal,
+    );
+    const rest: OvertimeList[] = [];
+    /* A few at a time: thirty at once is a burst the API may turn away. */
+    for (
+      let skip = PAGE;
+      skip < Math.min(first.total, MOST);
+      skip += PAGE * AT_ONCE
+    ) {
+      const skips = Array.from(
+        { length: AT_ONCE },
+        (_, n) => skip + n * PAGE,
+      ).filter((at) => at < Math.min(first.total, MOST));
+      rest.push(
+        ...(await Promise.all(
+          skips.map((at) =>
+            overtimeApi.list({ ...params, take: PAGE, skip: at }, signal),
+          ),
+        )),
+      );
+    }
+    /* Somebody working the month out meanwhile can move a row across a page edge. */
+    const seen = new Map(
+      [first, ...rest].flatMap((page) => page.rows).map((row) => [row.id, row]),
+    );
+    return {
+      ...first,
+      rows: [...seen.values()],
+      total: first.total > MOST ? first.total : seen.size,
+    };
+  },
 
   /** Your own, whatever permissions you hold. */
   mine: async (
@@ -319,11 +367,25 @@ export const overtimeApi = {
       { method: "PUT", body: { period, people } },
     ),
 
-  approveMany: (ids: readonly string[]) =>
-    request<{ approved: number; refused: { id: string; why: string }[] }>(
-      "/overtime/approve",
-      { method: "POST", body: { ids } },
-    ),
+  /** The API takes 500 at a time. */
+  approveMany: async (ids: readonly string[]) => {
+    const answers: {
+      approved: number;
+      refused: { id: string; why: string }[];
+    }[] = [];
+    for (let at = 0; at < ids.length; at += 500) {
+      answers.push(
+        await request<(typeof answers)[number]>("/overtime/approve", {
+          method: "POST",
+          body: { ids: ids.slice(at, at + 500) },
+        }),
+      );
+    }
+    return {
+      approved: answers.reduce((sum, one) => sum + one.approved, 0),
+      refused: answers.flatMap((one) => one.refused),
+    };
+  },
 
   decide: (id: string, body: { approve: boolean; reason?: string }) =>
     request<{ id: string; status: "APPROVED" | "DECLINED" }>(

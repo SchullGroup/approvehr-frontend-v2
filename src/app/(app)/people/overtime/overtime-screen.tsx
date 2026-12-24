@@ -223,12 +223,16 @@ function AllOvertime({
   const onSheet = entering && mayEnter;
   const off = overtime.policyKnown && !policy.enabled;
 
-  /* Whatever this person may decide on this page, as one press. */
-  const mine = rows.filter(
+  /* Whatever this person may decide on this page, as one press. A day held at the most
+     one day may count is left out: it is usually somebody who forgot to clock out, and
+     approving a month should not pay that without anybody looking. */
+  const waiting = rows.filter(
     (row) =>
       row.status === "PENDING" && row.employeeId !== overtime.ownEmployeeId,
   );
-  const approvesAll = policy.manualEntry && canDecide && mine.length > 0;
+  const mine = waiting.filter((row) => !row.atCap);
+  const toCheck = waiting.length - mine.length;
+  const approvesAll = canDecide && mine.length > 0;
 
   const changeMonth = (next: string) => {
     setSaid(null);
@@ -288,7 +292,7 @@ function AllOvertime({
       loading={working}
       onClick={() => void approveAll()}
     >
-      {`Approve hours for ${peopleWords(sumOf(mine).people)}`}
+      {`Approve ${hoursFor(sumOf(mine))}`}
     </Button>
   ) : canWorkOut ? (
     <Button variant="accent" loading={working} onClick={() => void workOut()}>
@@ -339,6 +343,11 @@ function AllOvertime({
             <PageMenu
               label="Overtime actions"
               items={[
+                {
+                  label: `Work out ${monthName} again`,
+                  available: canWorkOut && approvesAll && !working,
+                  onSelect: () => void workOut(),
+                },
                 {
                   label: "Enter hours",
                   available: mayEnter && approvesAll && !onSheet,
@@ -412,8 +421,8 @@ function AllOvertime({
                 />
               </>
             )}
-            {/* The API caps a page at 100 rows. Saying so beats a total that
-                quietly disagrees with the rows under it. */}
+            {/* A month past what is ever read in one go. Saying so beats a total
+                that quietly disagrees with the rows under it. */}
             {overtime.total > rows.length && (
               <p className="text-body-sm text-muted">
                 {`The first ${String(rows.length)} of ${String(overtime.total)} are shown and counted.`}
@@ -467,7 +476,15 @@ function AllOvertime({
               </Button>
             </>
           }
-        />
+        >
+          {toCheck > 0 && (
+            <p className="mt-2 text-body-sm text-body">
+              {toCheck === 1
+                ? "1 long day is still waiting. Check its clock-out first."
+                : `${String(toCheck)} long days are still waiting. Check their clock-outs first.`}
+            </p>
+          )}
+        </SuccessDialog>
       )}
     </LedgerPage>
   );
