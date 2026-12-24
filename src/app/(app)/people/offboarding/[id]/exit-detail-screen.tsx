@@ -78,6 +78,7 @@ export function ExitDetailScreen({
     (holdsApproveLeave && exit?.manager?.id === employeeId);
 
   const [closing, setClosing] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -229,15 +230,27 @@ export function ExitDetailScreen({
           ? `${firstName}\u2019s record is archived and they can no longer sign in. Past payslips still work.`
           : null;
 
+  /* The manager's release, which an exit HR started needs as much as one the person
+     asked for. It is the manager's own button; for HR it is "Waiting for them", with a
+     way to do it in their place that says whose release it was. */
+  const awaitingRelease =
+    exit.awaitingRelease ?? exit.status === "AWAITING_MANAGER";
+  const isTheirManager =
+    exit.manager !== null && exit.manager.id === employeeId;
+  const maySignForManager =
+    awaitingRelease &&
+    !mine &&
+    !isTheirManager &&
+    (isHr || holdsApproveLeaveAll);
+  const managerName = exit.manager?.name ?? "their manager";
+
   /* The one thing to do next, for whoever is looking. */
   const next =
-    exit.status === "AWAITING_MANAGER"
-      ? canApproveAsManager
-        ? {
-            label: `Release ${firstName}`,
-            act: () => void run(exitState.managerApprove, null),
-          }
-        : null
+    awaitingRelease && isTheirManager && canApproveAsManager
+      ? {
+          label: `Release ${firstName}`,
+          act: () => void run(exitState.managerApprove, null),
+        }
       : exit.status === "AWAITING_HR"
         ? isHr
           ? {
@@ -251,13 +264,17 @@ export function ExitDetailScreen({
 
   /* Whoever is not holding the next step is told who is. */
   const waitingFor =
-    exit.status === "AWAITING_MANAGER" && !next
-      ? `Waiting for ${exit.manager?.name ?? "their manager"} to release ${mine ? "you" : firstName}`
+    awaitingRelease && !next
+      ? `Waiting for ${managerName} to release ${mine ? "you" : firstName}`
       : exit.status === "AWAITING_HR" && !next
         ? "Waiting for HR to approve"
         : null;
 
   const { progress } = readiness;
+  /* The release has its own line above, or is the reader's own button. */
+  const open = readiness.blockers.filter(
+    (line) => !(awaitingRelease && /not released/.test(line)),
+  );
 
   return (
     <>
@@ -329,7 +346,19 @@ export function ExitDetailScreen({
         {!closed && (waitingFor !== null || progress.total > 0) && (
           <div className="flex flex-col gap-2">
             {waitingFor && (
-              <p className="text-body-sm text-ink">{waitingFor}</p>
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-ink">
+                {waitingFor}
+                {maySignForManager && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setReleasing(true)}
+                  >
+                    Release for them
+                  </Button>
+                )}
+              </p>
             )}
             {progress.total > 0 && exit.status === "IN_PROGRESS" && (
               <ProgressMeter
@@ -340,10 +369,8 @@ export function ExitDetailScreen({
                 tone={readiness.canComplete ? "success" : "accent"}
               />
             )}
-            {exit.status === "IN_PROGRESS" && !readiness.canComplete && (
-              <p className="text-body-sm text-muted">
-                {blockerLine(readiness.blockers)}
-              </p>
+            {exit.status === "IN_PROGRESS" && open.length > 0 && (
+              <p className="text-body-sm text-muted">{blockerLine(open)}</p>
             )}
           </div>
         )}
@@ -443,7 +470,11 @@ export function ExitDetailScreen({
                           : `${exit.noticeDays} days`}
                       </Fact>
                       <Fact label="Released by">
-                        {exit.managerApprovedByName ?? "Not yet"}
+                        {exit.managerApprovedByName === null
+                          ? "Not yet"
+                          : exit.managerApprovedForName
+                            ? `${exit.managerApprovedByName}, for ${exit.managerApprovedForName}`
+                            : exit.managerApprovedByName}
                       </Fact>
                       <Fact label="Approved by HR">
                         {exit.hrApprovedByName ?? "Not yet"}
@@ -474,6 +505,24 @@ export function ExitDetailScreen({
           </div>
         </Tabs>
       </PageBody>
+
+      <ConfirmDialog
+        open={releasing}
+        onClose={() => setReleasing(false)}
+        title={`Release ${firstName} for ${managerName}?`}
+        confirmLabel={`Release ${firstName}`}
+        tone="primary"
+        loading={busy}
+        onConfirm={() => {
+          void (async () => {
+            /* Company-wide leave approval may release anybody as it is. HR says it is
+               for the manager. */
+            const ok = await run(() => exitState.managerApprove(isHr), null);
+            if (ok) setReleasing(false);
+          })();
+        }}
+        body="Both names go on the record: yours, and theirs."
+      />
 
       <ConfirmDialog
         open={closing}

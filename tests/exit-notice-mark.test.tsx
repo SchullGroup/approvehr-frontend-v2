@@ -198,6 +198,8 @@ describe("the short-notice mark on an exit", () => {
   it("does not take anything away from the person deciding", () => {
     exit = { ...BASE, requiredNoticeDays: 30, shortNotice: true };
     mount();
-    expect(screen.getByRole("button", { name: "Release Emeka" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Release for them" }),
+    ).toBeEnabled();
   });
 });

@@ -562,6 +562,15 @@ function serializeExit(exit: DemoExit): ApiExit {
     statusLabel: STATUS_LABELS[exit.status],
     managerApprovedByName: nameOf(exit.managerApprovedById),
     managerApprovedAt: exit.managerApprovedAt,
+    managerApprovedForName:
+      exit.managerApprovedById && exit.managerApprovedById !== exit.managerId
+        ? managerName
+        : null,
+    awaitingRelease:
+      exit.status === "AWAITING_MANAGER" ||
+      (exit.status === "IN_PROGRESS" &&
+        exit.managerId !== null &&
+        exit.managerApprovedAt === null),
     hrApprovedByName: nameOf(exit.hrApprovedById),
     hrApprovedAt: exit.hrApprovedAt,
     declinedReason: exit.declinedReason,
@@ -1395,9 +1404,9 @@ export function useExit(id: string) {
     reload: useCallback(() => setAttempt((n) => n + 1), []),
 
     managerApprove: useCallback(
-      () =>
+      (onBehalf = false) =>
         run(
-          () => offboardingApi.managerApprove(id),
+          () => offboardingApi.managerApprove(id, onBehalf),
           () => demoManagerApprove(id, actingId),
         ),
       [run, id, actingId],
