@@ -104,7 +104,7 @@ export function NewVersionDialog({
       size="sm"
       footer={
         <>
-          <Button variant="secondary" onClick={close} disabled={busy}>
+          <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button

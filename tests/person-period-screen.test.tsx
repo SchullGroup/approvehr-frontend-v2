@@ -53,8 +53,8 @@ vi.mock("@/components/performance/rating-parts", () => ({
 import { PersonPeriodScreen } from "@/app/(app)/performance/periods/[id]/people/[employeeId]/person-period-screen";
 
 /**
- * One person's appraisal in one period: the figures, how the score is made, the
- * forms written about them and what was written.
+ * One person's appraisal in one period: the score, who wrote what about them, the
+ * words, and how the score is made.
  */
 
 const SCORE = {
@@ -137,30 +137,24 @@ describe("the page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Ada Obi" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Analyst · Finance")).toBeInTheDocument();
-    expect(screen.getByText("Stage: Published")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /Appraisal history/ }),
-    ).toHaveAttribute("href", "/performance/history/e1");
+    expect(screen.getByText("Analyst, Finance")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Past scores" })).toHaveAttribute(
+      "href",
+      "/performance/history/e1",
+    );
   });
 
-  it("frames the appraisal in four figures", () => {
+  it("leads with the score, how far they have got and their objectives", () => {
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    const figure = (label: string) =>
-      screen.getByText(label).closest(".rounded-lg") as HTMLElement;
-    expect(figure("Score")).toHaveTextContent("Exceeds Expectations · 4.0");
-    expect(figure("Sign-off")).toHaveTextContent("Acknowledged");
-    expect(figure("Sign-off")).toHaveTextContent("On 8 Nov 2026");
-    expect(figure("Appraiser")).toHaveTextContent("Chidi Eze");
-    expect(figure("Objectives")).toHaveTextContent("3 agreed");
-    expect(figure("Objectives")).toHaveTextContent("1 not agreed yet");
+    expect(screen.getByText("Exceeds Expectations · 4.0")).toBeInTheDocument();
+    expect(screen.getByText("On 8 Nov 2026")).toBeInTheDocument();
+    expect(
+      screen.getByText("3 agreed objectives, 1 not agreed yet"),
+    ).toBeInTheDocument();
   });
 
   it("shows how the score is made through the shared breakdown", () => {
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    expect(
-      screen.getByRole("heading", { name: "How the score is made up" }),
-    ).toBeInTheDocument();
     expect(screen.getByTestId("parts")).toBeInTheDocument();
   });
 
@@ -200,17 +194,15 @@ describe("the page", () => {
       },
     };
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    const score = screen
-      .getByText("Score")
-      .closest(".rounded-lg") as HTMLElement;
-    expect(score).toHaveTextContent("Not recorded");
-    expect(score).not.toHaveTextContent("Nothing was recorded to score.");
+    expect(screen.getByText("Not recorded")).toBeInTheDocument();
     expect(
-      screen.getByText("Sign-off").closest(".rounded-lg"),
-    ).toHaveTextContent("Nothing to sign off yet");
+      screen.queryByText("Nothing was recorded to score."),
+    ).not.toBeInTheDocument();
+    /* No sign-off yet, so the period's own stage says where they are. */
+    expect(screen.getByText("Published")).toBeInTheDocument();
   });
 
-  it("draws no four figures at all when every one of them would say nothing yet", () => {
+  it("draws no score at all when there is nothing yet to say about it", () => {
     state.score = {
       ...SCORE,
       scoreBp: null,
@@ -234,7 +226,6 @@ describe("the page", () => {
     state.reviews = [];
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
     expect(screen.queryByText("Score")).not.toBeInTheDocument();
-    expect(screen.queryByText("Sign-off")).not.toBeInTheDocument();
     expect(screen.queryByText("Not recorded")).not.toBeInTheDocument();
     expect(
       screen.queryByText("Nothing to sign off yet"),
@@ -246,23 +237,21 @@ describe("the page", () => {
 describe("the forms", () => {
   it("lists their own first, then the appraiser's, each with its status and a way in", () => {
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    const card = screen
-      .getByRole("heading", { name: "Forms" })
-      .closest("[data-card]") as HTMLElement;
-    const items = within(card).getAllByRole("listitem");
-    expect(items[0]).toHaveTextContent("Self review");
-    expect(items[0]).toHaveTextContent("Sent · 5 Nov 2026");
-    expect(items[1]).toHaveTextContent("Manager review");
-    expect(items[1]).toHaveTextContent("Written by Chidi Eze");
-    expect(items[1]).toHaveTextContent("Acknowledged");
-    expect(items[1]).toHaveTextContent("Overall rating");
-    expect(items[1]).toHaveTextContent("Exceeds");
-    expect(
-      screen.getByRole("link", { name: "Open, manager review by Chidi Eze" }),
-    ).toHaveAttribute("href", "/performance/reviews/m1");
-    expect(
-      screen.getByRole("link", { name: "Open, self review by Ada Obi" }),
-    ).toHaveAttribute("href", "/performance/reviews/self");
+    const [, own, appraiser] = screen.getAllByRole("row");
+    expect(own).toHaveTextContent("Ada Obi");
+    expect(own).toHaveTextContent("Self-appraisal");
+    expect(own).toHaveTextContent("5 Nov 2026");
+    expect(appraiser).toHaveTextContent("Chidi Eze");
+    expect(appraiser).toHaveTextContent("Manager appraisal");
+    expect(appraiser).toHaveTextContent("Exceeds");
+    expect(screen.getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
+      "href",
+      "/performance/reviews/self",
+    );
+    expect(screen.getByRole("link", { name: "Chidi Eze" })).toHaveAttribute(
+      "href",
+      "/performance/reviews/m1",
+    );
   });
 
   it("counts peer feedback and names nobody and offers no link", () => {
@@ -271,17 +260,17 @@ describe("the forms", () => {
       review({ id: "p2", kind: "PEER", authorName: null, submitted: false }),
     ];
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    expect(screen.getByText("Peer feedback")).toBeInTheDocument();
+    const row = screen.getByText("Colleagues").closest("tr") as HTMLElement;
     expect(screen.getByText("1 of 2 sent")).toBeInTheDocument();
-    expect(screen.getByText("Colleagues are not named")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Open/ })).toBeNull();
+    expect(within(row).getByText("Not named")).toBeInTheDocument();
+    expect(within(row).queryByRole("link")).toBeNull();
   });
 
   it("says no form has been written, only once the list has answered", () => {
     state.reviews = [];
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
     expect(
-      screen.getByText("No form has been written about them in this period."),
+      screen.getByText("Nobody has written about them in this period"),
     ).toBeInTheDocument();
   });
 
@@ -289,7 +278,7 @@ describe("the forms", () => {
     state.reviews = null;
     state.reviewsLoading = true;
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    expect(screen.queryByText(/No form has been written/)).toBeNull();
+    expect(screen.queryByText(/Nobody has written/)).toBeNull();
   });
 
   it("says the list could not be read, keeps the score on screen, and does not call it empty", () => {
@@ -300,7 +289,7 @@ describe("the forms", () => {
       "The server did not answer.",
     );
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    expect(screen.queryByText(/No form has been written/)).toBeNull();
+    expect(screen.queryByText(/Nobody has written/)).toBeNull();
     expect(screen.getByText("Exceeds Expectations · 4.0")).toBeInTheDocument();
   });
 });
@@ -308,7 +297,9 @@ describe("the forms", () => {
 describe("what was written", () => {
   it("gives the closing note and the reply in the words of whoever wrote them, with their paragraphs", () => {
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    const section = screen.getByRole("region", { name: "What was written" });
+    const section = screen
+      .getByRole("heading", { name: "What was written" })
+      .closest("section") as HTMLElement;
     expect(
       within(section).getByText("Chidi Eze, recommendations"),
     ).toBeInTheDocument();
@@ -316,7 +307,7 @@ describe("what was written", () => {
       "whitespace-pre-line",
     );
     expect(
-      within(section).getByText("Their comment on the rating"),
+      within(section).getByText("Their comment on the score"),
     ).toBeInTheDocument();
     expect(within(section).getByText("Thank you.")).toBeInTheDocument();
   });
@@ -330,16 +321,14 @@ describe("what was written", () => {
       }),
     ];
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
-    expect(
-      screen.getByText("Their reason for disputing the rating"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Why they disputed the score")).toBeInTheDocument();
   });
 
   it("is not on the page when nobody wrote anything", () => {
     state.reviews = [review({})];
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
     expect(
-      screen.queryByRole("region", { name: "What was written" }),
+      screen.queryByRole("heading", { name: "What was written" }),
     ).toBeNull();
   });
 });
@@ -371,6 +360,6 @@ describe("when it cannot be read", () => {
     state.scoreLoading = true;
     render(<PersonPeriodScreen cycleId="c1" employeeId="e1" />);
     expect(screen.queryByText("Not recorded")).toBeNull();
-    expect(screen.queryByText("Forms")).toBeNull();
+    expect(screen.queryByText("Appraisals")).toBeNull();
   });
 });

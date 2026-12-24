@@ -448,7 +448,7 @@ function AdvancedSettingsForm({
           </p>
         )}
         {saveError && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {saveError}
           </p>
         )}
@@ -456,7 +456,7 @@ function AdvancedSettingsForm({
       {editable && tab === "settings" && (
         <>
           <Button
-            variant="secondary"
+            variant="outline"
             disabled={!dirty || busy}
             onClick={() => {
               setAdv(EMPTY_ADVANCED_DRAFT);
@@ -475,7 +475,7 @@ function AdvancedSettingsForm({
           </Button>
         </>
       )}
-      <Button variant="secondary" disabled={busy} onClick={requestClose}>
+      <Button variant="outline" disabled={busy} onClick={requestClose}>
         Close
       </Button>
     </div>

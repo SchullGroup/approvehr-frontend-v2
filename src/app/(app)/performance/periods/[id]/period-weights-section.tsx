@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { Badge, Button, Card, CardBody, useToast } from "@/components/ui";
+import { Button, useToast } from "@/components/ui";
+import { Fact, Facts, LedgerSection } from "@/components/ui/ledger";
 import {
   PeriodWeights,
   companyPartsOf,
@@ -17,7 +18,6 @@ import { ApiError } from "@/lib/api/client";
 import type { ApiCycle, CycleWeights } from "@/lib/api/performance";
 import { weightLabel } from "@/lib/api/performance";
 import {
-  ADVANCED_BUTTON,
   SOURCE_COMPANY,
   SOURCE_PERIOD,
 } from "@/lib/performance/advanced-settings-wording";
@@ -34,7 +34,7 @@ import { useStructureOrigin } from "@/lib/store/structure-origin";
  * refuses a change after start with a 409, and its sentence is shown if it
  * ever arrives; the read-only view is so nobody gets as far as meeting it.
  *
- * Under the card, where the server sends one, is its own sentence about what
+ * Under it, where the server sends one, is its own sentence about what
  * weighting the appraisers' overall mark does for **this period's** weights
  * (`ApiCycle.managerAppraisalNote`). It is about the saved weights, so a draft
  * somebody has typed over says so. Nothing here writes it.
@@ -44,7 +44,7 @@ import { useStructureOrigin } from "@/lib/store/structure-origin";
  * Where the server has the period's Advanced settings, this is only the three
  * appraisal weights as the period holds them, whose they are, and the button
  * that opens the popup where they are changed (with everything else a period
- * can change). The seven-part card below is the older model: it stays for a
+ * can change). The seven-part list below is the older model: it stays for a
  * server that does not have Advanced settings, for a started period scored on
  * the old maths (the popup has nothing to show for it, and these are the
  * weights it was locked with) and for a read that failed.
@@ -77,24 +77,20 @@ export function PeriodWeightsSection({
 
   if (!draft) {
     return (
-      <Card>
-        <CardBody className="flex flex-col gap-3">
-          <PeriodWeights
-            readOnly
-            basis={weights.basis}
-            value={weightsToText(weights.values)}
-            onChange={() => undefined}
-            companyDefaults={companyDefaults}
-            parts={weights.parts}
-            appraisals={weights.appraisals}
-            hint={
-              period.managerAppraisalNote ? (
-                <SavedWeightsNote moved={false} />
-              ) : undefined
-            }
-          />
-        </CardBody>
-      </Card>
+      <PeriodWeights
+        readOnly
+        basis={weights.basis}
+        value={weightsToText(weights.values)}
+        onChange={() => undefined}
+        companyDefaults={companyDefaults}
+        parts={weights.parts}
+        appraisals={weights.appraisals}
+        hint={
+          period.managerAppraisalNote ? (
+            <SavedWeightsNote moved={false} />
+          ) : undefined
+        }
+      />
     );
   }
 
@@ -103,20 +99,16 @@ export function PeriodWeightsSection({
      reading, a server that does not say and every other origin keep it as it was. */
   if (origin === "edited") return null;
 
+  /* Keyed by what the server holds, so a save or a reset replaces the
+            typed text with the stored set instead of leaving it to drift. */
   return (
-    <Card>
-      <CardBody>
-        {/* Keyed by what the server holds, so a save or a reset replaces the
-            typed text with the stored set instead of leaving it to drift. */}
-        <DraftWeights
-          key={JSON.stringify(weights.values)}
-          period={period}
-          weights={weights}
-          companyDefaults={companyDefaults}
-          onChanged={onChanged}
-        />
-      </CardBody>
-    </Card>
+    <DraftWeights
+      key={JSON.stringify(weights.values)}
+      period={period}
+      weights={weights}
+      companyDefaults={companyDefaults}
+      onChanged={onChanged}
+    />
   );
 }
 
@@ -186,7 +178,7 @@ function DraftWeights({
         hideReset
       />
       {error && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {error}
         </p>
       )}
@@ -213,7 +205,7 @@ function DraftWeights({
           weights.parts ?? companyPartsOf(companyDefaults),
         ) && (
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             disabled={saving}
             onClick={() =>
@@ -244,41 +236,27 @@ function ThreeWeights({
     (one) => one.key === "appraisalWeights",
   )?.source;
   return (
-    <Card>
-      <CardBody className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="min-w-0 flex-1 basis-48 text-body-sm font-semibold text-ink">
-            How the score is made up
-          </h3>
-          {source === "PERIOD" ? (
-            <Badge tone="accent" size="sm">
-              {SOURCE_PERIOD}
-            </Badge>
-          ) : source === "COMPANY" ? (
-            <Badge tone="neutral" size="sm">
-              {SOURCE_COMPANY}
-            </Badge>
-          ) : null}
-        </div>
-        <ul className="flex flex-col gap-1 text-body-sm text-ink">
-          {read.structure.appraisals.map((appraisal) => (
-            <li
-              key={appraisal.appraisal}
-              className="flex items-baseline justify-between gap-3"
-            >
-              <span>{appraisal.label}</span>
-              <span className="tabular font-medium">
-                {weightLabel(appraisal.weightBp)}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div>
-          <Button variant="secondary" size="sm" onClick={onOpen}>
-            {ADVANCED_BUTTON}
-          </Button>
-        </div>
-      </CardBody>
-    </Card>
+    <LedgerSection
+      title="How the score is made up"
+      action={
+        <Button variant="outline" size="sm" onClick={onOpen}>
+          {read.editable ? "Change" : "See how"}
+        </Button>
+      }
+    >
+      <Facts>
+        {read.structure.appraisals.map((appraisal) => (
+          <Fact key={appraisal.appraisal} label={appraisal.label}>
+            {weightLabel(appraisal.weightBp)}
+          </Fact>
+        ))}
+      </Facts>
+      {/* A period that began before the server kept this says neither. */}
+      {(source === "PERIOD" || source === "COMPANY") && (
+        <p className="mt-3 text-body-sm text-muted">
+          {source === "PERIOD" ? SOURCE_PERIOD : SOURCE_COMPANY}
+        </p>
+      )}
+    </LedgerSection>
   );
 }

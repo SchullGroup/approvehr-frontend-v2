@@ -629,7 +629,7 @@ function PageStep({
       {editable && !adding && !editing && (
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           className="self-start"
           onClick={() => setAdding(true)}
         >

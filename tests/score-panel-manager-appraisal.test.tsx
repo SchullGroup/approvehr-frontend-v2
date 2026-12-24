@@ -195,6 +195,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** What the score is made of sits on its own tab, behind the answers. */
+const openScore = async () =>
+  userEvent.click(screen.getByRole("tab", { name: "Score" }));
+
 describe("the record page's appraisers' overall rating", () => {
   const mount = (components: unknown[], appraiserMark = mark(1)) => {
     state.score = scoreWith(components, appraiserMark);
@@ -215,24 +219,25 @@ describe("the record page's appraisers' overall rating", () => {
     expect(screen.queryByText(/is scored from/i)).toBeNull();
   });
 
-  it("is listed among what the score is made of only where it carries a weight", () => {
+  it("is listed among what the score is made of only where it carries a weight", async () => {
     mount([objectives, managerPart(0)]);
+    await openScore();
     expect(screen.queryByText("Manager appraisal")).toBeNull();
     cleanup();
     mount([objectives, managerPart(3000)]);
-    const list = screen.getByText("Delivery against objectives").closest("ul");
-    expect(list).not.toBeNull();
-    const row = within(list as HTMLElement)
+    await openScore();
+    const row = screen
       .getByText("Manager appraisal")
-      .closest("li") as HTMLElement;
-    expect(row).toHaveTextContent("4.0 out of 5");
-    expect(row).toHaveTextContent("30% weight");
+      .closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("4.0");
+    expect(row).toHaveTextContent("30%");
     /* The evidence line under it is not drawn. */
     expect(screen.queryByText("Based on 1 overall rating")).toBeNull();
   });
 
-  it("follows the company's own name for the part", () => {
+  it("follows the company's own name for the part", async () => {
     mount([objectives, part("MANAGER_APPRAISAL", "Line view", 3000)]);
+    await openScore();
     expect(screen.getByText("Line view")).toBeInTheDocument();
     expect(screen.queryByText("Manager appraisal")).toBeNull();
   });
@@ -249,6 +254,7 @@ describe("the record page's appraisers' overall rating", () => {
         evidenceCount: 0,
       }),
     ]);
+    await openScore();
     /* Not on the page, and not as a row: nothing was recorded. */
     expect(screen.queryByText("Nothing recorded")).toBeNull();
     expect(

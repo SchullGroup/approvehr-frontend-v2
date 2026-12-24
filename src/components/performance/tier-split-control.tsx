@@ -77,7 +77,7 @@ export function TierSplitControl({
       <Button
         type="button"
         size="sm"
-        variant="secondary"
+        variant="outline"
         className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
         aria-label={`${words}, appraiser tiers for ${name}`}
         onClick={() => setOpen(true)}
@@ -234,7 +234,7 @@ function TierSplitDialogForm({
               {removeLabel}
             </Button>
           )}
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -250,7 +250,7 @@ function TierSplitDialogForm({
     >
       <div className="flex flex-col gap-4">
         {refusal && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {refusal}
           </p>
         )}
@@ -301,7 +301,7 @@ function TierSplitDialogForm({
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant="outline"
               onClick={spreadEvenly}
             >
               Split evenly

@@ -1,5 +1,6 @@
 "use client";
 
+import { LedgerSection } from "@/components/ui/ledger";
 import { weightLabel } from "@/lib/api/performance";
 import {
   toTierExplanations,
@@ -21,15 +22,12 @@ export function TierNotes({ explanations }: { explanations: unknown }) {
   const list: ApiTierExplanation[] = toTierExplanations(explanations);
   if (list.length === 0) return null;
   return (
-    <section aria-label="How the tiers counted" className="flex flex-col gap-3">
-      <h3 className="text-body-sm font-semibold text-ink">
-        How the tiers counted
-      </h3>
-      <ul className="flex flex-col gap-3">
+    <LedgerSection title="How the tiers counted">
+      <ul className="divide-y divide-line border-y border-line">
         {list.map((one) => (
           <li
             key={`${one.kind}:${one.questionId ?? one.sectionId}`}
-            className="flex flex-col gap-1"
+            className="flex flex-col gap-1 py-3"
           >
             <p className="text-body-sm text-ink">{one.sentence}</p>
             <ul className="flex flex-col gap-0.5 text-meta text-muted">
@@ -45,6 +43,6 @@ export function TierNotes({ explanations }: { explanations: unknown }) {
           </li>
         ))}
       </ul>
-    </section>
+    </LedgerSection>
   );
 }

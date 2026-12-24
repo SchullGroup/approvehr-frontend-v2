@@ -1,10 +1,4 @@
-import {
-  formatMeasure,
-  isDoneMeasure,
-  quarterLabel,
-  type ApiGoal,
-  type ApiKeyResult,
-} from "@/lib/api/performance";
+import { quarterLabel, type ApiGoal } from "@/lib/api/performance";
 
 /**
  * What is said when an objective or a KPI is saved, sent, agreed or finished.
@@ -174,85 +168,6 @@ export function kpisAssignedSaid({
 }
 
 /**
- * A measure was added. Its figures are what prove which one, except for a
- * done-or-not-done measure, which has none: the server stores a 0 and a 1 for it
- * and "0 to 1" would read as a target somebody chose.
- *
- * Nothing is said about what it counts for until somebody acts: that a number
- * with no reading is left out of progress, or that a done-or-not-done measure
- * counts as not done, is a rule and not a fact about what just happened. The
- * row it lands on says "Not recorded" once, and that is enough.
- */
-export function measureAddedSaid(
-  measure: Pick<
-    ApiKeyResult,
-    "label" | "unit" | "startValue" | "targetValue" | "lowerIsBetter" | "kind"
-  >,
-  goalTitle?: string | null,
-): Said {
-  const title = goalTitle
-    ? `"${measure.label}" added to "${goalTitle}"`
-    : `"${measure.label}" added`;
-
-  if (isDoneMeasure(measure)) return { title };
-
-  return {
-    title,
-    detail:
-      `${formatMeasure(measure.startValue, measure.unit)} to ` +
-      `${formatMeasure(measure.targetValue, measure.unit)}` +
-      `${measure.lowerIsBetter ? ", counting down" : ""}.`,
-  };
-}
-
-/**
- * The same fact for the face of a card, where there is room for four words.
- * With none read the percentage is not drawn at all (see `GoalCard`), so this
- * is what stands in its place.
- */
-export function readCountShort(reads: { read: number; of: number }): string {
-  return reads.read === 0
-    ? "No reading yet"
-    : `${String(reads.read)} of ${String(reads.of)} read`;
-}
-
-/**
- * An objective was marked done.
- *
- * Done is a judgement and the measures may disagree with it, and the API says
- * how many do, so that is said here rather than leaving a green tick over a
- * figure that is short. Progress is 100 whichever it is: `completeGoal` sets it
- * unconditionally.
- */
-export function markedDoneSaid({
-  title,
-  measures,
-  shortOfTarget,
-}: {
-  title: string;
-  /** How many measures it has. */
-  measures: number;
-  /** How many of them are short of target. */
-  shortOfTarget: number;
-}): Said {
-  let detail: string;
-  if (shortOfTarget > 0) {
-    const short =
-      shortOfTarget === measures
-        ? measures === 1
-          ? "Its target is not met"
-          : `All ${String(measures)} of its targets are not met`
-        : `${String(shortOfTarget)} of its ${String(measures)} targets ${shortOfTarget === 1 ? "is" : "are"} not met`;
-    detail = `${short}. The numbers stay as they are.`;
-  } else if (measures > 0) {
-    detail = `${measures === 1 ? "Its target is" : "Every target is"} met. Progress is 100%, and it has left the tracked list.`;
-  } else {
-    detail = "Progress is 100%, and it has left the tracked list.";
-  }
-  return { title: `"${title}" is marked done`, detail };
-}
-
-/**
  * An objective was shared. `shared` is how many people the API actually told,
  * so this is the one place a number of people told may be said out loud.
  */
@@ -266,26 +181,6 @@ export function sharedSaid(title: string, shared: number | undefined): Said {
         : shared === 1
           ? "1 person was told."
           : `${String(shared)} people were told.`,
-  };
-}
-
-/** An agreed objective was reopened, which is the one way a frozen target moves. */
-export function reopenedSaid(title: string): Said {
-  return {
-    title: `"${title}" reopened`,
-    detail: "It has to be agreed again. Your reason is on the record.",
-  };
-}
-
-/** An objective was sent back, with the reason kept beside it. */
-export function sentBackSaid(
-  goal: Pick<GoalFacts, "title" | "ownerName">,
-): Said {
-  return {
-    title: `"${goal.title}" sent back`,
-    detail: goal.ownerName
-      ? `Your reason is kept with it. ${goal.ownerName} can change it and send it again.`
-      : "Your reason is kept with it. It can be changed and sent again.",
   };
 }
 
@@ -348,20 +243,5 @@ export function sentToAgreeCopy({
       lead: describeObjective(goal, viewerId),
       details,
     },
-  };
-}
-
-/**
- * Agreeing an objective, the one-way door for its target.
- *
- * Says what was agreed and what is now fixed, in the words the confirmation
- * and the API already use. It does not say the owner was told: the API
- * notifies them and does not report whether it reached them.
- */
-export function agreedCopy(goal: GoalFacts): MomentCopy {
-  return {
-    title: `"${goal.title}" is agreed`,
-    lead: describeObjective(goal),
-    details: ["It is fixed. Progress still moves."],
   };
 }

@@ -129,9 +129,7 @@ vi.mock("@/app/(app)/performance/period-dialogs", () => ({
 vi.mock("@/app/(app)/performance/sections-dialog", () => ({
   SectionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
-}));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
   () => ({ CalibrationAudit: () => null }),
@@ -192,9 +190,9 @@ beforeEach(() => {
   ]);
 });
 
-/** The reminder is the next step above the tabs, while anybody owes a form. */
+/** The reminder is the page's one main button, while anybody owes a form. */
 async function openReminder(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Remind" }));
+  await user.click(screen.getByRole("button", { name: "Remind 3 people" }));
 }
 
 describe("Reminding people who are late", () => {
@@ -221,14 +219,9 @@ describe("Reminding people who are late", () => {
     expect(dialog).not.toHaveTextContent(/not named/);
   });
 
-  it("is the one next step, with the count of people who owe a form, and not also a button on People", async () => {
+  it("is the one next step, with the count of people who owe a form", () => {
     mount();
-    expect(screen.getByText("3 still to send")).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("tab", { name: "People" }));
-    expect(
-      screen.queryByRole("button", { name: "Send a reminder" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Remind" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Remind/ })).toHaveLength(1);
   });
 
   it("sends the reminders only when confirmed", async () => {
@@ -270,7 +263,7 @@ describe("Reminding people who are late", () => {
     ]);
     mount();
     expect(
-      screen.queryByRole("button", { name: "Remind" }),
+      screen.queryByRole("button", { name: /Remind/ }),
     ).not.toBeInTheDocument();
   });
 });

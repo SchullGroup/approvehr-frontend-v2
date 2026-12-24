@@ -59,16 +59,16 @@ describe("deciding a flagged score", () => {
     expect(screen.queryByText("Not decided yet.")).toBeNull();
   });
 
-  it("sends the review back from a menu", async () => {
+  it("sends the appraisal back from a menu", async () => {
     draw();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "More for Ada" }));
     await user.click(screen.getByRole("menuitem", { name: "Send back" }));
     expect(
       await screen.findByRole("heading", {
-        name: "Send Ada Obi's review back",
+        name: "Send Ada Obi's appraisal back",
       }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Which review")).toBeNull();
+    expect(screen.queryByText(/^Which/)).toBeNull();
   });
 });

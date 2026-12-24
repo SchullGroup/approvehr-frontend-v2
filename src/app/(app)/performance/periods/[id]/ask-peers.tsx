@@ -177,7 +177,7 @@ export function AskPeersDialog({
               : `${picked.size} ${picked.size === 1 ? "colleague" : "colleagues"} will be asked`}
           </p>
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
+            <Button variant="outline" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
             <Button
@@ -255,46 +255,5 @@ export function AskPeersDialog({
         )}
       </div>
     </Modal>
-  );
-}
-
-/** The button, so the register row does not carry the open/closed state. */
-export function AskPeersButton({
-  cycleId,
-  subjectId,
-  subjectName,
-  onAsked,
-}: {
-  cycleId: string;
-  subjectId: string;
-  subjectName: string;
-  onAsked: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  /* Nothing is read until it is first opened: the dialog reads the staff list,
-     and a review page or a table of sixty rows should not, for a button that is
-     usually not pressed. It stays mounted after, so it can animate out. */
-  const [everOpened, setEverOpened] = useState(false);
-  if (open && !everOpened) setEverOpened(true);
-  return (
-    <>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-        <Users aria-hidden="true" className="size-3.5" />
-        Ask colleagues
-      </Button>
-      {everOpened && (
-        <AskPeersDialog
-          open={open}
-          cycleId={cycleId}
-          subjectId={subjectId}
-          subjectName={subjectName}
-          onClose={() => setOpen(false)}
-          onAsked={() => {
-            setOpen(false);
-            onAsked();
-          }}
-        />
-      )}
-    </>
   );
 }

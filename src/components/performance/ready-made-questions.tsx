@@ -44,7 +44,7 @@ export function ReadyMadeQuestions({
           key={one.id}
           type="button"
           size="sm"
-          variant="secondary"
+          variant="outline"
           aria-pressed={chosen?.id === one.id}
           onClick={() => onPick(one)}
         >

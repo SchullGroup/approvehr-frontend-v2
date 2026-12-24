@@ -1,16 +1,15 @@
 "use client";
 
 import {
-  Card,
-  CardBody,
-  Spinner,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
   TableWrap,
 } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { useCan } from "@/lib/permissions";
 import { useOrgTimezone } from "@/lib/store/session";
@@ -23,9 +22,8 @@ import { pct } from "./charts";
  *
  * It lives on the period page, beside the register, and **only once a score has
  * been moved** (the caller mounts it from the register's own rows, so a period
- * with no moves makes no extra read). It is one card with no heading: a list of
- * moves under a tab called Scores needs no title. The by-group figures are
- * fairness analysis, and sit on the fairness check's Groups tab.
+ * with no moves makes no extra read). The by-group figures are fairness analysis,
+ * and sit on the fairness check's Groups tab.
  */
 export function CalibrationAudit({ cycleId }: { cycleId: string }) {
   const allowed = useCan("VIEW_FAIRNESS");
@@ -37,14 +35,7 @@ export function CalibrationAudit({ cycleId }: { cycleId: string }) {
   if (!allowed || !detail.available) return null;
 
   if (detail.loading && !data) {
-    return (
-      <Card>
-        <CardBody className="flex items-center gap-2 text-body-sm text-muted">
-          <Spinner size="sm" />
-          Loading score changes
-        </CardBody>
-      </Card>
-    );
+    return null;
   }
 
   if (detail.error) {
@@ -66,10 +57,10 @@ export function CalibrationAudit({ cycleId }: { cycleId: string }) {
   const date = (iso: string) => formatDateShort(iso, timeZone);
 
   return (
-    <Card>
+    <LedgerSection title="Score changes">
       <TableWrap caption="Score changes">
         <THead>
-          <TH>Employee</TH>
+          <TH>Person</TH>
           <TH className="text-right">Score</TH>
           <TH>By</TH>
           <TH>Reason</TH>
@@ -77,12 +68,7 @@ export function CalibrationAudit({ cycleId }: { cycleId: string }) {
         <TBody>
           {latest.map((move) => (
             <TR key={move.id}>
-              <TD>
-                {move.employeeName}
-                <span className="mt-0.5 block text-meta text-muted">
-                  {date(move.at)}
-                </span>
-              </TD>
+              <TDPrimary title={move.employeeName} subtitle={date(move.at)} />
               <TD className="whitespace-nowrap text-right tabular-nums">
                 {pct(move.previousBp ?? move.computedBp)} →{" "}
                 {move.calibratedBp === null
@@ -95,6 +81,6 @@ export function CalibrationAudit({ cycleId }: { cycleId: string }) {
           ))}
         </TBody>
       </TableWrap>
-    </Card>
+    </LedgerSection>
   );
 }

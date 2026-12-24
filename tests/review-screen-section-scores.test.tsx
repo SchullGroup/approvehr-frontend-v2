@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ApiEmployeeScore,
@@ -243,60 +244,62 @@ const sections = {
   ],
 };
 
+/** What the score is made of sits on its own tab, behind the answers. */
+const openScore = async () =>
+  userEvent.click(screen.getByRole("tab", { name: "Score" }));
+
+const parts = () =>
+  within(screen.getByRole("table", { name: "What the score is made of" }));
+const bySection = () =>
+  within(screen.getByRole("table", { name: "Score by section, out of 5" }));
+
 describe("the score by section on the record", () => {
-  it("lists the sections under the parts, from the server's lines", () => {
+  it("lists the sections under the parts, from the server's lines", async () => {
     state.score = withParts({ sections } as Partial<ApiEmployeeScore>);
     mount();
-    const region = screen.getByRole("region", { name: "Score by section" });
-    const manager = within(
-      within(region).getByRole("list", { name: "Recorded by the manager" }),
-    );
-    expect(manager.getByText("4.0 out of 5")).toBeInTheDocument();
-    expect(manager.getByText(LEADS_NOBODY)).toBeInTheDocument();
-    const self = within(
-      within(region).getByRole("list", { name: "Answered by the employee" }),
-    );
-    expect(self.getByText("Nothing recorded.")).toBeInTheDocument();
-  });
-
-  it("draws a section with no figure as text and never as 0%", () => {
-    state.score = withParts({ sections } as Partial<ApiEmployeeScore>);
-    mount();
-    const region = within(
-      screen.getByRole("region", { name: "Score by section" }),
-    );
-    expect(region.queryByText(/0%/)).toBeNull();
+    await openScore();
+    /* One figure on the manager side and none on the person's, so one column. */
     expect(
-      region.queryByRole("progressbar", { name: "Leadership" }),
-    ).toBeNull();
-    // One figure on the manager side, none on the person's.
-    expect(region.getAllByRole("progressbar")).toHaveLength(1);
+      bySection()
+        .getAllByRole("columnheader")
+        .map((one) => one.textContent),
+    ).toEqual(["Section", "Manager"]);
+    expect(
+      bySection().getByRole("rowheader", { name: "Core competency" }),
+    ).toBeInTheDocument();
+    expect(bySection().getByText("4.0")).toBeInTheDocument();
   });
 
-  it("leaves the parts of the score as they were", () => {
+  it("names a section with no figure in the tooltip, in the server's words, and never as 0", async () => {
     state.score = withParts({ sections } as Partial<ApiEmployeeScore>);
     mount();
-    expect(
-      screen.getAllByRole("progressbar", { name: "Core competencies" }),
-    ).toHaveLength(1);
+    await openScore();
+    expect(bySection().queryByText(/^0/)).toBeNull();
+    expect(bySection().queryByText("Leadership")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Sections not in this list" }),
+    );
+    expect(document.body).toHaveTextContent(LEADS_NOBODY);
   });
 
-  it("says nothing about sections from a server that sent none", () => {
+  it("leaves the parts of the score as they were", async () => {
+    state.score = withParts({ sections } as Partial<ApiEmployeeScore>);
+    mount();
+    await openScore();
+    expect(parts().getAllByText("Core competencies")).toHaveLength(1);
+  });
+
+  it("says nothing about sections from a server that sent none", async () => {
     state.score = withParts({});
     mount();
-    expect(
-      screen.queryByRole("region", { name: "Score by section" }),
-    ).toBeNull();
-    expect(
-      screen.getAllByRole("progressbar", { name: "Core competencies" }),
-    ).toHaveLength(1);
+    await openScore();
+    expect(screen.queryByRole("heading", { name: "By section" })).toBeNull();
+    expect(parts().getAllByText("Core competencies")).toHaveLength(1);
   });
 
   it("says nothing about sections while the score is not in", () => {
     state.score = null;
     mount();
-    expect(
-      screen.queryByRole("region", { name: "Score by section" }),
-    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "By section" })).toBeNull();
   });
 });

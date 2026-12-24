@@ -27,7 +27,7 @@ const mount = (
     open?: boolean;
     onConfirm?: (recommendation?: string) => Promise<{
       subjectNotified: boolean | undefined;
-    } | null>;
+    }>;
   } = {},
 ) => {
   const onConfirm =
@@ -35,7 +35,7 @@ const mount = (
     vi.fn<
       (
         recommendation?: string,
-      ) => Promise<{ subjectNotified: boolean | undefined } | null>
+      ) => Promise<{ subjectNotified: boolean | undefined }>
     >(async () => ({ subjectNotified: true }));
   const view = render(
     <FinaliseDialog
@@ -60,16 +60,16 @@ describe("who is offered the box", () => {
     mount({ canRecommend: true });
     expect(box()).toBeInTheDocument();
     expect(box()).toHaveAccessibleDescription(
-      "Femi will read it with their rating.",
+      "Femi will read it with their score.",
     );
     /* A tooltip, not a line under the box. */
     expect(
       screen
-        .getByText("Femi will read it with their rating.")
+        .getByText("Femi will read it with their score.")
         .closest(".sr-only"),
     ).not.toBeNull();
     expect(
-      screen.getByText("Your recommendation (optional)"),
+      screen.getByText("(optional)", { exact: false, selector: "span" }),
     ).toBeInTheDocument();
   });
 
@@ -198,7 +198,7 @@ describe("what the confirmation says", () => {
     );
     expect(
       await screen.findByRole("heading", {
-        name: "Femi Balogun's rating is final",
+        name: "Femi Balogun's score is final",
       }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/recommendation is saved/i)).toBeNull();
@@ -206,7 +206,9 @@ describe("what the confirmation says", () => {
   });
 
   it("stays on its question when the write fails, with what was typed still there", async () => {
-    const onConfirm = vi.fn(async () => null);
+    const onConfirm = vi.fn(async () => {
+      throw new Error("That score is already final.");
+    });
     mount({ canRecommend: true, onConfirm });
     await userEvent.type(box(), "Do not lose me");
     await userEvent.click(
@@ -214,6 +216,8 @@ describe("what the confirmation says", () => {
     );
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect((box() as HTMLTextAreaElement).value).toBe("Do not lose me");
-    expect(screen.queryByText(/rating is final/)).toBeNull();
+    /* The reason is said beside the button that was pressed. */
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText(/(score|rating) is final/)).toBeNull();
   });
 });

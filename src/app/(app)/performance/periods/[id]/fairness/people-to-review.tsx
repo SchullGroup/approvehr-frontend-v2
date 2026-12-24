@@ -172,7 +172,7 @@ export function PeopleToReview({
           </div>
           <div className="flex gap-2">
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               disabled={at === 0}
               onClick={() => go(at - 1)}
@@ -181,7 +181,7 @@ export function PeopleToReview({
               <span className="max-sm:sr-only">Previous</span>
             </Button>
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               disabled={at === queue.length - 1}
               onClick={() => go(at + 1)}
@@ -321,7 +321,7 @@ function Person({
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-body-sm text-muted">{failure}</p>
-              <Button variant="secondary" size="sm" onClick={note.retry}>
+              <Button variant="outline" size="sm" onClick={note.retry}>
                 Try again
               </Button>
             </div>
@@ -336,7 +336,7 @@ function Person({
         onChanged={onChanged}
         trailing={
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             onClick={() => setBreakdownOpen(true)}
           >

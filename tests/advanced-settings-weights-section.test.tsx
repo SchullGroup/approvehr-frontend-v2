@@ -78,7 +78,7 @@ describe("the weights card with Advanced settings", () => {
     ).toBeNull();
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Advanced settings" }));
+      .click(screen.getByRole("button", { name: "Change" }));
     expect(open).toHaveBeenCalledTimes(1);
   });
 
@@ -118,7 +118,7 @@ describe("the weights card with Advanced settings", () => {
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Advanced settings" }),
+      screen.getByRole("button", { name: /Change|See how/ }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Fixed when this period started.")).toBeNull();
   });
@@ -146,7 +146,7 @@ describe("the weights card with Advanced settings", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: "Advanced settings" }),
+      screen.queryByRole("button", { name: /^Change$|See how/ }),
     ).toBeNull();
     expect(screen.getAllByRole("spinbutton").length).toBeGreaterThan(0);
   });

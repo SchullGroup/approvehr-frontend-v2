@@ -671,7 +671,7 @@ export function FrameworkEditor({
             {editable && (
               <div className="flex justify-end">
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
                   onClick={() => setAddingSection(true)}
                 >

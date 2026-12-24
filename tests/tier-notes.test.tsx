@@ -47,7 +47,7 @@ describe("how the tiers counted", () => {
   it("draws the server's sentence and each tier's line", () => {
     render(<TierNotes explanations={[explanation]} />);
     expect(
-      screen.getByRole("region", { name: "How the tiers counted" }),
+      screen.getByRole("heading", { name: "How the tiers counted" }),
     ).toBeInTheDocument();
     expect(screen.getByText(explanation.sentence)).toBeInTheDocument();
     expect(

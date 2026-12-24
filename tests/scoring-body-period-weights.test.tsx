@@ -36,7 +36,8 @@ vi.mock("@/lib/store/performance", async (original) => ({
   }),
 }));
 
-const { ScoringSettingsBody } = await import("@/app/(app)/performance/now");
+const { ScoringSettingsBody } =
+  await import("@/app/(app)/performance/overview/how-scores");
 
 const company = (
   weightsBp: Partial<Record<ScoreComponent, number>>,
@@ -111,7 +112,7 @@ const rowsOf = () =>
 
 describe("the Overview's How a score is made tab", () => {
   it("lists what the period's mark was made from, not the company's set as it is now", () => {
-    render(<ScoringSettingsBody canManage={false} period={cycle(FROZEN)} />);
+    render(<ScoringSettingsBody period={cycle(FROZEN)} />);
     expect(rowsOf()).toEqual([
       ["Delivery against objectives", "40%"],
       ["Core competencies", "25%"],
@@ -124,7 +125,7 @@ describe("the Overview's How a score is made tab", () => {
   });
 
   it("never lists a part at 0%, or one the period was not made of", () => {
-    render(<ScoringSettingsBody canManage={false} period={cycle(FROZEN)} />);
+    render(<ScoringSettingsBody period={cycle(FROZEN)} />);
     expect(screen.queryByText(/Weekly tasks/)).toBeNull();
     expect(screen.queryByText(/Their own rating/)).toBeNull();
     expect(screen.queryByText(/Manager appraisal/)).toBeNull();
@@ -134,7 +135,6 @@ describe("the Overview's How a score is made tab", () => {
   it("says a period that set its own weights set them", () => {
     render(
       <ScoringSettingsBody
-        canManage
         period={cycle({
           basis: "period",
           values: { ...FROZEN.values, LEADERSHIP: 1000, SELF_ASSESSMENT: 2000 },
@@ -149,7 +149,7 @@ describe("the Overview's How a score is made tab", () => {
   });
 
   it("falls back to the company's weights as they are today, and says so, with no period", () => {
-    render(<ScoringSettingsBody canManage={false} period={undefined} />);
+    render(<ScoringSettingsBody period={undefined} />);
     expect(rowsOf().map(([name]) => name)).toEqual([
       "Delivery against objectives",
       "Core competencies",
@@ -165,7 +165,7 @@ describe("the Overview's How a score is made tab", () => {
   });
 
   it("falls back the same way where the server sent the period no weights, and claims nothing about them", () => {
-    render(<ScoringSettingsBody canManage={false} period={cycle(undefined)} />);
+    render(<ScoringSettingsBody period={cycle(undefined)} />);
     expect(rowsOf()).toHaveLength(6);
     expect(
       screen.getByText("Your company's weights as they are today."),
@@ -176,7 +176,7 @@ describe("the Overview's How a score is made tab", () => {
   it("waits for the weights, and lists nothing while it does", () => {
     store.weights = null;
     store.loading = true;
-    render(<ScoringSettingsBody canManage={false} period={cycle(FROZEN)} />);
+    render(<ScoringSettingsBody period={cycle(FROZEN)} />);
     expect(screen.getAllByText("Loading").length).toBeGreaterThan(0);
     expect(rowsOf()).toEqual([]);
   });

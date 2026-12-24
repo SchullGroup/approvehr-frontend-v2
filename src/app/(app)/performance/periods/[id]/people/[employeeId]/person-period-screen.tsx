@@ -1,20 +1,29 @@
 "use client";
 
-import { LineChart } from "lucide-react";
+import { useRouter } from "next/navigation";
 import {
   AttentionMark,
-  Badge,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   LoadState,
-  Stat,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
   TextLink,
 } from "@/components/ui";
+import {
+  LedgerHead,
+  LedgerSection,
+  StatusLine,
+  type StatusTone,
+} from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import type { ApiError } from "@/lib/api/client";
 import { RatingParts } from "@/components/performance/rating-parts";
+import type { ApiError } from "@/lib/api/client";
 import {
   ratingWordsFrom,
   scoreWords,
@@ -28,9 +37,9 @@ import {
   reviewLines,
   signOffStat,
   stageName,
-  type PeerSummary,
   type ReviewLine,
 } from "@/lib/performance/person-period";
+import { scoreHeadline } from "@/lib/performance/score-wording";
 import { useRatingScale, useEmployeeScore } from "@/lib/store/performance";
 import { usePersonReviews } from "@/lib/store/person-reviews";
 
@@ -41,15 +50,15 @@ import { usePersonReviews } from "@/lib/store/person-reviews";
  *
  * | Block | What it answers | Where it comes from |
  * |---|---|---|
- * | the figures | where does their appraisal stand | the person's score (`GET /cycles/:id/scores/:employeeId`) |
+ * | the score | what did it come to, and where does it stand | the person's score (`GET /cycles/:id/scores/:employeeId`) |
  * | How the score is made up | what is that figure made of | the same read, through the shared breakdown |
- * | Forms | who wrote what, and has it been sent | the forms listed for this person in this period |
+ * | Appraisals | who wrote what, and has it been sent | the forms listed for this person in this period |
  * | What was written | the words, not only the marks | the same list: closing notes and the person's reply |
  *
  * Every figure is the API's: nothing here works out a score, a band or a
- * sign-off, so this page cannot disagree with the Scores tab or the review it
- * links to. The answers themselves are not copied onto this page. They are on the
- * review, one click away, because a read-only second copy of a form drifts until
+ * sign-off, so this page cannot disagree with the period's list or the appraisal
+ * it links to. The answers themselves are not copied onto this page. They are on the
+ * appraisal, one click away, because a read-only second copy of a form drifts until
  * it shows a question the form has stopped asking.
  *
  * ## Two reads that fail apart
@@ -87,36 +96,31 @@ export function PersonPeriodScreen({
             label: score?.cycleName ?? "Appraisal period",
           },
         ]}
-        title={score?.employeeName ?? "Appraisal overview"}
-        meta={
-          score ? (
-            <>
-              <span>
-                {[score.jobTitle, score.departmentName]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              <Badge
-                tone={score.stage === "PUBLISHED" ? "neutral" : "info"}
-                size="sm"
-                dot
-              >
-                Stage: {stageName(score.stage)}
-              </Badge>
-            </>
-          ) : undefined
-        }
+        title={score?.employeeName ?? "Appraisal"}
+        {...(score
+          ? {
+              subline: (
+                <>
+                  <span>
+                    {[score.jobTitle, score.departmentName]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                  <Standing score={score} />
+                </>
+              ),
+            }
+          : {})}
         action={
           <ButtonLink
             href={`/performance/history/${employeeId}`}
-            variant="secondary"
+            variant="outline"
           >
-            <LineChart aria-hidden="true" className="size-4" />
-            Appraisal history
+            Past scores
           </ButtonLink>
         }
       />
-      <PageBody className="flex flex-col gap-6">
+      <PageBody>
         {detail.available ? (
           <LoadState
             loading={detail.loading}
@@ -126,118 +130,102 @@ export function PersonPeriodScreen({
             skeleton="detail"
           >
             {score && (
-              <>
-                <Figures score={score} forms={forms.reviews} />
-                <Card>
-                  <CardHeader title="How the score is made up" level={2} />
-                  <CardBody className="flex flex-col gap-5">
-                    {calibrationLine(score.calibration) && (
-                      <p className="text-body-sm text-muted">
-                        {calibrationLine(score.calibration)}
-                      </p>
-                    )}
-                    <RatingParts
-                      score={score}
-                      loading={false}
-                      message={undefined}
-                      showTotal
-                    />
-                  </CardBody>
-                </Card>
-                <FormsCard
+              <div className="flex flex-col gap-10">
+                <Lead score={score} />
+                <Appraisals
                   loading={forms.loading}
                   error={forms.error}
                   reviews={forms.reviews}
                   onRetry={forms.reload}
                 />
-              </>
+                <RatingParts
+                  score={score}
+                  loading={false}
+                  message={undefined}
+                />
+              </div>
             )}
           </LoadState>
         ) : (
-          <Card>
-            <CardBody className="text-body-sm text-muted">
-              {detail.refusal}
-            </CardBody>
-          </Card>
+          <p className="text-body-sm text-muted">{detail.refusal}</p>
         )}
       </PageBody>
     </>
   );
 }
 
-/* -------------------------------------------------------------------------- */
+const SIGN_OFF_TONE: Record<string, StatusTone> = {
+  Acknowledged: "good",
+  Disputed: "waiting",
+};
 
-/**
- * The four figures that frame the page: the score, the sign-off, who wrote the
- * forms, and where their objectives stand.
- *
- * A figure with nothing behind it says so in words ("Not recorded", "Nothing to
- * sign off yet") and is never a dash or a nought: nothing recorded is not a
- * result.
- */
-function Figures({
-  score,
-  forms,
-}: {
-  score: ApiEmployeeScore;
-  forms: ApiReview[] | null;
-}) {
-  const words = scoreWords(score);
+/** How far they have got: the sign-off once there is one, the period's stage until then. */
+function Standing({ score }: { score: ApiEmployeeScore }) {
   const signOff = signOffStat(score.signOff);
-  const objectives = objectivesLine(score.objectives);
-  const appraisers = appraiserNames(forms);
-  /* Four figures that all say "nothing yet" say nothing: no strip until one
-     of them has something behind it. */
-  if (
-    words === null &&
-    signOff === null &&
-    appraisers.length === 0 &&
-    score.objectives.agreed === 0 &&
-    objectives.hint === null
-  ) {
-    return null;
-  }
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Stat label="Score" value={words ?? "Not recorded"} />
-      <Stat
-        label="Sign-off"
-        value={signOff?.value ?? "Nothing to sign off yet"}
-        {...(signOff?.hint ? { hint: signOff.hint } : {})}
-      />
-      <Stat
-        label={appraisers.length === 1 ? "Appraiser" : "Appraisers"}
-        value={
-          appraisers.length === 0 ? "Not known yet" : appraisers.join(", ")
-        }
-      />
-      <Stat
-        label="Objectives"
-        value={objectives.value}
-        {...(objectives.hint ? { hint: objectives.hint } : {})}
-      />
-    </div>
+    <>
+      <StatusLine
+        tone={signOff ? (SIGN_OFF_TONE[signOff.value] ?? "moving") : "moving"}
+      >
+        {signOff?.value ?? stageName(score.stage)}
+      </StatusLine>
+      {signOff?.hint && <span>{signOff.hint}</span>}
+    </>
   );
 }
 
-/** The people who wrote a manager review, from the forms list. Empty while it is not known. */
-function appraiserNames(forms: ApiReview[] | null): string[] {
-  if (!forms) return [];
-  return reviewLines(forms)
-    .lines.filter((line) => line.kind === "MANAGER" && line.by)
-    .map((line) => line.by as string);
+/** The score, their objectives, and what was moved and why. */
+function Lead({ score }: { score: ApiEmployeeScore }) {
+  const words = scoreWords(score);
+  const objectives = objectivesLine(score.objectives);
+  const agreed = score.objectives.agreed > 0;
+  const moved = calibrationLine(score.calibration);
+  if (words === null && !agreed && objectives.hint === null && moved === null) {
+    return null;
+  }
+  return (
+    <LedgerHead
+      title="Score"
+      figure={
+        <p
+          className={
+            words === null
+              ? "text-h4 text-ink"
+              : "tabular text-h2 font-semibold text-ink"
+          }
+        >
+          {words === null ? "Not recorded" : scoreHeadline(words)}
+        </p>
+      }
+      subline={
+        <>
+          {(agreed || objectives.hint) && (
+            <span>
+              {[
+                agreed
+                  ? `${objectives.value.replace(" agreed", "")} agreed ${score.objectives.agreed === 1 ? "objective" : "objectives"}`
+                  : null,
+                objectives.hint,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </span>
+          )}
+          {moved && <span className="basis-full">{moved}</span>}
+        </>
+      }
+    />
+  );
 }
 
-/* -------------------------------------------------------------------------- */
-
 /**
- * The forms written about this person, each with who wrote it, where it
- * stands and a way in; and under them what was written, where anyone wrote
- * anything.
+ * Who wrote what about them, one row for each, and what each of them said in
+ * words. A row opens the appraisal.
  *
- * Its own `LoadState` so a failed list is said here and the score above it stays.
+ * A form with no rating draws no rating, and one not sent draws no date: a dash
+ * in either place would read as a result.
  */
-function FormsCard({
+function Appraisals({
   loading,
   error,
   reviews,
@@ -248,114 +236,116 @@ function FormsCard({
   reviews: ApiReview[] | null;
   onRetry: () => void;
 }) {
+  const router = useRouter();
   const { scale } = useRatingScale();
   const ratingWords = ratingWordsFrom(scale.levels);
   const { lines, peers } = reviewLines(reviews ?? []);
+  const rated = lines.some((line) => line.rating !== null);
   const written = lines.filter(
     (line) => line.note !== null || line.response !== null,
   );
 
   return (
-    <Card>
-      <CardHeader title="Forms" level={2} />
-      <CardBody className="flex flex-col gap-6">
-        <LoadState
-          loading={loading}
-          error={error}
-          subject="the forms written about them"
-          onRetry={onRetry}
-          skeleton="list"
-        >
-          {lines.length === 0 && peers === null ? (
-            <p className="text-body-sm text-muted">
-              No form has been written about them in this period.
-            </p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-line">
-              {lines.map((line) => (
-                <FormRow key={line.id} line={line} ratingWords={ratingWords} />
-              ))}
-              {peers && <PeerRow peers={peers} />}
-            </ul>
-          )}
-          {written.length > 0 && <Written lines={written} />}
-        </LoadState>
-      </CardBody>
-    </Card>
-  );
-}
-
-function FormRow({
-  line,
-  ratingWords,
-}: {
-  line: ReviewLine;
-  ratingWords: (level: number | null | undefined) => string | null;
-}) {
-  const rating = ratingWords(line.rating);
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
-      <div className="min-w-0">
-        <p className="text-body-md font-medium text-ink">{line.form}</p>
-        {line.by && (
-          <p className="text-body-sm text-muted">Written by {line.by}</p>
+    <LoadState
+      loading={loading}
+      error={error}
+      subject="the forms written about them"
+      onRetry={onRetry}
+      skeleton="list"
+    >
+      <LedgerSection title="Appraisals">
+        {lines.length === 0 && peers === null ? (
+          <p className="text-body-sm text-muted">
+            Nobody has written about them in this period
+          </p>
+        ) : (
+          <TableWrap caption="Everything written about them in this period">
+            <THead>
+              <TH>Written by</TH>
+              <TH>Sent</TH>
+              {rated && (
+                <TH align="right" className="hidden sm:table-cell">
+                  Overall rating
+                </TH>
+              )}
+            </THead>
+            <TBody>
+              {lines.map((line) => {
+                const href = `/performance/reviews/${line.id}`;
+                return (
+                  <TR
+                    key={line.id}
+                    interactive
+                    onClick={rowClick(() => router.push(href))}
+                  >
+                    <TDPrimary
+                      {...(line.by ? { avatar: line.by } : {})}
+                      title={
+                        <TextLink href={href}>{line.by ?? line.form}</TextLink>
+                      }
+                      {...(line.by ? { subtitle: line.form } : {})}
+                    />
+                    <TD>
+                      <StatusLine tone={LINE_TONE[line.status] ?? "moving"}>
+                        {line.sentOn ?? line.status}
+                      </StatusLine>
+                      {line.rating !== null && (
+                        <span className="mt-0.5 block text-ink sm:hidden">
+                          {ratingWords(line.rating)}
+                        </span>
+                      )}
+                    </TD>
+                    {rated && (
+                      <TD
+                        align="right"
+                        className="hidden text-ink sm:table-cell"
+                      >
+                        {ratingWords(line.rating)}
+                      </TD>
+                    )}
+                  </TR>
+                );
+              })}
+              {peers && (
+                <TR>
+                  <TDPrimary
+                    title="Colleagues"
+                    subtitle={
+                      <span className="inline-flex items-center gap-1.5">
+                        Not named
+                        <AttentionMark
+                          label="About colleagues' feedback"
+                          text="It is counted here, and nobody can see who wrote what."
+                        />
+                      </span>
+                    }
+                  />
+                  <TD className="tabular">{peerWords(peers)}</TD>
+                  {rated && <TD className="hidden sm:table-cell">{null}</TD>}
+                </TR>
+              )}
+            </TBody>
+          </TableWrap>
         )}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-        <span className="text-body-sm text-ink">
-          {line.status}
-          {line.sentOn && <span className="text-muted"> · {line.sentOn}</span>}
-        </span>
-        {rating && (
-          <span className="flex items-center gap-1.5 text-body-sm text-muted">
-            Overall rating
-            <span className="font-medium text-ink">{rating}</span>
-          </span>
-        )}
-        <TextLink
-          href={`/performance/reviews/${line.id}`}
-          aria-label={`Open, ${line.form.toLowerCase()}${line.by ? ` by ${line.by}` : ""}`}
-          className="text-body-sm"
-        >
-          Open
-        </TextLink>
-      </div>
-    </li>
+      </LedgerSection>
+      {written.length > 0 && <Written lines={written} />}
+    </LoadState>
   );
 }
 
-/**
- * Peer feedback as a count. The API returns no author for it, to anybody, so
- * this names nobody and has nowhere to open: the feedback reaches the person as a
- * summary nobody signs.
- */
-function PeerRow({ peers }: { peers: PeerSummary }) {
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
-      <div className="min-w-0">
-        <p className="text-body-md font-medium text-ink">Peer feedback</p>
-        <p className="flex items-center gap-1.5 text-body-sm text-muted">
-          Colleagues are not named
-          <AttentionMark
-            label="About peer feedback"
-            text="Peer feedback is anonymous. It is counted here, and nobody can see who wrote what."
-          />
-        </p>
-      </div>
-      <span className="text-body-sm text-ink">{peerWords(peers)}</span>
-    </li>
-  );
-}
+const LINE_TONE: Record<string, StatusTone> = {
+  "Not sent": "waiting",
+  Sent: "good",
+  Final: "good",
+  Acknowledged: "good",
+  Disputed: "waiting",
+};
 
-/** What was written, in the words of whoever wrote it: closing notes and the person's reply. */
+/** Closing notes and the person's own reply, in the words they were written in. */
 function Written({ lines }: { lines: ReviewLine[] }) {
   return (
-    <section
-      aria-label="What was written"
-      className="flex flex-col gap-4 border-t border-line pt-5"
-    >
-      <h3 className="text-body-md font-semibold text-ink">What was written</h3>
-      <ul className="flex flex-col gap-4">
+    <LedgerSection title="What was written">
+      <ul className="max-w-prose divide-y divide-line border-y border-line">
         {lines
           .flatMap((line) => [
             ...(line.note
@@ -376,22 +366,22 @@ function Written({ lines }: { lines: ReviewLine[] }) {
                     key: `${line.id}-response`,
                     label:
                       line.responseKind === "disputed"
-                        ? "Their reason for disputing the rating"
-                        : "Their comment on the rating",
+                        ? "Why they disputed the score"
+                        : "Their comment on the score",
                     text: line.response,
                   },
                 ]
               : []),
           ])
           .map((item) => (
-            <li key={item.key} className="flex flex-col gap-1">
+            <li key={item.key} className="flex flex-col gap-1 py-4">
               <p className="text-meta font-medium text-muted">{item.label}</p>
-              <p className="border-l-2 border-line-strong pl-3 text-body-sm leading-relaxed whitespace-pre-line text-ink">
+              <p className="text-body-md leading-relaxed whitespace-pre-line text-ink">
                 {item.text}
               </p>
             </li>
           ))}
       </ul>
-    </section>
+    </LedgerSection>
   );
 }

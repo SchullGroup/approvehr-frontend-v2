@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * "Who appraises whom" in Get ready said the same line whoever the period covered, and the question under
  * Start said "Everyone gets their form today" for a round limited to three managers. Only the server's
  * refusal said that a period covered nobody. The step now carries the appraiser map's own count; a period
- * that covers nobody is not ready (Start is shut, and the step opens the Settings tab); and the question
+ * that covers nobody is not ready (Start is not offered, and the step opens the Settings tab); and the question
  * under Start says how many people get a form. Where the count is not known (a reader without the map, a
  * server that sends none) the step reads exactly as it did and the question never says "everyone" of a
  * period that narrows.
@@ -96,9 +96,7 @@ vi.mock("@/app/(app)/performance/period-dialogs", () => ({
 vi.mock("@/app/(app)/performance/sections-dialog", () => ({
   SectionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
-}));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
   () => ({ CalibrationAudit: () => null }),
@@ -133,12 +131,9 @@ const mount = () =>
     </ToastProvider>,
   );
 
-async function getReady() {
+function getReady() {
   const user = userEvent.setup();
   mount();
-  await user.click(
-    screen.getByRole("button", { name: /Get ready: .* ready|Get ready/ }),
-  );
   const step = screen
     .getByText("Who appraises whom")
     .closest("li") as HTMLElement;
@@ -146,29 +141,27 @@ async function getReady() {
 }
 
 describe("the Who appraises whom step of Get ready", () => {
-  it("says how many people the period gives a form to, then the line it always had", async () => {
-    const { step } = await getReady();
+  it("says how many people the period gives a form to, then the line it always had", () => {
+    const { step } = getReady();
     expect(
-      step.getByText(
-        "9 people get a form. From the reporting line. Change anyone if you like.",
-      ),
+      step.getByText("9 people get a form. From the reporting line."),
     ).toBeInTheDocument();
   });
 
-  it("says it for one person, in the singular", async () => {
+  it("says it for one person, in the singular", () => {
     people = 1;
-    const { step } = await getReady();
+    const { step } = getReady();
     expect(step.getByText(/^1 person gets a form\./)).toBeInTheDocument();
   });
 
-  it("says where the limit is set when the period is limited to a group", async () => {
+  it("says where the limit is set when the period is limited to a group", () => {
     people = 3;
     cycleOver = {
       appraiseManagersOnly: true,
       jobRoleIds: [],
       teamIds: [],
     };
-    const { step } = await getReady();
+    const { step } = getReady();
     expect(
       step.getByText(
         /^3 people get a form, as limited under Who is appraised on the Settings tab\./,
@@ -176,29 +169,27 @@ describe("the Who appraises whom step of Get ready", () => {
     ).toBeInTheDocument();
   });
 
-  it("says where the limit is set when the period is limited to departments", async () => {
+  it("says where the limit is set when the period is limited to departments", () => {
     people = 4;
     cycleOver = { departmentIds: ["d1"] };
-    const { step } = await getReady();
+    const { step } = getReady();
     expect(
       step.getByText(/as limited under Who is appraised/),
     ).toBeInTheDocument();
   });
 
-  it("is exactly what it was where the count is not known to this reader", async () => {
+  it("is exactly what it was where the count is not known to this reader", () => {
     people = null;
-    const { step } = await getReady();
-    expect(
-      step.getByText("From the reporting line. Change anyone if you like."),
-    ).toBeInTheDocument();
+    const { step } = getReady();
+    expect(step.getByText("From the reporting line.")).toBeInTheDocument();
     expect(step.queryByText(/people get a form/)).toBeNull();
     expect(step.queryByText(/Nobody would get/)).toBeNull();
   });
 
-  it("is not ready when the period covers nobody, and says what most often does it", async () => {
+  it("is not ready when the period covers nobody, and says what most often does it", () => {
     people = 0;
     cycleOver = { appraiseManagersOnly: true, jobRoleIds: ["r1"], teamIds: [] };
-    const { step } = await getReady();
+    const { step } = getReady();
     expect(step.getByText(/^Nobody would get a form\./)).toBeInTheDocument();
     expect(
       step.getByText(
@@ -211,15 +202,15 @@ describe("the Who appraises whom step of Get ready", () => {
     ).toBeInTheDocument();
   });
 
-  it("shuts Start while the period covers nobody: a button whose only outcome is a refusal", async () => {
+  it("offers no Start while the period covers nobody: a button whose only outcome is a refusal", () => {
     people = 0;
     mount();
-    expect(screen.getByRole("button", { name: "Start period" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Start period" })).toBeNull();
   });
 
   it("opens the Settings tab from the step, where the group is set", async () => {
     people = 0;
-    const { user, step } = await getReady();
+    const { user, step } = getReady();
     await user.click(step.getByRole("button", { name: "Open settings" }));
     expect(await screen.findByText("Who is appraised")).toBeInTheDocument();
   });

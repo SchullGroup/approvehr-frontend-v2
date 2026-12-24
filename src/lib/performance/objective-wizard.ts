@@ -87,15 +87,8 @@ export const BLANK_OBJECTIVE: ObjectiveDraft = {
   targets: {},
 };
 
-export const OBJECTIVE_STEPS = ["aim", "target", "period", "review"] as const;
-export type ObjectiveStep = (typeof OBJECTIVE_STEPS)[number];
-
-export const STEP_TITLES: Record<ObjectiveStep, string> = {
-  aim: "What is the aim?",
-  target: "What is the target?",
-  period: "Which period does it count in?",
-  review: "Check it, then send it to be agreed",
-};
+/** The parts of the form that are checked on their own. */
+export type ObjectiveStep = "aim" | "target" | "period";
 
 /**
  * The periods an objective can be filed in: the ones still taking objectives.
@@ -133,7 +126,7 @@ export function levelsOffered({
 }
 
 /**
- * The rung the wizard starts on, from `objectiveWhoseChoices`' fallback:
+ * The rung the form starts on, from `objectiveWhoseChoices`' fallback:
  * somebody's own first for anybody with a staff record (U93).
  */
 export function levelFromWhose(fallback: string): {
@@ -166,8 +159,7 @@ export function needsPeriod(
  * open period is told in words rather than stopped. The API still accepts an
  * objective with no period: this is the form's rule, not the server's.
  */
-export const NEEDS_PERIOD =
-  "Choose the appraisal period this is scored in. An objective with none counts towards nobody's score, even once it is agreed.";
+export const NEEDS_PERIOD = "Choose the appraisal it counts in.";
 
 export type StepProblems = Partial<
   Record<

@@ -151,7 +151,7 @@ export function WizardShell({
           </h1>
           <div className="flex flex-col gap-4">{children}</div>
           {error && (
-            <p role="alert" className="text-body-sm text-danger-text">
+            <p role="alert" className="text-body-sm text-ink">
               {error}
             </p>
           )}

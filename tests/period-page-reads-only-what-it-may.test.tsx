@@ -1,4 +1,5 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 /**
@@ -105,9 +106,7 @@ vi.mock("@/app/(app)/performance/period-dialogs", () => ({
 vi.mock("@/app/(app)/performance/sections-dialog", () => ({
   SectionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
-}));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
   () => ({ CalibrationAudit: () => null }),
@@ -151,9 +150,13 @@ describe("what the period page asks for", () => {
     expect(registerCalls.at(-1)?.[2]).toBe(false);
   });
 
-  it("asks for both for whoever may write the questions", () => {
+  it("asks for both for whoever may write the questions, the questions once they are opened", async () => {
     canManage = true;
     mount();
+    expect(questionsRead.count).toBe(0);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "Questions" }));
     expect(questionsRead.count).toBeGreaterThan(0);
     expect(registerCalls.at(-1)?.[2]).toBe(true);
   });

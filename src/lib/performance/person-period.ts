@@ -127,9 +127,9 @@ export function stageName(stage: ApiEmployeeScore["stage"]): string {
     case "DRAFT":
       return "Not started";
     case "SELF":
-      return "Self-review";
+      return "Self-appraisal";
     case "MANAGER":
-      return "Manager review";
+      return "Manager appraisal";
     case "CALIBRATION":
       return "Score review";
     case "PUBLISHED":

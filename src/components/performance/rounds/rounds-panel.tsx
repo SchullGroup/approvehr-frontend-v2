@@ -1,14 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  useToast,
-} from "@/components/ui";
+import { Button, RowActions } from "@/components/ui";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { dayOf } from "@/lib/api/performance";
 import type { ApiReviewRounds, ApiRound } from "@/lib/api/review-rounds";
 import { useRoundActions } from "@/lib/store/review-rounds";
@@ -67,7 +61,7 @@ export function RoundsPanel({
   const reader = rounds.reader;
   if (rounds.rounds.length === 0) return null;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-10">
       {rounds.rounds.map((round) => (
         <RoundCard
           key={round.id}
@@ -109,48 +103,42 @@ function RoundCard({
       <Decision round={round} reader={reader} first={first} />
     ) : null;
 
+  /* Who sent it, and whether the person saw the manager's rating: HR's facts. */
+  const facts = !isHr
+    ? []
+    : [
+        round.sentAt !== null
+          ? `Sent ${dayOf(round.sentAt)}${round.sentByName ? ` by ${round.sentByName}` : ""}`
+          : null,
+        round.showRating === true && round.rating !== null
+          ? `${first} saw the manager's rating, ${names.ratingWords(round.rating) ?? ""}`
+          : `${first} did not see the manager's rating`,
+      ].filter((fact): fact is string => fact !== null);
+
   return (
-    <Card>
-      <CardHeader
-        title={`Round ${String(round.number)}`}
-        description={round.reference}
-        action={
-          <Badge tone={round.open ? "warning" : "neutral"} size="sm">
-            {round.statusLabel}
-          </Badge>
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
-        {isHr && round.sentAt !== null && (
-          <p className="text-body-sm text-muted">
-            {round.sentByName ? `Sent by ${round.sentByName}` : "Sent"} on{" "}
-            {dayOf(round.sentAt)}
-          </p>
-        )}
+    <LedgerSection
+      title={`Request ${String(round.number)}`}
+      action={
+        <StatusLine tone={round.open ? "waiting" : "quiet"}>
+          {round.statusLabel}
+        </StatusLine>
+      }
+    >
+      <div className="flex max-w-prose flex-col gap-5 border-t border-line pt-4">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-muted">
+          {facts.map((fact) => (
+            <span key={fact}>{fact}</span>
+          ))}
+          <span>Reference {round.reference}</span>
+        </p>
 
         {isHr && round.note !== null && (
           <Block label={`Your note to ${first}`}>{round.note}</Block>
         )}
 
-        {isHr && (
-          <p className="text-body-sm text-muted">
-            {round.showRating === true && round.rating !== null
-              ? `${first} was shown the manager's rating: ${names.ratingWords(round.rating) ?? ""}.`
-              : `${first} was not shown the manager's rating.`}
-          </p>
-        )}
-
         {isHr && round.holdSentence !== null && (
           <p className="text-body-sm text-body">{round.holdSentence}</p>
         )}
-
-        {isHr &&
-          round.response === null &&
-          round.status === "WITH_EMPLOYEE" && (
-            <p className="text-body-sm text-muted">
-              Waiting for {first}&apos;s response.
-            </p>
-          )}
 
         {/* The manager reads what HR said to them first, and the response it is about after it. */}
         {reader === "MANAGER" && decision}
@@ -184,8 +172,8 @@ function RoundCard({
             onChanged={onChanged}
           />
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </LedgerSection>
   );
 }
 
@@ -198,8 +186,8 @@ function Block({
 }) {
   return (
     <section className="flex flex-col gap-1">
-      <h4 className="text-meta font-medium text-muted">{label}</h4>
-      <p className="border-l-2 border-line-strong pl-3 text-body-sm leading-relaxed whitespace-pre-line text-ink">
+      <h3 className="text-meta font-medium text-muted">{label}</h3>
+      <p className="text-body-md leading-relaxed whitespace-pre-line text-ink">
         {children}
       </p>
     </section>
@@ -276,54 +264,59 @@ function Actions({
   onChanged: () => void;
 }) {
   const actions = useRoundActions();
-  const toast = useToast();
   const first = subjectName.split(" ")[0] ?? subjectName;
   const [dialog, setDialog] = useState<"forward" | "again" | "close" | null>(
     null,
   );
 
   /** Runs a write, and resolves to the server's sentence when it was refused. */
-  async function run<T>(
-    write: () => Promise<T>,
-    success: { title: string; detail?: string },
-  ): Promise<string | null> {
+  async function run<T>(write: () => Promise<T>): Promise<string | null> {
     try {
       await write();
     } catch (error) {
       return actionMessage(error, "that request");
     }
-    toast.push({ tone: "success", ...success });
     onChanged();
     return null;
   }
 
   if (!can.forward && !can.sendAgain && !can.close) return null;
 
+  const others = [
+    {
+      label: `Send to ${first} again`,
+      available: can.sendAgain,
+      onSelect: () => setDialog("again"),
+    },
+    {
+      label: "Close this request",
+      available: can.close,
+      onSelect: () => setDialog("close"),
+    },
+  ];
+
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         {can.forward && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setDialog("forward")}
-          >
+          <Button variant="accent" onClick={() => setDialog("forward")}>
             Forward to the manager
           </Button>
         )}
-        {can.sendAgain && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setDialog("again")}
-          >
-            Send to {first} again
-          </Button>
-        )}
-        {can.close && (
-          <Button variant="ghost" size="sm" onClick={() => setDialog("close")}>
-            Close this request
-          </Button>
+        {can.forward ? (
+          <RowActions label="More for this request" items={others} />
+        ) : (
+          others
+            .filter((one) => one.available)
+            .map((one) => (
+              <Button
+                key={one.label}
+                variant="outline"
+                onClick={() => one.onSelect?.()}
+              >
+                {one.label}
+              </Button>
+            ))
         )}
       </div>
       {!can.sendAgain && answered && sendBlockedBy !== null && (
@@ -334,12 +327,7 @@ function Actions({
         open={dialog === "forward"}
         onClose={() => setDialog(null)}
         subjectName={subjectName}
-        onForward={(body) =>
-          run(() => actions.forward(roundId, body), {
-            title: "Forwarded to the manager",
-            detail: "They are told it is waiting.",
-          })
-        }
+        onForward={(body) => run(() => actions.forward(roundId, body))}
       />
       <SendRoundDialog
         open={dialog === "again"}
@@ -347,72 +335,55 @@ function Actions({
         subjectName={subjectName}
         ratingLabel={ratingLabelNow}
         again
-        onSend={(body) =>
-          run(() => actions.sendAgain(roundId, body), {
-            title: `Sent to ${first} again`,
-            detail: `${first} is told. The manager is not.`,
-          })
-        }
+        onSend={(body) => run(() => actions.sendAgain(roundId, body))}
       />
       <CloseRoundDialog
         open={dialog === "close"}
         onClose={() => setDialog(null)}
         subjectName={subjectName}
         answered={answered}
-        onCloseRound={(note) =>
-          run(() => actions.close(roundId, note), { title: "Request closed" })
-        }
+        onCloseRound={(note) => run(() => actions.close(roundId, note))}
       />
     </>
   );
 }
 
 /**
- * The button on the review's header that sends it to the person for the first time, with the dialog
- * that asks for the note and the two choices. Drawn only where the server says HR may send
- * (`rounds.can.send`): a button whose only outcome is a refusal is not offered.
+ * Sending the appraisal to the person for the first time: the dialog that asks
+ * for the note and the two choices. The caller offers it only where the server
+ * says HR may send (`rounds.can.send`).
  */
-export function SendToEmployeeButton({
+export function SendToEmployee({
+  open,
+  onClose,
   reviewId,
   subjectName,
   ratingLabel,
   onSent,
 }: {
+  open: boolean;
+  onClose: () => void;
   reviewId: string;
   subjectName: string;
   ratingLabel: string | null;
   onSent: () => void;
 }) {
   const actions = useRoundActions();
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const first = subjectName.split(" ")[0] ?? subjectName;
-
   return (
-    <>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        Send to employee
-      </Button>
-      <SendRoundDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        subjectName={subjectName}
-        ratingLabel={ratingLabel}
-        onSend={async (body) => {
-          try {
-            await actions.send(reviewId, body);
-          } catch (error) {
-            return actionMessage(error, "that request");
-          }
-          toast.push({
-            tone: "success",
-            title: `Sent to ${first}`,
-            detail: `${first} is told. The manager is not.`,
-          });
-          onSent();
-          return null;
-        }}
-      />
-    </>
+    <SendRoundDialog
+      open={open}
+      onClose={onClose}
+      subjectName={subjectName}
+      ratingLabel={ratingLabel}
+      onSend={async (body) => {
+        try {
+          await actions.send(reviewId, body);
+        } catch (error) {
+          return actionMessage(error, "that request");
+        }
+        onSent();
+        return null;
+      }}
+    />
   );
 }

@@ -163,7 +163,7 @@ export function PeriodReportScreen({
               title="This page covers the whole company"
               description="It shows everyone's scores together, so it is only open to people who can see every employee's record."
               action={
-                <ButtonLink href="/performance" variant="secondary">
+                <ButtonLink href="/performance" variant="outline">
                   Your own rating
                 </ButtonLink>
               }

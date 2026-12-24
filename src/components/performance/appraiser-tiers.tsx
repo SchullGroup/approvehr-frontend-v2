@@ -164,7 +164,7 @@ export function AppraiserTiers({
                       <TD align="right">
                         <Button
                           size="sm"
-                          variant="secondary"
+                          variant="outline"
                           aria-label={`Change tiers, ${row.employeeName}`}
                           onClick={() => setEditing(row)}
                         >
@@ -180,7 +180,7 @@ export function AppraiserTiers({
           {rows.length > shown && (
             <div>
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 onClick={() => setShown((count) => count + 50)}
               >
@@ -425,7 +425,7 @@ function ChangeTiersForm({
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -441,7 +441,7 @@ function ChangeTiersForm({
     >
       <div className="flex flex-col gap-6">
         {refusal && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {refusal}
           </p>
         )}

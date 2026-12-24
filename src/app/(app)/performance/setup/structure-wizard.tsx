@@ -403,7 +403,7 @@ export function StructureWizardInner({
                 addDraft();
               }}
             />
-            <Button type="button" variant="secondary" onClick={addDraft}>
+            <Button type="button" variant="outline" onClick={addDraft}>
               <Plus aria-hidden="true" className="size-4" />
               Add
             </Button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Disclosure, LoadFailure, Skeleton } from "@/components/ui";
+import { Disclosure, LoadFailure } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { ApiGoal } from "@/lib/api/performance";
 import type { CompletedWork as Work } from "@/lib/projects/completions";
@@ -24,26 +24,19 @@ import { CompletedItem } from "./completed-item";
  * objective is agreed and measured exactly as before. A task nobody linked is not
  * here, and that is not a fault. An empty list is said once and plainly.
  *
- * ## One request, when it is wanted
- *
- * In a dialog opened for one objective it asks at once. In a list of objectives
- * (the approval queue) it is `lazy` and asks only when somebody opens it, so a
- * queue of twenty costs nothing until one is read. Where the API answers that the
- * reader may not see it, nothing is drawn at all.
+ * Where the API answers that the reader may not see it, or nothing is finished,
+ * nothing is drawn at all.
  */
 export function CompletedWork({
   goal,
-  lazy = false,
 }: {
   goal: Pick<
     ApiGoal,
     "id" | "ownerId" | "parentId" | "level" | "reviewCycleId"
   >;
-  lazy?: boolean;
 }) {
-  const [asked, setAsked] = useState(!lazy);
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const read = useCompletedWork({ goal, enabled: asked });
+  const [open, setOpen] = useState(false);
+  const read = useCompletedWork({ goal, enabled: true });
   const timeZone = useOrgTimezone();
 
   if (
@@ -53,14 +46,12 @@ export function CompletedWork({
     return null;
   }
 
-  const open = choice ?? false;
   const work = read.data;
   const total = work?.total ?? null;
 
-  /* Where it is asked for on open, nothing to show is nothing drawn: an empty
-     box is space for a sentence that says there is nothing. In the queue, where
-     it is asked only when somebody opens it, it stays so it can be opened. */
-  if (!lazy && !read.error && (read.loading || work?.groups.length === 0)) {
+  /* Nothing finished is nothing drawn: an empty box is space for a sentence that
+     says there is nothing. */
+  if (!read.error && (read.loading || work?.groups.length === 0)) {
     return null;
   }
 
@@ -76,20 +67,10 @@ export function CompletedWork({
           </span>
         ) : undefined
       }
-      hint={
-        open || total !== null
-          ? undefined
-          : "Finished tasks linked to this. For reading; nothing here is graded."
-      }
       open={open}
-      onToggle={() => {
-        setAsked(true);
-        setChoice(!open);
-      }}
+      onToggle={() => setOpen((was) => !was)}
     >
-      {read.loading ? (
-        <Skeleton className="h-12 w-full" aria-label="Loading completed work" />
-      ) : read.error ? (
+      {read.error ? (
         <LoadFailure
           subject="the completed work"
           error={read.error}
@@ -115,13 +96,6 @@ function Groups({
   shared: boolean;
   timeZone: string;
 }) {
-  if (work.groups.length === 0) {
-    return (
-      <p className="text-body-sm text-muted">
-        No finished tasks are linked to this yet.
-      </p>
-    );
-  }
   return (
     <div className="flex flex-col gap-4">
       {work.groups.map((group) => (

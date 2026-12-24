@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { finalisedCopy } from "@/app/(app)/performance/reviews/[id]/sign-off-copy";
 
 /**
- * What is said when a rating is made final.
+ * What is said when a score is made final.
  *
  * Tested because it is one-way and evidential, so each sentence has to be true
  * of what was recorded. The one that is easiest to get wrong is "has been told"
@@ -10,12 +10,12 @@ import { finalisedCopy } from "@/app/(app)/performance/reviews/[id]/sign-off-cop
  * says they were not, and it is said only for that.
  */
 
-describe("a rating was made final", () => {
+describe("a score was made final", () => {
   const base = { subjectName: "Chidi Nwosu" };
 
-  it("says whose rating, and nothing more when they were told", () => {
+  it("says whose score, and nothing more when they were told", () => {
     const copy = finalisedCopy({ ...base, subjectNotified: true });
-    expect(copy.title).toBe("Chidi Nwosu's rating is final");
+    expect(copy.title).toBe("Chidi Nwosu's score is final");
     expect(copy.details).toEqual([]);
   });
 
@@ -32,7 +32,7 @@ describe("a rating was made final", () => {
     expect(copy.details).toEqual([]);
   });
 
-  it("says nothing it said before: not the rating, not that it cannot be changed", () => {
+  it("says nothing it said before: not the score, not that it cannot be changed", () => {
     const everything = JSON.stringify([
       finalisedCopy({ ...base, subjectNotified: true }),
       finalisedCopy({ ...base, subjectNotified: false }),

@@ -290,7 +290,7 @@ export function AttachedEvidence({
       {canOpen && evidence.canOpen(reviewId, questionId) && (
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           size="sm"
           loading={opening}
           onClick={() => void open()}
@@ -676,7 +676,12 @@ export function ReadAnswerBody({
      and a pick are one short word and look as they did. */
   return (
     <>
-      <p className="whitespace-pre-line break-words text-body-sm leading-relaxed text-ink">
+      <p
+        className={cn(
+          "whitespace-pre-line break-words text-body-sm leading-relaxed",
+          answer === null ? "text-muted" : "text-ink",
+        )}
+      >
         {answer ?? "Not answered"}
       </p>
       {ratedWords !== null && (
