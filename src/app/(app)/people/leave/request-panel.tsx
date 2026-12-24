@@ -40,6 +40,8 @@ export function RequestPanel({
   refused,
   actionsFor,
   canWithdraw,
+  canChange,
+  onChange,
   onApprove,
   onSendBack,
   onUndo,
@@ -59,6 +61,8 @@ export function RequestPanel({
   isHr: boolean;
   actionsFor: (request: LeaveRow) => LeaveRowActions;
   canWithdraw: (request: LeaveRow) => boolean;
+  canChange: (request: LeaveRow) => boolean;
+  onChange: (request: LeaveRow) => void;
   onApprove: (request: LeaveRow) => void;
   onSendBack: (request: LeaveRow) => void;
   /** Answers with what the server said, if it said no. */
@@ -127,6 +131,11 @@ export function RequestPanel({
             {withdrawable && (
               <Button variant="outline" onClick={() => onWithdraw(request)}>
                 Withdraw request
+              </Button>
+            )}
+            {request && canChange(request) && (
+              <Button variant="outline" onClick={() => onChange(request)}>
+                Change
               </Button>
             )}
             {/* `awaitingHr` is decided exactly like `pending`: see

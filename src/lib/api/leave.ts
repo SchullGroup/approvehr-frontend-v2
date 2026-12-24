@@ -14,6 +14,7 @@ import { request, requestPaged } from "@/lib/api/client";
  * | Approve or send back | `POST /leave/requests/:id/decide` | `APPROVE_LEAVE_ALL` |
  * | Undo a decision | `POST /leave/requests/:id/reopen` | `APPROVE_LEAVE_ALL` |
  * | Withdraw | `POST /leave/requests/:id/cancel` | nothing |
+ * | Change, before a first decision | `POST /leave/requests/:id/change` | nothing |
  * | Balances | `GET /leave/balances/:id` | `VIEW_SALARIES`, or your own |
  * | The holiday calendar | `GET /leave/holidays` | nothing |
  * | Add, edit or remove a holiday | `POST`/`PATCH`/`DELETE /leave/holidays` | `MANAGE_SETTINGS` |
@@ -678,6 +679,18 @@ export type RolloverStatus = {
 
 /* ------------------------------------------------------------------- the api */
 
+/** What is asked for, as both booking and changing send it. */
+const askedFor = (input: Omit<NewLeaveInput, "employeeId">) => ({
+  leaveTypeId: input.leaveTypeId,
+  startDate: input.from,
+  endDate: input.to,
+  ...(input.reason ? { reason: input.reason } : {}),
+  ...(input.approverId ? { approverId: input.approverId } : {}),
+  ...(input.attachments && input.attachments.length > 0
+    ? { attachments: input.attachments }
+    : {}),
+});
+
 export const leaveApi = {
   /** Whether this year's carry-over has been applied. Needs `MANAGE_SETTINGS`. */
   rollover: async (signal?: AbortSignal): Promise<RolloverStatus> =>
@@ -804,18 +817,23 @@ export const leaveApi = {
       "/leave/requests",
       {
         method: "POST",
-        body: {
-          employeeId: input.employeeId,
-          leaveTypeId: input.leaveTypeId,
-          startDate: input.from,
-          endDate: input.to,
-          ...(input.reason ? { reason: input.reason } : {}),
-          ...(input.approverId ? { approverId: input.approverId } : {}),
-          ...(input.attachments && input.attachments.length > 0
-            ? { attachments: input.attachments }
-            : {}),
-        },
+        body: { employeeId: input.employeeId, ...askedFor(input) },
       },
+    );
+    return { request: toRow(result.request), warnings: result.warnings };
+  },
+
+  /**
+   * Asks for something else instead: a new request takes the old one's place in one
+   * write, and the files on it move across. Only while nobody has decided it.
+   */
+  change: async (
+    id: string,
+    input: Omit<NewLeaveInput, "employeeId">,
+  ): Promise<{ request: LeaveRow; warnings: string[] }> => {
+    const result = await request<{ request: WireRequest; warnings: string[] }>(
+      `/leave/requests/${id}/change`,
+      { method: "POST", body: askedFor(input) },
     );
     return { request: toRow(result.request), warnings: result.warnings };
   },

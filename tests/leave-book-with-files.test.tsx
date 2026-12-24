@@ -26,6 +26,7 @@ import type { LeaveRow, LeaveTypeRow } from "@/lib/api/leave";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  change: vi.fn(),
   upload: vi.fn(),
   limits: null as unknown,
   storage: true as boolean | null,
@@ -119,6 +120,7 @@ vi.mock("@/lib/store/leave-api", () => ({
   },
   useLeaveMutations: () => ({
     create: mocks.create,
+    change: mocks.change,
     connected: mocks.connected,
   }),
 }));
@@ -153,19 +155,21 @@ const created = (over: Partial<LeaveRow> = {}) =>
 const pdf = (name = "certificate.pdf", size = 2000) =>
   new File([new Uint8Array(size)], name, { type: "application/pdf" });
 
-function mount(requests: LeaveRow[] = []) {
+function mount(requests: LeaveRow[] = [], changing: LeaveRow | null = null) {
   const onCreated = vi.fn();
+  const onClose = vi.fn();
   render(
     <ToastProvider>
       <BookLeaveDialog
         open
-        onClose={vi.fn()}
+        changing={changing}
+        onClose={onClose}
         onCreated={onCreated}
         requests={requests}
       />
     </ToastProvider>,
   );
-  return { onCreated };
+  return { onCreated, onClose };
 }
 
 /** The heading of the file group: its legend says whether a file is required. */
@@ -194,6 +198,10 @@ const send = () =>
 beforeEach(() => {
   mocks.create.mockReset().mockResolvedValue({
     request: created(),
+    warnings: [],
+  });
+  mocks.change.mockReset().mockResolvedValue({
+    request: created({ id: "r2" }),
     warnings: [],
   });
   mocks.upload.mockReset();
@@ -1071,5 +1079,55 @@ describe("the dates, as they are typed (UAT 23 Nov, U65)", () => {
     mount();
     pickDates();
     expect(screen.queryByText(/before the start date|Overlaps/)).toBeNull();
+  });
+});
+
+describe("changing a request nobody has decided", () => {
+  const waiting = created({
+    id: "r1",
+    status: "pending",
+    reason: "Family wedding",
+    attachmentCount: 1,
+  });
+  const sendChange = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Send the change" }));
+
+  beforeEach(() => {
+    mocks.balances = [{ leaveType: "Annual", entitled: 20, remaining: 8 }];
+  });
+
+  it("opens filled in, and gives its own days back before counting", () => {
+    mount([waiting], waiting);
+    expect(screen.getByLabelText(/^From/)).toHaveValue("2026-11-02");
+    expect(screen.getByLabelText(/^To/)).toHaveValue("2026-11-04");
+    expect(screen.getByLabelText(/^Reason/)).toHaveValue("Family wedding");
+    /* 8 left with these 3 already held back: 11, less 3. */
+    expect(screen.getByText(/of 20 left/).textContent).toContain("8");
+    /* Its own dates are not an overlap with itself. */
+    expect(screen.queryByText(/already/i)).toBeNull();
+  });
+
+  it("sends the new dates in its place, and the file it had answers the file rule", async () => {
+    mocks.rule = { policy: "REQUIRED", requiredOverDays: 2, required: true };
+    mount([waiting], waiting);
+    fireEvent.change(screen.getByLabelText(/^To/), {
+      target: { value: "2026-11-05" },
+    });
+    sendChange();
+    await waitFor(() => expect(mocks.change).toHaveBeenCalledTimes(1));
+    expect(mocks.change.mock.calls[0]![0]).toBe("r1");
+    expect(mocks.change.mock.calls[0]![1]).toMatchObject({
+      from: "2026-11-02",
+      to: "2026-11-05",
+      reason: "Family wedding",
+    });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when nothing was changed", () => {
+    const { onClose } = mount([waiting], waiting);
+    sendChange();
+    expect(mocks.change).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 });
