@@ -1,41 +1,27 @@
 "use client";
 
-import { ProgressMeter } from "@/components/ui";
 import { useAi2Usage } from "@/lib/store/ai2-usage";
 
+/** Below this there is plenty left, and saying so would only be noise. */
+const WORTH_SAYING = 80;
+
 /**
- * How much of the assistant's budget this organisation has spent, for the head
- * of a chat. Reads `useAi2Usage`, which is shared across every mount, so asking
- * here costs no extra request. Renders nothing while offline, loading, or
- * unreadable: an absent gauge is honest, a `0` one is a claim about spend
- * nobody measured.
+ * How much of the company's allowance is used, once it is worth knowing.
  *
- * The reading is a **percentage**, never a token count. A token is not a unit
- * anybody running a company has an opinion about. The server rounds it, so both
- * ends show one number. Settings, Assistant says today and the month both.
+ * A percentage and never a token count: a token is not a unit anybody running a
+ * company has an opinion about. Of the day and the month it says whichever is
+ * closer to running out. Settings, Assistant shows both, always.
  */
-
-function toneFor(percent: number): "accent" | "warning" | "danger" {
-  return percent >= 95 ? "danger" : percent >= 80 ? "warning" : "accent";
-}
-
-export function UsageGauge({ className }: { className?: string }) {
+export function UsageLine() {
   const usage = useAi2Usage();
   if (!usage) return null;
-
-  /* Room for one bar, so it shows whichever window is closer to being spent:
-     that is the one about to stop somebody mid-question. */
   const { day, month } = usage;
   const tighter = day.usedPercent >= month.usedPercent ? day : month;
+  if (tighter.usedPercent < WORTH_SAYING) return null;
   return (
-    <div className={className}>
-      <ProgressMeter
-        label={tighter === day ? "Used today" : "Used this month"}
-        value={tighter.usedPercent}
-        max={100}
-        size="sm"
-        tone={toneFor(tighter.usedPercent)}
-      />
-    </div>
+    <span className="tabular">
+      {Math.min(100, tighter.usedPercent)}% used{" "}
+      {tighter === day ? "today" : "this month"}
+    </span>
   );
 }

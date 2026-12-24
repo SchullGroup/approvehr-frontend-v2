@@ -782,7 +782,7 @@ export function DraftPeriodWizard() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                   onClick={() => setStep("describe")}
                 >
                   <ArrowLeft aria-hidden="true" className="size-3.5" />
@@ -861,7 +861,7 @@ export function DraftPeriodWizard() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                   onClick={() => setStep("goals")}
                 >
                   <ArrowLeft aria-hidden="true" className="size-3.5" />
@@ -944,7 +944,7 @@ export function DraftPeriodWizard() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                   onClick={() => setStep("questions")}
                   disabled={saving}
                 >

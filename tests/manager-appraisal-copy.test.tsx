@@ -80,7 +80,21 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/performance/appraisers",
 }));
-vi.mock("@/lib/store/performance", () => ({
+vi.mock("@/lib/store/performance", async (original) => ({
+  ...(await original<typeof import("@/lib/store/performance")>()),
+  useStandingAppraiserMap: () => ({
+    map: null,
+    loading: false,
+    error: null,
+    available: true,
+    reload: vi.fn(),
+  }),
+  useAppraiserRules: () => ({
+    rules: null,
+    loading: false,
+    error: null,
+    reload: vi.fn(),
+  }),
   useScoringWeights: () => ({
     weights: state.weights,
     loading: false,

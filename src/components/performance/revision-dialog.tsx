@@ -82,7 +82,10 @@ export function RevisionDialog({
   }
 
   const save = async () => {
-    if (reason.trim().length < REASON_MIN) return;
+    if (reason.trim().length < REASON_MIN) {
+      setFailed("Say why, in a few words.");
+      return;
+    }
     setBusy(true);
     setFailed(null);
     try {
@@ -109,19 +112,14 @@ export function RevisionDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title={`Send ${employeeName}'s review back`}
+      title={`Send ${employeeName}'s appraisal back`}
       size="sm"
       footer={
         <div className="flex justify-end gap-2">
           <Button disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={reason.trim().length < REASON_MIN}
-            onClick={() => void save()}
-          >
+          <Button variant="accent" loading={busy} onClick={() => void save()}>
             Send back
           </Button>
         </div>
@@ -129,7 +127,7 @@ export function RevisionDialog({
     >
       <div className="flex flex-col gap-4">
         {choose && (
-          <Field label="Which review">
+          <Field label="Which one">
             <Select
               value={targetStage}
               disabled={busy}
@@ -137,7 +135,7 @@ export function RevisionDialog({
                 setTargetStage(event.target.value as "SELF" | "MANAGER")
               }
             >
-              <option value="MANAGER">Manager review</option>
+              <option value="MANAGER">Manager appraisal</option>
               <option value="SELF">Self-appraisal</option>
             </Select>
           </Field>
@@ -148,8 +146,11 @@ export function RevisionDialog({
             rows={3}
             value={reason}
             disabled={busy}
-            placeholder="The objectives section is missing answers for two of the agreed goals."
-            onChange={(event) => setReason(event.target.value)}
+            placeholder="The objectives section is missing answers for two of the agreed objectives."
+            onChange={(event) => {
+              setReason(event.target.value);
+              setFailed(null);
+            }}
           />
         </Field>
       </div>

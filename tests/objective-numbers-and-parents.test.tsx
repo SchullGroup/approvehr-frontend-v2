@@ -38,7 +38,8 @@ vi.mock("@/lib/store/ai", async (importOriginal) => ({
   }),
 }));
 
-const { MeasureRow } = await import("@/app/(app)/performance/kpis");
+const { UpdateProgressDialog } =
+  await import("@/app/(app)/performance/kpis/update-progress");
 
 describe("a plain number", () => {
   it("is what the API takes: up to 14 digits, a point, up to 4 decimals", () => {
@@ -149,86 +150,121 @@ const measure = (over: Partial<ApiKeyResult> = {}): ApiKeyResult =>
     ...over,
   }) as ApiKeyResult;
 
-function row(onRecord = vi.fn().mockResolvedValue(undefined)) {
+const UNREAD = measure({ currentValue: "0", percent: 0, lastReadAt: null });
+
+function dialog(
+  onRecord = vi.fn().mockResolvedValue(undefined),
+  measures = [measure()],
+) {
+  const said = { onRecord, onClose: vi.fn(), onSaved: vi.fn() };
   render(
-    <ul>
-      <MeasureRow
-        measure={measure()}
-        goalId="g-1"
-        editable
-        onRecord={onRecord}
-      />
-    </ul>,
+    <UpdateProgressDialog open goalId="g-1" measures={measures} {...said} />,
   );
-  return onRecord;
+  return said;
 }
+const box = () => screen.getByRole("textbox", { name: "Offers accepted" });
+const save = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "Save" }));
+const retype = async (
+  user: ReturnType<typeof userEvent.setup>,
+  value: string,
+) => {
+  await user.clear(box());
+  await user.type(box(), value);
+};
 
-describe("the reading box", () => {
-  it("says what is wrong with 'abc' and does not offer to send it", async () => {
+describe("updating progress", () => {
+  it("says what is wrong with 'abc' and a thousands comma, and sends neither", async () => {
     const user = userEvent.setup();
-    const onRecord = row();
-    await user.type(screen.getByLabelText(/Latest number for/), "abc");
-    expect(screen.getByText(MEASURE_NUMBER_PROBLEM)).toBeInTheDocument();
-    /* Nothing to press until it is a number: Save is not drawn, Cancel is. */
-    expect(
-      screen.queryByRole("button", { name: /Save/ }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Cancel/ })).toBeInTheDocument();
+    const { onRecord, onClose } = dialog();
+    for (const bad of ["abc", "1,000"]) {
+      await retype(user, bad);
+      await save(user);
+      expect(screen.getByText(MEASURE_NUMBER_PROBLEM)).toBeInTheDocument();
+    }
     expect(onRecord).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("refuses a thousands comma, which the API also refuses", async () => {
+  it("sends a plain number, with what moved it, and closes", async () => {
     const user = userEvent.setup();
-    row();
-    await user.type(screen.getByLabelText(/Latest number for/), "1,000");
-    expect(screen.getByText(MEASURE_NUMBER_PROBLEM)).toBeInTheDocument();
+    const { onRecord, onClose, onSaved } = dialog();
+    await retype(user, "7.5");
+    await user.type(
+      screen.getByRole("textbox", { name: "What moved Offers accepted" }),
+      "Two signed",
+    );
+    await save(user);
+    expect(onRecord).toHaveBeenCalledWith("m-1", "7.5", "Two signed");
+    expect(onSaved).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 
-  it("sends a plain number as before", async () => {
+  it("writes only the targets that moved", async () => {
     const user = userEvent.setup();
-    const onRecord = row();
-    const box = screen.getByLabelText(/Latest number for/);
-    await user.clear(box);
-    await user.type(box, "7.5");
-    expect(screen.queryByText(MEASURE_NUMBER_PROBLEM)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Save/ }));
-    expect(onRecord).toHaveBeenCalledWith("m-1", "7.5", undefined);
+    const { onRecord } = dialog(undefined, [
+      measure(),
+      measure({ id: "m-2", label: "Days to hire", currentValue: "40" }),
+    ]);
+    await retype(user, "4");
+    await save(user);
+    expect(onRecord.mock.calls).toEqual([["m-1", "4", undefined]]);
   });
 
-  it("shows the API's sentence for the box when it refuses anyway", async () => {
+  it("closes without a write when nothing moved", async () => {
     const user = userEvent.setup();
-    const onRecord = vi
-      .fn()
-      .mockRejectedValue(
-        new ApiError(400, "validation_error", "Some fields are not valid.", [
-          { field: "currentValue", message: "That reading is out of range." },
-        ]),
-      );
-    row(onRecord);
-    const box = screen.getByLabelText(/Latest number for/);
-    await user.clear(box);
-    await user.type(box, "8");
-    await user.click(screen.getByRole("button", { name: /Save/ }));
+    const { onRecord, onClose } = dialog();
+    await save(user);
+    expect(onRecord).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("starts empty for a target nobody has read, and takes 0 as a first reading", async () => {
+    const user = userEvent.setup();
+    const { onRecord } = dialog(undefined, [UNREAD]);
+    expect(box()).toHaveValue("");
+    expect(screen.queryByText(/last updated/)).not.toBeInTheDocument();
+    await user.type(box(), "0");
+    await save(user);
+    expect(onRecord).toHaveBeenCalledWith("m-1", "0", undefined);
+  });
+
+  it("says which way it goes only when it comes down", () => {
+    dialog(undefined, [measure({ lowerIsBetter: true })]);
+    expect(screen.getByText(/Bring it down to 10 offers/)).toBeInTheDocument();
+  });
+
+  it("shows the API's sentence for the box when it refuses anyway, and keeps the number", async () => {
+    const user = userEvent.setup();
+    const { onClose } = dialog(
+      vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError(400, "validation_error", "Some fields are not valid.", [
+            { field: "currentValue", message: "That reading is out of range." },
+          ]),
+        ),
+    );
+    await retype(user, "8");
+    await save(user);
     expect(
       await screen.findByText("That reading is out of range."),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("Some fields are not valid."),
-    ).not.toBeInTheDocument();
+    expect(box()).toHaveValue("8");
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("falls back to the general sentence when the API names no field", async () => {
     const user = userEvent.setup();
-    const onRecord = vi
-      .fn()
-      .mockRejectedValue(
-        new ApiError(409, "conflict", "The period is published."),
-      );
-    row(onRecord);
-    const box = screen.getByLabelText(/Latest number for/);
-    await user.clear(box);
-    await user.type(box, "8");
-    await user.click(screen.getByRole("button", { name: /Save/ }));
+    dialog(
+      vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError(409, "conflict", "The period is published."),
+        ),
+    );
+    await retype(user, "8");
+    await save(user);
     expect(
       await screen.findByText("The period is published."),
     ).toBeInTheDocument();

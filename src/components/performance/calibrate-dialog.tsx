@@ -1,17 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  Field,
-  Input,
-  Modal,
-  Textarea,
-  useToast,
-} from "@/components/ui";
+import { Button, Field, Input, Modal, Textarea } from "@/components/ui";
 import { exactPoints } from "@/components/performance/record-check";
 import { ApiError } from "@/lib/api/client";
-import { scoreLabel, type ApiCalibration } from "@/lib/api/performance";
+import {
+  outOf5FromBp,
+  outOf5Label,
+  scoreLabel,
+  type ApiCalibration,
+} from "@/lib/api/performance";
 import { useCan } from "@/lib/permissions";
 import { useCycleMutations, useReviewFlag } from "@/lib/store/performance";
 
@@ -43,11 +41,11 @@ export function CalibrateDialog({
   showEvidence?: boolean;
 }) {
   const periods = useCycleMutations();
-  const toast = useToast();
   const [percent, setPercent] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [unsaid, setUnsaid] = useState(false);
   const [seededFor, setSeededFor] = useState(false);
 
   // Seeded with what is on screen each time it opens; the reason never is,
@@ -59,6 +57,7 @@ export function CalibrateDialog({
     );
     setReason("");
     setFailed(null);
+    setUnsaid(false);
   }
   if (!open && seededFor) setSeededFor(false);
 
@@ -77,17 +76,16 @@ export function CalibrateDialog({
       setFailed("Give a whole percentage between 0 and 100.");
       return;
     }
-    if (reason.trim().length < 10) return;
+    if (reason.trim().length < 10) {
+      setUnsaid(true);
+      return;
+    }
     setBusy(true);
     setFailed(null);
     try {
       await periods.calibrate(cycleId, employeeId, {
         calibratedBp: value * 100,
         reason: reason.trim(),
-      });
-      toast.push({
-        title: `${employeeName}'s score is now ${String(value)}%`,
-        tone: "success",
       });
       onClose();
       onChanged();
@@ -107,10 +105,6 @@ export function CalibrateDialog({
     setFailed(null);
     try {
       await periods.clearCalibration(cycleId, employeeId);
-      toast.push({
-        title: `${employeeName}'s score is back to what the answers produced`,
-        tone: "success",
-      });
       onClose();
       onChanged();
     } catch (caught) {
@@ -162,12 +156,7 @@ export function CalibrateDialog({
             <Button disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              variant="accent"
-              loading={busy}
-              disabled={reason.trim().length < 10}
-              onClick={() => void save()}
-            >
+            <Button variant="accent" loading={busy} onClick={() => void save()}>
               Save
             </Button>
           </div>
@@ -191,17 +180,28 @@ export function CalibrateDialog({
               disabled={busy}
               onChange={(event) => setPercent(event.target.value)}
             />
-            <span className="text-body-sm text-muted">%</span>
+            <span className="text-body-sm text-muted">
+              %
+              {percent !== "" &&
+                `, ${outOf5Label(outOf5FromBp(Number(percent) * 100))} out of 5`}
+            </span>
           </div>
         </Field>
 
-        <Field label="Why" required>
+        <Field
+          label="Why"
+          required
+          {...(unsaid ? { error: "Say why, in a few words." } : {})}
+        >
           <Textarea
             rows={3}
             value={reason}
             disabled={busy}
             placeholder="Agreed at the review meeting: this team's targets were set higher than the rest of the department."
-            onChange={(event) => setReason(event.target.value)}
+            onChange={(event) => {
+              setReason(event.target.value);
+              setUnsaid(false);
+            }}
           />
         </Field>
       </div>

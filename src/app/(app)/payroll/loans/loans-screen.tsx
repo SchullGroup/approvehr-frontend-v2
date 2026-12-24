@@ -549,7 +549,12 @@ function Requests({
               <li key={loan.id} className="flex flex-col gap-2 py-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar name={loan.employeeName} size="sm" tone="accent" />
+                    <Avatar
+                      name={loan.employeeName}
+                      employeeId={loan.employeeId}
+                      size="sm"
+                      tone="accent"
+                    />
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-baseline gap-x-2 text-body-sm">
                         <TextLink
@@ -705,6 +710,7 @@ function PeopleTable({ people }: { people: readonly LoanPerson[] }) {
               <TR interactive onClick={rowClick(go)}>
                 <TDPrimary
                   avatar={person.employeeName}
+                  personId={person.employeeId}
                   avatarTone="accent"
                   title={
                     only ? (

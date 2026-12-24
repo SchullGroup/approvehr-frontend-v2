@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import {
@@ -78,6 +85,10 @@ export function MentionComposer({
   );
   const [active, setActive] = useState(0);
   const [posting, setPosting] = useState(false);
+  /* One line until it is used, and then its buttons. It closes again only once
+     the comment is sent: closing when focus left would move the comments under a
+     pointer already on its way to one. */
+  const [started, setStarted] = useState(initial !== undefined);
   const listId = useId();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const staged = useStagedFiles(
@@ -104,6 +115,17 @@ export function MentionComposer({
     return registerPopup(() => setQuery(null));
   }, [open]);
 
+  /* Where the caret goes once a name is in. Before the next key, not on the next
+     frame: a quick typist's first letter would land after the rest. */
+  const caretAfter = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = caretAfter.current;
+    if (at === null) return;
+    caretAfter.current = null;
+    fieldRef.current?.focus();
+    fieldRef.current?.setSelectionRange(at, at);
+  }, [text]);
+
   function update(value: string, caret: number) {
     setText(value);
     const next = mentionQueryAt(value, caret);
@@ -120,11 +142,7 @@ export function MentionComposer({
     setText(next);
     setMentions((m) => ({ ...m, [name]: id }));
     setQuery(null);
-    const at = query.start + name.length + 2;
-    requestAnimationFrame(() => {
-      field?.focus();
-      field?.setSelectionRange(at, at);
-    });
+    caretAfter.current = query.start + name.length + 2;
   }
 
   /** Upload each file not yet stored; null if any failed. */
@@ -168,6 +186,8 @@ export function MentionComposer({
       setMentions({});
       setQuery(null);
       staged.clear();
+      setStarted(false);
+      fieldRef.current?.blur();
     }
   }
 
@@ -184,7 +204,8 @@ export function MentionComposer({
         <textarea
           ref={fieldRef}
           value={text}
-          rows={3}
+          rows={started ? 3 : 1}
+          onFocus={() => setStarted(true)}
           disabled={disabled}
           role="combobox"
           aria-label={label}
@@ -192,7 +213,7 @@ export function MentionComposer({
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open ? `${listId}-${active}` : undefined}
-          placeholder="Add a comment. Type @ to mention someone."
+          placeholder="Add a comment, or @ somebody"
           onChange={(event) =>
             update(event.target.value, event.target.selectionStart)
           }
@@ -222,7 +243,7 @@ export function MentionComposer({
             }
           }}
           className={cn(
-            "w-full resize-y rounded-md border border-field-line bg-surface px-3 py-2.5 text-body-sm pointer-coarse:text-body-md text-ink placeholder:text-muted",
+            "block w-full resize-none rounded-md border border-field-line bg-surface px-3 py-2 text-body-sm pointer-coarse:text-body-md text-ink placeholder:text-muted",
             "transition-[border-color,box-shadow] duration-150 hover:border-ink-soft",
             "focus:border-accent-text focus:outline-none focus:ring-3 focus:ring-accent/25",
             "disabled:cursor-not-allowed disabled:bg-sunken",
@@ -272,7 +293,12 @@ export function MentionComposer({
           label="Files to send with your comment"
         />
       )}
-      <div className="flex items-center justify-between gap-3">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-3",
+          !started && staged.items.length === 0 && "hidden",
+        )}
+      >
         <span className="flex items-center gap-2">
           {attach && (
             <AttachButton
@@ -282,9 +308,6 @@ export function MentionComposer({
               onFiles={(files) => void staged.add(files)}
             />
           )}
-          <span className="text-meta text-muted">
-            Ctrl or ⌘ + Enter to {initial ? "save" : "post"}
-          </span>
         </span>
         <span className="flex items-center gap-2">
           {onCancel && (
@@ -294,7 +317,8 @@ export function MentionComposer({
           )}
           <Button
             size="sm"
-            variant="primary"
+            variant="accent"
+            title="Ctrl or ⌘ + Enter"
             loading={posting}
             disabled={disabled || (text.trim() === "" && sendable.length === 0)}
             onClick={() => void post()}

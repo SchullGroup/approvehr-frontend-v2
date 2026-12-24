@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -85,7 +85,7 @@ const { IssueDrawer } = await import("@/components/projects/issue-drawer");
 const { ReducedIssueDrawer } =
   await import("@/components/projects/reduced-issue-drawer");
 
-const LABEL = "Link to an objective (optional)";
+const LABEL = "Objective";
 
 const theirs = () => {
   const data = sampleData();
@@ -119,6 +119,8 @@ function drawer(
       <IssueDrawer issue={withIssue} onClose={vi.fn()} />
     </ProjectProvider>,
   );
+  /* The link sits under More: opened first, so "offered nothing" is not just "not opened". */
+  fireEvent.click(screen.getByRole("button", { name: /^More(?! for)/ }));
 }
 
 beforeEach(() => {
@@ -242,7 +244,7 @@ describe("a leader who is not on the project", () => {
     expect(picker()).toBeNull();
   });
 
-  it("links through the objective-only endpoint, and says it only after it answered", async () => {
+  it("links through the objective-only endpoint, and shows it once it answered", async () => {
     setObjective.mockResolvedValue({
       id: "i1",
       key: "OPS-7",
@@ -257,15 +259,9 @@ describe("a leader who is not on the project", () => {
       goalId: "g1",
       keyResultId: null,
     });
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          tone: "success",
-          title: "OPS-7 linked to Grow revenue",
-        }),
-      ),
-    );
-    expect(screen.getByText("Linked to Grow revenue")).toBeInTheDocument();
+    /* The field itself names it, from the answer: nothing else is said. */
+    await waitFor(() => expect(picker()).toHaveValue("g1"));
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("says a real refusal in the API's words, and says nothing was linked", async () => {

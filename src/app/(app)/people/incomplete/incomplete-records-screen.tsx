@@ -159,6 +159,7 @@ export function IncompleteRecordsScreen() {
                   >
                     <TDPrimary
                       avatar={fullName(employee)}
+                      personId={employee.id}
                       title={
                         <TextLink href={`/people/${employee.id}`}>
                           {fullName(employee)}

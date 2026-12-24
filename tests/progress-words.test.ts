@@ -4,7 +4,6 @@ import {
   answeredIn,
   answeredLine,
   hasStarted,
-  stepLine,
 } from "@/lib/performance/progress-words";
 
 /**
@@ -30,27 +29,6 @@ describe("a person who has begun", () => {
     expect(
       hasStarted([step("Questions", 2, 0, false), step("Core", 3, 0, false)]),
     ).toBe(false);
-  });
-
-  it("is told how much of the step is answered", () => {
-    expect(stepLine(begun)).toBe("Step 1 of 2: Questions, 1 of 2 answered");
-  });
-
-  it("is told only the step when nothing in it is answered", () => {
-    expect(stepLine([step("Questions", 2, 0, false)])).toBe(
-      "Step 1 of 1: Questions",
-    );
-  });
-
-  it("has the next step after a done one", () => {
-    expect(
-      stepLine([step("Questions", 2, 2, true), step("Core", 3, 1, false)]),
-    ).toBe("Step 2 of 2: Core, 1 of 3 answered");
-  });
-
-  it("has no line when every step is done, or there are none", () => {
-    expect(stepLine([step("Questions", 2, 2, true)])).toBeNull();
-    expect(stepLine([])).toBeNull();
   });
 });
 

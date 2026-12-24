@@ -78,7 +78,7 @@ describe("the headcount on Reports", () => {
       rule: "Employed on this day: started by then, not left by then, not archived.",
     };
     render(<ReportsScreen />);
-    expect(screen.getByText("Employed on 30 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByText("Staff on 30 Nov 2026")).toBeInTheDocument();
     expect(screen.getByText("63")).toBeInTheDocument();
     expect(screen.queryByText("On the payroll")).toBeNull();
   });

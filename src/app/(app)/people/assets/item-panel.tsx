@@ -242,7 +242,10 @@ export function ItemPanel({
         <div className="flex flex-col gap-8">
           {detail.holder ? (
             <div className="flex flex-wrap items-center gap-3">
-              <Avatar name={detail.holder.name} />
+              <Avatar
+                name={detail.holder.name}
+                employeeId={detail.holder.employeeId}
+              />
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-ink [&_a]:text-ink">
                   <TextLink href={`/people/${detail.holder.employeeId}`}>

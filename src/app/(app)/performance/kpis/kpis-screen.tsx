@@ -1,175 +1,408 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { SegmentedControl } from "@/components/ui";
-import { RowActions } from "@/components/ui/row-actions";
+import {
+  ApprovalMark,
+  Badge,
+  Button,
+  ButtonLink,
+  ConfirmDialog,
+  EmptyState,
+  LoadState,
+  RowActions,
+  SegmentedControl,
+  TextLink,
+  useToast,
+  type RowActionItem,
+} from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import {
+  COMPANY_KEY,
+  NO_DEPARTMENT_KEY,
+} from "@/lib/performance/objectives-by-department";
+import { askedLine, notSwitchedOn } from "@/lib/performance/notify-objectives";
 import { newObjectiveHref } from "@/lib/performance/objective-wizard";
 import { useCan, useIsManager } from "@/lib/permissions";
-import { useHeadedDepartmentIds } from "@/lib/store/departments";
+import {
+  useDepartments,
+  useHeadedDepartmentIds,
+} from "@/lib/store/departments";
+import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useFeatures } from "@/lib/store/features";
 import {
+  useAppraisals,
+  useCycleMutations,
   useKpiMutations,
+  useKpis,
   useObjectiveApprovals,
   type KpiScope,
 } from "@/lib/store/performance";
-import { KpisTab } from "../kpis";
+import { useSession } from "@/lib/store/session";
+import { actionMessage } from "@/lib/use-action";
+import { cn } from "@/lib/cn";
 import { useCanUploadObjectives } from "./import/access";
+import { departmentKeyOf } from "@/lib/performance/objectives-by-department";
+import { listFacts, type Narrow } from "./list";
+import { ObjectivesList } from "./objectives-list";
 import { ObjectivesToAgree } from "./to-agree";
+import { useObjectivesView, viewHref } from "./view";
 
-/** The To agree tab's value in the strip and in the address (`?tab=agree`). */
 export const AGREE_TAB = "agree";
 
-type Tab = "objectives" | typeof AGREE_TAB;
-
-/** "To agree", with how many wait on this reader when any do. */
+/** "To agree (4)", and no number when there is nothing to say. */
 export function agreeLabel(count: number): string {
   return count > 0 ? `To agree (${String(count)})` : "To agree";
 }
 
+/* Four short choices on one line, on a phone as well. */
+const STRIP =
+  "max-w-full flex-nowrap overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-2.5";
+
+const SCOPE_TAB: Record<KpiScope, string> = {
+  company: "Everyone",
+  team: "My team",
+  mine: "Mine",
+};
+
 /**
- * Objectives, on its own route (owner redesign, 24 Nov 2026).
- *
- * The page is just "Objectives". What it shows follows the reader and is not
- * chosen from tabs: somebody who can see the company opens on one large card
- * per department (a card opens that department's list, `?department=<id>`);
- * a manager sees their team's objectives and their own as a plain list; anybody
- * else sees their own. The only strip is **Objectives | To agree (n)**, offered
- * to the people who agree objectives, and `?tab=agree` opens the queue.
- *
- * One button at the right, "New objective", with a menu of two: a new objective
- * (the full-page wizard, which can add several) and Upload objectives.
+ * Objectives: how many there are and how they are going, then the list itself.
+ * Whose is one switch, and the ones waiting to be agreed sit beside it.
  */
-export function KpisScreen({
-  department = null,
-  tab: askedTab = null,
-}: {
-  /** Kept so old links still resolve; the reader decides what they see. */
-  scope?: string | null;
-  department?: string | null;
-  tab?: string | null;
-}) {
-  const router = useRouter();
+export function KpisScreen() {
+  const { view, change } = useObjectivesView();
   const canSeeCompany = useCan("EDIT_RECORDS");
   /* A department head leads their department whether or not anybody's
      `managerId` points at them. */
   const isManager = useIsManager();
   const headed = useHeadedDepartmentIds();
+  const { employeeId } = useSession();
   const leadsATeam = isManager || headed.size > 0;
   const features = useFeatures();
   const approvals = useObjectiveApprovals();
   const mutations = useKpiMutations();
-  const canUpload = useCanUploadObjectives();
   const agrees =
     features.appraisals === true && approvals.couldHaveQueue === true;
 
-  const scope: KpiScope = canSeeCompany
-    ? "company"
-    : leadsATeam
-      ? "team"
-      : "mine";
-  const tab: Tab = agrees && askedTab === AGREE_TAB ? AGREE_TAB : "objectives";
-
-  const changeTab = (next: Tab) =>
-    router.replace(
-      next === AGREE_TAB
-        ? `/performance/kpis?tab=${AGREE_TAB}`
-        : "/performance/kpis",
-      { scroll: false },
-    );
-  const departmentHref = (key: string | null) =>
-    key === null
-      ? "/performance/kpis"
-      : `/performance/kpis?department=${encodeURIComponent(key)}`;
-
-  const strip = agrees ? (
-    <SegmentedControl<Tab>
-      label="Objectives or objectives to agree"
-      value={tab}
-      onChange={changeTab}
-      options={[
-        { value: "objectives", label: "Objectives" },
-        { value: AGREE_TAB, label: agreeLabel(approvals.queue.length) },
-      ]}
-    />
-  ) : undefined;
-
-  const back = department
-    ? `/performance/kpis?department=${encodeURIComponent(department)}`
-    : "/performance/kpis";
-  const menu = [
-    {
-      label: "New objective",
-      href: newObjectiveHref({
-        back,
-        ...(department ? { department } : {}),
-      }),
-    },
-    ...(canUpload
-      ? [{ label: "Upload objectives", href: "/performance/kpis/import" }]
+  /* The widest first: it is what somebody who can see everyone came for. */
+  const scopes: KpiScope[] = [
+    ...(canSeeCompany ? (["company"] as const) : []),
+    ...(leadsATeam ? (["team"] as const) : []),
+    ...(employeeId !== null || (!canSeeCompany && !leadsATeam)
+      ? (["mine"] as const)
       : []),
   ];
+  const scope =
+    view.scope && scopes.includes(view.scope)
+      ? view.scope
+      : (scopes[0] ?? "mine");
+  const tab = agrees && view.tab === AGREE_TAB ? AGREE_TAB : scope;
 
-  /* One department open: nothing but that department. No page title, back
-     link or tabs; its own back link and New objective sit with its name. */
-  const focused =
-    scope === "company" && department !== null && tab !== AGREE_TAB;
+  const kpis = useKpis(scope, tab !== AGREE_TAB);
+  const directory = useEmployeeDirectory({ pageSize: 200 });
+  const { flat } = useDepartments();
+  const owners = useMemo(
+    () =>
+      new Map(
+        directory.people.map((person) => [person.id, person.departmentId]),
+      ),
+    [directory.people],
+  );
+  const departments = useMemo(
+    () => flat.filter((one) => !one.archived),
+    [flat],
+  );
+  const inDepartment = view.department
+    ? kpis.goals.filter(
+        (goal) => departmentKeyOf(goal, owners) === view.department,
+      )
+    : kpis.goals;
 
-  if (focused) {
-    return (
-      <PageBody>
-        <KpisTab
-          scope={scope}
-          department={department}
-          departmentHref={departmentHref}
-          {...(mutations.editable
-            ? {
-                headerAction: (
-                  <RowActions
-                    label="New objective, or upload objectives"
-                    triggerText="New objective"
-                    triggerIcon={<Plus aria-hidden="true" className="size-4" />}
-                    items={menu}
-                  />
-                ),
-              }
-            : {})}
-        />
-      </PageBody>
-    );
+  const menu = useObjectivesMenu(scope);
+  const add = newObjectiveHref({
+    back: viewHref({ ...view, tab: null }),
+    ...(view.department &&
+    view.department !== COMPANY_KEY &&
+    view.department !== NO_DEPARTMENT_KEY
+      ? { department: view.department }
+      : {}),
+  });
+  const empty = !kpis.loading && !kpis.error && kpis.goals.length === 0;
+  const listing = !empty && !kpis.loading && !kpis.error;
+
+  const strip = (waiting: number) =>
+    scopes.length > 1 || agrees ? (
+      <SegmentedControl<KpiScope | typeof AGREE_TAB>
+        label="Whose objectives"
+        className={STRIP}
+        value={tab}
+        onChange={(next) =>
+          change(
+            next === AGREE_TAB
+              ? { tab: AGREE_TAB }
+              : {
+                  tab: null,
+                  scope: next === scopes[0] ? null : next,
+                  department: null,
+                  owner: null,
+                  narrow: null,
+                },
+          )
+        }
+        options={[
+          ...scopes.map((one) => ({ value: one, label: SCOPE_TAB[one] })),
+          ...(agrees
+            ? [
+                {
+                  value: AGREE_TAB,
+                  label: agreeLabel(waiting),
+                } as const,
+              ]
+            : []),
+        ]}
+      />
+    ) : null;
+
+  if (tab === AGREE_TAB) {
+    return <ObjectivesToAgree approvals={approvals} views={strip} />;
   }
+  const views = strip(approvals.queue.length);
 
   return (
     <>
       <PageHeader
-        breadcrumb={[{ href: "/performance", label: "Performance" }]}
         title="Objectives"
-        {...(mutations.editable
+        {...(listing
           ? {
-              action: (
-                <RowActions
-                  label="New objective, or upload objectives"
-                  triggerText="New objective"
-                  triggerIcon={<Plus aria-hidden="true" className="size-4" />}
-                  items={menu}
+              subline: (
+                <FactLine
+                  goals={inDepartment}
+                  narrow={view.narrow}
+                  onNarrow={(narrow) => change({ narrow })}
                 />
               ),
             }
           : {})}
+        {...(DEMO_ENABLED && kpis.source === "demo"
+          ? {
+              meta: (
+                <Badge tone="warning" size="sm">
+                  Demo · numbers stay in this browser
+                </Badge>
+              ),
+            }
+          : {})}
+        action={
+          mutations.editable && (
+            <>
+              <ButtonLink variant="accent" href={add}>
+                <Plus aria-hidden="true" className="size-4" />
+                Add objectives
+              </ButtonLink>
+              {menu.items.length > 0 && (
+                <RowActions label="More for objectives" items={menu.items} />
+              )}
+            </>
+          )
+        }
       />
       <PageBody>
-        {tab === AGREE_TAB ? (
-          <ObjectivesToAgree approvals={approvals} strip={strip} />
-        ) : (
-          <KpisTab
-            scope={scope}
-            strip={strip}
-            department={scope === "company" ? department : null}
-            departmentHref={departmentHref}
-          />
-        )}
+        <div className="flex flex-col gap-6">
+          {views && <div className="max-w-full self-start">{views}</div>}
+          <LoadState
+            loading={kpis.loading}
+            error={kpis.error}
+            subject="the objectives"
+            onRetry={kpis.reload}
+            skeleton="list"
+          >
+            {empty ? (
+              <EmptyObjectives
+                scope={scope}
+                href={mutations.editable ? add : null}
+                ask={menu.ask}
+                uploads={menu.uploads}
+              />
+            ) : (
+              <ObjectivesList
+                key={scope}
+                goals={kpis.goals}
+                owners={owners}
+                departments={departments}
+                meId={scope === "company" ? null : employeeId}
+                view={view}
+                change={change}
+              />
+            )}
+          </LoadState>
+        </div>
       </PageBody>
+      {menu.dialog}
     </>
+  );
+}
+
+/** How many, and how they are going. Each reading shows the ones it counts. */
+function FactLine({
+  goals,
+  narrow,
+  onNarrow,
+}: {
+  goals: React.ComponentProps<typeof ObjectivesList>["goals"];
+  narrow: Narrow | null;
+  onNarrow: (narrow: Narrow | null) => void;
+}) {
+  return (
+    <>
+      {listFacts(goals).map((fact) =>
+        fact.narrow === null ? (
+          <span key="all">{fact.words}</span>
+        ) : (
+          <button
+            key={fact.narrow}
+            type="button"
+            aria-pressed={narrow === fact.narrow}
+            onClick={() =>
+              onNarrow(narrow === fact.narrow ? null : fact.narrow)
+            }
+            className={cn(
+              "cursor-pointer underline-offset-4 hover:text-ink hover:underline",
+              narrow === fact.narrow && "font-medium text-ink",
+            )}
+          >
+            {fact.words}
+          </button>
+        ),
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------- menu -- */
+
+/**
+ * Uploading a list, and asking everybody to write theirs. Asking tells the
+ * whole company, so it is confirmed first; it is offered while a period is open
+ * to somebody who runs them.
+ */
+function useObjectivesMenu(scope: KpiScope): {
+  items: RowActionItem[];
+  uploads: boolean;
+  ask: (() => void) | null;
+  dialog: React.ReactNode;
+} {
+  const toast = useToast();
+  const uploads = useCanUploadObjectives();
+  const mayManage = useCan("MANAGE_SETTINGS");
+  const { cycles } = useAppraisals();
+  const periods = useCycleMutations();
+  const [asking, setAsking] = useState(false);
+  /* An API that has no such act: the item goes, and is not offered again. */
+  const [unavailable, setUnavailable] = useState(false);
+
+  const period = cycles.find((one) => one.stage !== "PUBLISHED");
+  const mayAsk =
+    scope === "company" && period !== undefined && mayManage && !unavailable;
+
+  const send = async () => {
+    if (!period) return;
+    try {
+      toast.push({
+        title: "Everyone has been asked",
+        tone: "success",
+        detail: askedLine(await periods.notifyObjectives(period.id)),
+      });
+    } catch (caught) {
+      const gone = notSwitchedOn(caught);
+      if (gone) setUnavailable(true);
+      toast.push(
+        gone
+          ? { title: "Asking everyone is not available yet", tone: "info" }
+          : {
+              title: "Not sent",
+              tone: "danger",
+              detail: actionMessage(caught, "the message"),
+            },
+      );
+    }
+    setAsking(false);
+  };
+
+  return {
+    uploads,
+    items: [
+      ...(uploads
+        ? [{ label: "Upload objectives", href: "/performance/kpis/import" }]
+        : []),
+      ...(mayAsk
+        ? [
+            {
+              label: "Ask everyone to set theirs",
+              onSelect: () => setAsking(true),
+            },
+          ]
+        : []),
+    ],
+    ask: mayAsk ? () => setAsking(true) : null,
+    dialog: (
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title="Ask everyone to set their objectives?"
+        body={`Everybody without one for ${period?.name ?? "the open period"} gets a message.`}
+        confirmLabel="Ask everyone"
+        tone="primary"
+        onConfirm={send}
+      />
+    ),
+  };
+}
+
+/* ------------------------------------------------------------------ empty -- */
+
+export const EMPTY_TITLE: Record<KpiScope, string> = {
+  mine: "No objectives yet",
+  team: "Nobody in your team has an objective yet",
+  company: "No objectives yet",
+};
+
+/** The first objective starts here: write some, ask for them, or upload a list. */
+export function EmptyObjectives({
+  scope,
+  href,
+  ask,
+  uploads,
+}: {
+  scope: KpiScope;
+  /** Null offline: writing an objective needs the API, so none is offered. */
+  href: string | null;
+  ask: (() => void) | null;
+  uploads: boolean;
+}) {
+  return (
+    <EmptyState
+      art={<ApprovalMark state="resting" size={104} />}
+      title={EMPTY_TITLE[scope]}
+      description="An objective is what somebody aims for, and a target to measure it by."
+      action={
+        href && (
+          <div className="flex flex-col items-center gap-3">
+            <ButtonLink variant="accent" href={href}>
+              Add objectives
+            </ButtonLink>
+            {ask && (
+              <Button variant="ghost" onClick={ask}>
+                Ask everyone to set theirs
+              </Button>
+            )}
+            {uploads && (
+              <TextLink href="/performance/kpis/import">
+                Upload objectives
+              </TextLink>
+            )}
+          </div>
+        )
+      }
+    />
   );
 }

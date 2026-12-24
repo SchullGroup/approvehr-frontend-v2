@@ -1,11 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ApiError } from "@/lib/api/client";
-import type {
-  ApiCycleParticipants,
-  ApiCycleReport,
-} from "@/lib/api/performance";
+import type { ApiCycleParticipants } from "@/lib/api/performance";
 
 /**
  * Ending a period early, putting one away and getting it back, from the period's own page.
@@ -25,8 +22,7 @@ let stage: Stage;
 let archivedAt: string | null | undefined;
 let permissions: Record<string, boolean>;
 let owing: number | null;
-/* The period's report, which the bar follows, and the two reads End early has to ask again. */
-let report: ApiCycleReport | null;
+/* The two reads End early has to ask again. */
 let reportReload: Mock<() => void>;
 let registerReload: Mock<() => void>;
 
@@ -62,11 +58,9 @@ vi.mock("@/lib/permissions", () => ({
   usePermissions: () => ({ loading: false }),
 }));
 vi.mock("@/lib/store/performance", () => ({
-  /* The bar follows the work, so the cards and the period page read the report. These tests are not
-     about it, so there is none and the bar is the stage alone. */
-  useCycleReport: (_id: string, enabled: boolean) => ({
+  useCycleReport: () => ({
     cycle: null,
-    report: enabled ? report : null,
+    report: null,
     loading: false,
     error: null,
     reload: () => reportReload(),
@@ -135,9 +129,7 @@ vi.mock("@/app/(app)/performance/period-dialogs", () => ({
 vi.mock("@/app/(app)/performance/sections-dialog", () => ({
   SectionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
-}));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
   () => ({ CalibrationAudit: () => null }),
@@ -172,10 +164,9 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
 const item = (name: string) => screen.queryByRole("menuitem", { name });
 
 beforeEach(() => {
-  report = null;
   reportReload = vi.fn();
   registerReload = vi.fn();
-  publish = vi.fn().mockResolvedValue({ unscored: [] });
+  publish = vi.fn().mockResolvedValue({ unscored: [], notFinalised: [] });
   archive = vi.fn().mockResolvedValue({});
   restore = vi.fn().mockResolvedValue({});
   stage = "SELF";
@@ -189,33 +180,8 @@ beforeEach(() => {
   };
 });
 
-describe("the bar on the period's page", () => {
-  const withProgress = (self: { done: number; of: number }) =>
-    ({
-      progress: {
-        self,
-        manager: { done: 0, of: 0 },
-        finalised: { done: 0, of: 0 },
-        acknowledged: { done: 0, of: 0 },
-      },
-    }) as unknown as ApiCycleReport;
-
-  it("follows the work, with the stage still at self-review", () => {
-    report = withProgress({ done: 3, of: 4 });
-    mount();
-    expect(
-      screen.getByRole("progressbar", { name: "H2 2026 Appraisal progress" }),
-    ).toHaveAttribute("aria-valuenow", "19");
-  });
-
-  it("is the stage alone while there is no report to follow", () => {
-    mount();
-    expect(
-      screen.getByRole("progressbar", { name: "H2 2026 Appraisal progress" }),
-    ).toHaveAttribute("aria-valuemax", "4");
-  });
-
-  it("is read again when the period is ended early, so the bar and the page agree", async () => {
+describe("the counts on the period's page", () => {
+  it("are read again when the period is ended early, so they and the page agree", async () => {
     const user = userEvent.setup();
     mount();
     await openMenu(user);
@@ -225,7 +191,7 @@ describe("the bar on the period's page", () => {
         name: "End and publish",
       }),
     );
-    await screen.findByText("H2 2026 Appraisal ended and published");
+    await screen.findByText("H2 2026 Appraisal is published");
     expect(reportReload).toHaveBeenCalled();
     expect(registerReload).toHaveBeenCalled();
   });
@@ -298,8 +264,11 @@ describe("End early", () => {
     expect(dialog.textContent).not.toMatch(/\d+ (person|people)/);
   });
 
-  it("publishes when confirmed, and says who finishes with no score", async () => {
-    publish.mockResolvedValue({ unscored: ["Ada Eze", "Bola Ade"] });
+  it("publishes when confirmed, and says who finishes with no score and who was not told", async () => {
+    publish.mockResolvedValue({
+      unscored: ["Ada Eze", "Bola Ade"],
+      notFinalised: ["Chi Obi"],
+    });
     const user = userEvent.setup();
     mount();
     await openMenu(user);
@@ -311,10 +280,36 @@ describe("End early", () => {
     );
     expect(publish).toHaveBeenCalledWith("cycle-1");
     expect(
-      await screen.findByText("H2 2026 Appraisal ended and published"),
+      await screen.findByText("H2 2026 Appraisal is published"),
     ).toBeVisible();
     expect(
-      screen.getByText("2 people finish with no score: Ada Eze, Bola Ade."),
+      screen.getByText("2 people finish with no score: Ada Eze, Bola Ade"),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        "Not told, because their score was never made final: Chi Obi",
+      ),
+    ).toBeVisible();
+  });
+
+  it("names the first of a long list and counts the rest", async () => {
+    publish.mockResolvedValue({
+      unscored: ["Ada", "Bola", "Chi", "Dele", "Efe", "Femi"],
+      notFinalised: [],
+    });
+    const user = userEvent.setup();
+    mount();
+    await openMenu(user);
+    await user.click(item("End early")!);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "End and publish",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "6 people finish with no score: Ada, Bola, Chi and 3 more",
+      ),
     ).toBeVisible();
   });
 
@@ -444,7 +439,7 @@ describe("Archive", () => {
     );
     expect(archive).toHaveBeenCalledWith("cycle-1");
     expect(await screen.findByText("H2 2026 Appraisal archived")).toBeVisible();
-    expect(screen.getByText(/Archived on the Periods tab/)).toBeVisible();
+    expect(screen.getByText(/Archived on the Performance page/)).toBeVisible();
   });
 
   it("keeps the server's refusal in the question", async () => {
@@ -489,7 +484,6 @@ describe("a period that has been put away", () => {
 
   it("says it is archived, and when", () => {
     mount();
-    expect(screen.getByText("Archived")).toBeInTheDocument();
     expect(screen.getByText("Archived 7 Dec 2026")).toBeInTheDocument();
   });
 
@@ -509,9 +503,7 @@ describe("a period that has been put away", () => {
     await user.click(screen.getByRole("button", { name: "Restore period" }));
     expect(restore).toHaveBeenCalledWith("cycle-1");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(
-      await screen.findByText("H2 2026 Appraisal is back in the list"),
-    ).toBeVisible();
+    await waitFor(() => expect(registerReload).toHaveBeenCalled());
   });
 
   it("is not offered to somebody who may not manage settings", () => {
@@ -546,7 +538,7 @@ describe("a period that is not archived says nothing of it", () => {
   it("draws no Archived mark and no Restore", () => {
     stage = "PUBLISHED";
     mount();
-    expect(screen.queryByText("Archived")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Archived/)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Restore period" }),
     ).not.toBeInTheDocument();
@@ -559,57 +551,57 @@ describe("a period that is not archived says nothing of it", () => {
  * period that has been put away, which its list leaves out. A link that goes somewhere else would show
  * another period's figures under this period's name.
  */
-describe("the link to this period's results", () => {
-  /* The sidebar has a link named Results as well, so this one is named for its period. */
-  const resultsLink = () =>
-    screen.queryByRole("link", { name: "Results for H2 2026 Appraisal" });
+describe("the way to this period's results", () => {
+  const HREF = "/performance/results?period=cycle-1";
 
-  it("is a button in the header of a running period, naming the period", () => {
+  it("is in the menu of a running period, on this period", async () => {
+    const user = userEvent.setup();
     mount();
-    expect(resultsLink()).toHaveAttribute(
-      "href",
-      "/performance/results?period=cycle-1",
-    );
+    await openMenu(user);
+    expect(item("Results")).toHaveAttribute("href", HREF);
   });
 
-  it("is there for a period whose results were shared", () => {
+  it("is the one thing to do once the period is published", () => {
     stage = "PUBLISHED";
     mount();
-    expect(resultsLink()).toHaveAttribute(
-      "href",
-      "/performance/results?period=cycle-1",
-    );
+    expect(
+      screen.getByRole("link", { name: "See the results" }),
+    ).toHaveAttribute("href", HREF);
   });
 
-  it("is left out of a draft, which has no scores", () => {
+  it("is left out of a draft, which has no scores", async () => {
     stage = "DRAFT";
+    const user = userEvent.setup();
     mount();
-    expect(resultsLink()).toBeNull();
+    await openMenu(user);
+    expect(item("Results")).toBeNull();
+    expect(screen.queryByRole("link", { name: "See the results" })).toBeNull();
   });
 
-  it("is left out of a period that has been put away", () => {
+  it("is left out of a period that has been put away", async () => {
     stage = "PUBLISHED";
     archivedAt = "2026-12-07T10:00:00.000Z";
+    const user = userEvent.setup();
     mount();
-    expect(resultsLink()).toBeNull();
+    await openMenu(user);
+    expect(item("Results")).toBeNull();
+    expect(screen.queryByRole("link", { name: "See the results" })).toBeNull();
   });
 
-  it("does not need the permission to manage settings: it reads the company's figures, it changes nothing", () => {
+  it("does not need the permission to manage settings: it reads the company's figures, it changes nothing", async () => {
     permissions = { EDIT_RECORDS: true };
+    const user = userEvent.setup();
     mount();
-    expect(resultsLink()).toBeInTheDocument();
+    await openMenu(user);
+    expect(item("Results")).toHaveAttribute("href", HREF);
   });
 
-  it("says which period it is for, and starts with the words it shows", () => {
-    mount();
-    expect(resultsLink()).toHaveAccessibleName(/^Results/);
-    expect(resultsLink()).toHaveTextContent(/^Results$/);
-  });
-
-  it("is still offered on a server that has no archive", () => {
+  it("is still offered on a server that has no archive", async () => {
     archivedAt = undefined;
+    const user = userEvent.setup();
     mount();
-    expect(resultsLink()).toBeInTheDocument();
+    await openMenu(user);
+    expect(item("Results")).toHaveAttribute("href", HREF);
   });
 
   it("leaves the full report in the menu, as it was", async () => {

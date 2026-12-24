@@ -103,9 +103,9 @@ describe("ordering the forms", () => {
     ]);
     expect(lines.map((l) => l.id)).toEqual(["self", "m1", "m2"]);
     expect(lines.map((l) => l.form)).toEqual([
-      "Self review",
-      "Manager review",
-      "Manager review",
+      "Self-appraisal",
+      "Manager appraisal",
+      "Manager appraisal",
     ]);
   });
 
@@ -280,8 +280,8 @@ describe("sign-off, a moved score and objectives", () => {
 
   it("names every stage", () => {
     expect(stageName("DRAFT")).toBe("Not started");
-    expect(stageName("SELF")).toBe("Self-review");
-    expect(stageName("MANAGER")).toBe("Manager review");
+    expect(stageName("SELF")).toBe("Self-appraisal");
+    expect(stageName("MANAGER")).toBe("Manager appraisal");
     expect(stageName("CALIBRATION")).toBe("Score review");
     expect(stageName("PUBLISHED")).toBe("Published");
   });

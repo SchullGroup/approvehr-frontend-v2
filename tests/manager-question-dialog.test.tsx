@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
@@ -29,16 +30,35 @@ vi.mock("@/lib/store/performance", () => ({
   }),
 }));
 
-const { ManagerQuestionButton } =
+const { ManagerQuestionDialog } =
   await import("@/app/(app)/performance/manager-question");
 
 const NEW_CLIENT = "How well did they handle the new client handover?";
+
+/** The menu item that opens it, and the page that closes it once it is in. */
+function Page({ onAdded }: { onAdded: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Add your own question</button>
+      <ManagerQuestionDialog
+        open={open}
+        cycleId="c-1"
+        onClose={() => setOpen(false)}
+        onAdded={() => {
+          setOpen(false);
+          onAdded();
+        }}
+      />
+    </>
+  );
+}
 
 const mount = () => {
   const onAdded = vi.fn();
   render(
     <ToastProvider>
-      <ManagerQuestionButton cycleId="c-1" onAdded={onAdded} />
+      <Page onAdded={onAdded} />
     </ToastProvider>,
   );
   return { onAdded };

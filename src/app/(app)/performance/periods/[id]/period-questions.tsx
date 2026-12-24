@@ -1,20 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ListChecks, Pencil } from "lucide-react";
 import {
   Button,
   ButtonLink,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
-  IconButton,
   LoadState,
   Select,
   useToast,
 } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import type { ApiCompetency, ApiQuestion } from "@/lib/api/performance";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -100,54 +95,39 @@ export function QuestionsPanel({
       hasData={questions.length > 0}
       skeleton="list"
     >
-      <div className="flex flex-col gap-6">
+      <div className="flex max-w-3xl flex-col gap-12">
         {own.length > 0 ? (
-          <Card>
-            <CardBody className="flex items-start justify-between gap-3">
-              <QuestionList questions={own} />
-              {editable && (
-                /* One pencil. A draft goes to the step-by-step form; a period
-                   that has started opens the list that changes or removes one. */
-                <span className="shrink-0">
-                  {draft ? (
-                    <Link
-                      href={wizard}
-                      aria-label="Edit the questions"
-                      title="Edit the questions"
-                      className="inline-flex size-9 items-center justify-center rounded-md border border-line text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      <Pencil aria-hidden="true" className="size-4" />
-                    </Link>
-                  ) : (
-                    <IconButton
-                      label="Edit the questions"
-                      className="size-9 rounded-md"
-                      onClick={onEdit}
-                    >
-                      <Pencil aria-hidden="true" className="size-4" />
-                    </IconButton>
-                  )}
-                </span>
-              )}
-            </CardBody>
-          </Card>
+          <LedgerSection
+            title="Your questions"
+            action={
+              editable &&
+              (draft ? (
+                <ButtonLink href={wizard} variant="outline" size="sm">
+                  Edit questions
+                </ButtonLink>
+              ) : (
+                <Button variant="outline" size="sm" onClick={onEdit}>
+                  Edit questions
+                </Button>
+              ))
+            }
+          >
+            <QuestionList questions={own} />
+          </LedgerSection>
         ) : (
-          /* Nothing written yet: one way to start, on a draft, and on a period
-             that has started a plain "none" rather than a button that refuses. */
+          /* A started period with no questions of its own has nothing to say
+             here: the competencies under it are the form. */
           editable &&
           draft && (
-            <Card>
-              <EmptyState
-                compact
-                icon={<ListChecks aria-hidden="true" />}
-                title="No questions yet"
-                action={
-                  <ButtonLink href={wizard} variant="accent" size="sm">
-                    Add questions
-                  </ButtonLink>
-                }
-              />
-            </Card>
+            <EmptyState
+              compact
+              title="No questions of your own yet"
+              action={
+                <ButtonLink href={wizard} variant="outline" size="sm">
+                  Add questions
+                </ButtonLink>
+              }
+            />
           )
         )}
 
@@ -163,12 +143,9 @@ export function QuestionsPanel({
         ) : (
           asked.length > 0 &&
           (offersSubsections || !draft) && (
-            <Card>
-              <CardHeader title="Competencies" />
-              <CardBody>
-                <QuestionList questions={asked} />
-              </CardBody>
-            </Card>
+            <LedgerSection title="Competencies">
+              <QuestionList questions={asked} />
+            </LedgerSection>
           )
         )}
 
@@ -192,19 +169,17 @@ export function QuestionsPanel({
 /** The prompt of each, and who is asked as a few words on the right. */
 function QuestionList({ questions }: { questions: ApiQuestion[] }) {
   return (
-    <ul className="flex min-w-0 flex-1 flex-col gap-2">
+    <ul className="divide-y divide-line border-y border-line">
       {questions.map((q) => (
         <li
           key={q.id}
-          className="flex items-center justify-between gap-3 rounded-md border border-line p-3 text-body-sm text-ink"
+          className="flex items-baseline justify-between gap-6 py-3 text-body-sm text-ink"
         >
           <span className="min-w-0">
             <span className="block">{q.prompt}</span>
             <ManagerWordingLine question={q} />
           </span>
-          <span className="shrink-0 text-meta text-muted">
-            {whoIsAsked(q.askedOf)}
-          </span>
+          <span className="shrink-0 text-muted">{whoIsAsked(q.askedOf)}</span>
         </li>
       ))}
     </ul>
@@ -258,14 +233,13 @@ function CompetencyChoices({
   if (sections.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader title="Competencies" />
-      <CardBody className="flex flex-col gap-5">
+    <LedgerSection title="Competencies">
+      <div className="flex flex-col gap-7 border-t border-line pt-4">
         {sections.map((group) => (
           <div key={group.sectionName} className="flex flex-col gap-1">
-            <p className="text-meta font-medium text-muted">
+            <h3 className="text-body-sm font-semibold text-ink">
               {group.sectionName}
-            </p>
+            </h3>
             <ul className="flex flex-col divide-y divide-line">
               {group.competencies.map((competency) => (
                 <CompetencyRow
@@ -279,8 +253,8 @@ function CompetencyChoices({
             </ul>
           </div>
         ))}
-      </CardBody>
-    </Card>
+      </div>
+    </LedgerSection>
   );
 }
 

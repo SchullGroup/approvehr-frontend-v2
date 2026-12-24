@@ -255,7 +255,7 @@ function StepUpDialog({
         )}
 
         {failed && (
-          <p role="status" className="text-body-sm text-danger-text">
+          <p role="status" className="text-body-sm text-ink">
             {failed}
           </p>
         )}

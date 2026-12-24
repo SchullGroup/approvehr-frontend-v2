@@ -1,5 +1,4 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ApiAppraisalGroup,
@@ -83,17 +82,17 @@ const groups: ApiAppraisalGroup[] = [
   },
 ];
 
-/* The name of each heading, without the share that sits beside it. */
-const headings = () =>
-  screen
-    .queryAllByRole("heading")
-    .map((heading) =>
-      (heading.textContent ?? "")
-        .replace(/[\d.]+% of the score|Not counted/, "")
-        .trim(),
-    );
-const heading = (name: string) =>
-  screen.getByRole("heading", { name: new RegExp(`^${name}`) });
+/* Each appraisal is a group of rows under a heading row of its own. */
+const groupHeadings = () =>
+  Array.from(document.querySelectorAll('th[scope="rowgroup"]'));
+const headings = () => groupHeadings().map((one) => one.textContent);
+/** One appraisal's rows: its own heading row and the parts under it. */
+const under = (name: string) =>
+  within(
+    groupHeadings()
+      .find((one) => one.textContent === name)
+      ?.closest("tbody") as HTMLElement,
+  );
 
 describe("the parts of a score under the three appraisals", () => {
   it("names all three, in the server's order, with the share each carried", () => {
@@ -103,14 +102,20 @@ describe("the parts of a score under the three appraisals", () => {
       "Manager appraisal",
       "Self appraisal",
     ]);
-    expect(screen.getByText("44.45% of the score")).toBeTruthy();
-    expect(screen.getByText("55.55% of the score")).toBeTruthy();
+  });
+
+  it("says a group's share as what the shares under it add up to", () => {
+    render(<ScoreParts components={parts} appraisals={groups} />);
+    const shares = (name: string) =>
+      under(name)
+        .getAllByRole("row")
+        .map((row) => row.lastElementChild?.textContent);
+    expect(shares("Results")).toEqual(["45%", "34%", "11%"]);
+    expect(shares("Manager appraisal")).toEqual(["55%", "22%", "22%", "11%"]);
   });
 
   it("lists each part under the appraisal the server placed it in", () => {
     render(<ScoreParts components={parts} appraisals={groups} />);
-    const under = (name: string) =>
-      within(heading(name).closest("li") as HTMLElement);
     expect(
       under("Results").getByText("Delivery against objectives"),
     ).toBeTruthy();
@@ -127,9 +132,8 @@ describe("the parts of a score under the three appraisals", () => {
 
   it("names an appraisal nothing counted for, and lists nothing under it", () => {
     render(<ScoreParts components={parts} appraisals={groups} />);
-    const self = heading("Self appraisal").closest("li") as HTMLElement;
-    expect(within(self).getByText("Not counted")).toBeTruthy();
-    expect(within(self).queryAllByRole("listitem")).toHaveLength(0);
+    expect(under("Self appraisal").getByText("Not counted")).toBeTruthy();
+    expect(under("Self appraisal").getAllByRole("row")).toHaveLength(1);
   });
 
   it("follows the server's order and not a fixed one", () => {
@@ -144,41 +148,6 @@ describe("the parts of a score under the three appraisals", () => {
       "Results",
       "Self appraisal",
     ]);
-  });
-
-  it("opens with every appraisal that has parts showing them", () => {
-    render(<ScoreParts components={parts} appraisals={groups} />);
-    for (const name of ["Results", "Manager appraisal"]) {
-      const toggle = within(heading(name)).getByRole("button");
-      expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    }
-    expect(screen.getByText("Delivery against objectives")).toBeTruthy();
-    expect(screen.getByText("Core competencies")).toBeTruthy();
-  });
-
-  it("folds one appraisal and leaves the others as they were", async () => {
-    const user = userEvent.setup();
-    render(<ScoreParts components={parts} appraisals={groups} />);
-
-    await user.click(within(heading("Results")).getByRole("button"));
-    expect(
-      within(heading("Results"))
-        .getByRole("button")
-        .getAttribute("aria-expanded"),
-    ).toBe("false");
-    expect(screen.queryByText("Delivery against objectives")).toBeNull();
-    expect(screen.queryByText("Tasks done")).toBeNull();
-    expect(screen.getByText("Core competencies")).toBeTruthy();
-    /* What it carried is still said while it is folded. */
-    expect(screen.getByText("44.45% of the score")).toBeTruthy();
-
-    await user.click(within(heading("Results")).getByRole("button"));
-    expect(screen.getByText("Delivery against objectives")).toBeTruthy();
-  });
-
-  it("has nothing to fold for an appraisal nothing counted for", () => {
-    render(<ScoreParts components={parts} appraisals={groups} />);
-    expect(within(heading("Self appraisal")).queryByRole("button")).toBeNull();
   });
 
   it("is the flat list it always was where the server sent no groups", () => {

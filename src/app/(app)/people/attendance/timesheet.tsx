@@ -133,6 +133,7 @@ export function TimesheetView({ sheet }: { sheet: TimesheetState }) {
                 >
                   <TDPrimary
                     avatar={row.employeeName}
+                    personId={row.employeeId}
                     avatarTone="accent"
                     title={
                       <TextLink

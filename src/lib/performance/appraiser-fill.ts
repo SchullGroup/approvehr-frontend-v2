@@ -61,18 +61,6 @@ export function fallbackSentence(
 }
 
 /**
- * The same, as a count and not names: on a page that must not list people in a
- * line, and the names are on the appraisers screen.
- */
-export function fallbackCountLine(
-  names: readonly string[] | undefined,
-): string | null {
-  if (!names || names.length === 0) return null;
-  const n = names.length;
-  return `${String(n)} ${n === 1 ? "person is" : "people are"} appraised by HR (no manager recorded).`;
-}
-
-/**
  * The people still without an appraiser, and why, or `null` when there are none.
  *
  * `serverKnowsHeads` is whether the response carried `viaDepartmentHead` at all.

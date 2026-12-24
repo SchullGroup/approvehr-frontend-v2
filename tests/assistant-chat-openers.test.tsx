@@ -44,7 +44,7 @@ vi.mock("@/lib/store/ai-chat", () => ({
     discard: () => undefined,
   }),
 }));
-vi.mock("@/components/ai/usage-gauge", () => ({ UsageGauge: () => null }));
+vi.mock("@/components/ai/usage-gauge", () => ({ UsageLine: () => null }));
 vi.mock("@/components/ai/turn-progress", () => ({ LiveTurn: () => null }));
 
 const { AssistantChat } = await import("@/components/portal/assistant-chat");
@@ -75,7 +75,7 @@ describe("the assistant page's suggested questions", () => {
     ]);
     expect(
       screen.getByText(
-        "Ask about your own pay, your leave, or the review periods. Try one of these:",
+        "Ask about your own pay, your leave, or the review periods.",
       ),
     ).toBeInTheDocument();
   });
@@ -99,9 +99,7 @@ describe("the assistant page's suggested questions", () => {
       "What can you do for me?",
     ]);
     expect(
-      screen.getByText(
-        "Ask about your payroll runs or your own pay. Try one of these:",
-      ),
+      screen.getByText("Ask about your payroll runs or your own pay."),
     ).toBeInTheDocument();
   });
 

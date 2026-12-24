@@ -155,6 +155,7 @@ const SCREENS = [
         await import("@/app/(app)/performance/kpis/to-agree");
       return (
         <ObjectivesToAgree
+          views={() => null}
           approvals={
             state.approvals as unknown as Parameters<
               typeof ObjectivesToAgree
@@ -164,7 +165,7 @@ const SCREENS = [
       );
     },
     empty: "Nothing waiting to be agreed",
-    failed: "The objectives waiting on you did not load",
+    failed: "The objectives waiting for you did not load",
   },
   {
     name: "the skills framework",

@@ -2,22 +2,30 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, FolderKanban, FolderTree } from "lucide-react";
 import {
+  Button,
   EmptyState,
   FilterBar,
   LinkTabs,
   LoadState,
   Skeleton,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ProjectsOff } from "@/components/projects/module-off";
 import { ProgramDot } from "@/components/projects/program-parts";
 import { WorkTasks } from "@/components/projects/work-list";
 import { PROGRAM, TASK } from "@/lib/projects/terms";
-import { useProgramList } from "@/lib/store/programs";
-import { useArchivedProjects } from "@/lib/store/projects";
+import { useProgramActions, useProgramList } from "@/lib/store/programs";
+import { useArchivedProjects, useProjectActions } from "@/lib/store/projects";
 import { useCan } from "@/lib/permissions";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useOrgTimezone } from "@/lib/store/session";
@@ -29,8 +37,8 @@ import { formatDateShort } from "@/lib/time";
  * - **Tasks**: every task in an archived project or program, and every task that
  *   finished more than 14 days ago (a board and My tasks show 14 days of Done).
  *   The work list's filters, with "Why" in place of "Due".
- * - **Projects** and **Programs**: the archived ones, each opening its own page,
- *   where its lead or HR can restore it.
+ * - **Projects** and **Programs**: the archived ones. Whoever manages one can
+ *   restore it from its row or from its own page.
  *
  * Everything listed is only what the person may open; the API decides that.
  */
@@ -41,11 +49,25 @@ const LABEL: Record<ViewId, string> = {
   projects: "Projects",
   programs: PROGRAM.Many,
 };
-const CRUMBS = [{ href: "/projects", label: "Projects" }];
+
+const LIST_SKELETON = (
+  <div className="space-y-2">
+    {[0, 1, 2].map((n) => (
+      <Skeleton key={n} className="h-11" />
+    ))}
+  </div>
+);
 
 export function ArchiveScreen() {
   const gate = useProjectsGate();
-  if (gate.loading) return <Skeleton className="m-5 h-64" />;
+  if (gate.loading) {
+    return (
+      <>
+        <PageHeader title="Archive" />
+        <PageBody>{LIST_SKELETON}</PageBody>
+      </>
+    );
+  }
   if (!gate.enabled) return <ProjectsOff />;
   return <ArchiveBody />;
 }
@@ -63,18 +85,17 @@ function ArchiveBody() {
     <>
       <PageHeader
         title="Archive"
-        breadcrumb={CRUMBS}
-        description={`Archived ${PROGRAM.many} and projects, their ${TASK.many}, and ${TASK.many} finished more than 14 days ago. Nothing here is deleted.`}
         tabs={
           <LinkTabs
             label="Archive sections"
             items={VIEWS.map((id) => ({ href: hrefFor(id), label: LABEL[id] }))}
             activeHref={hrefFor(view)}
-            className="-mb-5 border-b-0"
+            look="plain"
+            className="-mb-5"
           />
         }
       />
-      <PageBody className="space-y-6">
+      <PageBody>
         {view === "tasks" && <WorkTasks showProgram archive />}
         {view === "projects" && <ArchivedProjects />}
         {view === "programs" && <ArchivedPrograms />}
@@ -83,6 +104,9 @@ function ArchiveBody() {
   );
 }
 
+/** A list this short is read at a glance: no search box over it. */
+const SEARCH_FROM = 8;
+
 /** A name matches the words typed, in any case, by name or key. */
 function matches(needle: string, ...haystack: (string | null | undefined)[]) {
   const words = needle.trim().toLowerCase();
@@ -90,33 +114,24 @@ function matches(needle: string, ...haystack: (string | null | undefined)[]) {
   return haystack.some((text) => (text ?? "").toLowerCase().includes(words));
 }
 
-const LIST_SKELETON = (
-  <div className="space-y-2">
-    {[0, 1, 2].map((n) => (
-      <Skeleton key={n} className="h-14" />
-    ))}
-  </div>
-);
-
 /* ---------------------------------------------------------------- projects -- */
 
 function ArchivedProjects() {
   const archived = useArchivedProjects(true, useCan("EDIT_RECORDS"));
-  const timeZone = useOrgTimezone();
   const [search, setSearch] = useState("");
   const shown = archived.projects.filter((p) =>
     matches(search, p.name, p.key, p.programName),
   );
   return (
     <div className="space-y-5">
-      <FilterBar
-        search={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search projects"
-        searchLabel="Search archived projects by name, key or program"
-        count={archived.status === "ready" ? shown.length : undefined}
-        noun={["project", "projects"]}
-      />
+      {archived.projects.length >= SEARCH_FROM && (
+        <FilterBar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search projects"
+          searchLabel="Search archived projects by name, key or program"
+        />
+      )}
       <LoadState
         loading={archived.status === "loading"}
         error={archived.status === "error" ? archived.error : null}
@@ -127,6 +142,7 @@ function ArchivedProjects() {
       >
         {shown.length === 0 ? (
           <EmptyState
+            compact
             mood={search.trim() ? "search" : "nothing"}
             icon={<FolderKanban />}
             title={
@@ -134,49 +150,24 @@ function ArchivedProjects() {
                 ? "No archived projects match"
                 : "No archived projects"
             }
-            description={
-              search.trim()
-                ? "Try another name or key."
-                : "A project its lead archives from its settings is listed here, and can be restored there."
-            }
           />
         ) : (
-          <ul
-            aria-label="Archived projects"
-            className="divide-y divide-line rounded-lg border border-line bg-surface"
-          >
-            {shown.map((project) => (
-              <li
-                key={project.id}
-                className="relative flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
-              >
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    style={{ backgroundColor: project.color }}
-                    className="inline-block size-2.5 shrink-0 rounded-sm"
-                  />
-                  <Link
-                    href={`/projects/${project.id}`}
-                    className="min-w-0 truncate text-body-sm font-medium text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text after:absolute after:inset-0 after:content-['']"
-                  >
-                    <span className="tabular mr-2 text-meta font-semibold text-muted">
-                      {project.key}
-                    </span>
-                    {project.name}
-                  </Link>
-                </span>
-                <span className="text-body-sm text-muted sm:w-48 sm:truncate">
-                  {project.programName ?? "No program"}
-                </span>
-                <span className="tabular text-body-sm text-muted sm:w-40">
-                  {project.archivedAt
-                    ? `Archived ${formatDateShort(project.archivedAt, timeZone)}`
-                    : "Archived"}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ArchivedTable
+            caption="Archived projects"
+            what="Project"
+            where={PROGRAM.One}
+            rows={shown.map((p) => ({
+              id: p.id,
+              href: `/projects/${p.id}`,
+              name: p.name,
+              color: p.color,
+              where: p.programName ?? null,
+              archivedAt: p.archivedAt ?? null,
+              restore: p.canManage === true && (
+                <RestoreProject project={p} onDone={archived.reload} />
+              ),
+            }))}
+          />
         )}
       </LoadState>
     </div>
@@ -187,7 +178,7 @@ function ArchivedProjects() {
 
 function ArchivedPrograms() {
   const list = useProgramList(true);
-  const timeZone = useOrgTimezone();
+  const actions = useProgramActions();
   const [search, setSearch] = useState("");
   const archived = (list.data?.programs ?? []).filter((p) => p.archived);
   const shown = archived.filter((p) =>
@@ -195,14 +186,14 @@ function ArchivedPrograms() {
   );
   return (
     <div className="space-y-5">
-      <FilterBar
-        search={search}
-        onSearchChange={setSearch}
-        searchPlaceholder={`Search ${PROGRAM.many}`}
-        searchLabel={`Search archived ${PROGRAM.many} by name or department`}
-        count={list.status === "ready" ? shown.length : undefined}
-        noun={[PROGRAM.one, PROGRAM.many]}
-      />
+      {archived.length >= SEARCH_FROM && (
+        <FilterBar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={`Search ${PROGRAM.many}`}
+          searchLabel={`Search archived ${PROGRAM.many} by name or department`}
+        />
+      )}
       <LoadState
         loading={list.status === "loading"}
         error={list.status === "error" ? list.error : null}
@@ -213,6 +204,7 @@ function ArchivedPrograms() {
       >
         {shown.length === 0 ? (
           <EmptyState
+            compact
             mood={search.trim() ? "search" : "nothing"}
             icon={search.trim() ? <Archive /> : <FolderTree />}
             title={
@@ -220,44 +212,144 @@ function ArchivedPrograms() {
                 ? `No archived ${PROGRAM.many} match`
                 : `No archived ${PROGRAM.many}`
             }
-            description={
-              search.trim()
-                ? "Try another name."
-                : `A ${PROGRAM.one} its lead archives from its settings is listed here, and can be restored there.`
-            }
           />
         ) : (
-          <ul
-            aria-label={`Archived ${PROGRAM.many}`}
-            className="divide-y divide-line rounded-lg border border-line bg-surface"
-          >
-            {shown.map((program) => (
-              <li
-                key={program.id}
-                className="relative flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
-              >
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <ProgramDot color={program.color} className="size-2.5" />
-                  <Link
-                    href={`/projects/programs/${program.id}`}
-                    className="min-w-0 truncate text-body-sm font-medium text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text after:absolute after:inset-0 after:content-['']"
-                  >
-                    {program.name}
-                  </Link>
-                </span>
-                <span className="text-body-sm text-muted sm:w-48 sm:truncate">
-                  {program.departmentName ?? "No department"}
-                </span>
-                <span className="tabular text-body-sm text-muted sm:w-40">
-                  {program.archivedAt
-                    ? `Archived ${formatDateShort(program.archivedAt, timeZone)}`
-                    : "Archived"}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ArchivedTable
+            caption={`Archived ${PROGRAM.many}`}
+            what={PROGRAM.One}
+            where="Department"
+            rows={shown.map((p) => ({
+              id: p.id,
+              href: `/projects/programs/${p.id}`,
+              name: p.name,
+              color: p.color,
+              where: p.departmentName,
+              archivedAt: p.archivedAt,
+              restore: p.canManage && (
+                <Restore
+                  name={p.name}
+                  onRestore={() => actions.archiveProgram(p, false)}
+                />
+              ),
+            }))}
+          />
         )}
       </LoadState>
     </div>
+  );
+}
+
+/** Nothing is said when it works: the row goes. The store says why when it does not. */
+function Restore({
+  name,
+  onRestore,
+}: {
+  name: string;
+  onRestore: () => Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      loading={busy}
+      aria-label={`Restore ${name}`}
+      onClick={() => {
+        setBusy(true);
+        void onRestore().finally(() => setBusy(false));
+      }}
+    >
+      Restore
+    </Button>
+  );
+}
+
+function RestoreProject({
+  project,
+  onDone,
+}: {
+  project: { id: string; name: string };
+  onDone: () => void;
+}) {
+  const actions = useProjectActions(project.id);
+  return (
+    <Restore
+      name={project.name}
+      onRestore={async () => {
+        const result = await actions.archiveProject(false);
+        if (result.ok) onDone();
+      }}
+    />
+  );
+}
+
+/**
+ * What was archived, where it sat and when. The row opens its own page; Restore
+ * is there for whoever leads it, and for HR.
+ */
+function ArchivedTable({
+  caption,
+  what,
+  where,
+  rows,
+}: {
+  caption: string;
+  what: string;
+  where: string;
+  rows: readonly {
+    id: string;
+    href: string;
+    name: string;
+    color: string;
+    where: string | null;
+    archivedAt: string | null;
+    /** Left out for somebody who may not restore it. */
+    restore: React.ReactNode;
+  }[];
+}) {
+  const router = useRouter();
+  const timeZone = useOrgTimezone();
+  const restorable = rows.some((row) => row.restore);
+  return (
+    <TableWrap caption={caption}>
+      <THead>
+        <TH>{what}</TH>
+        <TH className="hidden sm:table-cell">{where}</TH>
+        <TH>Archived</TH>
+        {restorable && (
+          <TH>
+            <span className="sr-only">Restore</span>
+          </TH>
+        )}
+      </THead>
+      <TBody>
+        {rows.map((row) => (
+          <TR
+            key={row.id}
+            interactive
+            onClick={rowClick(() => router.push(row.href))}
+          >
+            <TD className="w-full max-w-0">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <ProgramDot color={row.color} className="size-2" />
+                <Link
+                  href={row.href}
+                  className="min-w-0 truncate font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+                >
+                  {row.name}
+                </Link>
+              </span>
+            </TD>
+            <TD className="hidden whitespace-nowrap text-muted sm:table-cell">
+              {row.where ?? ""}
+            </TD>
+            <TD className="tabular whitespace-nowrap text-muted">
+              {row.archivedAt ? formatDateShort(row.archivedAt, timeZone) : ""}
+            </TD>
+            {restorable && <TD className="text-right">{row.restore}</TD>}
+          </TR>
+        ))}
+      </TBody>
+    </TableWrap>
   );
 }

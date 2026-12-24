@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { careersButton } from "@/components/marketing/careers-button";
 import { cn } from "@/lib/cn";
 
 /**
@@ -46,12 +47,9 @@ export function CareersRetry({
           setTried(true);
           start(() => router.refresh());
         }}
-        className={cn(
-          "inline-flex h-10 items-center justify-center rounded-md bg-accent px-4",
-          "text-body-sm font-medium whitespace-nowrap text-white",
-          "hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate",
-          pending && "pointer-events-none opacity-60",
-          className,
+        className={careersButton(
+          "solid",
+          cn(pending && "pointer-events-none opacity-60", className),
         )}
       >
         {pending ? "Trying again…" : label}

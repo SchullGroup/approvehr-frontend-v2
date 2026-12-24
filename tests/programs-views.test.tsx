@@ -114,6 +114,7 @@ vi.mock("@/lib/store/projects", async () => {
   const fixture = await import("./programs-fixture");
   return {
     useCreateProject: () => vi.fn(),
+    useProjectActions: () => ({ archiveProject: vi.fn() }),
     useProjectList: () => ({
       status: "ready",
       error: null,
@@ -186,7 +187,8 @@ describe("the Master view: who is let in", () => {
         0,
       );
     }
-    expect(screen.getByText("By program")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Programs" })).toBeInTheDocument();
+    expect(screen.getByText(/tasks left$/, { selector: "a" })).toBeVisible();
     /* Programs and Workload are sections of the Overview now, not tabs. */
     for (const gone of ["Programs", "Workload"]) {
       expect(
@@ -201,8 +203,8 @@ describe("the Master view: who is let in", () => {
     expect(
       screen.getByText("This is not part of your access"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("By program")).not.toBeInTheDocument();
-    expect(screen.queryByText("Open")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/tasks? left/)).not.toBeInTheDocument();
     /* The data hooks live below the gate: none of them was even called. */
     expect(calls.rollup).toBe(0);
     expect(calls.list).toBe(0);
@@ -213,19 +215,28 @@ describe("the Master view: who is let in", () => {
     permissionsLoading = true;
     const { container } = render(<MasterScreen />);
     expect(container.querySelector("[aria-busy='true']")).not.toBeNull();
-    expect(screen.queryByText("By program")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/tasks? left/)).not.toBeInTheDocument();
     expect(calls.rollup).toBe(0);
   });
 });
 
 describe("the Master overview", () => {
-  it("has a tile for each program with its open, overdue and done this week, and the Unassigned bucket", () => {
+  it("has a row for each program with what is left and late, and the Unassigned bucket", () => {
     render(<MasterScreen />);
     const rollup = workRollup(scene, master(), NOW);
     for (const program of rollup.programs) {
-      const tile = screen.getByRole("link", { name: new RegExp(program.name) });
-      expect(tile).toHaveAttribute("href", `/projects/programs/${program.id}`);
-      expect(tile).toHaveTextContent(String(program.open));
+      const link = screen.getByRole("link", { name: program.name });
+      expect(link).toHaveAttribute("href", `/projects/programs/${program.id}`);
+      const row = within(link.closest("tr")!);
+      if (program.open > 0)
+        expect(
+          row.getAllByRole("cell", { name: String(program.open) }).length,
+        ).toBeGreaterThan(0);
+      if (program.overdue > 0)
+        expect(
+          row.getAllByText(`${program.overdue} late`).length,
+        ).toBeGreaterThan(0);
     }
     expect(screen.getByRole("link", { name: /Unassigned/ })).toHaveAttribute(
       "href",
@@ -233,18 +244,15 @@ describe("the Master overview", () => {
     );
   });
 
-  it("totals the whole company, and each tile opens the list it counts", () => {
+  it("totals the whole company, and each figure opens the list it counts", () => {
     render(<MasterScreen />);
     const totals = workRollup(scene, master(), NOW).totals;
-    const overdue = screen
-      .getAllByText("Overdue")
-      .map((el) => el.closest("a"))
-      .find((a) => a?.getAttribute("href")?.includes("bucket=overdue"))!;
-    expect(overdue).toHaveAttribute(
-      "href",
-      "/projects/master?view=tasks&bucket=overdue",
-    );
-    expect(overdue).toHaveTextContent(String(totals.overdue));
+    expect(
+      screen.getByRole("link", { name: `${totals.open} tasks left` }),
+    ).toHaveAttribute("href", "/projects/master?view=tasks&bucket=open");
+    expect(
+      screen.getByRole("link", { name: `${totals.overdue} late` }),
+    ).toHaveAttribute("href", "/projects/master?view=tasks&bucket=overdue");
   });
 });
 
@@ -253,17 +261,10 @@ describe("All tasks", () => {
     search = new URLSearchParams("view=tasks");
   });
 
-  it("lists tasks with the columns the plan names, and the server's count", () => {
+  it("lists tasks in five columns, with the server's count", () => {
     render(<MasterScreen />);
     const table = screen.getByRole("table", { name: "Tasks" });
-    for (const column of [
-      "Task",
-      "Project",
-      "Program",
-      "Stage",
-      "Assignees",
-      "Due",
-    ]) {
+    for (const column of ["Task", "Project", "Stage", "Who", "Due"]) {
       expect(
         within(table).getByRole("columnheader", { name: column }),
       ).toBeInTheDocument();
@@ -274,12 +275,13 @@ describe("All tasks", () => {
 
   it("names a task's own stage and the project it is in", () => {
     render(<MasterScreen />);
-    const row = screen
-      .getByText("Newsletter, week 46")
-      .closest("[role=row]")! as HTMLElement;
-    expect(within(row).getByText("Drafting")).toBeInTheDocument();
-    expect(within(row).getByText("Content calendar")).toBeInTheDocument();
-    expect(within(row).getByText("Operations")).toBeInTheDocument();
+    const row = screen.getByText("Newsletter, week 46").closest("tr")!;
+    expect(
+      within(row).getByRole("cell", { name: "Drafting" }),
+    ).toBeInTheDocument();
+    expect(
+      within(row).getByRole("cell", { name: "Content calendar" }),
+    ).toBeInTheDocument();
   });
 
   it("opens a task in its project, with a way back to this list", () => {
@@ -355,9 +357,7 @@ describe("All tasks", () => {
   it("says plainly when nothing matches, and offers to clear", () => {
     search = new URLSearchParams("view=tasks&q=zzzz-not-a-task");
     render(<MasterScreen />);
-    expect(
-      screen.getByText("No tasks match these filters"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No tasks match")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Clear filters" }),
     ).toBeInTheDocument();
@@ -386,7 +386,7 @@ describe("the Archive's tasks", () => {
     expect(screen.queryByLabelText("Due")).toBeNull();
     const expected = workPage(scene, master(), { archive: true, limit: 200 });
     if (expected.total === 0) {
-      expect(screen.getByText("Nothing archived yet")).toBeInTheDocument();
+      expect(screen.getByText("No tasks here yet")).toBeInTheDocument();
     } else {
       const table = screen.getByRole("table", { name: "Tasks" });
       expect(
@@ -420,13 +420,17 @@ describe("the Master workload", () => {
     }
   });
 
-  it("merges each program's busiest people and says what that leaves out", () => {
+  it("merges each program's busiest people and says what that leaves out", async () => {
     search = new URLSearchParams("view=workload");
     render(<MasterScreen />);
     expect(
       screen.getByText("Workload", { selector: "h3, h2, div" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/ten busiest people/)).toBeInTheDocument();
+    /* Behind the grey icon beside the heading. */
+    await userEvent.click(
+      screen.getByRole("button", { name: "How this is counted" }),
+    );
+    expect(await screen.findByText(/ten busiest people/)).toBeInTheDocument();
     const link = screen.getAllByRole("link", { name: "Ngozi Eze" })[0]!;
     expect(link).toHaveAttribute(
       "href",
@@ -457,9 +461,8 @@ describe("a program's Board", () => {
         category: [category],
         limit: 200,
       }).total;
-      expect(within(column).getByRole("heading")).toHaveTextContent(
-        `${total} task`,
-      );
+      const heading = within(column).getByRole("heading", { name: label });
+      expect(heading.parentElement).toHaveTextContent(`${label}${total}`);
     }
   });
 
@@ -469,12 +472,12 @@ describe("a program's Board", () => {
     const card = within(column)
       .getByText("Newsletter, week 46")
       .closest("article")!;
-    expect(within(card).getByText("CNT")).toBeInTheDocument();
-    expect(within(card).getByText("Drafting")).toBeInTheDocument();
-    expect(within(card).getByText("Ngozi Eze")).toBeInTheDocument();
     expect(
-      within(card).getByRole("link", { name: /Open in project/ }),
-    ).toHaveAttribute("href", "/projects/pj-cnt");
+      within(card).getByText("Content calendar \u00b7 Drafting"),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole("img", { name: /Ngozi Eze/ }),
+    ).toBeInTheDocument();
   });
 
   it("says when a column's next page did not arrive, and offers to try again", async () => {
@@ -516,22 +519,19 @@ describe("a program's Board", () => {
       screen.queryByRole("button", { name: /^Move / }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Move to/ }),
+      screen.queryByRole("button", { name: /Move to|^Drag / }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: /^Move / }),
     ).not.toBeInTheDocument();
   });
 
-  it("makes the whole card a 40px-or-more target for opening the task, on a phone too", () => {
+  it("makes the whole card the target for opening the task, on a phone too", () => {
     render(<ProgramScreen id="pg-ops" />);
     const link = screen.getByText("Newsletter, week 46").closest("a")!;
-    /* The title link is stretched over its card (a link on its own line is about 20px
-       tall), and "Open in project" sits above that stretch with its own 40px height. */
+    /* The title link is stretched over its card: a link on its own line is about 20px tall. */
     expect(link.className).toContain("after:inset-0");
     expect(link.closest("article")!.className).toContain("relative");
-    const secondary = within(link.closest("article")!).getByRole("link", {
-      name: /Open in project/,
-    });
-    expect(secondary.className).toContain("min-h-10");
-    expect(secondary.className).toContain("z-10");
   });
 
   it("opens a task in its project to change its stage there", () => {
@@ -607,23 +607,24 @@ describe("a program's Timeline", () => {
     expect(
       screen.getByRole("group", { name: "Initiatives by due date" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Checkout Revamp")).toBeInTheDocument();
-    expect(screen.getByText(/Payments API v2/)).toBeInTheDocument();
+    const timeline = within(
+      screen.getByRole("group", { name: "Initiatives by due date" }),
+    );
+    expect(timeline.getByText("Checkout Revamp")).toBeInTheDocument();
+    expect(timeline.getByText(/Payments API v2/)).toBeInTheDocument();
   });
 
-  it("lists an initiative with no date under Needs dates, rather than leaving it out", () => {
+  it("lists an initiative with no date under No date yet, rather than leaving it out", () => {
     render(<ProgramScreen id="pg-tech" />);
     const strip = screen
-      .getByRole("heading", { name: "Needs dates" })
+      .getByRole("heading", { name: "No date yet" })
       .closest("section")!;
     expect(within(strip).getByText("Saved cards")).toBeInTheDocument();
   });
 
   it("says so when a program has no initiatives", () => {
     render(<ProgramScreen id="pg-ops" />);
-    expect(
-      screen.getByText("No initiatives in this program yet"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No initiatives yet")).toBeInTheDocument();
   });
 });
 

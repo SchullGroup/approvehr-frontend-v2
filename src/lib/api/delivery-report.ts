@@ -74,6 +74,13 @@ export type ApiDeliveryMeta = {
     end: string;
     /** The week has ended. */
     closed: boolean;
+    /**
+     * Where the week was read from. Weeks that had weekly tasks are what was
+     * logged and graded; every other week is the project tasks a person finished,
+     * which nobody grades: `logged` and `completed` are the same number then, and
+     * a screen says "finished" and nothing about grades.
+     */
+    source?: "GRADED_WEEKLY_TASKS" | "PROJECT_TASKS";
   };
   /** The caller's own week. `null` for a sign-in with no staff record. */
   me: ApiDeliveryCounts | null;

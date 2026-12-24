@@ -1,9 +1,9 @@
 "use client";
 
-import { DueTimeInput } from "@/components/projects/due-time-input";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Button,
+  Disclosure,
   Field,
   Input,
   Modal,
@@ -25,6 +25,7 @@ import {
   LATER,
   NEW_INITIATIVE,
   NEW_TASK,
+  TASK,
   TYPE_LABEL,
   displayType,
   isSimpleBoard,
@@ -37,8 +38,10 @@ import {
   type NewIssueInput,
   type Priority,
 } from "@/lib/projects/types";
-import { AssigneeList } from "./assignees";
+import { AssigneeMenu } from "./assignees";
+import { DueTimeInput } from "./due-time-input";
 import { ObjectiveField } from "./objective-field";
+import { closeTopPopup } from "./popups";
 import { useProject } from "./project-context";
 import {
   AttachButton,
@@ -47,6 +50,7 @@ import {
   useDropTarget,
   useStagedFiles,
 } from "./task-files";
+import { isUrgent } from "./task-parts";
 
 type Draft = {
   type: IssueType;
@@ -95,11 +99,13 @@ function blank(defaults: Partial<NewIssueInput>): Draft {
 }
 
 /**
- * Create an issue.
+ * Make a task: what, who and when, and everything else under "More", which says
+ * what is set in there. It stays mounted and reseeds its draft every time it
+ * opens, so the last task's text never greets the next; the title takes focus.
  *
- * Type, title, description, priority, points, epic, sprint, dates, and "assign
- * to me". It stays mounted and reseeds its draft every time it opens, so the last
- * issue's text never greets the next; the title takes focus on open.
+ * Nothing is said when the new task is on the screen behind the dialog. When it
+ * is not (it went to a later cycle, a filter hides it, the tab has no tasks on
+ * it), one line says where it went.
  *
  * A refusal from the API is shown inside the dialog, beside the form, rather than
  * as a toast over a dialog that is still open.
@@ -181,7 +187,15 @@ export function CreateIssueDialog({
   /* A simple board asks for no effort (U104): it has no cycles to plan with it. */
   const askEffort = !isEpic && !isSimpleBoard(project.type);
   const choices = openSprints(sprints);
-  const canAssignMe = meId !== null && project.memberIds.includes(meId);
+  const cycle = choices.find((s) => s.id === draft.sprintId);
+  /* What is set under More without anybody opening it. */
+  const underMore = [
+    draft.type === "BUG" ? TYPE_LABEL.BUG : null,
+    isUrgent(draft.priority)
+      ? `${PRIORITY_LABEL[draft.priority]} priority`
+      : null,
+    scrum && !isEpic ? (cycle?.name ?? LATER) : null,
+  ].filter(Boolean);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -252,11 +266,18 @@ export function CreateIssueDialog({
             nameOf: people.nameOf,
           })
         : null;
-    toast.push({
-      tone: "success",
-      title: `${issue.key} created`,
-      ...(detail ? { detail } : {}),
-    });
+    const onScreen =
+      detail === null &&
+      (isEpic
+        ? view === "roadmap"
+        : view === "board" || view === "backlog" || view === "issues");
+    if (!onScreen) {
+      toast.push({
+        tone: "success",
+        title: `${issue.key} created`,
+        ...(detail ? { detail } : {}),
+      });
+    }
     await attachFiles(issue);
   }
 
@@ -275,10 +296,12 @@ export function CreateIssueDialog({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        /* Escape closes an open list first, and keeps what was typed. */
+        if (!closeTopPopup()) onClose();
+      }}
       title={isEpic ? NEW_INITIATIVE : NEW_TASK}
-      description={`In ${project.name}`}
-      size="lg"
+      size="md"
       footer={
         created ? (
           <>
@@ -287,7 +310,7 @@ export function CreateIssueDialog({
             </Button>
             <Button
               type="button"
-              variant="primary"
+              variant="accent"
               loading={busy}
               onClick={() => void attachFiles(created)}
             >
@@ -299,13 +322,8 @@ export function CreateIssueDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              form={formId}
-              variant="primary"
-              loading={busy}
-            >
-              Create
+            <Button type="submit" form={formId} variant="accent" loading={busy}>
+              Create {isEpic ? INITIATIVE.one : TASK.one}
             </Button>
           </>
         )
@@ -314,7 +332,7 @@ export function CreateIssueDialog({
       {created && (
         <div className="space-y-3">
           <p role="status" className="text-body-sm text-ink">
-            {created.key} was created. These files didn&apos;t attach to it:
+            {created.key} was created without these files.
           </p>
           <StagedList
             items={staged.items}
@@ -336,33 +354,6 @@ export function CreateIssueDialog({
         )}
         {...drop.handlers}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Type">
-            <Select
-              value={draft.type}
-              onChange={(e) => set("type", e.target.value as IssueType)}
-            >
-              {PICKABLE_ISSUE_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {TYPE_LABEL[type]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Priority">
-            <Select
-              value={draft.priority}
-              onChange={(e) => set("priority", e.target.value as Priority)}
-            >
-              {PRIORITIES.map((p) => (
-                <option key={p} value={p}>
-                  {PRIORITY_LABEL[p]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-
         <Field
           label="Title"
           required
@@ -381,51 +372,36 @@ export function CreateIssueDialog({
           />
         </Field>
 
-        <Field label="Description" optional>
+        <Field label="Description">
           <Textarea
             value={draft.description}
-            rows={4}
-            placeholder="What needs doing, and why"
+            rows={2}
+            className="min-h-20 field-sizing-content"
             onChange={(e) => set("description", e.target.value)}
           />
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          {askEffort && (
-            <Field label={EFFORT.One} optional>
-              <Input
-                type="number"
-                min={0}
-                step={1}
-                inputMode="numeric"
-                value={draft.points}
-                placeholder="None"
-                onChange={(e) => set("points", e.target.value)}
-              />
-            </Field>
+        <div className="space-y-1.5">
+          <p className="text-body-sm font-medium text-ink">Who</p>
+          <AssigneeMenu
+            look="field"
+            align="start"
+            people={people}
+            meId={meId}
+            value={draft.assigneeIds}
+            candidates={project.memberIds}
+            onChange={(next) => set("assigneeIds", next)}
+          />
+        </div>
+
+        <div
+          className={cn(
+            "grid gap-4",
+            isEpic ? "sm:grid-cols-2" : "sm:grid-cols-[minmax(0,1fr)_auto]",
           )}
-          {scrum && !isEpic && (
-            <Field label={CYCLE.One} optional>
-              <Select
-                value={draft.sprintId}
-                onChange={(e) => set("sprintId", e.target.value)}
-              >
-                <option value="">{LATER}</option>
-                {choices.map((sprint) => (
-                  <option key={sprint.id} value={sprint.id}>
-                    {sprint.name}
-                    {sprint.state === "ACTIVE" ? " (active)" : ""}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
+        >
           {isEpic && (
-            <Field
-              label="Start date"
-              optional
-              help={`${INITIATIVE.Many} with dates appear on the timeline.`}
-            >
+            <Field label="Start date">
               <Input
                 type="date"
                 value={draft.startDate}
@@ -436,7 +412,6 @@ export function CreateIssueDialog({
           <Field
             label="Due date"
             required={!isEpic}
-            optional={isEpic}
             {...(dueError && !draft.dueDate ? { error: dueError } : {})}
           >
             <Input
@@ -450,69 +425,124 @@ export function CreateIssueDialog({
               }}
             />
           </Field>
-          <Field
-            label="Due time"
-            required={!isEpic}
-            optional={isEpic}
-            {...(dueError && draft.dueDate && !draft.dueTime
-              ? { error: dueError }
-              : {})}
-          >
-            <DueTimeInput
-              required={!isEpic}
-              date={draft.dueDate}
-              value={draft.dueTime}
-              onChange={(next) => {
-                set("dueTime", next ?? "");
-                if (dueError) setDueError(undefined);
-              }}
-            />
-          </Field>
+          {!isEpic && (
+            <Field
+              label="Due time"
+              required
+              {...(dueError && draft.dueDate && !draft.dueTime
+                ? { error: dueError }
+                : {})}
+            >
+              <DueTimeInput
+                required
+                date={draft.dueDate}
+                value={draft.dueTime}
+                onChange={(next) => {
+                  set("dueTime", next ?? "");
+                  if (dueError) setDueError(undefined);
+                }}
+              />
+            </Field>
+          )}
         </div>
 
-        <fieldset className="space-y-2">
-          <legend className="text-body-sm font-medium text-ink">
-            Assignees <span className="font-normal text-muted">(optional)</span>
-          </legend>
-          <AssigneeList
-            people={people}
-            value={draft.assigneeIds}
-            candidates={project.memberIds}
-            disabled={false}
-            onChange={(next) => set("assigneeIds", next)}
-          />
-          {canAssignMe && meId && !draft.assigneeIds.includes(meId) && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => set("assigneeIds", [...draft.assigneeIds, meId])}
-            >
-              Assign to me
-            </Button>
-          )}
-        </fieldset>
-
-        <ObjectiveField
-          value={draft.goalId}
-          assigneeId={draft.assigneeIds[0] ?? null}
-          onChange={(next) => set("goalId", next)}
-        />
-
-        {connected && !created && (
-          <div className="space-y-2">
-            <AttachButton onFiles={(files) => void staged.add(files)} />
-            <StagedList
-              items={staged.items}
-              onRemove={staged.remove}
-              busy={busy}
-              label="Files to attach"
-            />
+        <Disclosure
+          title="More"
+          meta={
+            underMore.length > 0 ? (
+              <span className="text-body-sm font-normal text-muted">
+                {underMore.join(", ")}
+              </span>
+            ) : null
+          }
+          dense
+          keepMounted
+          region={false}
+          className="border-0"
+          buttonClassName="-mx-2 w-[calc(100%+1rem)] items-center px-2 py-2 [&>svg]:mt-0 [&>span>span:first-child]:flex-nowrap"
+          panelClassName="border-t-0 px-0 pb-0 pt-2"
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Type">
+              <Select
+                value={draft.type}
+                onChange={(e) => set("type", e.target.value as IssueType)}
+              >
+                {PICKABLE_ISSUE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {TYPE_LABEL[type]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Priority">
+              <Select
+                value={draft.priority}
+                onChange={(e) => set("priority", e.target.value as Priority)}
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {PRIORITY_LABEL[p]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {scrum && !isEpic && (
+              <Field label={CYCLE.One}>
+                <Select
+                  value={draft.sprintId}
+                  onChange={(e) => set("sprintId", e.target.value)}
+                >
+                  <option value="">{LATER}</option>
+                  {choices.map((sprint) => (
+                    <option key={sprint.id} value={sprint.id}>
+                      {sprint.name}
+                      {sprint.state === "ACTIVE" ? " (now)" : ""}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {askEffort && (
+              <Field label={EFFORT.One}>
+                <Input
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={draft.points}
+                  onChange={(e) => set("points", e.target.value)}
+                />
+              </Field>
+            )}
+            <div className="space-y-4 sm:col-span-2">
+              <ObjectiveField
+                value={draft.goalId}
+                assigneeId={draft.assigneeIds[0] ?? null}
+                onChange={(next) => set("goalId", next)}
+              />
+              {connected && !created && (
+                <AttachButton
+                  look="quiet"
+                  onFiles={(files) => void staged.add(files)}
+                />
+              )}
+            </div>
           </div>
+        </Disclosure>
+
+        {/* Outside More: a file dropped on the form is seen at once. */}
+        {connected && !created && (
+          <StagedList
+            items={staged.items}
+            onRemove={staged.remove}
+            busy={busy}
+            label="Files to attach"
+          />
         )}
 
         {failure && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {failure}
           </p>
         )}

@@ -48,23 +48,24 @@ describe("sending a review back", () => {
   it("is a title and a reason, with no description, help line or choice of review", () => {
     draw();
     expect(
-      screen.getByRole("heading", { name: "Send Ada Obi's review back" }),
+      screen.getByRole("heading", { name: "Send Ada Obi's appraisal back" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Which review")).toBeNull();
+    expect(screen.queryByText("Which one")).toBeNull();
     expect(screen.queryByText(/Opens that one review again/)).toBeNull();
     expect(screen.queryByText(/This is kept with the request/)).toBeNull();
   });
 
-  it("waits for a reason, and says nothing red about it", async () => {
+  it("sends nothing without a reason, and says so only once it is asked to", async () => {
     draw();
-    const send = screen.getByRole("button", { name: "Send back" });
-    expect(send).toBeDisabled();
+    expect(screen.queryByText("Say why, in a few words.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Send back" }));
+    expect(requestRevision).not.toHaveBeenCalled();
+    expect(screen.getByText("Say why, in a few words.")).toBeInTheDocument();
     await userEvent.type(
       screen.getByRole("textbox", { name: /Why/ }),
       "Two answers are missing.",
     );
-    expect(send).toBeEnabled();
-    expect(screen.queryByText(/this is the record of it/)).toBeNull();
+    expect(screen.queryByText("Say why, in a few words.")).toBeNull();
   });
 
   it("sends the manager's review back unless told otherwise", async () => {
@@ -99,7 +100,7 @@ describe("sending a review back", () => {
 
   it("offers the choice only when both reviews could be meant", async () => {
     draw({ choose: true });
-    const which = screen.getByRole("combobox", { name: /Which review/ });
+    const which = screen.getByRole("combobox", { name: /Which one/ });
     expect(which).toHaveValue("MANAGER");
     await userEvent.selectOptions(which, "SELF");
     await userEvent.type(

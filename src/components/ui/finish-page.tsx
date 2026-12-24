@@ -9,7 +9,7 @@ import { useDismiss } from "@/hooks/use-dismiss";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useIsClient } from "@/hooks/use-is-client";
 import { IconButton } from "./button";
-import { ApprovalMark } from "./approval-mark";
+import { ApprovalMark } from "@/components/brand/approval-mark";
 import { Working } from "./working";
 
 /* The page's own fade out, in `motion.css`. */

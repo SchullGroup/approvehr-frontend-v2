@@ -82,8 +82,8 @@ function open(
       <SettingsView />
     </ProjectProvider>,
   );
-  /* Advanced starts closed; these tests are about what is inside it. */
-  fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
+  const change = screen.queryByRole("button", { name: "Change program" });
+  if (change) fireEvent.click(change);
   return view;
 }
 
@@ -97,7 +97,13 @@ beforeEach(() => {
   ];
 });
 
-const picker = () => screen.getByLabelText(/^Program/);
+const picker = () => screen.getByRole("combobox", { name: /^Program/ });
+const noPicker = () => {
+  expect(
+    screen.queryByRole("button", { name: "Change program" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+};
 
 describe("the program picker", () => {
   it("offers only programs that will take a project, and none that are archived", () => {
@@ -119,30 +125,44 @@ describe("the program picker", () => {
 
   it("is absent for somebody who cannot change settings", () => {
     open({}, { canManage: false });
-    expect(screen.queryByLabelText(/^Program/)).not.toBeInTheDocument();
+    noPicker();
   });
 
   it("is absent in a company with no programs", () => {
     programs = [];
     open({ programId: null, programName: null });
-    expect(screen.queryByLabelText(/^Program/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Program")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Change program" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says where it is, with nothing to press, when there is nowhere it could go", () => {
+    programs = [
+      card({ id: "pg-ops", name: "Operations", canManage: false }),
+      card({ id: "pg-read", name: "Finance", canCreateProject: false }),
+    ];
+    open();
+    expect(screen.getByText("Operations")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Change program" }),
+    ).not.toBeInTheDocument();
   });
 });
 
 describe("moving", () => {
-  it("asks first, and says what changes for who can see it", async () => {
+  it("says what changes for who can see it before anything is moved", async () => {
     open();
     await userEvent.selectOptions(picker(), "pg-tech");
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Move Checkout Revamp to Technology?");
     expect(dialog).toHaveTextContent(
-      "People with access to Technology will be able to see it",
+      "People with access to Technology will see it",
     );
     expect(dialog).toHaveTextContent(
-      "People who see it only through Operations will no longer see it, unless they are members",
+      "People who see it only through Operations will not, unless they are on the project",
     );
     expect(dialog).toHaveTextContent(
-      "Its members, tasks and key stay as they are",
+      "Its people, tasks and task numbers stay as they are",
     );
     expect(actions.moveProject).not.toHaveBeenCalled();
   });
@@ -166,7 +186,7 @@ describe("moving", () => {
     open();
     await userEvent.selectOptions(picker(), "");
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Move Checkout Revamp to no program?");
+    expect(dialog).toHaveTextContent("only through Operations will not");
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Move project" }),
     );
@@ -174,6 +194,16 @@ describe("moving", () => {
     expect(
       (actions.moveProject.mock.calls[0]! as unknown as unknown[])[1],
     ).toBeNull();
+  });
+
+  it("moves nothing when the program is the one it is already in", async () => {
+    open();
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Move project",
+      }),
+    );
+    expect(actions.moveProject).not.toHaveBeenCalled();
   });
 
   it("changes nothing when it is cancelled", async () => {

@@ -845,6 +845,13 @@ export const projectsApi = {
   get: async (id: string, signal?: AbortSignal) =>
     toProject(await request<Raw>(`/projects/${id}`, signalOf(signal))),
 
+  /** A project's issues alone, for a screen that already has the project. */
+  issues: async (id: string, signal?: AbortSignal): Promise<Issue[]> =>
+    list(
+      (await requestPaged<Raw>(`/projects/${id}/issues`, signalOf(signal)))
+        .data,
+    ).map(toIssue),
+
   update: async (id: string, patch: ProjectPatch) =>
     toProject(
       await request<Raw>(`/projects/${id}`, { method: "PATCH", body: patch }),

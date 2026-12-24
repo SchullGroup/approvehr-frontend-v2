@@ -4,15 +4,18 @@ import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ListChecks } from "lucide-react";
 import Link from "next/link";
 import {
+  Avatar,
   Button,
   EmptyState,
+  IconButton,
   LoadState,
-  SegmentedControl,
 } from "@/components/ui";
 import { LoadMore } from "@/components/portal/load-more";
 import { CompletedItem } from "@/components/performance/completed-item";
 import { BulkLinkDialog } from "@/components/projects/bulk-link-dialog";
+import { QuietSelect } from "@/components/projects/panel-parts";
 import { PersonPicker } from "@/components/projects/person";
+import { cn } from "@/lib/cn";
 import { BULK_LINK_LIMIT } from "@/lib/projects/bulk-link";
 import type { TeamCompletedPerson } from "@/lib/projects/completions";
 import {
@@ -27,7 +30,7 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { todayIn } from "@/lib/time";
 
 /**
- * Team tasks, "Completed": what the people you lead finished.
+ * Team tasks, "Done": what the people you lead finished.
  *
  * The finished tasks of the people you lead over a week, a month or a quarter,
  * a person at a time, with the project, the day it was finished and whether that
@@ -50,11 +53,14 @@ const PERIODS: { value: Exclude<WorkPeriodKind, "day">; label: string }[] = [
 export function CompletedTeam({
   everyone = false,
   leads = null,
+  switcher,
 }: {
   /** HR: everybody's finished work, with a way to look at one person. */
   everyone?: boolean;
   /** Whether the reader has people reporting to them; `null` until known. */
   leads?: boolean | null;
+  /** The page's own switch between open work and this, on the same line. */
+  switcher?: React.ReactNode;
 }) {
   const timeZone = useOrgTimezone();
   const today = todayIn(timeZone);
@@ -71,40 +77,47 @@ export function CompletedTeam({
   const chosen = person ? people.nameOf(person) : null;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <SegmentedControl
-          label="Period"
-          options={PERIODS}
-          value={kind}
-          onChange={(next) => {
-            setKind(next);
-            setAnchor(undefined);
-          }}
-        />
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        {switcher}
+        <div className="flex items-center gap-1">
+          <IconButton
+            label="Previous period"
             size="sm"
-            aria-label="Previous period"
             onClick={() => setAnchor(periodBefore(period).start)}
           >
-            <ChevronLeft aria-hidden="true" className="size-4" />
-          </Button>
-          <span className="min-w-40 text-center text-body-sm font-medium text-ink">
+            <ChevronLeft className="size-4" />
+          </IconButton>
+          <span className="tabular min-w-36 text-center text-body-sm font-medium text-ink">
             {period.label}
           </span>
-          <Button
-            variant="secondary"
+          <IconButton
+            label="Next period"
             size="sm"
-            aria-label="Next period"
             onClick={() => setAnchor(periodAfter(period).start)}
           >
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </Button>
+            <ChevronRight className="size-4" />
+          </IconButton>
+          <span className="ml-4">
+            <QuietSelect
+              aria-label="Period"
+              value={kind}
+              onChange={(next) => {
+                setKind(next as Exclude<WorkPeriodKind, "day">);
+                setAnchor(undefined);
+              }}
+              face={PERIODS.find((p) => p.value === kind)?.label}
+            >
+              {PERIODS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </QuietSelect>
+          </span>
         </div>
         {everyone && (
-          <div className="w-full sm:w-64">
+          <div className="w-full sm:ml-auto sm:w-56">
             <PersonPicker
               people={people}
               value={person}
@@ -135,7 +148,7 @@ export function CompletedTeam({
           />
         ) : (
           <>
-            <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
+            <ul className="divide-y divide-line border-y border-line">
               {list.people.map((person) => (
                 <PersonCompleted
                   key={person.employee.id}
@@ -171,10 +184,10 @@ function emptyTitle(
   kind: string,
   who: { everyone: boolean; leads: boolean | null; chosen: string | null },
 ): string {
-  if (who.chosen) return `${who.chosen} finished no tasks in this ${kind}.`;
-  if (who.everyone) return `Nobody finished a task in this ${kind}.`;
+  if (who.chosen) return `${who.chosen} finished no tasks this ${kind}`;
+  if (who.everyone) return `Nobody finished a task this ${kind}`;
   if (who.leads === false) return "Nobody reports to you yet";
-  return `Nobody you lead finished a task in this ${kind}.`;
+  return `Nobody you lead finished a task this ${kind}`;
 }
 
 /* ------------------------------------------------------------ one person */
@@ -218,47 +231,53 @@ function PersonCompleted({
 
   const facts = [
     `${String(summary.finished)} finished`,
-    summary.withDueDate > 0
-      ? `${String(summary.onTime)} on time, ${String(summary.late)} late`
+    summary.late > 0 ? `${String(summary.late)} late` : null,
+    summary.linked > 0
+      ? `${String(summary.linked)} linked to an objective`
       : null,
-    `${String(summary.linked)} linked to an objective`,
   ].filter(Boolean);
 
   return (
     <li data-person-row>
-      <div className="flex flex-col gap-1 px-3 py-3 sm:flex-row sm:items-center sm:gap-4">
-        <button
-          ref={toggleRef}
-          type="button"
-          aria-expanded={open}
-          aria-controls={panel}
-          onClick={() => setOpen(!open)}
-          className="flex min-w-0 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text sm:w-64 sm:shrink-0"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className={
-              open
-                ? "size-4 shrink-0 rotate-90 text-muted motion-safe:transition-transform"
-                : "size-4 shrink-0 text-muted motion-safe:transition-transform"
-            }
-          />
-          <span className="min-w-0">
-            <span className="block break-words text-body-sm font-medium text-ink">
-              {employee.name}
+      <button
+        ref={toggleRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-14 w-full items-center gap-3 rounded-md py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text"
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 text-muted motion-safe:transition-transform",
+            open && "rotate-90",
+          )}
+        />
+        <span className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-center">
+          <span className="flex min-w-0 flex-1 items-center gap-3">
+            <span aria-hidden="true" className="hidden sm:block">
+              <Avatar name={employee.name} employeeId={employee.id} size="sm" />
             </span>
-            {employee.jobTitle && (
-              <span className="block break-words text-meta text-muted">
-                {employee.jobTitle}
+            <span className="min-w-0">
+              <span className="block break-words text-body-sm font-medium text-ink">
+                {employee.name}
               </span>
-            )}
+              {employee.jobTitle && (
+                <span className="block break-words text-meta text-muted">
+                  {employee.jobTitle}
+                </span>
+              )}
+            </span>
           </span>
-        </button>
-        <p className="pl-6 text-meta text-muted sm:pl-0">{facts.join(" · ")}</p>
-      </div>
+          <span className="tabular text-body-sm text-muted">
+            {facts.join(" · ")}
+          </span>
+        </span>
+      </button>
 
       {open && (
-        <div id={panel} className="border-t border-line bg-canvas px-3 py-3">
+        <div id={panel} className="pb-3 pl-7 sm:pl-18">
           {chosen.length > 0 && (
             <div className="mb-3 flex flex-wrap items-center gap-2 text-body-sm">
               <span className="text-ink">
@@ -266,7 +285,11 @@ function PersonCompleted({
                   ? "1 chosen"
                   : `${String(chosen.length)} chosen`}
               </span>
-              <Button size="sm" onClick={() => setLinking(true)}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setLinking(true)}
+              >
                 Link to an objective
               </Button>
               <Button
@@ -283,7 +306,7 @@ function PersonCompleted({
               )}
             </div>
           )}
-          <ul className="divide-y divide-line">
+          <ul>
             {items.map((item) => (
               <CompletedItem
                 key={item.id}

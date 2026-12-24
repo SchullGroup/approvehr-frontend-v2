@@ -1,20 +1,24 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { ArrowRightLeft, GripVertical, ListChecks } from "lucide-react";
-import { Avatar, Badge, Button, EmptyState, useToast } from "@/components/ui";
+import { ListChecks } from "lucide-react";
+import { Avatar, Button, EmptyState, useToast } from "@/components/ui";
 import { useDragInto } from "@/components/ui/drag-into";
 import {
   BoardGhost,
   useFlip,
   type Settle,
 } from "@/components/projects/board-motion";
-import { FinishTag } from "@/components/projects/finish-tag";
-import { IssueKey } from "@/components/projects/glyphs";
+import {
+  BoardCard,
+  ColumnHeading,
+  LANE,
+  LANE_OVER,
+  LANE_REST,
+} from "@/components/projects/board-card";
 import { type PersonalTask } from "@/lib/api/projects";
 import { cn } from "@/lib/cn";
-import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
+import { isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { finishedMeta } from "@/lib/projects/finish-marks";
 import { assigneeSummary, rowTarget } from "@/lib/projects/my-tasks";
 import {
@@ -42,7 +46,7 @@ import type { ProjectStatus, StatusCategory } from "@/lib/projects/types";
  *
  * ## Moving a card
  *
- * Drag it by the grip, or pick a column from "Move to…" on the card. The card
+ * Drag it, or pick a column from "Move to…" on the card. The card
  * moves at once; then the task's own project is asked for its first stage in
  * that category (a personal list's stages come with the task, a board's with
  * the project, each read once and kept), and the task is saved there. A refusal
@@ -50,12 +54,6 @@ import type { ProjectStatus, StatusCategory } from "@/lib/projects/types";
  * left) puts the card back and says why. Success reloads the screen's lists, so
  * what is shown is what the server has.
  */
-
-const CATEGORY_RULE: Record<StatusCategory, string> = {
-  TODO: "border-t-line-strong",
-  IN_PROGRESS: "border-t-accent",
-  DONE: "border-t-accent-text",
-};
 
 type Pending = Pick<ProjectStatus, "id" | "name" | "category"> & {
   settled: boolean;
@@ -225,8 +223,7 @@ export function MyTasksBoard({
       <EmptyState
         mood="search"
         icon={<ListChecks />}
-        title="No tasks match these filters"
-        description="Try another search or department, or clear the filters."
+        title="No tasks match"
         action={
           <Button variant="secondary" onClick={onClearFilters}>
             Clear filters
@@ -238,7 +235,6 @@ export function MyTasksBoard({
         mood="start"
         icon={<ListChecks />}
         title="Nothing on your list"
-        description="Add the first thing you need to do above."
       />
     );
   }
@@ -249,48 +245,35 @@ export function MyTasksBoard({
     <div className="scroll-x -mx-5 px-5 pb-2 sm:-mx-7 sm:px-7">
       <div
         ref={gridRef}
-        className="grid min-w-max grid-cols-[repeat(3,17.5rem)] items-start gap-3 lg:min-w-0 lg:grid-cols-3"
+        className="grid min-w-max grid-cols-[repeat(3,17.5rem)] items-start gap-4 lg:min-w-0 lg:grid-cols-3"
       >
         {BOARD_COLUMNS.map((category) => {
           const items = columns[category];
           const over = drag?.over === category;
           const label = CATEGORY_LABEL[category];
           return (
-            <section
-              key={category}
-              aria-label={label}
-              className="min-w-0 space-y-2"
-            >
-              <div
-                className={cn(
-                  "relative flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-t-[3px] border-line bg-sunken px-3 py-2.5",
-                  CATEGORY_RULE[category],
-                )}
-              >
-                <h2 className="min-w-0 flex-auto truncate text-body-sm font-semibold text-ink">
-                  {label}
-                  {category === "DONE" && (
-                    <span className="font-normal text-muted">
-                      {" "}
-                      (last 14 days)
-                    </span>
-                  )}
-                </h2>
-                <span className="tabular ml-auto text-body-sm text-muted">
-                  {/* Cards in Done include a task closed as won't do, which nobody finished: said as
-                      two numbers, never one that reads as work done. */}
-                  {category === "DONE" ? finishedMeta(items) : items.length}
-                </span>
-              </div>
+            <section key={category} aria-label={label} className="min-w-0">
+              <ColumnHeading
+                category={category}
+                name={
+                  <>
+                    {label}
+                    {category === "DONE" && (
+                      <span className="font-normal text-muted">
+                        {" "}
+                        (last 14 days)
+                      </span>
+                    )}
+                  </>
+                }
+                /* Cards in Done include a task closed as won't do, which nobody finished: said as
+                   two numbers, never one that reads as work done. */
+                aside={category === "DONE" ? finishedMeta(items) : items.length}
+              />
               <ul
                 data-drop-id={category}
                 aria-label={`${label} column`}
-                className={cn(
-                  "relative flex min-h-24 flex-col gap-2 rounded-lg border p-2 transition-colors",
-                  over
-                    ? "border-accent bg-accent-soft"
-                    : "border-transparent bg-sunken",
-                )}
+                className={cn(LANE, "mt-1", over ? LANE_OVER : LANE_REST)}
               >
                 {items.map((task) => (
                   <li
@@ -311,9 +294,9 @@ export function MyTasksBoard({
                     />
                   </li>
                 ))}
-                {items.length === 0 && (
-                  <li className="flex flex-1 items-center justify-center rounded-md border border-dashed border-line-strong px-3 py-5 text-center text-meta text-faint">
-                    {drag ? "Drop a task here" : "Nothing here"}
+                {items.length === 0 && drag && (
+                  <li className="flex flex-1 items-center justify-center py-5 text-center text-meta text-muted">
+                    Drop here
                   </li>
                 )}
               </ul>
@@ -324,6 +307,22 @@ export function MyTasksBoard({
       {drag && grab && <BoardGhost x={drag.x} y={drag.y} grab={grab} />}
     </div>
   );
+}
+
+const MOVES = BOARD_COLUMNS.map((category) => ({
+  value: category,
+  label: CATEGORY_LABEL[category],
+}));
+
+/** Where the task lives, and its own stage where that says more than the column does. */
+function cardNote(task: PersonalTask): string | null {
+  if (task.lostAccess) return "You're no longer on this project";
+  const where = task.sharedBy
+    ? `Shared by ${task.sharedBy.name}`
+    : task.project.personal
+      ? null
+      : task.project.name;
+  return [where, stageNote(task)].filter(Boolean).join(" \u00b7 ") || null;
 }
 
 function TaskCard({
@@ -341,167 +340,72 @@ function TaskCard({
   onOpen: (id: string) => void;
   onMove: (to: StatusCategory) => void;
 }) {
-  const done = task.statusCategory === "DONE";
   const target = rowTarget(task);
-  const movable = cannotMoveReason(task) === null;
-  const note = stageNote(task);
   const names = task.assignees.map((a) => a.name);
-  const where = task.project.personal
-    ? task.sharedBy
-      ? `Shared by ${task.sharedBy.name}`
-      : "Personal"
-    : task.project.name || "Project";
-
-  const titleClass = cn(
-    "block w-full break-words text-left text-body-sm font-medium",
-    done ? "text-muted line-through" : "text-ink",
-    "after:absolute after:inset-0 after:content-['']",
-    "focus-visible:outline-none",
-  );
-  const title = (
-    <>
-      <span className="sr-only">{task.key}: </span>
-      {task.title}
-    </>
-  );
-
   return (
-    <div data-card-id={task.id}>
-      <article
-        className={cn(
-          "relative rounded-md border border-line bg-surface p-3 shadow-xs transition-shadow hover:shadow-sm",
-          "focus-within:ring-2 focus-within:ring-accent/40",
-          target.kind === "none" && "opacity-70",
-        )}
-      >
-        <div className="flex items-start gap-1.5">
-          {movable && (
-            <button
-              type="button"
-              onPointerDown={onGrab}
-              aria-label={`Move ${task.key}. Or use Move to.`}
-              className={cn(
-                "relative z-10 -ml-1 mt-0.5 flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-faint",
-                "hover:bg-canvas hover:text-muted active:cursor-grabbing",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
-              )}
-            >
-              <GripVertical aria-hidden="true" className="size-4" />
-            </button>
-          )}
+    <BoardCard
+      id={task.id}
+      taskKey={task.key}
+      title={task.title}
+      opens={
+        target.kind === "board"
+          ? { href: target.href }
+          : target.kind === "drawer"
+            ? { onOpen: () => onOpen(task.id) }
+            : null
+      }
+      done={task.statusCategory === "DONE"}
+      task={task}
+      today={today}
+      late={late}
+      priority={task.priority}
+      wontDo={task.wontDo}
+      accepted={task.accepted}
+      note={cardNote(task)}
+      /* On your own board every card is yours, so a face says nothing until
+         somebody else is on it too. */
+      people={names.length > 1 ? <Faces people={task.assignees} /> : null}
+      {...(cannotMoveReason(task) === null
+        ? {
+            move: {
+              onGrab,
+              options: MOVES,
+              current: task.statusCategory,
+              onMove: (to: string) => onMove(to as StatusCategory),
+            },
+          }
+        : {})}
+    />
+  );
+}
 
-          <div className="min-w-0 flex-1 space-y-2">
-            {target.kind === "board" ? (
-              <Link href={target.href} className={titleClass}>
-                {title}
-              </Link>
-            ) : target.kind === "drawer" ? (
-              <button
-                type="button"
-                onClick={() => onOpen(task.id)}
-                className={titleClass}
-              >
-                {title}
-              </button>
-            ) : (
-              <p className="break-words text-body-sm font-medium text-muted">
-                {title}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <IssueKey issueKey={task.key} done={done} />
-              <FinishTag wontDo={task.wontDo} accepted={task.accepted} />
-              <Badge tone="neutral" size="sm">
-                {where}
-              </Badge>
-              {note && (
-                <Badge tone="info" size="sm">
-                  {note}
-                </Badge>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 text-meta text-muted">
-              {task.lostAccess ? (
-                <span>You&apos;re no longer on this project</span>
-              ) : task.dueDate ? (
-                <>
-                  <span className="whitespace-nowrap">
-                    {dueLabel(task, today)}
-                  </span>
-                  {late && (
-                    <Badge tone="danger" size="sm">
-                      Overdue
-                    </Badge>
-                  )}
-                </>
-              ) : (
-                <span>No date</span>
-              )}
-              {names.length > 0 && (
-                <span
-                  className="ml-auto flex shrink-0 -space-x-1.5"
-                  title={names.join(", ")}
-                  aria-label={`Assignees: ${names.join(", ")}`}
-                  role="img"
-                >
-                  {names.slice(0, 3).map((name, i) => (
-                    <Avatar
-                      key={`${name}-${String(i)}`}
-                      name={name}
-                      size="xs"
-                      className="ring-2 ring-surface"
-                    />
-                  ))}
-                  {names.length > 3 && (
-                    <span className="tabular flex size-6 items-center justify-center rounded-full bg-sunken text-meta text-muted ring-2 ring-surface">
-                      +{names.length - 3}
-                    </span>
-                  )}
-                </span>
-              )}
-            </div>
-            {names.length > 0 && (
-              <span className="sr-only">{assigneeSummary(names)}</span>
-            )}
-          </div>
-
-          {movable && (
-            <label
-              className={cn(
-                "relative z-10 -mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-muted",
-                "hover:bg-canvas hover:text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text",
-              )}
-              title="Move to…"
-            >
-              <ArrowRightLeft aria-hidden="true" className="size-4" />
-              <select
-                aria-label={`Move ${task.key} to…`}
-                value=""
-                onChange={(event) => {
-                  const to = event.target.value as StatusCategory | "";
-                  if (to) onMove(to);
-                }}
-                className="absolute inset-0 size-full cursor-pointer opacity-0"
-              >
-                <option value="" disabled>
-                  Move to…
-                </option>
-                {BOARD_COLUMNS.map((category) => (
-                  <option
-                    key={category}
-                    value={category}
-                    disabled={category === task.statusCategory}
-                  >
-                    {CATEGORY_LABEL[category]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-      </article>
-    </div>
+function Faces({
+  people,
+}: {
+  people: readonly { id: string; name: string }[];
+}) {
+  const names = people.map((one) => one.name);
+  return (
+    <span
+      className="flex shrink-0 -space-x-1"
+      title={names.join(", ")}
+      aria-label={`On it: ${assigneeSummary(names)}`}
+      role="img"
+    >
+      {people.slice(0, 3).map(({ id, name }) => (
+        <Avatar
+          key={id}
+          name={name}
+          employeeId={id}
+          size="xs"
+          className="ring-2 ring-surface"
+        />
+      ))}
+      {names.length > 3 && (
+        <span className="tabular flex size-6 items-center justify-center rounded-full bg-sunken text-meta text-muted ring-2 ring-surface">
+          +{names.length - 3}
+        </span>
+      )}
+    </span>
   );
 }

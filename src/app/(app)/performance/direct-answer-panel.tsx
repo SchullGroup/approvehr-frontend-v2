@@ -184,7 +184,7 @@ export function DirectAnswerPanel({
           </Select>
           {frozen && editable && onStartNewVersion && (
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               disabled={busy}
               onClick={() => onStartNewVersion(competency)}

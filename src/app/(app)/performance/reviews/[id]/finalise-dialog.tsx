@@ -1,41 +1,41 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Modal, SuccessMoment, Textarea } from "@/components/ui";
+import {
+  Button,
+  ButtonLink,
+  Field,
+  Modal,
+  SuccessMoment,
+  Textarea,
+} from "@/components/ui";
 import { ratingWordsFrom, type ApiReviewDetail } from "@/lib/api/performance";
-import { useRatingScale } from "@/lib/store/performance";
+import { useRatingScale, useReviewsIWrote } from "@/lib/store/performance";
+import { actionMessage } from "@/lib/use-action";
 import { finalisedCopy, type SignOffCopy } from "./sign-off-copy";
 
 /**
- * Finalising, behind a confirmation that names what it does — and then an
- * account of what it did.
+ * Making a score final, behind a question that names what it does, and then what
+ * was done and who is next.
  *
- * The same shape as approving a payroll run, and for the same reason: after it,
- * what the person is told is fixed. The confirmation names the person and the
- * mark rather than asking "are you sure" — an irreversible act with a generic
- * dialog in front of it is an irreversible act nobody read.
+ * After it, what the person is told is fixed, so the question names the person
+ * and the score rather than asking "are you sure". It says once that it cannot
+ * be changed.
  *
- * It used to close on success with a toast reading "{name} has been told their
- * rating", which was a claim the API had not made: `finalise` reports whether
- * the person could be told, and for somebody with no sign-in they could not.
- * The dialog now stays and says what was recorded, which is its title, and a
- * line only when somebody has to do something (the person could not be told in
- * the app). It closes on "Done". The caller must not toast a success of its own.
- *
- * ## One sentence
- *
- * The question says what will happen and that it cannot be undone, once. It
- * used to say the second thing again in the success view, and the first a third
- * time under the button on the page behind.
+ * The end is the same dialog: whose score is final, a line only when somebody
+ * has to do something (the person could not be told in the app), and the next
+ * person this author has waiting. The caller must not announce it as well.
  *
  * ## HR can add a recommendation here, before the person is told
  *
- * Optional, and offered only where the caller says the reader is HR
- * (`canRecommend`, the records permission): the API refuses a recommendation from
- * anybody else and leaves the rating not final, so a box that anybody saw would be
- * a box that could cost somebody their finalise. That the person reads it with
- * their rating is the field's own help. A form is a new form every time the
- * dialog opens, so what was typed and cancelled is not still there.
+ * Offered only where the caller says the reader is HR (`canRecommend`, the
+ * records permission): the API refuses a recommendation from anybody else and
+ * leaves the score not final, so a box that anybody saw would be a box that
+ * could cost somebody their finalise. A form is a new form every time the dialog
+ * opens, so what was typed and cancelled is not still there.
+ *
+ * `onConfirm` throws when the server refuses, and the reason is said here, beside
+ * the button that was pressed.
  */
 export function FinaliseDialog({
   open,
@@ -48,70 +48,54 @@ export function FinaliseDialog({
   open: boolean;
   review: ApiReviewDetail;
   /**
-   * The period's score for this person as it stands now, "Meets Expectations ·
-   * 3.1": the rating they will read once this is final. It is not this review's
-   * own mark, which is one appraiser's. `null` where the page cannot read it, and
-   * then the dialog names no figure for it rather than the wrong one (F42).
+   * The period's score of record as it stands now, in words ("Meets Expectations
+   * · 3.0"), or null where this reader may not read it or there is none. It is
+   * what the person will be told, and it is **not** this author's overall rating.
    */
   scoreNow?: string | null;
-  /** Whether to offer HR's recommendation box. */
+  /** Whether to offer HR's recommendation. See the note above. */
   canRecommend?: boolean;
   onClose: () => void;
-  /**
-   * Makes it final, with HR's recommendation when one was typed. Resolves to
-   * whether the API could tell the person, or to `null` when it failed and the
-   * caller has said so in a toast.
-   */
   onConfirm: (
     recommendation?: string,
-  ) => Promise<{ subjectNotified: boolean | undefined } | null>;
+  ) => Promise<{ subjectNotified: boolean | undefined }>;
 }) {
-  /* Its own read of the same cached scale rather than a prop. This dialog
-     quotes the mark somebody is about to make final, and quoting it in the
-     default words while the screen behind it uses the company's would be the
-     picker-versus-record split all over again, inside one screen. */
   const { scale } = useRatingScale();
   const ratingWords = ratingWordsFrom(scale.levels);
-
-  /* This review's own overall mark, said as its author's: one appraiser's mark.
-     The rating the person reads is the period's score, which is `scoreNow`. */
   const authorMark = ratingWords(review.rating);
   const authorName = review.authorName ?? "The appraiser";
+  const first = firstName(review.subjectName);
 
   const [busy, setBusy] = useState(false);
-  /* What it said. While it is set the dialog shows it in place of the question,
-     because this is the one act on the page that cannot be taken back and
-     "Done" in a toast is not an account of it. */
+  const [failed, setFailed] = useState<string | null>(null);
   const [made, setMade] = useState<SignOffCopy | null>(null);
   const [recommendation, setRecommendation] = useState("");
-
-  /* A fresh question each time it is opened, whether or not one was answered. */
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      if (made) setMade(null);
+      setMade(null);
+      setFailed(null);
       setRecommendation("");
     }
   }
 
-  /* The API's limit, said before the press rather than as a refusal after it.
-     Not a `maxLength` on the box, which would cut a paste short without a word. */
   const typed = canRecommend ? recommendation.trim() : "";
   const over = typed.length - RECOMMENDATION_LIMIT;
 
   const submit = async () => {
     setBusy(true);
+    setFailed(null);
     try {
       const outcome = await onConfirm(typed.length > 0 ? typed : undefined);
-      if (outcome) {
-        setMade(
-          finalisedCopy({
-            subjectName: review.subjectName,
-            subjectNotified: outcome.subjectNotified,
-          }),
-        );
-      }
+      setMade(
+        finalisedCopy({
+          subjectName: review.subjectName,
+          subjectNotified: outcome.subjectNotified,
+        }),
+      );
+    } catch (error) {
+      setFailed(actionMessage(error, "that"));
     } finally {
       setBusy(false);
     }
@@ -122,7 +106,7 @@ export function FinaliseDialog({
       open={open}
       onClose={onClose}
       title={
-        made ? "Rating is final" : `Make ${review.subjectName}'s rating final?`
+        made ? review.cycleName : `Make ${review.subjectName}'s score final?`
       }
       size="sm"
       footer={
@@ -146,40 +130,31 @@ export function FinaliseDialog({
     >
       {made ? (
         <SuccessMoment
-          /* Under the dialog's own `h2`, not beside it. */
           headingLevel={3}
           align="center"
-          /* The button that was just pressed has left with the footer, so
-             focus goes to what replaced it. */
           focusHeading
           title={made.title}
           {...(made.details.length > 0 ? { details: made.details } : {})}
-          actions={
-            <Button variant="accent" onClick={onClose}>
-              Done
-            </Button>
-          }
+          actions={<NextOne review={review} onClose={onClose} />}
         />
       ) : (
         <div className="flex flex-col gap-4">
           <p className="text-body-sm leading-relaxed text-body">
-            {/* What the person reads is the period's score, not this review's
-                own mark: one appraiser's mark said as "their rating" made a
-                dialog and a record disagree (F42). */}
             {scoreNow
-              ? `${firstName(review.subjectName)} will be told their rating, "${scoreNow}", as it stands now.`
+              ? `${first} will be told their score, "${scoreNow}", as it stands now.`
               : authorMark !== null
-                ? `${firstName(review.subjectName)} will read the score for the period.`
-                : `${firstName(review.subjectName)} will read the answers.`}{" "}
+                ? `${first} will read the score for the period.`
+                : `${first} will read the answers.`}{" "}
             {authorMark !== null &&
-              `${authorName}'s own overall rating, "${authorMark}", stays with the review. `}
+              `${authorName}'s own overall rating, "${authorMark}", stays with the appraisal. `}
             This cannot be changed.
           </p>
 
           {canRecommend && (
             <Field
-              label="Your recommendation (optional)"
-              help={`${firstName(review.subjectName)} will read it with their rating.`}
+              label="Your recommendation"
+              optional
+              help={`${first} will read it with their score.`}
               {...(over > 0
                 ? {
                     error: `That is ${String(over)} characters over. Keep it to ${RECOMMENDATION_LIMIT.toLocaleString("en-NG")}.`,
@@ -193,13 +168,51 @@ export function FinaliseDialog({
               />
             </Field>
           )}
+          {failed && (
+            <p role="alert" className="text-body-sm text-ink">
+              {failed}
+            </p>
+          )}
         </div>
       )}
     </Modal>
   );
 }
 
-/** The API's limit on HR's recommendation, in characters. */
+/** The next person this author has to make final in the period, or the way back. */
+function NextOne({
+  review,
+  onClose,
+}: {
+  review: ApiReviewDetail;
+  onClose: () => void;
+}) {
+  const written = useReviewsIWrote(review.cycleId, review.mine);
+  const next = written.reviews.find(
+    (other) => other.id !== review.id && other.submitted && !other.finalised,
+  );
+  if (review.mine && written.loading) return null;
+  return next ? (
+    <>
+      <ButtonLink
+        variant="accent"
+        href={`/performance/reviews/${next.id}`}
+        onClick={onClose}
+      >
+        Next: {next.subjectName}
+      </ButtonLink>
+      <Button variant="ghost" onClick={onClose}>
+        Done
+      </Button>
+    </>
+  ) : (
+    <Button variant="accent" onClick={onClose}>
+      Done
+    </Button>
+  );
+}
+
+/** The API's own bound on `hrRecommendation`. */
 const RECOMMENDATION_LIMIT = 2000;
 
 const firstName = (name: string): string => name.split(" ")[0] ?? name;

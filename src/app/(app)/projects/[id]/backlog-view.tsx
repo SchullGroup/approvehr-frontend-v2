@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, RowActions, useToast } from "@/components/ui";
+import { ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Button, RowActions, useToast } from "@/components/ui";
 import { DragGhost, useDragInto } from "@/components/ui/drag-into";
 import { cn } from "@/lib/cn";
+import { AddFromLaterDialog } from "@/components/projects/add-from-later-dialog";
 import { BacklogRow } from "@/components/projects/backlog-row";
+import { CycleHead } from "@/components/projects/cycle-head";
 import { IssueFilterBar } from "@/components/projects/issue-filter-bar";
 import { useProject } from "@/components/projects/project-context";
 import { QuickAdd } from "@/components/projects/quick-add";
@@ -32,6 +34,7 @@ import {
 } from "@/lib/projects/filters";
 import { nextSprintDraft, startBlocker } from "@/lib/projects/sprints";
 import {
+  ADD_FROM_LATER,
   COMPLETE_CYCLE,
   CYCLE,
   DELETE_CYCLE,
@@ -47,32 +50,32 @@ import {
 } from "@/lib/projects/terms";
 import type { Issue } from "@/lib/projects/types";
 import { effectiveStatus, isDone } from "@/lib/projects/workflow";
-import { shortDate } from "@/lib/today";
 
 /**
- * The backlog: where the work is ordered and planned into sprints.
+ * Plan: where the work is put in order and planned into cycles.
  *
- * A Scrum project is a list per sprint (the running one first) and then the
- * backlog; a Kanban project is one ordered queue. Rows are dragged between lists
- * to plan and within one to order — the top of a list is picked up first — and
- * every one of those moves can also be made from the row's "Move to…" menu or the
- * drawer's Sprint field, so nothing needs a pointer.
+ * A list per open cycle (the running one first), then Later. Rows are dragged
+ * between lists to plan and within one to order, the top being picked up first,
+ * and every one of those moves can also be made from the row's "Move to…" or
+ * the task's own panel, so nothing needs a mouse. A cycle is filled several
+ * tasks at a time from its "Add tasks from Later".
  *
  * What a move changes is decided in `lib/projects/backlog.ts`; this file draws the
- * lists and sends what it returns. Sprint figures in a header are the sprint's
- * own and ignore the filter — a filter narrows the rows, not the plan.
+ * lists and sends what it returns. A cycle's figures are its own and ignore the
+ * filter: a filter narrows the rows, not the plan.
  *
- * Starting, completing, editing and deleting a sprint are the lead's and HR's
- * (`canManage`); anyone in the project can create a sprint and plan by moving.
+ * Starting, completing, editing and deleting a cycle are the lead's and HR's
+ * (`canManage`); anyone in the project can make one and plan by moving.
  */
 
-type DialogKind = "start" | "edit" | "complete" | "delete";
+type DialogKind = "start" | "edit" | "complete" | "delete" | "add";
 
 export function BacklogView() {
   const {
     project,
     issues,
     sprints,
+    epics,
     issueById,
     filter,
     meId,
@@ -80,6 +83,7 @@ export function BacklogView() {
     actions,
     canWork,
     canManage,
+    timeZone,
     today,
     dayOf,
     openIssue,
@@ -173,21 +177,19 @@ export function BacklogView() {
       if (!patch) return;
       const result = await actions.patchIssue(issue, patch);
       if (!result.ok) return;
+      /* Reordering is there to see. Another list can be off the screen. */
+      if (choice.kind !== "section") return;
       const where =
-        choice.kind === "top"
-          ? "the top of the list"
-          : choice.kind === "bottom"
-            ? "the bottom of the list"
-            : choice.section === BACKLOG
-              ? LATER
-              : (sprints.find((s) => s.id === choice.section)?.name ??
-                `the ${CYCLE.one}`);
-      toast.push({ tone: "success", title: `${issue.key} moved to ${where}` });
+        choice.section === BACKLOG
+          ? LATER
+          : (sprints.find((s) => s.id === choice.section)?.name ??
+            `the ${CYCLE.one}`);
+      toast.push({ tone: "success", title: `Moved to ${where}` });
     },
     [layout, sprints, project.statuses, actions, toast],
   );
 
-  /* ----------------------------------------------------------- the sprints -- */
+  /* ------------------------------------------------------------ the cycles -- */
 
   const [dialog, setDialog] = useState<{
     kind: DialogKind;
@@ -198,9 +200,16 @@ export function BacklogView() {
     setDialog({ kind, sprintId, open: true });
   const hide = () => setDialog((d) => ({ ...d, open: false }));
   const target = sprints.find((s) => s.id === dialog.sprintId) ?? null;
-  const forKind = (kind: DialogKind) => (dialog.kind === kind ? target : null);
+  const about = (kind: DialogKind) => ({
+    sprint: dialog.kind === kind ? target : null,
+    open: dialog.open && dialog.kind === kind,
+    onClose: hide,
+  });
 
+  /* A new cycle is named and dated for them, and changed under its menu. It is
+     brought into view, because it lands under the cycles there already are. */
   const [creating, setCreating] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
   async function createSprint() {
     if (creating) return;
     setCreating(true);
@@ -208,26 +217,49 @@ export function BacklogView() {
       nextSprintDraft(project, sprints, today),
     );
     setCreating(false);
-    if (result.ok) {
-      toast.push({ tone: "success", title: `${result.value.name} created` });
-    }
+    if (result.ok) setMade(result.value.id);
   }
+  const madeIsHere = layout.sprints.some((s) => s.sprint.id === made);
+  useEffect(() => {
+    if (!madeIsHere) return;
+    [...document.querySelectorAll<HTMLElement>("[data-drop-id]")]
+      .find((el) => el.dataset["dropId"] === made)
+      ?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [made, madeIsHere]);
 
   /* ---------------------------------------------------------------- the page -- */
 
-  const noSprintYet = scrum && layout.sprints.length === 0;
+  const newCycle = canWork && scrum && (
+    <Button
+      variant="outline"
+      onClick={() => void createSprint()}
+      loading={creating}
+    >
+      <Plus aria-hidden="true" className="size-4" />
+      {NEW_CYCLE}
+    </Button>
+  );
+  const nothingYet = issues.length === 0 && sprints.length === 0;
+  /* The first cycle in line says what it is waiting for. Said on every one it
+     would be the same line down the page. */
+  const nextUp = layout.sprints.find((s) => s.sprint.state === "PLANNED");
 
   const rowFor = (issue: Issue) => (
     <BacklogRow
       key={issue.id}
       issue={issue}
-      epic={issue.epicId ? (issueById.get(issue.epicId) ?? null) : null}
+      initiative={
+        epics.length > 1 && issue.epicId
+          ? (issueById.get(issue.epicId)?.title ?? null)
+          : null
+      }
       status={effectiveStatus(project.statuses, issue.statusId)}
       people={people}
       done={isDone(project.statuses, issue)}
+      today={today}
+      timeZone={timeZone}
       dragging={drag?.id === issue.id}
       canMove={canWork}
-      hasSprints={scrum}
       options={moveOptions({
         issue,
         layout,
@@ -239,317 +271,259 @@ export function BacklogView() {
       onChoose={(value) => void choose(issue, value)}
     />
   );
+  const shownNote = (shown: number, all: number) =>
+    filtering && shown < all ? <span>{shown} shown</span> : null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-h4 text-ink">{TAB_LABEL.backlog}</h2>
-          <p className="mt-1 text-body-sm text-muted">
-            {scrum
-              ? `Drag ${TASK.many} into a ${CYCLE.one} to plan them.`
-              : "The top of the list is picked up first."}
-          </p>
-        </div>
-        {canWork && scrum && !noSprintYet && (
-          <Button
-            variant="secondary"
-            onClick={() => void createSprint()}
-            loading={creating}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            {NEW_CYCLE}
-          </Button>
-        )}
-      </div>
+    <div className="space-y-9">
+      <h2 className="sr-only">{TAB_LABEL.backlog}</h2>
 
-      <IssueFilterBar />
-
-      {noSprintYet && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line-strong px-4 py-4">
-          <div className="min-w-0">
-            <p className="font-semibold text-ink">
-              {sprints.length === 0
-                ? EMPTY.noCycles
-                : `No ${CYCLE.one} is planned`}
-            </p>
-            <p className="mt-0.5 text-body-sm text-muted">
-              {canWork
-                ? `Create one, then drag ${TASK.many} into it.`
-                : `A ${CYCLE.one} has not been planned yet.`}
-            </p>
-          </div>
-          {canWork && (
-            <Button
-              variant="secondary"
-              onClick={() => void createSprint()}
-              loading={creating}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              {sprints.length === 0
-                ? `Create your first ${CYCLE.one}`
-                : NEW_CYCLE}
-            </Button>
-          )}
-        </div>
-      )}
+      {!nothingYet && <IssueFilterBar actions={newCycle} />}
 
       {layout.sprints.map((section) => (
-        <SprintBlock
+        <CycleSection
           key={section.sprint.id}
           section={section}
           filtering={filtering}
           over={drag?.over === section.sprint.id}
           canWork={canWork}
           canManage={canManage}
+          hasLater={layout.backlog.count > 0}
           blocker={startBlocker(section.sprint, sprints, issues)}
+          isNext={nextUp === section}
           rowFor={rowFor}
-          onStart={() => show("start", section.sprint.id)}
-          onEdit={() => show("edit", section.sprint.id)}
-          onComplete={() => show("complete", section.sprint.id)}
-          onDelete={() => show("delete", section.sprint.id)}
+          note={shownNote(section.shown.length, section.count)}
+          onDo={(kind) => show(kind, section.sprint.id)}
         />
       ))}
 
-      <ListFrame
+      {scrum && layout.sprints.length === 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-4">
+          <h3 className="text-body-md font-semibold text-ink">
+            {sprints.length === 0
+              ? EMPTY.noCycles
+              : `No ${CYCLE.one} is planned`}
+          </h3>
+          {nothingYet && newCycle}
+        </section>
+      )}
+
+      <PlanList
         id={BACKLOG}
+        name={LATER}
         over={drag?.over === BACKLOG}
-        heading={LATER}
-        info={[
-          countNoun(layout.backlog.count, "task"),
-          `${layout.backlog.points} ${EFFORT.one}`,
-          ...(filtering && layout.backlog.shown.length < layout.backlog.count
-            ? [`${layout.backlog.shown.length} shown`]
-            : []),
-        ]}
+        head={
+          <div className="flex min-h-9 flex-wrap items-center gap-x-4 text-body-sm text-muted">
+            <h2 className="text-body-md font-semibold text-ink">{LATER}</h2>
+            {layout.backlog.count > 0 && (
+              <span className="tabular">
+                {countNoun(layout.backlog.count, "task")}
+              </span>
+            )}
+            {layout.backlog.points > 0 && (
+              <span className="tabular">
+                {layout.backlog.points} {EFFORT.one}
+              </span>
+            )}
+            {shownNote(layout.backlog.shown.length, layout.backlog.count)}
+          </div>
+        }
       >
-        <RowList>
-          {layout.backlog.shown.map(rowFor)}
-          {layout.backlog.shown.length === 0 && (
-            <EmptyRow>
-              {filtering && layout.backlog.count > 0
-                ? `No ${TASK.many} here match these filters.`
-                : canWork
-                  ? `${EMPTY.laterIsEmpty} Add a ${TASK.one} below.`
-                  : EMPTY.laterIsEmpty}
-            </EmptyRow>
-          )}
-        </RowList>
-        {canWork && <QuickAdd label={LATER} sprintId={null} />}
-      </ListFrame>
+        {layout.backlog.shown.map(rowFor)}
+        {layout.backlog.shown.length === 0 && (
+          <EmptyRow>
+            {filtering && layout.backlog.count > 0
+              ? `No ${TASK.many} here match.`
+              : `Nothing in ${LATER}.`}
+          </EmptyRow>
+        )}
+        {canWork && (
+          <li>
+            <QuickAdd label={LATER} sprintId={null} />
+          </li>
+        )}
+      </PlanList>
 
       {drag && held && (
         <DragGhost x={drag.x} y={drag.y}>
-          <span className="tabular text-muted">{held.key}</span> {held.title}
+          {held.title}
         </DragGhost>
       )}
 
       <SprintFormDialog
         mode="start"
-        sprint={forKind("start")}
-        open={dialog.open && dialog.kind === "start"}
-        onClose={hide}
+        {...about("start")}
         onStarted={() => router.push(`/projects/${project.id}`)}
       />
-      <SprintFormDialog
-        mode="edit"
-        sprint={forKind("edit")}
-        open={dialog.open && dialog.kind === "edit"}
-        onClose={hide}
-      />
-      <CompleteSprintDialog
-        sprint={forKind("complete")}
-        open={dialog.open && dialog.kind === "complete"}
-        onClose={hide}
-      />
-      <DeleteSprintDialog
-        sprint={forKind("delete")}
-        open={dialog.open && dialog.kind === "delete"}
-        onClose={hide}
-      />
+      <SprintFormDialog mode="edit" {...about("edit")} />
+      <CompleteSprintDialog {...about("complete")} />
+      <DeleteSprintDialog {...about("delete")} />
+      <AddFromLaterDialog {...about("add")} later={layout.backlog.all} />
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ pieces -- */
 
-function SprintBlock({
+function CycleSection({
   section,
   filtering,
   over,
   canWork,
   canManage,
+  hasLater,
   blocker,
+  isNext,
   rowFor,
-  onStart,
-  onEdit,
-  onComplete,
-  onDelete,
+  note,
+  onDo,
 }: {
   section: SprintSection;
   filtering: boolean;
   over: boolean;
   canWork: boolean;
   canManage: boolean;
+  /** There is something in Later to add. */
+  hasLater: boolean;
   blocker: string | null;
+  /** The first cycle still to start. */
+  isNext: boolean;
   rowFor: (issue: Issue) => React.ReactNode;
-  onStart: () => void;
-  onEdit: () => void;
-  onComplete: () => void;
-  onDelete: () => void;
+  note: React.ReactNode;
+  onDo: (kind: DialogKind) => void;
 }) {
-  const { sprint, shown, count, points, done } = section;
-  const active = sprint.state === "ACTIVE";
-  const info = [
-    ...(sprint.startDate && sprint.endDate
-      ? [`${shortDate(sprint.startDate)} – ${shortDate(sprint.endDate)}`]
-      : []),
-    countNoun(count, "task"),
-    `${points} ${EFFORT.one}`,
-    ...(count > 0 ? [`${done} done`] : []),
-    ...(filtering && shown.length < count ? [`${shown.length} shown`] : []),
-  ];
-
+  const { sprint, shown, count } = section;
+  const running = sprint.state === "ACTIVE";
   return (
-    <ListFrame
+    <PlanList
       id={sprint.id}
+      name={sprint.name}
       over={over}
-      heading={sprint.name}
-      badge={
-        <Badge tone={active ? "accent" : "neutral"} size="sm">
-          {active ? "Active" : "Planned"}
-        </Badge>
-      }
-      info={info}
-      controls={
-        canManage && (
-          <>
-            {/* A start that cannot happen is absent; the reason is the line
-                under the header. */}
-            {!active && !blocker && (
-              <Button size="sm" variant="secondary" onClick={onStart}>
-                {START_CYCLE}
-              </Button>
-            )}
-            <RowActions
-              label={`More for ${sprint.name}`}
-              items={[
-                ...(active
-                  ? [
-                      {
-                        label: COMPLETE_CYCLE,
-                        onSelect: onComplete,
-                      },
-                    ]
-                  : []),
-                {
-                  label: EDIT_CYCLE,
-                  icon: <Pencil aria-hidden="true" className="size-4" />,
-                  onSelect: onEdit,
-                },
-                ...(active
-                  ? []
-                  : [
-                      {
-                        label: DELETE_CYCLE,
-                        icon: <Trash2 aria-hidden="true" className="size-4" />,
-                        tone: "danger" as const,
-                        onSelect: onDelete,
-                      },
-                    ]),
-              ]}
-            />
-          </>
-        )
-      }
-      note={
-        <>
-          {sprint.goal && <p>Goal: {sprint.goal}</p>}
-          {canManage && !active && blocker && (
-            <p className="text-muted">{blocker}</p>
-          )}
-        </>
+      head={
+        <CycleHead
+          sprint={sprint}
+          action={
+            <>
+              {canManage && running && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onDo("complete")}
+                >
+                  {COMPLETE_CYCLE}
+                </Button>
+              )}
+              {canManage && !running && !blocker && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onDo("start")}
+                >
+                  {START_CYCLE}
+                </Button>
+              )}
+              {/* No button for what cannot happen yet, only what is left. An
+                  empty cycle says it in its own list. */}
+              {canManage && isNext && blocker && count > 0 && (
+                <span className="text-body-sm text-muted">{blocker}</span>
+              )}
+              {/* The one thing here for somebody who works the tasks and does
+                  not run the cycle: a button, not a menu of one. An empty cycle
+                  offers it in its own list. */}
+              {!canManage && canWork && hasLater && count > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => onDo("add")}>
+                  {ADD_FROM_LATER}
+                </Button>
+              )}
+              {canManage && (
+                <RowActions
+                  label={`More for ${sprint.name}`}
+                  items={[
+                    {
+                      label: ADD_FROM_LATER,
+                      icon: <ListPlus aria-hidden="true" />,
+                      onSelect: () => onDo("add"),
+                      available: canWork && hasLater,
+                    },
+                    {
+                      label: EDIT_CYCLE,
+                      icon: <Pencil aria-hidden="true" />,
+                      onSelect: () => onDo("edit"),
+                    },
+                    {
+                      label: DELETE_CYCLE,
+                      icon: <Trash2 aria-hidden="true" />,
+                      tone: "danger",
+                      onSelect: () => onDo("delete"),
+                      available: !running,
+                    },
+                  ]}
+                />
+              )}
+            </>
+          }
+        >
+          {note}
+        </CycleHead>
       }
     >
-      <RowList>
-        {shown.map(rowFor)}
-        {shown.length === 0 && (
-          <EmptyRow>
-            {filtering && count > 0
-              ? `No ${TASK.many} here match these filters.`
-              : canWork
-                ? `Drag ${TASK.many} here from ${LATER} to plan this ${CYCLE.one}.`
-                : `No ${TASK.many} are planned into this ${CYCLE.one}.`}
-          </EmptyRow>
-        )}
-      </RowList>
-      {canWork && <QuickAdd label={sprint.name} sprintId={sprint.id} />}
-    </ListFrame>
+      {shown.map(rowFor)}
+      {shown.length === 0 && (
+        <EmptyRow>
+          {filtering && count > 0
+            ? `No ${TASK.many} here match.`
+            : `Nothing in this ${CYCLE.one} yet.`}
+          {canWork && count === 0 && hasLater && (
+            <Button size="sm" variant="outline" onClick={() => onDo("add")}>
+              {ADD_FROM_LATER}
+            </Button>
+          )}
+        </EmptyRow>
+      )}
+      {canWork && (
+        <li>
+          <QuickAdd label={sprint.name} sprintId={sprint.id} />
+        </li>
+      )}
+    </PlanList>
   );
 }
 
 /**
- * One list's card: a header, then its rows, then the quick row. The whole card is
- * the drop target, header and empty space included, so a sprint can be dropped on
- * without aiming at a row.
+ * One list. The whole of it is where a task can be dropped, heading and empty
+ * space included, so a cycle can be dropped on without aiming at a row.
  */
-function ListFrame({
+function PlanList({
   id,
+  name,
   over,
-  heading,
-  badge,
-  info,
-  controls,
-  note,
+  head,
   children,
 }: {
   id: string;
+  name: string;
   over: boolean;
-  heading: string;
-  badge?: React.ReactNode;
-  info: string[];
-  controls?: React.ReactNode;
-  note?: React.ReactNode;
+  head: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section
       data-drop-id={id}
-      aria-label={heading}
+      aria-label={name}
       className={cn(
-        "overflow-hidden rounded-lg border bg-surface transition-colors",
-        over ? "border-accent ring-2 ring-accent/30" : "border-line",
+        "rounded-lg transition-[background-color,box-shadow]",
+        over && "bg-accent-soft shadow-[0_0_0_8px_var(--color-accent-soft)]",
       )}
     >
-      <div className="space-y-1 border-b border-line bg-canvas px-3 py-2.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h3 className="text-body-sm font-semibold text-ink">{heading}</h3>
-          {badge}
-          <p className="tabular flex flex-wrap gap-x-3 text-meta text-muted">
-            {info.map((part) => (
-              <span key={part}>{part}</span>
-            ))}
-          </p>
-          {controls && (
-            <div className="ml-auto flex items-center gap-1.5">{controls}</div>
-          )}
-        </div>
-        {note && (
-          <div className="space-y-0.5 text-body-sm text-body">{note}</div>
-        )}
-      </div>
-      {children}
+      {head}
+      <ul className="mt-2 border-t border-line">{children}</ul>
     </section>
   );
 }
 
-function RowList({ children }: { children: React.ReactNode }) {
-  return <ul className="min-h-12">{children}</ul>;
-}
-
 function EmptyRow({ children }: { children: React.ReactNode }) {
   return (
-    <li className="px-4 py-4 text-center text-body-sm text-muted">
+    <li className="flex min-h-13 flex-wrap items-center justify-between gap-3 border-b border-line py-2 text-body-sm text-muted">
       {children}
     </li>
   );

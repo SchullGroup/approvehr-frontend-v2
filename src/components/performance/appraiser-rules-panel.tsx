@@ -155,7 +155,7 @@ export function AppraiserRulesPanel({ onChanged }: { onChanged?: () => void }) {
         action={
           canManage ? (
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               onClick={() => setEditing("new")}
             >

@@ -95,8 +95,11 @@ function mount(marks: {
 }
 
 const rowOf = (key: string) => {
-  const cell = screen.getAllByText(key).find((el) => el.closest("tr"));
-  return within(cell!.closest("tr") as HTMLElement);
+  const row = document.querySelector<HTMLElement>(
+    `tr[data-issue-id="${sampleData().issues.find((i) => i.key === key)!.id}"]`,
+  );
+  /* The stage column. A phone hides it and says the same under the title. */
+  return within(within(row!).getAllByRole("cell").at(-3)!);
 };
 
 describe("the List tab", () => {
@@ -113,9 +116,16 @@ describe("the List tab", () => {
   });
 
   it("says each once, and says nothing at all when nobody marked anything", () => {
-    mount({ wontDo: WONT_DO, accepted: ACCEPTED });
-    expect(screen.getAllByText("Won't do")).toHaveLength(1);
-    expect(screen.getAllByText("Accepted")).toHaveLength(1);
+    const { marked, accepted } = mount({
+      wontDo: WONT_DO,
+      accepted: ACCEPTED,
+    });
+    expect(rowOf(marked.key).getAllByText("Won't do")).toHaveLength(1);
+    expect(rowOf(accepted.key).getAllByText("Accepted")).toHaveLength(1);
+    const rowsSaying = (text: string) =>
+      new Set(screen.getAllByText(text).map((el) => el.closest("tr"))).size;
+    expect(rowsSaying("Won't do")).toBe(1);
+    expect(rowsSaying("Accepted")).toBe(1);
   });
 
   it("reads a task with no mark fields as unmarked", () => {

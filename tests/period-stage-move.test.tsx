@@ -1,11 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { ApiCycleParticipants } from "@/lib/api/performance";
-import {
-  STAGE_MOVE,
-  moveWordsFor,
-} from "@/app/(app)/performance/periods/[id]/stage-move";
+import { STAGE_MOVE } from "@/app/(app)/performance/periods/[id]/stage-move";
 
 /**
  * Moving a period to its next stage asks first, and says what it does (F27).
@@ -125,9 +122,7 @@ vi.mock("@/app/(app)/performance/period-dialogs", () => ({
 vi.mock("@/app/(app)/performance/sections-dialog", () => ({
   SectionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
-}));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
   () => ({ CalibrationAudit: () => null }),
@@ -172,26 +167,15 @@ describe("the words", () => {
 
   it("do not claim what is untrue of a stage move", () => {
     const all = JSON.stringify([
-      ...Object.values(STAGE_MOVE).map((words) => [
-        words.body,
-        words.done("A period"),
-      ]),
+      ...Object.values(STAGE_MOVE).map((words) => [words.body]),
     ]);
     expect(all).not.toMatch(/Managers write their reviews now/);
     expect(all).not.toMatch(/Nothing more is asked of anyone/);
     expect(all).not.toMatch(/Scores are in/);
   });
 
-  it("have a move out of self-review and out of manager review, and none after", () => {
-    expect(moveWordsFor("SELF")).toBe(STAGE_MOVE.MANAGER);
-    expect(moveWordsFor("MANAGER")).toBe(STAGE_MOVE.CALIBRATION);
-    expect(moveWordsFor("CALIBRATION")).toBeNull();
-    expect(moveWordsFor("DRAFT")).toBeNull();
-    expect(moveWordsFor("PUBLISHED")).toBeNull();
-  });
-
   it("name the button as an act and not a place", () => {
-    expect(STAGE_MOVE.MANAGER.button).toBe("Open manager reviews");
+    expect(STAGE_MOVE.MANAGER.button).toBe("Open manager appraisals");
     expect(STAGE_MOVE.CALIBRATION.button).toBe("Move to score review");
   });
 });
@@ -200,11 +184,11 @@ describe("the button on the period", () => {
   it("moves nothing on the first press, and asks", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(moveButton("Open manager reviews"));
+    await user.click(moveButton("Open manager appraisals"));
     expect(advance).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(
-      within(dialog).getByText("Open manager reviews?"),
+      within(dialog).getByText("Open manager appraisals?"),
     ).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/cannot be moved back/);
   });
@@ -212,20 +196,20 @@ describe("the button on the period", () => {
   it("moves it only when confirmed, to the next stage", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(moveButton("Open manager reviews"));
+    await user.click(moveButton("Open manager appraisals"));
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "Move it",
       }),
     );
     expect(advance).toHaveBeenCalledWith("cycle-1", "MANAGER");
-    expect(await screen.findByText(/moved to manager reviews/)).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("does not move it when the question is dismissed", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(moveButton("Open manager reviews"));
+    await user.click(moveButton("Open manager appraisals"));
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: /Cancel/,

@@ -339,7 +339,7 @@ function Waiting({
   const timeZone = useOrgTimezone();
   return (
     <div className={className}>
-      <ul className="flex flex-col gap-0.5">
+      <ul className="flex flex-col max-sm:divide-y max-sm:divide-line max-sm:border-y max-sm:border-line sm:gap-0.5">
         {rows.map((row) => {
           const current = row.id === currentId;
           const score = row.fit?.fit.score ?? null;

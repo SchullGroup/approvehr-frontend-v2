@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isValidElement,
   createContext,
   useContext,
   useEffect,
@@ -24,7 +25,13 @@ import {
 import { cn } from "@/lib/cn";
 import { useCanGoBack } from "@/lib/nav-history";
 import { Logo } from "@/components/brand/logo";
-import { Avatar, Badge, HeaderSlot, HeaderSlotProvider } from "@/components/ui";
+import {
+  Avatar,
+  Badge,
+  HeaderSlot,
+  HeaderSlotProvider,
+  RowActions,
+} from "@/components/ui";
 import { CommandPalette } from "./command-palette";
 import { GuidedTour, openTour } from "./tour/guided-tour";
 import {
@@ -720,7 +727,8 @@ export { isNavItemActive } from "./sidebar-model";
  * a worse trade than one extra tap.
  */
 function UserMenu() {
-  const { displayName, employee, user, mode, signOut } = useSession();
+  const { displayName, employee, employeeId, user, mode, signOut } =
+    useSession();
   const [open, setOpen] = useState(false);
   const { mounted, closing } = useDismiss(open, 170);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -757,7 +765,7 @@ function UserMenu() {
         aria-haspopup="menu"
         className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 text-left hover:bg-canvas"
       >
-        <Avatar name={name} size="xl" tone="accent" />
+        <Avatar name={name} employeeId={employeeId} size="xl" tone="accent" />
         {/* Name, subtitle and role badge from `lg`, not `sm`.
             ----------------------------------------------------
             The note further up this file records the same class of bug being
@@ -1097,6 +1105,7 @@ export function PageHeader({
    *   both. Three or more name a place between them that nothing else does.
    */
   const showTrail = Boolean(breadcrumb && (canGoBack || breadcrumb.length > 2));
+  const menuOnly = isValidElement(action) && action.type === RowActions;
 
   return (
     <div
@@ -1190,8 +1199,12 @@ export function PageHeader({
 
           <div
             className={cn(
-              "flex flex-wrap justify-between gap-4",
-              figure ? "items-end pt-1 pb-1" : "items-start pb-5",
+              "flex justify-between gap-4",
+              /* One small menu button is never worth a line of its own. */
+              menuOnly ? "flex-nowrap" : "flex-wrap",
+              figure
+                ? cn("pt-1 pb-1", menuOnly ? "sm:items-end" : "items-end")
+                : "items-start pb-5",
             )}
           >
             <div

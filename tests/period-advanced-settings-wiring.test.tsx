@@ -106,9 +106,7 @@ vi.mock("@/lib/store/performance", async (original) => ({
 vi.mock("@/app/(app)/performance/period-dialogs", () => ({
   QuestionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
-}));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
   () => ({ CalibrationAudit: () => null }),
@@ -142,6 +140,15 @@ const show = () =>
     </ToastProvider>,
   );
 
+/** The line in the period's menu, or null where it is not offered. */
+const settingsItem = async () => {
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByRole("button", { name: "More for this period" }),
+  );
+  return screen.queryByRole("menuitem", { name: "Advanced settings" });
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   stage = "DRAFT";
@@ -149,61 +156,49 @@ beforeEach(() => {
   state.current = { read: null, oldMaths: null, error: null, predates: false };
 });
 
-describe("the Advanced settings button", () => {
-  it("is on the page where the server has the settings, and opens the popup", async () => {
+describe("Advanced settings in the menu", () => {
+  it("is offered where the server has the settings, and opens the popup", async () => {
     state.current.read = wireRead();
     show();
     expect(screen.queryByRole("dialog")).toBeNull();
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "Advanced settings" }));
+    await userEvent.setup().click((await settingsItem())!);
     expect(
       screen.getByRole("dialog", { name: "Advanced settings dialog" }),
     ).toBeInTheDocument();
   });
 
-  it("is drawn for a reader who may not manage settings, who gets the popup read only", () => {
+  it("is drawn for a reader who may not manage settings, who gets the popup read only", async () => {
     canManage = false;
     state.current.read = wireRead({ editable: false });
     show();
-    expect(
-      screen.getByRole("button", { name: "Advanced settings" }),
-    ).toBeInTheDocument();
+    expect(await settingsItem()).toBeInTheDocument();
   });
 
-  it("is drawn after Start, because the popup then says why nothing can change", () => {
+  it("is drawn after Start, because the popup then says why nothing can change", async () => {
     stage = "SELF";
     state.current.read = wireRead({ stage: "SELF" });
     show();
-    expect(
-      screen.getByRole("button", { name: "Advanced settings" }),
-    ).toBeInTheDocument();
+    expect(await settingsItem()).toBeInTheDocument();
   });
 
-  it("is drawn for a started period on the old maths, whose popup carries the server's sentence", () => {
+  it("is drawn for a started period on the old maths, whose popup carries the server's sentence", async () => {
     stage = "SELF";
     state.current.oldMaths =
       "This period was scored before the new structure existed.";
     show();
-    expect(
-      screen.getByRole("button", { name: "Advanced settings" }),
-    ).toBeInTheDocument();
+    expect(await settingsItem()).toBeInTheDocument();
   });
 
-  it("is drawn when the read failed, so the popup can say so and offer a retry", () => {
+  it("is drawn when the read failed, so the popup can say so and offer a retry", async () => {
     state.current.error = new Error("Boom");
     show();
-    expect(
-      screen.getByRole("button", { name: "Advanced settings" }),
-    ).toBeInTheDocument();
+    expect(await settingsItem()).toBeInTheDocument();
   });
 
-  it("is not drawn by a server that has no settings: absent is not off", () => {
+  it("is not drawn by a server that has no settings: absent is not off", async () => {
     state.current.predates = true;
     show();
-    expect(
-      screen.queryByRole("button", { name: "Advanced settings" }),
-    ).toBeNull();
+    expect(await settingsItem()).toBeNull();
   });
 });
 
@@ -211,53 +206,49 @@ describe("what Start would say", () => {
   const SAID =
     "Manager appraisal is 40% of the score and nothing counts towards it. Add a question that counts, or set its weight to 0%.";
 
-  const step = async () => {
-    const user = userEvent.setup();
+  const step = () => {
     show();
-    await user.click(screen.getByRole("button", { name: /Get ready: .*/ }));
     return within(
       screen.getByText("How the score is made up").closest("li") as HTMLElement,
     );
   };
 
-  it("is read in the Get ready step in the server's words, and keeps Start shut", async () => {
+  it("is read in the Get ready step in the server's words, and Start is not offered", () => {
     state.current.read = wireRead({ startRefusal: SAID });
-    const row = await step();
+    const row = step();
     expect(row.getByText(SAID)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Start period/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Start period/ })).toBeNull();
   });
 
-  it("says the period follows the company when nothing is changed, and leaves Start open", async () => {
+  it("says the period follows the company when nothing is changed, and Start is offered", () => {
     state.current.read = wireRead();
-    const row = await step();
-    expect(
-      row.getByText("Follows the company's settings."),
-    ).toBeInTheDocument();
+    const row = step();
+    expect(row.getByText("The company's settings")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Start period/ })).toBeEnabled();
   });
 
-  it("counts what is changed for this period", async () => {
+  it("counts what is changed for this period", () => {
     state.current.read = wireRead({
       changed: { appraisalWeights: {}, resultsSplit: {} },
     });
-    const row = await step();
+    const row = step();
     expect(
-      row.getByText("2 settings are changed for this period."),
+      row.getByText("2 settings changed for this period"),
     ).toBeInTheDocument();
   });
 
-  it("says one setting in the singular", async () => {
+  it("says one setting in the singular", () => {
     state.current.read = wireRead({ changed: { appraisalWeights: {} } });
-    const row = await step();
+    const row = step();
     expect(
-      row.getByText("1 setting is changed for this period."),
+      row.getByText("1 setting changed for this period"),
     ).toBeInTheDocument();
   });
 
   it("opens the popup from Review while the step is not done", async () => {
     state.current.read = wireRead({ startRefusal: SAID });
     const user = userEvent.setup();
-    const row = await step();
+    const row = step();
     await user.click(row.getByRole("button", { name: "Review" }));
     expect(
       screen.getByRole("dialog", { name: "Advanced settings dialog" }),

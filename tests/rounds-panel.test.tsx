@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
@@ -116,20 +116,18 @@ describe("HR reads a round", () => {
   it("shows what was sent, what came back and where it stands, as the server wrote it", () => {
     mount(forRounds());
     expect(
-      screen.getByRole("heading", { name: "Round 2" }),
+      screen.getByRole("heading", { name: "Request 2" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("RR-4F2A91")).toBeInTheDocument();
+    expect(screen.getByText("Reference RR-4F2A91")).toBeInTheDocument();
     expect(screen.getByText("Back with HR")).toBeInTheDocument();
     expect(
-      screen.getByText("Sent by Hira Tester on 2 Dec 2026"),
+      screen.getByText("Sent 2 Dec 2026 by Hira Tester"),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Please explain how this rating was reached for you."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Chidi was shown the manager's rating: Below Expectations.",
-      ),
+      screen.getByText("Chidi saw the manager's rating, Below Expectations"),
     ).toBeInTheDocument();
     expect(screen.getByText(HOLD)).toBeInTheDocument();
     expect(screen.getByText("In my own words.")).toBeInTheDocument();
@@ -152,7 +150,7 @@ describe("HR reads a round", () => {
       }),
     );
     expect(
-      screen.getByText("Chidi was not shown the manager's rating."),
+      screen.getByText("Chidi did not see the manager's rating"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/held out of the score/)).not.toBeInTheDocument();
   });
@@ -171,9 +169,9 @@ describe("HR reads a round", () => {
         can: { send: false, sendAgain: false, forward: false, close: true },
       }),
     );
-    expect(
-      screen.getByText("Waiting for Chidi's response."),
-    ).toBeInTheDocument();
+    /* The server's own status, once. */
+    expect(screen.getByText("With the employee")).toBeInTheDocument();
+    expect(screen.queryByText(/^Chidi's response/)).not.toBeInTheDocument();
   });
 
   it("says a response of files alone is one, and never shows it as no response", () => {
@@ -210,9 +208,9 @@ describe("HR reads a round", () => {
       }),
     );
     const headings = screen
-      .getAllByRole("heading", { level: 3 })
+      .getAllByRole("heading", { level: 2 })
       .map((one) => one.textContent);
-    expect(headings).toEqual(["Round 2", "Round 1"]);
+    expect(headings).toEqual(["Request 2", "Request 1"]);
   });
 
   it("says what HR decided on a round that is over, and who was shown the response", () => {
@@ -249,18 +247,35 @@ describe("HR reads a round", () => {
   });
 });
 
+const openMenu = () =>
+  userEvent.click(
+    screen.getByRole("button", { name: "More for this request" }),
+  );
+
 describe("what HR may do next", () => {
-  it("offers exactly what the server says, on the open round", () => {
+  it("offers exactly what the server says, on the open round: one button and the rest in its menu", async () => {
     mount(forRounds());
     expect(
       screen.getByRole("button", { name: "Forward to the manager" }),
     ).toBeInTheDocument();
+    await openMenu();
     expect(
-      screen.getByRole("button", { name: "Send to Chidi again" }),
-    ).toBeInTheDocument();
+      screen.getAllByRole("menuitem").map((one) => one.textContent),
+    ).toEqual(["Send to Chidi again", "Close this request"]);
+  });
+
+  it("puts what is left in the open where there is nothing to forward", () => {
+    mount(
+      forRounds({
+        can: { send: false, sendAgain: false, forward: false, close: true },
+      }),
+    );
     expect(
       screen.getByRole("button", { name: "Close this request" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "More for this request" }),
+    ).not.toBeInTheDocument();
   });
 
   it("does not offer what the server did not say, and says why a second send is closed", () => {
@@ -287,6 +302,7 @@ describe("what HR may do next", () => {
     /* The files can still be downloaded: that is the reader's, not HR's decision to make. */
     for (const name of [
       "Forward to the manager",
+      "More for this request",
       "Send to Chidi again",
       "Close this request",
     ]) {
@@ -299,7 +315,7 @@ describe("what HR may do next", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("forwards with the choice and the note, then says so and reads again", async () => {
+  it("forwards with the choice and the note, then closes and reads again: the request says the rest", async () => {
     mount(forRounds());
     await userEvent.click(
       screen.getByRole("button", { name: "Forward to the manager" }),
@@ -322,18 +338,17 @@ describe("what HR may do next", () => {
       managerSeesResponse: true,
       note: "Look again.",
     });
-    expect(
-      await screen.findByText("Forwarded to the manager", {
-        selector: "p, div, span",
-      }),
-    ).toBeInTheDocument();
-    expect(onChanged).toHaveBeenCalled();
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("sends it again with the choices, and closes with a reason", async () => {
     mount(forRounds());
+    await openMenu();
     await userEvent.click(
-      screen.getByRole("button", { name: "Send to Chidi again" }),
+      screen.getByRole("menuitem", { name: "Send to Chidi again" }),
     );
     await userEvent.type(
       screen.getByRole("textbox", { name: /Your note to Chidi/ }),
@@ -350,8 +365,12 @@ describe("what HR may do next", () => {
       holdScore: false,
     });
 
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    await openMenu();
     await userEvent.click(
-      screen.getByRole("button", { name: "Close this request" }),
+      screen.getByRole("menuitem", { name: "Close this request" }),
     );
     await userEvent.type(
       screen.getByRole("textbox", { name: /Why\?/ }),

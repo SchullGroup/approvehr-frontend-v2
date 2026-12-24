@@ -194,6 +194,7 @@ export function DepartmentDetailScreen({ id }: { id: string }) {
                   >
                     <TDPrimary
                       avatar={person.name}
+                      personId={person.id}
                       title={
                         <TextLink href={`/people/${person.id}`}>
                           {person.name}

@@ -1,4 +1,4 @@
-import { ButtonLink } from "@/components/ui";
+import { CareersLink } from "@/components/marketing/careers-button";
 import { CareersRetry } from "@/components/marketing/careers-retry";
 import { waitPhrase, type ReadFailure } from "@/lib/marketing/careers";
 
@@ -54,9 +54,9 @@ export function CareersNotice({
       <p className="mt-3 max-w-md">{copy.body}</p>
       <div className="mt-6 flex flex-wrap items-start gap-x-4 gap-y-3">
         {copy.retry && <CareersRetry />}
-        <ButtonLink href={backHref} variant="outline">
+        <CareersLink href={backHref} look="outline">
           {backLabel}
-        </ButtonLink>
+        </CareersLink>
       </div>
     </div>
   );

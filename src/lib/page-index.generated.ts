@@ -348,8 +348,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/performance/kpis/new",
-    "title": "New objective",
-    "description": "Write an objective one question at a time: the aim, the target, the period it counts in, then send it to be agreed."
+    "title": "Add objectives",
+    "description": "Write one objective or several, say whose they are and what they count in, then send them to be agreed."
   },
   {
     "href": "/performance/periods/new",

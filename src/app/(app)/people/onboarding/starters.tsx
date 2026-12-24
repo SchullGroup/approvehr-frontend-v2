@@ -98,6 +98,7 @@ export function StarterList({
               >
                 <TDPrimary
                   avatar={starter.name}
+                  personId={starter.id}
                   title={
                     <button
                       type="button"
@@ -172,7 +173,7 @@ export function StarterList({
         {shown && (
           <div className="flex flex-col gap-5">
             <div className="flex items-center gap-3">
-              <Avatar name={shown.name} />
+              <Avatar name={shown.name} employeeId={shown.id} />
               <p className="text-body-sm text-muted">
                 Started {shown.started}
                 <br />

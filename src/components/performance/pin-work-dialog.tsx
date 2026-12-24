@@ -179,7 +179,7 @@ function PinWorkBody({ open, onClose, work, prompt, pinned, onPin }: Props) {
     >
       <div className="flex flex-col gap-4">
         {failed && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {failed}
           </p>
         )}

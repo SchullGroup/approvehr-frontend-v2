@@ -4,6 +4,7 @@ import { ErrorReporting } from "@/components/portal/error-reporting";
 import { ServiceWorker } from "@/components/portal/service-worker";
 import { AuthGate } from "@/components/portal/auth-gate";
 import { SetupGate } from "@/components/portal/setup-gate";
+import { StaffPhotosProvider } from "@/lib/store/staff-photos";
 import { AppShell } from "@/components/portal/shell";
 import { ThemeEffect } from "@/components/portal/theme-effect";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init-script";
@@ -37,7 +38,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 measure. Renders nothing, waits for nothing, and stays quiet while the
                 company has tracking off. See the component for the rules. */}
             <AppOpenBeacon />
-            <AppShell>{children}</AppShell>
+            <StaffPhotosProvider>
+              <AppShell>{children}</AppShell>
+            </StaffPhotosProvider>
           </SetupGate>
         </AuthGate>
       </ToastProvider>

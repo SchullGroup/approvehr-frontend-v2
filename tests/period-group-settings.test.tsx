@@ -52,17 +52,12 @@ vi.mock("@/lib/store/teams", () => ({
     ],
   }),
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/period-details", () => ({
-  PeriodDatesCard: () => null,
-  PeriodMessageCard: () => null,
-  PeriodReminderCard: () => null,
-}));
 vi.mock("@/app/(app)/performance/periods/[id]/period-weights-section", () => ({
   PeriodWeightsSection: () => null,
 }));
 
 const { PeriodSettings } =
-  await import("@/app/(app)/performance/periods/[id]/period-screen");
+  await import("@/app/(app)/performance/periods/[id]/period-settings");
 const { forgetOpenLists } =
   await import("@/app/(app)/performance/periods/[id]/period-group");
 const { ToastProvider } = await import("@/components/ui");
@@ -113,9 +108,14 @@ describe("on a draft, where the server sends the group", () => {
     teamIds: [] as string[],
   };
 
-  it("draws the switch, off, with what a manager is and how the choices combine", () => {
+  it("draws the switch, off, with what a manager is and how the choices combine for whoever asks", async () => {
     mount(sent);
     expect(managers()).not.toBeChecked();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "More about: Appraise only the people who lead others",
+      }),
+    );
     expect(
       screen.getByText(
         /anybody somebody reports to, who leads a team, or who heads a department/,
@@ -190,11 +190,8 @@ describe("on a draft, where the server sends the group", () => {
     updateCycle.mockRejectedValueOnce(new Error("socket hang up"));
     mount(sent);
     await userEvent.click(managers()!);
-    await waitFor(() =>
-      expect(
-        screen.getByText("Could not change that setting."),
-      ).toBeInTheDocument(),
-    );
+    expect(await screen.findByText("That did not save")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/socket hang up/);
   });
 });
 

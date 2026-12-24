@@ -396,7 +396,7 @@ export function TaskList({
       )}
       {work.hasMore && (
         <Button
-          variant="secondary"
+          variant="outline"
           size="sm"
           className="mt-3"
           onClick={() => void work.showMore()}

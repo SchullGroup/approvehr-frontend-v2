@@ -1,32 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { FileQuestion, LineChart } from "lucide-react";
+import { FileQuestion } from "lucide-react";
 import {
-  AttentionMark,
-  Badge,
   Button,
   ButtonLink,
-  Card,
-  CardBody,
   EmptyState,
-  NextStep,
-  Spinner,
+  RowActions,
   Tabs,
-  useToast,
+  type RowAction,
 } from "@/components/ui";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { AskPeersButton } from "../../periods/[id]/ask-peers";
-import { ApiError } from "@/lib/api/client";
+import { LoadState } from "@/components/ui/load-state";
+import { AskPeersDialog } from "../../periods/[id]/ask-peers";
 import {
   outcomeWords,
   ratingWordsFrom,
   scoreWords,
   showsOverallMark,
-  type ApiEmployeeScore,
   type ApiReviewDetail,
 } from "@/lib/api/performance";
-import { appraiserStripLine } from "@/lib/performance/score-wording";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
 import { useShowsSubsections } from "@/lib/store/features";
@@ -45,17 +39,18 @@ import { WorkEvidence } from "@/components/performance/work-evidence";
 import { WorkBehindTheMark } from "@/components/performance/kept-work";
 import {
   RoundsPanel,
-  SendToEmployeeButton,
+  SendToEmployee,
 } from "@/components/performance/rounds/rounds-panel";
-import { RatingParts } from "@/components/performance/rating-parts";
+import {
+  RatingParts,
+  hasRatingParts,
+} from "@/components/performance/rating-parts";
+import { RecordCheck } from "@/components/performance/record-check";
 import { FinaliseDialog } from "./finalise-dialog";
-import { ReviewFormCard, hasAnswers } from "./review-form-card";
+import { ReviewAnswers, hasAnswers } from "./review-answers";
+import { ReviewLead } from "./review-lead";
 import { SignOffDialog } from "./sign-off-dialog";
 import { recordLine, recordStatus, recordTitle } from "./record-words";
-import {
-  RecordCheck,
-  StatusBadge,
-} from "@/components/performance/record-check";
 
 /**
  * One appraisal, projected by who is reading it.
@@ -82,16 +77,17 @@ import {
  *
  * ## Tabs, not a stack of cards
  *
- * The record was up to eight cards one above the other, and the answers people
- * came for sat under the machinery. It is now a page with one status in its
- * header and one thing to do above the tabs, then:
+ * The header says whose appraisal it is, where it stands and who wrote it, with
+ * one button for the one thing to do; everything else is in its menu. The score
+ * leads the page (`ReviewLead`), then:
  *
  * | Tab | What it holds | Who sees it |
  * |---|---|---|
- * | Rating | the rating, who wrote it and when, what the score is made of | everybody |
- * | Answers | the questions and what was answered, beside the self review | when there is something to read |
+ * | Answers | the questions and what was answered, beside the self-appraisal | when there is something to read |
+ * | Score | what the score is made of | whoever may read the breakdown |
  * | Work | what was finished in the period (`WorkTab`) | when there is work to read |
- * | HR | the score against the evidence | only who may read it (`VIEW_FAIRNESS`, not the subject, not the author) |
+ * | Fairness | the score against the evidence | only who may read it (`VIEW_FAIRNESS`, not the subject, not the author) |
+ * | Sent to employee, From HR | HR's requests | HR, and the author of one HR returned |
  *
  * Nothing a reader could not see before is shown to them now: each tab is the
  * same gate around the same component, and a tab with nothing in it is not drawn.
@@ -133,11 +129,12 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
   const canSeeFairness = useCan("VIEW_FAIRNESS");
   const canManageSettings = useCan("MANAGE_SETTINGS");
   const signOff = useSignOff();
-  const toast = useToast();
   const projects = useProjectsGate();
 
   const [signingOff, setSigningOff] = useState(false);
   const [finalising, setFinalising] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [sending, setSending] = useState(false);
   /* The tab somebody chose. Null until they do, so that what is open follows
      what there is (see `tabs`) rather than a default fixed before it is known. */
   const [chosen, setChosen] = useState<string | null>(null);
@@ -193,70 +190,35 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
   );
   const hasWork = boards || (tools.evidence?.tasks.length ?? 0) > 0;
 
-  if (loading && !review) {
-    return (
-      <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Appraisal"
-        />
-        <PageBody className="flex items-center gap-2 py-16 text-body-sm text-muted">
-          <Spinner size="sm" />
-          Loading the appraisal
-        </PageBody>
-      </>
-    );
-  }
+  const breadcrumb = [{ href: "/performance", label: "Performance" }];
 
   if (!review) {
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Appraisal"
-        />
+        <PageHeader breadcrumb={breadcrumb} title="Appraisal" />
         <PageBody>
-          {/* The API answers 404 rather than 403 for a review somebody may not
-              read, deliberately: a 403 confirms that a review of this person
-              exists in this period, which is most of what a curious colleague
-              wanted to know. So this cannot say "you are not allowed". */}
-          <EmptyState
-            plain
-            icon={<FileQuestion aria-hidden="true" />}
-            title="That appraisal is not available to you"
-            description={
-              error?.message ??
-              "Either it does not exist or it is not yours to read."
-            }
-          />
+          <LoadState loading={loading} error={null} subject="this appraisal">
+            {/* `plain`: a sealed record and one that is not there read the same,
+                in the server's own words, and neither is a fault to retry. */}
+            <EmptyState
+              plain
+              icon={<FileQuestion aria-hidden="true" />}
+              title="That appraisal is not available to you"
+              description={
+                error?.message ??
+                "Either it does not exist or it is not yours to read."
+              }
+            />
+          </LoadState>
         </PageBody>
       </>
     );
   }
 
-  /* One write. Finalising turns its dialog into the statement of what was
-     recorded, so a toast on top of it would say it twice; acknowledging closes
-     its dialog and says "Acknowledged" in a toast. A failure is a toast, and
-     leaves the dialog on its question. */
-  const settle = async <T,>(
-    action: () => Promise<T>,
-  ): Promise<{ ok: true; value: T } | { ok: false }> => {
-    try {
-      const value = await action();
-      reload();
-      score.reload();
-      return { ok: true, value };
-    } catch (caught) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
-      return { ok: false };
-    }
+  /* After a write: the record and its score are read again. */
+  const reread = () => {
+    reload();
+    score.reload();
   };
 
   /* HR knows there is a round open, and the server will not make the rating final under it, so the
@@ -301,44 +263,113 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
     markShown && !comparing && review.rating !== null && !readsOutcomeOnly
       ? ratingWords(review.rating)
       : null;
+  /* Before it is final, the period's score as it stands now, for whoever decides. */
+  const soFar =
+    review.kind === "MANAGER" && outcomeLine === null && score.score
+      ? scoreWords(score.score)
+      : null;
+  const headline = outcomeLine ?? soFar ?? ownMark;
+
+  const first = review.subjectName.split(" ")[0] ?? review.subjectName;
+  const started = review.questions.some((question) => question.answer !== null);
+  const reader = rounds.rounds?.reader;
+  const hasRounds =
+    (reader === "HR" || reader === "MANAGER") &&
+    (rounds.rounds?.rounds.length ?? 0) > 0;
+  const answerBack = reader === "HR" && rounds.rounds?.can?.forward === true;
+  const returned = reader === "MANAGER" && hasRounds && filling;
+
+  /* A form nobody has started has nothing to read: its questions are on the
+     form, one at a time. The person's own answers beside it are worth reading. */
+  const readable =
+    hasAnswers(review, selfReview) &&
+    (review.submitted || started || comparing);
+  const breakdown = review.kind === "MANAGER" && !readsOutcomeOnly;
+  const breakdownFailed = score.available ? score.error?.message : undefined;
 
   const tabs = [
-    { id: "rating", label: "Rating" },
-    ...(hasAnswers(review, selfReview)
-      ? [{ id: "answers", label: "Answers" }]
+    ...(readable ? [{ id: "answers", label: "Answers" }] : []),
+    ...(breakdown &&
+    (hasRatingParts(score.score, projects.enabled) ||
+      (review.submitted && score.loading) ||
+      breakdownFailed)
+      ? [{ id: "score", label: "Score" }]
       : []),
     ...(hasWork ? [{ id: "work", label: "Work" }] : []),
-    ...(record.flag ? [{ id: "hr", label: "HR" }] : []),
-    ...(rounds.rounds !== null &&
-    (rounds.rounds.reader === "HR" || rounds.rounds.reader === "MANAGER") &&
-    rounds.rounds.rounds.length > 0
+    ...(record.flag ? [{ id: "fairness", label: "Fairness" }] : []),
+    ...(hasRounds
       ? [
           {
             id: "rounds",
-            label:
-              rounds.rounds.reader === "MANAGER"
-                ? "From HR"
-                : "Sent to employee",
+            label: reader === "MANAGER" ? "From HR" : "Sent to employee",
           },
         ]
       : []),
   ];
-  /* Open on the rating once there is one to read, and on the answers while the
-     form is still being written. */
-  const fallback =
-    !review.submitted && tabs.some((tab) => tab.id === "answers")
-      ? "answers"
-      : "rating";
   const active =
     chosen !== null && tabs.some((tab) => tab.id === chosen)
       ? chosen
-      : fallback;
+      : tabs[0]?.id;
 
   const status = recordStatus(review);
+  const flagged = record.flag ? FLAGGED[record.flag.status] : undefined;
+
+  const lead = filling ? (
+    <ButtonLink
+      variant="accent"
+      href={`/performance/reviews/${review.id}/answer`}
+    >
+      {started
+        ? "Continue"
+        : review.kind === "SELF"
+          ? "Write your self-appraisal"
+          : review.kind === "MANAGER"
+            ? `Appraise ${first}`
+            : "Give feedback"}
+    </ButtonLink>
+  ) : owesAcknowledgement ? (
+    <Button variant="accent" onClick={() => setSigningOff(true)}>
+      I have seen this
+    </Button>
+  ) : answerBack ? (
+    active === "rounds" ? null : (
+      <Button variant="accent" onClick={() => setChosen("rounds")}>
+        Read {first}&apos;s response
+      </Button>
+    )
+  ) : mayFinalise &&
+    signOff.canFinalise &&
+    !roundOpenForHr &&
+    !(canManageSettings && rounds.loading) ? (
+    <Button variant="accent" onClick={() => setFinalising(true)}>
+      Make it final
+    </Button>
+  ) : null;
+
+  const more: RowAction[] = [
+    {
+      label: "Ask colleagues",
+      available:
+        review.kind === "MANAGER" &&
+        review.mine &&
+        review.cycleStage !== "PUBLISHED" &&
+        review.cycleStage !== "DRAFT",
+      onSelect: () => setAsking(true),
+    },
+    {
+      label: "Send to employee",
+      available: rounds.rounds?.can?.send === true,
+      onSelect: () => setSending(true),
+    },
+  ];
+  const history = {
+    label: isSubject ? "Your past scores" : "Past scores",
+    href: `/performance/history/${review.subjectId}`,
+  };
 
   const panel =
     active === "answers" ? (
-      <ReviewFormCard
+      <ReviewAnswers
         review={review}
         selfReview={selfReview}
         selfLoading={selfLoading}
@@ -354,195 +385,104 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
         ratingLabelNow={ratingWords(review.rating)}
         ratingWords={ratingWords}
         onChanged={() => {
-          reload();
+          reread();
           rounds.reload();
-          score.reload();
         }}
       />
-    ) : active === "hr" && record.flag ? (
-      <Card>
-        <CardBody>
-          <RecordCheck
-            cycleId={review.cycleId}
-            flag={record.flag}
-            claims={record.claims}
-          />
-        </CardBody>
-      </Card>
-    ) : (
-      <RatingCard
-        review={review}
-        isSubject={isSubject}
-        headline={outcomeLine ?? ownMark}
-        rated={outcomeLine !== null && !isSubject ? ownMark : null}
-        score={
-          review.kind === "MANAGER" && !readsOutcomeOnly
-            ? {
-                score: score.score,
-                loading: score.loading,
-                message: score.available ? score.error?.message : undefined,
-                showTotal: outcomeLine === null,
-              }
-            : null
-        }
+    ) : active === "fairness" && record.flag ? (
+      <RecordCheck
+        cycleId={review.cycleId}
+        flag={record.flag}
+        claims={record.claims}
       />
-    );
+    ) : active === "score" ? (
+      <RatingParts
+        score={score.score}
+        loading={score.loading}
+        message={breakdownFailed}
+      />
+    ) : null;
 
   return (
     <>
       <PageHeader
-        breadcrumb={[{ href: "/performance", label: "Performance" }]}
+        breadcrumb={breadcrumb}
         title={recordTitle(review, isSubject)}
-        subline={review.cycleName}
-        meta={
+        subline={
           <>
-            {/* One status. The ones that used to sit beside it (Sent, Final,
-                Acknowledged) are the furthest of the four, and the dates are
-                the line under the rating. A form being filled in says it as
-                the next step below, and not here as well. */}
-            {!filling && (
-              <Badge tone={status.tone} size="sm">
-                {status.label}
-              </Badge>
-            )}
-            {/* The one thing the HR tab says that belongs in the header, for
-                the people who can see it. */}
-            {record.flag && <StatusBadge status={record.flag.status} />}
+            <StatusLine tone={status.tone}>{status.label}</StatusLine>
+            {flagged && <StatusLine tone="waiting">{flagged}</StatusLine>}
+            <span>{review.cycleName}</span>
+            <span>
+              {recordLine(
+                /* The title already says whose self-appraisal it is. */
+                review.kind === "SELF"
+                  ? { ...review, authorName: null }
+                  : review,
+                {
+                  rated: headline !== ownMark && !isSubject ? ownMark : null,
+                },
+              )}
+            </span>
           </>
         }
-        /* One mark is not a judgement about somebody — it is one point on a
-           line, and the line already exists and is already permissioned
-           (`assertSeesEmployee`: self, direct report, or `EDIT_RECORDS`). The
-           register row and the record page both link to it; the screen where
-           somebody is actually deciding a rating was the one place that did
-           not, which is exactly where the previous periods matter most. */
         action={
           <>
-            {/* The manager writing this review can ask the person's colleagues
-                for feedback from here (UAT 23 Nov, U101 / PERF-21): it used to
-                be one of three buttons on each row of HR's Marks table, and a
-                line manager cannot open that page. The API lets the manager
-                ask. Only while the period is running. */}
-            {review.kind === "MANAGER" &&
-              review.mine &&
-              review.cycleStage !== "PUBLISHED" &&
-              review.cycleStage !== "DRAFT" && (
-                <AskPeersButton
-                  cycleId={review.cycleId}
-                  subjectId={review.subjectId}
-                  subjectName={review.subjectName}
-                  onAsked={() => undefined}
-                />
-              )}
-            {/* HR sending it to the person it is about. Beside the old Send back on the period page,
-                which is not touched. Drawn only where the server says it is open. */}
-            {rounds.rounds?.can?.send === true && (
-              <SendToEmployeeButton
-                reviewId={review.id}
-                subjectName={review.subjectName}
-                ratingLabel={ratingWords(review.rating)}
-                onSent={() => {
-                  reload();
-                  rounds.reload();
-                  score.reload();
-                }}
+            {lead}
+            {more.some((one) => one.available) ? (
+              <RowActions
+                label="More for this appraisal"
+                items={[...more, history]}
               />
+            ) : (
+              <ButtonLink variant="outline" href={history.href}>
+                {history.label}
+              </ButtonLink>
             )}
-            <ButtonLink
-              href={`/performance/history/${review.subjectId}`}
-              variant="secondary"
-              size="sm"
-            >
-              <LineChart aria-hidden="true" className="size-3.5" />
-              {isSubject ? "My previous scores" : "Previous scores"}
-            </ButtonLink>
           </>
         }
       />
 
       <PageBody>
-        <div className="flex flex-col gap-5">
-          {/* The one thing to do. The subject's is a banner with one button, and
-              what acknowledging means is one tooltip beside it. The author's
-              and HR's are a next step, and only where it can be done: in the
-              demo the rating cannot be made final, and a button that could
-              only refuse is not drawn. */}
-          {owesAcknowledgement && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm">
-              <span className="font-medium text-ink">Your rating is final</span>
-              <AttentionMark
-                text="This records that you saw it, not that you agree."
-                label="What acknowledging means"
-              />
-              <Button
-                variant="accent"
-                size="sm"
-                onClick={() => setSigningOff(true)}
-              >
-                I have seen this
-              </Button>
-            </div>
-          )}
-          {/* Only while the review is unsent: once the manager has sent it again, HR's note is history. */}
-          {rounds.rounds?.reader === "MANAGER" &&
-            rounds.rounds.rounds.length > 0 &&
-            filling && (
-              <NextStep
-                title="HR returned this review to you"
-                detail="Read HR's note, then appraise again."
-                action={{
-                  label: "Read HR's note",
-                  onClick: () => setChosen("rounds"),
-                }}
-              />
-            )}
-          {filling && (
-            <NextStep
-              title="Not sent yet"
-              action={{
-                label: "Fill it in",
-                href: `/performance/reviews/${review.id}/answer`,
-              }}
+        <div className="flex flex-col gap-8">
+          {returned && active !== "rounds" && (
+            <QuietLine
+              text="HR sent this back to you"
+              label="Read HR's note"
+              onPress={() => setChosen("rounds")}
             />
           )}
-          {roundOpenForHr && rounds.rounds?.can?.forward !== true && (
-            <NextStep
-              title={`Waiting for ${review.subjectName.split(" ")[0] ?? review.subjectName}`}
-              detail="The rating can be made final once you close the request."
-              action={{
-                label: "See the request",
-                onClick: () => setChosen("rounds"),
-              }}
+          {roundOpenForHr && !answerBack && active !== "rounds" && (
+            <QuietLine
+              text={`Waiting for ${first} to answer. Close the request to make the score final.`}
+              label="See the request"
+              onPress={() => setChosen("rounds")}
             />
           )}
-          {rounds.rounds?.reader === "HR" &&
-            rounds.rounds.can?.forward === true && (
-              <NextStep
-                title={`${review.subjectName.split(" ")[0] ?? review.subjectName} has responded`}
-                detail="Read the response, then forward it to the manager, send it again or close it."
-                action={{
-                  label: "Read the response",
-                  onClick: () => setChosen("rounds"),
-                }}
-              />
-            )}
-          {mayFinalise &&
-            signOff.canFinalise &&
-            !roundOpenForHr &&
-            !(canManageSettings && rounds.loading) && (
-              <NextStep
-                title="Ready to make final"
-                action={{
-                  label: "Make it final",
-                  onClick: () => setFinalising(true),
-                }}
-              />
-            )}
 
-          {tabs.length > 1 ? (
+          <ReviewLead
+            review={review}
+            isSubject={isSubject}
+            headline={headline}
+            label={
+              review.kind !== "MANAGER"
+                ? "Overall rating"
+                : outcomeLine !== null
+                  ? "Score"
+                  : soFar !== null
+                    ? "Score so far"
+                    : "Overall rating"
+            }
+          />
+
+          {tabs.length > 1 && active ? (
             <Tabs items={tabs} value={active} onChange={setChosen}>
               {panel}
             </Tabs>
+          ) : active === "work" ? (
+            <LedgerSection title={isSubject ? "Your work" : `${first}'s work`}>
+              {panel}
+            </LedgerSection>
           ) : (
             panel
           )}
@@ -551,14 +491,12 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
 
       {signingOff && (
         <SignOffDialog
+          reviewId={review.id}
+          periodName={review.cycleName}
           onClose={() => setSigningOff(false)}
           onConfirm={async (comment) => {
-            const outcome = await settle(() =>
-              signOff.acknowledge(review, comment),
-            );
-            if (outcome.ok)
-              toast.push({ title: "Acknowledged", tone: "success" });
-            return outcome.ok;
+            await signOff.acknowledge(review, comment);
+            reread();
           }}
         />
       )}
@@ -566,124 +504,70 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
       <FinaliseDialog
         open={finalising}
         review={review}
-        /* The period's score as it stands now, the rating they will read; null
-           where this page cannot read it, and then no figure is named. */
+        /* The period's score as it stands now, for the reader who may read it:
+           what the person will be told, and not this author's mark. */
         scoreNow={score.score ? scoreWords(score.score) : null}
-        /* Only where the server says it keeps one. A server that predates the
-           recommendation ignores the body of the finalise, so a box offered
-           there would be followed by "saved" for words nobody kept, on a
-           rating that can no longer be changed. The key is on every review a
-           server that has the field sends (`null` when there is none), so its
-           being absent is the answer. */
+        /* HR's alone, and the server's field says it has the column to put it
+           in: an API without it would ignore what was typed. */
         canRecommend={canSeeCompany && review.hrRecommendation !== undefined}
         onClose={() => setFinalising(false)}
         onConfirm={async (recommendation) => {
-          const outcome = await settle(() =>
-            signOff.finalise(review.id, recommendation),
-          );
-          return outcome.ok
-            ? { subjectNotified: outcome.value.subjectNotified }
-            : null;
+          const outcome = await signOff.finalise(review.id, recommendation);
+          reread();
+          return { subjectNotified: outcome.subjectNotified };
         }}
       />
+
+      {asking && (
+        <AskPeersDialog
+          open
+          cycleId={review.cycleId}
+          subjectId={review.subjectId}
+          subjectName={review.subjectName}
+          onClose={() => setAsking(false)}
+          onAsked={() => setAsking(false)}
+        />
+      )}
+      {rounds.rounds?.can?.send === true && (
+        <SendToEmployee
+          open={sending}
+          onClose={() => setSending(false)}
+          reviewId={review.id}
+          subjectName={review.subjectName}
+          ratingLabel={ratingWords(review.rating)}
+          onSent={() => {
+            reread();
+            rounds.reload();
+          }}
+        />
+      )}
     </>
   );
 }
 
-/* -------------------------------------------------------------------------- */
+/** Only what somebody should look at: a score that matches says nothing. */
+const FLAGGED: Partial<Record<string, string>> = {
+  below: "Below the evidence",
+  above: "Above the evidence",
+};
 
-/**
- * The Rating tab: one card with no heading.
- *
- * The rating large, in the company's words with its figure out of 5; one small
- * line under it saying who wrote it and when each thing happened (`recordLine`);
- * what the person said when they acknowledged it, if they said anything; what HR
- * recommended as it was made final, as text and nothing else; and what the score
- * is made of (`ScoreParts`).
- *
- * Every fact is said once. The card used to have a title and a description, three
- * stat tiles, a badge for each of Sent, Final and Acknowledged, "Made final on
- * 5 Sep" and a sentence under the button. What the appraiser's share of the score
- * is, and the rules about the breakdown, are tooltips.
- *
- * **HR's recommendation** travels with the rating, and the person reads it with
- * their rating, so it is here and not behind a tab only HR can open. It is absent
- * when there is none: a card saying HR recommended nothing would be a claim about
- * a choice nobody made.
- */
-function RatingCard({
-  review,
-  isSubject,
-  headline,
-  rated,
-  score,
+/** One plain line and the one thing to press about it. */
+function QuietLine({
+  text,
+  label,
+  onPress,
 }: {
-  review: ApiReviewDetail;
-  isSubject: boolean;
-  /** The rating, in words, or null where there is none to say. */
-  headline: string | null;
-  /** The author's own overall rating, when the headline is the score of record. */
-  rated: string | null;
-  /** What the score is made of, for a manager review the reader may see it for. */
-  score: {
-    score: ApiEmployeeScore | null;
-    loading: boolean;
-    message: string | undefined;
-    showTotal: boolean;
-  } | null;
+  text: string;
+  label: string;
+  onPress: () => void;
 }) {
-  const line = recordLine(review, { rated });
-  const strip = review.appraiser
-    ? [
-        review.appraiser.note,
-        appraiserStripLine({
-          appraiser: review.appraiser,
-          mine: review.mine,
-          asksMark: review.overallMark === true,
-        }),
-      ]
-    : [];
-
   return (
-    <Card>
-      <CardBody className="flex flex-col gap-5">
-        {(headline || line || strip.some(Boolean)) && (
-          <div className="flex flex-col gap-1.5">
-            {headline && (
-              <p className="tabular text-h3 font-semibold text-ink">
-                {headline}
-              </p>
-            )}
-            {(line || strip.some(Boolean)) && (
-              <p className="flex flex-wrap items-center gap-x-2 text-body-sm text-muted">
-                {line}
-                <AttentionMark text={strip} label="About this appraiser" />
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* What the person said as they acknowledged it. It is theirs by being
-            under their rating, so nothing here needs to say "you". */}
-        {review.employeeComment && (
-          <section aria-label={isSubject ? "Your comment" : "Their comment"}>
-            <p className="border-l-2 border-line-strong pl-3 text-body-sm leading-relaxed whitespace-pre-line text-ink">
-              {review.employeeComment}
-            </p>
-          </section>
-        )}
-
-        {review.kind === "MANAGER" && review.hrRecommendation && (
-          <section aria-label="HR's recommendation">
-            <p className="text-body-sm leading-relaxed whitespace-pre-line text-ink">
-              {review.hrRecommendation}
-            </p>
-          </section>
-        )}
-
-        {score && <RatingParts {...score} />}
-      </CardBody>
-    </Card>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
+      <p className="text-body-sm text-muted">{text}</p>
+      <Button variant="outline" size="sm" onClick={onPress}>
+        {label}
+      </Button>
+    </div>
   );
 }
 

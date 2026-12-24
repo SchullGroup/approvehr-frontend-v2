@@ -216,6 +216,7 @@ export function DocumentsScreen() {
                       >
                         <TDPrimary
                           avatar={request.employeeName}
+                          personId={request.employeeId}
                           title={request.employeeName}
                           subtitle={
                             <>
@@ -328,6 +329,7 @@ export function DocumentsScreen() {
                       >
                         <TDPrimary
                           avatar={person.name}
+                          personId={person.id}
                           title={person.name}
                           subtitle={person.jobTitle}
                         />
