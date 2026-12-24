@@ -31,6 +31,8 @@ export type ReviewLine = {
   form: string;
   /** Who wrote it. Null on a form with no author, which draws no name. */
   by: string | null;
+  /** Theirs, so their photo shows. Null whenever they are not named. */
+  byId: string | null;
   status: string;
   /** The day it was sent, or null while it has not been. */
   sentOn: string | null;
@@ -81,6 +83,7 @@ export function reviewLines(reviews: readonly ApiReview[]): {
       kind: review.kind,
       form: review.kind === "SELF" ? SELF_REVIEW_LABEL : MANAGER_REVIEW_LABEL,
       by: review.authorName,
+      byId: review.authorName ? review.authorId : null,
       status: reviewStatus(review),
       sentOn: review.submittedAt ? dayOf(review.submittedAt) : null,
       rating: review.rating,

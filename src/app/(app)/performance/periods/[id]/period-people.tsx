@@ -440,6 +440,7 @@ function PersonRowView({
     <TR interactive onClick={rowClick(() => onOpen(href))}>
       <TDPrimary
         avatar={row.name}
+        personId={row.employeeId}
         title={<TextLink href={href}>{row.name}</TextLink>}
         subtitle={
           <>

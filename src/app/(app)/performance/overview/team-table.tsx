@@ -124,6 +124,7 @@ export function TeamTable({
                 >
                   <TDPrimary
                     avatar={row.name}
+                    personId={row.personId}
                     title={<TextLink href={row.href}>{row.name}</TextLink>}
                     {...(row.progress ? { subtitle: row.progress } : {})}
                   />

@@ -279,7 +279,7 @@ function Appraisals({
                     onClick={rowClick(() => router.push(href))}
                   >
                     <TDPrimary
-                      {...(line.by ? { avatar: line.by } : {})}
+                      {...(line.by ? { avatar: line.by, personId: line.byId } : {})}
                       title={
                         <TextLink href={href}>{line.by ?? line.form}</TextLink>
                       }

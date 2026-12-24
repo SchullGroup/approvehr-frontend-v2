@@ -357,7 +357,11 @@ function Row({
         }
       />
       <TD className="hidden md:table-cell">
-        <PersonCell name={goal.ownerName} fallback={ownerWords(goal)} />
+        <PersonCell
+          name={goal.ownerName}
+          personId={goal.ownerId}
+          fallback={ownerWords(goal)}
+        />
       </TD>
       <TD className="w-px whitespace-nowrap">
         {reads?.read === 0 || (reads === null && progress === 0) ? null : (
