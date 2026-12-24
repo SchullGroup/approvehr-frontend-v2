@@ -179,6 +179,7 @@ describe("what is sent", () => {
       expect(sent).toEqual({
         name: "Study leave",
         entitledDays: 5,
+        accrual: "ANNUAL_UPFRONT",
         reasonRequired,
         attachmentPolicy,
       });
@@ -348,5 +349,21 @@ describe("a refusal", () => {
     expect(
       await within(dialog).findByText("That did not save. Try again."),
     ).toBeInTheDocument();
+  });
+
+  it("shows how the days are given, and sends what is on screen", async () => {
+    const dialog = await openDialog();
+    const given = within(dialog).getByRole("combobox", {
+      name: "Days are given",
+    });
+    expect(given).toHaveDisplayValue("All on 1 January");
+    nameIt(dialog);
+    fireEvent.change(given, { target: { value: "monthly" } });
+    confirm(dialog);
+    await waitFor(() =>
+      expect(mocks.createType).toHaveBeenCalledWith(
+        expect.objectContaining({ accrual: "MONTHLY" }),
+      ),
+    );
   });
 });

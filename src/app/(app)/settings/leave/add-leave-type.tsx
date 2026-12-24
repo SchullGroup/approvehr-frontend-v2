@@ -1,11 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, Modal, Switch } from "@/components/ui";
+import { Button, Field, Input, Modal, Select, Switch } from "@/components/ui";
 import { Refusal } from "@/components/settings/setting-rows";
 import { ApiError } from "@/lib/api/client";
 import type { NewLeaveType } from "@/lib/api/leave";
-import { wholeDays } from "./leave-model";
+import {
+  ACCRUAL_LABEL,
+  LOCAL_TO_WIRE,
+  wholeDays,
+  type Accrual,
+} from "./leave-model";
 
 /** What a refusal is about, so a typed name is never blamed for a setting. */
 type AddError = { where: "name" | "reason" | "file" | "form"; message: string };
@@ -53,6 +58,10 @@ export function AddLeaveType({
 }) {
   const [name, setName] = useState("");
   const [days, setDays] = useState("5");
+  /* On screen, because the server would otherwise choose "a little each month"
+     and somebody's first request in January would be refused for no reason they
+     could see. */
+  const [given, setGiven] = useState<Accrual>("annual_upfront");
   const [askReason, setAskReason] = useState(true);
   const [askFile, setAskFile] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -72,6 +81,7 @@ export function AddLeaveType({
       await onSave({
         name: trimmed,
         entitledDays,
+        accrual: LOCAL_TO_WIRE[given],
         reasonRequired: askReason,
         attachmentPolicy: askFile && !noFiles ? "REQUIRED" : "OPTIONAL",
       });
@@ -126,6 +136,18 @@ export function AddLeaveType({
             value={days}
             onChange={(e) => setDays(e.target.value)}
           />
+        </Field>
+        <Field label="Days are given">
+          <Select
+            value={given}
+            onChange={(e) => setGiven(e.target.value as Accrual)}
+          >
+            {(Object.keys(ACCRUAL_LABEL) as Accrual[]).map((option) => (
+              <option key={option} value={option}>
+                {ACCRUAL_LABEL[option]}
+              </option>
+            ))}
+          </Select>
         </Field>
         <div className="flex flex-col gap-1.5">
           <Switch
