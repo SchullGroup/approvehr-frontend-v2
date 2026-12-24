@@ -204,20 +204,20 @@ describe("what the page shows", () => {
     expect(screen.queryByText("No parts yet")).toBeNull();
   });
 
-  it("opens the structure editor on Change the weights, says a running period keeps its own, and Cancel goes back with nothing sent", async () => {
+  it("opens the weights on Change the weights, says beside Save that a running period keeps its own, and Cancel goes back with nothing sent", async () => {
     mount();
     await change();
+    const self = screen.getByRole("spinbutton", {
+      name: "Self appraisal, weight",
+    });
+    expect(self).toHaveValue(20);
+    await userEvent.clear(self);
+    await userEvent.type(self, "25");
     expect(
       screen.getByText(
         /One that is running keeps the weights it started with\./,
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 3, name: "Manager appraisal" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
-    ).toHaveValue(20);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("spinbutton")).toBeNull();
     expect(hook.save).not.toHaveBeenCalled();
@@ -325,7 +325,7 @@ describe("after a save", () => {
     after = (fake) => fake.blank();
     mount();
     await typeAndSave(user);
-    expect(await screen.findByText("Scoring saved")).toBeInTheDocument();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
     expect(
       screen.getByRole("spinbutton", { name: "Self appraisal, weight" }),
     ).toHaveValue(30);
@@ -351,7 +351,7 @@ describe("after a save", () => {
     };
     mount();
     await typeAndSave(user);
-    await screen.findByText("Scoring saved");
+    await screen.findByText("Saved");
     React.act(() =>
       deliver(
         fromWire(
@@ -386,7 +386,7 @@ describe("after a save", () => {
     };
     mount();
     await typeAndSave(user);
-    await screen.findByText("Scoring saved");
+    await screen.findByText("Saved");
     /* A fresh read lands (somebody else changed a switch), and then another read begins. */
     React.act(() =>
       control.deliver(

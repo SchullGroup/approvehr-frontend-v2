@@ -1,18 +1,23 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import {
   AttentionMark,
-  Badge,
   Button,
-  Card,
-  Disclosure,
   Input,
+  LEDGER_TABLE,
+  Modal,
   Select,
-  useToast,
+  StatusLine,
+  TD,
+  TH,
+  THead,
+  TR,
+  TableWrap,
 } from "@/components/ui";
-import { cn } from "@/lib/cn";
 import { InfoTooltip } from "@/components/ui/field";
+import { useOpened } from "@/components/payroll/use-opened";
 import type {
   ApiStructureBody,
   ApiStructureCheck,
@@ -27,9 +32,8 @@ import {
   rowKey,
   textFor,
   toBody,
+  totalsOff,
   typedProblems,
-  typedSumOf,
-  weightRows,
   workedFor,
   type AppraisalRow,
   type Draft,
@@ -44,30 +48,20 @@ import {
   workedKey,
 } from "@/lib/performance/structure";
 import {
+  COUNT_EQUALLY,
   OTHER_QUESTIONS_NAME,
   OTHER_QUESTIONS_NOTE,
-  STRUCTURE_CHECKING,
-  STRUCTURE_CHECK_FAILED,
-  STRUCTURE_DISCARD_LABEL,
-  STRUCTURE_FIX_BOXES,
-  STRUCTURE_INTRO,
-  STRUCTURE_NOTHING_CHANGED,
   SPLIT_EVENLY_LABEL,
-  COLLAPSE_ALL_LABEL,
-  EXPAND_ALL_LABEL,
-  appraisalSummary,
-  STRUCTURE_SAVED_TITLE,
+  STRUCTURE_CHECK_FAILED,
   STRUCTURE_SAVE_LABEL,
-  SUBSECTIONS_EQUAL,
   TASKS_NOT_COUNTED,
   TEXT_NEVER_SCORED,
   UNDER_OVERALL_RATING,
   WEIGHT_LABEL,
   WORKED_OUT_LABEL,
-  WORKED_OUT_NOTE,
   WORKED_OUT_OPTIONS,
   appraisalDecides,
-  asTyped,
+  totalOffWords,
   weightName,
   workedOutName,
 } from "@/lib/performance/structure-wording";
@@ -76,9 +70,10 @@ import {
   sectionKey,
   subsectionKey,
 } from "@/lib/performance/department-weights";
+import { NOT_COUNTED } from "@/lib/performance/scoring-preview-wording";
 import { WEIGHT_STEP, bpToText } from "@/lib/performance/weight-text";
 import { splitEvenly } from "@/lib/performance/setup-weights";
-import { NEXT_PERIOD } from "@/app/(app)/settings/performance/setting-copy";
+import { WEIGHTS_WHEN } from "@/app/(app)/settings/performance/setting-copy";
 import { useDebounced } from "@/lib/use-debounced";
 import { useFetched } from "@/lib/use-fetched";
 import { actionMessage } from "@/lib/use-action";
@@ -86,34 +81,38 @@ import { actionMessage } from "@/lib/use-action";
 /** How long a pause in typing is before the draft is asked about. */
 const SETTLE_MS = 450;
 
-/** The columns: a name, where it is worked out from, and its weight. A phone stacks them. */
-export const GRID =
-  "grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_12rem_8.5rem] sm:items-start";
-
 /**
- * The company's scoring structure on a page: three appraisal weights, each appraisal's sections with
- * weights, **Worked out from** where there is a choice to make, subsections nested under their
- * section (with weights while Weight subsections is on) and an Other questions row.
+ * Weights as one table: each part of the score, what is inside it, and one box a line.
  *
- * ## One Save, shut until the server says the whole set is valid
+ * ## Nothing is sent until the whole set is right
  *
- * Weights are checked as a whole, never one row at a time: moving a weight moves a total, so a row
- * on its own is never "wrong". What is typed is held as text over the saved structure (a diff), the
- * draft is asked about once typing settles (the server's dry run), and **Save opens only on an
- * answer to the draft as it now stands**. An answer for an earlier draft is not an answer: between a
- * keystroke and the timer firing the old answer is still in hand, so it is compared with the live
- * draft, not the settled one (`lib/use-debounced.ts` says why). A warning does not shut Save; only a
- * blocker does, and the server says which is which.
+ * Weights are weighed against each other, so no line is "wrong" on its own. What is typed
+ * is held as text over the saved structure. While a total is not 100% the foot says what
+ * is left to give out, or how much is too much (`totalsOff`), and the server is not asked.
+ * Once every total is 100% the draft is asked about (the server's dry run), and **Save
+ * sends only a set the server has said yes to, as it now stands**: an answer to an earlier
+ * draft is not an answer, and a press with none in hand asks first. A warning is said and
+ * does not stop it; a blocker does.
  *
- * ## Where a sentence is shown
+ * ## The foot
  *
- * The server's sentence is shown **verbatim**, in plain words under the row it is about when it names
- * one, and beside Save when it names none. Nothing here writes a rule of its own. The one local check
- * is that a box holds a number, because a box that does not cannot be sent.
+ * It is there only when there is something to save, and stays in view: what does not add
+ * up, which periods the change reaches, Discard and Save. Pressing Save on a set that is
+ * not 100% goes to the first box of the total that is off.
+ *
+ * ## What a line is worked out from
+ *
+ * It is not a weight, so it is not in the table: pressing a name opens it. The table says
+ * it only where a line is worked out from its overall rating, which is not the usual way.
+ *
+ * ## A part that is no part of the score
+ *
+ * What is inside a part weighted at nothing decides nothing, so it is one line, until a
+ * weight is typed for it or something inside it is wrong.
  *
  * ## A reader who may not change it
  *
- * Sees the values as text, not greyed boxes, with one line saying why they cannot be changed.
+ * Sees the values as text, not greyed boxes, with one line saying why.
  */
 export function StructureEditor({
   structure,
@@ -121,16 +120,15 @@ export function StructureEditor({
   readOnlyReason,
   checkBody,
   saveBody,
-  quietWhenSaved = false,
   unavailable = NOTHING_UNAVAILABLE,
   workedLocked = false,
   allowUnchanged = false,
-  savedTitle = STRUCTURE_SAVED_TITLE,
 }: {
   structure: Structure;
   /** The server's say (`MANAGE_SETTINGS`) and a live server. */
   editable: boolean;
-  readOnlyReason: string;
+  /** Null where the page has already said why. */
+  readOnlyReason: string | null;
   /** The server's dry run over a whole set. */
   checkBody: (
     body: ApiStructureBody,
@@ -138,13 +136,6 @@ export function StructureEditor({
   ) => Promise<ApiStructureCheck>;
   /** Saves a whole set. Throws the server's refusal. What it answers is not read. */
   saveBody: (body: ApiStructureBody) => Promise<unknown>;
-  /**
-   * The saved structure's warnings are left to a card below that says them already (what counts
-   * towards the score), so the same sentence is not said twice on one page. A **draft's** warnings are
-   * still said here, because they speak about what has been typed and the card cannot, and a blocker is
-   * always said here, beside the row it shuts Save for.
-   */
-  quietWhenSaved?: boolean;
   /**
    * **A department's weights only.** The rows the department is never asked, by `sectionKey` and
    * `subsectionKey`, each with the server's sentence. While editing such a row has no weight box (it
@@ -160,27 +151,35 @@ export function StructureEditor({
    * the set equals the company's.
    */
   allowUnchanged?: boolean;
-  /** The title of the toast after the set is saved. */
-  savedTitle?: string;
 }) {
-  const toast = useToast();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
+  const [kept, setKept] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  /* What the person opened or closed, by appraisal. Absent means nobody said: it follows the weight. */
-  const [folded, setFolded] = useState<Partial<Record<AppraisalKey, boolean>>>(
-    {},
-  );
+  /** What a press on Save was told, for the very set it asked about. */
+  const [told, setTold] = useState<{
+    about: string;
+    check: StructureCheck;
+  } | null>(null);
+  const looking = useOpened<Looking>();
+  const form = useRef<HTMLFormElement>(null);
 
   const dirty = isDirty(draft);
-  const badBoxes = useMemo(
+  const drafting = editable && (dirty || allowUnchanged);
+  const allBad = useMemo(
     () => typedProblems(structure, draft),
     [structure, draft],
+  );
+  const off = useMemo(
+    () =>
+      totalsOff(structure, draft, (id) => !unavailable.has(subsectionKey(id))),
+    [structure, draft, unavailable],
   );
   const body = useMemo(() => toBody(structure, draft), [structure, draft]);
   const live = JSON.stringify(body);
   const settled = useDebounced(live, SETTLE_MS);
-  const askable = editable && (dirty || allowUnchanged) && badBoxes.size === 0;
+  const askable = drafting && allBad.size === 0 && off.length === 0;
 
   const load = useCallback(
     async (signal: AbortSignal): Promise<StructureCheck> =>
@@ -196,22 +195,16 @@ export function StructureEditor({
     load,
   );
   /* An answer is current only for the draft it was asked about. */
-  const answer = settled === live ? checked.data : null;
-  const checking = askable && answer === null && checked.error === null;
+  const answer =
+    (settled === live ? checked.data : null) ??
+    (told?.about === live ? told.check : null);
 
   /* What is said, and about which row: the check of the draft while there is one, otherwise the
      check of what is saved. A set that may be saved as it stands (`allowUnchanged`) is a draft even
-     with nothing typed, so it says what the server's check said of it: Save is shut by that answer,
-     and a shut Save with nothing beside it is the one thing this screen must never show. */
-  const drafting = dirty || allowUnchanged;
+     with nothing typed. While a total is off the foot says so, and nothing older is said beside it. */
   const said = useMemo<StructureProblem[]>(
-    () =>
-      drafting
-        ? (answer?.problems ?? [])
-        : quietWhenSaved
-          ? structure.problems.filter((one) => one.severity === "BLOCKER")
-          : structure.problems,
-    [drafting, answer, structure.problems, quietWhenSaved],
+    () => (drafting ? (answer?.problems ?? []) : structure.problems),
+    [drafting, answer, structure.problems],
   );
   const byRow = useMemo(() => {
     const map = new Map<string, StructureProblem[]>();
@@ -235,27 +228,38 @@ export function StructureEditor({
   }, [structure.notes]);
   const looseNotes = structure.notes.filter((note) => note.refs.length === 0);
 
-  const canSave = askable && answer?.ok === true && !saving;
+  /* An empty box counts as nothing in the total, which says so. It is marked only once Save is
+     pressed, so clearing one to type over it never flashes a warning. */
+  const badBoxes = useMemo(
+    () =>
+      new Map(
+        [...allBad].filter(([key]) => pressed || draft.text[key]?.trim()),
+      ),
+    [allBad, pressed, draft.text],
+  );
 
-  const typeWeight = (ref: RowRef, savedBp: number, text: string) => {
+  const change = (next: Draft) => {
     setSaveError(null);
+    setKept(false);
+    setDraft(next);
+  };
+  const typeWeight = (ref: RowRef, savedBp: number, text: string) => {
     const key = rowKey(ref);
     const next = { ...draft.text };
     if (text === bpToText(savedBp)) delete next[key];
     else next[key] = text;
-    setDraft({ ...draft, text: next });
+    change({ ...draft, text: next });
   };
   const setMany = (
     entries: { ref: RowRef; savedBp: number; text: string }[],
   ) => {
-    setSaveError(null);
     const next = { ...draft.text };
     for (const entry of entries) {
       const key = rowKey(entry.ref);
       if (entry.text === bpToText(entry.savedBp)) delete next[key];
       else next[key] = entry.text;
     }
-    setDraft({ ...draft, text: next });
+    change({ ...draft, text: next });
   };
   const chooseWorked = (
     ref: RowRef,
@@ -264,25 +268,46 @@ export function StructureEditor({
   ) => {
     const key = workedKey(ref);
     if (key === null) return;
-    setSaveError(null);
     const next = { ...draft.worked };
     if (value === saved) delete next[key];
     else next[key] = value;
-    setDraft({ ...draft, worked: next });
+    change({ ...draft, worked: next });
+  };
+  const discard = () => {
+    change(EMPTY_DRAFT);
+    setPressed(false);
   };
 
-  const onSave = async () => {
-    if (!canSave) return;
+  const goTo = (key: string) =>
+    form.current
+      ?.querySelector<HTMLInputElement>(
+        `[data-weight="${CSS.escape(key)}"] input`,
+      )
+      ?.focus();
+
+  const onSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving || !drafting) return;
+    setPressed(true);
+    const [bad] = [...allBad.keys()];
+    if (bad !== undefined) return goTo(bad);
+    if (off[0]) return goTo(rowKey(off[0].first));
     setSaving(true);
     setSaveError(null);
     try {
+      let now = answer;
+      if (now === null) {
+        now = checkFromWire(
+          structure,
+          await checkBody(body, new AbortController().signal),
+        );
+        setTold({ about: live, check: now });
+      }
+      if (!now.ok) return;
       await saveBody(body);
-      toast.push({
-        tone: "success",
-        title: savedTitle,
-        detail: NEXT_PERIOD,
-      });
       setDraft(EMPTY_DRAFT);
+      setPressed(false);
+      setKept(true);
     } catch (caught) {
       setSaveError(actionMessage(caught, "the weights"));
     } finally {
@@ -290,35 +315,11 @@ export function StructureEditor({
     }
   };
 
-  const topSum = typedSumOf(
-    draft,
-    weightRows(structure).filter((row) => row.ref.kind === "appraisal"),
-  );
-
-  /* What sits beside Save, in the order a person needs it. */
-  const status = !editable
-    ? null
-    : !dirty && !allowUnchanged
-      ? STRUCTURE_NOTHING_CHANGED
-      : badBoxes.size > 0
-        ? STRUCTURE_FIX_BOXES
-        : checking
-          ? STRUCTURE_CHECKING
-          : checked.error !== null && answer === null
-            ? STRUCTURE_CHECK_FAILED
-            : null;
-
-  const subsectionsShown = structure.useSubsections;
-  const weighted = structure.useSubsections && structure.weightSubsections;
-  const anySubsections = structure.appraisals.some((appraisal) =>
-    appraisal.sections.some((section) => section.subsections.length > 0),
-  );
-
   const ctx: Ctx = {
     draft,
     editable,
-    weighted,
-    subsectionsShown,
+    weighted: structure.useSubsections && structure.weightSubsections,
+    subsectionsShown: structure.useSubsections,
     byRow,
     notesByRow,
     badBoxes,
@@ -329,104 +330,61 @@ export function StructureEditor({
     workedLocked,
   };
 
-  const views = structure.appraisals.map((appraisal) => ({
-    appraisal,
-    ...appraisalState(appraisal, ctx, folded[appraisal.appraisal]),
-  }));
-  const foldable = views.filter((view) => view.hasInside);
-  const allOpen = foldable.every((view) => view.open);
+  /* One line, whatever is wrong: what does not add up first, then what the server said. */
+  const line =
+    off.length > 0
+      ? off.map(totalOffWords).join(". ")
+      : checked.error !== null && answer === null && askable
+        ? STRUCTURE_CHECK_FAILED
+        : null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <div className="flex flex-col gap-3 px-4 py-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="flex items-center gap-2">
-              <span className="text-meta text-muted">Total</span>
-              <Badge
-                tone={topSum === 10_000 ? "neutral" : "warning"}
-                size="md"
-                dot
-              >
-                {topSum === null ? "—" : weightLabel(topSum)}
-              </Badge>
-              {looseNotes.map((note) => (
-                <AttentionMark key={note.sentence} text={note.sentence} />
-              ))}
-            </span>
-            <p className="min-w-0 flex-1 basis-64 text-body-sm text-muted">
-              {STRUCTURE_INTRO}
-            </p>
-          </div>
-          <SplitBar views={views} total={topSum} />
-        </div>
-        {!editable && (
-          <p className="border-t border-line px-4 py-3 text-body-sm text-muted">
-            {readOnlyReason}
-          </p>
+    <>
+      <form
+        ref={form}
+        noValidate
+        onSubmit={(event) => void onSave(event)}
+        className="flex flex-col gap-4"
+      >
+        {!editable && readOnlyReason !== null && (
+          <p className="text-body-sm text-muted">{readOnlyReason}</p>
         )}
-        {subsectionsShown && !weighted && anySubsections && (
-          <p className="border-t border-line px-4 py-3 text-body-sm text-muted">
-            {SUBSECTIONS_EQUAL}
+        {looseNotes.map((note) => (
+          <p key={note.sentence} className="text-body-sm text-body">
+            {note.sentence}
           </p>
-        )}
-      </Card>
-
-      <div className="flex flex-col gap-3">
-        {/* Once, above everything they head. A phone has no such headings and labels each control.
-            The side border is transparent so the columns line up with the cards below. */}
-        <div
-          className={cn(GRID, "items-center border-x border-transparent px-4")}
-        >
-          <div>
-            {foldable.length > 1 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  setFolded(
-                    Object.fromEntries(
-                      foldable.map((view) => [
-                        view.appraisal.appraisal,
-                        !allOpen,
-                      ]),
-                    ),
-                  )
-                }
-              >
-                {allOpen ? COLLAPSE_ALL_LABEL : EXPAND_ALL_LABEL}
-              </Button>
-            )}
-          </div>
-          <Columns />
-        </div>
-
-        {views.map((view, index) => (
-          <AppraisalBlock
-            key={view.appraisal.appraisal}
-            view={view}
-            tone={SEGMENT_TONES[index % SEGMENT_TONES.length]!}
-            onToggle={() =>
-              setFolded({
-                ...folded,
-                [view.appraisal.appraisal]: !view.open,
-              })
-            }
-            ctx={ctx}
-          />
         ))}
-      </div>
-
-      {(editable || loose.length > 0) && (
-        /* Stays in sight while the weights scroll, so Save is never a hunt. */
-        <Card className="sticky bottom-3 z-10 shadow-md">
-          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 px-4 py-3">
-            <div className="mr-auto flex max-h-[30dvh] min-w-0 flex-col gap-1 overflow-y-auto">
-              {status && (
-                <p role="status" className="text-body-sm text-muted">
-                  {status}
-                </p>
-              )}
+        {!drafting &&
+          loose.map((problem) => (
+            <Sentence key={problem.sentence} problem={problem} />
+          ))}
+        <TableWrap caption="Weights" className={LEDGER_TABLE}>
+          <THead>
+            <TH>Part of the score</TH>
+            <TH align="right">{WEIGHT_LABEL}</TH>
+          </THead>
+          {structure.appraisals.map((appraisal) => (
+            <Part
+              key={appraisal.appraisal}
+              appraisal={appraisal}
+              ctx={ctx}
+              off={off.some((one) => insideOf(appraisal, one.first))}
+              onLook={looking.show}
+            />
+          ))}
+        </TableWrap>
+        {kept && !drafting && (
+          <p role="status" className="text-body-sm text-muted">
+            Saved
+          </p>
+        )}
+        {drafting && (
+          /* Stays in sight while the weights scroll, so Save is never a hunt. */
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-x-6 gap-y-3 border-t border-line bg-surface py-3">
+            <div className="mr-auto flex max-h-[30dvh] min-w-0 flex-1 basis-64 flex-col gap-0.5 overflow-y-auto">
+              <p role="status" className="tabular text-body-sm font-medium">
+                {line !== null && <span className="text-ink">{line}</span>}
+              </p>
               {loose.map((problem) => (
                 <Sentence key={problem.sentence} problem={problem} />
               ))}
@@ -435,109 +393,32 @@ export function StructureEditor({
                   {saveError}
                 </p>
               )}
+              <p className="text-body-sm text-muted">{WEIGHTS_WHEN}</p>
             </div>
-            {editable && (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={!dirty || saving}
-                  onClick={() => {
-                    setDraft(EMPTY_DRAFT);
-                    setSaveError(null);
-                  }}
-                >
-                  {STRUCTURE_DISCARD_LABEL}
+            <div className="flex items-center gap-2">
+              {dirty && (
+                <Button variant="ghost" disabled={saving} onClick={discard}>
+                  Discard
                 </Button>
-                <Button
-                  variant="accent"
-                  loading={saving}
-                  disabled={!canSave}
-                  onClick={() => void onSave()}
-                >
-                  {STRUCTURE_SAVE_LABEL}
-                </Button>
-              </>
-            )}
+              )}
+              <Button variant="accent" type="submit" loading={saving}>
+                {STRUCTURE_SAVE_LABEL}
+              </Button>
+            </div>
           </div>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-/** One colour per appraisal, in the order the server lists them: the bar and the card's dot. */
-const SEGMENT_TONES = ["bg-accent", "bg-success", "bg-warning"] as const;
-
-type AppraisalView = ReturnType<typeof appraisalState> & {
-  appraisal: AppraisalRow;
-};
-
-/**
- * Whether an appraisal's card is open, and why. It follows the weight until the person opens or
- * closes it (a part that counts is open, one that does not is folded away), and it is **held open**
- * while anything inside it has a server sentence or a box that is not a weight: a closed card must
- * never hide what is wrong. The saved weight counts too, so clearing a box to retype it does not
- * shut the card under the person.
- */
-function appraisalState(
-  appraisal: AppraisalRow,
-  ctx: Ctx,
-  chosen: boolean | undefined,
-) {
-  const ref: RowRef = { kind: "appraisal", appraisal: appraisal.appraisal };
-  const typedBp = bpFor(ctx.draft, ref, appraisal.weightBp);
-  const inner: RowRef[] = [
-    ...(appraisal.split
-      ? ([{ kind: "objectives" }, { kind: "tasks" }] as RowRef[])
-      : []),
-    ...appraisal.sections.flatMap((section): RowRef[] => [
-      { kind: "section", appraisal: appraisal.appraisal, id: section.id },
-      { kind: "other", appraisal: appraisal.appraisal, id: section.id },
-      ...section.subsections.map((sub): RowRef => ({
-        kind: "subsection",
-        appraisal: appraisal.appraisal,
-        id: sub.id,
-        parent: section.id,
-      })),
-    ]),
-  ];
-  const wrong = inner.some(
-    (one) => ctx.byRow.has(rowKey(one)) || ctx.badBoxes.has(rowKey(one)),
-  );
-  const hasInside = appraisal.split !== null || appraisal.sections.length > 0;
-  return {
-    typedBp,
-    hasInside,
-    open: wrong || (chosen ?? (appraisal.weightBp > 0 || typedBp > 0)),
-  };
-}
-
-/** The three weights as one bar. Decoration: the numbers are in the boxes below, in words. */
-function SplitBar({
-  views,
-  total,
-}: {
-  views: AppraisalView[];
-  total: number | null;
-}) {
-  /* Over 100% the bar still fits, each part in proportion. */
-  const whole = Math.max(total ?? 0, 10_000);
-  return (
-    <div
-      aria-hidden="true"
-      className="flex h-2 w-full overflow-hidden rounded-full bg-sunken"
-    >
-      {views.map((view, index) => (
-        <span
-          key={view.appraisal.appraisal}
-          className={cn(
-            "h-full border-r border-surface transition-[width] duration-300 last:border-r-0",
-            SEGMENT_TONES[index % SEGMENT_TONES.length],
-          )}
-          style={{ width: `${String((view.typedBp / whole) * 100)}%` }}
+        )}
+      </form>
+      {looking.about && (
+        <WorkedOutDialog
+          key={looking.key}
+          open={looking.open}
+          about={looking.about}
+          structure={structure}
+          ctx={ctx}
+          onClose={looking.close}
         />
-      ))}
-    </div>
+      )}
+    </>
   );
 }
 
@@ -565,22 +446,30 @@ export type Ctx = {
   workedLocked: boolean;
 };
 
+/** Whose pop-up is open: a part of the score, or a section under one. */
+type Looking = { appraisal: AppraisalKey; section: string | null };
+
 /** The company's own editor has no row it is never asked. */
 const NOTHING_UNAVAILABLE: ReadonlyMap<string, string> = new Map();
 
-/** One server sentence, in plain words: red for a blocker, amber for a warning. Never a box. */
+/** Whether a total is about something inside a part, and not about the parts themselves. */
+function insideOf(appraisal: AppraisalRow, ref: RowRef): boolean {
+  if (ref.kind === "appraisal") return false;
+  if (ref.kind === "objectives" || ref.kind === "tasks")
+    return appraisal.split !== null;
+  return ref.appraisal === appraisal.appraisal;
+}
+
+/** One server sentence, as it came. */
 export function Sentence({ problem }: { problem: StructureProblem }) {
   return (
-    <p
-      role="status"
-      className={
-        "text-body-sm " +
-        (problem.severity === "BLOCKER"
-          ? "text-danger-text"
-          : "text-warning-text")
-      }
-    >
-      {problem.sentence}
+    <p role="status">
+      <StatusLine
+        tone="waiting"
+        className="items-baseline whitespace-normal text-ink"
+      >
+        {problem.sentence}
+      </StatusLine>
     </p>
   );
 }
@@ -609,7 +498,7 @@ export function RowSentences({ ctx, refs }: { ctx: Ctx; refs: RowRef[] }) {
     });
   if (problems.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="mt-1 flex flex-col gap-1">
       {problems.map((problem) => (
         <Sentence key={problem.sentence} problem={problem} />
       ))}
@@ -617,302 +506,293 @@ export function RowSentences({ ctx, refs }: { ctx: Ctx; refs: RowRef[] }) {
   );
 }
 
-function AppraisalBlock({
-  view,
-  tone,
-  onToggle,
+/** How far in a line sits: a part, what is in it, and what is in that. */
+const INDENT = ["", "pl-5!", "pl-10!"] as const;
+
+/**
+ * One line of the table: a name, what has to be said about it, and its weight. The name is
+ * a button where there is something behind it.
+ */
+function Line({
+  name,
+  depth,
+  muted = false,
+  notes = [],
   ctx,
+  refs,
+  marked = refs,
+  info,
+  action,
+  onOpen,
+  children,
 }: {
-  view: AppraisalView;
-  tone: string;
-  onToggle: () => void;
+  name: string;
+  depth: 0 | 1 | 2;
+  muted?: boolean;
+  /** Said under the name, and only where it is not the usual way. */
+  notes?: (string | null)[];
   ctx: Ctx;
+  /** Whose server sentences are said here. */
+  refs: RowRef[];
+  marked?: RowRef[];
+  info?: React.ReactNode;
+  action?: React.ReactNode;
+  onOpen?: (() => void) | undefined;
+  /** The weight. */
+  children?: React.ReactNode;
 }) {
-  const { appraisal, open, hasInside, typedBp } = view;
-  const ref: RowRef = { kind: "appraisal", appraisal: appraisal.appraisal };
-  const sectionRows = appraisal.sections.map((section) => ({
-    ref: {
-      kind: "section",
-      appraisal: appraisal.appraisal,
-      id: section.id,
-    } as RowRef,
-    bp: section.weightBp,
-  }));
-  const sectionSum = typedSumOf(ctx.draft, sectionRows);
-  const splitRows = appraisal.split
-    ? [
-        {
-          ref: { kind: "objectives" } as RowRef,
-          bp: appraisal.split.objectivesBp,
-        },
-        ...(appraisal.split.tasksAvailable
-          ? [{ ref: { kind: "tasks" } as RowRef, bp: appraisal.split.tasksBp }]
-          : []),
-      ]
-    : [];
-  const splitSum = typedSumOf(ctx.draft, splitRows);
-  const choice = appraisal.options.length > 1;
-  const counts = typedBp > 0;
-  const insideSum = appraisal.split ? splitSum : sectionSum;
-  /* Said in amber only where the part counts: the weights inside an uncounted one decide nothing. */
-  const off100 = counts && insideSum !== null && insideSum !== 10_000;
-  const summary = appraisalSummary({
-    results: appraisal.split !== null,
-    sections: appraisal.sections.length,
-    counts,
-    sumBp: insideSum,
-  });
-  const name = (
-    <span className="flex items-center gap-2 text-body-md font-semibold text-ink">
-      <span aria-hidden="true" className={cn("size-2.5 rounded-full", tone)} />
-      {appraisal.label}
-    </span>
+  const words = `${depth === 0 ? "font-semibold" : depth === 1 ? "font-medium" : "font-normal"} ${muted ? "text-muted" : "text-ink"}`;
+  return (
+    <TR>
+      <th
+        scope="row"
+        className={`px-4 py-2 text-left align-middle font-normal ${INDENT[depth]}`}
+      >
+        <span className="flex min-h-9 flex-col justify-center">
+          <span className="flex items-center gap-1.5">
+            {onOpen ? (
+              <button
+                type="button"
+                onClick={onOpen}
+                className={`text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${words}`}
+              >
+                {name}
+                <ChevronRight
+                  aria-hidden="true"
+                  className="ml-1 inline size-4 align-[-0.2em] text-muted"
+                />
+              </button>
+            ) : (
+              <span className={words}>{name}</span>
+            )}
+            {info}
+            <Marks ctx={ctx} refs={marked} />
+          </span>
+          {notes
+            .filter((note) => note !== null)
+            .map((note) => (
+              <span key={note} className="max-w-prose text-muted">
+                {note}
+              </span>
+            ))}
+          {action}
+        </span>
+        <RowSentences ctx={ctx} refs={refs} />
+      </th>
+      <TD align="right" className="w-28 whitespace-nowrap py-2 align-top">
+        <span className="flex min-h-9 items-center justify-end">
+          {children}
+        </span>
+      </TD>
+    </TR>
   );
-  const controls = (
-    <>
-      <div>
-        {choice && (
-          <WorkedOutBox
+}
+
+function Part({
+  appraisal,
+  ctx,
+  off,
+  onLook,
+}: {
+  appraisal: AppraisalRow;
+  ctx: Ctx;
+  /** Something inside it does not add up. */
+  off: boolean;
+  onLook: (about: Looking) => void;
+}) {
+  const key = appraisal.appraisal;
+  const ref: RowRef = { kind: "appraisal", appraisal: key };
+  const typed = bpFor(ctx.draft, ref, appraisal.weightBp);
+  const own =
+    workedFor(ctx.draft, ref, appraisal.workedOutFrom) === "OVERALL_RATING";
+  /* The saved weight counts too, so clearing a box to retype it does not take away what is
+     under it. What is wrong is never hidden, whatever the part weighs. */
+  const wrong =
+    off ||
+    appraisal.sections.some((section) =>
+      insideRefs(key, section).some(
+        (one) => ctx.byRow.has(rowKey(one)) || ctx.badBoxes.has(rowKey(one)),
+      ),
+    ) ||
+    (appraisal.split !== null &&
+      (["objectives", "tasks"] as const).some(
+        (kind) => ctx.byRow.has(kind) || ctx.badBoxes.has(kind),
+      ));
+  const open = wrong || (!own && (appraisal.weightBp > 0 || typed > 0));
+  const counted = ctx.editable || appraisal.weightBp > 0;
+  const { split } = appraisal;
+  return (
+    <tbody aria-label={appraisal.label} className="divide-y divide-line">
+      <Line
+        name={appraisal.label}
+        depth={0}
+        ctx={ctx}
+        refs={[ref]}
+        notes={[own ? appraisalDecides(appraisal.label) : null]}
+        onOpen={
+          appraisal.options.length > 1
+            ? () => onLook({ appraisal: key, section: null })
+            : undefined
+        }
+      >
+        {counted ? (
+          <WeightCell
             ctx={ctx}
             rowRef={ref}
             name={appraisal.label}
-            saved={appraisal.workedOutFrom}
-            options={appraisal.options}
+            under={null}
+            savedBp={appraisal.weightBp}
+            strong
           />
+        ) : (
+          <span className="text-muted">{NOT_COUNTED}</span>
         )}
-      </div>
-      <WeightBox
-        ctx={ctx}
-        rowRef={ref}
-        name={appraisal.label}
-        under={null}
-        savedBp={appraisal.weightBp}
-      />
-    </>
-  );
-  const about = (
-    <div
-      className={cn(
-        "flex flex-col gap-1 bg-sunken px-4 pb-3",
-        !(open && hasInside) && "rounded-b-lg",
-      )}
-    >
-      <p className="flex items-center gap-2 pl-[1.75rem]">
-        {summary !== null && (
-          <span
-            className={cn(
-              "tabular text-meta",
-              off100 ? "text-warning-text" : "text-muted",
-            )}
+      </Line>
+      {open && split && (
+        <>
+          <Line
+            name="Objectives"
+            depth={1}
+            ctx={ctx}
+            refs={[{ kind: "objectives" }]}
+            notes={[split.tasksAvailable ? null : TASKS_NOT_COUNTED]}
           >
-            {summary}
-          </span>
-        )}
-        <Marks ctx={ctx} refs={[ref]} />
-      </p>
-      <RowSentences ctx={ctx} refs={[ref]} />
-    </div>
-  );
-  const headerClass = cn(
-    GRID,
-    "rounded-t-lg bg-sunken px-4 pt-2 sm:items-center",
-  );
-
-  return (
-    <section aria-label={appraisal.label}>
-      {!hasInside ? (
-        <div className="rounded-lg border border-line bg-surface">
-          <div className={headerClass}>
-            <h3 className="py-2 pl-[1.75rem]">{name}</h3>
-            {controls}
-          </div>
-          {about}
-        </div>
-      ) : (
-        <Disclosure
-          level={3}
-          chevron="start"
-          region={false}
-          keepMounted
-          open={open}
-          onToggle={onToggle}
-          title={name}
-          aside={controls}
-          below={about}
-          className="bg-surface"
-          headerClassName={headerClass}
-          buttonClassName="items-center px-0 py-2 hover:bg-transparent"
-          panelClassName="p-0"
-        >
-          {appraisal.split && (
-            <div className="flex flex-col gap-3 px-4 py-3">
-              <SplitRow
+            <WeightCell
+              ctx={ctx}
+              rowRef={{ kind: "objectives" }}
+              name="Objectives"
+              under={appraisal.label}
+              savedBp={split.objectivesBp}
+            />
+          </Line>
+          {split.tasksAvailable && (
+            <Line
+              name="Tasks done"
+              depth={1}
+              ctx={ctx}
+              refs={[{ kind: "tasks" }]}
+            >
+              <WeightCell
                 ctx={ctx}
-                label="Objectives"
-                rowRef={{ kind: "objectives" }}
-                savedBp={appraisal.split.objectivesBp}
+                rowRef={{ kind: "tasks" }}
+                name="Tasks done"
+                under={appraisal.label}
+                savedBp={split.tasksBp}
               />
-              {appraisal.split.tasksAvailable ? (
-                <SplitRow
-                  ctx={ctx}
-                  label="Tasks done"
-                  rowRef={{ kind: "tasks" }}
-                  savedBp={appraisal.split.tasksBp}
-                />
-              ) : (
-                <p className="text-body-sm text-muted sm:pl-[1.75rem]">
-                  {TASKS_NOT_COUNTED}
-                </p>
-              )}
-            </div>
+            </Line>
           )}
-
-          {appraisal.sections.length > 0 && (
-            <ul className="divide-y divide-line">
-              {appraisal.sections.map((section) => (
-                <SectionItem
-                  key={section.id}
-                  appraisal={appraisal}
-                  section={section}
-                  ctx={ctx}
-                />
-              ))}
-            </ul>
-          )}
-        </Disclosure>
+        </>
       )}
-    </section>
+      {open &&
+        appraisal.sections.map((section) => (
+          <Section
+            key={section.id}
+            appraisal={appraisal}
+            section={section}
+            ctx={ctx}
+            onOpen={() => onLook({ appraisal: key, section: section.id })}
+          />
+        ))}
+    </tbody>
   );
 }
 
-/** The column headings, once, above the first appraisal. A phone labels each control instead. */
-function Columns() {
-  return (
-    <>
-      <span className="hidden items-center gap-1.5 text-meta text-muted sm:flex">
-        {WORKED_OUT_LABEL}
-        <InfoTooltip label="About worked out from" text={WORKED_OUT_NOTE} />
-      </span>
-      <span aria-hidden="true" className="hidden text-meta text-muted sm:block">
-        {WEIGHT_LABEL}
-      </span>
-    </>
-  );
+/** Every line there is, or could be, for a section under a part. */
+function insideRefs(appraisal: AppraisalKey, section: SectionRow): RowRef[] {
+  return [
+    { kind: "section", appraisal, id: section.id },
+    { kind: "other", appraisal, id: section.id },
+    ...section.subsections.map((sub): RowRef => ({
+      kind: "subsection",
+      appraisal,
+      id: sub.id,
+      parent: section.id,
+    })),
+  ];
 }
 
-function SectionItem({
+function Section({
   appraisal,
   section,
   ctx,
+  onOpen,
 }: {
   appraisal: AppraisalRow;
   section: SectionRow;
   ctx: Ctx;
+  onOpen: () => void;
 }) {
-  const ref: RowRef = {
-    kind: "section",
-    appraisal: appraisal.appraisal,
-    id: section.id,
-  };
+  const key = appraisal.appraisal;
+  const [ref, otherRef, ...subRefs] = insideRefs(key, section) as [
+    RowRef,
+    RowRef,
+    ...RowRef[],
+  ];
   /* A department that is never asked this section: its sentence is the server's. While a set is being
      written there is no box for it, because it cannot carry a weight there. */
   const never = ctx.unavailable.get(sectionKey(section.id)) ?? null;
   const out = never !== null && ctx.editable;
-  const inside = ctx.subsectionsShown && section.subsections.length > 0 && !out;
-  /* One source per level. A section worked out from its own overall rating scores nothing under it:
-     what is under it is still asked and read, and its controls are greyed with the reason. An
-     appraisal worked out from its overall rating does the same to the section's own choice. */
-  const worked = workedFor(ctx.draft, ref, section.workedOutFrom);
-  const choice = section.options.length > 1;
-  const heldByAppraisal =
-    workedFor(
-      ctx.draft,
-      { kind: "appraisal", appraisal: appraisal.appraisal },
-      appraisal.workedOutFrom,
-    ) === "OVERALL_RATING";
-  const ownRating = worked === "OVERALL_RATING";
-  const locked = ownRating;
-  const insideRows = ctx.weighted
-    ? section.subsections
-        .filter((sub) => sub.kind !== "TEXT")
-        .map((sub) => ({
-          ref: {
-            kind: "subsection",
-            appraisal: appraisal.appraisal,
-            id: sub.id,
-            parent: section.id,
-          } as RowRef,
-          bp: sub.weightBp,
-        }))
-    : [];
-  const otherRef: RowRef = {
-    kind: "other",
-    appraisal: appraisal.appraisal,
-    id: section.id,
+  const own =
+    workedFor(ctx.draft, ref, section.workedOutFrom) === "OVERALL_RATING";
+  const holds = ctx.subsectionsShown && section.subsections.length > 0 && !out;
+  /* Weighted, and scored from what is under it: each has a line of its own. Worked out from
+     its overall rating, nothing under it is scored, so there is nothing to weigh. */
+  const listed = holds && ctx.weighted && !own;
+  const scored = section.subsections.filter((sub) => sub.kind !== "TEXT");
+  const spread = () => {
+    /* Whole percents, the remainder to the first. The other questions take none: left at what
+       was typed, the section would come to more than 100%. */
+    const shares = splitEvenly(scored.map((sub) => sub.id));
+    ctx.setMany([
+      ...scored.map((sub) => ({
+        ref: {
+          kind: "subsection",
+          appraisal: key,
+          id: sub.id,
+          parent: section.id,
+        } as RowRef,
+        savedBp: sub.weightBp,
+        text: String(shares[sub.id] ?? 0),
+      })),
+      { ref: otherRef, savedBp: section.otherBp, text: "0" },
+    ]);
   };
-  /* The subsections and the other questions together are what adds up to 100% inside a section. */
-  const insideSum = ctx.weighted
-    ? typedSumOf(ctx.draft, [
-        ...insideRows,
-        { ref: otherRef, bp: section.otherBp },
-      ])
-    : null;
-  /* Whole percents, the remainder to the first: what "Split evenly" puts in the boxes. An answer in
-     words is never scored, so it takes no share. */
-  const scoredSubs = section.subsections.filter((sub) => sub.kind !== "TEXT");
-  const shares = splitEvenly(scoredSubs.map((sub) => sub.id));
-  const subRefs: RowRef[] = section.subsections.map((sub) => ({
-    kind: "subsection",
-    appraisal: appraisal.appraisal,
-    id: sub.id,
-    parent: section.id,
-  }));
-  /* A closed list must never hide what is wrong. While the server has something to say about one of
-     its subsections the list is held open, so the sentence is under the row it is about; the person
-     can close it again once it is put right. With the subsections not shown at all (Use subsections
-     is off) the same sentence is said under the section instead. */
-  const problemInside =
-    inside && subRefs.some((one) => ctx.byRow.has(rowKey(one)));
-  /* Null until the person opens or closes it: then it follows what is normal, which changes with the
-     Weight subsections switch (weighted, the boxes are the point, so it is open). */
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const open = (chosen ?? ctx.weighted) || problemInside;
 
   return (
-    <li className="flex flex-col gap-2 px-4 py-3">
-      <div className={GRID}>
-        <p
-          className={
-            "flex min-w-0 flex-wrap items-center gap-2 text-body-sm font-medium sm:min-h-10 sm:pl-[1.75rem] " +
-            (never !== null ? "text-muted" : "text-ink")
-          }
-        >
-          {section.name}
-          {section.managersOnly && (
-            <Badge tone="neutral" size="sm">
-              Managers only
-            </Badge>
-          )}
-          <Marks ctx={ctx} refs={[ref]} />
-        </p>
-        <div>
-          {choice ? (
-            <WorkedOutBox
-              ctx={ctx}
-              rowRef={ref}
-              name={section.name}
-              saved={section.workedOutFrom}
-              options={section.options}
-              disabled={heldByAppraisal}
-            />
-          ) : (
-            inside && <p className="text-body-sm text-muted">Its subsections</p>
-          )}
-        </div>
+    <>
+      <Line
+        name={section.name}
+        depth={1}
+        muted={never !== null}
+        ctx={ctx}
+        /* What is said about a competency is said here where it has no line. */
+        refs={listed ? [ref] : [ref, ...subRefs]}
+        marked={[ref]}
+        notes={[
+          section.managersOnly ? "People who lead others only" : null,
+          own && !out ? "Worked out from its overall rating" : null,
+          never,
+        ]}
+        onOpen={
+          !out && (section.options.length > 1 || holds) ? onOpen : undefined
+        }
+        action={
+          listed && ctx.editable && scored.length > 0 ? (
+            <button
+              type="button"
+              onClick={spread}
+              aria-label={`${SPLIT_EVENLY_LABEL}, inside ${section.name} under ${appraisal.label}`}
+              className="self-start font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            >
+              {SPLIT_EVENLY_LABEL}
+            </button>
+          ) : undefined
+        }
+      >
         {out ? (
-          <p className="text-body-sm text-muted">{NOT_ASKED_HERE}</p>
+          <span className="text-muted">{NOT_ASKED_HERE}</span>
         ) : (
-          <WeightBox
+          <WeightCell
             ctx={ctx}
             rowRef={ref}
             name={section.name}
@@ -920,121 +800,53 @@ function SectionItem({
             savedBp={section.weightBp}
           />
         )}
-      </div>
-      {never !== null && <p className="text-body-sm text-muted">{never}</p>}
-      {/* Why a control is greyed, in words beside it: the higher level first, since it decides. */}
-      {choice && heldByAppraisal && (
-        <p className="text-meta text-muted">
-          {appraisalDecides(appraisal.label)}
-        </p>
-      )}
-      {ownRating && !(choice && heldByAppraisal) && (
-        <p className="text-meta text-muted">{UNDER_OVERALL_RATING}</p>
-      )}
-      <RowSentences ctx={ctx} refs={inside ? [ref] : [ref, ...subRefs]} />
-      {inside && (
-        <Disclosure
-          dense
-          level={4}
-          open={open}
-          onToggle={() => setChosen(!open)}
-          keepMounted
-          title={`Inside ${section.name}`}
-          meta={
-            <span className="tabular text-body-sm font-normal text-muted">
-              {section.subsections.length === 1
-                ? "1 subsection"
-                : `${String(section.subsections.length)} subsections`}
-              {asTyped(insideSum) ? ` · ${asTyped(insideSum)}` : ""}
-            </span>
+      </Line>
+      {listed &&
+        section.subsections.map((sub) => (
+          <Subsection
+            key={sub.id}
+            appraisal={appraisal}
+            section={section}
+            sub={sub}
+            ctx={ctx}
+          />
+        ))}
+      {listed && (
+        <Line
+          name={OTHER_QUESTIONS_NAME}
+          depth={2}
+          ctx={ctx}
+          refs={[otherRef]}
+          info={
+            <InfoTooltip
+              label="About other questions"
+              text={OTHER_QUESTIONS_NOTE}
+            />
           }
         >
-          <ul className="flex flex-col gap-3 pt-3">
-            {ctx.weighted &&
-              ctx.editable &&
-              !locked &&
-              scoredSubs.length > 0 && (
-                <li className="flex justify-end">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Split evenly, inside ${section.name} under ${appraisal.label}`}
-                    onClick={() =>
-                      ctx.setMany([
-                        ...scoredSubs.map((sub) => ({
-                          ref: {
-                            kind: "subsection",
-                            appraisal: appraisal.appraisal,
-                            id: sub.id,
-                            parent: section.id,
-                          } as RowRef,
-                          savedBp: sub.weightBp,
-                          text: String(shares[sub.id] ?? 0),
-                        })),
-                        /* The subsections share the whole of it, so the other questions take none:
-                         left at what was typed, the section would add up to more than 100%. */
-                        { ref: otherRef, savedBp: section.otherBp, text: "0" },
-                      ])
-                    }
-                  >
-                    {SPLIT_EVENLY_LABEL}
-                  </Button>
-                </li>
-              )}
-            {section.subsections.map((sub) => (
-              <SubsectionItem
-                key={sub.id}
-                appraisal={appraisal}
-                section={section}
-                sub={sub}
-                ctx={ctx}
-                locked={locked}
-              />
-            ))}
-            <li className={GRID}>
-              <p className="flex items-center gap-1.5 text-body-sm text-ink">
-                {OTHER_QUESTIONS_NAME}
-                <InfoTooltip
-                  label="About other questions"
-                  text={OTHER_QUESTIONS_NOTE}
-                />
-              </p>
-              <span />
-              {/* A weight only while subsections are weighted. With that off the server ignores it
-                  and keeps it, so a figure here would claim something that is not so. */}
-              {ctx.weighted ? (
-                <WeightBox
-                  ctx={ctx}
-                  rowRef={otherRef}
-                  name={`${OTHER_QUESTIONS_NAME} in ${section.name}`}
-                  under={appraisal.label}
-                  savedBp={section.otherBp}
-                  disabled={locked}
-                />
-              ) : (
-                <span />
-              )}
-            </li>
-          </ul>
-        </Disclosure>
+          <WeightCell
+            ctx={ctx}
+            rowRef={otherRef}
+            name={`${OTHER_QUESTIONS_NAME} in ${section.name}`}
+            under={appraisal.label}
+            savedBp={section.otherBp}
+          />
+        </Line>
       )}
-    </li>
+    </>
   );
 }
 
-function SubsectionItem({
+function Subsection({
   appraisal,
   section,
   sub,
   ctx,
-  locked = false,
 }: {
   appraisal: AppraisalRow;
   section: SectionRow;
   sub: SubsectionRow;
   ctx: Ctx;
-  /** The section is worked out from its overall rating, so nothing under it is scored. */
-  locked?: boolean;
 }) {
   const ref: RowRef = {
     kind: "subsection",
@@ -1042,88 +854,194 @@ function SubsectionItem({
     id: sub.id,
     parent: section.id,
   };
-  const never = sub.kind === "TEXT";
-  /* A department that is never asked this subsection: the server's sentence, and while a set is being
-     written no box, because it cannot carry a weight there. */
   const sentence = ctx.unavailable.get(subsectionKey(sub.id)) ?? null;
-  const out = sentence !== null && ctx.editable;
   return (
-    <li className="flex flex-col gap-1">
-      <div className={GRID}>
-        <p
-          className={
-            "flex min-w-0 flex-wrap items-center gap-2 text-body-sm " +
-            (sentence !== null ? "text-muted" : "text-ink")
-          }
-        >
-          {sub.name}
-          <Marks ctx={ctx} refs={[ref]} />
-        </p>
-        {out ? (
-          <p className="text-body-sm text-muted sm:col-span-2">
-            {NOT_ASKED_HERE}
-          </p>
-        ) : never ? (
-          <p className="text-body-sm text-muted sm:col-span-2">
-            {TEXT_NEVER_SCORED}
-          </p>
-        ) : (
-          <>
-            <WorkedOutBox
-              ctx={ctx}
-              rowRef={ref}
-              name={sub.name}
-              saved={sub.workedOutFrom}
-              options={WORKED_OUT_OPTIONS.map((option) => option.value)}
-              disabled={locked}
-            />
-            {ctx.weighted ? (
-              <WeightBox
-                ctx={ctx}
-                rowRef={ref}
-                name={sub.name}
-                under={appraisal.label}
-                savedBp={sub.weightBp}
-                disabled={locked}
-              />
-            ) : (
-              <span />
-            )}
-          </>
-        )}
-      </div>
-      {sentence !== null && (
-        <p className="text-body-sm text-muted">{sentence}</p>
+    <Line
+      name={sub.name}
+      depth={2}
+      muted={sentence !== null}
+      ctx={ctx}
+      refs={[ref]}
+      notes={[sub.kind === "TEXT" ? TEXT_NEVER_SCORED : null, sentence]}
+    >
+      {sentence !== null && ctx.editable ? (
+        <span className="text-muted">{NOT_ASKED_HERE}</span>
+      ) : sub.kind === "TEXT" ? null : (
+        <WeightCell
+          ctx={ctx}
+          rowRef={ref}
+          name={sub.name}
+          under={appraisal.label}
+          savedBp={sub.weightBp}
+        />
       )}
-      <RowSentences ctx={ctx} refs={[ref]} />
-    </li>
+    </Line>
   );
 }
 
-function SplitRow({
+/** A weight in the table: a box, or for a reader the figure, and in words where it is none. */
+function WeightCell({
+  strong = false,
+  ...props
+}: Omit<React.ComponentProps<typeof WeightBox>, "showLabel" | "disabled"> & {
+  strong?: boolean;
+}) {
+  if (!props.ctx.editable)
+    return props.savedBp > 0 ? (
+      <span className={`tabular text-ink ${strong ? "font-semibold" : ""}`}>
+        {weightLabel(props.savedBp)}
+      </span>
+    ) : (
+      <span className="text-muted">{NOT_COUNTED}</span>
+    );
+  return (
+    <span data-weight={rowKey(props.rowRef)} className="block w-28 text-left">
+      <WeightBox {...props} showLabel={false} />
+    </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * What a part or a section is worked out from, and the same for each competency in it.
+ *
+ * A choice made here is part of the draft, like a weight typed in the table, and is saved
+ * with it. A choice belongs to the section and not to the part it was opened from, so it
+ * reads the same under both. For a department, and for a reader, it is words.
+ */
+function WorkedOutDialog({
+  open,
+  about,
+  structure,
   ctx,
-  label,
-  rowRef,
-  savedBp,
+  onClose,
 }: {
+  open: boolean;
+  about: Looking;
+  structure: Structure;
   ctx: Ctx;
+  onClose: () => void;
+}) {
+  const appraisal = structure.appraisals.find(
+    (one) => one.appraisal === about.appraisal,
+  );
+  const section =
+    appraisal?.sections.find((one) => one.id === about.section) ?? null;
+  if (!appraisal || (about.section !== null && !section)) return null;
+  const partRef: RowRef = { kind: "appraisal", appraisal: about.appraisal };
+  const byRating = (ref: RowRef, saved: WorkedOutFrom) =>
+    workedFor(ctx.draft, ref, saved) === "OVERALL_RATING";
+  const partDecides = byRating(partRef, appraisal.workedOutFrom);
+  const row = section ?? appraisal;
+  const ref: RowRef = section
+    ? { kind: "section", appraisal: about.appraisal, id: section.id }
+    : partRef;
+  const own = byRating(ref, row.workedOutFrom);
+  const picks = ctx.editable && !ctx.workedLocked;
+  const subs = section && ctx.subsectionsShown ? section.subsections : [];
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={row === section ? section.name : appraisal.label}
+      footer={
+        <Button variant="accent" onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          {/* A server that sent no choices has none to offer, and absent is not "its
+              questions", so nothing is said. */}
+          {row.options.length > 1 && (
+            <Choice label={WORKED_OUT_LABEL}>
+              <WorkedOutBox
+                ctx={ctx}
+                rowRef={ref}
+                name={row === section ? section.name : appraisal.label}
+                saved={row.workedOutFrom}
+                options={row.options}
+                disabled={section !== null && partDecides}
+                showLabel={false}
+              />
+            </Choice>
+          )}
+          {section !== null && partDecides ? (
+            <p className="text-body-sm text-muted">
+              {appraisalDecides(appraisal.label)}
+            </p>
+          ) : (
+            own && (
+              <p className="text-body-sm text-muted">{UNDER_OVERALL_RATING}</p>
+            )
+          )}
+        </div>
+        {subs.length > 0 && !own && !partDecides && (
+          <div>
+            <h3 className="mb-2 text-body-sm font-semibold text-ink">
+              Competencies
+            </h3>
+            <ul className="divide-y divide-line border-y border-line">
+              {subs.map((sub) => {
+                const sentence =
+                  ctx.unavailable.get(subsectionKey(sub.id)) ?? null;
+                return (
+                  <li key={sub.id} className="py-2">
+                    <Choice label={sub.name}>
+                      {sub.kind === "TEXT" ? null : (
+                        <WorkedOutBox
+                          ctx={ctx}
+                          rowRef={{
+                            kind: "subsection",
+                            appraisal: about.appraisal,
+                            id: sub.id,
+                            parent: section!.id,
+                          }}
+                          name={sub.name}
+                          saved={sub.workedOutFrom}
+                          options={WORKED_OUT_OPTIONS.map((one) => one.value)}
+                          showLabel={false}
+                        />
+                      )}
+                    </Choice>
+                    {(sub.kind === "TEXT" || sentence !== null) && (
+                      <p className="text-body-sm text-muted">
+                        {sentence ?? TEXT_NEVER_SCORED}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {!ctx.weighted && (
+              <p className="mt-3 text-body-sm text-muted">{COUNT_EQUALLY}</p>
+            )}
+          </div>
+        )}
+        {picks && (
+          <p className="text-body-sm text-muted">
+            Kept when you save the weights.
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** A name and what it is worked out from, on one line. */
+function Choice({
+  label,
+  children,
+}: {
   label: string;
-  rowRef: RowRef;
-  savedBp: number;
+  children: React.ReactNode;
 }) {
   return (
-    <div className={GRID}>
-      <p className="flex items-center text-body-sm font-medium text-ink sm:min-h-10 sm:pl-[1.75rem]">
-        {label}
-      </p>
-      <span />
-      <WeightBox
-        ctx={ctx}
-        rowRef={rowRef}
-        name={label}
-        under="Results"
-        savedBp={savedBp}
-      />
+    <div className="flex min-h-10 items-center justify-between gap-4">
+      <span className="min-w-0 text-body-sm font-medium text-ink">{label}</span>
+      <div className="w-44 shrink-0 text-right">{children}</div>
     </div>
   );
 }
@@ -1142,6 +1060,7 @@ export function WeightBox({
   under,
   savedBp,
   disabled = false,
+  showLabel = true,
 }: {
   ctx: Ctx;
   rowRef: RowRef;
@@ -1150,6 +1069,8 @@ export function WeightBox({
   savedBp: number;
   /** Greyed, with the reason beside the row it belongs to: kept as it is and not changed here. */
   disabled?: boolean;
+  /** False where a column heading already says it on a phone. */
+  showLabel?: boolean;
 }) {
   const key = rowKey(rowRef);
   const text = textFor(ctx.draft, rowRef, savedBp);
@@ -1166,9 +1087,11 @@ export function WeightBox({
   }
   return (
     <div className="flex flex-col gap-1">
-      <span aria-hidden="true" className="text-meta text-muted sm:hidden">
-        {WEIGHT_LABEL}
-      </span>
+      {showLabel && (
+        <span aria-hidden="true" className="text-meta text-muted sm:hidden">
+          {WEIGHT_LABEL}
+        </span>
+      )}
       <Input
         type="number"
         min={0}

@@ -8,8 +8,7 @@ import { ApiError } from "@/lib/api/client";
  * The switch for whether a sub-department with no weights of its own follows the department above it.
  *
  * The cases are the states that are not simply "on" and "off": a server that does not say, settings still on their way, somebody who may look and not change, and that turning it **on**
- * asks first where turning it off does not (the other way round from the mover switch). The sentence
- * under it is the server's and is drawn as it came.
+ * asks first where turning it off does not (the other way round from the mover switch).
  */
 
 const setFollow = vi.fn<(next: boolean) => Promise<object>>(async () => ({}));
@@ -38,24 +37,12 @@ vi.mock("@/lib/store/features", async (original) => ({
 
 import { FollowParentRow } from "@/app/(app)/settings/performance/follow-parent-row";
 
-const OFF_SENTENCE =
-  "A sub-department that has no weights of its own is scored on the company's weights, whether or not the department it belongs to has some. It is fixed for each period when the period starts.";
-const ON_SENTENCE =
-  "A sub-department that has no weights of its own is scored on the weights of the nearest department above it that has some, and on the company's if none does. It is fixed for each period when the period starts.";
-
-const mount = (
-  props: Partial<Parameters<typeof FollowParentRow>[0]> = {},
-  over: Partial<FeatureState> = {},
-) => {
+const mount = (over: Partial<FeatureState> = {}) => {
   features = { ...features, ...over };
   const onChanged = vi.fn();
   const view = render(
     <ToastProvider>
-      <FollowParentRow
-        sentence={OFF_SENTENCE}
-        onChanged={onChanged}
-        {...props}
-      />
+      <FollowParentRow onChanged={onChanged} />
     </ToastProvider>,
   );
   return { onChanged, ...view };
@@ -81,7 +68,7 @@ describe("the switch", () => {
   });
 
   it("reads on where the company has chosen on", () => {
-    mount({ sentence: ON_SENTENCE }, { subDepartmentsFollowParent: true });
+    mount({ subDepartmentsFollowParent: true });
     expect(the()).toBeChecked();
   });
 
@@ -104,26 +91,6 @@ describe("the switch", () => {
   });
 });
 
-describe("the server's sentence", () => {
-  it("is drawn verbatim under the switch", () => {
-    mount();
-    expect(screen.getByText(OFF_SENTENCE)).toBeInTheDocument();
-  });
-
-  it("is the one the server sent for the rule in force, so it follows what the server says", () => {
-    mount({ sentence: ON_SENTENCE }, { subDepartmentsFollowParent: true });
-    expect(screen.getByText(ON_SENTENCE)).toBeInTheDocument();
-    expect(screen.queryByText(OFF_SENTENCE)).toBeNull();
-  });
-
-  it("is not made up where the server sent none", () => {
-    mount({ sentence: null });
-    expect(
-      screen.queryByText(/A sub-department that has no weights/),
-    ).toBeNull();
-  });
-});
-
 describe("turning it on", () => {
   it("asks first, and says what it does and that a started period keeps its rule", async () => {
     mount();
@@ -133,13 +100,13 @@ describe("turning it on", () => {
     });
     expect(
       within(dialog).getByText(
-        /A period that has already started keeps the rule it started with\./,
+        /one that is running keeps the rule it started with\./,
       ),
     ).toBeInTheDocument();
     expect(setFollow).not.toHaveBeenCalled();
   });
 
-  it("saves only once it is confirmed, and tells the page to read the sentence again", async () => {
+  it("saves only once it is confirmed, and tells the page to read again what each department follows", async () => {
     const { onChanged } = mount();
     await userEvent.click(the());
     await userEvent.click(screen.getByRole("button", { name: "Switch it on" }));
@@ -172,10 +139,7 @@ describe("turning it on", () => {
 
 describe("turning it off", () => {
   it("is one press with no question, because off is what every company had", async () => {
-    const { onChanged } = mount(
-      { sentence: ON_SENTENCE },
-      { subDepartmentsFollowParent: true },
-    );
+    const { onChanged } = mount({ subDepartmentsFollowParent: true });
     await userEvent.click(the());
     expect(setFollow).toHaveBeenCalledWith(false);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
@@ -185,31 +149,23 @@ describe("turning it off", () => {
 
 describe("three states that are not off", () => {
   it("offers no switch where the server has not said, and no claim that it is off", () => {
-    const { container } = mount(
-      { sentence: null },
-      { subDepartmentsFollowParent: null },
-    );
+    const { container } = mount({ subDepartmentsFollowParent: null });
     expect(screen.queryByRole("switch")).toBeNull();
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("draws nothing even with a sentence where the settings do not say: a sentence about a switch there is not", () => {
-    const { container } = mount({}, { subDepartmentsFollowParent: null });
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("draws nothing while the company's settings are on their way", () => {
-    const { container } = mount(
-      { sentence: null },
-      { subDepartmentsFollowParent: null, loading: true },
-    );
+    const { container } = mount({
+      subDepartmentsFollowParent: null,
+      loading: true,
+    });
     expect(container).toBeEmptyDOMElement();
   });
 });
 
 describe("a reader who may not change it", () => {
   it("sees the switch greyed: the page says why, once, over the list", () => {
-    mount({}, { editable: false });
+    mount({ editable: false });
     expect(the()).toBeDisabled();
   });
 });

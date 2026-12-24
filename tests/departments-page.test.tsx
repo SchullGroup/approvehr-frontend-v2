@@ -23,9 +23,10 @@ import {
 /**
  * Departments, in Appraisal scoring: the list, and one department's own page.
  *
- * What is asserted is what a person can see and do, and where the words come from. Every sentence is
- * the server's and is drawn as it came; a state is a state the server said (a department is never
- * "following the company" because nothing was said); a set is saved **whole**, with what the department
+ * What is asserted is what a person can see and do, and where the words come from. The list says
+ * where each stands in a few words, and a department's own page carries the server's sentence as it came;
+ * a state is a state the server said (a department is never "following the company" because nothing was
+ * said); a set is saved **whole**, with what the department
  * is never asked left out; and nothing is offered to a reader the server would refuse.
  */
 
@@ -171,7 +172,7 @@ beforeEach(() => {
 });
 
 describe("the list", () => {
-  it("names each department, how many are in it, where it stands, and the server's sentence", () => {
+  it("names each department, how many are in it, and where it stands", () => {
     mount(
       viewOf([
         follows(DEPT_IDS.ops, "Operations", { people: 12 }),
@@ -180,18 +181,11 @@ describe("the list", () => {
     );
     const ops = screen.getByText("Operations").closest("tr")!;
     expect(within(ops).getAllByText("12 people").length).toBeGreaterThan(0);
-    /* Said once: the server's sentence for it says no more than this. */
     expect(within(ops).getByText("Follows the company")).toBeInTheDocument();
-    expect(within(ops).queryByText(/follows the company's weights/)).toBeNull();
     const sales = screen.getByText("Sales").closest("tr")!;
     expect(within(sales).getAllByText("1 person").length).toBeGreaterThan(0);
     expect(
       within(sales).getByText(/Own weights · Differs from the company/),
-    ).toBeInTheDocument();
-    expect(
-      within(sales).getByText(
-        "Sales has weights of its own, which differ from the company's. They apply to Sales only.",
-      ),
     ).toBeInTheDocument();
   });
 
@@ -207,44 +201,27 @@ describe("the list", () => {
       ]),
     );
     expect(screen.queryByText(/Differs from the company/)).toBeNull();
-    expect(screen.getByText(/Own weights/)).toBeInTheDocument();
+    /* Its own all the same: it is never listed as following. */
+    expect(screen.getByText("Own weights")).toBeInTheDocument();
+    expect(screen.queryByText(/Follows/)).toBeNull();
   });
 
-  it("draws the server's sentence for a set equal to the company's, and does not hide it", () => {
+  it("puts a sub-department under its parent, and leaves what it does not inherit to the parent's own page", async () => {
     const sentence =
-      "Operations has weights of its own, which are the same as the company's today. If the company's weights change, Operations's will not follow.";
+      "Operations has weights of its own, which differ from the company's. They apply to Operations only. Its sub-departments (Support) do not inherit them: each follows the company unless it has weights of its own.";
     mount(
       viewOf([
-        owns(DEPT_IDS.ops, "Operations", {
-          differs: false,
-          sameAsCompany: true,
-          sentence,
-        }),
-      ]),
-    );
-    expect(screen.getByText(sentence)).toBeInTheDocument();
-  });
-
-  it("puts a sub-department under its parent, and draws no sentence of ours about inheriting", () => {
-    mount(
-      viewOf([
-        follows(DEPT_IDS.support, "Support", {
-          parentId: DEPT_IDS.ops,
-          sentence: "Support follows the company's weights.",
-        }),
-        owns(DEPT_IDS.ops, "Operations", {
-          sentence:
-            "Operations has weights of its own, which differ from the company's. They apply to Operations only. Its sub-departments (Support) do not inherit them: each follows the company unless it has weights of its own.",
-        }),
+        follows(DEPT_IDS.support, "Support", { parentId: DEPT_IDS.ops }),
+        owns(DEPT_IDS.ops, "Operations", { sentence }),
       ]),
     );
     const names = within(screen.getByRole("table"))
       .getAllByRole("link")
       .map((one) => one.textContent);
     expect(names).toEqual(["Operations", "Support"]);
-    expect(screen.queryByText(/inherit/i)).toBe(
-      screen.getByText(/do not inherit them/),
-    );
+    expect(screen.queryByText(/inherit/i)).toBeNull();
+    await open("Operations");
+    expect(screen.getByText(sentence)).toBeInTheDocument();
   });
 
   it("says Archived of an archived department the server still lists", () => {
@@ -325,11 +302,11 @@ describe("the list", () => {
     expect(screen.getByRole("link", { name: "Operations" })).toBeVisible();
   });
 
-  it("puts the mover switch's sentence, the server's, under the departments", () => {
+  it("puts the mover switch under the departments, saying it once", () => {
     mount(viewOf([follows(DEPT_IDS.ops, "Operations")]));
     expect(
-      screen.getByText(/^A person who changes department during a period/),
-    ).toBeInTheDocument();
+      screen.queryByText(/^A person who changes department during a period/),
+    ).toBeNull();
     expect(
       screen.getByRole("switch", {
         name: "Keep people on the weights of the department they started the period in",
@@ -394,17 +371,16 @@ describe("a department that follows the company", () => {
   const view = () =>
     viewOf([follows(DEPT_IDS.ops, "Operations")], { company: companyOf() });
 
-  it("opens to the company's weights, read only, with the reason", async () => {
+  it("opens to the company's weights, read only, saying it follows and how to change that", async () => {
     mount(view());
     await open("Operations");
     expect(
       screen.getByRole("heading", { name: "Operations" }),
     ).toBeInTheDocument();
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(screen.getByText(/^Follows the company · /)).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "These are the company's weights, which Operations follows. Give Operations its own weights to change them for Operations only.",
-      ),
+      screen.getByRole("button", { name: "Give Operations its own weights" }),
     ).toBeInTheDocument();
     /* What each appraisal is worth is the company's: 40, 40, 20. */
     expect(screen.getByText("Results")).toBeInTheDocument();
@@ -521,12 +497,11 @@ describe("a department that follows the company", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Give Operations its own weights" }),
     );
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(check).toHaveBeenCalled());
+    expect(save).not.toHaveBeenCalled();
     release(ok);
-    await waitFor(
-      () => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-      settle,
-    );
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), settle);
   });
 
   it("is asked about as the department it is, with the whole set", async () => {
@@ -541,7 +516,7 @@ describe("a department that follows the company", () => {
     expect(body.sections).toHaveLength(3);
   });
 
-  it("keeps Save shut on a blocker and says it under the row it names, in the server's words", async () => {
+  it("saves nothing over a blocker and says it under the row it names, in the server's words", async () => {
     const message =
       "The sections under Manager appraisal add up to 90%. They have to make 100% exactly, so a score can be explained. Add 10%.";
     check.mockResolvedValue({
@@ -563,23 +538,21 @@ describe("a department that follows the company", () => {
     expect(
       await screen.findByText(message, undefined, settle),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
+    );
+    expect(save).not.toHaveBeenCalled();
   });
 
-  it("tells the person it saved, by department, and says the server's sentence for what it is now", async () => {
+  it("says it saved, quietly, where Save was", async () => {
     mount(view());
     await open("Operations");
     await userEvent.click(
       screen.getByRole("button", { name: "Give Operations its own weights" }),
     );
-    await waitFor(
-      () => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-      settle,
-    );
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(
-      await screen.findByText("Weights saved for Operations"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
   });
 
   it("shows the server's refusal beside Save, in its own words, and keeps the set", async () => {
@@ -648,8 +621,22 @@ describe("what a department is never asked", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Give Operations its own weights" }),
     );
-    await waitFor(() => expect(check).toHaveBeenCalled(), settle);
-    const [, body] = check.mock.calls[0] as [string, ApiDepartmentBody];
+    /* Its share has to go to the sections that are asked, and nothing is sent until it does. */
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).not.toHaveBeenCalled();
+    for (const appraisal of ["Manager appraisal", "Self appraisal"]) {
+      const core = weight(`Core competencies, weight under ${appraisal}`);
+      const other = weight(
+        `Behavioural competencies, weight under ${appraisal}`,
+      );
+      await userEvent.clear(core);
+      await userEvent.type(core, "60");
+      await userEvent.clear(other);
+      await userEvent.type(other, "40");
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalled(), settle);
+    const [, body] = save.mock.calls[0] as [string, ApiDepartmentBody];
     expect(body.sections.map((one) => one.sectionId)).not.toContain(
       SECTION_IDS.leadership,
     );
@@ -672,29 +659,29 @@ describe("a department with weights of its own", () => {
     expect(screen.queryByText(/These are the company's weights/)).toBeNull();
   });
 
-  it("has Save shut until something changes, as the company's does", async () => {
+  it("has nothing to save until something changes, as the company's does", async () => {
     mount(view());
     await open("Operations");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-    expect(screen.getByText("Nothing has changed yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
   });
 
   it("saves the whole set under its own id after a change the server accepts", async () => {
     mount(view());
     await open("Operations");
-    const box = weight("Results, weight");
-    await userEvent.clear(box);
-    await userEvent.type(box, "45");
-    await waitFor(
-      () => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-      settle,
-    );
+    for (const [name, share] of [
+      ["Results, weight", "45"],
+      ["Manager appraisal, weight", "35"],
+    ] as const) {
+      await userEvent.clear(weight(name));
+      await userEvent.type(weight(name), share);
+    }
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const [id, body] = save.mock.calls[0] as [string, ApiDepartmentBody];
     expect(id).toBe(DEPT_IDS.ops);
     expect(body.appraisals.RESULTS.weightBp).toBe(4500);
-    expect(body.appraisals.MANAGER.weightBp).toBe(3000);
+    expect(body.appraisals.MANAGER.weightBp).toBe(3500);
   });
 
   it("shows a stale set in the server's words, under the row they name", async () => {
@@ -877,7 +864,7 @@ describe("the mover switch under the list", () => {
 });
 
 describe("the sub-department switch under the list", () => {
-  it("sits under the mover switch with the server's sentence, off until the company chooses", () => {
+  it("sits under the mover switch, off until the company chooses, and says it once", () => {
     mount(viewOf([follows(DEPT_IDS.ops, "Operations")]));
     const names = screen
       .getAllByRole("switch")
@@ -892,10 +879,8 @@ describe("the sub-department switch under the list", () => {
       }),
     ).not.toBeChecked();
     expect(
-      screen.getByText(
-        /A sub-department that has no weights of its own is scored on the company's weights/,
-      ),
-    ).toBeInTheDocument();
+      screen.queryByText(/A sub-department that has no weights of its own/),
+    ).toBeNull();
   });
 
   it("is offered only where the server says it, and says nothing else where it does not", () => {
@@ -916,28 +901,22 @@ describe("a sub-department that follows the department above it", () => {
       followsParent(DEPT_IDS.support, "Support", sales),
     ]);
 
-  it("is listed as following that department, with the server's sentence, and not as following the company", () => {
+  it("is listed as following that department, and not as following the company", () => {
     mount(view());
     const row = screen.getByText("Support").closest("tr")!;
     expect(
       within(row).getByText("Follows Sales · Differs from the company"),
     ).toBeInTheDocument();
     expect(within(row).queryByText("Follows the company")).toBeNull();
-    expect(
-      within(row).getByText(
-        "Support has no weights of its own, so it follows Sales's: if Sales's weights change, so do Support's. Give Support weights of its own to stop that.",
-      ),
-    ).toBeInTheDocument();
   });
 
-  it("opens to the weights it follows, read only, with a reason that names the department", async () => {
+  it("opens to the weights it follows, read only, naming the department it follows", async () => {
     mount(view());
     await open("Support");
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(screen.getByText(/^Follows Sales · /)).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "These are Sales's weights, which Support follows. Give Support its own weights to change them for Support only.",
-      ),
+      screen.getByRole("button", { name: "Give Support its own weights" }),
     ).toBeInTheDocument();
     /* The weights it follows: Results 50. Never the company's 40. */
     expect(screen.getAllByText("50%").length).toBeGreaterThan(0);

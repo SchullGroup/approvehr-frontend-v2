@@ -19,15 +19,12 @@ import { AskingSwitchRow } from "./asking-switch-row";
  * period starts**. Turning it on changes whose weights some people are scored on,
  * so it asks first; turning it off is one press.
  *
- * `sentence` is the rule in force in the server's words, drawn as it came. `null`
- * for the setting is a server that has not said, which is not "off".
+ * `null` for the setting is a server that has not said, which is not "off".
  */
 export function FollowParentRow({
-  sentence,
   onChanged,
 }: {
-  sentence: string | null;
-  /** Called after a save, so the sentence is read again. */
+  /** Called after a save, so what each department follows is read again. */
   onChanged: () => void;
 }) {
   const features = useFeatureSettings();
@@ -38,7 +35,6 @@ export function FollowParentRow({
     <AskingSwitchRow
       label={FOLLOW_LABEL}
       help={FOLLOW_NOTE}
-      description={sentence ?? undefined}
       checked={on}
       busy={
         !features.editable || features.saving === "subDepartmentsFollowParent"

@@ -8,7 +8,6 @@ import {
   departmentBody,
   departmentRows,
   departmentStructure,
-  followsParentReason,
   keepFollowingLabel,
   peopleLabel,
   sectionKey,
@@ -341,12 +340,6 @@ describe("a sub-department that follows the department above it", () => {
     expect(
       structure.appraisals.find((one) => one.appraisal === "RESULTS")?.weightBp,
     ).toBe(5000);
-  });
-
-  it("says why its weights cannot be typed over, naming the department it follows", () => {
-    expect(followsParentReason("Support", "Sales")).toBe(
-      "These are Sales's weights, which Support follows. Give Support its own weights to change them for Support only.",
-    );
   });
 
   it("backs out of starting a set to the department it followed, and to the company for the others", () => {
