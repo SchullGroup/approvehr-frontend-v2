@@ -57,6 +57,11 @@ const report = (
   }) as unknown as ApiCycleReport;
 
 const table = () => within(screen.getByRole("table"));
+/* The part's name leads its cell; who it was left out for is under it. */
+const nameOf = (row: HTMLElement) =>
+  /^(Delivery|Craft|Conduct|Core|Self-assessment)/.exec(
+    within(row).getByRole("rowheader").textContent ?? "",
+  )?.[0];
 
 describe("the report's parts", () => {
   it("has a row for a section of the company's own, with its weight, who it counted for and their average", () => {
@@ -74,10 +79,7 @@ describe("the report's parts", () => {
         )}
       />,
     );
-    const names = table()
-      .getAllByRole("row")
-      .slice(1)
-      .map((row) => within(row).getAllByRole("cell")[0]?.textContent);
+    const names = table().getAllByRole("row").slice(1).map(nameOf);
     /* The old part weighted at nothing is not listed, as before; the sections follow the old parts. */
     expect(names).toEqual(["Delivery", "Craft", "Conduct"]);
 
@@ -89,7 +91,7 @@ describe("the report's parts", () => {
     expect(
       craft.getByText(/Nothing has been recorded for this yet\./),
     ).toBeInTheDocument();
-    expect(craft.getByText("2 people")).toBeInTheDocument();
+    expect(craft.getByText(/^Left out for 2:/)).toBeInTheDocument();
   });
 
   it("sits with the manager's parts, before Self-assessment, where the API says which appraisal each row is under", () => {
@@ -128,15 +130,15 @@ describe("the report's parts", () => {
         }
       />,
     );
-    expect(
-      table()
-        .getAllByRole("row")
-        .slice(1)
-        .map((row) => within(row).getAllByRole("cell")[0]?.textContent),
-    ).toEqual(["Delivery", "Core", "Craft", "Self-assessment"]);
+    expect(table().getAllByRole("row").slice(1).map(nameOf)).toEqual([
+      "Delivery",
+      "Core",
+      "Craft",
+      "Self-assessment",
+    ]);
   });
 
-  it("says nothing to average for one that counted for nobody, never 0", () => {
+  it("says there is no average for one that counted for nobody, never 0", () => {
     render(
       <Parts
         report={report(
@@ -148,7 +150,7 @@ describe("the report's parts", () => {
     const craft = within(
       table().getByText("Craft").closest("tr") as HTMLElement,
     );
-    expect(craft.getByText("Nothing to average")).toBeInTheDocument();
+    expect(craft.getByText("No average")).toBeInTheDocument();
     expect(craft.getByText("0 of 5")).toBeInTheDocument();
   });
 

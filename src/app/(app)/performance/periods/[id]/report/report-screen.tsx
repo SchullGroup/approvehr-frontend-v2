@@ -1,58 +1,55 @@
 "use client";
 
-import { LineChart, UserX, Users } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, Users } from "lucide-react";
 import {
-  Badge,
-  BarChart,
   ButtonLink,
   Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  ColumnChart,
   EmptyState,
+  LoadState,
+  TableWrap,
+  Tabs,
   TBody,
   TD,
+  TDPrimary,
+  TextLink,
   TH,
   THead,
   TR,
-  TableWrap,
-  Tabs,
-  TextLink,
-  LoadState,
 } from "@/components/ui";
 import type { TabItem } from "@/components/ui";
+import { rowClick } from "@/components/ui/table";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import {
   outOf5FromBp,
   outOf5Label,
-  scoreLabel,
   scoreWords,
   weightLabel,
   type ApiBandCount,
   type ApiCycleReport,
   type ApiNamedOnList,
   type ApiScoreRegister,
-  type ScoreBand,
+  type ApiScoreRow,
 } from "@/lib/api/performance";
-import { listedParts } from "@/lib/performance/results";
+import {
+  departmentResults,
+  headlineWords,
+  listedParts,
+} from "@/lib/performance/results";
 import { sentenceOf } from "@/lib/api/department-weights";
 import { useUrlTab } from "@/hooks/use-url-tab";
+import { cn } from "@/lib/cn";
 import { useCan } from "@/lib/permissions";
-import {
-  BAND_TONE,
-  useCycleRegister,
-  useCycleReport,
-} from "@/lib/store/performance";
-import { REPORT_TABS, type ReportTabId } from "./tabs";
+import { useCycleRegister, useCycleReport } from "@/lib/store/performance";
+import { inOurWords, sharedNote } from "@/lib/performance/follow-up-words";
+import { scoreHeadline } from "@/lib/performance/score-wording";
 import { stageWords } from "@/lib/performance/stage-words";
+import { AverageBar, DepartmentTable } from "../../../results/average-tables";
+import { REPORT_TABS, type ReportTabId } from "./tabs";
 import { AppraisersTab } from "./appraisers-tab";
 
-/**
- * Three tabs, and the third only when somebody needs following up. What came in
- * and who has signed off is the period page's bar and its next step, so it is
- * not said a second time here.
- */
 const SCORES_TAB: TabItem = { id: "marks", label: "Scores" };
 const PARTS_TAB: TabItem = { id: "parts", label: "Parts of the score" };
 const APPRAISERS_TAB: TabItem = { id: "appraisers", label: "Appraisers" };
@@ -68,37 +65,13 @@ function followUpCount(report: ApiCycleReport): number {
 }
 
 /**
- * How a cycle came out.
+ * How a period came out: the spread of scores, the parts they are made of, the
+ * people who wrote them, and who is still missing something.
  *
- * ## Every denominator is on screen beside its numerator
- *
- * This is the one screen in the module where that rule is the design rather than
- * a detail. The audit of the incumbent's own performance dashboard found
- * "Completed Criteria 0 — out of 0 total criteria" and "Avg Weight Used 0%"
- * rendered directly above "Performance Score 3.9 — Organization Avg" and a
- * distribution claiming an employee at 92.4% criteria completion. Zero criteria
- * existed. The headline number on the module's front page was computed from data
- * the rest of their product said did not exist.
- *
- * So: forms are counted over the people who have a form, marks over the people
- * the register covers, and the two live in separate cards each stating its own
- * total. The API returns them as two blocks for the same reason. Nothing here
- * divides one by the other, and no figure is rendered without the population it
- * came from.
- *
- * ## An unscored person is not in the bottom band
- *
- * The distribution has five bands and a sixth row that is deliberately **not** a
- * band: people with no mark. Banding them would put somebody nobody assessed in
- * *Below expectations*, which is the distribution's version of paying somebody ₦0
- * because no attendance row exists. The band comes from the API on the row; this
- * screen never compares a score against a threshold.
- *
- * ## An excluded part is reported as excluded, in the API's words
- *
- * "Leadership was not counted for 14 people — they manage nobody" is a true
- * sentence about a company. "Leadership: 0%" is not. Every exclusion is rendered
- * with the register's own note and its own headcount.
+ * Every count has what it is out of beside it. A person with no score is in no
+ * rating at all, never in the lowest one, and a part left out for somebody is
+ * said to be left out, in the server's words, rather than shown as nought. The
+ * rating of a score is the server's: nothing here compares one with a threshold.
  */
 export function PeriodReportScreen({
   cycleId,
@@ -133,42 +106,32 @@ export function PeriodReportScreen({
           },
         ]}
         title="Report"
-        meta={
-          cycle ? (
-            <Badge
-              tone={cycle.stage === "PUBLISHED" ? "neutral" : "info"}
-              size="sm"
-              dot
-            >
-              {stageWords(cycle.stageLabel)}
-            </Badge>
-          ) : undefined
-        }
+        {...(cycle
+          ? {
+              meta: (
+                <StatusLine
+                  tone={cycle.stage === "PUBLISHED" ? "good" : "moving"}
+                >
+                  {headlineWords(stageWords(cycle.stageLabel))}
+                </StatusLine>
+              ),
+            }
+          : {})}
       />
 
-      <PageBody className="flex flex-col gap-6">
+      <PageBody>
         {!canSeeCompany ? (
-          /* An empty state, not a notice on an empty page.
-             ------------------------------------------------
-             Word for word the argument `period-screen.tsx` already makes for
-             its own version of this: a `Callout` on an otherwise blank screen
-             reads as a warning about something that went wrong. Nothing went
-             wrong — this page is a company-wide aggregate and this reader is
-             not its audience — so it looks like a screen that is simply not
-             for you, and points at the one that is. */
-          <Card>
-            <EmptyState
-              plain
-              icon={<Users aria-hidden="true" />}
-              title="This page covers the whole company"
-              description="It shows everyone's scores together, so it is only open to people who can see every employee's record."
-              action={
-                <ButtonLink href="/performance" variant="outline">
-                  Your own rating
-                </ButtonLink>
-              }
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<Users aria-hidden="true" />}
+            title="This page covers the whole company"
+            description="It shows everyone's scores together, so it is only open to people who can see every employee's record."
+            action={
+              <ButtonLink href="/performance" variant="outline">
+                Your own rating
+              </ButtonLink>
+            }
+          />
         ) : DEMO_ENABLED && !detail.available ? (
           <Callout tone="warning" title="Demo data, this browser only">
             <p>{detail.refusal}</p>
@@ -184,13 +147,7 @@ export function PeriodReportScreen({
           skeleton="page"
         >
           {report && report.marks.people === 0 && (
-            <Card>
-              <EmptyState
-                compact
-                icon={<UserX aria-hidden="true" />}
-                title="Nobody is in this period"
-              />
-            </Card>
+            <EmptyState title="Nobody is in this period" />
           )}
 
           {report && report.marks.people > 0 && (
@@ -212,12 +169,7 @@ export function PeriodReportScreen({
 
 /* -------------------------------------------------------------------------- */
 
-/**
- * Scores, the parts of the score, and who needs following up.
- *
- * The last is absent when everybody is accounted for: a tab of four empty cards
- * that say the news is good is a tab nobody needed.
- */
+/** The last tab is there only when somebody needs following up. */
 export function ReportTabs({
   report,
   register,
@@ -259,594 +211,411 @@ export function ReportTabs({
   );
   return (
     <Tabs items={items} value={shown} onChange={onTab}>
-      <div className="flex flex-col gap-6">
-        {comparison !== null && (shown === "marks" || shown === "parts") && (
-          <p className="text-body-sm text-muted">{comparison}</p>
-        )}
-        {shown === "marks" && (
-          <>
-            <div className="grid gap-4 lg:grid-cols-2">
-              <DepartmentPerformance register={register} />
-              <TopPerformers register={register} />
-            </div>
-            <Distribution report={report} />
-          </>
-        )}
-        {shown === "parts" && <Parts report={report} />}
-        {shown === "appraisers" && (
-          <AppraisersTab
+      {(shown === "marks" || shown === "parts") && comparison !== null && (
+        <p className="mb-4 text-body-sm text-muted">{comparison}</p>
+      )}
+      {shown === "marks" && (
+        <div className="flex flex-col gap-10">
+          <Spread report={report} register={register} />
+          <TopPerformers register={register} />
+          {register && (
+            <DepartmentTable departments={departmentResults(register, [])} />
+          )}
+          {report.marks.scored === 0 && <EmptyState title="No scores yet" />}
+        </div>
+      )}
+      {shown === "parts" && <Parts report={report} />}
+      {shown === "appraisers" && (
+        <AppraisersTab
+          cycleId={cycleId}
+          periodName={periodName}
+          register={register}
+          canExport={canExport}
+        />
+      )}
+      {shown === "follow-up" && (
+        <div className="flex flex-col gap-10">
+          <NamedList
+            title="No score"
+            rows={report.unscored}
             cycleId={cycleId}
-            periodName={periodName}
-            register={register}
-            canExport={canExport}
           />
-        )}
-        {shown === "follow-up" && (
-          <>
-            <NamedList title="No score" rows={report.unscored} />
-            <NamedList title="Written" rows={report.unfinalised} />
-            <NamedList title="Final" rows={report.awaitingAcknowledgement} />
-            <Disputes report={report} />
-          </>
-        )}
-      </div>
+          <NamedList
+            title="Written, not final"
+            rows={report.unfinalised}
+            cycleId={cycleId}
+          />
+          <NamedList
+            title="Not acknowledged yet"
+            rows={report.awaitingAcknowledgement}
+            cycleId={cycleId}
+          />
+          <NamedList
+            title="Disputed"
+            rows={report.disputed}
+            cycleId={cycleId}
+          />
+        </div>
+      )}
     </Tabs>
   );
 }
 
+/* ----------------------------------------------------------------- scores */
+
+const figure = (bp: number) => outOf5Label(outOf5FromBp(bp));
+
 /**
- * One department, added up from the register's own rows.
- *
- * Not a database aggregate — the register already carries `departmentName`
- * and `scoreBp` per person, so grouping it here is a reduction over data this
- * screen fetches anyway, not a second way of computing a score. `null` scores
- * are excluded from the average and counted separately, the same absence
- * rule every other figure on this screen follows: a department where nobody
- * has a mark yet reads "No marks yet", never 0%.
+ * How many people came out at each rating, highest first. A bar is a share of
+ * everybody with a score, so the five add up to one whole, and a rating opens
+ * the people behind it. Somebody with no score is in none of them.
  */
-type DepartmentRollup = {
-  name: string;
-  people: number;
-  scored: number;
-  meanBp: number | null;
-};
-
-function departmentRollups(register: ApiScoreRegister): DepartmentRollup[] {
-  const groups = new Map<string, { people: number; scoredBp: number[] }>();
-  for (const row of register.rows) {
-    const name = row.departmentName ?? "No department";
-    const existing = groups.get(name) ?? { people: 0, scoredBp: [] };
-    existing.people += 1;
-    if (row.scoreBp !== null) existing.scoredBp.push(row.scoreBp);
-    groups.set(name, existing);
-  }
-  return Array.from(groups.entries())
-    .map(([name, { people, scoredBp }]) => ({
-      name,
-      people,
-      scored: scoredBp.length,
-      meanBp:
-        scoredBp.length === 0
-          ? null
-          : Math.round(
-              scoredBp.reduce((sum, bp) => sum + bp, 0) / scoredBp.length,
-            ),
-    }))
-    .sort((a, b) => (b.meanBp ?? -1) - (a.meanBp ?? -1));
-}
-
-export function DepartmentPerformance({
+export function Spread({
+  report,
   register,
 }: {
+  report: ApiCycleReport;
   register: ApiScoreRegister | null;
 }) {
-  if (!register) return null;
-  const rollups = departmentRollups(register);
-
+  const { distribution, marks } = report;
+  const [open, setOpen] = useState<string | null>(null);
+  if (distribution.scored === 0) return null;
   return (
-    <Card>
-      <CardHeader title="By department" />
-      <CardBody className="p-0">
-        {rollups.length === 0 ? (
-          <p className="p-4 text-body-sm text-muted">
-            Nobody is in this period.
-          </p>
-        ) : (
-          <>
-            <div className="hidden sm:block">
-              <TableWrap caption="Average score, headcount and how many have one, by department">
-                <THead>
-                  <TH>Department</TH>
-                  <TH align="right">People</TH>
-                  <TH align="right">With a score</TH>
-                  <TH align="right">Average</TH>
-                </THead>
-                <TBody>
-                  {rollups.map((department) => (
-                    <TR key={department.name}>
-                      <TD>{department.name}</TD>
-                      <TD align="right">
-                        <span className="tabular">{department.people}</span>
-                      </TD>
-                      <TD align="right">
-                        <span className="tabular">
-                          {department.scored} of {department.people}
-                        </span>
-                      </TD>
-                      <TD align="right">
-                        {department.meanBp === null ? (
-                          <span className="text-muted">No scores yet</span>
-                        ) : (
-                          <span className="tabular font-medium text-ink">
-                            {outOf5Label(outOf5FromBp(department.meanBp))}
-                          </span>
-                        )}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </div>
+    <LedgerSection
+      title="The spread of scores"
+      action={
+        <span className="tabular text-body-sm text-muted">
+          {distribution.scored} of {marks.people} people have a score
+        </span>
+      }
+    >
+      <ul className="divide-y divide-line border-y border-line">
+        {distribution.bands.map((band) => (
+          <Band
+            key={band.band}
+            band={band}
+            of={distribution.scored}
+            rows={
+              register?.rows
+                .filter((row) => row.band === band.band)
+                .sort((a, b) => (b.scoreBp ?? 0) - (a.scoreBp ?? 0)) ?? null
+            }
+            cycleId={report.cycleId}
+            open={open === band.band}
+            onToggle={() =>
+              setOpen((was) => (was === band.band ? null : band.band))
+            }
+          />
+        ))}
+      </ul>
+    </LedgerSection>
+  );
+}
 
-            <ul className="divide-y divide-line sm:hidden">
-              {rollups.map((department) => (
-                <li
-                  key={department.name}
-                  className="flex items-center justify-between gap-3 p-4"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-ink">{department.name}</p>
-                    <p className="tabular text-body-sm text-muted">
-                      {department.scored} of {department.people} with a score
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {department.meanBp === null ? (
-                      <span className="text-body-sm text-muted">
-                        No scores yet
-                      </span>
-                    ) : (
-                      <span className="tabular font-medium text-ink">
-                        {outOf5Label(outOf5FromBp(department.meanBp))}
+const BAND_GRID =
+  "grid w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-5 gap-y-2 py-3 text-left sm:grid-cols-[14rem_minmax(0,1fr)_2.5rem_1rem]";
+
+function Band({
+  band,
+  of,
+  rows,
+  cycleId,
+  open,
+  onToggle,
+}: {
+  band: ApiBandCount;
+  of: number;
+  rows: ApiScoreRow[] | null;
+  cycleId: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const row = (
+    <>
+      <span className="min-w-0">
+        <span className="block text-body-sm font-medium text-ink">
+          {band.label}
+        </span>
+        <span className="tabular block text-body-sm text-muted">
+          {figure(band.fromBp)} to {figure(band.toBp)}
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="block h-1.5 overflow-hidden rounded-full bg-sunken max-sm:order-last max-sm:col-span-3"
+      >
+        <span
+          data-band-bar=""
+          className="block h-full rounded-full bg-accent-text"
+          style={{ width: `${String((band.people / of) * 100)}%` }}
+        />
+      </span>
+      <span
+        className={cn(
+          "tabular text-right text-body-sm",
+          band.people > 0 ? "font-semibold text-ink" : "text-muted",
+        )}
+      >
+        {band.people}
+        <span className="sr-only">
+          {" "}
+          {band.people === 1 ? "person" : "people"}
+        </span>
+      </span>
+      {band.people > 0 ? (
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "size-4 text-faint transition-transform duration-200",
+            open && "rotate-180",
+          )}
+        />
+      ) : (
+        <span />
+      )}
+    </>
+  );
+  if (band.people === 0) return <li className={BAND_GRID}>{row}</li>;
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={cn(BAND_GRID, "hover:bg-canvas")}
+      >
+        {row}
+      </button>
+      {open && (
+        <div className="pb-5">
+          <p className="mb-3 text-body-sm text-muted">{band.meaning}</p>
+          <ul className="grid gap-x-10 gap-y-2 text-body-sm sm:grid-cols-2 lg:grid-cols-3">
+            {rows
+              ? rows.map((person) => (
+                  <li
+                    key={person.employeeId}
+                    className="flex items-baseline justify-between gap-3"
+                  >
+                    <TextLink
+                      href={`/performance/periods/${cycleId}/people/${person.employeeId}`}
+                      className="min-w-0 truncate"
+                    >
+                      {person.employeeName}
+                    </TextLink>
+                    {person.scoreBp !== null && (
+                      <span className="tabular text-muted">
+                        {figure(person.scoreBp)}
                       </span>
                     )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </CardBody>
-    </Card>
+                  </li>
+                ))
+              : band.names.map((name) => <li key={name}>{name}</li>)}
+          </ul>
+        </div>
+      )}
+    </li>
   );
 }
 
 /**
- * The highest marks in this period, and nothing else.
- *
- * A ranking, not a judgement about anybody not on it — the same distinction
- * `Distribution`'s unscored row draws for absence. Excluded entirely rather
- * than shown at the bottom: nobody wants to be read as "last" on a list
- * built for the other five names.
+ * The five highest scores, and nothing else. A ranking, not a judgement about
+ * anybody who is not on it.
  */
 export function TopPerformers({
   register,
 }: {
   register: ApiScoreRegister | null;
 }) {
-  if (!register) return null;
-  const ranked = register.rows
+  const router = useRouter();
+  const ranked = (register?.rows ?? [])
     .filter((row) => row.scoreBp !== null)
     .sort((a, b) => (b.scoreBp ?? 0) - (a.scoreBp ?? 0))
     .slice(0, 5);
+  if (!register || ranked.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader title="Top performers" />
-      <CardBody className="p-0">
-        {ranked.length === 0 ? (
-          <p className="p-4 text-body-sm text-muted">No scores yet.</p>
-        ) : (
-          <>
-            <div className="hidden sm:block">
-              <TableWrap caption="The five highest scores in this period">
-                <THead>
-                  <TH>Person</TH>
-                  <TH>Department</TH>
-                  <TH align="right">Score</TH>
-                </THead>
-                <TBody>
-                  {ranked.map((row, index) => (
-                    <TR key={row.employeeId}>
-                      <TD>
-                        <span className="tabular text-muted">{index + 1}.</span>{" "}
-                        <TextLink
-                          href={`/performance/periods/${register.cycleId}/people/${row.employeeId}`}
-                        >
-                          {row.employeeName}
-                        </TextLink>
-                      </TD>
-                      <TD>{row.departmentName ?? "—"}</TD>
-                      <TD align="right">
-                        <span className="tabular font-medium text-ink">
-                          {scoreWords(row)}
-                        </span>
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </div>
-
-            <ul className="divide-y divide-line sm:hidden">
-              {ranked.map((row, index) => (
-                <li
-                  key={row.employeeId}
-                  className="flex items-center justify-between gap-3 p-4"
-                >
-                  <div className="min-w-0">
-                    <span className="tabular text-muted">{index + 1}.</span>{" "}
-                    <TextLink
-                      href={`/performance/periods/${register.cycleId}/people/${row.employeeId}`}
-                    >
-                      {row.employeeName}
-                    </TextLink>
-                    <p className="text-body-sm text-muted">
-                      {row.departmentName ?? "—"}
-                    </p>
-                  </div>
-                  <span className="tabular shrink-0 font-medium text-ink">
-                    {scoreWords(row)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </CardBody>
-    </Card>
+    <LedgerSection title="Highest scores">
+      <TableWrap caption="The five highest scores in this period">
+        <THead>
+          <TH>Person</TH>
+          <TH className="hidden sm:table-cell">Department</TH>
+          <TH align="right">Score</TH>
+        </THead>
+        <TBody>
+          {ranked.map((row) => {
+            const href = `/performance/periods/${register.cycleId}/people/${row.employeeId}`;
+            return (
+              <TR
+                key={row.employeeId}
+                interactive
+                onClick={rowClick(() => router.push(href))}
+              >
+                <TDPrimary
+                  avatar={row.employeeName}
+                  personId={row.employeeId}
+                  title={<TextLink href={href}>{row.employeeName}</TextLink>}
+                  subtitle={
+                    row.departmentName && (
+                      <span className="sm:hidden">{row.departmentName}</span>
+                    )
+                  }
+                />
+                <TD className="hidden sm:table-cell">{row.departmentName}</TD>
+                <TD align="right" className="tabular font-medium text-ink">
+                  {scoreHeadline(scoreWords(row) ?? "")}
+                </TD>
+              </TR>
+            );
+          })}
+        </TBody>
+      </TableWrap>
+    </LedgerSection>
   );
 }
 
-/**
- * The spread of marks, and the row that is not a band.
- *
- * Bars are a share of the marks that exist, never of the headcount. The unscored
- * row sits below a rule, outside the five bands, and says why.
- */
-/**
- * The column colours, matching `BAND_TONE`'s badges.
- *
- * A separate map because `BAND_TONE` yields a `BadgeTone` name and a chart
- * needs a colour. Kept next to its one consumer rather than in the store: this
- * is the only place a band becomes a fill, and a second table of band colours
- * in `store/performance.ts` would be one more thing to keep in step.
- */
-const BAND_FILL: Record<ScoreBand, string> = {
-  BELOW: "var(--color-cat-4)",
-  PARTIALLY_MEETS: "var(--color-warning)",
-  MEETS: "var(--color-line-strong)",
-  EXCEEDS: "var(--color-info)",
-  OUTSTANDING: "var(--color-success-strong)",
-};
-
-export function Distribution({ report }: { report: ApiCycleReport }) {
-  const { distribution } = report;
-  /* Nobody has a score yet: there is no shape to draw, and the follow-up list
-     already names who is missing one. */
-  if (distribution.scored === 0) return null;
-
-  return (
-    <Card>
-      <CardHeader title="The spread of scores" />
-      <CardBody className="flex flex-col gap-4">
-        {/* The shape first, then the figures. The chart answers "what shape is
-            this company in", which five independent bars could not; the list
-            under it still answers "who is in this band", which a chart cannot.
-            Neither replaces the other, and the list is also the accessible
-            copy — the chart is `aria-hidden`. */}
-        {/* Columns need a column's width per band label. At five bands and a
-            phone's width each gets about 55px, and "Outstanding" or "Partially
-            meets expectations" does not fit in 55px, so the labels were drawn
-            over each other and the last ran out of the card. Below `sm` the
-            same data is drawn as bars with the label on its own line; the two
-            are never both in the page, so a screen reader meets one table, not
-            two. */}
-        <ColumnChart
-          className="hidden sm:block"
-          height={160}
-          points={distribution.bands.map((band) => ({
-            label: band.label,
-            value: band.people,
-          }))}
-          /* The badge tones, so a reader who has learnt amber-means-partially
-             -meets on the register does not learn it again here. Never the
-             only cue: every column carries its count and its band name. */
-          tones={distribution.bands.map((band) => BAND_FILL[band.band])}
-          format={(n) => `${String(n)}`}
-          caption={`The spread of ${String(distribution.scored)} ${distribution.scored === 1 ? "score" : "scores"} across the five bands.`}
-        />
-        <BarChart
-          className="sm:hidden"
-          points={distribution.bands.map((band) => ({
-            label: band.label,
-            value: band.people,
-          }))}
-          tones={distribution.bands.map((band) => BAND_FILL[band.band])}
-          format={(n) => `${String(n)}`}
-          caption={`The spread of ${String(distribution.scored)} ${distribution.scored === 1 ? "score" : "scores"} across the five bands.`}
-        />
-
-        <ul className="flex flex-col gap-3">
-          {distribution.bands.map((band) => (
-            <BandRow key={band.band} band={band} of={distribution.scored} />
-          ))}
-        </ul>
-      </CardBody>
-    </Card>
-  );
-}
+/* ------------------------------------------------------------------ parts */
 
 /**
- * One band, as words and names.
+ * How each part of the score came out: its weight, who it counted for, their
+ * average, and in the server's own words who it was left out for and why.
  *
- * **It used to carry its own bar and no longer does.** Each band filling a share
- * of its own separate track answered "how big is this band" five times over and
- * never showed the shape — which is now the chart's job, on one shared axis
- * above. Two renderings of the same proportion is one too many, and the one
- * that had to go is the one that could not be compared across bands.
- *
- * What stays is what a chart cannot say: the range the band covers, what it
- * means, and **who is in it**. The names are the reason anybody scrolls to this
- * list, and they are also what makes it the accessible copy of the chart.
- */
-function BandRow({ band, of }: { band: ApiBandCount; of: number }) {
-  return (
-    <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line pb-3 last:border-0 last:pb-0">
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <Badge tone={BAND_TONE[band.band]} size="sm">
-            {band.label}
-          </Badge>
-          <span className="text-meta text-muted">
-            {weightLabel(band.fromBp)} to {weightLabel(band.toBp)}
-          </span>
-        </span>
-        <span className="text-meta text-muted">
-          {band.meaning}
-          {band.names.length > 0 && ` ${band.names.join(", ")}.`}
-        </span>
-      </span>
-      <span className="tabular shrink-0 text-body-sm font-medium text-ink">
-        {band.people} of {of}
-      </span>
-    </li>
-  );
-}
-
-/**
- * How each part of the mark came out, and what it was left out of.
- *
- * The average per component is over the people it counted for and the column
- * heading says so. A component counted for nobody reads "Counted for nobody"
- * rather than 0%.
- *
- * A part the period weights at 0% is not here: the company is not appraising on
- * it, so a row saying it is "shown but not counted" is a row about nothing. The
- * weights are on the period page, and the link above changes them.
- *
- * A section that reads as none of the old parts is a row too, by its own name,
- * after them (`report.sectionParts`, the API's): it carries a share of the score
- * like any part, and without its row the weights listed added up to less than
- * the whole.
+ * A part that counted for nobody has no average, which is not an average of
+ * nothing. One the period weights at 0% is not listed: the company is not
+ * appraising on it.
  */
 export function Parts({ report }: { report: ApiCycleReport }) {
-  /* The parts the period lists, under the appraisal each sits in: one list for this table and the Results
-     page, so the two never list different parts (`listedParts`). */
+  /* One list for this table and the Results page, so the two never differ. */
   const parts = listedParts(report);
   return (
-    <Card>
-      <CardBody className="p-0">
-        <div className="hidden sm:block">
-          <TableWrap caption="Each part of the score across this period">
-            <THead>
-              <TH>Part</TH>
-              <TH align="right">Weight</TH>
-              <TH align="right">Counted for</TH>
-              <TH align="right">Average for those people</TH>
-              <TH>Left out because</TH>
-            </THead>
-            <TBody>
-              {parts.map((part) => (
-                <TR key={part.key}>
-                  <TD>
-                    <span className="font-medium text-ink">{part.label}</span>
-                  </TD>
-                  <TD align="right">
-                    <span className="tabular">
-                      {weightLabel(part.weightBp)}
-                    </span>
-                  </TD>
-                  <TD align="right">
-                    <span className="tabular">
-                      {part.includedPeople} of {report.marks.people}
-                    </span>
-                  </TD>
-                  <TD align="right">
-                    {/* Absent is absent: nothing counted is not an average of 0. */}
-                    {part.meanBp === null ? (
-                      <span className="text-muted">Nothing to average</span>
-                    ) : (
-                      <span className="tabular font-medium text-ink">
-                        {scoreLabel(part.meanBp)}
-                      </span>
-                    )}
-                  </TD>
-                  <TD>
-                    {part.excluded.length === 0 ? (
-                      <span className="text-body-sm text-muted">
-                        Nobody left out
-                      </span>
-                    ) : (
-                      <ul className="flex flex-col gap-1">
-                        {part.excluded.map((reason) => (
-                          <li
-                            key={reason.reason}
-                            className="text-body-sm text-body"
-                          >
-                            <span className="font-medium text-ink">
-                              {reason.people}{" "}
-                              {reason.people === 1 ? "person" : "people"}
-                            </span>{" "}
-                            — {reason.note}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </TableWrap>
-        </div>
-
-        <ul className="divide-y divide-line sm:hidden">
-          {parts.map((part) => (
-            <li key={part.key} className="flex flex-col gap-2 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <p className="font-medium text-ink">{part.label}</p>
-                <span className="tabular shrink-0 text-body-sm text-muted">
-                  {weightLabel(part.weightBp)}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
-                <span className="tabular">
-                  Counted for {part.includedPeople} of {report.marks.people}
-                </span>
-                {part.meanBp === null ? (
-                  <span>Nothing to average</span>
-                ) : (
-                  <span className="tabular font-medium text-ink">
-                    Average {scoreLabel(part.meanBp)}
+    <TableWrap caption="Each part of the score across this period">
+      <THead>
+        <TH>Part</TH>
+        <TH align="right">Weight</TH>
+        <TH align="right" className="hidden sm:table-cell">
+          Counted for
+        </TH>
+        <TH align="right" className="hidden w-2/5 sm:table-cell">
+          Average
+        </TH>
+      </THead>
+      <TBody>
+        {parts.map((part) => (
+          <TR key={part.key}>
+            <TDPrimary
+              title={part.label}
+              subtitle={
+                <>
+                  <span className="tabular block sm:hidden">
+                    {part.includedPeople} of {report.marks.people} people
+                    {part.meanBp !== null && `, ${figure(part.meanBp)} average`}
                   </span>
-                )}
-              </div>
-
-              {part.excluded.length > 0 && (
-                <ul className="flex flex-col gap-1">
                   {part.excluded.map((reason) => (
-                    <li key={reason.reason} className="text-body-sm text-body">
-                      <span className="font-medium text-ink">
-                        {reason.people}{" "}
-                        {reason.people === 1 ? "person" : "people"}
-                      </span>{" "}
-                      — {reason.note}
-                    </li>
+                    <span key={reason.reason} className="block">
+                      Left out for {reason.people}: {reason.note}
+                    </span>
                   ))}
-                </ul>
+                </>
+              }
+            />
+            <TD align="right" className="tabular">
+              {weightLabel(part.weightBp)}
+            </TD>
+            <TD align="right" className="tabular hidden sm:table-cell">
+              {part.includedPeople} of {report.marks.people}
+            </TD>
+            <TD align="right" className="hidden sm:table-cell">
+              {part.meanBp === null ? (
+                <span className="text-muted">No average</span>
+              ) : (
+                <AverageBar bp={part.meanBp} />
               )}
-            </li>
-          ))}
-        </ul>
-      </CardBody>
-    </Card>
+            </TD>
+          </TR>
+        ))}
+      </TBody>
+    </TableWrap>
   );
 }
+
+/* -------------------------------------------------------------- follow up */
+
+type Named = ApiNamedOnList & {
+  reviewId?: string | null;
+  employeeComment?: string | null;
+};
 
 /**
- * One named list, with the API's sentence per person.
- *
- * An empty list renders nothing: the tab it sits in is absent when all four are
- * empty, and a card that says the news is good adds a line to read and nothing
- * to do.
+ * The people one thing is still missing for. The server's sentence is said once
+ * where it is the same for everybody, and a person who disputed is quoted. A
+ * list with nobody on it is not drawn.
  */
-function NamedList({ title, rows }: { title: string; rows: ApiNamedOnList[] }) {
-  if (rows.length === 0) return null;
-  return (
-    <Card>
-      <CardHeader
-        title={title}
-        action={
-          <Badge tone="neutral" size="sm">
-            {rows.length}
-          </Badge>
-        }
-      />
-      <CardBody className="flex flex-col gap-2">
-        {rows.map((row) => (
-          <PersonRow key={row.employeeId} row={row} />
-        ))}
-      </CardBody>
-    </Card>
-  );
-}
-
-function PersonRow({
-  row,
-  children,
+function NamedList({
+  title,
+  rows,
+  cycleId,
 }: {
-  row: ApiNamedOnList;
-  children?: React.ReactNode;
+  title: string;
+  rows: readonly Named[];
+  cycleId: string;
 }) {
-  return (
-    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-line p-3">
-      <div className="min-w-0">
-        <p className="text-body-sm font-medium text-ink">{row.employeeName}</p>
-        <p className="mt-0.5 text-meta text-muted">
-          {row.jobTitle}
-          {row.departmentName ? ` · ${row.departmentName}` : ""}
-        </p>
-        {/* The register's own sentence. A second wording for one fact lets a
-            reader clear the wrong thing. */}
-        <p className="mt-1.5 text-body-sm text-body">{row.note}</p>
-        {children}
-      </div>
-      <TextLink
-        href={`/performance/history/${row.employeeId}`}
-        className="flex shrink-0 items-center gap-1.5 text-body-sm"
-      >
-        <LineChart aria-hidden="true" className="size-4" />
-        Their trend
-      </TextLink>
-    </div>
-  );
-}
-
-/** Disputes carry the employee's own words and a link to the record. */
-function Disputes({ report }: { report: ApiCycleReport }) {
-  const rows = report.disputed;
+  const router = useRouter();
   if (rows.length === 0) return null;
-
+  const shared = sharedNote(rows);
+  const said = rows.some((row) => row.employeeComment);
   return (
-    <Card>
-      <CardHeader
-        title="Disputed"
-        action={
-          <Badge tone="neutral" size="sm">
-            {rows.length}
-          </Badge>
-        }
-      />
-      <CardBody className="flex flex-col gap-2">
-        {rows.map((row) => (
-          <PersonRow key={row.employeeId} row={row}>
-            {row.employeeComment && (
-              <p className="mt-1.5 border-l-2 border-line-strong pl-3 text-body-sm text-ink">
-                {row.employeeComment}
-              </p>
-            )}
-            {row.reviewId && (
-              <TextLink
-                href={`/performance/reviews/${row.reviewId}`}
-                className="mt-1.5 inline-block text-body-sm"
+    <LedgerSection title={`${title} (${String(rows.length)})`}>
+      {shared && <p className="mb-3 text-body-sm text-muted">{shared}</p>}
+      <TableWrap caption={title}>
+        <THead>
+          <TH>Person</TH>
+          <TH className="hidden sm:table-cell">
+            {shared === null || said ? "Why" : "Department"}
+          </TH>
+          <TH align="right">
+            <span className="sr-only">Past scores</span>
+          </TH>
+        </THead>
+        <TBody>
+          {rows.map((row) => {
+            const href = row.reviewId
+              ? `/performance/reviews/${row.reviewId}`
+              : `/performance/periods/${cycleId}/people/${row.employeeId}`;
+            /* Their own words, or the row's own reason where the rows differ. */
+            const own =
+              row.employeeComment ||
+              (shared === null ? inOurWords(row.note) : null);
+            return (
+              <TR
+                key={row.employeeId}
+                interactive
+                onClick={rowClick(() => router.push(href))}
               >
-                Open the rating
-              </TextLink>
-            )}
-          </PersonRow>
-        ))}
-      </CardBody>
-    </Card>
+                <TDPrimary
+                  avatar={row.employeeName}
+                  personId={row.employeeId}
+                  title={<TextLink href={href}>{row.employeeName}</TextLink>}
+                  subtitle={
+                    <>
+                      {row.jobTitle}
+                      <span className="block sm:hidden">
+                        {own ?? row.departmentName}
+                      </span>
+                    </>
+                  }
+                />
+                <TD className="hidden sm:table-cell">
+                  {own ?? row.departmentName}
+                </TD>
+                <TD align="right" className="whitespace-nowrap">
+                  <TextLink href={`/performance/history/${row.employeeId}`}>
+                    Past scores
+                  </TextLink>
+                </TD>
+              </TR>
+            );
+          })}
+        </TBody>
+      </TableWrap>
+    </LedgerSection>
   );
 }

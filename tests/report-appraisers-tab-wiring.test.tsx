@@ -10,6 +10,8 @@ vi.mock("@/app/(app)/performance/periods/[id]/report/appraisers-tab", () => ({
   },
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 import { ReportTabs } from "@/app/(app)/performance/periods/[id]/report/report-screen";
 
 /** The report has an Appraisers tab, after Parts of the score, that gets the period and the register. */

@@ -128,19 +128,6 @@ describe("the talent map", () => {
   });
 });
 
-describe("the report's spread of marks", () => {
-  const report = source(
-    "src/app/(app)/performance/periods/[id]/report/report-screen.tsx",
-  );
-
-  it("is columns from sm up and bars below it, and never both in the page", () => {
-    /* `hidden` is display: none, which also takes the one out of the
-       accessibility tree: a screen reader meets one data table, not two. */
-    expect(report).toMatch(/<ColumnChart[^>]*className="hidden sm:block"/);
-    expect(report).toMatch(/<BarChart[^>]*className="sm:hidden"/);
-  });
-});
-
 describe("the scoring settings page", () => {
   const form = source("src/app/(app)/settings/performance/weights-form.tsx");
 
