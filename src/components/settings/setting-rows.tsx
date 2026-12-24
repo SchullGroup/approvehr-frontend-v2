@@ -105,12 +105,15 @@ export function reasonOf(
 export function SettingSwitch({
   label,
   description,
+  help,
   checked,
   busy = false,
   save,
 }: {
   label: string;
   description?: React.ReactNode;
+  /** What it does, behind the info icon, when the name does not say. */
+  help?: string | undefined;
   checked: boolean;
   busy?: boolean;
   /** Reject to refuse. Resolving says nothing: the switch has moved. */
@@ -136,6 +139,7 @@ export function SettingSwitch({
       <Switch
         label={label}
         description={description}
+        {...(help ? { help } : {})}
         checked={checked}
         disabled={busy || saving}
         onChange={(event) => void change(event.target.checked)}

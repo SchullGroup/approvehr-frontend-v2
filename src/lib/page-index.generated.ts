@@ -514,7 +514,22 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/settings/performance",
     "title": "Appraisal scoring",
-    "description": "How an appraisal score is made, which sections and subsections an appraisal asks about and of whom, how an appraiser rule reaches people, what each rating is called, and what work is kept with a final rating."
+    "description": "How an appraisal score is made, how an appraiser rule reaches people, what each rating is called, and what work is kept with a final rating."
+  },
+  {
+    "href": "/settings/performance/departments",
+    "title": "Department weights",
+    "description": "Which departments are scored on the company's weights, and which have their own."
+  },
+  {
+    "href": "/settings/performance/parts",
+    "title": "Parts of the score",
+    "description": "What an appraisal score is made of, and how much each part counts for."
+  },
+  {
+    "href": "/settings/performance/sections",
+    "title": "Appraisal sections",
+    "description": "The sections and subsections an appraisal asks about, and who is asked each."
   },
   {
     "href": "/settings/policies",
