@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Button, Field, Input, Select } from "@/components/ui";
+import { Button, Field, Input, Select, formatMoney } from "@/components/ui";
 import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
+import { koboFromDecimal, naira } from "@/lib/api/payroll";
 import { NIGERIAN_STATES } from "@/lib/reference/lists";
 import { banksIncluding } from "@/lib/reference/banks";
 import {
@@ -49,6 +50,8 @@ type Draft = {
   tin: string;
   nhfNumber: string;
   nin: string;
+  /** Naira as typed. Kobo on the record and on the wire. */
+  annualRentKobo: string;
 };
 
 const EMPTY: Draft = {
@@ -70,6 +73,7 @@ const EMPTY: Draft = {
   tin: "",
   nhfNumber: "",
   nin: "",
+  annualRentKobo: "",
 };
 
 type Tab = "immediate" | "approval";
@@ -133,6 +137,15 @@ const GROUPS: Group[] = [
     note: PAYROLL_CHECKS,
     fields: ["tin", "nhfNumber", "nin"],
   },
+  {
+    /* Its own section: it is the one thing here that lowers somebody's tax, and it is
+       theirs to say. */
+    id: "rent",
+    title: "Rent relief",
+    tab: "approval",
+    note: PAYROLL_CHECKS,
+    fields: ["annualRentKobo"],
+  },
 ];
 
 const LABEL: Record<keyof Draft, string> = {
@@ -154,6 +167,14 @@ const LABEL: Record<keyof Draft, string> = {
   tin: "TIN",
   nhfNumber: "NHF number",
   nin: "NIN",
+  annualRentKobo: "Yearly rent",
+};
+
+const HELP: Partial<Record<keyof Draft, string>> = {
+  dateOfBirth: "HR checks this before it changes.",
+  gender: "HR checks this before it changes.",
+  annualRentKobo:
+    "What you pay in a year. A fifth of it, up to ₦500,000, is taken off the pay you are taxed on.",
 };
 
 /**
@@ -198,7 +219,11 @@ function draftFrom(me: Employee | null): Draft {
   return Object.fromEntries(
     (Object.keys(EMPTY) as (keyof Draft)[]).map((key) => [
       key,
-      typeof row[key] === "string" ? row[key] : "",
+      typeof row[key] === "string"
+        ? row[key]
+        : key === "annualRentKobo" && typeof row[key] === "number"
+          ? String(naira(row[key]))
+          : "",
     ]),
   ) as Draft;
 }
@@ -207,12 +232,27 @@ function draftFrom(me: Employee | null): Draft {
 function shown(key: keyof Draft, value: string): string {
   if (value === "") return "";
   if (key === "dateOfBirth") return formatDay(value);
+  if (key === "annualRentKobo") return formatMoney(Number(value));
   if (key in CHOICES) {
     return (
       CHOICES[key as ChoiceField].find(([one]) => one === value)?.[1] ?? value
     );
   }
   return value;
+}
+
+/** A typed amount without its commas and naira sign, or null if it is not one. */
+const amountIn = (typed: string): string | null => {
+  const digits = typed.replace(/[₦,\s]/g, "");
+  return /^\d*(\.\d{0,2})?$/.test(digits) ? digits : null;
+};
+
+/** What a box sends: null clears it. */
+function sent(key: keyof Draft, typed: string): string | number | null {
+  const value = typed.trim();
+  if (key !== "annualRentKobo") return value || null;
+  const amount = amountIn(value);
+  return amount ? koboFromDecimal(amount) : null;
 }
 
 export function MyDetails({
@@ -397,12 +437,18 @@ function EditGroup({
       return;
     }
 
+    if (
+      changed.includes("annualRentKobo") &&
+      amountIn(draft.annualRentKobo) === null
+    ) {
+      setErrors({ annualRentKobo: "Type the amount in naira, like 600,000." });
+      return;
+    }
+
     setBusy(true);
     setRefused(null);
     const result = await onSave(
-      Object.fromEntries(
-        changed.map((key) => [key, draft[key].trim() || null]),
-      ),
+      Object.fromEntries(changed.map((key) => [key, sent(key, draft[key])])),
     );
     setBusy(false);
 
@@ -487,7 +533,9 @@ function EditGroup({
         onChange={pick}
         {...(key === "dateOfBirth"
           ? { type: "date", max: todayIn(timeZone) }
-          : {})}
+          : key === "annualRentKobo"
+            ? { inputMode: "decimal", placeholder: "In naira" }
+            : {})}
       />
     );
   };
@@ -508,9 +556,7 @@ function EditGroup({
               label={LABEL[key]}
               required={isRequired(key)}
               error={errors[key]}
-              {...(HR_CHECKS.has(key)
-                ? { help: "HR checks this before it changes." }
-                : {})}
+              {...(HELP[key] ? { help: HELP[key] } : {})}
             >
               {control(key)}
             </Field>
