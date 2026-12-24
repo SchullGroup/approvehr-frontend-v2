@@ -122,10 +122,8 @@ export function PayrollScreen() {
     (run) => run.id !== focus.run?.id && !isOpenRun(run),
   );
   const months = useMemo(() => netByMonth(runs), [runs]);
-  /* What the last finished payroll cost. A payroll still open can change. */
-  const latest =
-    runs.find((run) => run.status === "PAID" || run.status === "APPROVED") ??
-    null;
+  /* What the last finished month cost, extra payrolls included. One still open can change. */
+  const latest = useMemo(() => lastFinishedMonth(runs), [runs]);
 
   if (!canView) {
     return (
@@ -491,6 +489,38 @@ function PastRuns({
         ))}
       </ul>
     </LedgerSection>
+  );
+}
+
+/**
+ * The last month with a finished payroll, as one: the regular one and every extra one beside it.
+ * Reading the newest run alone showed ₦100,000 for a month that cost ₦31 million, because the
+ * newest was a bonus for one person.
+ */
+export function lastFinishedMonth(
+  runs: readonly PayrollRun[],
+): PayrollRun | null {
+  const done = runs.filter(
+    (run) => run.status === "PAID" || run.status === "APPROVED",
+  );
+  const period = done
+    .map((run) => run.period)
+    .sort()
+    .at(-1);
+  const [first, ...rest] = done.filter((run) => run.period === period);
+  if (!first) return null;
+  return rest.reduce(
+    (sum, run) => ({
+      ...sum,
+      grossKobo: sum.grossKobo + run.grossKobo,
+      netKobo: sum.netKobo + run.netKobo,
+      payeKobo: sum.payeKobo + run.payeKobo,
+      pensionEmployeeKobo: sum.pensionEmployeeKobo + run.pensionEmployeeKobo,
+      pensionEmployerKobo: sum.pensionEmployerKobo + run.pensionEmployerKobo,
+      nhfKobo: sum.nhfKobo + run.nhfKobo,
+      totalCostKobo: sum.totalCostKobo + run.totalCostKobo,
+    }),
+    first,
   );
 }
 

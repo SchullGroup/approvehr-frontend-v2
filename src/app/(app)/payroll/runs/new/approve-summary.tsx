@@ -2,11 +2,23 @@ import { formatKobo, type PayrollRunDetail } from "@/lib/api/payroll";
 import { formatDay } from "@/lib/time";
 
 /** The figures somebody is about to sign, and the one thing that cannot be undone. */
-export function ApproveSummary({ run }: { run: PayrollRunDetail }) {
+export function ApproveSummary({
+  run,
+  notes = [],
+}: {
+  run: PayrollRunDetail;
+  /** What the page above still says: who to check, and whether a record moved. */
+  notes?: readonly string[];
+}) {
+  const paid = run.paidCount ?? run.employeeCount;
   const rows = [
     { label: "Net pay", value: formatKobo(run.netKobo) },
-    { label: "People", value: String(run.employeeCount) },
-    ...(run.excludedCount > 0
+    { label: "People", value: String(paid) },
+    ...(run.employeeCount > paid
+      ? [{ label: "Paid nothing", value: String(run.employeeCount - paid) }]
+      : []),
+    /* On an extra payroll everybody else is not on it, which is the point of one. */
+    ...(run.excludedCount > 0 && (run.sequence ?? 1) === 1
       ? [{ label: "Not on it", value: String(run.excludedCount) }]
       : []),
     { label: "Pay day", value: formatDay(run.payDate) },
@@ -26,6 +38,11 @@ export function ApproveSummary({ run }: { run: PayrollRunDetail }) {
           </div>
         ))}
       </dl>
+      {notes.map((note) => (
+        <p key={note} className="text-body-sm text-ink">
+          {note}
+        </p>
+      ))}
       <p className="text-body-sm text-body">
         The figures cannot change after this. Nobody is paid yet.
       </p>

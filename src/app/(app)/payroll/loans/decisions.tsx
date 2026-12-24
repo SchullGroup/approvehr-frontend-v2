@@ -8,6 +8,7 @@ import {
   FieldRow,
   Input,
   Modal,
+  SegmentedControl,
   Select,
   Textarea,
   formatMoney,
@@ -648,6 +649,9 @@ export function PayInstalmentModal({
     groupAmount(String(naira(repayment.remainingKobo))),
   );
   const [note, setNote] = useState("");
+  /* Money already in hand, unless they say payroll is to take it. Recorded without asking, a
+     transfer came off the next payslip as well. */
+  const [how, setHow] = useState<"direct" | "pay">("direct");
   const [saving, setSaving] = useState(false);
 
   const value = Number(amount.replace(/[^0-9.]/g, ""));
@@ -694,6 +698,7 @@ export function PayInstalmentModal({
     try {
       await pay(loan.id, repayment.sequence, {
         amountKobo: kobo(value),
+        outsidePayroll: how === "direct",
         ...(note.trim() ? { note: note.trim() } : {}),
       });
       onDone?.();
@@ -730,8 +735,18 @@ export function PayInstalmentModal({
     >
       <div className="flex flex-col gap-4">
         {failure && <Callout tone="danger">{failure.message}</Callout>}
+        <SegmentedControl
+          label="How it is paid"
+          className="self-start"
+          options={[
+            { value: "direct", label: "They paid us" },
+            { value: "pay", label: "Take it from pay" },
+          ]}
+          value={how}
+          onChange={setHow}
+        />
         <Field
-          label="Amount paid"
+          label={how === "direct" ? "Amount paid" : "Amount to take"}
           required
           error={failure?.messageFor("amountKobo") ?? tooMuch ?? undefined}
         >
@@ -744,7 +759,7 @@ export function PayInstalmentModal({
         </Field>
         {where && (
           <p role="status" className="-mt-2 text-body-sm text-body">
-            {where}.
+            {where}.{how === "pay" && " It comes off their next payslip."}
           </p>
         )}
         <Field label="Note" optional>

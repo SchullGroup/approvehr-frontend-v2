@@ -125,7 +125,10 @@ export type PayslipRates = {
 export function carriedForwardKobo(slip: Payslip): number {
   const asked = slip.lines
     .filter((line) => line.kind === "DEDUCTION")
-    .reduce((total, line) => total + line.amountKobo, 0);
+    .reduce(
+      (total, line) => total + (line.dueAmountKobo ?? line.amountKobo),
+      0,
+    );
   return Math.max(0, asked - slip.otherDeductionsKobo);
 }
 

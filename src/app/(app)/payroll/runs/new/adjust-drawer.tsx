@@ -3,7 +3,15 @@
 import { isLoanLine, loanLinesFor } from "./loan-lines";
 import { useSession } from "@/lib/store/session";
 import { useEffect, useState } from "react";
-import { AttentionMark, Button, ButtonLink, Drawer } from "@/components/ui";
+import {
+  AttentionMark,
+  Button,
+  ButtonLink,
+  Drawer,
+  Field,
+  Input,
+} from "@/components/ui";
+import { carriedForwardKobo } from "@/components/payroll/payslip-document";
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -21,9 +29,15 @@ import { useOvertimePolicy } from "@/lib/store/overtime";
 import { usePayrollActions } from "@/lib/store/payroll";
 import { usePayrollSettings } from "@/lib/payroll/use-settings";
 import type { ApiScheduledAllowance } from "@/lib/api/pay-components";
-import { AmountForm, DaysForm, HoursForm, LoanForm } from "./adjust-forms";
+import {
+  AmountForm,
+  DaysForm,
+  HoursForm,
+  LoanForm,
+  ServerRefusal,
+} from "./adjust-forms";
 import { allowanceLine } from "./scheduled-note";
-import { TOUCH } from "./drawer-parts";
+import { BackToPayslip, FormFooter, TOUCH } from "./drawer-parts";
 import { LinesEditor } from "./lines-editor";
 import { RecurringLines } from "./recurring-lines";
 import {
@@ -82,19 +96,8 @@ type View =
   | "paye"
   | "PENSION_EMPLOYEE"
   | "NHF"
-  | "deductions";
-
-/**
- * How many days the month named by "October 2026" has. People paid by the day
- * are paid by the calendar day, so the divisor is the month's own length. An
- * unreadable label falls back to 30 rather than refusing the form; the API
- * validates the count against the real period anyway.
- */
-function daysInLabel(label: string): number {
-  const first = new Date(`1 ${label}`);
-  if (Number.isNaN(first.getTime())) return 30;
-  return new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-}
+  | "deductions"
+  | "off";
 
 /**
  * Things somebody did on purpose, on this payroll. They are on record and shown on
@@ -207,6 +210,31 @@ export function AdjustDrawer({
     };
   }, [runId, shownId, shownNet, open]);
 
+  /* Asked when the days form opens, so its button names the figure the payslip will carry. */
+  const [rate, setRate] = useState<{
+    forId: string;
+    workingDays: number;
+    monthlyKobo: number;
+  } | null>(null);
+  const dayRate = rate?.forId === shownId ? rate : null;
+  const wantsRate = open && view === "days" && shownId !== undefined;
+  useEffect(() => {
+    if (!wantsRate || !shownId) return;
+    const controller = new AbortController();
+    payrollApi
+      .dayRate(runId, shownId, controller.signal)
+      .then((answer) => setRate({ forId: shownId, ...answer }))
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(
+          caught instanceof ApiError
+            ? caught.message
+            : "The working days could not be read. Try again.",
+        );
+      });
+    return () => controller.abort();
+  }, [wantsRate, runId, shownId]);
+
   const go = (next: View) => {
     if (!shown) return;
     setError(null);
@@ -283,15 +311,7 @@ export function AdjustDrawer({
   const typedLines =
     typedDeduction !== undefined && typedDeduction.state !== "none";
   const firstName = person.name.split(" ")[0] ?? person.name;
-  /* Somebody paid by the day is paid by the calendar day, so the month they
-     are counted against is the month's own length (31 in October), not the
-     company's working month. Once days are typed the payslip carries the
-     divisor the API used. */
   const daysWorked = person.daysWorked ?? null;
-  const workingDays =
-    daysWorked !== null
-      ? (person.workingDays ?? daysInLabel(periodLabel))
-      : daysInLabel(periodLabel);
 
   const canEditOvertime =
     editable && (overtimePolicy.policy.enabled || manualOvertime);
@@ -308,6 +328,7 @@ export function AdjustDrawer({
     PENSION_EMPLOYEE: "Pension",
     NHF: "Housing fund",
     deductions: "Other deductions",
+    off: "Leave off this payroll",
   };
 
   return (
@@ -397,7 +418,10 @@ export function AdjustDrawer({
               value={formatKobo(person.grossKobo)}
               {...(daysWorked !== null
                 ? {
-                    note: `Paid for ${daysWorked} of ${workingDays} days`,
+                    note:
+                      person.workingDays !== null
+                        ? `Paid for ${daysWorked} of ${person.workingDays} working days`
+                        : `Paid for ${daysWorked} days`,
                   }
                 : person.unpaidDays > 0
                   ? {
@@ -541,7 +565,7 @@ export function AdjustDrawer({
                 label={label}
                 note={
                   loan
-                    ? `Borrowed ${formatKobo(loan.accumulatedKobo)} · owed ${formatKobo(loan.balanceBeforeKobo)} before this month · ${formatKobo(loan.balanceAfterKobo)} left after`
+                    ? `Owed ${formatKobo(loan.balanceBeforeKobo)}, ${formatKobo(loan.balanceAfterKobo)} left after this`
                     : "As deducted on the payslip"
                 }
                 value={minus(amountKobo)}
@@ -577,14 +601,54 @@ export function AdjustDrawer({
               }
             />
 
-            <div className="flex items-baseline justify-between gap-4 border-t border-line bg-canvas px-4 py-4">
-              <p className="text-body-sm font-semibold text-ink">Net pay</p>
-              <p className="tabular text-h4 text-ink">
-                {formatKobo(person.netKobo)}
-              </p>
+            <div className="border-t border-line bg-canvas px-4 py-4">
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-body-sm font-semibold text-ink">Net pay</p>
+                <p className="tabular text-h4 text-ink">
+                  {formatKobo(person.netKobo)}
+                </p>
+              </div>
+              {carriedForwardKobo(person) > 0 && (
+                <p className="tabular mt-1 text-meta text-muted">
+                  {formatKobo(carriedForwardKobo(person))} more was due. Their
+                  pay did not cover it.
+                </p>
+              )}
             </div>
           </div>
+          {editable && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={refreshing}
+              className={`-ml-2 self-start ${TOUCH}`}
+              onClick={() => go("off")}
+            >
+              Leave off this payroll
+            </Button>
+          )}
         </div>
+      )}
+
+      {view === "off" && (
+        <LeaveOffForm
+          firstName={firstName}
+          periodLabel={periodLabel}
+          saving={busy}
+          error={error}
+          onBack={() => go("overview")}
+          onSave={(reason) =>
+            void perform(async () => {
+              await actions.exclude(runId, {
+                employeeId,
+                ...(reason ? { reason } : {}),
+              });
+              onAdjusted(`${person.name} is off this payroll`);
+              close();
+            })
+          }
+        />
       )}
 
       {view === "loan" &&
@@ -624,8 +688,8 @@ export function AdjustDrawer({
         <DaysForm
           name={person.name}
           periodLabel={periodLabel}
-          monthlyKobo={monthlyOf(person, employees)}
-          workingDays={workingDays}
+          monthlyKobo={dayRate?.monthlyKobo ?? monthlyOf(person, employees)}
+          workingDays={dayRate?.workingDays ?? null}
           currentDays={daysWorked}
           saving={busy}
           error={error}
@@ -813,6 +877,77 @@ function StatutoryForm({
       onSave={(amountKobo) => onSave(kind, amountKobo)}
       onUndo={() => onUndo(kind)}
     />
+  );
+}
+
+/**
+ * Taking a ready person off one payroll.
+ *
+ * Only somebody with something missing could be left off before, so the way to skip a person for
+ * one month was to mark their record "not paid through payroll" and remember to undo it.
+ */
+function LeaveOffForm({
+  firstName,
+  periodLabel,
+  saving,
+  error,
+  onBack,
+  onSave,
+}: {
+  firstName: string;
+  periodLabel: string;
+  saving: boolean;
+  error: string | null;
+  onBack: () => void;
+  onSave: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  return (
+    <form
+      className="-mb-5 flow-root"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!saving) onSave(reason.trim());
+      }}
+    >
+      <BackToPayslip onBack={onBack} disabled={saving} />
+      <div className="flex flex-col gap-4">
+        <p className="text-body-sm leading-relaxed text-body">
+          {firstName} is not paid on the {periodLabel} payroll. They are back on
+          the next one.
+        </p>
+        <ServerRefusal message={error} />
+        <Field label="Reason" optional>
+          <Input
+            autoFocus
+            value={reason}
+            disabled={saving}
+            maxLength={300}
+            className="max-sm:h-11"
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </Field>
+      </div>
+      <FormFooter>
+        <Button
+          type="button"
+          variant="ghost"
+          className={TOUCH}
+          disabled={saving}
+          onClick={onBack}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          variant="accent"
+          className={TOUCH}
+          loading={saving}
+        >
+          Leave {firstName} off
+        </Button>
+      </FormFooter>
+    </form>
   );
 }
 

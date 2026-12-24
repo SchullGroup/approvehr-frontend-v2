@@ -32,7 +32,7 @@ describe("payroll buttons that could only fail are not drawn", () => {
     expect(wizard).toContain(
       "const editable = canPrepare && !existingApproved;",
     );
-    expect(wizard).toMatch(/editable && \(shown\.sequence \?\? 1\) === 1/);
+    expect(wizard).toMatch(/\.\.\.\(editable\s*\?/);
     expect(wizard).toMatch(/open && canPrepare\s*\?/);
   });
 });

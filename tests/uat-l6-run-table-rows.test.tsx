@@ -64,6 +64,8 @@ function renderStep(payslips: Payslip[]) {
       refreshing={false}
       view={DEFAULT_REVIEW_VIEW}
       onViewChange={() => {}}
+      adjustingId={null}
+      onAdjust={() => {}}
       onSaved={() => {}}
       onAdjusted={() => {}}
     />,

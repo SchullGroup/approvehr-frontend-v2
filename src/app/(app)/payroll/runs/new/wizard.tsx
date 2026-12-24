@@ -13,6 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import {
+  Button,
   Callout,
   ButtonLink,
   ConfirmDialog,
@@ -72,6 +73,7 @@ import { useScheduledAllowances } from "@/lib/store/scheduled-allowances";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { useRunPaye } from "@/lib/store/statutory";
 import { formatDay } from "@/lib/time";
+import { fullName, type Employee } from "@/lib/types";
 import { workingToday } from "@/lib/today";
 import { ApproveSummary } from "./approve-summary";
 import { settledLine } from "./settled-line";
@@ -83,6 +85,7 @@ import { ManyLinesDialog } from "./many-lines-dialog";
 import { NextAction, sendLabel, sentForApprovalDetail } from "./next-action";
 import { offCycleApplies } from "./off-cycle";
 import { OverflowMenu, type OverflowItem } from "./overflow-menu";
+import { CheckPeopleDialog, peopleToCheck } from "./check-people";
 import { defaultPayDate } from "./pay-date";
 import { PayPanel, WalletStrip } from "./pay-panel";
 import { periodFromParam } from "./period-param";
@@ -91,6 +94,7 @@ import { ReviewStep } from "./review-step";
 import { ScheduledNote } from "./scheduled-note";
 import { RunMomentPage, type RunMoment } from "./run-moment";
 import { SortOutDialog, type Need, type PersonToSort } from "./sort-out";
+import { StartExtraDialog, type ExtraPayroll } from "./start-extra";
 import { StartMonth } from "./start-month";
 
 /**
@@ -173,6 +177,7 @@ export function PayrollRunWizard() {
     | "sort-out"
     | "choose-paid"
     | "many-lines"
+    | "check"
     | null
   >(null);
   const close = () => setDialog(null);
@@ -291,15 +296,33 @@ export function PayrollRunWizard() {
         });
       }
     }
-    /* One kind at a time, so the count on the button is the count in the
-       dialog: first whoever holds it up, then who would not be paid, then the
-       state, which only the filing needs. */
-    const all = [...people.values()];
-    const first = NEEDS.map(([, need]) =>
-      all.filter((row) => row.needs.includes(need)),
-    ).find((rows) => rows.length > 0);
-    return first ?? [];
+    /* Everybody, in one go: whoever holds it up, then who would not be paid, then
+       the state, which only the filing needs. In instalments it said "That is
+       everybody" and then found more. */
+    return [...people.values()];
   }, [allExceptions, directory.employees, directory.people, shown]);
+  const [looked, setLooked] = useState<ReadonlySet<string>>(new Set());
+  const toCheck = useMemo(
+    () =>
+      peopleToCheck(
+        allExceptions,
+        (id) => {
+          const person = blockerPerson(
+            id,
+            directory.employees,
+            directory.people,
+          );
+          const slip = shown?.payslips.find((row) => row.employeeId === id);
+          /* Only somebody who is on it: a person left off has been dealt with. */
+          return slip
+            ? { name: slip.name, department: person?.department ?? "" }
+            : null;
+        },
+        looked,
+      ),
+    [allExceptions, directory.employees, directory.people, looked, shown],
+  );
+  const [adjustingId, setAdjustingId] = useState<string | null>(null);
   const names = useMemo(
     () => new Map((shown?.payslips ?? []).map((s) => [s.employeeId, s.name])),
     [shown],
@@ -311,26 +334,32 @@ export function PayrollRunWizard() {
 
   /* ------------------------------------------------------------- the acts */
 
-  /** Work the month out again, keeping its pay day and name unless told otherwise. */
+  /** An extra run the edit has just rebuilt is read again, not worked out twice. */
+  async function saved(): Promise<void> {
+    if ((existing?.sequence ?? 1) > 1) {
+      reloadRuns();
+      detail.reload();
+      return;
+    }
+    await prepare();
+  }
+
+  /** Work the payroll out again, keeping its pay day and name unless told otherwise. */
   async function prepare(next?: {
     payDate: string;
     label: string;
   }): Promise<boolean> {
-    /* An extra run the edit has just rebuilt is re-read, not prepared again.
-       Preparing is by month, and the month's own run is the approved one, so it
-       refused with "already approved" over a save that had worked. */
-    if ((existing?.sequence ?? 1) > 1) {
-      reloadRuns();
-      detail.reload();
-      return true;
-    }
     setBusy("prepare");
     try {
       const label = next?.label ?? existing?.label ?? "";
+      const sequence = existing?.sequence ?? 1;
       const result = await actions.prepare({
         period,
         payDate: next?.payDate ?? existing?.payDate ?? defaultPayDate(period),
         ...(label ? { label } : {}),
+        /* By month alone means the month's own payroll, which beside an extra
+           one is approved and refuses. */
+        ...(sequence > 1 ? { runSequence: sequence } : {}),
       });
       setPrepared(result);
       reloadRuns();
@@ -351,39 +380,44 @@ export function PayrollRunWizard() {
     }
   }
 
-  /** A second payroll beside an approved month, for the people it left out. */
-  async function startExtra(input: {
-    payDate: string;
-    label: string;
-  }): Promise<boolean> {
+  /** A second payroll beside an approved month, for the people chosen and nobody else. */
+  async function startExtra(input: ExtraPayroll): Promise<string | null> {
+    let started: PreparedRun;
     try {
-      const result = await actions.prepare({
+      started = await actions.prepare({
         period,
         payDate: input.payDate,
         ...(input.label ? { label: input.label } : {}),
         offCycle: true,
+        employeeIds: input.employeeIds,
       });
-      setPrepared(result);
-      reloadRuns();
-      router.replace(
-        `/payroll/runs/new?${new URLSearchParams({ period, run: result.runId }).toString()}`,
-      );
-      /* It starts with everybody on it, and the reason to make one is a few. */
-      setChooseFor(result.runId);
-      return true;
     } catch (caught) {
-      toast.push({
-        title: "Could not start another payroll",
-        tone: "danger",
-        detail: failure(caught),
-      });
-      return false;
+      return failure(caught);
     }
-  }
-  const [chooseFor, setChooseFor] = useState<string | null>(null);
-  if (chooseFor !== null && run?.id === chooseFor) {
-    setChooseFor(null);
-    setDialog("choose-paid");
+    const paid = input.employeeIds.filter((id) => id !== session.employeeId);
+    if (input.amountKobo !== null && paid.length > 0) {
+      const amountKobo = input.amountKobo;
+      try {
+        await payrollApi.setLineType(started.runId, {
+          kind: "bonus",
+          name: input.label || "Extra pay",
+          amounts: paid.map((employeeId) => ({ employeeId, amountKobo })),
+        });
+      } catch (caught) {
+        /* The payroll is there and empty, and its button is "Add an amount". */
+        toast.push({
+          title: "The amount was not added",
+          tone: "danger",
+          detail: failure(caught),
+        });
+      }
+    }
+    setPrepared(null);
+    reloadRuns();
+    router.replace(
+      `/payroll/runs/new?${new URLSearchParams({ period, run: started.runId }).toString()}`,
+    );
+    return null;
   }
 
   /* The approvers are told when the maker presses the button (U78), never by
@@ -441,7 +475,8 @@ export function PayrollRunWizard() {
     try {
       /* `run` acts first and asks for a code only if the API refuses, so this
          screen carries no copy of the rule about who requires what. */
-      const result = await stepUp.run(() => actions.approve(runId), {
+      const seen = shown ? { netKobo: shown.netKobo } : {};
+      const result = await stepUp.run(() => actions.approve(runId, seen), {
         action: "PAYROLL_APPROVE",
         subjectId: runId,
       });
@@ -452,6 +487,8 @@ export function PayrollRunWizard() {
     } catch (caught) {
       setMomentOpen(false);
       refuse("Not approved", caught);
+      /* The usual refusal is that the figures moved, so the new ones have to be here. */
+      detail.reload();
     } finally {
       setApproving(false);
       setBusy(null);
@@ -550,8 +587,11 @@ export function PayrollRunWizard() {
   const others = (shown.approval?.approvers ?? []).filter(
     (person) => person.id !== me,
   );
+  const isExtra = (shown.sequence ?? 1) > 1;
+  /** An extra payroll with nothing on it yet: there is nothing to approve. */
+  const empty = editable && isExtra && shown.grossKobo === 0;
   const menu: OverflowItem[] = [
-    ...(editable && (shown.sequence ?? 1) === 1
+    ...(editable
       ? [
           {
             key: "details",
@@ -643,6 +683,14 @@ export function PayrollRunWizard() {
           Send payslips
         </ButtonLink>
       ) : null
+    ) : empty ? (
+      <Button
+        variant="accent"
+        disabled={refreshing || busy !== null}
+        onClick={() => setDialog("many-lines")}
+      >
+        Add an amount
+      </Button>
     ) : (
       <NextAction
         stage={stage}
@@ -765,20 +813,43 @@ export function PayrollRunWizard() {
 
             {/* What holds the payroll up is the button at the top. The rest is
                 one line, for when there is a minute. */}
-            {editable && blockers.length === 0 && toSort.length > 0 && (
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-body">
-                {missingLine(toSort)}
-                <button
-                  type="button"
-                  className="rounded-sm font-medium text-accent-text underline-offset-4 hover:underline"
-                  onClick={() => setDialog("sort-out")}
-                >
-                  {toSort.some((row) => row.needs.includes("pay"))
-                    ? "Set their pay"
-                    : "Add it"}
-                </button>
-              </p>
-            )}
+            {open &&
+              (shown.changedSince ||
+                toCheck.length > 0 ||
+                (editable && blockers.length === 0 && toSort.length > 0)) && (
+                <div className="flex flex-col gap-2">
+                  {shown.changedSince && (
+                    <QuietLine
+                      text={changedLine(shown.changedSince)}
+                      {...(editable
+                        ? {
+                            action: "Update the figures",
+                            busy: busy === "prepare" || refreshing,
+                            onSelect: () => void prepare(),
+                          }
+                        : {})}
+                    />
+                  )}
+                  {toCheck.length > 0 && (
+                    <QuietLine
+                      text={checkLine(toCheck.length)}
+                      action={toCheck.length === 1 ? "Check them" : "Check"}
+                      onSelect={() => setDialog("check")}
+                    />
+                  )}
+                  {editable && blockers.length === 0 && toSort.length > 0 && (
+                    <QuietLine
+                      text={missingLine(toSort)}
+                      action={
+                        toSort.some((row) => row.needs.includes("pay"))
+                          ? "Set their pay"
+                          : "Add it"
+                      }
+                      onSelect={() => setDialog("sort-out")}
+                    />
+                  )}
+                </div>
+              )}
 
             {/* The position, stated before the decision. It never blocks one, and
             only where the payroll is paid from the wallet (U30). */}
@@ -812,7 +883,9 @@ export function PayrollRunWizard() {
                 : {})}
               view={reviewView}
               onViewChange={setReviewView}
-              onSaved={() => void prepare()}
+              adjustingId={adjustingId}
+              onAdjust={setAdjustingId}
+              onSaved={() => void saved()}
               onAdjusted={(summary) => {
                 /* The toast, not a message inside the drawer: saving rebuilds the
                run, and this page is what survives that. */
@@ -823,11 +896,15 @@ export function PayrollRunWizard() {
                 });
               }}
             />
-            <ExcludedList
-              exclusions={shown.exclusions}
-              {...(editable ? { onPutBack: putBack } : {})}
-              busyFor={puttingBack}
-            />
+            {/* On an extra payroll everybody else is not on it; "Choose who is
+                paid" is where that changes. */}
+            {!isExtra && (
+              <ExcludedList
+                exclusions={shown.exclusions}
+                {...(editable ? { onPutBack: putBack } : {})}
+                busyFor={puttingBack}
+              />
+            )}
           </div>
         </LedgerColumns>
 
@@ -874,7 +951,7 @@ export function PayrollRunWizard() {
           onLeaveOff={async (employeeId, reason) => {
             await actions.exclude(shown.id, { employeeId, reason });
           }}
-          onChanged={() => void prepare()}
+          onChanged={() => void saved()}
           updating={busy === "prepare" || refreshing}
           next={
             stage === "approve"
@@ -897,10 +974,22 @@ export function PayrollRunWizard() {
             onClose={close}
             onSaved={(summary) => {
               toast.push({ title: summary, tone: "success" });
-              void prepare();
+              void saved();
             }}
           />
         )}
+        <CheckPeopleDialog
+          open={dialog === "check"}
+          onClose={close}
+          people={toCheck}
+          canEdit={editable}
+          onLooked={(key) => setLooked((was) => new Set(was).add(key))}
+          onChangePay={setAdjustingId}
+          onLeaveOff={async (employeeId) => {
+            await actions.exclude(shown.id, { employeeId });
+          }}
+          onChanged={() => void saved()}
+        />
 
         {dialog === "details" && (
           <DetailsDialog
@@ -913,32 +1002,22 @@ export function PayrollRunWizard() {
           />
         )}
         {dialog === "extra" && (
-          <DetailsDialog
-            title="Pay somebody outside this payroll"
-            confirmLabel="Choose who"
+          <StartExtraDialog
+            people={everybodyFor(shown, directory.employees)}
             payDate={today > shown.payDate ? today : shown.payDate}
-            name=""
+            me={session.employeeId ?? null}
+            bonuses={paySettings.bonus.enabled}
             onClose={close}
-            onSave={startExtra}
+            onStart={startExtra}
           />
         )}
-        {dialog === "choose-paid" && run && (run.sequence ?? 1) > 1 && (
+        {dialog === "choose-paid" && run && isExtra && (
           <ChoosePaidDialog
-            open
             onClose={close}
-            people={run.payslips.map((slip) => ({
-              employeeId: slip.employeeId,
-              name: slip.name,
-              employeeNo: slip.employeeNo,
-            }))}
+            people={everybodyOn(run)}
             leaveOff={(employeeId) => actions.exclude(run.id, { employeeId })}
-            onDone={({ leftOff, failed }) => {
-              /* Open while anybody is still to try: the dialog says who. */
-              if (failed === 0) close();
-              if (leftOff === 0) return;
-              reloadRuns();
-              detail.reload();
-            }}
+            putBack={(employeeId) => actions.putBack(run.id, employeeId)}
+            onDone={() => void saved()}
           />
         )}
         <ConfirmDialog
@@ -949,7 +1028,17 @@ export function PayrollRunWizard() {
           confirmLabel={`Approve ${formatKobo(shown.netKobo)}`}
           confirmDisabled={refreshing || busy === "approve"}
           title={`Approve ${month} payroll?`}
-          body={<ApproveSummary run={shown} />}
+          body={
+            <ApproveSummary
+              run={shown}
+              notes={[
+                ...(shown.changedSince
+                  ? [changedLine(shown.changedSince)]
+                  : []),
+                ...(toCheck.length > 0 ? [checkLine(toCheck.length)] : []),
+              ]}
+            />
+          }
         />
         <ConfirmDialog
           open={dialog === "cancel"}
@@ -972,13 +1061,90 @@ const money = (kobo: number) => (
   <Money amount={naira(kobo)} decimals quietKobo size="inherit" />
 );
 
-/** "2 people have no pay set": the one line for what is missing and can wait. */
+/**
+ * The one line for what is missing and can wait. It says what happens if nobody does anything, so
+ * a payroll that is ready does not read as though it were not.
+ */
 function missingLine(people: readonly PersonToSort[]): string {
   const noPay = people.filter((row) => row.needs.includes("pay")).length;
   const n = noPay || people.length;
-  return `${n === 1 ? "1 person has" : `${String(n)} people have`} no ${
-    noPay ? "pay set" : "PAYE state"
-  }.`;
+  const who = n === 1 ? "1 person has" : `${String(n)} people have`;
+  return noPay
+    ? `${who} no pay set, so ${n === 1 ? "is" : "are"} not on this payroll.`
+    : `${who} no PAYE state.`;
+}
+
+/** Whose record moved after the figures were worked out. */
+function changedLine({ count, names }: { count: number; names: string[] }) {
+  const [first] = names;
+  const who =
+    count === 1 && first
+      ? `${first}'s record`
+      : `${String(count)} people's records`;
+  return `${who} changed after this was worked out.`;
+}
+
+const checkLine = (n: number) =>
+  `${n === 1 ? "1 person" : `${String(n)} people`} to check before approving.`;
+
+/** Everybody the month knows about: on this payroll, or left off it. */
+const everybodyOn = (run: PayrollRunDetail) =>
+  [
+    ...run.payslips.map(({ employeeId, name, employeeNo }) => ({
+      employeeId,
+      name,
+      employeeNo,
+      on: true,
+    })),
+    ...run.exclusions.map(({ employeeId, name, employeeNo }) => ({
+      employeeId,
+      name,
+      employeeNo,
+      on: false,
+    })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+
+/** The same, and anybody who joined after the month was worked out. */
+function everybodyFor(run: PayrollRunDetail, employees: readonly Employee[]) {
+  const month = everybodyOn(run);
+  const known = new Set(month.map((person) => person.employeeId));
+  const since = employees
+    .filter((person) => !known.has(person.id))
+    .map((person) => ({
+      employeeId: person.id,
+      name: fullName(person),
+      employeeNo: person.employeeNo ?? "",
+    }));
+  return [...month, ...since].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** One thing worth knowing, and the one button for it. */
+function QuietLine({
+  text,
+  action,
+  busy = false,
+  onSelect,
+}: {
+  text: string;
+  action?: string;
+  busy?: boolean;
+  onSelect?: () => void;
+}) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-body">
+      {text}
+      {action && onSelect && (
+        <button
+          type="button"
+          disabled={busy}
+          className="rounded-sm font-medium text-accent-text underline-offset-4 hover:underline disabled:opacity-50"
+          onClick={onSelect}
+        >
+          {action}
+        </button>
+      )}
+    </p>
+  );
 }
 
 function NotStarted({ period }: { period: string | null }) {

@@ -20,7 +20,7 @@ import { nairaToKobo } from "./review-model";
  * than an honest blank. Who changed it and when are still recorded on every one.
  */
 
-function ServerRefusal({ message }: { message: string | null }) {
+export function ServerRefusal({ message }: { message: string | null }) {
   if (!message) return null;
   return (
     <Callout tone="danger" title="Nothing was saved">
@@ -185,10 +185,9 @@ export function HoursForm({
 /**
  * Paying somebody for the days they worked rather than the whole month.
  *
- * For a person on long leave who worked five days of a thirty-one-day month. The daily rate
- * is their monthly pay over the working month, shown before anything is typed so
- * the arithmetic is visible; the server does the proration, and if the preview
- * and the payslip ever disagree the payslip is right.
+ * The working month and the monthly pay are the server's own (`dayRate`), so the figure on the
+ * button is the figure on the payslip. It used to divide by the calendar month here while the
+ * payslip divided by the working month: ten days promised ₦98,214.29 and paid ₦137,500.
  */
 export function DaysForm({
   name,
@@ -206,8 +205,8 @@ export function DaysForm({
   periodLabel: string;
   /** Contractual monthly pay. Zero when this viewer may not see it. */
   monthlyKobo: number;
-  /** The working month the contract is divided by. */
-  workingDays: number;
+  /** The working month the contract is divided by. Null until the server has said. */
+  workingDays: number | null;
   /** Days already entered by hand. Null when they are paid the whole month. */
   currentDays: number | null;
   saving: boolean;
@@ -221,14 +220,15 @@ export function DaysForm({
   );
   const parsed = Number(text);
   const whole = text.trim() !== "" && Number.isInteger(parsed) && parsed >= 0;
-  const tooMany = whole && parsed > workingDays;
-  const valid = whole && !tooMany;
+  const tooMany = whole && workingDays !== null && parsed > workingDays;
+  const valid = whole && !tooMany && workingDays !== null;
   /* Same rule as an hour's value: zero monthly pay means "not shown to you",
      never "worth nothing". */
   const priced = monthlyKobo > 0;
-  const dailyKobo = Math.round(monthlyKobo / Math.max(1, workingDays));
   const amount =
-    valid && priced ? Math.round((monthlyKobo * parsed) / workingDays) : null;
+    valid && priced
+      ? Math.round((monthlyKobo * parsed) / Math.max(1, workingDays))
+      : null;
 
   return (
     <form
@@ -242,28 +242,11 @@ export function DaysForm({
 
       <div className="flex flex-col gap-4">
         <p className="text-body-sm leading-relaxed text-body">
-          Pay {name} for the days they worked in {periodLabel} instead of the
-          whole month. PAYE, pension and net are worked out again from that.
-          This is for {periodLabel} only.
+          Pay {name} for the days they worked in {periodLabel}, not the whole
+          month.
         </p>
 
         <ServerRefusal message={error} />
-
-        <p role="status" className="tabular text-body-sm text-ink">
-          {priced
-            ? `Daily rate: ${formatKobo(monthlyKobo)} ÷ ${String(workingDays)} days in the month = ${formatKobo(dailyKobo)} a day.`
-            : `The month has ${String(workingDays)} days. Their daily rate comes from their monthly pay, which is not shown to you here.`}
-        </p>
-
-        {currentDays !== null && (
-          <p className="text-body-sm text-ink">
-            Entered by hand now:{" "}
-            <span className="tabular font-medium">
-              {currentDays} of {workingDays} days
-            </span>
-            .
-          </p>
-        )}
 
         <Field
           label="Days worked"
@@ -272,14 +255,16 @@ export function DaysForm({
             ? { error: "Whole days only." }
             : tooMany
               ? {
-                  error: `The month has ${String(workingDays)} days.`,
+                  error: `${periodLabel} has ${String(workingDays)} working days.`,
                 }
               : {})}
         >
           <Input
             autoFocus
             inputMode="numeric"
-            placeholder={`0 to ${String(workingDays)}`}
+            placeholder={
+              workingDays === null ? "" : `0 to ${String(workingDays)}`
+            }
             value={text}
             disabled={saving}
             className="max-sm:h-11"
@@ -289,7 +274,8 @@ export function DaysForm({
 
         {amount !== null && (
           <p role="status" className="tabular text-body-sm text-muted">
-            {formatKobo(dailyKobo)} × {text} days = {formatKobo(amount)} gross.
+            {parsed} of {workingDays} working days, {formatKobo(amount)} before
+            deductions.
           </p>
         )}
       </div>

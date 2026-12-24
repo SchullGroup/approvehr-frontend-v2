@@ -160,7 +160,11 @@ function monthsFrom(months: readonly string[], movedTo: string): string {
  * with no money on it.
  */
 function paidFrom(row: ApiRepayment): string | null {
-  if (row.payslipId) return null; // payroll took it, which is the usual way
+  const direct = row.paidOutsideKobo ?? 0;
+  if (row.payslipId) {
+    /* Payroll took it, which is the usual way, except for what they paid in themselves. */
+    return direct > 0 ? `${money(direct)} paid outside payroll` : null;
+  }
   if (!row.paidAt || row.status === "SCHEDULED") return null;
   const hand = row.handRecordedFor;
   if (hand && !hand.payrollClosed) {

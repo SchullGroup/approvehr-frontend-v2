@@ -244,7 +244,11 @@ describe("the record-a-payment dialog", () => {
     fireEvent.click(recordButton());
 
     await waitFor(() => expect(pay).toHaveBeenCalledOnce());
-    expect(pay).toHaveBeenCalledWith("loan-3", 1, { amountKobo: 2_000_000 });
+    /* Money they have already handed over, so payroll must not take it as well. */
+    expect(pay).toHaveBeenCalledWith("loan-3", 1, {
+      amountKobo: 2_000_000,
+      outsidePayroll: true,
+    });
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(onClose).toHaveBeenCalled();
     expect(screen.queryByText(/recorded/)).toBeNull();

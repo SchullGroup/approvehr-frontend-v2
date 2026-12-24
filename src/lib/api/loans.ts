@@ -155,6 +155,8 @@ export type ApiRepayment = {
    * Absent from an API that does not send it.
    */
   handRecordedFor?: { period: string; payrollClosed: boolean } | null;
+  /** How much of what was paid came to the company directly. Payroll never takes it. */
+  paidOutsideKobo?: number;
   note: string | null;
 };
 
@@ -267,9 +269,11 @@ export type ApproveLoanBody = {
   note?: string;
 };
 
-/** Recording money that came back outside payroll — a transfer, cash, a cheque. */
+/** Recording money paid back by hand: a transfer, cash, or a figure for payroll to take. */
 export type PayRepaymentBody = {
   amountKobo: number;
+  /** True when the company has the money already, so it must not come off pay as well. */
+  outsidePayroll?: boolean;
   paidAt?: string;
   note?: string;
 };

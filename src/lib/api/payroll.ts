@@ -268,6 +268,8 @@ export type PayslipLine = {
   kind: PayslipLineKind;
   label: string;
   amountKobo: number;
+  /** What was due, when pay ran out before all of it. `amountKobo` is what was taken. */
+  dueAmountKobo?: number;
   taxable: boolean;
 };
 
@@ -323,6 +325,15 @@ export type Payslip = {
    * has been paid; the staff record then says where it is going.
    */
   paidTo?: { bankName: string | null; accountNumber: string | null } | null;
+  /**
+   * The person and the company as they were when the payslip was approved. What a payslip prints:
+   * a new job title or a new address afterwards does not rewrite one already given out. Null
+   * before approval and on a payslip older than this.
+   */
+  issuedAs?: {
+    taxState: string | null;
+    company: { name: string; rcNumber: string | null; address: string };
+  } | null;
   grossKobo: number;
   basicKobo: number;
   housingKobo: number;
@@ -802,6 +813,10 @@ export type PayrollRunDetail = PayrollRun & {
   approval?: RunApproval | null;
   preparedByName?: string | null;
   approvedByName?: string | null;
+  /** How many of them are paid something. Absent from an older API. */
+  paidCount?: number;
+  /** Whose records moved after the figures were worked out. Null when nobody's did. */
+  changedSince?: { count: number; names: string[] } | null;
   payslips: Payslip[];
   exceptions: RunException[];
   exclusions: RunExclusion[];
@@ -1216,6 +1231,7 @@ type ApiPayslip = {
   employeeId: string;
   loans?: PayslipLoan[];
   paidTo?: Payslip["paidTo"];
+  issuedAs?: Payslip["issuedAs"];
   employee: {
     employeeNo: string;
     firstName: string;
@@ -1272,11 +1288,14 @@ type ApiPayslip = {
     kind: PayslipLineKind;
     label: string;
     amount: Decimalish;
+    dueAmount?: Decimalish | null;
     taxable: boolean;
   }[];
 };
 
 type ApiRunDetail = ApiRun & {
+  paidCount?: number;
+  changedSince?: { count: number; names: string[] } | null;
   payslips: ApiPayslip[];
   exceptions: {
     id: string;
@@ -1460,6 +1479,7 @@ function toPayslip(row: ApiPayslip): Payslip {
     jobTitle: row.employee.jobTitle ?? null,
     department: row.employee.department?.name ?? null,
     ...(row.paidTo ? { paidTo: row.paidTo } : {}),
+    ...(row.issuedAs ? { issuedAs: row.issuedAs } : {}),
     grossKobo: koboFromDecimal(row.gross),
     basicKobo: koboFromDecimal(row.basic),
     housingKobo: koboFromDecimal(row.housing),
@@ -1503,6 +1523,9 @@ function toPayslip(row: ApiPayslip): Payslip {
       kind: line.kind,
       label: line.label,
       amountKobo: koboFromDecimal(line.amount),
+      ...(line.dueAmount != null
+        ? { dueAmountKobo: koboFromDecimal(line.dueAmount) }
+        : {}),
       taxable: line.taxable,
     })),
   };
@@ -1631,6 +1654,8 @@ export const payrollApi = {
       ...(row.approval !== undefined ? { approval: row.approval } : {}),
       preparedByName: row.preparedByName ?? null,
       approvedByName: row.approvedByName ?? null,
+      ...(row.paidCount !== undefined ? { paidCount: row.paidCount } : {}),
+      changedSince: row.changedSince ?? null,
     };
   },
 
@@ -1703,13 +1728,23 @@ export const payrollApi = {
      * mean somebody adding a bonus silently overwrites a settlement.
      */
     offCycle?: boolean;
+    /** With `offCycle`: who it is for. Nobody else is on it. */
+    employeeIds?: string[];
     /** Work on a specific run in the month. 1 is the regular payroll. */
     runSequence?: number;
   }) => request<PreparedRun>("/payroll/runs", { method: "POST", body }),
 
-  /** The one-way door. Freezes the settings and settles loans and claims. */
-  approve: (id: string) =>
-    request<ApprovedRun>(`/payroll/runs/${id}/approve`, { method: "POST" }),
+  /**
+   * The one-way door. Freezes the settings and settles loans and claims.
+   *
+   * `netKobo` is the figure on the button. If the payroll moved since it was read, in another
+   * tab or by somebody else, the API refuses rather than approving a figure nobody saw.
+   */
+  approve: (id: string, seen: { netKobo?: number } = {}) =>
+    request<ApprovedRun>(`/payroll/runs/${id}/approve`, {
+      method: "POST",
+      body: seen,
+    }),
 
   cancel: (id: string) =>
     request<{ id: string }>(`/payroll/runs/${id}/cancel`, { method: "POST" }),
@@ -1921,6 +1956,13 @@ export const payrollApi = {
       method: "POST",
       body,
     }),
+
+  /** What a day is worth to them on this payroll, before any day is typed. */
+  dayRate: (id: string, employeeId: string, signal?: AbortSignal) =>
+    request<{ workingDays: number; monthlyKobo: number }>(
+      `/payroll/runs/${id}/days-worked/${employeeId}`,
+      { ...(signal ? { signal } : {}) },
+    ),
 
   /** Takes the typed days off, so the person is paid the whole month again. */
   clearDaysWorked: (id: string, employeeId: string) =>
@@ -2180,8 +2222,13 @@ export function headcountLabel(run: {
  * should be allowed to be rewritten. The totals panel's badge already says
  * "43 of 47, 4 excluded", so no sentence repeats it.
  */
-export function paidPeopleLabel(run: { employeeCount: number }): string {
-  return `${String(run.employeeCount)} ${run.employeeCount === 1 ? "person" : "people"}`;
+export function paidPeopleLabel(run: {
+  employeeCount: number;
+  paidCount?: number;
+}): string {
+  /* Somebody whose pay all went to deductions has a payslip and is not paid. */
+  const paid = run.paidCount || run.employeeCount;
+  return `${String(paid)} ${paid === 1 ? "person" : "people"}`;
 }
 
 /**

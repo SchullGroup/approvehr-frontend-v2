@@ -151,7 +151,9 @@ export function PayslipView({ id }: { id: string }) {
        row is HR's, so staff saw a dash for their own job. */
     jobTitle: slip.jobTitle ?? person?.jobTitle ?? null,
     department: slip.department ?? person?.department ?? null,
-    taxState: onFile?.taxState ?? person?.taxState ?? null,
+    taxState: slip.issuedAs
+      ? slip.issuedAs.taxState
+      : (onFile?.taxState ?? person?.taxState ?? null),
     pensionPin: onFile?.pensionPin ?? person?.pensionPin ?? null,
     /* Where this money went, once it has gone. The record says where the next
        pay goes, and reading it here rewrote every old payslip when somebody
@@ -217,22 +219,29 @@ export function PayslipView({ id }: { id: string }) {
         period={periodLabel(run.period)}
         payDate={longDate(run.payDate)}
         company={
-          record.connected
+          slip.issuedAs
             ? {
-                name: liveCompany?.legalName ?? "—",
-                rc: liveCompany?.rcNumber ?? "—",
-                address: liveCompany
-                  ? [liveCompany.addressLine, liveCompany.city]
-                      .filter(Boolean)
-                      .join(", ") || "—"
-                  : "—",
+                name: slip.issuedAs.company.name,
+                rc: slip.issuedAs.company.rcNumber ?? "—",
+                address: slip.issuedAs.company.address || "—",
                 logoUrl: liveCompany?.logoUrl ?? null,
               }
-            : {
-                name: demoCompany.profile.legalName,
-                rc: demoCompany.profile.rcNumber,
-                address: `${demoCompany.profile.address}, ${demoCompany.profile.city}`,
-              }
+            : record.connected
+              ? {
+                  name: liveCompany?.legalName ?? "—",
+                  rc: liveCompany?.rcNumber ?? "—",
+                  address: liveCompany
+                    ? [liveCompany.addressLine, liveCompany.city]
+                        .filter(Boolean)
+                        .join(", ") || "—"
+                    : "—",
+                  logoUrl: liveCompany?.logoUrl ?? null,
+                }
+              : {
+                  name: demoCompany.profile.legalName,
+                  rc: demoCompany.profile.rcNumber,
+                  address: `${demoCompany.profile.address}, ${demoCompany.profile.city}`,
+                }
         }
         {...(record.connected
           ? {}

@@ -100,8 +100,13 @@ export function ReviewStep({
   onChoosePaid,
   onAddMany,
   since,
+  adjustingId,
+  onAdjust,
 }: {
   run: PayrollRunDetail;
+  /** Whose panel is open. Held by the page, which can open one from elsewhere. */
+  adjustingId: string | null;
+  onAdjust: (employeeId: string | null) => void;
   /** What is different from the month before, when there was one. */
   since?: { period: string; changes: RunChanges } | null;
   /** Opens the list of who is paid. Given only on an extra payroll that can still change. */
@@ -133,7 +138,6 @@ export function ReviewStep({
   /* Who is open, by **employee**, not by payslip. Every recalculation deletes and
      rebuilds every payslip, so a payslip id does not survive a save: tracking by
      it closed the drawer on the very save that was meant to leave it open. */
-  const [adjustingId, setAdjustingId] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
 
   /* ------------------------------------------------ typed deduction lines */
@@ -249,7 +253,7 @@ export function ReviewStep({
 
   const adjusting =
     payslips.find((slip) => slip.employeeId === adjustingId) ?? null;
-  const open = (slip: Payslip) => setAdjustingId(slip.employeeId);
+  const open = (slip: Payslip) => onAdjust(slip.employeeId);
 
   /* A staff number is how two people with one name are told apart. */
   const shared = useMemo(() => {
@@ -512,7 +516,7 @@ export function ReviewStep({
         }
         showOvertime={showOvertime}
         showBonus={showBonus}
-        onClose={() => setAdjustingId(null)}
+        onClose={() => onAdjust(null)}
         onSaved={onSaved}
         onAdjusted={onAdjusted}
       />
