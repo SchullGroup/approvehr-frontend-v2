@@ -2,20 +2,22 @@
 
 import { useState } from "react";
 import { Button, Field, Input, Modal, Textarea } from "@/components/ui";
-import { exactPoints } from "@/components/performance/record-check";
 import { ApiError } from "@/lib/api/client";
-import {
-  outOf5FromBp,
-  outOf5Label,
-  scoreLabel,
-  type ApiCalibration,
-} from "@/lib/api/performance";
+import type { ApiCalibration } from "@/lib/api/performance";
 import { useCan } from "@/lib/permissions";
+import {
+  bpFromOutOf5,
+  movedWords,
+  outOf5,
+} from "@/lib/performance/fairness-words";
 import { useCycleMutations, useReviewFlag } from "@/lib/store/performance";
 
 /**
- * Moving one person's mark at calibration. Shared by the period's marks list
- * and the fairness check's review queue, so both record a move the same way.
+ * Changing one person's score at the score review. Shared by the period's list
+ * and the fairness check, so both record a change the same way.
+ *
+ * It is typed on the scale it is read on, 1.0 to 5.0. Saved untouched, the
+ * score keeps the exact figure it had rather than the one decimal on screen.
  */
 export function CalibrateDialog({
   open,
@@ -41,22 +43,24 @@ export function CalibrateDialog({
   showEvidence?: boolean;
 }) {
   const periods = useCycleMutations();
-  const [percent, setPercent] = useState("");
+  const [figure, setFigure] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [off, setOff] = useState(false);
   const [unsaid, setUnsaid] = useState(false);
   const [seededFor, setSeededFor] = useState(false);
+
+  const current = existing?.calibratedBp ?? computedBp;
 
   // Seeded with what is on screen each time it opens; the reason never is,
   // because a new decision needs a new account of itself.
   if (open && !seededFor) {
     setSeededFor(true);
-    setPercent(
-      String(Math.round((existing?.calibratedBp ?? computedBp) / 100)),
-    );
+    setFigure(outOf5(current));
     setReason("");
     setFailed(null);
+    setOff(false);
     setUnsaid(false);
   }
   if (!open && seededFor) setSeededFor(false);
@@ -71,9 +75,10 @@ export function CalibrateDialog({
     flag && (flag.status === "below" || flag.status === "above") ? flag : null;
 
   const save = async () => {
-    const value = Number(percent);
-    if (!Number.isInteger(value) || value < 0 || value > 100) {
-      setFailed("Give a whole percentage between 0 and 100.");
+    const calibratedBp =
+      figure.trim() === outOf5(current) ? current : bpFromOutOf5(figure);
+    if (calibratedBp === null) {
+      setOff(true);
       return;
     }
     if (reason.trim().length < 10) {
@@ -84,7 +89,7 @@ export function CalibrateDialog({
     setFailed(null);
     try {
       await periods.calibrate(cycleId, employeeId, {
-        calibratedBp: value * 100,
+        calibratedBp,
         reason: reason.trim(),
       });
       onClose();
@@ -122,10 +127,10 @@ export function CalibrateDialog({
      has been changed already, or the evidence points somewhere else. */
   const line = [
     existing
-      ? `Changed from ${scoreLabel(existing.originalBp)} to ${scoreLabel(existing.calibratedBp)}${existing.calibratedByName ? ` by ${existing.calibratedByName}` : ""}: “${existing.reason}”`
+      ? `Changed ${movedWords(existing.originalBp, existing.calibratedBp)}${existing.calibratedByName ? ` by ${existing.calibratedByName}` : ""}: “${existing.reason}”`
       : null,
-    offEvidence && offEvidence.gapBp !== null && offEvidence.expectedBp !== null
-      ? `The evidence suggests ${scoreLabel(offEvidence.expectedBp)}, ${exactPoints(offEvidence.gapBp)}.`
+    offEvidence && offEvidence.expectedBp !== null
+      ? `The evidence suggests ${outOf5(offEvidence.expectedBp)}.`
       : null,
   ]
     .filter((one): one is string => one !== null)
@@ -167,24 +172,20 @@ export function CalibrateDialog({
         <Field
           label="New score"
           required
-          {...(failed ? { error: failed } : {})}
+          {...(off ? { error: "Give a score from 1.0 to 5.0, like 3.4." } : {})}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Input
-              type="number"
-              min={0}
-              max={100}
-              inputMode="numeric"
-              className="w-28"
-              value={percent}
+              inputMode="decimal"
+              className="tabular w-20 text-right"
+              value={figure}
               disabled={busy}
-              onChange={(event) => setPercent(event.target.value)}
+              onChange={(event) => {
+                setFigure(event.target.value);
+                setOff(false);
+              }}
             />
-            <span className="text-body-sm text-muted">
-              %
-              {percent !== "" &&
-                `, ${outOf5Label(outOf5FromBp(Number(percent) * 100))} out of 5`}
-            </span>
+            <span className="text-body-sm text-muted">out of 5</span>
           </div>
         </Field>
 
@@ -204,6 +205,11 @@ export function CalibrateDialog({
             }}
           />
         </Field>
+        {failed && (
+          <p role="alert" className="text-body-sm text-ink">
+            {failed}
+          </p>
+        )}
       </div>
     </Modal>
   );

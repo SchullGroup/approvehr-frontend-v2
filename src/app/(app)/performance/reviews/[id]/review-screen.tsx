@@ -45,7 +45,7 @@ import {
   RatingParts,
   hasRatingParts,
 } from "@/components/performance/rating-parts";
-import { RecordCheck } from "@/components/performance/record-check";
+import { RecordCheck, wordFor } from "@/components/performance/record-check";
 import { FinaliseDialog } from "./finalise-dialog";
 import { ReviewAnswers, hasAnswers } from "./review-answers";
 import { ReviewLead } from "./review-lead";
@@ -394,6 +394,7 @@ export function ReviewScreen({ reviewId }: { reviewId: string }) {
         cycleId={review.cycleId}
         flag={record.flag}
         claims={record.claims}
+        word={wordFor(score.score, record.flag.markBp)}
       />
     ) : active === "score" ? (
       <RatingParts

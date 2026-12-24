@@ -13,9 +13,9 @@ import { LedgerSection } from "@/components/ui/ledger";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { useCan } from "@/lib/permissions";
 import { useOrgTimezone } from "@/lib/store/session";
+import { outOf5 } from "@/lib/performance/fairness-words";
 import { formatDateShort } from "@/lib/time";
 import { useCycleFairness } from "@/lib/store/performance";
-import { pct } from "./charts";
 
 /**
  * Who had their score moved at calibration, and why: the audit trail.
@@ -70,10 +70,10 @@ export function CalibrationAudit({ cycleId }: { cycleId: string }) {
             <TR key={move.id}>
               <TDPrimary title={move.employeeName} subtitle={date(move.at)} />
               <TD className="whitespace-nowrap text-right tabular-nums">
-                {pct(move.previousBp ?? move.computedBp)} →{" "}
+                {outOf5(move.previousBp ?? move.computedBp)} →{" "}
                 {move.calibratedBp === null
-                  ? `${pct(move.computedBp)} (put back)`
-                  : pct(move.calibratedBp)}
+                  ? `${outOf5(move.computedBp)} (put back)`
+                  : outOf5(move.calibratedBp)}
               </TD>
               <TD>{move.actorName ?? "Not recorded"}</TD>
               <TD className="text-muted">{move.reason ?? "None given"}</TD>

@@ -39,7 +39,7 @@ const draw = () =>
         cycleId="c1"
         person={person}
         stage="CALIBRATION"
-        onChanged={() => {}}
+        onDecided={() => {}}
       />
     </ToastProvider>,
   );

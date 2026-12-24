@@ -1,50 +1,58 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import {
-  CheckCircle2,
-  Clock,
-  ArrowLeft,
-  ArrowRight,
-  ChevronDown,
-  ChevronUp,
-  Minus,
-  Repeat,
-  TrendingDown,
-  UserRound,
-  Users,
-} from "lucide-react";
-import { Button, ProgressMeter, Select, Spinner } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
-import { LoadFailure } from "@/components/portal/load-failure";
-import {
-  exactPct,
-  pointsWord,
-  wholePct,
-} from "@/components/performance/record-check";
+  ApprovalMark,
+  Avatar,
+  Button,
+  ButtonLink,
+  EmptyState,
+  LoadState,
+  useToast,
+} from "@/components/ui";
+import { StatusLine, type StatusTone } from "@/components/ui/ledger";
+import { RecordCheck, wordFor } from "@/components/performance/record-check";
+import { useArrival, type FrameProps } from "@/components/queue/detail-parts";
 import type {
-  ReviewCycleStage,
-  ApiClaim,
-  ApiClaims,
   ApiReviewFlag,
   ApiReviewFlags,
+  ReviewCycleStage,
 } from "@/lib/api/performance";
-import { useAutoReviewNote } from "@/lib/store/ai";
-import { useReviewFlag } from "@/lib/store/performance";
 import { cn } from "@/lib/cn";
-import { useOrgTimezone } from "@/lib/store/session";
-import { formatDateShort } from "@/lib/time";
+import { gapOutOf5 } from "@/lib/performance/fairness-words";
+import { useEmployeeScore } from "@/lib/store/performance";
+import { useHeld } from "@/lib/use-held";
 import { BreakdownModal } from "./breakdown-modal";
-import { FlagActions } from "./flag-actions";
-import { GapBar } from "./visuals";
+import { FlagActions, FlagDecision, type FlagOutcome } from "./flag-actions";
 
+/** Everybody whose score sits away from the evidence, decided or not. */
 export function flaggedCount(flags: ApiReviewFlags | null) {
   return flags ? flags.counts.below + flags.counts.above : 0;
 }
 
-const role = (p: ApiReviewFlag) =>
-  [p.jobTitle, p.department].filter(Boolean).join(" · ") || "No role on file";
+const NOW: Record<FlagOutcome, { words: string; tone: StatusTone }> = {
+  approved: { words: "Approved", tone: "good" },
+  changed: { words: "Score changed", tone: "good" },
+  "sent back": { words: "Sent back", tone: "waiting" },
+};
 
+const OUTCOME: Record<string, FlagOutcome> = {
+  stands: "approved",
+  moved: "changed",
+  waiting: "sent back",
+};
+
+const onPhone = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(max-width: 63.99rem)").matches;
+
+/**
+ * The scores that sit away from the evidence, one after another. Deciding one
+ * opens the next, and the ones with an answer stay below for anybody who wants
+ * to see it or take it back.
+ */
 export function PeopleToReview({
   cycleId,
   flags,
@@ -60,193 +68,208 @@ export function PeopleToReview({
   reload: () => void;
   stage: ReviewCycleStage | null;
 }) {
-  const [index, setIndex] = useState(0);
-  const detail = useRef<HTMLDivElement>(null);
+  const toast = useToast();
+  /* A decision reads the list again, and it must not blink away while it does. */
+  const held = useHeld(flags, flags !== null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  /* What this reader has just decided, until the list read after it says so. */
+  const [answered, setAnswered] = useState<Record<string, FlagOutcome>>({});
 
-  if (error) {
-    return (
-      <LoadFailure
-        subject="the people to review"
-        error={error}
-        onRetry={reload}
-      />
-    );
-  }
-  if (!flags) {
-    return loading ? (
-      <p className="flex items-center gap-2 py-8 text-body-sm text-muted">
-        <Spinner size="sm" />
-        Comparing scores with the evidence
-      </p>
-    ) : null;
-  }
+  const outcomeOf = (person: ApiReviewFlag): FlagOutcome | null =>
+    OUTCOME[person.resolution?.state ?? "open"] ??
+    answered[person.employeeId] ??
+    null;
 
-  const queue = flags.people.filter(
-    (p) => p.status === "below" || p.status === "above",
+  const queue = (held?.people ?? []).filter(
+    (one) => one.status === "below" || one.status === "above",
   );
-  if (!queue.length) {
-    return <p className="py-8 text-body-md text-body">Nobody to review.</p>;
-  }
+  const waiting = queue.filter((one) => outcomeOf(one) === null);
+  const groups = [
+    {
+      name: "Below the evidence",
+      people: waiting.filter((one) => one.status === "below"),
+    },
+    {
+      name: "Above the evidence",
+      people: waiting.filter((one) => one.status === "above"),
+    },
+    { name: "Decided", people: queue.filter((one) => outcomeOf(one) !== null) },
+  ].filter((group) => group.people.length > 0);
+  const opened = queue.find((one) => one.employeeId === openId) ?? null;
+  const current = opened ?? waiting[0] ?? null;
 
-  const at = Math.min(index, queue.length - 1);
-  const person = queue[at]!;
-  const go = (next: number) => {
-    setIndex(next);
-    if (window.matchMedia("(max-width: 1023px)").matches)
-      requestAnimationFrame(() =>
-        detail.current?.scrollIntoView({ behavior: "smooth" }),
-      );
+  const focusNext = useRef(false);
+  const claimFocus = useCallback(() => {
+    const asked = focusNext.current;
+    focusNext.current = false;
+    return asked;
+  }, []);
+
+  const decided = (person: ApiReviewFlag, outcome: FlagOutcome) => {
+    const at = waiting.indexOf(person);
+    const next = waiting[at + 1] ?? waiting[at - 1] ?? null;
+    setAnswered((was) => ({ ...was, [person.employeeId]: outcome }));
+    focusNext.current = true;
+    setOpenId(next?.employeeId ?? null);
+    reload();
+    /* On a phone the list that shows it is a tap away. Sending back says so
+       itself, wherever it is done from. */
+    if (onPhone() && outcome !== "sent back") {
+      toast.push({
+        title: `${person.firstName}: ${NOW[outcome].words.toLowerCase()}`,
+        tone: "success",
+      });
+    }
+  };
+
+  const reopened = (person: ApiReviewFlag) => {
+    setAnswered((was) =>
+      Object.fromEntries(
+        Object.entries(was).filter(([id]) => id !== person.employeeId),
+      ),
+    );
+    setOpenId(person.employeeId);
+    reload();
   };
 
   return (
-    <div className="grid pt-2 lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-14">
-      <nav
-        aria-label="People to review"
-        className="hidden lg:sticky lg:top-6 lg:block lg:self-start"
-      >
-        {(["below", "above"] as const).map((dir) => {
-          const people = queue.filter((p) => p.status === dir);
-          if (!people.length) return null;
-          return (
-            <div key={dir} className="mb-6">
-              <h3 className="mb-2 px-2.5 text-meta font-semibold uppercase tracking-wide text-muted">
-                {dir === "below" ? "Marked lower" : "Marked higher"}
-              </h3>
-              <ol className="space-y-1">
-                {people.map((p) => {
-                  const k = queue.indexOf(p);
-                  return (
-                    <li key={p.employeeId}>
-                      <button
-                        type="button"
-                        onClick={() => go(k)}
-                        aria-current={k === at ? "true" : undefined}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-2.5 text-left text-body-sm transition-colors",
-                          k === at
-                            ? "bg-sunken font-medium text-ink"
-                            : "text-body hover:bg-canvas",
-                        )}
-                      >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <Decided person={p} />
-                          <span className="truncate">{p.name}</span>
-                        </span>
-                        {p.gapBp !== null && <Gap bp={p.gapBp} />}
-                      </button>
+    <LoadState
+      loading={loading}
+      error={error}
+      subject="the people to review"
+      onRetry={reload}
+      hasData={held !== null}
+      skeleton="detail"
+    >
+      {held && queue.length === 0 ? (
+        <EmptyState
+          title={
+            held.counts.matches > 0
+              ? "Every score matches the evidence"
+              : held.counts.unclear > 0
+                ? "Too little evidence to check anybody yet"
+                : "No scores yet"
+          }
+          {...(held.counts.matches > 0 && held.counts.unclear > 0
+            ? { description: unclearWords(held.counts.unclear) }
+            : {})}
+        />
+      ) : held ? (
+        <div className="flex flex-col pt-4 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
+          <nav
+            aria-label="People to review"
+            className={cn(
+              "flex flex-col gap-6 max-lg:-mx-3 lg:sticky lg:top-20 lg:self-start",
+              opened && "max-lg:hidden",
+            )}
+          >
+            {groups.map((group) => (
+              <section key={group.name} aria-label={group.name}>
+                <h2 className="mb-1.5 px-3 text-body-sm font-semibold text-muted">
+                  {group.name}
+                </h2>
+                <ul className="flex flex-col gap-0.5">
+                  {group.people.map((person) => (
+                    <li key={person.employeeId}>
+                      <Row
+                        person={person}
+                        outcome={outcomeOf(person)}
+                        current={person === current}
+                        onOpen={() => {
+                          focusNext.current = true;
+                          setOpenId(person.employeeId);
+                        }}
+                      />
                     </li>
-                  );
-                })}
-              </ol>
-            </div>
-          );
-        })}
-        {flags.counts.unclear > 0 && (
-          <p className="px-2.5 text-meta text-muted">
-            {flags.counts.unclear} can’t be checked yet (not enough evidence)
-          </p>
-        )}
-      </nav>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {held.counts.unclear > 0 && (
+              <p className="px-3 text-body-sm text-muted">
+                {unclearWords(held.counts.unclear)}
+              </p>
+            )}
+          </nav>
 
-      <div ref={detail} className="min-w-0 scroll-mt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-          <span className="hidden text-body-sm text-muted lg:inline">
-            {at + 1} of {queue.length} to review · {flags.counts.decided}{" "}
-            decided
-            {flags.counts.waiting > 0
-              ? `, ${String(flags.counts.waiting)} waiting on a manager`
-              : ""}
-          </span>
-          <div className="min-w-0 flex-1 lg:hidden">
-            <Select
-              aria-label="Jump to a person"
-              value={String(at)}
-              onChange={(event) => go(Number(event.target.value))}
-            >
-              {queue.map((p, k) => (
-                <option key={p.employeeId} value={String(k)}>
-                  {`${String(k + 1)} of ${String(queue.length)} · ${p.name}`}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={at === 0}
-              onClick={() => go(at - 1)}
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              <span className="max-sm:sr-only">Previous</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={at === queue.length - 1}
-              onClick={() => go(at + 1)}
-            >
-              <span className="max-sm:sr-only">Next</span>
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Button>
+          <div
+            className={cn(
+              "flex min-w-0 flex-col lg:min-h-[60dvh] lg:border-l lg:border-line lg:pl-10",
+              !current && "max-lg:order-first",
+              current && !opened && "max-lg:hidden",
+            )}
+          >
+            {current ? (
+              <Person
+                key={current.employeeId}
+                cycleId={cycleId}
+                person={current}
+                stage={stage}
+                settled={outcomeOf(current) !== null}
+                onBack={() => setOpenId(null)}
+                claimFocus={claimFocus}
+                onDecided={(outcome) => decided(current, outcome)}
+                onReopened={() => reopened(current)}
+              />
+            ) : (
+              <Rest cycleId={cycleId} claimFocus={claimFocus} />
+            )}
           </div>
         </div>
-        <Person
-          key={person.employeeId}
-          cycleId={cycleId}
-          person={person}
-          stage={stage}
-          onChanged={reload}
-        />
-      </div>
-    </div>
+      ) : null}
+    </LoadState>
   );
 }
 
-// A tick for a decided mark and a clock for one back with the manager; nothing while open.
-function Decided({ person }: { person: ApiReviewFlag }) {
-  const state = person.resolution?.state;
-  if (state === "stands" || state === "moved")
-    return (
-      <CheckCircle2
-        aria-label="Decided"
-        className="size-4 shrink-0 text-success-text"
-      />
-    );
-  if (state === "waiting")
-    return (
-      <Clock
-        aria-label="Waiting on the manager"
-        className="size-4 shrink-0 text-muted"
-      />
-    );
-  return null;
-}
+const unclearWords = (count: number) =>
+  `${String(count)} ${count === 1 ? "person has" : "people have"} too little evidence to check`;
 
-function Gap({ bp }: { bp: number }) {
-  const width = Math.min(100, (Math.abs(bp) / 100 / 30) * 100);
+function Row({
+  person,
+  outcome,
+  current,
+  onOpen,
+}: {
+  person: ApiReviewFlag;
+  outcome: FlagOutcome | null;
+  current: boolean;
+  onOpen: () => void;
+}) {
+  const gap =
+    person.expectedBp === null
+      ? null
+      : Math.abs(gapOutOf5(person.markBp, person.expectedBp)).toFixed(1);
   return (
-    <span className="flex shrink-0 items-center gap-2">
-      <span
-        aria-hidden="true"
-        className="relative h-1.5 w-10 rounded-full bg-sunken"
-      >
-        <span
-          className={cn(
-            "absolute inset-y-0 rounded-full bg-warning",
-            bp < 0 ? "right-1/2" : "left-1/2",
-          )}
-          style={{ width: `${String(width / 2)}%` }}
-        />
-      </span>
-      <span className="w-5 text-right text-meta font-semibold tabular-nums text-warning-text">
-        {Math.round(Math.abs(bp) / 100)}
-        <span className="sr-only">
-          {" "}
-          points {bp < 0 ? "below" : "above"} the evidence
+    <button
+      type="button"
+      onClick={onOpen}
+      {...(current ? { "aria-current": "true" as const } : {})}
+      className={cn(
+        "flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+        current ? "lg:bg-accent-soft" : "hover:bg-canvas active:bg-sunken",
+      )}
+    >
+      <Avatar name={person.name} employeeId={person.employeeId} size="sm" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body-sm font-medium text-ink">
+          {person.name}
         </span>
+        {outcome && (
+          <StatusLine tone={NOW[outcome].tone} className="text-muted">
+            {NOW[outcome].words}
+          </StatusLine>
+        )}
       </span>
-    </span>
+      {gap !== null && !outcome && (
+        <span className="tabular text-body-sm text-muted">
+          {gap}
+          <span className="sr-only">
+            {" "}
+            {person.status === "below" ? "below" : "above"} the evidence
+          </span>
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -254,300 +277,126 @@ function Person({
   cycleId,
   person,
   stage,
-  onChanged,
-}: {
+  settled,
+  onBack,
+  claimFocus,
+  onDecided,
+  onReopened,
+}: FrameProps & {
   cycleId: string;
   person: ApiReviewFlag;
   stage: ReviewCycleStage | null;
-  onChanged: () => void;
+  settled: boolean;
+  onDecided: (outcome: FlagOutcome) => void;
+  onReopened: () => void;
 }) {
-  const note = useAutoReviewNote(cycleId, person.employeeId, true);
-  const timeZone = useOrgTimezone();
-  const { claims } = useReviewFlag(cycleId, person.employeeId, true);
-  const summary = note.outcome?.available
-    ? note.outcome.suggestions[0]
-    : undefined;
-  const writtenAt = note.outcome?.available
-    ? note.outcome.writtenAt
-    : undefined;
-  const failure =
-    note.error ??
-    (note.outcome && !note.outcome.available ? note.outcome.reason : null);
-  const hasClaims =
-    !!claims &&
-    (claims.manager.length > 0 ||
-      (!!claims.employee &&
-        (claims.employee.rating !== null ||
-          claims.employee.summary !== null ||
-          claims.employee.answers.length > 0)));
-  const [shown, setShown] = useState(false);
+  const heading = useArrival(claimFocus);
+  const { score } = useEmployeeScore(cycleId, person.employeeId, true);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const about = [
+    person.jobTitle,
+    person.department,
+    person.managerName ? `Reports to ${person.managerName}` : null,
+  ].filter(Boolean);
 
   return (
-    <article className="pt-4">
-      <h2 className="text-h3 text-ink">{person.name}</h2>
-      <p className="mt-1 text-body-sm text-muted">{role(person)}</p>
-
-      <Headline person={person} />
-      {person.expectedBp !== null && (
-        <GapBar markBp={person.markBp} expectedBp={person.expectedBp} />
-      )}
-
-      {(note.loading || summary || failure) && (
-        <section className="mt-8 max-w-[72ch]">
-          {note.loading ? (
-            <div
-              className="flex flex-col gap-2.5"
-              aria-label="Writing the summary"
-            >
-              <span className="h-4 w-11/12 animate-pulse rounded bg-sunken" />
-              <span className="h-4 w-2/3 animate-pulse rounded bg-sunken" />
-            </div>
-          ) : summary ? (
-            <>
-              <p className="flex items-center gap-1.5 text-body-md font-semibold text-ink">
-                {summary.title}
-                <InfoTooltip
-                  label="Who wrote this"
-                  text={
-                    writtenAt
-                      ? `Written by AI, ${formatDateShort(writtenAt, timeZone)}.`
-                      : "Written by AI."
-                  }
-                />
-              </p>
-              <p className="mt-1.5 text-body-md text-body">{summary.detail}</p>
-            </>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="text-body-sm text-muted">{failure}</p>
-              <Button variant="outline" size="sm" onClick={note.retry}>
-                Try again
-              </Button>
-            </div>
-          )}
-        </section>
-      )}
-
-      <FlagActions
-        cycleId={cycleId}
-        person={person}
-        stage={stage}
-        onChanged={onChanged}
-        trailing={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setBreakdownOpen(true)}
-          >
-            See the breakdown
-          </Button>
-        }
-      />
-      <BreakdownModal
-        cycleId={cycleId}
-        employeeId={person.employeeId}
-        name={person.name}
-        open={breakdownOpen}
-        onClose={() => setBreakdownOpen(false)}
-      />
-
-      <Evidence person={person} />
-
-      {hasClaims && claims && (
-        <section className="mt-8 border-t border-line pt-5">
+    <>
+      <article className="motion-swap-in flex flex-1 flex-col gap-7 pb-8">
+        <div>
           <button
             type="button"
-            onClick={() => setShown(!shown)}
-            aria-expanded={shown}
-            className="flex items-center gap-1 text-body-sm font-medium text-accent-text hover:underline"
+            onClick={onBack}
+            className="-ml-1 mb-3 inline-flex min-h-11 items-center gap-1 rounded-md pr-2 text-body-sm font-medium text-muted lg:hidden"
           >
-            {shown ? "Hide what each side wrote" : "See what each side wrote"}
-            {shown ? (
-              <ChevronUp aria-hidden="true" className="size-3.5" />
-            ) : (
-              <ChevronDown aria-hidden="true" className="size-3.5" />
-            )}
+            <ChevronLeft aria-hidden="true" className="size-4" />
+            Back
           </button>
-          {shown && <Written person={person} claims={claims} />}
-        </section>
-      )}
-    </article>
-  );
-}
-
-/** One plain sentence: who is marked how far from what the evidence supports. */
-function Headline({ person }: { person: ApiReviewFlag }) {
-  if (person.gapBp === null || person.expectedBp === null)
-    return (
-      <p className="mt-5 text-h4 font-semibold text-ink">
-        Marked {wholePct(person.markBp)}, with no evidence to compare it to
-      </p>
-    );
-  return (
-    <p
-      className="mt-5 text-h4 font-semibold text-ink"
-      title={`${exactPct(person.markBp)} given, ${exactPct(person.expectedBp)} from the evidence`}
-    >
-      Marked {pointsWord(person.gapBp)} {person.gapBp < 0 ? "below" : "above"}{" "}
-      the evidence
-    </p>
-  );
-}
-
-const PATTERN_ICON = {
-  group: Users,
-  manager: UserRound,
-  drop: TrendingDown,
-  flat: Minus,
-  managerChanged: Repeat,
-} as const;
-
-/** What the mark rests on, and the patterns that might explain the gap. */
-function Evidence({ person }: { person: ApiReviewFlag }) {
-  const { objectives, peers, history } = person.evidence;
-  const rows: {
-    label: string;
-    bp: number | null;
-    sub: string;
-  }[] = [
-    {
-      label: "Objectives",
-      bp: objectives.scoreBp,
-      sub:
-        objectives.agreed + objectives.measured === 0
-          ? "None set"
-          : `${String(objectives.agreed)} agreed, ${String(objectives.measured)} measured`,
-    },
-    {
-      label: "Peer feedback",
-      bp: peers?.averageBp ?? null,
-      sub:
-        peers?.averageBp != null
-          ? `${String(peers.responses)} colleagues`
-          : "Not enough responses",
-    },
-    {
-      label: "Earlier periods",
-      bp: history?.averageBp ?? null,
-      sub: history ? `Average of ${String(history.periods)}` : "No history",
-    },
-  ];
-  const shown = rows.filter((r) => r.bp !== null);
-
-  if (!shown.length && !person.patterns.length) return null;
-
-  return (
-    <div className="mt-10 grid gap-8 border-t border-line pt-8 lg:grid-cols-2">
-      {shown.length > 0 && (
-        <section>
-          <h3 className="mb-4 text-body-sm font-semibold text-ink">
-            What the evidence says
-          </h3>
-          <div className="flex flex-col gap-4">
-            {shown.map((r) => (
-              <ProgressMeter
-                key={r.label}
-                size="sm"
-                label={r.label}
-                value={r.bp ?? 0}
-                max={10000}
-                valueLabel={
-                  <>
-                    <span className="text-ink" title={exactPct(r.bp ?? 0)}>
-                      {wholePct(r.bp ?? 0)}
-                    </span>
-                    <span className="ml-2 text-meta text-faint">{r.sub}</span>
-                  </>
-                }
-              />
-            ))}
+          <div className="flex items-center gap-3">
+            <Avatar
+              name={person.name}
+              employeeId={person.employeeId}
+              size="md"
+            />
+            <div className="min-w-0">
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className="text-body-lg font-semibold text-ink outline-none"
+              >
+                {person.name}
+              </h2>
+              {about.length > 0 && (
+                <p className="text-body-sm text-muted">{about.join(" · ")}</p>
+              )}
+            </div>
           </div>
-        </section>
-      )}
-      {person.patterns.length > 0 && (
-        <section>
-          <h3 className="mb-4 text-body-sm font-semibold text-ink">
-            Worth knowing
-          </h3>
-          <ul className="flex flex-col gap-3">
-            {person.patterns.map((p) => {
-              const Icon =
-                PATTERN_ICON[p.kind as keyof typeof PATTERN_ICON] ?? Users;
-              return (
-                <li
-                  key={p.text}
-                  className="flex items-start gap-2.5 text-body-sm text-body"
-                >
-                  <Icon
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-warning-text"
-                  />
-                  {p.text}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
-}
+        </div>
 
-function Written({
-  person,
-  claims,
-}: {
-  person: ApiReviewFlag;
-  claims: ApiClaims;
-}) {
-  const employee = claims.employee;
-  const selfWritten =
-    !!employee &&
-    (employee.rating !== null ||
-      employee.summary !== null ||
-      employee.answers.length > 0);
-  return (
-    <div className="mt-6 max-w-[72ch]">
-      {claims.manager.map((claim) => (
-        <Claim
-          key={claim.author}
-          who={`${claim.author}, manager`}
-          claim={claim}
+        <FlagDecision
+          cycleId={cycleId}
+          person={person}
+          stage={stage}
+          onReopened={onReopened}
         />
-      ))}
-      {employee && selfWritten && (
-        <Claim who={`${person.firstName}, self-review`} claim={employee} />
+
+        <RecordCheck
+          cycleId={cycleId}
+          flag={person}
+          word={wordFor(score, person.markBp)}
+          breakdown={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setBreakdownOpen(true)}
+            >
+              See the breakdown
+            </Button>
+          }
+        />
+        <BreakdownModal
+          cycleId={cycleId}
+          employeeId={person.employeeId}
+          name={person.name}
+          open={breakdownOpen}
+          onClose={() => setBreakdownOpen(false)}
+        />
+      </article>
+      {!settled && (
+        <FlagActions
+          cycleId={cycleId}
+          person={person}
+          stage={stage}
+          onDecided={onDecided}
+        />
       )}
-      {employee?.onFinalMark && (
-        <p className="text-body-sm text-body">{employee.onFinalMark}</p>
-      )}
-    </div>
+    </>
   );
 }
 
-function Claim({ who, claim }: { who: string; claim: ApiClaim }) {
+/** Nothing left to decide, and where to go with that. */
+function Rest({
+  cycleId,
+  claimFocus,
+}: {
+  cycleId: string;
+  claimFocus: FrameProps["claimFocus"];
+}) {
+  const heading = useArrival(claimFocus);
   return (
-    <div className="mb-6 last:mb-0">
-      <p className="text-body-sm text-muted">
-        <span className="font-medium text-ink">{who}</span>
-        {claim.rating && ` · ${claim.rating}`}
-      </p>
-      {claim.summary && (
-        <blockquote className="mt-2 border-l-2 border-line-strong pl-3 text-body-sm text-ink">
-          {claim.summary}
-        </blockquote>
-      )}
-      {claim.answers.map((answer) => (
-        <figure key={answer.question} className="mt-3">
-          <figcaption className="text-meta text-muted">
-            {answer.question}
-          </figcaption>
-          <blockquote className="mt-1 border-l-2 border-line-strong pl-3 text-body-sm text-ink">
-            {answer.answer}
-          </blockquote>
-        </figure>
-      ))}
+    <div className="motion-swap-in flex flex-1 flex-col items-center justify-center py-12 text-center">
+      <ApprovalMark state="done" size={124} />
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="mt-7 text-h3 text-balance text-ink outline-none"
+      >
+        Every score has an answer
+      </h2>
+      <div className="mt-6">
+        <ButtonLink href={`/performance/periods/${cycleId}`} variant="accent">
+          Go to the period
+        </ButtonLink>
+      </div>
     </div>
   );
 }

@@ -25,17 +25,17 @@ vi.mock("@/components/ui", async (importOriginal) => ({
   useToast: () => ({ push: vi.fn() }),
 }));
 
-const { FlagActions } =
+const { FlagDecision } =
   await import("@/app/(app)/performance/periods/[id]/fairness/flag-actions");
 
 afterEach(() => cleanup());
 
 const show = (resolution: ApiFlagResolution) =>
   render(
-    <FlagActions
+    <FlagDecision
       cycleId="c1"
       stage="CALIBRATION"
-      onChanged={() => undefined}
+      onReopened={() => undefined}
       person={
         {
           employeeId: "e1",
@@ -64,7 +64,7 @@ describe("a score that was changed says from what to what", () => {
       screen.getByText(
         (_, element) =>
           element?.tagName === "P" &&
-          /^Score changed from 58\.22% to 52% by Amara Nwachukwu on /.test(
+          /^Changed from 3\.3 to 3\.1 by Amara Nwachukwu, /.test(
             element.textContent ?? "",
           ),
       ),
@@ -76,18 +76,18 @@ describe("a score that was changed says from what to what", () => {
 
   it("says only that it changed where the server did not send the figures", () => {
     show(moved());
-    expect(screen.getByText(/Score changed/)).toBeInTheDocument();
+    expect(screen.getByText("Changed")).toBeInTheDocument();
     expect(screen.queryByText(/from \d/)).toBeNull();
   });
 
   it("does not invent a figure from half an answer", () => {
     show(moved({ calibratedBp: 5200 }));
     expect(screen.queryByText(/from \d/)).toBeNull();
-    expect(screen.queryByText(/52%/)).toBeNull();
+    expect(screen.queryByText(/3\.1/)).toBeNull();
   });
 
   it("reads a move to nought as a figure, not as a missing one", () => {
     show(moved({ originalBp: 5822, calibratedBp: 0 }));
-    expect(screen.getByText(/from 58\.22% to 0%/)).toBeInTheDocument();
+    expect(screen.getByText(/from 3\.3 to 1\.0/)).toBeInTheDocument();
   });
 });

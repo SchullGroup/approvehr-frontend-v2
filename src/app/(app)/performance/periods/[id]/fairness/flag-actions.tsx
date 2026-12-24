@@ -1,189 +1,78 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Pencil } from "lucide-react";
-import {
-  Button,
-  Field,
-  Modal,
-  RowActions,
-  Textarea,
-  useToast,
-} from "@/components/ui";
+import { useState } from "react";
+import { Button, Field, Modal, RowActions, Textarea } from "@/components/ui";
 import { CalibrateDialog } from "@/components/performance/calibrate-dialog";
-import { exactPct } from "@/components/performance/record-check";
 import { RevisionDialog } from "@/components/performance/revision-dialog";
-import { ApiError } from "@/lib/api/client";
 import type { ApiReviewFlag, ReviewCycleStage } from "@/lib/api/performance";
 import { useCan } from "@/lib/permissions";
+import { movedWords } from "@/lib/performance/fairness-words";
+import { useFlagDecisions } from "@/lib/store/performance";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDateShort } from "@/lib/time";
-import { useFlagDecisions } from "@/lib/store/performance";
+import { actionMessage } from "@/lib/use-action";
 
 /** What a manager is sent back with, until the person writes their own. */
 const ASK_PROMPT =
   "Please add the work this score is based on, or reconsider it before the score review.";
 
+export type FlagOutcome = "approved" | "changed" | "sent back";
+
 /**
- * What has been decided about one flagged mark, and how to decide it: the score
- * stands, or it changes. Sending the review back is the rarer third, so it sits
- * in a menu. Publishing waits until every flagged mark has an answer here.
+ * How to decide one flagged score: it stands, or it changes. Sending the
+ * appraisal back is the rarer third, so it sits in a menu. Publishing waits
+ * until every flagged score has an answer here.
  */
 export function FlagActions({
   cycleId,
   person,
   stage,
-  onChanged,
-  trailing,
+  onDecided,
 }: {
   cycleId: string;
   person: ApiReviewFlag;
   stage: ReviewCycleStage | null;
-  onChanged: () => void;
-  /** Another action that belongs in the same row (the breakdown). */
-  trailing?: ReactNode;
+  onDecided: (outcome: FlagOutcome) => void;
 }) {
   const canManage = useCan("MANAGE_SETTINGS");
-  const timeZone = useOrgTimezone();
-  const day = (iso: string) => formatDateShort(iso, timeZone);
-  const { reopen } = useFlagDecisions();
-  const toast = useToast();
   const [dialog, setDialog] = useState<"stands" | "move" | "ask" | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  const resolution = person.resolution;
-  if (!resolution)
-    return trailing ? <div className="mt-10">{trailing}</div> : null;
-  const published = stage === "PUBLISHED";
+  if (stage === "PUBLISHED" || person.resolution?.state !== "open") return null;
   const canMove = canManage && (stage === "MANAGER" || stage === "CALIBRATION");
   const canAsk = canManage && person.managerReviewSubmitted;
-  const first = person.firstName;
-
-  const takeBack = async () => {
-    setBusy(true);
-    try {
-      await reopen(cycleId, person.employeeId);
-      toast.push({ title: `${first}'s score is open again`, tone: "success" });
-      onChanged();
-    } catch (caught) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail: caught instanceof Error ? caught.message : undefined,
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
-    <section className="mt-10 border-t border-line pt-6">
-      {resolution.state === "stands" && (
-        <div className="text-body-sm text-body">
-          <p>
-            <span className="font-medium text-ink">Approved</span>
-            {resolution.by ? `, decided by ${resolution.by}` : ""} on{" "}
-            {day(resolution.at)}.
-          </p>
-          {resolution.note && (
-            <blockquote className="mt-2 border-l-2 border-line-strong pl-3 text-ink">
-              {resolution.note}
-            </blockquote>
-          )}
-        </div>
+    <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2.5 border-t border-line bg-surface py-4 max-sm:[&>button]:flex-1">
+      <RowActions
+        label={`More for ${person.firstName}`}
+        items={[
+          {
+            label: "Send back",
+            available: canAsk,
+            onSelect: () => setDialog("ask"),
+          },
+        ]}
+      />
+      {canMove && (
+        <Button variant="outline" onClick={() => setDialog("move")}>
+          Change the score
+        </Button>
       )}
-      {resolution.state === "moved" && (
-        <div className="text-body-sm text-body">
-          <p>
-            <span className="font-medium text-ink">Score changed</span>
-            {/* From what to what, only where the server sent both: half an answer
-                invents no figure. */}
-            {typeof resolution.originalBp === "number" &&
-            typeof resolution.calibratedBp === "number"
-              ? ` from ${exactPct(resolution.originalBp)} to ${exactPct(resolution.calibratedBp)}`
-              : ""}
-            {resolution.by ? ` by ${resolution.by}` : ""} on{" "}
-            {day(resolution.at)}.
-          </p>
-          <blockquote className="mt-2 border-l-2 border-line-strong pl-3 text-ink">
-            {resolution.reason}
-          </blockquote>
-        </div>
-      )}
-      {resolution.state === "waiting" && (
-        <div className="text-body-sm text-body">
-          <p>
-            <span className="font-medium text-ink">
-              Waiting on their manager
-            </span>{" "}
-            since {day(resolution.since)}.
-          </p>
-          <blockquote className="mt-2 border-l-2 border-line-strong pl-3 text-ink">
-            {resolution.reason}
-          </blockquote>
-        </div>
-      )}
+      <Button variant="accent" onClick={() => setDialog("stands")}>
+        Approve
+      </Button>
 
-      {!published && resolution.state === "open" && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="accent"
-            size="sm"
-            onClick={() => setDialog("stands")}
-          >
-            Approve
-          </Button>
-          {canMove && (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Change the score"
-              title="Change the score"
-              onClick={() => setDialog("move")}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-            </Button>
-          )}
-          {trailing}
-          <RowActions
-            label={`More for ${first}`}
-            items={[
-              {
-                label: "Send back",
-                available: canAsk,
-                onSelect: () => setDialog("ask"),
-              },
-            ]}
-          />
-        </div>
-      )}
-      {!published && resolution.state === "stands" && (
-        <div className="mt-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={busy}
-            onClick={() => void takeBack()}
-          >
-            Reopen
-          </Button>
-        </div>
-      )}
-      {(published || resolution.state !== "open") && trailing && (
-        <div className="mt-4">{trailing}</div>
-      )}
-
-      <MarkStandsDialog
+      <ApproveDialog
         open={dialog === "stands"}
         onClose={() => setDialog(null)}
-        onDone={onChanged}
+        onDone={() => onDecided("approved")}
         cycleId={cycleId}
         person={person}
       />
       <CalibrateDialog
         open={dialog === "move"}
         onClose={() => setDialog(null)}
-        onChanged={onChanged}
+        onChanged={() => onDecided("changed")}
         cycleId={cycleId}
         employeeId={person.employeeId}
         employeeName={person.name}
@@ -195,18 +84,101 @@ export function FlagActions({
         <RevisionDialog
           open={dialog === "ask"}
           onClose={() => setDialog(null)}
-          onChanged={onChanged}
+          onChanged={() => onDecided("sent back")}
           cycleId={cycleId}
           employeeId={person.employeeId}
           employeeName={person.name}
           message={ASK_PROMPT}
         />
       )}
-    </section>
+    </div>
   );
 }
 
-function MarkStandsDialog({
+/**
+ * What was decided about a flagged score, by whom and why. An approval can be
+ * taken back until the period is published.
+ */
+export function FlagDecision({
+  cycleId,
+  person,
+  stage,
+  onReopened,
+}: {
+  cycleId: string;
+  person: ApiReviewFlag;
+  stage: ReviewCycleStage | null;
+  onReopened: () => void;
+}) {
+  const timeZone = useOrgTimezone();
+  const { reopen } = useFlagDecisions();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const resolution = person.resolution;
+  if (!resolution || resolution.state === "open") return null;
+  const day = (iso: string) => formatDateShort(iso, timeZone);
+
+  const takeBack = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await reopen(cycleId, person.employeeId);
+      onReopened();
+    } catch (caught) {
+      setFailed(actionMessage(caught, "the score"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const [what, by, reason] =
+    resolution.state === "stands"
+      ? ["Approved", resolution.by, resolution.note]
+      : resolution.state === "moved"
+        ? [
+            /* From what to what, only where the server sent both: half an
+               answer invents no figure. */
+            typeof resolution.originalBp === "number" &&
+            typeof resolution.calibratedBp === "number"
+              ? `Changed ${movedWords(resolution.originalBp, resolution.calibratedBp)}`
+              : "Changed",
+            resolution.by,
+            resolution.reason,
+          ]
+        : ["Sent back", null, resolution.reason];
+
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-y border-line py-4">
+      <div className="min-w-0 text-body-sm text-body">
+        <p>
+          <span className="font-semibold text-ink">{what}</span>
+          {by ? ` by ${by}` : ""},{" "}
+          {day(
+            resolution.state === "waiting" ? resolution.since : resolution.at,
+          )}
+        </p>
+        {reason && <p className="mt-1 leading-relaxed">{reason}</p>}
+        {failed && (
+          <p role="alert" className="mt-2 text-ink">
+            {failed}
+          </p>
+        )}
+      </div>
+      {resolution.state === "stands" && stage !== "PUBLISHED" && (
+        <Button
+          variant="outline"
+          size="sm"
+          loading={busy}
+          onClick={() => void takeBack()}
+        >
+          Reopen
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ApproveDialog({
   open,
   onClose,
   onDone,
@@ -220,7 +192,6 @@ function MarkStandsDialog({
   person: ApiReviewFlag;
 }) {
   const { stands } = useFlagDecisions();
-  const toast = useToast();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -230,19 +201,11 @@ function MarkStandsDialog({
     setFailed(null);
     try {
       await stands(cycleId, person.employeeId, note.trim() || null);
-      toast.push({
-        title: `${person.firstName}'s score is approved`,
-        tone: "success",
-      });
       setNote("");
       onClose();
       onDone();
     } catch (caught) {
-      setFailed(
-        caught instanceof ApiError || caught instanceof Error
-          ? caught.message
-          : "Could not record that.",
-      );
+      setFailed(actionMessage(caught, "the score"));
     } finally {
       setBusy(false);
     }
@@ -265,15 +228,22 @@ function MarkStandsDialog({
         </div>
       }
     >
-      <Field label="Note (optional)" {...(failed ? { error: failed } : {})}>
-        <Textarea
-          rows={3}
-          value={note}
-          disabled={busy}
-          placeholder="The manager showed the client work behind the score in the score review."
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </Field>
+      <div className="flex flex-col gap-3">
+        <Field label="Note (optional)">
+          <Textarea
+            rows={3}
+            value={note}
+            disabled={busy}
+            placeholder="The manager showed the client work behind the score."
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+        {failed && (
+          <p role="alert" className="text-body-sm text-ink">
+            {failed}
+          </p>
+        )}
+      </div>
     </Modal>
   );
 }

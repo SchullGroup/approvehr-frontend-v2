@@ -6,14 +6,15 @@ import {
   BarChart,
   AreaChart,
   ColumnChart,
-  DonutChart,
   StackedBar,
 } from "@/components/ui/chart";
 import { LoadFailure } from "@/components/portal/load-failure";
-import { pointsWord, wholePct } from "@/components/performance/record-check";
 import type { ApiBreakdownTask, ApiFlagBreakdown } from "@/lib/api/performance";
+import { TASK_GRADE_LABEL } from "@/lib/performance/task-grade";
 import { useFlagBreakdownWork } from "@/lib/store/performance";
+import { gapWords, movedWords, outOf5 } from "@/lib/performance/fairness-words";
 import { useOrgTimezone } from "@/lib/store/session";
+import { shortDate } from "@/lib/today";
 import { formatDateShort } from "@/lib/time";
 import { DumbbellRows } from "./visuals";
 
@@ -33,6 +34,12 @@ const Muted = ({ children }: { children: React.ReactNode }) => (
   <p className="text-body-sm text-muted">{children}</p>
 );
 
+/** Progress is a share of the way to a target, so it stays a percentage. */
+const progress = (bp: number) => `${String(Math.round(bp / 100))}%`;
+
+const capital = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1);
+
 const Heading = ({ children }: { children: React.ReactNode }) => (
   <h3 className="mb-3 text-body-md font-semibold text-ink">{children}</h3>
 );
@@ -41,10 +48,13 @@ const Heading = ({ children }: { children: React.ReactNode }) => (
 function OpenRow({
   title,
   sub,
+  done,
   onClick,
 }: {
   title: string;
   sub?: string;
+  /** How far along it is, for an objective. */
+  done?: number;
   onClick: () => void;
 }) {
   return (
@@ -52,14 +62,27 @@ function OpenRow({
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full items-center gap-3 rounded-md py-2.5 text-left hover:bg-sunken/60"
+        className="flex w-full items-center gap-3 py-3 text-left hover:bg-canvas"
       >
         <span className="min-w-0 flex-1">
           <span className="block break-words text-body-sm text-ink">
             {title}
           </span>
-          {sub && <span className="block text-meta text-muted">{sub}</span>}
+          {sub && <span className="block text-body-sm text-muted">{sub}</span>}
         </span>
+        {done !== undefined && (
+          <span className="flex shrink-0 items-center gap-3">
+            <ProgressMeter
+              className="w-24 max-sm:hidden"
+              size="sm"
+              value={done}
+              max={10_000}
+            />
+            <span className="tabular w-11 text-right text-body-sm text-ink">
+              {progress(done)}
+            </span>
+          </span>
+        )}
         <ChevronRight
           aria-hidden="true"
           className="size-4 shrink-0 text-faint"
@@ -82,7 +105,7 @@ export function ManagerVsEvidenceTab({
   data,
   onDrill,
 }: Data & { onDrill: OnDrill }) {
-  if (data.areas.length === 0) return <Muted>No areas were marked.</Muted>;
+  if (data.areas.length === 0) return <Muted>No areas were scored</Muted>;
   const rows = data.areas.map((a) => ({
     id: a.id,
     label: a.name,
@@ -99,7 +122,7 @@ export function ManagerVsEvidenceTab({
   return (
     <DumbbellRows
       rows={rows}
-      caption="Each area: the manager's mark against the evidence"
+      caption="Each area: the manager's score against the evidence"
     />
   );
 }
@@ -112,34 +135,19 @@ export function ObjectivesTab({
   showWork,
 }: Data & { onDrill: OnDrill; showWork: boolean }) {
   if (data.objectives.length === 0)
-    return <Muted>No objectives were set.</Muted>;
+    return <Muted>No objectives were set</Muted>;
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4">
-        {data.objectives.map((o) => (
-          <ProgressMeter
-            key={o.id}
-            size="sm"
-            label={o.title}
-            value={o.progressBp}
-            max={10000}
-            valueLabel={
-              <span className="text-ink">{wholePct(o.progressBp)}</span>
-            }
-          />
-        ))}
-      </div>
-      <ul className="divide-y divide-line border-t border-line">
-        {data.objectives.map((o) => (
-          <OpenRow
-            key={o.id}
-            title={o.title}
-            sub={`${String(o.keyResults.length)} key results${showWork ? ` · ${String(o.finished)} finished` : ""}`}
-            onClick={() => onDrill({ kind: "objective", id: o.id })}
-          />
-        ))}
-      </ul>
-    </div>
+    <ul className="divide-y divide-line border-y border-line">
+      {data.objectives.map((o) => (
+        <OpenRow
+          key={o.id}
+          title={o.title}
+          sub={`${String(o.keyResults.length)} ${o.keyResults.length === 1 ? "target" : "targets"}${showWork ? `, ${String(o.finished)} finished ${o.finished === 1 ? "task" : "tasks"}` : ""}`}
+          done={o.progressBp}
+          onClick={() => onDrill({ kind: "objective", id: o.id })}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -162,19 +170,19 @@ export function ObjectiveDetail({
     ? data.objectives.filter((o) => o.id === objectiveId)
     : data.objectives;
   if (shown.length === 0)
-    return <Muted>This objective is not on the record.</Muted>;
+    return <Muted>This objective is not on the record</Muted>;
   return (
     <div className="flex flex-col gap-8">
       {shown.map((o) => (
         <section key={o.id}>
           <h3 className="text-body-md font-semibold text-ink">{o.title}</h3>
           <p className="mb-3 text-meta text-muted">
-            {wholePct(o.progressBp)} done ·{" "}
+            {progress(o.progressBp)} done ·{" "}
             {STATUS_WORDS[o.status] ??
               o.status.toLowerCase().replace(/_/g, " ")}
           </p>
           {o.keyResults.length === 0 ? (
-            <Muted>No key results.</Muted>
+            <Muted>No targets</Muted>
           ) : (
             <ul className="divide-y divide-line">
               {o.keyResults.map((k) => (
@@ -183,8 +191,10 @@ export function ObjectiveDetail({
                   {k.doneBp !== null ? (
                     <ProgressMeter
                       className="mt-1.5"
+                      size="sm"
+                      showValue={false}
                       value={Math.min(Math.max(k.doneBp / 100, 0), 100)}
-                      label={`${wholePct(k.doneBp)} of the way to target${k.lowerIsBetter ? " (lower is better)" : ""}`}
+                      label={`${progress(k.doneBp)} of the way to target${k.lowerIsBetter ? " (lower is better)" : ""}`}
                     />
                   ) : (
                     <p className="mt-1 text-meta text-muted">Not read yet</p>
@@ -223,7 +233,7 @@ export function WorkTab({ data, onDrill }: Data & { onDrill: OnDrill }) {
   const timeZone = useOrgTimezone();
   const { totals, weeks, byObjective, tally } = data.work;
   if (totals.finished === 0 && weeks.length === 0)
-    return <Muted>No finished tasks in this period.</Muted>;
+    return <Muted>No finished tasks in this period</Muted>;
   const wk = (iso: string) => `Week of ${formatDateShort(iso, timeZone)}`;
   return (
     <div className="flex flex-col gap-7">
@@ -263,13 +273,7 @@ export function WorkTab({ data, onDrill }: Data & { onDrill: OnDrill }) {
           <ColumnChart
             points={weeks.map((w, i) => ({
               /* Every fourth week, day and month only: all of them overlap. */
-              label:
-                i % 4 === 0
-                  ? new Date(`${w.weekStart}T12:00:00`).toLocaleDateString(
-                      "en-GB",
-                      { day: "numeric", month: "short" },
-                    )
-                  : "",
+              label: i % 4 === 0 ? shortDate(w.weekStart) : "",
               value: w.finished,
             }))}
             tones={weeks.map((w) =>
@@ -346,7 +350,15 @@ function TaskRow({ task }: { task: ApiBreakdownTask }) {
       )}
       {(task.grade || task.gradeNote) && (
         <p className="text-meta text-muted">
-          {[task.grade, task.gradeNote].filter(Boolean).join(" · ")}
+          {[
+            task.grade
+              ? ((TASK_GRADE_LABEL as Record<string, string>)[task.grade] ??
+                task.grade)
+              : null,
+            task.gradeNote,
+          ]
+            .filter(Boolean)
+            .join(". ")}
         </p>
       )}
     </li>
@@ -381,7 +393,7 @@ export function TaskList({
         <Spinner /> Loading tasks
       </div>
     );
-  if (work.items.length === 0) return <Muted>No finished tasks here.</Muted>;
+  if (work.items.length === 0) return <Muted>No finished tasks here</Muted>;
   return (
     <div>
       <ul className="divide-y divide-line">
@@ -444,15 +456,11 @@ function PeersPanel({
       <p className="tabular mb-3 text-body-md text-ink">
         {peers.responses} responses
         {peers.averageBp !== null && (
-          <> · average {wholePct(peers.averageBp)}</>
+          <>, {outOf5(peers.averageBp)} on average</>
         )}
       </p>
       {points.length > 0 && (
-        <DonutChart
-          points={points}
-          centre={{ value: String(peers.responses), label: "responses" }}
-          caption="How colleagues rated this person"
-        />
+        <BarChart points={points} caption="How colleagues rated this person" />
       )}
     </div>
   );
@@ -475,30 +483,34 @@ export function OverTimeTab({ data }: Data) {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <Heading>Marks over time</Heading>
+        <Heading>Scores over time</Heading>
         {history.periods.length === 0 ? (
-          <Muted>No earlier periods to compare with.</Muted>
+          <Muted>No earlier periods to compare with</Muted>
         ) : (
           <AreaChart
             points={points}
-            format={wholePct}
-            caption="This person's mark in each period"
+            format={outOf5}
+            caption="This person's score in each period"
           />
         )}
         {history.companyAverageBp !== null && (
           <p className="mt-2 text-meta text-muted">
-            Company average {wholePct(history.companyAverageBp)}
+            Company average {outOf5(history.companyAverageBp)}
             {mark.gapBp !== null &&
-              `. This mark is ${pointsWord(mark.markBp - history.companyAverageBp)} ${mark.markBp < history.companyAverageBp ? "below" : "above"} it`}
+              `. This score is ${gapWords(mark.markBp, history.companyAverageBp, "it").toLowerCase()}`}
           </p>
         )}
       </div>
       {mark.calibration && (
         <div>
-          <Heading>Moved at calibration</Heading>
+          <Heading>Changed in the score review</Heading>
           <p className="tabular text-body-md text-ink">
-            {wholePct(mark.calibration.originalBp)} before,{" "}
-            {wholePct(mark.calibration.calibratedBp)} after
+            {capital(
+              movedWords(
+                mark.calibration.originalBp,
+                mark.calibration.calibratedBp,
+              ),
+            )}
           </p>
           {mark.calibration.reason && (
             <p className="mt-1 text-body-sm text-muted">

@@ -5,51 +5,48 @@ import { Scale } from "lucide-react";
 import {
   ButtonLink,
   Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
   Disclosure,
-  SegmentedControl,
-  Stat,
-  StatGrid,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  TableWrap,
-  Tabs,
+  EmptyState,
   LoadState,
+  SegmentedControl,
+  Tabs,
 } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/field";
+import { LedgerSection } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import type {
   ApiFairness,
   ApiFairnessDimension,
+  ApiFairnessManager,
   FairnessPeriods,
 } from "@/lib/api/performance";
 import { useCan } from "@/lib/permissions";
+import {
+  gapOutOf5,
+  outOf5,
+  sizeOutOf5,
+} from "@/lib/performance/fairness-words";
 import {
   FAIRNESS_OFFLINE,
   useCycleFairness,
   useReviewFlags,
 } from "@/lib/store/performance";
-import { pct, points } from "./charts";
-import { DivergingBars, type DivergingRow } from "./visuals";
-import { pointsWord } from "@/components/performance/record-check";
 import { PeopleToReview, flaggedCount } from "./people-to-review";
+import { ComparisonTable } from "./visuals";
 
-type Tab = "groups" | "managers" | "people";
+type Tab = "people" | "groups" | "managers";
 
 export function FairnessScreen({
   cycleId,
   picker,
+  home = false,
   initialTab,
 }: {
   cycleId: string;
-  /** Set when this is the Performance module page rather than one period's. */
+  /** The period to look at, where this is the module's page and there are several. */
   picker?: React.ReactNode;
+  /** The module's own page, rather than one opened from inside a period. */
+  home?: boolean;
   initialTab?: "people" | undefined;
 }) {
   const allowed = useCan("VIEW_FAIRNESS");
@@ -59,87 +56,92 @@ export function FairnessScreen({
   const data = detail.fairness;
   const review = useReviewFlags(cycleId, allowed);
   /* It opens on the people to review whenever anybody is flagged, because that
-     is the one thing to do; the statistics are what you read to understand it. */
-  const flagged = flaggedCount(review.flags);
-  const tab: Tab = chosen ?? (flagged > 0 ? "people" : "groups");
+     is the one thing to do; the averages are what you read to understand it.
+     Settled once, so deciding the last one does not move the reader. */
+  const [first, setFirst] = useState<Tab | null>(null);
+  if (first === null && review.flags) {
+    setFirst(flaggedCount(review.flags) > 0 ? "people" : "groups");
+  }
+  const tab: Tab = chosen ?? first ?? "groups";
+  const open = review.flags?.counts.open ?? 0;
 
   return (
     <>
       <PageHeader
-        breadcrumb={
-          picker
-            ? [{ href: "/performance", label: "Performance" }]
-            : [
+        {...(home
+          ? {}
+          : {
+              breadcrumb: [
                 { href: "/performance", label: "Performance" },
                 {
                   href: `/performance/periods/${cycleId}`,
                   label: detail.cycle?.name ?? "Appraisal period",
                 },
-              ]
-        }
+              ],
+            })}
         title="Fairness check"
-        meta={
-          picker || detail.cycle || data ? (
-            <span className="flex flex-wrap items-center gap-2">
-              {picker}
-              {data && (
+        {...(data
+          ? {
+              meta: (
                 <InfoTooltip label="How flags work" text={flagRules(data)} />
-              )}
-            </span>
-          ) : undefined
-        }
+              ),
+            }
+          : {})}
         action={
-          allowed && tab !== "people" ? (
-            <SegmentedControl
-              label="Periods counted"
-              value={String(periods) as "1" | "3"}
-              onChange={(value) => setPeriods(value === "3" ? 3 : 1)}
-              options={[
-                { value: "1", label: "This period" },
-                { value: "3", label: "Last 3 periods" },
-              ]}
-            />
-          ) : undefined
+          <>
+            {allowed && data && tab !== "people" && (
+              <SegmentedControl
+                label="Periods counted"
+                value={String(periods) as "1" | "3"}
+                onChange={(value) => setPeriods(value === "3" ? 3 : 1)}
+                options={[
+                  { value: "1", label: "This period" },
+                  { value: "3", label: "Last 3 periods" },
+                ]}
+              />
+            )}
+            {picker}
+          </>
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
+      <PageBody>
         {!allowed ? (
-          <Card>
-            <EmptyState
-              plain
-              icon={<Scale aria-hidden="true" />}
-              title="You don't have access to the fairness check"
-              description="It needs the “See the fairness check” permission."
-              action={
-                <ButtonLink
-                  href={`/performance/periods/${cycleId}`}
-                  variant="outline"
-                >
-                  Back to the period
-                </ButtonLink>
-              }
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<Scale aria-hidden="true" />}
+            title="You don't have access to the fairness check"
+            description="It needs the “See the fairness check” permission."
+            action={
+              <ButtonLink
+                href={`/performance/periods/${cycleId}`}
+                variant="outline"
+              >
+                Back to the period
+              </ButtonLink>
+            }
+          />
         ) : !detail.available ? (
           <Callout tone="neutral">{FAIRNESS_OFFLINE}</Callout>
-        ) : null}
-
-        <LoadState
-          loading={detail.loading}
-          error={detail.error}
-          subject="the fairness check"
-          onRetry={detail.reload}
-          hasData={Boolean(data)}
-          skeleton="detail"
-        >
-          {data && (
-            <>
+        ) : (
+          <LoadState
+            loading={detail.loading}
+            error={detail.error}
+            subject="the fairness check"
+            onRetry={detail.reload}
+            hasData={Boolean(data)}
+            skeleton="detail"
+          >
+            {data && (
               <Tabs
                 items={[
+                  {
+                    id: "people",
+                    label: "People to review",
+                    ...(open > 0 ? { count: open } : {}),
+                  },
                   { id: "groups", label: "Groups" },
                   { id: "managers", label: "Managers" },
-                  { id: "people", label: "People to review" },
                 ]}
                 value={tab}
                 onChange={(id) => setTab(id as Tab)}
@@ -157,30 +159,27 @@ export function FairnessScreen({
                   />
                 )}
               </Tabs>
-            </>
-          )}
-        </LoadState>
+            )}
+          </LoadState>
+        )}
       </PageBody>
     </>
   );
 }
 
-/**
- * How a flag is decided, and who is left out of the comparison, as one tooltip
- * on the title. Rules are said once and out of the way.
- */
+/** How a flag is decided, said once, behind one icon on the title. */
 function flagRules(data: ApiFairness): string {
-  const skipped =
-    data.skipped.length > 0
-      ? ` Not counted: ${data.skipped.map((s) => `${s.name} (${s.reason.toLowerCase()})`).join(", ")}.`
-      : "";
   return (
-    `Scores are compared before the score review. A group is flagged when its gap is at least ${pct(data.rules.minGapBp).replace("%", "")} points and the likely range doesn't cross zero. ` +
+    `Scores are compared before the score review. A group is flagged when its gap is ${sizeOutOf5(data.rules.minGapBp)} or more and is unlikely to be chance. ` +
     `Groups under ${String(data.rules.minGroup)} people are hidden. Religion and state of origin aren't checked. ` +
-    `A manager is flagged at ${pct(data.managers.rules.apartBp).replace("%", "")} points from everyone else, or when their scores barely vary.` +
-    skipped
+    `A manager is flagged at ${sizeOutOf5(data.managers.rules.apartBp)} from everyone else, or when their scores barely vary. The thin line is the likely range.`
   );
 }
+
+const against = (data: ApiFairness) =>
+  data.averageBp === null
+    ? "Against the average"
+    : `Against the average, ${outOf5(data.averageBp)}`;
 
 function Groups({ data }: { data: ApiFairness }) {
   const flagged = data.dimensions.filter(
@@ -189,241 +188,180 @@ function Groups({ data }: { data: ApiFairness }) {
   const moves = data.calibration.byGroup.filter(
     (dimension) => dimension.comparable && dimension.groups,
   );
-  if (data.compared === 0) {
-    return (
-      <Card>
-        <EmptyState
-          compact
-          icon={<Scale aria-hidden="true" />}
-          title="No scores yet"
-        />
-      </Card>
-    );
-  }
-  if (flagged.length === 0 && (data.calibration.moved === 0 || !moves.length)) {
-    return (
-      <Card>
-        <EmptyState
-          compact
-          icon={<Scale aria-hidden="true" />}
-          title="No gaps flagged"
-        />
-      </Card>
-    );
-  }
+  const moved = data.calibration.moved > 0 && moves.length > 0;
   return (
-    <div className="flex flex-col gap-4">
-      {flagged.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {flagged.map((dimension) => (
-            <GroupCard
-              key={dimension.key}
-              dimension={dimension}
-              averageBp={data.averageBp}
-            />
-          ))}
-        </div>
+    <div className="flex flex-col gap-10">
+      {flagged.map((dimension) => (
+        <GroupGap key={dimension.key} dimension={dimension} data={data} />
+      ))}
+      {flagged.length === 0 && (
+        <EmptyState
+          title={
+            data.compared === 0 ? "No scores yet" : "No gaps between groups"
+          }
+        />
       )}
-      {data.calibration.moved > 0 && moves.length > 0 && (
-        <CalibrationByGroup data={data} />
+      {moved && <MovedByGroup data={data} />}
+      {data.skipped.length > 0 && data.compared > 0 && (
+        <Disclosure
+          dense
+          title={`${String(data.skipped.length)} ${data.skipped.length === 1 ? "person" : "people"} not counted`}
+        >
+          <ul className="grid gap-x-8 gap-y-1.5 text-body-sm text-body sm:grid-cols-2">
+            {data.skipped.map((one) => (
+              <li key={one.name}>
+                {one.name}
+                <span className="text-muted">, {one.reason.toLowerCase()}</span>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
       )}
     </div>
   );
 }
 
 /**
- * Who calibration moved, by group: the average move for each, either side of
- * "no move". Only groups big enough to compare are listed.
+ * A grouping where a gap was found: what the gap is, in one line, over
+ * everybody's averages. A grouping with nothing flagged is not drawn.
  */
-function CalibrationByGroup({ data }: { data: ApiFairness }) {
-  const { moved, up, down, byGroup } = data.calibration;
-  return (
-    <Card>
-      <CardHeader
-        level={3}
-        title="Who the score review moved"
-        description="Average move in score, by group"
-      />
-      <CardBody className="flex flex-col gap-6">
-        <StatGrid columns={3}>
-          <Stat label="Scores changed" value={String(moved)} />
-          <Stat label="Moved up" value={String(up)} />
-          <Stat label="Moved down" value={String(down)} />
-        </StatGrid>
-        <div className="grid gap-8 lg:grid-cols-2">
-          {byGroup.map((dimension) =>
-            dimension.comparable && dimension.groups ? (
-              <section key={dimension.key} className="min-w-0">
-                <h4 className="mb-2 text-body-sm font-semibold text-ink">
-                  {dimension.label}
-                </h4>
-                <DivergingBars
-                  caption={`Average score change by ${dimension.label.toLowerCase()}`}
-                  centreLabel="no change"
-                  countUnit="changes"
-                  rows={dimension.groups.map((g) => ({
-                    label: g.label,
-                    valueBp: g.averageMoveBp,
-                    count: g.moves,
-                    flagged: Math.abs(g.averageMoveBp) >= data.rules.minGapBp,
-                    tip: `${g.label}: ${points(g.averageMoveBp)} on average over ${String(g.moves)} changes`,
-                  }))}
-                />
-              </section>
-            ) : null,
-          )}
-        </div>
-      </CardBody>
-    </Card>
-  );
-}
-
-/**
- * One card for a grouping where a gap was found: the averages on one chart, and
- * who is flagged against whom underneath. Only flagged groupings get a card, so
- * there is no "no clear gap" badge and no switch to a table or bands.
- */
-export function GroupCard({
+function GroupGap({
   dimension,
-  averageBp,
+  data,
 }: {
   dimension: ApiFairnessDimension;
-  averageBp: number | null;
+  data: ApiFairness;
 }) {
-  const flagged = new Set(
-    dimension.flags.flatMap((f) => [
-      f.label,
-      ...(f.against ? [f.against] : []),
+  const named = new Set(
+    dimension.flags.flatMap((flag) => [
+      flag.label,
+      ...(flag.against ? [flag.against] : []),
     ]),
   );
-  const finding = dimension.flags[0]!;
-  const title = `${finding.label} scores ${pointsWord(finding.gapBp)} ${finding.gapBp < 0 ? "lower" : "higher"} than ${finding.against ? finding.against.toLowerCase() : "everyone else"}`;
-  const centre = averageBp ?? 0;
-  const rows: DivergingRow[] = dimension.groups.map((g) => ({
-    label: g.label,
-    valueBp: g.meanBp - centre,
-    lowBp: g.lowBp === null ? null : g.lowBp - centre,
-    highBp: g.highBp === null ? null : g.highBp - centre,
-    count: g.people,
-    flagged: flagged.has(g.label),
-    tip: `${g.label}: ${pct(g.meanBp)} average, ${String(g.people)} people`,
-  }));
-  const hiddenPeople = dimension.hidden.reduce((n, h) => n + h.people, 0);
-  const footer = [
-    dimension.hidden.length
-      ? `${String(dimension.hidden.length)} small ${dimension.hidden.length === 1 ? "group" : "groups"} not shown (${String(hiddenPeople)} people)`
-      : null,
-    dimension.notRecorded
+  const centre = data.averageBp ?? 0;
+  const hidden = dimension.hidden.reduce((n, one) => n + one.people, 0);
+  const left = [
+    hidden > 0 ? `${String(hidden)} in groups too small to show` : null,
+    dimension.notRecorded > 0
       ? `${String(dimension.notRecorded)} not recorded`
       : null,
   ].filter(Boolean);
-
   return (
-    <Card className="min-w-0">
-      <CardHeader level={3} title={title} description={dimension.label} />
-      <CardBody>
-        <DivergingBars
-          caption={`Average score by ${dimension.label.toLowerCase()}, against the company average`}
-          centreLabel="company average"
-          countUnit="people"
-          rows={rows}
-        />
-      </CardBody>
-      {footer.length > 0 && (
-        <div className="border-t border-line px-5 py-3 text-body-sm text-muted">
-          {footer.join(" · ")}
-        </div>
+    <LedgerSection title={findingWords(dimension)}>
+      <ComparisonTable
+        caption={`Average score by ${dimension.label.toLowerCase()}`}
+        what={dimension.label}
+        counted="People"
+        centre={against(data)}
+        centreBp={data.averageBp}
+        rows={dimension.groups.map((group) => ({
+          label: group.label,
+          count: group.people,
+          meanBp: group.meanBp,
+          valueBp: group.meanBp - centre,
+          lowBp: group.lowBp === null ? null : group.lowBp - centre,
+          highBp: group.highBp === null ? null : group.highBp - centre,
+          flagged: named.has(group.label),
+        }))}
+      />
+      {left.length > 0 && (
+        <p className="mt-3 text-body-sm text-muted">{left.join(", ")}</p>
       )}
-    </Card>
+    </LedgerSection>
   );
 }
 
-const MANAGER_NOTE = (
-  m: ApiFairness["managers"]["managers"][number],
-): string | undefined => {
-  if (m.flags.includes("flat")) return "Scores everyone the same";
-  if (m.flags.includes("apart") && m.gap)
-    return m.gap.gapBp < 0
-      ? "Marks lower than others"
-      : "Marks higher than others";
-  return undefined;
-};
+/** "Women: 0.3 lower than men". */
+function findingWords(dimension: ApiFairnessDimension): string {
+  const finding = dimension.flags[0]!;
+  const mean = (label: string | null) =>
+    dimension.groups.find((group) => group.label === label)?.meanBp;
+  const [own, other] = [mean(finding.label), mean(finding.against)];
+  /* The difference of the two averages in the table, where both are in it. */
+  const size =
+    own !== undefined && other !== undefined
+      ? Math.abs(gapOutOf5(own, other)).toFixed(1)
+      : sizeOutOf5(finding.gapBp);
+  return `${finding.label}: ${size} ${finding.gapBp < 0 ? "lower" : "higher"} than ${finding.against ? finding.against.toLowerCase() : "everyone else"}`;
+}
 
-function Managers({ data }: { data: ApiFairness }) {
-  const { managers, hidden } = data.managers;
-  const centre = data.averageBp ?? 0;
-
+/** Whose scores the score review changed, by group: the average change for each. */
+function MovedByGroup({ data }: { data: ApiFairness }) {
+  const { moved, up, down, byGroup } = data.calibration;
   return (
-    <Card>
-      <CardHeader
-        level={3}
-        title="How managers score their teams"
-        description="Average score given, against the company average"
-      />
-      {managers.length === 0 ? (
-        <CardBody className="text-body-sm text-muted">
-          No manager has rated enough people to show yet.
-        </CardBody>
-      ) : (
-        <>
-          <CardBody>
-            <DivergingBars
-              caption="Average score given by each manager, against the company average"
-              centreLabel="company average"
-              countUnit="rated"
-              rows={managers.map((m) => ({
-                label: m.name,
-                valueBp: m.meanBp - centre,
-                lowBp: m.lowBp === null ? null : m.lowBp - centre,
-                highBp: m.highBp === null ? null : m.highBp - centre,
-                count: m.people,
-                flagged: m.flags.length > 0,
-                note: MANAGER_NOTE(m),
-                tip: `${m.name}: ${pct(m.meanBp)} average over ${String(m.people)} people`,
+    <LedgerSection title="What the score review changed">
+      <p className="mb-6 text-body-sm text-muted">
+        {moved} {moved === 1 ? "score" : "scores"} changed: {up} up, {down} down
+      </p>
+      <div className="flex flex-col gap-8">
+        {byGroup.map((dimension) =>
+          dimension.comparable && dimension.groups ? (
+            <ComparisonTable
+              key={dimension.key}
+              caption={`Average score change by ${dimension.label.toLowerCase()}`}
+              what={dimension.label}
+              counted="Changes"
+              centre="Average change"
+              rows={dimension.groups.map((group) => ({
+                label: group.label,
+                count: group.moves,
+                valueBp: group.averageMoveBp,
+                flagged: Math.abs(group.averageMoveBp) >= data.rules.minGapBp,
               }))}
             />
-          </CardBody>
-          <div className="border-t border-line px-5 py-1">
-            <Disclosure dense title="View as table">
-              <TableWrap caption="Managers">
-                <THead>
-                  <TH>Manager</TH>
-                  <TH className="text-right">Rated</TH>
-                  <TH className="text-right">Average</TH>
-                  <TH className="text-right">Vs others</TH>
-                  <TH className="text-right">Spread</TH>
-                </THead>
-                <TBody>
-                  {managers.map((m) => (
-                    <TR key={m.name}>
-                      <TD>{m.name}</TD>
-                      <TD className="text-right tabular-nums">{m.people}</TD>
-                      <TD className="text-right tabular-nums">
-                        {pct(m.meanBp)}
-                      </TD>
-                      <TD className="text-right tabular-nums">
-                        {m.gap ? points(m.gap.gapBp) : "No gap"}
-                      </TD>
-                      <TD className="text-right tabular-nums">
-                        {m.spreadBp === null
-                          ? "No data"
-                          : points(m.spreadBp).replace("+", "")}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </Disclosure>
-          </div>
-        </>
-      )}
+          ) : null,
+        )}
+      </div>
+    </LedgerSection>
+  );
+}
+
+function managerNote(manager: ApiFairnessManager): string | undefined {
+  if (manager.flags.includes("flat")) return "Scores everyone the same";
+  if (manager.flags.includes("apart") && manager.gap) {
+    return `${sizeOutOf5(manager.gap.gapBp)} ${manager.gap.gapBp < 0 ? "lower" : "higher"} than other managers`;
+  }
+  return undefined;
+}
+
+function Managers({ data }: { data: ApiFairness }) {
+  const { managers, hidden, rules } = data.managers;
+  const centre = data.averageBp ?? 0;
+  if (managers.length === 0) {
+    return (
+      <EmptyState
+        title="Nobody has scored enough people yet"
+        description={`A manager is compared once they have scored ${String(rules.minRated)} people.`}
+      />
+    );
+  }
+  return (
+    <>
+      <ComparisonTable
+        caption="Average score given by each manager"
+        what="Manager"
+        counted="Scored"
+        centre={against(data)}
+        centreBp={data.averageBp}
+        rows={managers.map((manager) => ({
+          label: manager.name,
+          count: manager.people,
+          meanBp: manager.meanBp,
+          valueBp: manager.meanBp - centre,
+          lowBp: manager.lowBp === null ? null : manager.lowBp - centre,
+          highBp: manager.highBp === null ? null : manager.highBp - centre,
+          spreadBp: manager.spreadBp,
+          flagged: manager.flags.length > 0,
+          note: managerNote(manager),
+        }))}
+      />
       {hidden.managers > 0 && (
-        <div className="border-t border-line px-5 py-3 text-body-sm text-muted">
+        <p className="mt-3 text-body-sm text-muted">
           {hidden.managers} {hidden.managers === 1 ? "manager" : "managers"} who
-          rated fewer than {data.managers.rules.minRated} people{" "}
+          scored fewer than {rules.minRated} people{" "}
           {hidden.managers === 1 ? "isn’t" : "aren’t"} shown
-        </div>
+        </p>
       )}
-    </Card>
+    </>
   );
 }

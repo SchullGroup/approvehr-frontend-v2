@@ -19,8 +19,8 @@ vi.mock("@/lib/store/performance", () => ({
   useReviewFlags: () => ({
     flags:
       flagged > 0
-        ? { counts: { below: flagged, above: 0 }, people: [] }
-        : { counts: { below: 0, above: 0 }, people: [] },
+        ? { counts: { below: flagged, above: 0, open: flagged }, people: [] }
+        : { counts: { below: 0, above: 0, open: 0 }, people: [] },
     loading: false,
     error: null,
     reload: vi.fn(),
@@ -87,11 +87,6 @@ vi.mock("@/lib/store/performance", () => ({
     },
   }),
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/fairness/charts", () => ({
-  RangeChart: ({ caption }: { caption: string }) => <div>{caption}</div>,
-  pct: (bp: number) => `${String(bp / 100)}%`,
-  points: (bp: number) => `${String(bp / 100)} pts`,
-}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/people-to-review",
   () => ({
@@ -133,7 +128,14 @@ describe("the fairness check", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByText("Gender")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Female: 0.3 lower than everyone else",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("table", { name: "Average score by gender" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Age band")).toBeNull();
     expect(screen.queryByText("No clear gap")).toBeNull();
     expect(screen.queryByRole("radio", { name: "Table" })).toBeNull();

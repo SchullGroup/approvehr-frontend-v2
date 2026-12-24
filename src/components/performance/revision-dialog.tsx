@@ -94,7 +94,13 @@ export function RevisionDialog({
         targetStage,
         reason: reason.trim(),
       });
-      toast.push({ title: `Sent back to ${employeeName}`, tone: "success" });
+      toast.push({
+        title:
+          targetStage === "SELF"
+            ? `Sent back to ${employeeName}`
+            : `${employeeName}'s appraisal was sent back`,
+        tone: "success",
+      });
       onClose();
       onChanged();
     } catch (caught) {

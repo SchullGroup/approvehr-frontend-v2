@@ -1,292 +1,358 @@
 "use client";
 
-import { Badge, BarChart, Disclosure, Spinner } from "@/components/ui";
-import type { Point } from "@/components/ui/chart";
-import { SuggestButton } from "@/components/performance/suggestions";
+import type { ReactNode } from "react";
+import { Button, Disclosure } from "@/components/ui";
+import { Fact, Facts, LedgerSection } from "@/components/ui/ledger";
 import type {
   ApiClaim,
   ApiClaims,
+  ApiEmployeeScore,
   ApiReviewFlag,
-  ApiReviewStatus,
 } from "@/lib/api/performance";
+import { gapWords, onOutOf5, outOf5 } from "@/lib/performance/fairness-words";
+import { useAutoReviewNote } from "@/lib/store/ai";
 import { useReviewFlag } from "@/lib/store/performance";
-import { useAutoReviewNote, type SuggestState } from "@/lib/store/ai";
+import { useOrgTimezone } from "@/lib/store/session";
+import { formatDateShort } from "@/lib/time";
+import { cn } from "@/lib/cn";
 
-export const pct = (bp: number) => `${(bp / 100).toFixed(1)}%`;
-export const points = (bp: number) =>
-  `${bp > 0 ? "+" : bp < 0 ? "−" : ""}${Math.abs(bp / 100).toFixed(1)} pts`;
+/**
+ * One score against what the record supports: how far apart they are, why that
+ * might be, and what each side wrote. The Fairness tab of an appraisal and the
+ * fairness check's list of people both show this.
+ */
+export function RecordCheck({
+  cycleId,
+  flag,
+  claims: given,
+  word,
+  breakdown,
+}: {
+  cycleId: string;
+  flag: ApiReviewFlag;
+  /** Pass when the caller already holds them; otherwise they are fetched. */
+  claims?: ApiClaims | null;
+  /** What the server calls this score: "Meets Expectations". */
+  word?: string | null | undefined;
+  /** The way into the full breakdown, where there is one. */
+  breakdown?: ReactNode;
+}) {
+  const fetched = useReviewFlag(cycleId, flag.employeeId, given === undefined);
+  const claims = given === undefined ? fetched.claims : given;
+  const flagged = flag.status === "below" || flag.status === "above";
+  const sources = evidenceOf(flag);
 
-// Exact, never rounded: the note quotes these same figures.
-export const exactPct = (bp: number) => `${String(bp / 100)}%`;
-export const exactPoints = (bp: number) =>
-  `${bp > 0 ? "+" : bp < 0 ? "−" : ""}${String(Math.abs(bp) / 100)} pts`;
-
-/** Whole percent, for reading: 60.71% is "61%". Exact figures stay in tooltips. */
-export const wholePct = (bp: number) => `${String(Math.round(bp / 100))}%`;
-/** "16 points", "1 point": always with its unit, never signed. */
-export const pointsWord = (bp: number) => {
-  const n = Math.round(Math.abs(bp) / 100);
-  return `${String(n)} ${n === 1 ? "point" : "points"}`;
-};
-/** A signed move for a chart label: "−6.4", "+2". */
-export const signedPoints = (bp: number) => {
-  const n = Math.round(Math.abs(bp) / 10) / 10;
-  return `${bp > 0 ? "+" : bp < 0 ? "−" : ""}${String(n)}`;
-};
-
-export const STATUS: Record<
-  ApiReviewStatus,
-  { label: string; tone: "warning" | "neutral" }
-> = {
-  below: { label: "Below the evidence", tone: "warning" },
-  above: { label: "Above the evidence", tone: "warning" },
-  matches: { label: "Matches the evidence", tone: "neutral" },
-  unclear: { label: "Can't tell", tone: "neutral" },
-};
-
-export function StatusBadge({ status }: { status: ApiReviewStatus }) {
-  /* "Can't tell" is the absence of a verdict, and a badge beside the title for
-     an absence is noise on every review of a company that has little to compare
-     against. The Evidence line on the HR tab already says "not enough evidence"
-     for anybody who goes looking. */
-  if (status === "unclear") return null;
   return (
-    <Badge tone={STATUS[status].tone} size="sm" dot>
-      {STATUS[status].label}
-    </Badge>
-  );
-}
+    <div className="flex max-w-[45rem] flex-col gap-8">
+      {flag.expectedBp === null ? (
+        <p className="text-body-md text-body">
+          Not enough evidence to compare this score with
+        </p>
+      ) : (
+        <section>
+          <h2 className="text-h3 text-ink">
+            {flagged
+              ? gapWords(flag.markBp, flag.expectedBp)
+              : "In line with the evidence"}
+          </h2>
+          <GapBar
+            scoreBp={flag.markBp}
+            evidenceBp={flag.expectedBp}
+            word={word}
+            marked={flagged}
+          />
+        </section>
+      )}
 
-export function NotePanel({ state }: { state: SuggestState }) {
-  if (state.loading) {
-    return (
-      <div className="flex items-center gap-2 text-body-sm text-muted">
-        <Spinner size="sm" />
-        Writing a note
-      </div>
-    );
-  }
-  if (state.error)
-    return <p className="text-body-sm text-danger-text">{state.error}</p>;
-  const outcome = state.outcome;
-  if (!outcome) return null;
-  if (!outcome.available)
-    return <p className="text-body-sm text-muted">{outcome.reason}</p>;
-  const note = outcome.suggestions[0];
-  if (!note) return null;
-  return (
-    <div className="flex flex-col gap-2 rounded-md border border-line bg-canvas p-3">
-      <p className="text-body-sm font-semibold text-ink">{note.title}</p>
-      <p className="text-body-sm text-body">{note.detail}</p>
-      <p className="text-meta text-muted">Written by AI.</p>
+      {flagged && <Note cycleId={cycleId} employeeId={flag.employeeId} />}
+
+      {flagged && flag.patterns.length > 0 && (
+        <LedgerSection title="Worth knowing">
+          <ul className="flex flex-col gap-2 text-body-sm text-body">
+            {flag.patterns.map((pattern) => (
+              <li key={pattern.text}>{onOutOf5(pattern.text)}</li>
+            ))}
+          </ul>
+        </LedgerSection>
+      )}
+
+      {/* Only the sources that have a figure. One with none is left out, not
+          written as a line saying "none". */}
+      {sources.length > 0 ? (
+        <LedgerSection title="What the evidence says" action={breakdown}>
+          <Facts>
+            {sources.map((source) => (
+              <Fact key={source.label} label={source.label}>
+                <span className="mr-3 font-normal text-muted">
+                  {source.from}
+                </span>
+                {outOf5(source.bp)}
+              </Fact>
+            ))}
+          </Facts>
+        </LedgerSection>
+      ) : (
+        breakdown && <div>{breakdown}</div>
+      )}
+
+      {hasWritten(claims) && (
+        <Disclosure title="What each side wrote" dense region={false}>
+          <Written person={flag} claims={claims} />
+        </Disclosure>
+      )}
     </div>
   );
 }
 
-export function RecordCheck({
-  cycleId,
-  flag,
-  active = true,
-  claims: given,
-  gapShown = false,
-}: {
-  cycleId: string;
-  flag: ApiReviewFlag;
-  active?: boolean;
-  /** Pass when the caller already holds them; otherwise they are fetched. */
-  claims?: ApiClaims | null;
-  /** True when the gap is already on screen beside this panel. */
-  gapShown?: boolean;
-}) {
-  const fetched = useReviewFlag(
-    cycleId,
-    flag.employeeId,
-    active && given === undefined,
-  );
-  const claims = given === undefined ? fetched.claims : given;
+/** The word for a score, where the server's own score is the figure on screen. */
+export function wordFor(
+  score: ApiEmployeeScore | null,
+  markBp: number,
+): string | null {
+  return score !== null &&
+    score.scoreBp !== null &&
+    outOf5(score.scoreBp) === outOf5(markBp)
+    ? score.bandLabel
+    : null;
+}
+
+type Source = { label: string; from: string; bp: number };
+
+function evidenceOf(flag: ApiReviewFlag): Source[] {
   const { objectives, peers, history } = flag.evidence;
-  const candidates: (Point | null)[] = [
+  const found: (Source | null)[] = [
     objectives.scoreBp === null
       ? null
       : {
-          label: `Objectives, ${String(objectives.agreed)} agreed`,
-          value: objectives.scoreBp,
+          label: "Objectives",
+          from: `${String(objectives.agreed)} agreed, ${String(objectives.measured)} measured`,
+          bp: objectives.scoreBp,
         },
     peers?.averageBp == null
       ? null
       : {
-          label: `Peer feedback, ${String(peers.responses)} colleagues`,
-          value: peers.averageBp,
+          label: "Peer feedback",
+          from: `${String(peers.responses)} colleagues`,
+          bp: peers.averageBp,
         },
     history
       ? {
-          label: `Previous periods, ${String(history.periods)}`,
-          value: history.averageBp,
+          label: "Earlier periods",
+          from:
+            history.periods === 1
+              ? "Last period"
+              : `Average of ${String(history.periods)}`,
+          bp: history.averageBp,
         }
       : null,
   ];
-  const sources = candidates.filter(
-    (source): source is Point => source !== null,
-  );
-  const flagged = flag.status === "below" || flag.status === "above";
-  const note = useAutoReviewNote(cycleId, flag.employeeId, active && flagged);
-  const failed =
-    note.error !== null || (note.outcome !== null && !note.outcome.available);
-  const noted =
-    note.outcome?.available === true && note.outcome.suggestions.length > 0;
-  // Without a note, the evidence is the only account of the figure.
-  const evidenceOpen = !noted && !note.loading;
+  return found.filter((source): source is Source => source !== null);
+}
 
+/* --------------------------------------------------------------- the picture */
+
+const clamp = (n: number) => Math.min(Math.max(n, 0), 100);
+
+/**
+ * The score and the evidence on one line from 1 to 5. The stretch between them
+ * is the gap, in the colour for "waiting" when it is wide enough to look at.
+ */
+export function GapBar({
+  scoreBp,
+  evidenceBp,
+  word,
+  marked = true,
+}: {
+  scoreBp: number;
+  evidenceBp: number;
+  word?: string | null | undefined;
+  marked?: boolean;
+}) {
+  const score = clamp(scoreBp / 100);
+  const evidence = clamp(evidenceBp / 100);
+  const lo = Math.min(score, evidence);
+  const hi = Math.max(score, evidence);
   return (
-    <div className="flex flex-col gap-4">
-      {flagged && (note.loading || note.outcome || note.error) && (
-        <div className="flex flex-col gap-2">
-          <NotePanel state={note} />
-          {failed && (
-            <div>
-              <SuggestButton
-                label="Try again"
-                loading={note.loading}
-                onClick={note.retry}
-              />
-            </div>
+    <figure
+      className="mt-12 mb-6 max-w-[36rem]"
+      aria-label={`Given ${word ? `${word}, ` : ""}${outOf5(scoreBp)}. Evidence ${outOf5(evidenceBp)}.`}
+    >
+      <div aria-hidden="true" className="relative h-1.5 rounded-full bg-sunken">
+        <span
+          className={cn(
+            "absolute inset-y-0 rounded-full",
+            marked ? "bg-warning" : "bg-line-strong",
           )}
-        </div>
-      )}
+          style={{ left: `${String(lo)}%`, width: `${String(hi - lo)}%` }}
+        />
+        <Mark at={score} className="border-surface bg-ink" />
+        <Mark at={evidence} className="border-accent-text bg-surface" />
+        <Label at={score} className="bottom-4.5">
+          Given{" "}
+          <span className="font-semibold text-ink">
+            {word && `${word} · `}
+            {outOf5(scoreBp)}
+          </span>
+        </Label>
+        <Label at={evidence} className="top-4.5">
+          Evidence{" "}
+          <span className="font-semibold text-ink">{outOf5(evidenceBp)}</span>
+        </Label>
+      </div>
+    </figure>
+  );
+}
 
-      <p className="flex flex-wrap gap-x-6 gap-y-1 text-body-sm text-muted">
-        <span>
-          Score{" "}
-          <span className="font-semibold text-ink">
-            {exactPct(flag.markBp)}
-          </span>
-        </span>
-        <span>
-          Evidence suggests{" "}
-          <span className="font-semibold text-ink">
-            {flag.expectedBp === null
-              ? "not enough evidence"
-              : exactPct(flag.expectedBp)}
-          </span>
-        </span>
-        {!gapShown && flag.gapBp !== null && (
-          <span>
-            Gap{" "}
-            <span
-              className={`font-semibold ${flagged ? "text-warning-text" : "text-ink"}`}
-            >
-              {exactPoints(flag.gapBp)}
-            </span>
-          </span>
-        )}
+const Mark = ({ at, className }: { at: number; className: string }) => (
+  <span
+    className={cn(
+      "absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2",
+      className,
+    )}
+    style={{ left: `${String(at)}%` }}
+  />
+);
+
+/** Hangs from its marker, and never runs past either end of the line. */
+function Label({
+  at,
+  className,
+  children,
+}: {
+  at: number;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "tabular absolute whitespace-nowrap text-body-sm text-muted",
+        className,
+      )}
+      style={{
+        left: `${String(at)}%`,
+        transform: `translateX(-${String(at)}%)`,
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ the note */
+
+/** What might explain the gap, written by AI and always signed as such. */
+function Note({
+  cycleId,
+  employeeId,
+}: {
+  cycleId: string;
+  employeeId: string;
+}) {
+  const timeZone = useOrgTimezone();
+  const state = useAutoReviewNote(cycleId, employeeId, true);
+  const { outcome } = state;
+  if (state.loading) {
+    return (
+      <div
+        role="status"
+        aria-label="Writing the summary"
+        className="flex flex-col gap-2.5"
+      >
+        <span className="h-4 w-11/12 animate-pulse rounded bg-sunken" />
+        <span className="h-4 w-2/3 animate-pulse rounded bg-sunken" />
+      </div>
+    );
+  }
+  const failure =
+    state.error ?? (outcome && !outcome.available ? outcome.reason : null);
+  if (failure) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-body-sm text-muted">{failure}</p>
+        <Button variant="outline" size="sm" onClick={state.retry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  const note = outcome?.available ? outcome.suggestions[0] : undefined;
+  if (!note) return null;
+  const writtenAt = outcome?.available ? outcome.writtenAt : undefined;
+  return (
+    <section>
+      <h3 className="text-body-md font-semibold text-ink">
+        {onOutOf5(note.title)}
+      </h3>
+      <p className="mt-1.5 text-body-md leading-relaxed text-body">
+        {onOutOf5(note.detail)}
       </p>
+      <p className="mt-2 text-body-sm text-muted">
+        Written by AI
+        {writtenAt ? `, ${formatDateShort(writtenAt, timeZone)}` : ""}
+      </p>
+    </section>
+  );
+}
 
-      {/* Only when there are some: a section that says "None, and here is
-          why" is an empty section with a sentence in it. */}
-      {flagged && flag.patterns.length > 0 && (
-        <div>
-          <p className="mb-1 text-meta font-semibold text-faint">
-            Patterns that apply
-          </p>
-          <ul className="list-disc space-y-1 pl-5 text-body-sm text-body">
-            {flag.patterns.map((pattern) => (
-              <li key={pattern.text}>{pattern.text}</li>
-            ))}
-          </ul>
-        </div>
+/* ------------------------------------------------------- what each side wrote */
+
+const says = (claim: ApiClaim) =>
+  claim.rating !== null || claim.summary !== null || claim.answers.length > 0;
+
+const hasWritten = (claims: ApiClaims | null): claims is ApiClaims =>
+  claims !== null &&
+  (claims.manager.length > 0 ||
+    (claims.employee !== null &&
+      (says(claims.employee) || claims.employee.onFinalMark !== null)));
+
+function Written({
+  person,
+  claims,
+}: {
+  person: ApiReviewFlag;
+  claims: ApiClaims;
+}) {
+  const { employee } = claims;
+  return (
+    <div className="flex flex-col gap-6">
+      {claims.manager.map((claim) => (
+        <Claim
+          key={claim.author}
+          who={`${claim.author}, appraiser`}
+          claim={claim}
+        />
+      ))}
+      {employee && says(employee) && (
+        <Claim who={`${person.firstName}, self-appraisal`} claim={employee} />
       )}
-
-      <div className="flex flex-col gap-2">
-        {claims && (claims.manager.length > 0 || claims.employee) && (
-          <Disclosure title="What each side wrote" dense region={false}>
-            <ClaimsView claims={claims} />
-          </Disclosure>
-        )}
-        {/* Only the sources that have a figure, as bars. A source with none is
-            left out, not drawn as an empty bar or a line saying "none": the
-            headline above already says "not enough evidence" when there is
-            nothing to chart, and then there is no section at all. */}
-        {sources.length > 0 && (
-          <Disclosure
-            key={evidenceOpen ? "open" : "closed"}
-            title="How the evidence figure is worked out"
-            dense
-            region={false}
-            defaultOpen={evidenceOpen}
-          >
-            <BarChart
-              points={sources}
-              format={exactPct}
-              scaleMax={10000}
-              caption="Where the evidence figure comes from"
-            />
-          </Disclosure>
-        )}
-      </div>
+      {employee?.onFinalMark && (
+        <p className="text-body-sm text-body">{employee.onFinalMark}</p>
+      )}
     </div>
   );
 }
 
-function ClaimsView({ claims }: { claims: ApiClaims }) {
+function Claim({ who, claim }: { who: string; claim: ApiClaim }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex flex-col gap-3">
-        <p className="text-meta font-semibold text-faint">Manager’s claim</p>
-        {claims.manager.length ? (
-          claims.manager.map((claim) => (
-            <ClaimBox key={claim.author} claim={claim} by={claim.author} />
-          ))
-        ) : (
-          <p className="text-body-sm text-muted">Not recorded</p>
-        )}
-      </div>
-      <div className="flex flex-col gap-3">
-        <p className="text-meta font-semibold text-faint">Employee’s claim</p>
-        {claims.employee ? (
-          <>
-            {(claims.employee.rating ||
-              claims.employee.summary ||
-              claims.employee.answers.length > 0) && (
-              <ClaimBox claim={claims.employee} by="Self review" />
-            )}
-            {claims.employee.onFinalMark && (
-              <p className="text-body-sm text-body">
-                {claims.employee.onFinalMark}
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="text-body-sm text-muted">Not recorded</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ClaimBox({ claim, by }: { claim: ApiClaim; by: string }) {
-  return (
-    <div className="flex flex-col gap-2 rounded-md border border-line p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-body-sm font-semibold text-ink">{by}</span>
-        {claim.rating && (
-          <Badge tone="neutral" size="sm">
-            {claim.rating}
-          </Badge>
-        )}
-      </div>
+    <div>
+      <p className="text-body-sm text-muted">
+        <span className="font-semibold text-ink">{who}</span>
+        {claim.rating && ` · ${claim.rating}`}
+      </p>
       {claim.summary && (
-        <p className="text-body-sm text-body">{claim.summary}</p>
+        <p className="mt-1.5 text-body-sm leading-relaxed text-body">
+          {claim.summary}
+        </p>
       )}
-      {claim.answers.length > 0 && (
-        <dl className="flex flex-col gap-2">
-          {claim.answers.map((answer) => (
-            <div key={answer.question}>
-              <dt className="text-meta text-muted">{answer.question}</dt>
-              <dd className="text-body-sm text-body">{answer.answer}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {claim.answers.map((answer) => (
+        <div key={answer.question} className="mt-3">
+          <p className="text-body-sm text-muted">{answer.question}</p>
+          <p className="mt-0.5 text-body-sm leading-relaxed text-body">
+            {answer.answer}
+          </p>
+        </div>
+      ))}
     </div>
   );
 }

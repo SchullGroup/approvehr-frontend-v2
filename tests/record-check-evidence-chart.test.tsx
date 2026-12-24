@@ -3,14 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiReviewFlag } from "@/lib/api/performance";
 
 /**
- * The HR tab of a review, after the evidence list was taken out.
- *
- * Three lines of "none agreed for this period", "fewer than 3 colleagues answered" and
- * "none on record" were the whole account of the figure for most companies, and a list
- * of absences read as filler. The sources that have a figure are bars now; a source
- * with none is left out, and when none has one there is no section at all, because the
- * headline above it already says "not enough evidence". And a review with nothing to
- * compare against no longer carries a "Can't tell" badge beside its title.
+ * The Fairness tab of an appraisal, and the panel the fairness check shows for each
+ * person. A source of evidence with no figure is left out, never written as a line
+ * saying "none", and everything is on the 1 to 5 scale the rest of the page uses.
  */
 
 vi.mock("@/lib/store/performance", async (importOriginal) => ({
@@ -26,8 +21,7 @@ vi.mock("@/lib/store/ai", () => ({
   }),
 }));
 
-const { RecordCheck, StatusBadge } =
-  await import("@/components/performance/record-check");
+const { RecordCheck } = await import("@/components/performance/record-check");
 
 afterEach(cleanup);
 
@@ -61,21 +55,18 @@ const mount = (value: ApiReviewFlag) =>
   render(<RecordCheck cycleId="c1" flag={value} claims={null} />);
 
 describe("the evidence behind a score", () => {
-  it("is not drawn at all when no source has a figure, and says so in the headline", () => {
+  it("is one line, and no section, when no source has a figure", () => {
     mount(flag());
     expect(
-      screen.getByText("not enough evidence", { exact: false }),
+      screen.getByText("Not enough evidence to compare this score with"),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("How the evidence figure is worked out"),
-    ).toBeNull();
-    expect(screen.queryByText(/none agreed for this period/)).toBeNull();
-    expect(screen.queryByText(/fewer than 3 colleagues/)).toBeNull();
-    expect(screen.queryByText(/none on record/)).toBeNull();
+    expect(screen.queryByText("What the evidence says")).toBeNull();
+    expect(screen.queryByText("Can't tell")).toBeNull();
+    expect(screen.queryByRole("figure")).toBeNull();
   });
 
-  it("charts only the sources that have a figure", () => {
-    mount(
+  it("lists only the sources that have a figure, out of 5", () => {
+    const { container } = mount(
       flag(
         {
           objectives: { agreed: 3, measured: 2, scoreBp: 7000 },
@@ -85,34 +76,30 @@ describe("the evidence behind a score", () => {
       ),
     );
     expect(
-      screen.getByText("How the evidence figure is worked out"),
+      screen.getByRole("heading", { name: "0.3 below the evidence" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Objectives, 3 agreed").length).toBeGreaterThan(
-      0,
+    expect(screen.getByText("3 agreed, 2 measured")).toBeInTheDocument();
+    expect(screen.getByText("4 colleagues")).toBeInTheDocument();
+    expect(screen.getByText("Objectives").nextSibling).toHaveTextContent("3.8");
+    expect(screen.getByText("Peer feedback").nextSibling).toHaveTextContent(
+      "4.2",
     );
-    expect(
-      screen.getAllByText("Peer feedback, 4 colleagues").length,
-    ).toBeGreaterThan(0);
-    expect(screen.getAllByText("70%").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("80%").length).toBeGreaterThan(0);
-    // History has no figure, so it is not a bar and not a "none".
-    expect(screen.queryByText(/Previous periods/)).toBeNull();
-    expect(screen.queryByText(/Nothing recorded/)).toBeNull();
+    // History has no figure, so it is not a line and not a "none".
+    expect(screen.queryByText("Earlier periods")).toBeNull();
+    expect(container.textContent).not.toMatch(/%|pts|points/);
   });
 
-  it("draws a bar against a scale of 100%, so 30% is not drawn as 60%", () => {
+  it("says a score that matches is in line, with nothing to look at", () => {
     mount(
       flag(
-        { objectives: { agreed: 1, measured: 1, scoreBp: 3000 } },
-        {
-          expectedBp: 3000,
-          gapBp: 3667,
-          status: "matches",
-        },
+        { objectives: { agreed: 1, measured: 1, scoreBp: 6500 } },
+        { expectedBp: 6500, gapBp: 167, status: "matches" },
       ),
     );
-    const bar = document.querySelector<HTMLElement>("li span[style]");
-    expect(bar?.style.width).toBe("30%");
+    expect(
+      screen.getByRole("heading", { name: "In line with the evidence" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".bg-warning")).toBeNull();
   });
 });
 
@@ -126,26 +113,6 @@ it("leaves out peer feedback that exists but has too few answers to average", ()
       { expectedBp: 7000, gapBp: -333, status: "matches" },
     ),
   );
-  expect(screen.getAllByText("Objectives, 2 agreed").length).toBeGreaterThan(0);
+  expect(screen.getByText("2 agreed, 1 measured")).toBeInTheDocument();
   expect(screen.queryByText(/Peer feedback/)).toBeNull();
-});
-
-describe("the badge beside a review's title", () => {
-  it("is not drawn when the evidence cannot say", () => {
-    const { container } = render(<StatusBadge status="unclear" />);
-    expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByText("Can't tell")).toBeNull();
-  });
-
-  it("is still drawn for a mark that sits below, above or on the evidence", () => {
-    for (const [status, label] of [
-      ["below", "Below the evidence"],
-      ["above", "Above the evidence"],
-      ["matches", "Matches the evidence"],
-    ] as const) {
-      render(<StatusBadge status={status} />);
-      expect(screen.getByText(label)).toBeInTheDocument();
-      cleanup();
-    }
-  });
 });

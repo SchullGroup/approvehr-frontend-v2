@@ -60,6 +60,7 @@ vi.mock("@/components/performance/kept-work", () => ({
 }));
 vi.mock("@/components/performance/record-check", () => ({
   RecordCheck: () => <div data-testid="record-check" />,
+  wordFor: () => null,
 }));
 vi.mock("@/lib/store/project-session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/store/project-session")>()),
