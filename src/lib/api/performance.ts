@@ -793,8 +793,18 @@ export type ApiCyclePublished = ApiCycle & {
   notified: number;
   /** Who finishes with no mark, by name. A count is not something to act on. */
   unscored: string[];
-  /** Written but not finalised, so these people have not been told their mark. */
+  /** Written but not finalised: they can read the appraisal, and not the score. */
   notFinalised: string[];
+};
+
+/** `POST /cycles/:id/finalise`. One batch: ask again while `remaining` is above 0. */
+export type ApiCycleFinalised = {
+  finalised: number;
+  /** Made final, but the person has no sign-in, so nothing reached them. */
+  notTold: string[];
+  /** Not made final, each with the API's reason. */
+  left: { employeeId: string; employeeName: string; reason: string }[];
+  remaining: number;
 };
 
 /** One step of the appraisal, in order: questions, core, behavioural, leadership (only when asked), submitted. */
@@ -3061,7 +3071,7 @@ export type ApiCycleReport = {
   sectionParts?: ApiReportSectionPart[];
   /** Who finishes with no mark, by name. */
   unscored: ApiNamedOnList[];
-  /** Written but not finalised, by name. They have not been told their rating. */
+  /** Written but not finalised, by name. Their score is not shown to them. */
   unfinalised: ApiNamedOnList[];
   /** Told, and neither acknowledged nor disputed. Silence is not acceptance. */
   awaitingAcknowledgement: ApiNamedOnList[];
@@ -4311,6 +4321,12 @@ export const performanceApi = {
   /** Refused without at least one question. Creates every review in one go. */
   activateCycle: (id: string) =>
     request<ApiCycleActivated>(`/performance/cycles/${id}/activate`, {
+      method: "POST",
+    }),
+
+  /** One-way. Every score that can be made final, made final; each person is told. */
+  finaliseCycle: (id: string) =>
+    request<ApiCycleFinalised>(`/performance/cycles/${id}/finalise`, {
       method: "POST",
     }),
 

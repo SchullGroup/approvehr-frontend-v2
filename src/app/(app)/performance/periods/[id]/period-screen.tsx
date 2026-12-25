@@ -51,6 +51,7 @@ import { nudgeAudience } from "./nudge";
 import {
   PeriodFinishPage,
   PeriodQuestions,
+  finaliseLabel,
   type PeriodAct,
   type PeriodFinish,
 } from "./period-acts";
@@ -162,6 +163,15 @@ export function PeriodScreen({
           ? { act: "publish", label: "Publish results" }
           : null;
   const resultsHref = period ? resultsHrefFor(period, archived) : null;
+  /* Written and not final. Offered from score review on, once no flagged score
+     waits for a decision, which is when the server allows it. */
+  const written = report.report?.unfinalised.length ?? 0;
+  const notFinal =
+    !archived &&
+    (published ||
+      (period?.stage === "CALIBRATION" && lock === null && fairnessKnown))
+      ? written
+      : 0;
   const main = nextFor({
     archived,
     draft,
@@ -170,6 +180,7 @@ export function PeriodScreen({
     canManage: canManage && period !== null,
     waiting: running ? waiting : null,
     undecided: canSeeFairness ? undecided : 0,
+    notFinal,
     moveOn,
     resultsHref,
     fairnessHref: `/performance/periods/${cycleId}/fairness?tab=people`,
@@ -203,6 +214,14 @@ export function PeriodScreen({
         [
           ...(moveOn && inMain !== moveOn.act
             ? [{ label: moveOn.label, onSelect: button(moveOn.act) }]
+            : []),
+          ...(notFinal > 0 && inMain !== "finalise"
+            ? [
+                {
+                  label: finaliseLabel(notFinal),
+                  onSelect: button("finalise"),
+                },
+              ]
             : []),
           ...(canManage && running && canEndEarly(period.stage)
             ? [{ label: END_EARLY_LABEL, onSelect: button("end") }]
@@ -441,6 +460,8 @@ export function PeriodScreen({
             audience={audience}
             covered={covered}
             narrowed={narrowed}
+            notFinal={notFinal}
+            onAct={setAct}
             onClose={() => setAct(null)}
             onDone={reload}
             onFinish={setFinish}
@@ -449,6 +470,10 @@ export function PeriodScreen({
             finish={finish}
             period={period}
             resultsHref={resultsHref}
+            onFinalise={() => {
+              setFinish(null);
+              setAct("finalise");
+            }}
             onClose={() => {
               setFinish(null);
               setTab("people");
@@ -529,6 +554,7 @@ function nextFor({
   canManage,
   waiting,
   undecided,
+  notFinal,
   moveOn,
   resultsHref,
   fairnessHref,
@@ -541,6 +567,7 @@ function nextFor({
   /** How many people still have something to send. Null where it is not known. */
   waiting: number | null;
   undecided: number;
+  notFinal: number;
   moveOn: { act: PeriodAct; label: string } | null;
   resultsHref: string | null;
   fairnessHref: string;
@@ -567,6 +594,7 @@ function nextFor({
       href: fairnessHref,
     };
   }
+  if (notFinal > 0) return { label: finaliseLabel(notFinal), act: "finalise" };
   return moveOn;
 }
 

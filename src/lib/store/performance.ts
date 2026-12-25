@@ -20,6 +20,7 @@ import {
   type FairnessPeriods,
   type ApiCompetency,
   type ApiCycle,
+  type ApiCycleFinalised,
   type ApiCycleParticipants,
   type ApiSection,
   type ApiEmployeeScore,
@@ -3373,6 +3374,28 @@ export function useCycleMutations() {
       async (id: string, stage: ReviewCycleStage) => {
         guard("Moving a period on to its next stage needs the API.");
         return performanceApi.advanceCycle(id, stage);
+      },
+      [guard],
+    ),
+
+    /**
+     * One-way. Every score in the period that can be made final, however many batches it takes.
+     * Somebody left in one batch is tried again in the next, so the last answer about them stands.
+     */
+    finaliseAll: useCallback(
+      async (id: string) => {
+        guard("Making scores final needs the API. It cannot be undone.");
+        const left = new Map<string, ApiCycleFinalised["left"][number]>();
+        const notTold: string[] = [];
+        let finalised = 0;
+        for (;;) {
+          const batch = await performanceApi.finaliseCycle(id);
+          finalised += batch.finalised;
+          notTold.push(...batch.notTold);
+          for (const one of batch.left) left.set(one.employeeId, one);
+          if (batch.remaining === 0 || batch.finalised === 0) break;
+        }
+        return { finalised, notTold, left: [...left.values()] };
       },
       [guard],
     ),

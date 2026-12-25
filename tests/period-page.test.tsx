@@ -42,6 +42,7 @@ const fx = vi.hoisted(
 const replace = vi.hoisted(() => vi.fn());
 const advance = vi.hoisted(() => vi.fn());
 const activate = vi.hoisted(() => vi.fn());
+const finaliseAll = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace }),
@@ -90,7 +91,12 @@ vi.mock("@/lib/store/performance", () => ({
     reload: () => {},
   }),
   useFrameworkActions: () => ({ editable: false }),
-  useCycleMutations: () => ({ advance, activate, updateCycle: vi.fn() }),
+  useCycleMutations: () => ({
+    advance,
+    activate,
+    finaliseAll,
+    updateCycle: vi.fn(),
+  }),
   useCycleRegister: () => ({
     cycle: {
       id: "cycle-1",
@@ -211,6 +217,7 @@ const REPORT = {
     finalised: { done: 0, of: 4 },
     acknowledged: { done: 0, of: 0 },
   },
+  unfinalised: [],
 };
 
 beforeEach(() => {
@@ -362,6 +369,103 @@ describe("how far it has come, and the one next step", () => {
     expect(
       screen.getByRole("button", { name: "Publish results" }),
     ).toBeInTheDocument();
+  });
+
+  describe("scores that are written and not final", () => {
+    const written = (count: number) => {
+      fx.stage = "CALIBRATION";
+      fx.participants = people(0);
+      fx.report = {
+        ...(fx.report as object),
+        unfinalised: Array.from({ length: count }, (_, i) => ({
+          employeeId: `e${String(i)}`,
+          employeeName: `Person ${String(i)}`,
+        })),
+      } as typeof fx.report;
+    };
+
+    it("comes before Publish, asks first, and does them in one press", async () => {
+      written(12);
+      finaliseAll.mockResolvedValue({ finalised: 12, notTold: [], left: [] });
+      const user = userEvent.setup();
+      mount();
+      await user.click(
+        screen.getByRole("button", { name: "Make 12 scores final" }),
+      );
+      const dialog = screen.getByRole("dialog");
+      expect(finaliseAll).not.toHaveBeenCalled();
+      await user.click(
+        within(dialog).getByRole("button", { name: "Make final" }),
+      );
+      expect(finaliseAll).toHaveBeenCalledWith("cycle-1");
+      expect(await screen.findByText("12 scores are final")).toBeVisible();
+    });
+
+    it("names whoever is left, with the reason and the way to them", async () => {
+      written(2);
+      finaliseAll.mockResolvedValue({
+        finalised: 1,
+        notTold: [],
+        left: [
+          {
+            employeeId: "e1",
+            employeeName: "Chi Obi",
+            reason: "Wait for Ada.",
+          },
+        ],
+      });
+      const user = userEvent.setup();
+      mount();
+      await user.click(
+        screen.getByRole("button", { name: "Make 2 scores final" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Make final" }));
+      expect(await screen.findByText("1 score is final")).toBeVisible();
+      expect(screen.getByText("Wait for Ada.")).toBeVisible();
+      expect(screen.getByRole("link", { name: "Chi Obi" })).toHaveAttribute(
+        "href",
+        "/performance/periods/cycle-1/people/e1",
+      );
+    });
+
+    it("is said before publishing, with the button beside it", async () => {
+      written(1);
+      const user = userEvent.setup();
+      mount();
+      await user.click(
+        screen.getByRole("button", { name: "More for this period" }),
+      );
+      await user.click(
+        screen.getByRole("menuitem", { name: "Publish results" }),
+      );
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent("1 score is not final yet");
+      await user.click(
+        within(dialog).getByRole("button", { name: "Make it final" }),
+      );
+      expect(
+        await screen.findByText("Make 1 score final?"),
+      ).toBeInTheDocument();
+    });
+
+    it("waits for flagged scores, and for score review", async () => {
+      written(3);
+      fx.undecided = 2;
+      fx.lock = "2 scores still need a decision.";
+      const first = mount();
+      const user = userEvent.setup();
+      await user.click(
+        screen.getByRole("button", { name: "More for this period" }),
+      );
+      expect(screen.queryByRole("menuitem", { name: /final/ })).toBeNull();
+      first.unmount();
+      written(3);
+      fx.undecided = 0;
+      fx.lock = null;
+      fx.stage = "MANAGER";
+      mount();
+      expect(screen.queryByRole("button", { name: /scores final/ })).toBeNull();
+    });
   });
 
   it("offers nothing to do to somebody who cannot manage settings", async () => {

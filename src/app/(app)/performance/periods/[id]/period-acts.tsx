@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -12,6 +13,7 @@ import {
 import type {
   ApiCycle,
   ApiCycleActivated,
+  ApiCycleFinalised,
   ApiCyclePublished,
 } from "@/lib/api/performance";
 import { dueLabel } from "@/lib/performance/due-time";
@@ -32,12 +34,32 @@ import { STAGE_MOVE, type StageMoveTarget } from "./stage-move";
 
 /** What can be done to the whole period. Every one of them asks first. */
 export type PeriodAct =
-  "start" | "remind" | "move" | "publish" | "end" | "archive" | "delete";
+  | "start"
+  | "remind"
+  | "move"
+  | "finalise"
+  | "publish"
+  | "end"
+  | "archive"
+  | "delete";
 
-/** The two that finish something, and end on a page of their own. */
+/** The ones that finish something, and end on a page of their own. */
 export type PeriodFinish =
   | { kind: "started"; result: ApiCycleActivated }
-  | { kind: "published"; result: ApiCyclePublished };
+  | { kind: "published"; result: ApiCyclePublished }
+  /** Only where somebody was left: everybody done is a line, not a page. */
+  | {
+      kind: "finalised";
+      finalised: number;
+      left: ApiCycleFinalised["left"];
+    };
+
+/** "12 scores". */
+export const scores = (count: number) =>
+  count === 1 ? "1 score" : `${String(count)} scores`;
+
+/** The button, wherever it is drawn. */
+export const finaliseLabel = (count: number) => `Make ${scores(count)} final`;
 
 const people = (count: number) =>
   count === 1 ? "1 person" : `${String(count)} people`;
@@ -49,6 +71,8 @@ export function PeriodQuestions({
   audience,
   covered,
   narrowed,
+  notFinal,
+  onAct,
   onClose,
   onDone,
   onFinish,
@@ -60,6 +84,10 @@ export function PeriodQuestions({
   audience: NudgeAudience | null;
   covered: number | null;
   narrowed: boolean;
+  /** How many scores are written and not final. */
+  notFinal: number;
+  /** Ask about something else instead of this. */
+  onAct: (act: PeriodAct) => void;
   onClose: () => void;
   onDone: () => void;
   onFinish: (finish: PeriodFinish) => void;
@@ -88,6 +116,25 @@ export function PeriodQuestions({
           result: await periods.activate(period.id),
         });
         return;
+      case "finalise": {
+        const { finalised, left, notTold } = await periods.finaliseAll(
+          period.id,
+        );
+        if (left.length > 0) {
+          onFinish({ kind: "finalised", finalised, left });
+          return;
+        }
+        toast.push({
+          title: `${scores(finalised)} ${finalised === 1 ? "is" : "are"} final`,
+          tone: "success",
+          ...(notTold.length > 0
+            ? {
+                detail: `${someOf(notTold)} ${notTold.length === 1 ? "has" : "have"} no sign-in. Tell them yourself.`,
+              }
+            : {}),
+        });
+        return;
+      }
       case "publish":
       case "end":
         onFinish({
@@ -138,6 +185,8 @@ export function PeriodQuestions({
       if (asked !== "delete") onDone();
     } catch (error) {
       setRefusal(actionMessage(error));
+      /* It goes a batch at a time, so some may be final already. */
+      if (asked === "finalise") onDone();
     } finally {
       setBusy(false);
     }
@@ -149,6 +198,8 @@ export function PeriodQuestions({
     audience,
     covered,
     narrowed,
+    notFinal,
+    onAct,
   });
   if (!question) return null;
   return (
@@ -174,12 +225,16 @@ function questionFor(
     audience,
     covered,
     narrowed,
+    notFinal,
+    onAct,
   }: {
     period: ApiCycle;
     nextStage: StageMoveTarget | undefined;
     audience: NudgeAudience | null;
     covered: number | null;
     narrowed: boolean;
+    notFinal: number;
+    onAct: (act: PeriodAct) => void;
   },
 ): { title: string; confirm: string; body: ReactNode } | null {
   switch (act) {
@@ -211,11 +266,39 @@ function questionFor(
       };
     case "move":
       return nextStage ? STAGE_MOVE[nextStage] : null;
+    case "finalise":
+      return {
+        title: `${finaliseLabel(notFinal)}?`,
+        confirm: "Make final",
+        body: "Each person can see their score straight away. A final score cannot be changed.",
+      };
     case "publish":
       return {
         title: `Publish ${period.name}?`,
         confirm: "Publish",
-        body: "Everybody in it will be able to read what their manager wrote about them. This cannot be undone, and anybody with no score finishes with none.",
+        body: (
+          <div className="flex flex-col gap-4">
+            <p>
+              Everybody in it will be able to read what their manager wrote
+              about them. This cannot be undone, and anybody with no score
+              finishes with none.
+            </p>
+            {notFinal > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                <p className="text-ink">
+                  {`${scores(notFinal)} ${notFinal === 1 ? "is" : "are"} not final yet`}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onAct("finalise")}
+                >
+                  {notFinal === 1 ? "Make it final" : "Make them final"}
+                </Button>
+              </div>
+            )}
+          </div>
+        ),
       };
     case "end":
       return {
@@ -257,11 +340,14 @@ export function PeriodFinishPage({
   finish,
   period,
   resultsHref,
+  onFinalise,
   onClose,
 }: {
   finish: PeriodFinish | null;
   period: ApiCycle;
   resultsHref: string | null;
+  /** Ask to make the scores that are left final. */
+  onFinalise: () => void;
   onClose: () => void;
 }) {
   const [kept, setKept] = useState(finish);
@@ -314,7 +400,46 @@ export function PeriodFinishPage({
     );
   }
 
+  if (kept.kind === "finalised") {
+    return (
+      <FinishPage
+        open={finish !== null}
+        onClose={onClose}
+        about={period.name}
+        title={
+          kept.finalised === 0
+            ? "No scores were made final"
+            : `${scores(kept.finalised)} ${kept.finalised === 1 ? "is" : "are"} final`
+        }
+        line={
+          <>
+            <p>{`${people(kept.left.length)} left for you to open`}</p>
+            <ul className="mt-4 flex max-h-72 flex-col gap-3 overflow-y-auto text-left">
+              {kept.left.map((one) => (
+                <li key={one.employeeId}>
+                  <Link
+                    href={`/performance/periods/${period.id}/people/${one.employeeId}`}
+                    className="font-medium text-ink underline-offset-4 hover:underline"
+                  >
+                    {one.employeeName}
+                  </Link>
+                  <p className="text-body-sm text-muted">{one.reason}</p>
+                </li>
+              ))}
+            </ul>
+          </>
+        }
+        actions={
+          <Button variant="accent" onClick={onClose}>
+            Done
+          </Button>
+        }
+      />
+    );
+  }
+
   const { result } = kept;
+  const left = result.notFinalised.length;
   return (
     <FinishPage
       open={finish !== null}
@@ -329,15 +454,24 @@ export function PeriodFinishPage({
               {`${people(result.unscored.length)} ${result.unscored.length === 1 ? "finishes" : "finish"} with no score: ${someOf(result.unscored)}`}
             </p>
           )}
-          {result.notFinalised.length > 0 && (
+          {left > 0 && (
             <p className="mt-2">
-              {`Not told, because their score was never made final: ${someOf(result.notFinalised)}`}
+              {`${people(left)} cannot see their score until it is final: ${someOf(result.notFinalised)}`}
             </p>
           )}
         </>
       }
       actions={
-        resultsHref !== null ? (
+        left > 0 ? (
+          <>
+            <Button variant="accent" onClick={onFinalise}>
+              {finaliseLabel(left)}
+            </Button>
+            <Button variant="outline" onClick={onClose}>
+              Not now
+            </Button>
+          </>
+        ) : resultsHref !== null ? (
           <>
             <ButtonLink variant="accent" href={resultsHref}>
               See the results

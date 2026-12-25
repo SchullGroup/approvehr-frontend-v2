@@ -261,7 +261,7 @@ describe("End early", () => {
     expect(dialog.textContent).not.toMatch(/\d+ (person|people)/);
   });
 
-  it("publishes when confirmed, and says who finishes with no score and who was not told", async () => {
+  it("publishes when confirmed, and says who finishes with no score and whose score is not final", async () => {
     publish.mockResolvedValue({
       unscored: ["Ada Eze", "Bola Ade"],
       notFinalised: ["Chi Obi"],
@@ -284,8 +284,11 @@ describe("End early", () => {
     ).toBeVisible();
     expect(
       screen.getByText(
-        "Not told, because their score was never made final: Chi Obi",
+        "1 person cannot see their score until it is final: Chi Obi",
       ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Make 1 score final" }),
     ).toBeVisible();
   });
 
