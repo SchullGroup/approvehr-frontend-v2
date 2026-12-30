@@ -39,6 +39,11 @@ export type Point = {
   value: number | null;
   /** Its own colour, for a part that is not one of the series (the rest, the unknown). */
   color?: string;
+  /**
+   * How much of `value` is one named part of it, for a `pill` column: the late
+   * arrivals among everybody who came in. Included in `value`, never added to it.
+   */
+  part?: number;
 };
 
 /** The readings that exist. Every chart measures its scale against these. */
@@ -65,10 +70,12 @@ function DataTable({
   caption,
   points,
   format,
+  partLabel,
 }: {
   caption: string;
   points: Point[];
   format: (n: number) => string;
+  partLabel?: string;
 }) {
   return (
     /* The clip lives on a wrapping div, not on the table.
@@ -91,6 +98,7 @@ function DataTable({
           <tr>
             <th scope="col">Label</th>
             <th scope="col">Value</th>
+            {partLabel && <th scope="col">{partLabel}</th>}
           </tr>
         </thead>
         <tbody>
@@ -101,6 +109,13 @@ function DataTable({
                 anybody not looking at it, and it has to make the same
                 distinction the gap makes. */}
               <td>{p.value === null ? "Nothing recorded" : format(p.value)}</td>
+              {partLabel && (
+                <td>
+                  {p.value === null || p.part === undefined
+                    ? "Nothing recorded"
+                    : format(p.part)}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -390,6 +405,8 @@ export function ColumnChart({
   format = (n) => n.toLocaleString(),
   caption,
   shape = "flat",
+  partLabel,
+  restLabel,
   className,
 }: {
   points: Point[];
@@ -404,9 +421,17 @@ export function ColumnChart({
    * with nothing and the table underneath are the same.
    */
   shape?: "flat" | "pill";
+  /**
+   * What `Point.part` is, and what the rest of the column is ("Late", "On time").
+   * Named in a small key under the columns, only when a column has such a part.
+   */
+  partLabel?: string;
+  restLabel?: string;
   className?: string;
 }) {
   const max = niceCeiling(Math.max(...recorded(points)));
+  const showKey =
+    partLabel !== undefined && points.some((p) => (p.part ?? 0) > 0);
 
   return (
     <figure className={cn("min-w-0", className)}>
@@ -429,12 +454,22 @@ export function ColumnChart({
                   <span className="absolute inset-0 rounded-full border border-dashed border-line-strong" />
                 ) : (
                   <span
-                    className="absolute inset-x-0 bottom-0 block rounded-full"
+                    className="absolute inset-x-0 bottom-0 block overflow-hidden rounded-full"
                     style={{
                       height: `${Math.max((p.value / max) * 100, p.value > 0 ? 8 : 0)}%`,
                       backgroundColor: tones?.[i] ?? "var(--color-accent)",
                     }}
-                  />
+                  >
+                    {p.value > 0 && (p.part ?? 0) > 0 && (
+                      <span
+                        className="absolute inset-x-0 top-0 block"
+                        style={{
+                          height: `${Math.min(((p.part ?? 0) / p.value) * 100, 100)}%`,
+                          backgroundColor: "var(--color-cat-4)",
+                        }}
+                      />
+                    )}
+                  </span>
                 )}
               </span>
             ) : (
@@ -470,7 +505,35 @@ export function ColumnChart({
         ))}
       </div>
 
-      <DataTable caption={caption} points={points} format={format} />
+      {showKey && (
+        <ul
+          aria-hidden="true"
+          className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta text-muted"
+        >
+          {[
+            { label: restLabel, color: "var(--color-accent)" },
+            { label: partLabel, color: "var(--color-cat-4)" },
+          ].map(
+            (key) =>
+              key.label && (
+                <li key={key.label} className="flex items-center gap-1.5">
+                  <span
+                    className="size-2 shrink-0 rounded-[2px]"
+                    style={{ backgroundColor: key.color }}
+                  />
+                  {key.label}
+                </li>
+              ),
+          )}
+        </ul>
+      )}
+
+      <DataTable
+        caption={caption}
+        points={points}
+        format={format}
+        partLabel={partLabel}
+      />
     </figure>
   );
 }
