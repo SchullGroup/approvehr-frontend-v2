@@ -43,7 +43,8 @@ export type MyOverview = {
     paid: boolean;
   };
   /**
-   * Every type they have an entitlement in, biggest first.
+   * The types they have an entitlement in, Annual first. Parental leave is here
+   * only where their record says it is theirs, or they have used or booked it.
    *
    * Deliberately not one headline figure: nothing on a leave type says which
    * is the ordinary annual one, so picking would be a guess — and the guess
